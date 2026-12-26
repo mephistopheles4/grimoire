@@ -530,7 +530,7 @@ test('claim 10: a stopped member whose harness must close its session is opened,
   await untilEnded(agents()[1].pid);
 });
 
-// Holds brigade-service C173.
+// Holds brigade-service C154, brigade-service C156, brigade-service C173.
 test('claim 1: a window whose holder has gone keeps the member while its harness runs', LIMIT, async () => {
   const { lead } = await withWorker({ harnesses: harness({ remoteMs: 5000 }) });
   const shown = await opened(lead);

@@ -30,10 +30,12 @@ test('each table of refusals gives every refusal in it a next step, and no other
   }
 });
 
+// Holds brigade-service C90.
 test("each refusal of the service's git on a member's worktree names its next step (GRIM-547)", () => {
   for (const [key, why] of Object.entries(MEMBER_GIT)) assert.match(why, /^[^\n]+\nNEXT: [A-Z][^\n]*\.$/, key);
 });
 
+// Holds brigade-service C90.
 test('each refusal of a Claude Code start over ACP has its own next step', () => {
   const keys = ['claudeInstall', 'claudeShape', 'claudeAdapter', 'claudeProgram', 'claudeOld', 'claudeTrust'] as const;
   for (const key of keys) {
@@ -55,6 +57,7 @@ test('GRIM-285 F6: npm\'s launcher with no native program beside it names the mi
   }
 });
 
+// Holds brigade-service C90.
 test('the service prints each refusal of a table with its own next step on the line after it', () => {
   const stepsOf = new Map();
   for (const [, whys, nexts] of REFUSAL_TABLES) for (const [key, why] of Object.entries(whys)) stepsOf.set(why, new Set([...(stepsOf.get(why) ?? []), nexts[key]]));

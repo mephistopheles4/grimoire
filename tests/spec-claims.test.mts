@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assertFails, assertPasses, modFile, repo, tree } from './check-fixture.mts';
@@ -111,6 +112,27 @@ test('a Brigade service claim needs a test that names it, in a Holds line or a t
   assertPasses(dir);
 });
 
+test('a Holds line counts only right above a test, so a claim fails once its test is gone', () => {
+  const dir = brigadeTree();
+  modFile(dir, brigade, own + '\n**C9005.** A promise.\n');
+  const file = modFile(dir, 'five.test.ts', `import { test as nodeTest } from 'node:test';\n  // Holds ${ours(9005)}.\n  // A word on it.\n  nodeTest('it holds', () => {});\n`);
+  repo(dir);
+  assertPasses(dir);
+
+  for (const left of [`// Holds ${ours(9005)}.\n`, `// Holds ${ours(9005)}.\nconst one = 1;\ntest('another', () => {});\n`, `// test('${ours(9005)}: it holds', () => {});\n`]) {
+    writeFileSync(file, left);
+    assertFails(dir, /no test names C9005\./);
+  }
+});
+
+test('a claim over several lines ends where the next begins, and says at its end that no test holds it', () => {
+  const dir = brigadeTree();
+  modFile(dir, brigade, own + '\r\n**C9005.** A promise\r\nover two lines. No test holds it.\r\n**C9006.** Another. No test holds it. More of it.\r\n');
+  repo(dir);
+  const { stderr } = assertFails(dir, /04-claims\.md: no test names C9006\./);
+  assert.doesNotMatch(stderr, /no test names C9005/);
+});
+
 test('only a test file names a claim, and another part keeps its links to tests', () => {
   const dir = brigadeTree();
   modFile(dir, brigade, own + '\n**C9005.** A promise.\n');
@@ -142,5 +164,5 @@ test('a link to a test in the Brigade service claims fails, and the line is name
   modFile(dir, brigade, own + '\n**C9005.** A promise. Test: [`a.test.mjs`](../../../a.test.mjs).\n');
   modFile(dir, 'a.test.mjs', held(`// Holds ${ours(9005)}.`));
   repo(dir);
-  assertFails(dir, /brigade-service\/04-claims\.md:\d+ links to a test\.\nNEXT: Drop the link/);
+  assertFails(dir, new RegExp(`brigade-service/04-claims\\.md:${own.split('\n').length + 1} links to a test\\.\\nNEXT: Drop the link`));
 });

@@ -48,7 +48,7 @@
 //    7b. The SkillSpector allowance is well formed and names files that exist.
 //    7c. A citation of a part's claim names a defined ID, and a part defines
 //        each ID once. In a part held to short claims, a test names each
-//        claim, and the claims document links to no test.
+//        claim, a claim has a length limit, and no link there goes to a test.
 //    7d. No link in docs/spec/ names a line of a file.
 // 8. The test suite passes. `node --test` ships with Node, so the tests cost no
 //    dependency and this stays one command.
@@ -554,20 +554,27 @@ if (parts.length && trackedFiles.size) {
     const claimsRel = `docs/spec/${part}/04-claims.md`;
     const named = new Set();
     for (const path of trackedFiles) {
-      if (!/\.test\.[cm]?[jt]s$/.test(path)) continue;
+      if (!/\.test\.[cm]?[jt]sx?$/.test(path)) continue;
+      // The ids of the "// Holds" lines right above. They count once a test follows, so they go with it.
+      let above = [];
       for (const text of readFileSync(join(root, path), 'utf8').split('\n')) {
-        if (!/^\s*\/\/ Holds |\b(?:test|nodeTest|it)\(/.test(text)) continue;
-        for (const [, id] of text.matchAll(new RegExp(`\\b${RegExp.escape(part)} C(\\d+)\\b`, 'g'))) named.add(id);
+        const ids = Array.from(text.matchAll(new RegExp(`\\b${RegExp.escape(part)} C(\\d+)\\b`, 'g')), ([, id]) => id);
+        if (/^\s*\/\//.test(text)) {
+          if (/^\s*\/\/ Holds /.test(text)) above.push(...ids);
+          continue;
+        }
+        if (/\b(?:test|nodeTest|it)\(/.test(text)) for (const id of [...above, ...ids]) named.add(id);
+        above = [];
       }
     }
     const text = readFileSync(join(root, claimsRel), 'utf8').replaceAll('\r\n', '\n');
     for (const [index, line] of text.split('\n').entries()) {
-      if (/\]\([^)\s]*\.test\.[cm]?[jt]s\b/.test(line)) fail(`${shown(claimsRel)}:${index + 1} links to a test.\nNEXT: Drop the link, and name the claim in the test: in its title, or in a line above it, "// Holds ${part} C<n>."`);
+      if (/\]\([^)\s]*\.test\.[cm]?[jt]sx?\b/.test(line)) fail(`${shown(claimsRel)}:${index + 1} links to a test.\nNEXT: Drop the link, and name the claim in the test: in its title, or in a line above it, "// Holds ${part} C<n>."`);
     }
     for (const [claim, id] of text.matchAll(/^\*\*C(\d+)\.\*\*.*(?:\n(?!\n|\*\*C\d|#).+)*/gm)) {
       const { length } = claim.replace(/\s+/g, ' ');
       if (length > CLAIM_LIMIT) fail(`${shown(claimsRel)}: C${id} has ${length} characters, over the ${CLAIM_LIMIT} a claim may have.\nNEXT: Say only what someone relies on. Leave a single case to a test that names the claim, and put how it works in the part's 02-design-patterns.md.`);
-      if (!named.has(id) && !claim.includes('No test holds it.')) fail(`${shown(claimsRel)}: no test names C${id}.\nNEXT: Put "// Holds ${part} C${id}." above the test that holds it. When there is none, write one, or end the claim with "No test holds it."`);
+      if (!named.has(id) && !claim.trimEnd().endsWith('No test holds it.')) fail(`${shown(claimsRel)}: no test names C${id}.\nNEXT: Put "// Holds ${part} C${id}." above the test that holds it. When there is none, write one, or end the claim with "No test holds it."`);
     }
   }
 

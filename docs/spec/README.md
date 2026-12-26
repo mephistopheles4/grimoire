@@ -39,7 +39,7 @@ These documents say what each part does today and the intent behind it. See the
    its lifetime and leave a gap when it is removed. Link a test by its file, with
    the test's name beside the link and no line number. The Brigade service's
    claims link to no test: there each test names the claims it holds, in its
-   title or in a line above it such as `// Holds brigade-service C5.`
+   title or in a comment line right above it such as `// Holds brigade-service C5.`
 
 The check fails a citation of a claim that its part does not define, a claim
 number that a part defines twice, and a link in these documents to a line of a file.

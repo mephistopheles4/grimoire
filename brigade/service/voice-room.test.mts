@@ -567,6 +567,7 @@ test('claims 13 and 16: turns taken, waiting and lost leave no heard word in any
   assert.deepEqual(readdirSync(join(home, '.grimoire', 'incantation')), ['run']);
 });
 
+// Holds brigade-service C170.
 test('claim 5: a turn wakes a member past the hour\'s cap on wakes, and spends none of it', async () => {
   const { lead, events, member } = await joined('worker', { maxWakesPerHour: 1 });
   await start(lead, 'peer');
@@ -595,7 +596,7 @@ test("a message of another sender cannot pass for a turn: a line that starts lik
   assert.equal(member.sent[1].split('\n')[1], `${FIRST_LINES.notOwner}${FIRST_LINES.voice}`);
 });
 
-// Holds brigade-service C167.
+// Holds brigade-service C168.
 test('claim 16: what the program of a member that was given a turn says as it fails is not logged, and one that was given none keeps it', async () => {
   const log = () => readFileSync(join(at.folder, 'service.log'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
   const problem = () => Object.assign(new Error(`it can not take: ${SPOKEN}`), { output: `stderr: ${SPOKEN}`, code: -32603 });

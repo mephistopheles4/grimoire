@@ -139,6 +139,9 @@ fixed first turn. A worktree that cannot be made, or an agent that does not
 open, ends the start in fixed words and leaves no lock. A failed fetch or
 install is told in the answer, and the start goes on.
 
+The pact may name a model whose id holds its effort. It is set as a model and an
+effort where the agent offers them apart, and else by that id.
+
 What an agent offers is known only once its session is open in the worktree,
 so a model or an effort can be refused only after the worktree is made. When a
 start fails there, after its worktree was made and before the service sent any

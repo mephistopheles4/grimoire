@@ -1,6 +1,6 @@
 # Brigade service claims
 
-What people rely on, each in at most 800 characters. To find the tests of a claim, search the tests for its citation, such as `brigade-service C5`.
+What people rely on, each in at most 800 characters. To find the tests of a claim, search the test files for its citation, such as `brigade-service C5`.
 
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->

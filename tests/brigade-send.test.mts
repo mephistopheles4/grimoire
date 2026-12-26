@@ -163,6 +163,7 @@ test('GRIM-87: a message whose first line is the wake line with a reason passes 
   assert.equal(coldRefusal({ to: 'build-1 [aaa111]', message: 'COLD WAKE: the owner asked' }, cold, NOW), undefined);
 });
 
+// Holds brigade-service C19.
 test('GRIM-87: anything short of the wake line and a reason is refused', () => {
   for (const message of [
     'go on\nCOLD WAKE: later line',
@@ -188,6 +189,7 @@ test('GRIM-87: a name in another letter case is checked, and a row spelled as se
   assert.equal(coldRefusal(say, [row('idle', 500, 'Build-1'), row('idle', 500, 'BUILD-1')], NOW), undefined);
 });
 
+// Holds brigade-service C19.
 test('C2: 59 minutes, exactly 60, or a busy row at any time passes on', () => {
   assert.equal(coldRefusal(say, [row('idle', 59)], NOW), undefined);
   assert.equal(coldRefusal(say, [row('idle', 60)], NOW), undefined);

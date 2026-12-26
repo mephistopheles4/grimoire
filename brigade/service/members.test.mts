@@ -671,7 +671,7 @@ test('GRIM-559 C6: a lead-id file of more than 500 records keeps every named rec
   assert.equal(openLeadIds(crowded, { namedKeys: all, error: problem => assert.fail(String(problem)) }).all().length, 510);
 });
 
-// Holds brigade-service C193.
+// Holds brigade-service C50, brigade-service C193.
 test('GRIM-562: the Brigade ids a hand-over file names are kept past 500 at load, by id or by alias', () => {
   const place = mkdtempSync(join(work, 'ids-'));
   const planted = leadRecords(562);
