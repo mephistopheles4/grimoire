@@ -306,7 +306,8 @@ decision log.
 
 In those apps, where `open_brigade` is among your tools and no `mcp__grimoire__`
 tool is, read `references/other-apps.md` first. In Claude Code `open_brigade`
-shows the page in the chat: call it once, when the owner asks to see it there.
+shows the page in the chat: call it once, when the owner asks to see it there
+or the turn that their `/brigade` gives you asks for it.
 
 ## Rules
 

@@ -1,5 +1,5 @@
 // How this session becomes the lead: the `/brigade` command, which opens the Brigade
-// panel in a browser, a head-chef load, the offer of the lead's tools, and the reports other sessions send.
+// panel in the chat or in a browser, a head-chef load, the offer of the lead's tools, and the reports other sessions send.
 
 import { atom, update } from 'claude-code'
 import type { Args, EngineInterface, Next } from 'claude-code'
@@ -32,7 +32,7 @@ import { offerStartTool } from './start-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { offerStopTool } from './stop-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { browserCommand } from './browser.ts'
+import { browserCommand, readyForChat } from './browser.ts'
 
 const leading = atom({ plugin: 'grimoire', key: 'leading' } as const, false)
 const reports = atom({ plugin: 'grimoire', key: 'reports' } as const, [])
@@ -109,9 +109,11 @@ async function offered($: EngineInterface): Promise<{ why?: string }> {
 // The fixed lines a head-chef load appends to the skill's text, or stores
 // as a note. Fixed text: nothing from the event, the roster or an error
 // reaches the model's prompt through them.
-const READY_LINE = `\`${TOOL}\` is ready: call it with the full roster on your next turn. This load opens nothing: the owner's /brigade opens the Brigade page in a browser.`
+const READY_LINE = `\`${TOOL}\` is ready: call it with the full roster on your next turn. This load opens nothing: the owner's /brigade opens the Brigade page.`
 // The turn the owner's bare /brigade hands the lead: fixed words, never typed ones (issue 478).
 const WAKE = 'The owner typed /brigade. Call set_roster now with the full roster of the sessions you lead.'
+/** Beside it where the chat draws pages: only a call of the model's puts one there. */
+const WAKE_IN_CHAT = `${WAKE} Then call open_brigade once: it shows the Brigade page in this chat.`
 // At most one bare wake and one level wake a minute, two in all, whatever
 // stamps the runs; the time of the last of each is held by the module alone, so
 // a reload starts them over.
@@ -119,14 +121,17 @@ const WAKE_GAP_MS = 60_000
 // The engine refuses a submit from inside the command's own hook, which holds
 // the turn the submit would wait on, so a short timer sends it after the reply.
 const WAKE_DELAY_MS = 500
-async function wakeLead($: EngineInterface) {
+/** Whether the turn is on its way. */
+async function wakeLead($: EngineInterface, text: string): Promise<boolean> {
   try {
     const now = await $.clock.now()
-    if (shared.lastWake !== undefined && now - shared.lastWake < WAKE_GAP_MS) return
+    if (shared.lastWake !== undefined && now - shared.lastWake < WAKE_GAP_MS) return false
     shared.lastWake = now
-    $.clock.after(WAKE_DELAY_MS, () => leadPost($, WAKE))
+    $.clock.after(WAKE_DELAY_MS, () => leadPost($, text))
+    return true
   } catch {
-    // No turn this time: the reply stands as it is.
+    // No turn this time.
+    return false
   }
 }
 const NOT_OFFERED_LINE = `\`${TOOL}\` could not be offered; keep no roster. Ask the owner to type /brigade, which offers it again.`
@@ -233,16 +238,25 @@ export async function brigadeTyped($: EngineInterface, e: Args<'command.run'>, n
   return { text: NO_SUCH_WORDS }
 }
 
-/** Bare `/brigade` (GRIM-678): what `/brigade browser` does, with the lead's tools offered and the lead's turn. Both come
+/** Bare `/brigade` typed here in a chat that draws pages (GRIM-767): the lead's turn puts the page into it, and no browser
+ *  opens. Undefined where the page cannot come that way, so the browser stays the way. */
+async function typedInChat($: EngineInterface): Promise<string | undefined> {
+  if (!(await readyForChat($)) || (await offered($)).why !== undefined) return undefined
+  return (await wakeLead($, WAKE_IN_CHAT)) ? BROWSER_SAYS.inChat : BROWSER_SAYS.inChatAlready
+}
+
+/** Bare `/brigade` in every other case (GRIM-678): what `/brigade browser` does, with the lead's tools offered and the lead's turn. Both come
  *  whether or not a page opened, since a roster needs none. Over Remote Control it answers with the join link in
  *  place of the page (GRIM-712), and from any other origin it does nothing. */
 async function bareTyped($: EngineInterface, origin: unknown) {
+  const inChat = isTypedHere(origin) ? await typedInChat($) : undefined
+  if (inChat !== undefined) return { text: inChat }
   const said = await browserCommand($, origin).catch(() => BROWSER_SAYS.failed)
   if (!isTypedHere(origin) && !isTypedAway(origin)) return { text: said }
   const { why } = await offered($)
   // The reply goes to the owner, not the lead, so the lead gets a turn of fixed words (issue 478), sent
   // from a timer once this hook has returned; the turn starts once the session is idle.
-  if (why === undefined) await wakeLead($)
+  if (why === undefined) await wakeLead($, WAKE)
   // The service's words can end on their next step, so this comes first.
   return { text: why === undefined ? said : `\`${TOOL}\` could not be offered (${why}), so the lead keeps no roster.\nNEXT: type /brigade again.\n${said}` }
 }

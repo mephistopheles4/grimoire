@@ -1134,7 +1134,7 @@ export const poll = async (w: World) => {
 }
 
 export const SKILL_TEXT = 'THE HEAD-CHEF SKILL TEXT'
-export const READY = "`set_roster` is ready: call it with the full roster on your next turn. This load opens nothing: the owner's /brigade opens the Brigade page in a browser."
+export const READY = "`set_roster` is ready: call it with the full roster on your next turn. This load opens nothing: the owner's /brigade opens the Brigade page."
 export const NOT_OFFERED = '`set_roster` could not be offered; keep no roster. Ask the owner to type /brigade, which offers it again.'
 export const load = ($: any, over: Record<string, unknown> = {}): Promise<{ text: string }> =>
   $.skill.prompt({ skill: 'head-chef', text: SKILL_TEXT, frontmatter: {}, source: 'plugin', pluginName: 'grimoire', path: 'C:\\skills\\head-chef\\SKILL.md', ...over })

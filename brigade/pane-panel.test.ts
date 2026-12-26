@@ -52,6 +52,48 @@ test('GRIM-678 line 1: bare /brigade at the computer opens the page and no pane,
   expect(seen.map(({ text, origin }) => [text, origin])).toEqual([[WAKE, { kind: 'plugin', name: 'grimoire' }]])
 })
 
+const IN_CHAT = { name: 'mcp__plugin_grimoire_brigade__open_brigade', description: 'Shows the page', mcp: true }
+test('GRIM-767: where the chat draws pages, bare /brigade has the lead show the page in it once and opens no browser, and /brigade browser opens one still', async ($, on) => {
+  const w = world(on)
+  const seen = submits(on)
+  const s = browserService(w, $)
+  await start($)
+  w.tools = [IN_CHAT]
+  w.registered.length = 0
+  expect((await typedLevel($, '')).text).toBe(BROWSER_SAYS.inChat)
+  expect(w.registered).toContain('set_roster')
+  // The page can draw this lead as soon as it is there.
+  expect(s.states.length > 0).toBe(true)
+  await sent(w)
+  expect(seen.map(({ text }) => text)).toEqual([`${WAKE} Then call open_brigade once: it shows the Brigade page in this chat.`])
+  expect((await typedLevel($, '')).text).toBe(BROWSER_SAYS.inChatAlready)
+  await sent(w)
+  expect([seen.length, s.opens]).toEqual([1, []])
+  expect((await typedBrowser($)).text).toBe(BROWSER_OPENED)
+  expect(s.opens.length).toBe(1)
+  await sent(w)
+  expect(seen.length).toBe(1)
+})
+
+test('GRIM-767: where the chat draws pages but the lead cannot be shown or gets no tools, bare /brigade does as it does without them', async ($, on) => {
+  const w = world(on)
+  const seen = submits(on)
+  const s = browserService(w, $)
+  s.isOld = true
+  await start($)
+  w.tools = [IN_CHAT]
+  const { text } = await typedLevel($, '')
+  expect(text).toBe('The Brigade service is being updated. Try again when no member is running.')
+  await sent(w)
+  expect(seen.map(one => one.text)).toEqual([WAKE])
+  await w.clock.advance(60_000)
+  s.isOld = false
+  w.failRegister = true
+  expect((await typedLevel($, '')).text).toMatch(/^`set_roster` could not be offered /)
+  await sent(w)
+  expect([seen.length, s.opens.length]).toEqual([1, 1])
+})
+
 test('GRIM-678 line 2: where the page cannot open, /brigade says why, and offers the tools and gives the turn all the same', async ($, on) => {
   const w = world(on)
   const seen = submits(on)

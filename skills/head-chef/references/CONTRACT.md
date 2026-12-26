@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.91.0
+Version: 2.92.0
 Kind: skill
 Level: Thorough
 
@@ -618,11 +618,12 @@ decision log.
 ### SKILL.md: Leading from the Antigravity or the Codex app
 
 Home: `SKILL.md`, the section "Leading from the Antigravity or the Codex app". Carries out: "Leading from the Antigravity or the Codex app".
-*Proposed*: new (GRIM-116), with "No notes" (2.27.0, GRIM-119), the Codex app (2.30.0, GRIM-134), its buttons (2.31.0, GRIM-135), "The buttons in Codex" taken out (2.35.0, GRIM-166), "Starting and stopping", "The members' reports" and "What you lack" (2.44.0, GRIM-286), and Antigravity wake notes (2.48.0, GRIM-320), and the reports by the lead's Brigade id and inbox, and "Brigade lines in this chat" in place of "Wake notes (Antigravity) and no notes (Codex)" (2.52.0, GRIM-355 for GRIM-357, spec 0055, the lead's decision 134). Its text moved to `references/other-apps.md` on the owner's marks, leaving a pointer (2.62.0, GRIM-506). The sign of the app, and `open_brigade` in Claude Code, are new (2.91.0, GRIM-767).
+*Proposed*: new (GRIM-116), with "No notes" (2.27.0, GRIM-119), the Codex app (2.30.0, GRIM-134), its buttons (2.31.0, GRIM-135), "The buttons in Codex" taken out (2.35.0, GRIM-166), "Starting and stopping", "The members' reports" and "What you lack" (2.44.0, GRIM-286), and Antigravity wake notes (2.48.0, GRIM-320), and the reports by the lead's Brigade id and inbox, and "Brigade lines in this chat" in place of "Wake notes (Antigravity) and no notes (Codex)" (2.52.0, GRIM-355 for GRIM-357, spec 0055, the lead's decision 134). Its text moved to `references/other-apps.md` on the owner's marks, leaving a pointer (2.62.0, GRIM-506). The sign of the app, and `open_brigade` in Claude Code, are new (2.91.0, GRIM-767), as is the call that `/brigade` asks for (2.92.0, GRIM-767).
 
 In those apps, where `open_brigade` is among your tools and no `mcp__grimoire__`
 tool is, read `references/other-apps.md` first. In Claude Code `open_brigade`
-shows the page in the chat: call it once, when the owner asks to see it there.
+shows the page in the chat: call it once, when the owner asks to see it there
+or the turn that their `/brigade` gives you asks for it.
 
 ### SKILL.md: Rules
 
@@ -1014,15 +1015,15 @@ Your work is <issue> in <repository>; find its record as that repository's own i
 ### references/roster.md: The roster
 
 Home: `references/roster.md`, the section "The roster". Carries out: "The brigade's record".
-*Proposed*: pending at 1.36.1: the contract held no clause for this opening, whose text sat only in this reference. That `/brigade` opens the page and a load opens nothing is *Proposed*, new (2.86.0, GRIM-678).
+*Proposed*: pending at 1.36.1: the contract held no clause for this opening, whose text sat only in this reference. That `/brigade` opens the page and a load opens nothing is *Proposed*, new (2.86.0, GRIM-678), and that it opens in the chat (2.92.0, GRIM-767).
 
 Read this before your first `set_roster` call in a session. It says how to
 keep the Brigade page's roster: the call's shape, its caps, and what each
 refusal means.
 
-The owner's `/brigade` opens the Brigade page in a browser. It shows one card
-per session, and the owner's to-dos. Loading this skill opens nothing, and the
-roster needs no page.
+The owner's `/brigade` opens the Brigade page, in this chat where the app draws
+pages and else in a browser. It shows one card per session, and the owner's
+to-dos. Loading this skill opens nothing, and the roster needs no page.
 
 ### references/roster.md: The call
 
@@ -1184,14 +1185,15 @@ refused call is said once in your next report.
 ### references/roster.md: The answers
 
 Home: `references/roster.md`, the section "The answers". Carries out: "The brigade's record".
-*Proposed*: pending at 1.36.1 in "It learns `set_roster` is ready from the `/brigade` reply", which was Proposed. The cue comes from the load's own line and the turn that `/brigade` gives, since the load opens no view: *Proposed*, new (2.86.0, GRIM-678).
+*Proposed*: pending at 1.36.1 in "It learns `set_roster` is ready from the `/brigade` reply", which was Proposed. The cue comes from the load's own line and the turn that `/brigade` gives, since the load opens no view: *Proposed*, new (2.86.0, GRIM-678), and that turn's ask for `open_brigade` (2.92.0, GRIM-767).
 
 - **No tool:** when `set_roster` is in neither your tool list nor your
   deferred tools, keep no roster, and carry on, unless a cue says the tool is
   ready on your next turn. Load a deferred tool before you call it.
 - **The cue:** when the line at the end of this skill's text, or the turn that
   the owner's `/brigade` gives you, says `set_roster` is ready or asks for it,
-  call it with the full roster.
+  call it with the full roster. When that turn asks for `open_brigade` too, call
+  it once after, also when the roster was refused.
 - **Not offered:** when that line, or a note from the mod (each starts
   "Brigade (plugin note): "), says the tool could not be offered or that
   nothing was started, keep no roster, and ask the owner to type `/brigade`.

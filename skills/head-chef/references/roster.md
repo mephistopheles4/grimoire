@@ -4,9 +4,9 @@ Read this before your first `set_roster` call in a session. It says how to
 keep the Brigade page's roster: the call's shape, its caps, and what each
 refusal means.
 
-The owner's `/brigade` opens the Brigade page in a browser. It shows one card
-per session, and the owner's to-dos. Loading this skill opens nothing, and the
-roster needs no page.
+The owner's `/brigade` opens the Brigade page, in this chat where the app draws
+pages and else in a browser. It shows one card per session, and the owner's
+to-dos. Loading this skill opens nothing, and the roster needs no page.
 
 ## The call
 
@@ -166,7 +166,8 @@ refused call is said once in your next report.
   ready on your next turn. Load a deferred tool before you call it.
 - **The cue:** when the line at the end of this skill's text, or the turn that
   the owner's `/brigade` gives you, says `set_roster` is ready or asks for it,
-  call it with the full roster.
+  call it with the full roster. When that turn asks for `open_brigade` too, call
+  it once after, also when the roster was refused.
 - **Not offered:** when that line, or a note from the mod (each starts
   "Brigade (plugin note): "), says the tool could not be offered or that
   nothing was started, keep no roster, and ask the owner to type `/brigade`.
