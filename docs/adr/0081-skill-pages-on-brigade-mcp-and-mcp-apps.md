@@ -48,6 +48,9 @@ panes.
   Claude also hides the tool from the model. Claude may ask the person at each call of a page, so
   one that the app held is made again only at a press. When Claude never asks for a page that opened
   in the chat, the page opens in the browser (page-link C41).
+- **The Brigade panel in Claude's chat (GRIM-767)** goes by the same mark and the same way of asking. It is
+  the lead's own that the chat's mod reported, since Claude's calls name no conversation. No hook of grimoire
+  answers Claude's question before a page's call: the owner may allow the page's tools by name in their own settings.
 - **Shared non-CLI skill builders (`page.mjs`):** Each skill's `render.mjs`
   remains an unconditional CLI entrypoint (`--check`, `--out`, `--text`,
   `--answers`, `--clean`), while `skills/eagle-eye/lib/page.mjs`,
@@ -134,3 +137,5 @@ listener on another address than `127.0.0.1`. Each is a new decision by the owne
 - **2026-12-25.** GRIM-719 gave a page in an app one live card, since two cards of a page took each other's
   commands, and `sent`, by which the page says that the app took its send. It also let the pages open in Claude
   Code's chat, so that a person there works on a page beside the talk, as in the other two apps.
+- **2026-12-26.** GRIM-767 took the Brigade panel into Claude's chat too, on the owner's words that it works in
+  Codex and Antigravity already, and that they can add allow rules to stop the questions.

@@ -3,7 +3,7 @@
 // and cuts the answer to what the panel draws. It carries no path, no connection and no
 // card's link to a session.
 
-import { LEVEL_NAMES, shownDecisions } from '../decisions.ts'
+import { LEVEL_NAMES, reviewCards, shownDecisions } from '../decisions.ts'
 import type { Wanted } from '../decisions.ts'
 import { movesOf, namedMember, sessionOfCard } from '../card-sessions.ts'
 import type { Said, SessionOfCard } from '../card-sessions.ts'
@@ -219,17 +219,27 @@ export const ownSlug = () => linearSlug(process.env.GRIMOIRE_LINEAR_SLUG)
 
 const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-/** What the lead gets when it opens the panel, and the page while it stands in the chat. Counts alone: no text of a member or a file. */
-export function countsOf({ leads, members }: { leads: Leads; members: Pick<Members, 'of'> }, connection: string, lead: string): string[] {
+/** The sessions that wait on the owner, by name, for the panel in Claude's chat: those that ask for a permission or to rejoin, and those that an open to-do is about. */
+export function waitingOf({ leads, members }: Pick<Sources, 'leads' | 'members'>, connection: string, lead: string, entries: readonly Entry[]): string[] {
   const own = members.of(connection, lead)
-  const [list, ticks, review] = [leads.roster(lead), leads.ticks(lead), leads.toReview(lead)]
+  const [list, ticks] = [leads.roster(lead), leads.ticks(lead)]
+  const over = 'value' in ticks ? [...ticks.value.done, ...ticks.value.ticking.map(({ name }) => name)] : []
+  const todos = 'value' in list ? (list.value?.todos ?? []).filter(({ id }) => !over.includes(id)) : []
+  const names = [...requestsOf(own).map(({ member }) => member.name), ...entriesOf(entries, own).map(({ name }) => name), ...members.rejoins(own).map(({ name }) => name), ...todos.flatMap(({ session }) => session ?? [])]
+  return [...new Set(names.map(name => oneLine(name, 80)))]
+}
+
+/** What the lead gets when it opens the panel, and the page while it stands in the chat. Counts alone: no text of a member or a file. */
+export function countsOf({ leads, members }: { leads: Sources['leads']; members: Pick<Members, 'of'> }, connection: string, lead: string): string[] {
+  const own = members.of(connection, lead)
+  const [list, ticks, review] = [leads.roster(lead), leads.ticks(lead), leads.review(lead)]
   const { level } = leads.autonomy(lead)
   const todos = 'value' in list && 'value' in ticks ? counted(waitingCount(list.value?.todos ?? [], ticks.value.done, ticks.value.ticking), 'to-do') : 'to-dos that cannot be read'
   return [
     counted(own.filter(isLive).length, 'live member'),
     todos,
     counted(requestsOf(own).length, 'waiting request'),
-    'value' in review ? `${counted(review.value.total, 'decision')} to review` : 'decisions that cannot be read',
+    'value' in review ? `${counted(reviewCards(review.value.logs, lead, review.value.states, new Set(), []).cards.length, 'decision')} to review` : 'decisions that cannot be read',
     `autonomy level: ${LEVEL_NAMES[level]}`,
   ]
 }

@@ -7,7 +7,7 @@ import { pageOf, viewOf } from '../apps.mjs'
 import { RESOURCE_MIME_TYPE } from '../panel/app-library.ts'
 import { assembleSkillPageApp } from '../pages/assemble.ts'
 import { entryOf, isOfModel, leadOfCall, lookOf, madeBy } from './hosts.ts'
-import { isClaudeThatDraws, getsSkillPages, hasPanel } from './leads.ts'
+import { isClaudeThatDraws, getsSkillPages, deliversIntoChat } from './leads.ts'
 import type { Args, Caller, Members } from './members.ts'
 import { OWN_STATE, READS_ONLY } from './panel-tools.ts'
 import {
@@ -409,7 +409,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         const res = await pages.open({
           leadId: resolved.leadId,
           host: who.host,
-          hasPanel: hasPanel(who),
+          hasPanel: deliversIntoChat(who),
           isClaudeThatDraws: isClaudeThatDraws(who),
           isUndrawn,
           card: cardOf(meta),

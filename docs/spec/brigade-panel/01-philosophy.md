@@ -2,7 +2,8 @@
 
 The Brigade panel shows one owner what their lead and its members are doing,
 and takes the owner's own presses. It is one page, which the Brigade service
-serves on every app. In Antigravity and the Codex app it stands beside the chat.
+serves on every app. In Antigravity and the Codex app it stands beside the chat, and in Claude's
+app in the chat or beside it.
 For a Claude Code lead, `/brigade` opens it in an ordinary browser on this
 machine, or in Claude Desktop's Browser pane, and the other leads can open it
 there too. In Claude Code the Brigade mod draws no view of its own: it keeps the

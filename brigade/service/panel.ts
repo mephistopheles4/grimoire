@@ -1,5 +1,5 @@
 // The Brigade panel's side of the service (docs/spec/brigade-panel/03-modules.md),
-// in Antigravity, in Codex and in a browser:
+// in Antigravity, in Codex, in Claude Code and in a browser:
 // its page, the lead's tools that go with it, and the tools that only the page may call.
 // The owner's presses come through here, and the chat's model may press as well, as the lead and
 // never as the owner: allowing a request, answering an entry on the owner's list and setting the
@@ -27,8 +27,8 @@ import { openHolds } from './holds.ts'
 import { openOwnerLines } from './owner-lines.ts'
 import type { LineOutcome } from './owner-lines.ts'
 import type { HeldFor } from './holds.ts'
-import { lookOf, metaFor } from './hosts.ts'
-import { goalFor, hasPanel, isLevel, isOfModel } from './leads.ts'
+import { lookOf, madeBy, metaFor } from './hosts.ts'
+import { goalFor, isClaudeThatDraws, isLevel, isOfModel, panelAppOf } from './leads.ts'
 import type { Checked, Leads } from './leads.ts'
 import { openLeadView } from './lead-view.ts'
 import { guestOf, OPEN_TERMINAL, OWNER_ENTRY, TAKE_BACK } from './members.ts'
@@ -37,7 +37,7 @@ import { readMic, stopMic, writeMicCommand } from './mic.ts'
 import type { Opener } from './opener.ts'
 import { FILE_RULE, LEAD_TOOLS, PANEL_URI, TOOLS_FOR } from './panel-tools.ts'
 import type { Tool } from './panel-tools.ts'
-import { countsOf, entriesOf, entryFields, ownSlug, requestFields, requestsOf, viewOf } from './panel-view.ts'
+import { countsOf, entriesOf, entryFields, ownSlug, requestFields, requestsOf, viewOf, waitingOf } from './panel-view.ts'
 import type { Sources } from './panel-view.ts'
 import type { Presser } from './phone-store.ts'
 import type { PullRequests } from './pulls.ts'
@@ -81,10 +81,16 @@ export type Panel = {
 const MIME = RESOURCE_MIME_TYPE
 
 /** What `resources/list` answers a caller that gets the panel. */
-export const panelResources = (who: Caller) => [{ uri: PANEL_URI, name: 'Brigade panel', mimeType: MIME, _meta: lookOf(who.host) }]
+export function panelResources(who: Caller) {
+  const app = panelAppOf(who)
+  return app ? [{ uri: PANEL_URI, name: 'Brigade panel', mimeType: MIME, _meta: lookOf(app) }] : []
+}
 
 /** The tools that go with the panel, for one caller. One that it is not offered is none. */
-export const panelTools = (who: Caller): Tool[] =>  hasPanel(who) ? TOOLS_FOR[who.host as Host] : []
+export function panelTools(who: Caller): Tool[] {
+  const app = panelAppOf(who)
+  return app ? TOOLS_FOR[app] : []
+}
 
 const MARKS = { read: 'read', flag: 'flagged', unflag: 'unflagged' } as const
 
@@ -179,8 +185,9 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   const linksInPane = new WeakMap<object, Map<string, string[]>>()
 
   function read(who: Caller, uri: unknown): object[] | undefined {
-    if (uri !== PANEL_URI) return undefined
-    return [{ uri: PANEL_URI, mimeType: MIME, text: (page ??= panelPage(depsDir)).replaceAll(HOST_MARK, who.host ?? ''), _meta: lookOf(who.host) }]
+    const app = panelAppOf(who)
+    if (uri !== PANEL_URI || !app) return undefined
+    return [{ uri: PANEL_URI, mimeType: MIME, text: (page ??= panelPage(depsDir)).replaceAll(HOST_MARK, app), _meta: lookOf(app) }]
   }
 
   /**
@@ -354,6 +361,40 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
       return done({ isOpen: opened === 'opened', said: WEB_SAYS[opened] })
     }
     return asker ? act(tool, asker, args, signal) : { refused: PANEL_REFUSALS.lead }
+  }
+
+  // --- who asks, for a Claude Code chat that draws pages (GRIM-767) ---
+
+  /** Of the lead that the chat's own mod reports: its calls name no conversation. */
+  function claudeAsker(who: Caller, asked: Asked): Asker | undefined {
+    const report = reports.of(who)
+    return report && { lead: report.session, who, meta: undefined, asked, sources: { usage, ...report.sources }, presser: 'owner' }
+  }
+
+  async function callInClaude(tool: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<PanelAnswer> {
+    const asked = askedInApp.get(who) ?? new Map()
+    askedInApp.set(who, asked)
+    const askerNow = () => claudeAsker(who, asked)
+    if (tool === 'open_brigade') {
+      const { byHand } = APP_WORDS['claude-code']
+      const asker = askerNow()
+      return { text: asker ? `Brigade: ${countsOf(asker.sources, who.connection, asker.lead).join(', ')}. ${byHand}` : byHand, data: { lead: asker?.lead ?? null } }
+    }
+    // Claude hides these tools from its model, and the service checks as well. Claude documents no mark, so a call without one is refused.
+    if (madeBy(meta) !== 'page') return { refused: PANEL_REFUSALS.pageOnly }
+    if (args.lead !== undefined && args.lead !== askerNow()?.lead) return { refused: PANEL_REFUSALS.lead }
+    if (tool !== 'panel_snapshot') {
+      const asker = askerNow()
+      return asker ? act(tool, asker, args, signal) : { refused: PANEL_REFUSALS.lead }
+    }
+    if (args.countsOnly === true) {
+      const asker = askerNow()
+      if (!asker) return done({ counts: [], waiting: [] })
+      return done({ counts: countsOf(asker.sources, who.connection, asker.lead), waiting: waitingOf(asker.sources, who.connection, asker.lead, members.ownerEntries()) })
+    }
+    // So that its first snapshot already says which repository a card that names none means.
+    await reports.settled(who)
+    return holds.ask('app', who, args, signal, () => snapshot(askerNow(), args, { fallbackMode: false, leads: [] }))
   }
 
   /** Keeps whether a part of the page is open, for every page and every lead. */
@@ -615,7 +656,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     for (const { member } of gathered.cards) if (member && reading.has(member.id)) member.wrote = wroteOf(member.id)
     // A Claude Code lead's calls name no conversation.
     // `lead` counts in its number: after a clear the mod must hear of the new session's snapshot, also when it draws the same.
-    const id = members.leadIdOf(who, press || isPane ? undefined : lead)
+    const id = members.leadIdOf(who, press || isPane || isClaudeThatDraws(who) ? undefined : lead)
     const around = { ...beside, linearSlug, lead }
     const view = isPane ? snapshots.forMod(id, gathered, around) : snapshots.seal(id, 'page', gathered, around)
     // A page that was open before the snapshot had a header reads `errors` here.
@@ -763,7 +804,12 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     view: openLeadView({ sources, members, snapshots, reports, canOpenChats: () => opener.canOpenApp(), failed: files.error }),
     call: (tool, who, args, signal, meta) => {
       if (!pageOf(who.host) && (tool === 'panel_next_wake' || tool === 'panel_wake_sent')) return Promise.resolve({ refused: PANEL_REFUSALS.notInApp })
-      return checked(TOOLS_FOR[who.host as Host], tool, args, async () => {
+      return checked(panelTools(who), tool, args, async () => {
+        if (isClaudeThatDraws(who)) {
+          const given = await callInClaude(tool, who, args, signal, meta)
+          // Where one of the owner's hooks covers the tool, Claude drops the data of an answer to a page, and keeps the text (GRIM-719).
+          return 'refused' in given || tool === 'open_brigade' ? given : { ...given, text: JSON.stringify(given.data) }
+        }
         if (!LEAD_TOOLS.some(({ name }) => name === tool)) return callOfPage(tool, who, args, signal, meta)
         const { data, ...said } = await callOfLead(tool, who, args, meta)
         // Codex gives its model `data` in place of the text, and the text says that the goal is data and what a level allows.

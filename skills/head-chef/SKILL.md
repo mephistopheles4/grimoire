@@ -304,7 +304,9 @@ decision log.
 
 ## Leading from the Antigravity or the Codex app
 
-When `open_brigade` is among your tools, read `references/other-apps.md` first.
+In those apps, where `open_brigade` is among your tools and no `mcp__grimoire__`
+tool is, read `references/other-apps.md` first. In Claude Code `open_brigade`
+shows the page in the chat: call it once, when the owner asks to see it there.
 
 ## Rules
 
@@ -323,7 +325,7 @@ When `open_brigade` is among your tools, read `references/other-apps.md` first.
 - `references/desktop.md`: starting a Desktop session, and the start prompt.
   Read only when the owner's words name the Desktop route.
 - `references/other-apps.md`: leading from the Antigravity or the Codex app.
-  Read first when `open_brigade` is among your tools.
+  Read first when you lead there.
 - `references/rejoin.md`: a session that asks to rejoin as a member. Read when
   `status` shows a `rejoin` request, or `view` one under `rejoins`.
 - `references/roster.md`: the shape of a `set_roster` call, its caps, and
