@@ -18,12 +18,12 @@ import { startService } from './service.ts';
 import { browser, connect, endNoted, request, WINDOWS_FOLDER, whyOf } from './stand-in.mts';
 import type { Running } from './processes.ts';
 import { endRecorded, runningAs } from './processes.ts';
-import { readTerminals, terminalEnv } from './terminal.ts';
+import { readTerminals, terminalEnv, TICKET_MS } from './terminal.ts';
 import { cutShort, HANG_MS, isRunning, shortTmp, until, untilEnded } from './wait.mts';
 import { onLines, parse, send } from './wire.ts';
 import { freePort } from './free-port.mts';
 import { guestThrough, roomOptions } from './phone-kit.mts';
-import { NEXT_LINE, PANEL_REFUSALS, REFUSALS, TERMINAL_SAYS } from './words.ts';
+import { NEXT_LINE, PANEL_REFUSALS, REFUSALS, RESUME_SAYS, TERMINAL_SAYS } from './words.ts';
 import type { ChildProcess, ExecFileSyncOptionsWithStringEncoding, SpawnOptions } from 'node:child_process';
 import type { Place } from './names.ts';
 import type { Choices } from './files.ts';
@@ -48,7 +48,7 @@ const refusedAs = (why: string) => `Refused: ${why}.`;
 /** The windows of a test: whether one opens, and what the last one was asked to run and said. */
 type Windows = { opens: boolean; tickets: string[]; areReal?: boolean; program?: string; choices?: Choices; words?: string[]; holder?: ChildProcess; said?: string };
 /** What the fake agent is told of its settings and of its hang. */
-type Plan = { offers?: { efforts: Record<string, string[]> }; hangs?: string; stays?: boolean; capabilities?: { loadSession: boolean; sessionCapabilities: { resume: object; close?: object } } };
+type Plan = { ask?: object; errors?: object; offers?: { efforts: Record<string, string[]> }; hangs?: string; stays?: boolean; capabilities?: { loadSession: boolean; sessionCapabilities: { resume: object; close?: object } } };
 type Own = NonNullable<Parameters<typeof acpAdapter>[1]>;
 type App = Awaited<ReturnType<typeof app>>;
 const open: Service[] = [];
@@ -922,4 +922,104 @@ test('claim 16: a real terminal window opens on this system, and the member come
   await untilEnded([shown.pid, holder!.pid], 'the harness and the holder have ended');
   await until(() => prompts().length === count + 1 && recordOf().state === 'idle', 'the member goes on');
   assert.deepEqual([agents().length, readTerminals(at.folder)], [2, []]);
+});
+
+/** What the fake agent asks for in a turn of `ask`. */
+const ASK = { call: { kind: 'execute', title: 'Run it', rawInput: { command: 'x' } }, options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Deny', kind: 'reject_once' }] };
+const ownerList = () => JSON.parse(readFileSync(join(at.folder, 'owner-list.json'), 'utf8')) as { id: string }[];
+/** Passes a request of the member to the owner, and answers the entry's id. */
+async function passed(lead: App) {
+  await lead.call('send', { member: 'worker', message: 'ask' });
+  await until(() => recordOf().state === 'waiting', 'it asks');
+  const { id } = recordOf().request;
+  assert.match(await lead.call('answer', { request: id, decision: 'owner' }), /^Passed request/);
+  await until(() => recordOf().state === 'idle' && prompts().some(text => text.includes('Run it was denied')), 'it has read the deny');
+  return id as string;
+}
+
+// Holds brigade-service C28.
+test("GRIM-778: the owner's Allow on an entry reaches a member that is on its way back from a terminal", LIMIT, async () => {
+  const { lead } = await withWorker({}, { ask: ASK });
+  const entry = await passed(lead);
+  await opened(lead);
+  writeFileSync(join(seat, 'plan.json'), JSON.stringify({ capabilities: RESUMES, holdsResume: true }));
+  close();
+  await until(() => linesOf('seen.jsonl').some(({ method }) => method === 'session/resume' || method === 'session/load'), 'its session is being opened');
+  const answer = await lead.tool('panel_answer_entry', { entry, decision: 'allow' }, OF_PAGE);
+  assert.equal(answer.isError, undefined, JSON.stringify(answer));
+  writeFileSync(join(seat, 'release'), 'go');
+  await until(() => recordOf().state === 'idle' && readTerminals(at.folder).length === 0 && prompts().some(text => text.endsWith(TERMINAL_SAYS.goOn())), 'it is back');
+  await lead.call('send', { member: 'worker', message: 'say after' });
+  await until(() => prompts().some(text => text.endsWith('say after')), 'a later message came');
+  assert.equal(prompts().filter(text => text.includes('The owner allowed Run it')).length, 1);
+});
+
+// Holds brigade-service C23.
+test('GRIM-778: a wait on a member wakes as the member goes into a terminal', LIMIT, async () => {
+  const { lead } = await withWorker();
+  const waited = lead.call('wait', { member: 'worker' });
+  await opened(lead);
+  assert.match(await waited, /^Changed\./);
+});
+
+// Holds brigade-service C157, brigade-service C192.
+test("GRIM-778: a member whose session does not open again after a terminal leaves no entry on the owner's list, and the lead of each message it holds is told", LIMIT, async () => {
+  const { lead } = await withWorker({}, { ask: ASK });
+  await passed(lead);
+  await opened(lead);
+  const other = await connect(at, { folder });
+  assert.match(await other.call('send', { member: 'worker', message: 'say one' }), /^held/);
+  assert.match(await lead.call('send', { member: 'worker', message: 'say two' }), /^held/);
+  const errors = { 'session/resume': { code: -32602, message: 'no' }, 'session/load': { code: -32602, message: 'no' } };
+  writeFileSync(join(seat, 'plan.json'), JSON.stringify({ capabilities: RESUMES, errors }));
+  close();
+  await until(() => readTerminals(at.folder).length === 0, 'it is let go');
+  assert.equal(recordOf().state, 'stopped');
+  assert.deepEqual(ownerList(), []);
+  const count = (text: string) => text.split(RESUME_SAYS.heldBack('worker', 1)).length - 1;
+  assert.equal(count(`${await other.call('read')}${await other.call('read')}`), 1);
+  await lead.call('read');
+  await lead.call('read');
+  const heard = lead.heard.join('\n');
+  assert.deepEqual([heard.split('because it could not be resumed').length - 1, count(heard)], [1, 0], 'its own lead gets one note');
+});
+
+// Holds brigade-service C162.
+test('GRIM-778: a second press is refused for as long as the harness takes to say what to run, so one window opens', LIMIT, async t => {
+  const adapters = harness();
+  const fake = adapters.get('fake')!;
+  const terminal = fake.terminal!;
+  let go!: () => void;
+  const isHeld = new Promise<void>(resolve => (go = resolve));
+  let count = 0;
+  adapters.set('fake', { ...fake, terminal: async (...given: Parameters<typeof terminal>) => (count++, await isHeld, terminal(...given)) });
+  const { lead } = await withWorker({ harnesses: adapters });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const first = lead.press('panel_open_terminal');
+  await until(() => count === 1, 'the first press asks what to run');
+  t.mock.timers.tick(60_000);
+  assert.equal(await lead.press('panel_open_terminal'), refusedAs(REFUSALS.terminalOpening));
+  go();
+  assert.deepEqual(await first, { said: TERMINAL_SAYS.opened('worker') });
+  assert.equal(windows.tickets.length, 1);
+});
+
+// Holds brigade-service C154.
+test('GRIM-778: a press whose ticket ran out before the harness said what to run opens no window, and says so', LIMIT, async t => {
+  const adapters = harness();
+  const fake = adapters.get('fake')!;
+  const terminal = fake.terminal!;
+  let go!: () => void;
+  let ask!: () => void;
+  const isHeld = new Promise<void>(resolve => (go = resolve));
+  const isAsked = new Promise<void>(resolve => (ask = resolve));
+  adapters.set('fake', { ...fake, terminal: async (...given: Parameters<typeof terminal>) => (ask(), await isHeld, terminal(...given)) });
+  const { lead } = await withWorker({ harnesses: adapters });
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const press = lead.press('panel_open_terminal');
+  await isAsked;
+  t.mock.timers.tick(TICKET_MS);
+  go();
+  assert.equal(await press, refusedAs(REFUSALS.terminalTicket));
+  assert.equal(windows.tickets.length, 0);
 });

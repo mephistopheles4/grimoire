@@ -3309,10 +3309,10 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     member.heldNotes = undefined
   }
 
-  /** Tells each sender's lead how many messages a member that did not resume holds back (GRIM-559 C8). */
-  function tellHeld(member: Member): void {
+  /** Tells each sender's lead how many messages a member that did not resume holds back (GRIM-559 C8), but for `told`, a lead that knows. */
+  function tellHeld(member: Member, told?: string): void {
     dropHeldNotes(member)
-    member.heldNotes = [...leadsOf(member, member.held)].map(([id, count]) => ({ id, line: inboxes.put(id, { text: RESUME_SAYS.heldBack(member.record.name, count), firstLine: FIRST_LINES.service, stays: true }) }))
+    member.heldNotes = [...leadsOf(member, member.held)].filter(([id]) => id !== told).map(([id, count]) => ({ id, line: inboxes.put(id, { text: RESUME_SAYS.heldBack(member.record.name, count), firstLine: FIRST_LINES.service, stays: true }) }))
   }
 
   /**
@@ -3475,7 +3475,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     // A window that never came: its ticket is good no more.
     if (member.terminal) dropTicket(member)
     const ticket = randomBytes(16).toString('hex')
-    const terminal: Terminal = { phase: 'opening', ticket, pressableAt: Date.now() + WINDOW_MS, openedAt: 0, was: 'live', ...(guest === undefined ? {} : { guest }) }
+    const terminal: Terminal = { phase: 'opening', ticket, pressableAt: Infinity, openedAt: 0, was: 'live', ...(guest === undefined ? {} : { guest }) }
     member.terminal = terminal
     terminal.expiry = setTimeout(() => member.terminal === terminal && terminal.phase === 'opening' && dropTicket(member), TICKET_MS).unref()
     const run = await terminalRun(member)
@@ -3483,6 +3483,9 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       if (member.terminal === terminal) dropTicket(member)
       return run
     }
+    // The ticket ran out while the harness said what to run: a window would have nothing to open.
+    if (member.terminal !== terminal) return { refused: refusal() ?? REFUSALS.terminalTicket }
+    terminal.pressableAt = Date.now() + WINDOW_MS
     const { open, command } = terminals as NonNullable<typeof terminals>
     const claimed = new Promise<true>(resolve => (terminal.onClaim = () => resolve(true)))
     const isOpened = await open(command(ticket), ticket).catch(problem => (files.error('terminal window', Object.assign(new Error('the opener did not start'), { code: (problem as NodeJS.ErrnoException).code })), false))
@@ -3565,6 +3568,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     member.stopping = undefined
     save(member)
     if (member.keeping) keep(member)
+    wake(member)
     changed()
     // A service that ends starts nothing. The next one finds the member here, with no process of a harness.
     if (isClosing) return
@@ -3661,6 +3665,9 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (why !== undefined) {
       member.goOn = undefined
       member.notResumed = 'session'
+      ownerList.ended(record.id)
+      // The note below tells its own lead.
+      tellHeld(member, leadOfKey(record.lead)?.id)
     }
     // This note is the one that wakes the lead: the wake tracker's own for the resume would be a second.
     const conversation = parseLeadKey(ownerLeadKey(member) ?? record.lead).conversation
