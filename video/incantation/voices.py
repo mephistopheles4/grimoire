@@ -16,7 +16,9 @@ import numpy as np
 import ptts
 
 FPS = 30
-SEED = 7
+SEED = 7  # a line of lines.json may name its own, when this one gives a take that is hard to follow
+SPEECH = 0.141  # how loud every line's speech is made, as RMS: about -18 LUFS
+CEILING = 0.85  # no sample above -1.4 dBFS
 
 lines_path, out_dir, voice_dir = sys.argv[1:4]
 script = json.load(open(lines_path, encoding="utf-8"))
@@ -47,18 +49,33 @@ def read_cloud(path):
     return a
 
 
+def leveled(a):
+    # The voices come at levels up to 14 dB apart. Each line is brought to one level, measured where it
+    # speaks and not in its pauses, and the few peaks above the ceiling are bent under it, not cut.
+    step = rate // FPS
+    frames = np.array([np.sqrt(np.mean(a[i : i + step] ** 2)) for i in range(0, len(a), step)])
+    spoken = frames[frames > 0.1 * frames.max()]
+    a = a * (SPEECH / np.sqrt(np.mean(spoken**2)))
+    knee = 0.65
+    over = np.abs(a) > knee
+    room = CEILING - knee
+    a[over] = np.sign(a[over]) * (knee + room * np.tanh((np.abs(a[over]) - knee) / room))
+    return a.astype(np.float32)
+
+
 report = {}
 for line in script["lines"]:
     voice = script["voices"][line["who"]]
     if line["who"] in cloud_roles:
         a = read_cloud(cloud_files[line["id"]])
     else:
-        a = np.asarray(tts.synth(line["text"], voice=voice, seed=SEED), dtype=np.float32)
+        a = np.asarray(tts.synth(line["text"], voice=voice, seed=line.get("seed", SEED)), dtype=np.float32)
     # Trim the silence the model leaves at each end, then keep 60 ms of air.
     loud = np.nonzero(np.abs(a) > 0.01)[0]
     if loud.size:
         pad = int(0.06 * rate)
         a = a[max(0, loud[0] - pad) : loud[-1] + pad]
+    a = leveled(a)
     pcm = (np.clip(a, -1.0, 1.0) * 32767).astype("<i2")
     with wave.open(os.path.join(out_dir, line["id"] + ".wav"), "wb") as w:
         w.setnchannels(1)

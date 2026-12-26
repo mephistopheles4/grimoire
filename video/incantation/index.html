@@ -1,427 +1,398 @@
 <!doctype html>
 <html lang="en">
-<!-- How Incantation works: a first cut, all in HyperFrames. SCRIPT.md beside this file says what each
-     scene shows and says. Every name, file, test and line here is made up. The page on the right is
-     re-created from brigade/voice (DESIGN.md, page.css) at video size; its creature is the page's own
-     creature.js, which make.mts copies into assets/page/. -->
+<!-- The Incantation film, fifth cut. SCRIPT.md beside this file says what each scene shows and says; every person, name,
+     file and page in it is made up. It is drawn on a stage of 960 x 540, shown at twice that. One house with three rooms, and
+     a camera that moves through it. The Incantation pages are the real ones, as page.html drew them (assets/page/pages.js),
+     over the page's own creature. Everything is worked out from the film's time and the times of the spoken lines, which
+     "node make.mts times" writes below: no other place holds a time of the film. -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=1920, height=1080">
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
 <script src="assets/voice/voice.js"></script>
 <script src="assets/page/creature.js"></script>
+<script src="assets/page/pages.js"></script>
 <style>
-  :root {
-    /* The Brigade panel's dark colours (brigade/panel/panel.css). */
-    --ground: #161a19; --raised: #212725; --line: #353e3b; --edge: #7b8985;
-    --text: #e6ebe9; --soft: #a5b1ad; --strong-soft: #c9d1ce; --see-through: rgba(230, 235, 233, 0.14);
-    --you: #8ab8ff; --you-bg: #17263d; --bad: #ff9a90; --bad-line: #c9564c; --good: #7fcf9b; --warn: #f0b45a;
-    --claude: #b79bff;
-    --sans: Inter, sans-serif; --mono: 'JetBrains Mono', monospace;
-  }
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #101413; color: var(--text); font-family: var(--sans); }
-  #root { position: relative; width: 100%; height: 100%; background: #101413; }
-  .full { position: absolute; inset: 0; }
-
-  /* Title and end card */
-  .card { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-  .word { font-size: 148px; font-weight: 700; letter-spacing: -0.04em; line-height: 1; }
-  .word .dot { color: var(--claude); }
-  .tag { margin-top: 28px; font-size: 44px; color: var(--strong-soft); }
-  .fine { margin-top: 44px; font-size: 26px; color: var(--soft); }
-
-  /* Where you are, and where the work is */
-  #where { position: absolute; left: 90px; top: 46px; display: flex; gap: 28px; font-size: 24px; opacity: 0; }
-  #where .you-are { color: var(--text); font-weight: 700; }
-  #where .soft { color: var(--soft); }
-
-  /* The chat: a Claude Code session in a terminal, made up */
-  #chat { position: absolute; left: 90px; top: 110px; width: 1040px; height: 860px; border: 1px solid var(--line); border-radius: 14px; background: #0c0f0e; overflow: hidden; }
-  #chat .bar { height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 22px; border-bottom: 1px solid var(--line); font-size: 20px; color: var(--soft); }
-  #chat .bar i { width: 13px; height: 13px; border-radius: 50%; background: var(--line); }
-  #chat .bar b { margin-left: 12px; font-weight: 400; }
-  #log { position: absolute; left: 0; right: 0; top: 52px; bottom: 150px; display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; padding: 24px 30px; overflow: hidden; font-family: var(--mono); font-size: 22px; line-height: 1.45; }
-  #log > div { display: none; }
-  #log > div.on { display: block; }
-  .me { color: var(--text); }
-  .me::before { content: '> '; color: var(--soft); }
-  .heard { padding: 8px 14px; border-left: 3px solid var(--you); background: var(--you-bg); }
-  .heard .tagline { color: var(--you); }
-  .reply::before { content: '● '; color: var(--claude); }
-  .tool::before { content: '● '; color: var(--good); }
-  .tool .soft, .reply .soft { color: var(--soft); }
-  .tool .ok { color: var(--good); }
-  .fail { color: var(--bad); }
-  .stopped { color: var(--soft); }
-  /* The mic band above the prompt, as Claude Code draws it */
-  #band { position: absolute; left: 30px; right: 30px; bottom: 82px; height: 50px; display: flex; align-items: center; gap: 14px; padding: 0 16px; border: 1px solid var(--line); border-radius: 8px; font-size: 20px; opacity: 0; }
-  #band .pip { width: 12px; height: 12px; border-radius: 50%; background: #5c99db; }
-  #band .said { flex: 1; min-width: 0; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #prompt { position: absolute; left: 30px; right: 30px; bottom: 22px; height: 50px; display: flex; align-items: center; padding: 0 16px; border: 1px solid var(--edge); border-radius: 8px; font-family: var(--mono); font-size: 22px; }
-  #prompt::before { content: '> '; color: var(--soft); white-space: pre; }
-  #typed { white-space: pre; }
-  #caret { width: 12px; height: 26px; background: var(--text); opacity: 0.7; }
-
-  /* The Incantation page in a browser, re-created at video size */
-  #page { position: absolute; left: 1210px; top: 110px; width: 640px; height: 860px; border: 1px solid var(--line); border-radius: 14px; background: var(--ground); overflow: hidden; }
-  #page .bar { position: relative; z-index: 1; height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 22px; border-bottom: 1px solid var(--see-through); font-size: 20px; color: var(--soft); background: var(--ground); }
-  #page .bar i { width: 13px; height: 13px; border-radius: 50%; background: var(--line); }
-  #page .bar b { margin-left: 12px; font-weight: 400; }
-  #creature { position: absolute; left: 0; top: 52px; width: 640px; height: 808px; color: var(--strong-soft); }
-  .face { position: absolute; left: 0; right: 0; top: 52px; bottom: 0; padding: 22px 30px; }
-  .row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-  .state { font-size: 30px; font-weight: 700; }
-  .mic { font-size: 19px; color: var(--strong-soft); }
-  .home { height: 264px; margin: 10px 0 14px; }
-  .mutes { display: flex; gap: 12px; }
-  .icon { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--edge); border-radius: 8px; background: var(--ground); color: var(--text); }
-  .icon svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  .icon.stop { margin-left: auto; border-color: var(--bad-line); color: var(--bad); }
-  .icon.stop rect { fill: currentColor; }
-  .said-box { margin-top: 26px; border-top: 1px solid var(--see-through); padding-top: 16px; }
-  .said-box h3 { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
-  #said { display: flex; flex-direction: column; justify-content: flex-end; height: 300px; overflow: hidden; list-style: none; }
-  #said li { display: none; padding: 10px 0; border-top: 1px solid var(--see-through); font-size: 21px; line-height: 1.4; color: var(--strong-soft); }
-  #said li.on { display: block; }
-  #said li.last { color: var(--text); }
-  .off-face { position: absolute; left: 30px; right: 30px; top: 74px; display: none; }
-  .off-face h2 { font-size: 26px; font-weight: 700; margin-bottom: 10px; }
-  .off-face p { font-size: 21px; line-height: 1.45; color: var(--strong-soft); }
-  .off-face .why { margin-top: 10px; }
-  .solid { display: inline-block; margin-top: 18px; padding: 10px 18px; border-radius: 8px; background: var(--text); color: var(--ground); font-size: 20px; font-weight: 700; }
-
-  /* Diagrams over the chat */
-  .diagram { position: absolute; left: 90px; top: 110px; width: 1040px; height: 860px; border: 1px solid var(--line); border-radius: 14px; background: #0c0f0e; opacity: 0; }
-  .diagram h2 { position: absolute; left: 60px; top: 60px; font-size: 40px; font-weight: 700; letter-spacing: -0.02em; }
-  .diagram .sub { position: absolute; left: 60px; top: 118px; font-size: 24px; color: var(--soft); }
-  .box { position: absolute; display: flex; flex-direction: column; justify-content: center; padding: 18px 22px; border: 1px solid var(--edge); border-radius: 10px; background: var(--raised); font-size: 24px; font-weight: 700; opacity: 0; }
-  .box small { display: block; margin-top: 6px; font-size: 18px; font-weight: 400; color: var(--soft); }
-  .arrow { position: absolute; height: 2px; background: var(--edge); opacity: 0; }
-  .arrow::after { content: ''; position: absolute; right: -2px; top: -6px; border: 7px solid transparent; border-left: 10px solid var(--edge); border-right: 0; }
-  .note { position: absolute; font-size: 24px; color: var(--strong-soft); opacity: 0; }
-  .meter { position: absolute; display: flex; align-items: center; gap: 5px; height: 90px; }
-  .meter i { width: 9px; height: 8px; border-radius: 3px; background: #5fbf74; }
-
-  /* The turn's clock */
-  .track { position: absolute; height: 54px; border-radius: 8px; overflow: hidden; background: var(--raised); border: 1px solid var(--line); }
-  .track .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; }
-  .track span { position: absolute; left: 16px; top: 0; bottom: 0; display: flex; align-items: center; font-size: 20px; color: var(--text); }
-  .spin { position: absolute; padding: 10px 18px; border-radius: 22px; background: #3a2f63; color: var(--claude); font-size: 24px; opacity: 0; }
-
-  /* Small labels that point at what just happened */
-  .flag { position: absolute; padding: 8px 16px; border-radius: 8px; font-size: 22px; font-weight: 700; opacity: 0; }
-  .flag.say { background: #3a2f63; color: var(--claude); }
-  .flag.yes { background: #17331f; color: var(--good); }
-  .flag.over { background: #17263d; color: var(--you); }
+  /* The Brigade panel's dark colours (brigade/panel/panel.css). The body has the page's ground, which the creature reads. */
+  :root { --ground: #161a19; --raised: #212725; --text: #e6ebe9; --soft: #a5b1ad; --strong: #c9d1ce; --claude: #b79bff; --good: #7fcf9b; --you: #8ab8ff; --you-bg: #17263d; color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; }
+  /* The computer's own fonts, by name: a film is rendered on the computer that has them. */
+  @font-face { font-family: 'Segoe UI Variable Text'; src: local('Segoe UI Variable Text'), local('Segoe UI'); font-weight: 400; }
+  @font-face { font-family: 'Segoe UI Variable Text'; src: local('Segoe UI Variable Text Semibold'), local('Segoe UI Semibold'); font-weight: 600; }
+  @font-face { font-family: 'Segoe UI Variable Text'; src: local('Segoe UI Variable Text Bold'), local('Segoe UI Bold'); font-weight: 700; }
+  @font-face { font-family: 'Cascadia Mono'; src: local('Cascadia Mono'), local('Consolas'); }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #161a19; color: var(--text); font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif; }
+  #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #0e1312; }
+  #stage { position: absolute; left: 0; top: 0; width: 960px; height: 540px; transform: scale(2); transform-origin: 0 0; }
+  #house { position: absolute; left: 0; top: 0; width: 960px; height: 540px; }
+  .title { position: absolute; left: 60px; top: 42px; }
+  .title b { display: block; font-size: 76px; line-height: 1; letter-spacing: -.04em; font-weight: 700; }
+  .title i { color: var(--claude); font-style: normal; }
+  .title span { display: block; margin-top: 12px; font-size: 25px; color: var(--strong); }
+  #earlier { position: absolute; left: 24px; top: 22px; padding: 6px 13px 7px; border-radius: 8px; background: rgb(8 11 10 / .9); font-size: 18px; }
+  .device { position: absolute; overflow: hidden; background: var(--ground); box-shadow: 0 18px 40px -10px rgb(0 0 0 / .65); }
+  .face { position: relative; transform-origin: 0 0; }
+  .face canvas, .face iframe { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 0; }
+  .face canvas { color: #c5cdca; }
+  .phone { border: 7px solid #050706; border-radius: 26px; outline: 1px solid #4a5551; }
+  .window { border: 1px solid #4a5551; border-radius: 9px; }
+  .window .bar { height: 26px; padding: 0 12px; background: var(--raised); color: var(--soft); font-size: 13px; line-height: 26px; }
+  .chat { background: #0c0f0e; }
+  .chat .log { padding: 16px 18px; font: 17px/1.45 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace; }
+  .chat p + p { margin-top: 13px; }
+  .chat .heard { padding: 7px 10px; border-radius: 5px; background: var(--you-bg); }
+  .chat .heard b { color: var(--you); font-weight: 400; }
+  .chat .soft { color: var(--soft); } .chat .good { color: var(--good); }
+  #tap { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; border: 2px solid #fff; background: rgb(126 87 230 / .55); box-shadow: 0 0 0 1px rgb(0 0 0 / .5); }
+  /* What is said now, for a film that is watched with no sound. */
+  #said { position: absolute; left: 0; right: 0; bottom: 20px; display: flex; justify-content: center; }
+  #said p { max-width: 860px; padding: 9px 18px 10px; border-radius: 9px; background: rgb(8 11 10 / .9); font-size: 24px; line-height: 1.3; text-align: center; text-wrap: balance; }
+  #said b { margin-right: 9px; color: var(--soft); font-weight: 500; }
 </style>
 </head>
 <body>
-<div id="root" data-composition-id="main" data-start="0" data-duration="119.3" data-width="1920" data-height="1080">
-
-  <section id="title" class="clip full card" data-start="0" data-duration="9.75" data-track-index="0">
-    <div id="title-in">
-      <div class="word">incantation<span class="dot">.</span></div>
-      <div class="tag">A familiar at your shoulder.</div>
-      <div class="fine">Keep your work moving while you're away from the desk.</div>
-    </div>
-  </section>
-
-  <section id="desk" class="clip full" data-start="9.35" data-duration="100.65" data-track-index="0">
-    <div id="desk-in" class="full">
-
-      <div id="where"><span class="you-are">You: in the kitchen, making dinner</span><span class="soft">Claude Code: on the computer in the other room</span></div>
-
-      <div id="chat">
-        <div class="bar"><i></i><i></i><i></i><b>Claude Code</b></div>
-        <div id="log">
-          <div class="me" data-at="10.97">/incantation</div>
-          <div class="reply" data-at="11.35">Starting voice. <span class="soft">The first start warms the local models.</span></div>
-          <div class="reply" data-at="16.82">Voice is on. <span class="soft">Say "that's all" to stop.</span></div>
-          <div class="heard" data-at="34.36"><span class="tagline">[voice]</span> How did the test run go?</div>
-          <div class="reply" data-at="55.04">Two tests failed, both on the same timeout.<br><span class="fail">  ✗ sync › times out after 30 s</span><br><span class="fail">  ✗ upload › times out after 30 s</span></div>
-          <div class="heard" data-at="72.41"><span class="tagline">[voice]</span> No, fix the timeout, and run them again.</div>
-          <div class="reply" data-at="72.81">So you want me to fix the timeout, and run the tests again. Shall I?</div>
-          <div class="heard" data-at="79.5"><span class="tagline">[voice]</span> Go ahead.</div>
-          <div class="tool" data-at="79.99">Update <span class="soft">sync.mjs  +3 −2</span></div>
-          <div class="tool" data-at="82.08">Run <span class="soft">the tests</span>  <span class="ok">✓ 12 passed</span></div>
-          <div class="reply" data-at="87.32">Fixed it, and all twelve tests passed.</div>
-          <div class="heard" data-at="95.29"><span class="tagline">[voice]</span> Thanks. File an issue to tidy the timeouts later.</div>
-          <div class="tool" data-at="95.64">Filed <span class="soft">"Tidy the timeouts"</span></div>
-          <div class="heard" data-at="105.07"><span class="tagline">[voice]</span> That's all.</div>
-          <div class="stopped" data-at="105.67">Stopped listening.</div>
-        </div>
-        <div id="band"><span class="pip"></span><b id="band-word">Listening</b><span class="said" id="band-said"></span></div>
-        <div id="prompt"><span id="typed"></span><span id="caret"></span></div>
-      </div>
-
-      <div id="page">
-        <div class="bar"><i></i><i></i><i></i><b>Incantation</b></div>
-        <canvas id="creature" aria-hidden="true"></canvas>
-        <div class="face" id="on-face">
-          <div class="row"><span class="state" id="state">Starting</span><span class="mic" id="mic">The mic is opening</span></div>
-          <div class="home" id="home"></div>
-          <div class="mutes">
-            <span class="icon"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></span>
-            <span class="icon"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></span>
-            <span class="icon stop"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg></span>
-          </div>
-          <div class="said-box">
-            <h3>What the chat said</h3>
-            <ul id="said">
-              <li data-at="19.13">Hi. I'm listening. What shall we look at?</li>
-              <li data-at="34.41">One sec.</li>
-              <li data-at="55.24">Two tests failed, both on the same timeout. Want the details?</li>
-              <li data-at="72.81">So you want me to fix the timeout, and run the tests again. Shall I?</li>
-              <li data-at="87.42">Fixed it, and all twelve tests passed. While I was in there, I noticed the…</li>
-              <li data-at="95.64">I'll file that as a new issue now.</li>
-            </ul>
-          </div>
-        </div>
-        <div class="off-face" id="off-face">
-          <h2>Voice is off</h2>
-          <p class="why">You ended it by voice.</p>
-          <span class="solid">Start listening</span>
-        </div>
-      </div>
-
-      <div class="diagram" id="d-ear">
-        <h2>It listens all the time</h2>
-        <div class="sub">Every 30 ms, on your own computer</div>
-        <div class="box" id="ear-mic" style="left:60px; top:300px; width:170px; height:120px;">Mic</div>
-        <div class="arrow" id="ear-a1" style="left:236px; top:360px; width:60px;"></div>
-        <div class="box" id="ear-aec" style="left:302px; top:300px; width:210px; height:120px;">Echo canceller<small>drops its own voice</small></div>
-        <div class="arrow" id="ear-a2" style="left:518px; top:360px; width:60px;"></div>
-        <div class="box" id="ear-vad" style="left:584px; top:300px; width:200px; height:120px;">Speech detector<small>is it a voice?</small></div>
-        <div class="arrow" id="ear-a3" style="left:790px; top:360px; width:40px;"></div>
-        <div class="box" id="ear-gate" style="left:836px; top:300px; width:150px; height:120px;">Loudness gate<small>not a click</small></div>
-        <div class="meter" id="ear-meter" style="left:60px; top:520px;"></div>
-        <div class="note" id="ear-you" style="left:60px; top:660px;">You: "How did the test run go?"</div>
-      </div>
-
-      <div class="diagram" id="d-wait">
-        <h2>It waits for you to finish</h2>
-        <div class="sub">A pause closes your turn; an unfinished one gets more time</div>
-        <div class="track" id="wait-speech" style="left:60px; top:300px; width:300px;"><div class="fill" style="width:100%; background:#2c4f37;"></div><span>You speak</span></div>
-        <div class="track" id="wait-quiet" style="left:370px; top:300px; width:300px;"><div class="fill" id="wait-quiet-fill" style="background:#2f3b4f;"></div><span>1.5 s quiet</span></div>
-        <div class="spin" id="wait-spin" style="left:690px; top:302px;">"One sec."</div>
-        <div class="track" id="wait-hold" style="left:370px; top:420px; width:500px;"><div class="fill" id="wait-hold-fill" style="background:#4a3f1c;"></div><span>+2.5 s if you sound unfinished, up to 3 times</span></div>
-        <div class="note" id="wait-never" style="left:60px; top:540px;">Never sooner. Then your words go to the chat.</div>
-      </div>
-
-      <div class="diagram" id="d-text">
-        <h2>Words, not audio</h2>
-        <div class="sub">Hearing and speaking run on your CPU</div>
-        <div class="box" id="tx-pc" style="left:60px; top:240px; width:560px; height:470px; justify-content:flex-start; background:transparent;">Your computer</div>
-        <div class="box" id="tx-mic" style="left:100px; top:320px; width:150px; height:90px;">Mic</div>
-        <div class="arrow" id="tx-a1" style="left:256px; top:365px; width:50px;"></div>
-        <div class="box" id="tx-stt" style="left:312px; top:320px; width:270px; height:90px;">Parakeet<small>speech to text</small></div>
-        <div class="box" id="tx-tts" style="left:312px; top:580px; width:270px; height:90px;">Phonon<small>text to speech</small></div>
-        <div class="note" id="tx-words" style="left:100px; top:450px; width:480px;">"How did the test run go?"</div>
-        <div class="arrow" id="tx-a2" style="left:626px; top:365px; width:150px;"></div>
-        <div class="note" id="tx-only" style="left:640px; top:318px; font-size:20px;">text only</div>
-        <div class="box" id="tx-claude" style="left:784px; top:320px; width:200px; height:90px;">Claude<small>the model's provider</small></div>
-        <div class="note" id="tx-stays" style="left:60px; top:740px; color:var(--good);">No audio leaves your machine.</div>
-      </div>
-
-      <div class="flag say" id="f-say" style="right:820px; top:113px;">It says it back first</div>
-      <div class="flag yes" id="f-yes" style="right:820px; top:113px;">Acts only on a clear yes</div>
-      <div class="flag over" id="f-over" style="right:820px; top:113px;">You talked over it. It stopped at once.</div>
-    </div>
-  </section>
-
-  <section id="end" class="clip full card" data-start="109.42" data-duration="9.87" data-track-index="0">
-    <div id="end-in">
-      <div class="word">incantation<span class="dot">.</span></div>
-      <div class="tag">Think out loud together.</div>
-      <div class="fine">Hearing and speaking run on your own computer. What is heard reaches the model as text.</div>
-    </div>
-  </section>
-
-  <!-- The voice: Fenrir narrates and Vindemiatrix is you (Gemini, through OpenRouter); Everly is Claude (the Phonon voice Incantation speaks with). -->
-  <audio id="n01" class="clip" src="assets/voice/n01.wav" data-start="0.8" data-duration="8.03" data-volume="1" data-track-index="2"></audio>
-  <audio id="n02" class="clip" src="assets/voice/n02.wav" data-start="9.95" data-duration="8.79" data-volume="1" data-track-index="2"></audio>
-  <audio id="c01" class="clip" src="assets/voice/c01.wav" data-start="19.13" data-duration="3.24" data-volume="0.9" data-track-index="3"></audio>
-  <audio id="n03" class="clip" src="assets/voice/n03.wav" data-start="23.23" data-duration="7.62" data-volume="1" data-track-index="2"></audio>
-  <audio id="y01" class="clip" src="assets/voice/y01.wav" data-start="31.43" data-duration="1.37" data-volume="0.9" data-track-index="4"></audio>
-  <audio id="c02" class="clip" src="assets/voice/c02.wav" data-start="34.41" data-duration="0.79" data-volume="0.9" data-track-index="3"></audio>
-  <audio id="n04" class="clip" src="assets/voice/n04.wav" data-start="35.71" data-duration="8.93" data-volume="1" data-track-index="2"></audio>
-  <audio id="n05" class="clip" src="assets/voice/n05.wav" data-start="45.19" data-duration="9.44" data-volume="1" data-track-index="2"></audio>
-  <audio id="c03" class="clip" src="assets/voice/c03.wav" data-start="55.24" data-duration="4.02" data-volume="0.9" data-track-index="3"></audio>
-  <audio id="n06" class="clip" src="assets/voice/n06.wav" data-start="59.84" data-duration="7.5" data-volume="1" data-track-index="2"></audio>
-  <audio id="y02" class="clip" src="assets/voice/y02.wav" data-start="67.96" data-duration="2.95" data-volume="0.9" data-track-index="4"></audio>
-  <audio id="c04" class="clip" src="assets/voice/c04.wav" data-start="72.81" data-duration="4.05" data-volume="0.9" data-track-index="3"></audio>
-  <audio id="y03" class="clip" src="assets/voice/y03.wav" data-start="77.51" data-duration="0.46" data-volume="0.9" data-track-index="4"></audio>
-  <audio id="n07" class="clip" src="assets/voice/n07.wav" data-start="79.85" data-duration="7" data-volume="1" data-track-index="2"></audio>
-  <audio id="c05" class="clip" src="assets/voice/c05.wav" data-start="87.42" data-duration="3.6" data-fade-out="0.06" data-volume="0.9" data-track-index="3"></audio>
-  <audio id="y04" class="clip" src="assets/voice/y04.wav" data-start="90.62" data-duration="3.15" data-volume="0.9" data-track-index="4"></audio>
-  <audio id="c06" class="clip" src="assets/voice/c06.wav" data-start="95.64" data-duration="1.93" data-volume="0.9" data-track-index="3"></audio>
-  <audio id="n08" class="clip" src="assets/voice/n08.wav" data-start="98.14" data-duration="4.88" data-volume="1" data-track-index="2"></audio>
-  <audio id="y05" class="clip" src="assets/voice/y05.wav" data-start="103.53" data-duration="1.03" data-volume="0.9" data-track-index="4"></audio>
-  <audio id="n09" class="clip" src="assets/voice/n09.wav" data-start="105.97" data-duration="10.26" data-volume="1" data-track-index="2"></audio>
+<!-- times: begin -->
+<div id="root" data-composition-id="main" data-start="0" data-duration="93.0" data-width="1920" data-height="1080">
+<!-- times: end -->
+<div id="stage">
+<svg id="house" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="lamp"><stop offset="0" stop-color="#ffd694" stop-opacity=".55"/><stop offset="1" stop-color="#ffd694" stop-opacity="0"/></radialGradient>
+    <radialGradient id="screen"><stop offset="0" stop-color="#5cccd0" stop-opacity=".36"/><stop offset="1" stop-color="#5cccd0" stop-opacity="0"/></radialGradient>
+    <clipPath id="in-desk"><rect x="66" y="256" width="258" height="214"/></clipPath>
+    <clipPath id="in-kitchen"><rect x="330" y="256" width="288" height="214"/></clipPath>
+    <clipPath id="in-living"><rect x="624" y="256" width="270" height="214"/></clipPath>
+  </defs>
+  <rect x="-400" y="-300" width="1800" height="1200" fill="#0e1312"/>
+  <rect x="-400" y="476" width="1800" height="500" fill="#090c0b"/>
+  <!-- the shell -->
+  <path d="M52 242h856v10H52zM60 250h840v226H60z" fill="#39433f"/>
+  <!-- the desk, with nobody at it -->
+  <g clip-path="url(#in-desk)">
+    <rect x="66" y="256" width="258" height="214" fill="#1b2726"/>
+    <rect x="86" y="282" width="58" height="76" rx="2" fill="#101a20" stroke="#3c4a47" stroke-width="3"/><path d="M115 282v76M86 320h58" stroke="#3c4a47" stroke-width="2"/><circle cx="130" cy="299" r="5" fill="#cfd8d4"/>
+    <circle cx="228" cy="352" r="120" fill="url(#screen)"/>
+    <path d="M252 290h58" stroke="#53605c" stroke-width="4"/><path d="M258 288v-18h6v18zM266 288v-22h5v22zM273 288v-16h7v16zM283 288l5-19 5 1-5 18z" fill="#6e7f79"/>
+    <rect x="176" y="318" width="104" height="66" rx="4" fill="#0a0d0c" stroke="#5a6763" stroke-width="2"/><path d="M223 384h10v12h-10zM210 395h36v4h-36z" fill="#5a6763"/>
+    <g id="on-screen"><rect x="180" y="322" width="96" height="58" fill="#161a19"/><path d="M196 356c8-22 20-20 28-8s20 10 34-10c6 20-8 32-30 32s-36 2-32-14z" fill="#5cb9d4"/><path d="M206 358c9-12 16-8 22-1s16 5 24-4c0 10-10 14-24 14s-24 0-22-9z" fill="#a79be6"/></g>
+    <g id="site"><path d="M180 322h96v58h-96z" fill="#fbf3e4"/><path d="M180 322h96v13h-96z" fill="#d86a58"/><path d="M192 322h12v13h-12zM216 322h12v13h-12zM240 322h12v13h-12zM264 322h12v13h-12z" fill="#fff"/><path d="M192 365c2-22 34-22 36 0-6 5-8-3-18-3s-12 8-18 3z" fill="#d98a4a"/><path d="M238 348h28v4h-28zM238 356h20v4h-20z" fill="#8a6a4a"/><path d="M238 365h18v7h-18z" fill="#4d9a86"/></g>
+    <path d="M140 399h176v7H140zM150 406h6v64h-6zM300 406h6v64h-6z" fill="#77685a"/>
+    <path d="M196 392h38v5h-38z" fill="#8a9691"/>
+    <path d="M118 372c-2-10 20-12 22-2l5 46h22c5 0 5 7 0 7h-32c-5 0-8-2-9-7zM146 423h5v28h-5zM130 451h38l4 8h-46z" fill="#46524e"/>
+    <path d="M286 399v-9h12v9z" fill="#c98f5a"/>
+    <g id="chair"></g>
+  </g>
+  <!-- the kitchen -->
+  <g clip-path="url(#in-kitchen)">
+    <rect x="330" y="256" width="288" height="214" fill="#4a3a27"/>
+    <rect x="330" y="352" width="288" height="48" fill="#5a4730"/><path d="M330 368h288M330 384h288M354 352v48M378 352v48M402 352v48M426 352v48M450 352v48M474 352v48M498 352v48M522 352v48M546 352v48M570 352v48M594 352v48" stroke="#4a3a27" stroke-width="1"/>
+    <path d="M338 262h74v52h-74zM548 262h64v52h-64z" fill="#7d6243"/><path d="M375 262v52M580 262v52" stroke="#5a4730" stroke-width="2"/>
+    <path d="M462 256h44v26h14l8 16h-88l8-16h14z" fill="#97a29d"/>
+    <circle cx="438" cy="330" r="130" fill="url(#lamp)"/>
+    <path d="M432 256v32" stroke="#22190f" stroke-width="2"/><path d="M418 302c0-20 28-20 28 0z" fill="#e9b765"/>
+    <g id="cook"></g>
+    <path d="M338 400h276v8H338z" fill="#cdb591"/><path d="M344 408h264v62H344z" fill="#6b5439"/><path d="M410 408v62M446 408v62M530 408v62M570 408v62" stroke="#4a3a27" stroke-width="2"/><rect x="450" y="416" width="76" height="44" rx="3" fill="#2a2f2d"/><path d="M458 424h60" stroke="#97a29d" stroke-width="3"/>
+    <path d="M466 376h46v18c0 4-3 6-7 6h-32c-4 0-7-2-7-6zM458 379h8v5h-8zM512 379h8v5h-8z" fill="#b8493c"/><path d="M463 372h52v4h-52zM485 367h8v5h-8z" fill="#d86a58"/>
+    <g id="steam" fill="none" stroke="#f5e6cd" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"><path d="M478 360c-6-8 6-12 0-20M490 356c-6-8 6-12 0-20M502 360c-6-8 6-12 0-20"/></g>
+    <path d="M350 396h50v4h-50z" fill="#a37845"/><path d="M358 396c-2-10 14-12 14 0zM376 396c0-8 10-8 10 0z" fill="#e8d7ea"/>
+    <g id="prop"><path d="M572 380h16v20h-16z" fill="#8fb39c"/><rect x="558" y="374" width="13" height="26" rx="2.5" fill="#070908" stroke="#aeb9b5" stroke-width="1.2" transform="rotate(9 565 400)"/><rect x="560.5" y="377.500" width="8" height="19" rx="1" fill="#5cb9d4" transform="rotate(9 565 400)"/></g>
+    <g id="plates" fill="#f0ece2"><ellipse cx="552" cy="399" rx="17" ry="3.500"/><ellipse cx="428" cy="399" rx="17" ry="3.500"/><path d="M542 397c2-10 18-10 20 0zM418 397c2-10 18-10 20 0z" fill="#d98a4a"/></g>
+  </g>
+  <!-- the living room -->
+  <g clip-path="url(#in-living)">
+    <rect x="624" y="256" width="270" height="214" fill="#2f2b3c"/>
+    <circle cx="850" cy="330" r="110" fill="url(#lamp)"/>
+    <path d="M848 344h4v120h-4zM836 464h28v5h-28zM834 346l7-28h18l7 28z" fill="#e3bd79"/>
+    <rect x="700" y="280" width="62" height="44" fill="#d9d2c4"/><path d="M704 318l16-20 12 12 8-8 18 16z" fill="#7b8fb0"/><circle cx="746" cy="292" r="4" fill="#d98a4a"/>
+    <path d="M642 470v-22h22v22zM652 448c-16-16-12-34-8-44 6 10 8 22 8 30 2-14 6-24 14-30 0 18-4 34-12 44z" fill="#5f8a6c"/>
+    <path d="M684 408c0-14 6-20 18-20h96c12 0 18 6 18 20v22H684z" fill="#59689a"/>
+    <g id="sofa"></g>
+    <path d="M672 418c0-10 18-10 18 0v18h120v-18c0-10 18-10 18 0v42H672zM680 460h8v10h-8zM812 460h8v10h-8z" fill="#7282b8"/>
+  </g>
+  <g id="people"></g>
+</svg>
+<div class="title" id="open"><b>incantation<i>.</i></b><span>A familiar at your shoulder.</span></div>
+<div class="title" id="close"><b>incantation<i>.</i></b><span id="together">Think out loud together.</span></div>
+<div id="earlier">A minute earlier</div>
+<div id="devices"></div>
+<div id="tap"></div>
+<div id="said"><p></p></div>
 </div>
-
+<!-- lines: begin -->
+<audio id="n1" class="clip" src="assets/voice/n1.wav" data-start="0.80" data-duration="6.33" data-volume="1" data-track-index="1" data-scene="1" data-gap="0.8" data-who="narrator" data-text="Dinner needs you in the kitchen. Your work is on the computer in the other room. Take it with you."></audio>
+<audio id="n2" class="clip" src="assets/voice/n2.wav" data-start="8.63" data-duration="5.46" data-volume="1" data-track-index="1" data-scene="2" data-gap="1.5" data-who="narrator" data-text="Start Incantation, turn on the room, and join with your phone."></audio>
+<audio id="w1" class="clip" src="assets/voice/w1.wav" data-start="15.39" data-duration="3.24" data-volume="1" data-track-index="1" data-scene="2" data-gap="1.3" data-who="wisp" data-text="Hi. I'm listening. What shall we look at?"></audio>
+<audio id="r1" class="clip" src="assets/voice/r1.wav" data-start="20.13" data-duration="2.89" data-volume="1" data-track-index="1" data-scene="3" data-gap="1.5" data-who="robin" data-text="Wisp, how is the bakery page coming along?"></audio>
+<audio id="w2" class="clip" src="assets/voice/w2.wav" data-start="23.97" data-duration="3.73" data-volume="1" data-track-index="1" data-scene="3" data-gap="0.95" data-who="wisp" data-text="Nearly done. Only the order form is still being tested."></audio>
+<audio id="n3" class="clip" src="assets/voice/n3.wav" data-start="28.05" data-duration="2.40" data-volume="1" data-track-index="1" data-scene="3" data-gap="0.35" data-who="narrator" data-text="You cook. The work goes on."></audio>
+<audio id="n4" class="clip" src="assets/voice/n4.wav" data-start="31.19" data-duration="4.39" data-volume="1" data-track-index="1" data-scene="4" data-gap="0.75" data-who="narrator" data-text="It's Sam's bakery, so Sam joins too, from the sofa."></audio>
+<audio id="s1" class="clip" src="assets/voice/s1.wav" data-start="36.03" data-duration="3.56" data-volume="1" data-track-index="1" data-scene="4" data-gap="0.45" data-who="sam" data-text="Wisp, on Sundays we close at four, not five."></audio>
+<audio id="w3" class="clip" src="assets/voice/w3.wav" data-start="40.39" data-duration="1.29" data-volume="1" data-track-index="1" data-scene="4" data-gap="0.8" data-who="wisp" data-text="I'll change that now."></audio>
+<audio id="r2" class="clip" src="assets/voice/r2.wav" data-start="42.98" data-duration="1.91" data-volume="1" data-track-index="1" data-scene="5" data-gap="1.3" data-who="robin" data-text="Wisp, bring the chef in."></audio>
+<audio id="w4" class="clip" src="assets/voice/w4.wav" data-start="45.69" data-duration="1.08" data-volume="1" data-track-index="1" data-scene="5" data-gap="0.8" data-who="wisp" data-text="Bring Chef in?"></audio>
+<audio id="r3" class="clip" src="assets/voice/r3.wav" data-start="47.12" data-duration="0.81" data-volume="1" data-track-index="1" data-scene="5" data-gap="0.35" data-who="robin" data-text="Yes."></audio>
+<audio id="c1" class="clip" src="assets/voice/c1.wav" data-start="48.63" data-duration="0.67" data-volume="1" data-track-index="1" data-scene="5" data-gap="0.7" data-who="chef" data-text="Chef here."></audio>
+<audio id="n5" class="clip" src="assets/voice/n5.wav" data-start="49.71" data-duration="3.41" data-volume="1" data-track-index="1" data-scene="5" data-gap="0.4" data-who="narrator" data-text="Your other chats can join, each with a voice of its own."></audio>
+<audio id="p1" class="clip" src="assets/voice/p1.wav" data-start="54.07" data-duration="0.78" data-volume="1" data-track-index="1" data-scene="5" data-gap="0.95" data-who="pippa" data-text="Pippa here."></audio>
+<audio id="r4" class="clip" src="assets/voice/r4.wav" data-start="56.15" data-duration="3.58" data-volume="1" data-track-index="1" data-scene="6" data-gap="1.3" data-who="robin" data-text="Pippa, does the order form work on a phone?"></audio>
+<audio id="p2" class="clip" src="assets/voice/p2.wav" data-start="60.62" data-duration="2.98" data-volume="1" data-track-index="1" data-scene="6" data-gap="0.9" data-who="pippa" data-text="It does now. All twelve tests pass."></audio>
+<audio id="n6" class="clip" src="assets/voice/n6.wav" data-start="63.96" data-duration="2.16" data-volume="1" data-track-index="1" data-scene="6" data-gap="0.35" data-who="narrator" data-text="Say a name, and that one answers."></audio>
+<audio id="r5" class="clip" src="assets/voice/r5.wav" data-start="67.42" data-duration="1.90" data-volume="1" data-track-index="1" data-scene="7" data-gap="1.3" data-who="robin" data-text="Wisp, put it online."></audio>
+<audio id="w5" class="clip" src="assets/voice/w5.wav" data-start="70.17" data-duration="2.61" data-volume="1" data-track-index="1" data-scene="7" data-gap="0.85" data-who="wisp" data-text="So I put the bakery page online. Shall I?"></audio>
+<audio id="s2" class="clip" src="assets/voice/s2.wav" data-start="73.18" data-duration="0.46" data-volume="1" data-track-index="1" data-scene="7" data-gap="0.4" data-who="sam" data-text="Go ahead."></audio>
+<audio id="n7" class="clip" src="assets/voice/n7.wav" data-start="74.34" data-duration="4.59" data-volume="1" data-track-index="1" data-scene="7" data-gap="0.7" data-who="narrator" data-text="Before a big step, it asks, and waits for a clear yes."></audio>
+<audio id="w6" class="clip" src="assets/voice/w6.wav" data-start="80.23" data-duration="0.85" data-volume="1" data-track-index="1" data-scene="8" data-gap="1.3" data-who="wisp" data-text="It's online."></audio>
+<audio id="r6" class="clip" src="assets/voice/r6.wav" data-start="81.48" data-duration="1.14" data-volume="1" data-track-index="1" data-scene="8" data-gap="0.4" data-who="robin" data-text="That's all."></audio>
+<audio id="n8" class="clip" src="assets/voice/n8.wav" data-start="83.22" data-duration="7.59" data-volume="1" data-track-index="1" data-scene="8" data-gap="0.6" data-who="narrator" data-text="Dinner is ready, and so is the page. Incantation. Think out loud together."></audio>
+<!-- lines: end -->
+</div>
 <script>
-  'use strict';
-  // The page's state through the film: [time, state word]. 'off' before voice starts and after it ends.
-  const STATES = [
-    [0, 'off'], [11.35, 'starting'], [16.82, 'listening'], [19.13, 'speaking'], [22.43, 'listening'],
-    [31.43, 'hearing'], [32.86, 'listening'], [34.36, 'thinking'], [55.24, 'speaking'], [59.34, 'listening'],
-    [67.96, 'hearing'], [70.96, 'listening'], [72.41, 'thinking'], [72.81, 'speaking'], [76.91, 'listening'],
-    [77.51, 'hearing'], [78, 'listening'], [79.5, 'working'], [87.42, 'speaking'], [91.03, 'hearing'],
-    [93.84, 'listening'], [95.29, 'thinking'], [95.64, 'speaking'], [97.64, 'listening'], [103.53, 'hearing'],
-    [104.62, 'listening'], [105.07, 'stopping'], [105.67, 'off'],
-  ];
-  const WORDS = { starting: 'Starting', listening: 'Listening', hearing: 'Hearing', thinking: 'Thinking', working: 'Working', speaking: 'Speaking', stopping: 'Stopping' };
-  const MIC = { starting: 'The mic is opening', stopping: 'The mic is off' };
-  const PIP = { listening: '#5c99db', hearing: '#5fbf74', thinking: '#e8bd4f', working: '#ea8d48', speaking: '#a274e0', starting: '#a3a9b4', stopping: '#a3a9b4' };
-  const PAGE_IN = 11.35;
-  const TYPE = ['/incantation', 9.75, 10.71]; // what is typed, from, to
+'use strict';
+const $ = id => document.getElementById(id);
+const NAMES = { robin: 'Robin', sam: 'Sam', wisp: 'Wisp', chef: 'Chef', pippa: 'Pippa' };
 
-  const stateAt = t => STATES.reduce((s, [at, w]) => (t >= at ? w : s), 'off');
+// --- the lines, and what follows from their times ---
+const LINES = [...document.querySelectorAll('audio')].map(node => {
+  const start = Number(node.dataset.start), { who, text } = node.dataset;
+  return { id: node.id, who, text, start, end: start + Number(node.dataset.duration), gap: Number(node.dataset.gap), scene: Number(node.dataset.scene) };
+});
+const line = id => LINES.find(one => one.id === id);
+const at = id => line(id).start, end = id => line(id).end;
+/** When the camera leaves for scene n: a moment after the last line of the one before. */
+const S = n => { const first = LINES.find(one => one.scene === n); return n === 1 ? 0 : first.start - first.gap + 0.3; };
+const END = Number($('root').dataset.duration);
 
-  // The loudness the mic hears (you) and the voice plays (Claude), from voice.js, at film time t.
-  const heardLines = [...document.querySelectorAll('audio')].filter(a => /^[cy]/.test(a.id));
-  function loudness(t) {
-    const v = window.VOICE;
-    if (!v) return 0;
-    let most = 0;
-    for (const a of heardLines) {
-      const line = v.lines[a.id];
-      if (!line) continue;
-      const start = Number(a.dataset.start);
-      const end = start + Number(a.dataset.duration || line.seconds);
-      if (t < start || t >= end) continue;
-      most = Math.max(most, line.levels[Math.floor((t - start) * v.fps)] || 0);
-    }
-    return most;
+const clamp = x => Math.max(0, Math.min(1, x));
+const ease = x => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
+const out = x => 1 - (1 - x) ** 4;
+/** 0 before `from`, 1 after `from + long`. */
+const ramp = (t, from, long) => clamp((t - from) / long);
+/** Seen from `a` to `b`, with a short way in and out. */
+const seen = (t, a, b, long = 0.35) => Math.min(ramp(t, a, long), 1 - ramp(t, b, long));
+/** The value of the last pair whose time has come. */
+const last = (pairs, t) => pairs.reduce((now, [from, value]) => (t >= from ? value : now), undefined);
+
+function loudness(t, who) {
+  let most = 0;
+  for (const one of LINES) {
+    if (who ? one.who !== who : one.who === 'narrator') continue;
+    if (t >= one.start && t < one.end) most = Math.max(most, VOICE.lines[one.id].levels[Math.floor((t - one.start) * VOICE.fps)] || 0);
   }
-  // The listener's 24 digits: the loudest moment of each quarter second, newest last (0 to 8).
-  function digitsAt(t) {
-    const now = Math.floor(t * 4);
-    let row = '';
-    for (let k = now - 23; k <= now; k++) {
-      let top = 0;
-      for (let f = 0; f < 8; f++) top = Math.max(top, loudness(k / 4 + f / 32));
-      row += String(Math.min(8, Math.round(top * 8)));
-    }
-    return row;
+  return most;
+}
+/** The listener's 24 digits: the loudest moment of each quarter second, newest last (0 to 8). */
+function digitsAt(t) {
+  let row = '';
+  for (let k = Math.floor(t * 4) - 23; k <= Math.floor(t * 4); k++) {
+    let top = 0;
+    for (let f = 0; f < 8; f++) top = Math.max(top, loudness(k / 4 + f / 32));
+    row += Math.min(8, Math.round(top * 8));
   }
+  return row;
+}
 
-  // Seed Math.random before the creature is made, so each render draws the same creature.
-  let seed = 20261205;
-  Math.random = () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let r = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-  };
-  // The creature's clock is the film's: each paint sets the time and hands it the one frame it asked for.
-  let filmMs = 0;
-  let wanted = null;
-  const clock = { now: () => filmMs };
-  const createCreature = typeof createCreatureOn === 'function' ? createCreatureOn(clock, cb => ((wanted = cb), 1), () => (wanted = null)) : null;
-  const creature = createCreature ? createCreature(document.getElementById('creature')) : null;
-
-  const $ = id => document.getElementById(id);
-  const logItems = [...document.querySelectorAll('#log > div')];
-  const saidItems = [...document.querySelectorAll('#said li')];
-  const meter = $('ear-meter');
-  for (let i = 0; i < 64; i++) meter.appendChild(document.createElement('i'));
-  const bars = [...meter.children];
-
-  /** Everything that follows from the state at time t, drawn from t alone. */
-  function paint(t) {
-    const state = stateAt(t);
-    const on = state !== 'off';
-    $('on-face').style.display = on ? 'block' : 'none';
-    $('off-face').style.display = !on && t > PAGE_IN ? 'block' : 'none';
-    $('state').textContent = WORDS[state] || '';
-    $('mic').textContent = MIC[state] || 'The mic is open';
-
-    const typed = TYPE[0].slice(0, Math.max(0, Math.min(TYPE[0].length, Math.floor(((t - TYPE[1]) / (TYPE[2] - TYPE[1])) * TYPE[0].length))));
-    $('typed').textContent = t < TYPE[2] + 0.1 ? typed : '';
-
-    for (const el of logItems) el.classList.toggle('on', t >= Number(el.dataset.at));
-    const shown = saidItems.filter(el => t >= Number(el.dataset.at));
-    for (const el of saidItems) {
-      el.classList.toggle('on', shown.includes(el));
-      el.classList.toggle('last', el === shown.at(-1));
-    }
-
-    const band = on && state !== 'starting';
-    $('band').style.opacity = band ? 1 : 0;
-    $('band-word').textContent = WORDS[state] || '';
-    $('band').querySelector('.pip').style.background = PIP[state] || '#a3a9b4';
-    $('band-said').textContent = shown.length ? shown.at(-1).textContent : '';
-
-    // The meter in the first diagram follows the mic.
-    bars.forEach((b, i) => {
-      const lvl = loudness(t - (63 - i) / 30);
-      b.style.height = `${8 + 80 * lvl}px`;
-    });
-    $('wait-quiet-fill').style.width = `${Math.max(0, Math.min(1, (t - 32.8) / 1.5)) * 100}%`;
-    $('wait-hold-fill').style.width = `${Math.max(0, Math.min(1, (t - 39.71) / 2.5)) * 100}%`;
-
-    if (creature) {
-      filmMs = t * 1000;
-      creature.set({ state: on ? (WORDS[state] && !MIC[state] ? state : 'muted') : 'muted', digits: digitsAt(t), home: $('home'), isAwake: on, isShown: t >= PAGE_IN });
-      const frame = wanted;
-      wanted = null;
-      if (frame) frame(filmMs);
-    }
+// --- the captions: a long line of the narrator is shown sentence by sentence, cut at its longest silences ---
+const CAPTIONS = LINES.flatMap(one => {
+  const parts = one.who === 'narrator' ? one.text.match(/[^.!?]+[.!?]+/g).map(part => part.trim()) : [one.text];
+  if (parts.length === 1) return [{ ...one }];
+  const { levels } = VOICE.lines[one.id];
+  const gaps = [];
+  for (let i = 3, from = -1; i < levels.length - 3; i++) {
+    if (levels[i] < 0.06) from < 0 && (from = i);
+    else if (from >= 0) { gaps.push([i - from, i]); from = -1; }
   }
+  const cuts = gaps.sort((a, b) => b[0] - a[0]).slice(0, parts.length - 1).map(([, i]) => one.start + i / VOICE.fps - 0.05).sort((a, b) => a - b);
+  return parts.map((text, n) => ({ ...one, text, part: n, start: n ? cuts[n - 1] ?? one.end : one.start, end: cuts[n] ?? one.end }));
+});
+const lastWords = CAPTIONS.filter(one => one.id === 'n8');
 
-  const tl = gsap.timeline({ paused: true, onUpdate: () => paint(tl.time()) });
-  const show = (sel, at, dur = 0.45) => tl.fromTo(sel, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: dur, ease: 'power2.out' }, at);
-  const hide = (sel, at, dur = 0.35) => tl.to(sel, { opacity: 0, duration: dur, ease: 'power1.in' }, at);
+// --- the camera: from when, how long the move takes, and the part of the house it shows ---
+const WIDE = [0, 26, 960, 540];
+const CAMERA = [
+  [0, 0, [0, 26, 960, 540]],
+  [0.01, S(2), [24, 40, 912, 513]],
+  [S(2), 1.5, [92, 250, 409, 230]],
+  [S(3), 1.5, [330, 250, 409, 230]],
+  [S(4), 1.3, [586, 250, 409, 230]],
+  [S(5), 1.4, [330, 190, 660, 371]],
+  [S(6), 1.3, [240, 250, 409, 230]],
+  [S(7), 1.4, [60, 250, 409, 230]],
+  [S(8), 1.6, WIDE],
+];
+function viewAt(t) {
+  let view = CAMERA[0][2];
+  for (const [from, long, to] of CAMERA) if (t >= from) { const f = long > 4 ? ramp(t, from, long) : ease(ramp(t, from, long)); view = view.map((v, i) => v + (to[i] - v) * f); }
+  return view;
+}
 
-  // Scene 1: the title.
-  tl.fromTo('#title-in', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.9, ease: 'power3.out' }, 0.2);
-  tl.to('#title-in', { opacity: 0, duration: 0.5 }, 9.05);
-  // Scene 2: the desk comes in, chat first, then where you are, then the page as voice starts.
-  tl.fromTo('#chat', { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.6, ease: 'power3.out' }, 9.55);
-  show('#where', 9.75);
-  tl.fromTo('#page', { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.7, ease: 'power3.out' }, 11.35);
-  // Scene 3: what listens. The chat steps back while a diagram stands over it.
-  tl.to('#chat', { opacity: 0.12, duration: 0.5 }, 22.93);
-  tl.to('#d-ear', { opacity: 1, duration: 0.4 }, 23.03);
-  show('#ear-mic', 23.5);
-  show('#ear-a1', 25.94, 0.3); show('#ear-aec', 26.21);
-  show('#ear-a2', 28.11, 0.3); show('#ear-vad', 28.38);
-  show('#ear-a3', 29.19, 0.3); show('#ear-gate', 29.46);
-  show('#ear-you', 31.43);
-  hide('#d-ear', 32.86);
-  // Scene 4: the turn's clock.
-  tl.to('#d-wait', { opacity: 1, duration: 0.4 }, 32.86);
-  show('#wait-speech', 32.86, 0.3); show('#wait-quiet', 32.96, 0.3);
-  show('#wait-spin', 34.36, 0.3);
-  show('#wait-hold', 39.56);
-  show('#wait-never', 42.85);
-  hide('#d-wait', 44.89);
-  // Scene 5: words, not audio.
-  tl.to('#d-text', { opacity: 1, duration: 0.4 }, 45.09);
-  show('#tx-pc', 45.19); show('#tx-mic', 45.58);
-  show('#tx-a1', 45.97, 0.3); show('#tx-stt', 46.24);
-  show('#tx-words', 47.81);
-  show('#tx-a2', 49.39, 0.4); show('#tx-only', 49.52); show('#tx-claude', 49.92);
-  show('#tx-tts', 51.23);
-  show('#tx-stays', 52.28);
-  hide('#d-text', 54.74);
-  tl.to('#chat', { opacity: 1, duration: 0.5 }, 54.74);
-  // Scene 7: say it back, then a clear yes.
-  show('#f-say', 73.11); hide('#f-say', 77.51);
-  show('#f-yes', 77.77); hide('#f-yes', 86.67);
-  // Scene 8: talking over it.
-  show('#f-over', 91.07); hide('#f-over', 97.34);
-  // Scene 9: the desk goes, the end card comes.
-  tl.fromTo('#end-in', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.9, ease: 'power3.out' }, 109.71);
-  tl.set({}, {}, 119.3);
+// --- the devices: where each stands, when it is seen, and which state of the page it shows from when ---
+const JOIN = end('n2') + 0.15;
+const LISTS = end('n5') - 1.6;
+const ADDS = end('n5') + 0.15;
+const quiet = 0.35; // from the last word of a turn until the page says Thinking
+const DEVICES = [
+  { kind: 'window', x: 452, y: 18, w: 366, h: 430, scale: 0.8, from: at('n2') + 0.75, to: S(3), states: [
+    [0, 'desk.starting'], [at('n2') + 1.35, 'desk.off'], [at('n2') + 1.95, 'desk.on'], [JOIN + 0.45, 'desk.joined'], [at('w1') - 0.25, 'desk.speaking'], [end('w1') + 0.1, 'desk.listening']] },
+  { kind: 'phone', x: 764, y: 78, w: 300, h: 440, scale: 0.6, from: at('n2') + 2.5, to: JOIN + 0.55, states: [[0, 'join.form']] },
+  { kind: 'phone', x: 634, y: 14, w: 384, h: 530, scale: 0.775, from: S(3) + 0.8, to: S(4), states: [
+    [0, 'kitchen.listening1'], [at('r1'), 'kitchen.hearing'], [end('r1') + quiet, 'kitchen.thinking'], [at('w2') - 0.05, 'kitchen.speaking'], [end('w2') + 0.1, 'kitchen.listening2']] },
+  { kind: 'phone', x: 634, y: 14, w: 384, h: 530, scale: 0.775, from: S(4) + 0.7, to: S(6), states: [
+    [0, 'sofa.listening1'], [at('s1'), 'sofa.hearing1'], [end('s1') + quiet, 'sofa.thinking1'], [at('w3') - 0.05, 'sofa.speaking1'], [end('w3') + 0.1, 'sofa.listening2'],
+    [at('r2'), 'sofa.hearing2'], [end('r2') + quiet, 'sofa.thinking2'], [at('w4') - 0.05, 'sofa.speaking2'], [end('w4') + 0.1, 'sofa.listening3'],
+    [at('r3'), 'sofa.hearing3'], [end('r3') + 0.2, 'sofa.thinking3'], [at('c1') - 0.05, 'sofa.speaking3'], [end('c1') + 0.1, 'sofa.listening4'],
+    [LISTS, 'sofa.list'], [ADDS, 'sofa.adding'], [at('p1') - 0.05, 'sofa.added']] },
+  { kind: 'window', x: 40, y: 18, w: 400, h: 480, scale: 0.84, from: S(6) + 0.7, to: S(7), states: [
+    [0, 'room.listening1'], [at('r4'), 'room.hearing'], [end('r4') + quiet, 'room.thinking'], [at('p2') - 0.05, 'room.speaking'], [end('p2') + 0.1, 'room.listening2']] },
+  { kind: 'window', x: 590, y: 18, w: 366, h: 478, scale: 0.84, from: S(7) + 0.7, to: S(8), states: [
+    [0, 'yes.listening1'], [at('r5'), 'yes.hearing1'], [end('r5') + quiet, 'yes.thinking'], [at('w5') - 0.05, 'yes.speaking'], [end('w5') + 0.1, 'yes.listening2'],
+    [at('s2'), 'yes.hearing2'], [end('s2') + quiet, 'yes.working']] },
+];
+// The chat on the computer: what is typed at the start, and scene 7 as it goes.
+const CHATS = [
+  { x: 452, y: 60, w: 294, h: 200, from: S(2) + 0.6, to: at('n2') + 0.75, lines: [[0, '&gt; <span id="typed"></span>'], [at('n2') + 0.4, '<span class="good">●</span> Starting voice']] },
+  { x: 40, y: 60, w: 520, h: 280, from: S(7) + 0.7, to: S(8), lines: [
+    [end('r5') + quiet, '<span class="heard"><b>[voice]</b> Robin: Wisp, put it online.</span>'], [at('w5') - 0.1, 'So I put the bakery page online. Shall I?'],
+    [end('s2') + quiet, '<span class="heard"><b>[voice]</b> Sam: Go ahead.</span>'], [end('s2') + 1, '<span class="good">●</span> Publish <span class="soft">bakery page</span>'], [end('n7') - 1.2, '<span class="good">✓</span> Online']] },
+];
 
-  window.__timelines = window.__timelines || {};
-  window.__timelines['main'] = tl;
-  window.addEventListener('hf-seek', e => paint(e.detail.time));
-  paint(0);
+// Seed Math.random before a creature is made, so each render draws the same ones.
+let seed = 20261226;
+Math.random = () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let r = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+  return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+};
+const make = (tag, className, css, into) => { const node = document.createElement(tag); node.className = className; node.style.cssText = css; into.append(node); return node; };
+/** The rectangle in the page's own pixels, as the creature measures: the stage's scale is no matter of its. */
+const rectOf = (x, y, w, h) => () => ({ left: x, top: y, width: w, height: h, right: x + w, bottom: y + h });
+
+for (const one of DEVICES) {
+  const edge = one.kind === 'phone' ? 14 : 2, bar = one.kind === 'phone' ? 0 : 26;
+  one.node = make('div', `device ${one.kind}`, `left:${one.x}px;top:${one.y}px;width:${one.w * one.scale + edge}px;height:${one.h * one.scale + edge + bar}px`, $('devices'));
+  if (bar) make('div', 'bar', '', one.node).textContent = 'Incantation';
+  const face = make('div', 'face', `width:${one.w}px;height:${one.h}px;transform:scale(${one.scale})`, one.node);
+  if (!one.states[0][1].startsWith('join')) {
+    const canvas = make('canvas', '', '', face);
+    canvas.getBoundingClientRect = rectOf(0, 0, one.w, one.h);
+    // The creature's clock is the film's: each paint sets the time and hands it the one frame it asked for.
+    one.clock = { ms: 0, ratio: 2, now: () => one.clock.ms, wanted: null };
+    one.creature = createCreatureOn(one.clock, then => ((one.clock.wanted = then), 1), () => (one.clock.wanted = null))(canvas);
+  }
+  const frame = make('iframe', '', '', face);
+  one.page = frame.contentDocument;
+  one.page.open();
+  one.page.write(`<!doctype html><html><head><style>${PAGES.css}</style></head><body></body></html>`);
+  one.page.close();
+}
+/** Puts one state of the page into a device's frame, as page.html drew it. */
+function show(one, name) {
+  if (one.shown === name) return;
+  one.shown = name;
+  const state = PAGES.states[name];
+  one.page.body.className = state.touch ? 'touch' : '';
+  one.page.body.innerHTML = state.html;
+  const lines = one.page.querySelector('.lines'), pop = one.page.querySelector('#multiplayer');
+  if (lines) lines.scrollTop = lines.scrollHeight;
+  if (pop) pop.scrollTop = state.popScroll;
+}
+/** Where a button of a device's page stands on the stage, in the state it is pressed in. */
+function pressOf(when, name, button) {
+  const one = DEVICES.find(({ states }) => states.some(state => state[1] === name));
+  show(one, name);
+  const { x, y, width, height } = one.page.querySelector(button).getBoundingClientRect();
+  const edge = one.kind === 'phone' ? 7 : 1;
+  return { when, x: one.x + edge + (x + width / 2) * one.scale, y: one.y + edge + (y + height / 2) * one.scale };
+}
+const PRESSES = [pressOf(JOIN, 'join.form', '.join button'), pressOf(ADDS, 'sofa.list', '[aria-label^="Add order-form"]')];
+for (const one of CHATS) {
+  one.node = make('div', 'device window chat', `left:${one.x}px;top:${one.y}px;width:${one.w}px;height:${one.h}px`, $('devices'));
+  one.node.innerHTML = `<div class="bar">Claude Code</div><div class="log">${one.lines.map(([, html]) => `<p>${html}</p>`).join('')}</div>`;
+}
+
+// --- the people: a plain figure each, with their first letter, as the page's own chips have ---
+const person = (x, y, letter, body) => `<g transform="translate(${x} ${y})"><circle class="ring" fill="none" stroke="#7fcf9b" stroke-width="2"/><circle class="ring far" fill="none" stroke="#7fcf9b" stroke-opacity=".4" stroke-width="2"/>
+  <path d="M-25 80c-1-46 5-68 25-68s26 22 25 68z" fill="${body}"/><circle r="16" fill="#e6ebe9"/><text y="6" text-anchor="middle" font-size="17" font-weight="700" fill="#161a19">${letter}</text></g>`;
+const RED = '#c8573f', GREEN = '#4d9a86';
+$('chair').innerHTML = person(134, 350, 'R', RED);
+$('cook').innerHTML = `<g id="robin">${person(0, 346, 'R', RED)}</g><g id="guest">${person(552, 346, 'S', GREEN)}</g>`;
+$('sofa').innerHTML = person(722, 380, 'S', GREEN);
+function speaks(node, level) {
+  node.querySelectorAll('.ring').forEach((ring, n) => {
+    ring.setAttribute('r', (n ? 21 : 18) + level * (n ? 9 : 5));
+    ring.style.opacity = level > 0.04 ? 1 : 0;
+  });
+}
+const wisps = [...$('steam').querySelector('path').getAttribute('d').matchAll(/M(\d+) (\d+)/g)].map(([, x, y]) => [Number(x), Number(y)]);
+
+/** Everything the film shows at time t. */
+function paint(t) {
+  $('house').setAttribute('viewBox', viewAt(t).join(' '));
+  const isEarlier = t >= S(2) + 0.5 && t < S(3) + 0.7;
+  const isEnd = t >= S(8);
+  $('chair').style.opacity = isEarlier ? 1 : 0;
+  $('robin').style.opacity = isEarlier ? 0 : 1;
+  $('robin').setAttribute('transform', `translate(${438 - 34 * ease(ramp(t, S(8), 1.4)) - 14 * seen(t, S(3) + 0.9, S(4) + 1, 1)} 0)`);
+  $('sofa').style.opacity = 1 - ramp(t, S(8) + 0.2, 0.5);
+  $('sofa').style.display = t < S(3) + 1 ? 'none' : '';
+  $('guest').style.opacity = ramp(t, S(8) + 0.5, 0.5);
+  $('plates').style.opacity = ramp(t, S(8) + 0.7, 0.5);
+  $('prop').style.opacity = isEarlier || isEnd ? 0 : 1;
+  $('site').style.opacity = ramp(t, at('w6') - 0.2, 0.4);
+  speaks($('robin'), loudness(t, 'robin'));
+  speaks($('sofa'), isEnd ? 0 : loudness(t, 'sam'));
+  $('steam').querySelector('path').setAttribute('d', wisps.map(([x, y], n) => {
+    const point = k => `${(x + 3.4 * Math.sin(k * 1.25 + t * 1.7 + n * 1.9) * (0.35 + k / 5)).toFixed(2)} ${y - k * 4}`;
+    return `M${[0, 1, 2, 3, 4, 5].map(point).join('L')}`;
+  }).join(''));
+
+  const opens = out(ramp(t, 0.15, 0.9)) * (1 - ramp(t, S(2) - 0.25, 0.4));
+  $('open').style.cssText = `opacity:${opens};transform:translateY(${(1 - out(ramp(t, 0.15, 0.9))) * 14}px)`;
+  const closes = out(ramp(t, lastWords[1].start - 0.1, 0.8));
+  $('close').style.cssText = `opacity:${closes};transform:translateY(${(1 - closes) * 14}px)`;
+  $('together').style.opacity = ramp(t, lastWords[2].start - 0.1, 0.6);
+  $('earlier').style.opacity = seen(t, S(2) + 0.7, at('w1') - 0.9);
+
+  for (const one of [...DEVICES, ...CHATS]) {
+    const comes = out(ramp(t, one.from, 0.55)), goes = ramp(t, one.to, 0.35);
+    one.node.style.cssText += `;opacity:${comes * (1 - goes)};visibility:${comes > 0 && goes < 1 ? 'visible' : 'hidden'};transform:translateY(${(1 - comes) * 26 + goes * 12}px)`;
+  }
+  for (const one of DEVICES) {
+    const name = last(one.states, t);
+    show(one, name);
+    if (!one.creature) continue;
+    // Awake a little before it is seen, so it has grown by then.
+    const isNear = t >= one.from - 3 && t < one.to + 0.4;
+    const { word, home } = PAGES.states[name];
+    one.clock.ms = t * 1000;
+    one.creature.set({ state: word === 'starting' ? 'muted' : word, digits: digitsAt(t), home: { getBoundingClientRect: rectOf(home.x, home.y, home.w, home.h) }, isAwake: isNear, isShown: isNear });
+    const then = one.clock.wanted;
+    one.clock.wanted = null;
+    then?.(one.clock.ms);
+  }
+  for (const one of CHATS) one.node.querySelectorAll('p').forEach((node, n) => (node.style.opacity = ramp(t, one.lines[n][0], 0.15)));
+  $('typed').textContent = '/incantation'.slice(0, Math.floor(ramp(t, S(2) + 0.75, 0.75) * 12));
+
+  // The two presses that the film shows: Join on Robin's phone, and Add on Sam's.
+  const press = PRESSES.find(({ when }) => t > when - 0.3 && t < when + 0.35);
+  $('tap').style.opacity = press ? seen(t, press.when - 0.3, press.when + 0.1, 0.2) : 0;
+  if (press) Object.assign($('tap').style, { left: `${press.x}px`, top: `${press.y}px`, transform: `scale(${1.25 - 0.35 * ramp(t, press.when - 0.3, 0.3)})` });
+
+  const now = CAPTIONS.find(one => t >= one.start - 0.05 && t < one.end + 0.25 && !(one.id === 'n8' && one.part > 0));
+  const words = $('said').firstElementChild;
+  $('said').style.opacity = now ? 1 : 0;
+  if (now && words.dataset.of !== now.id + now.part) {
+    words.dataset.of = now.id + now.part;
+    words.innerHTML = `${NAMES[now.who] ? `<b>${NAMES[now.who]}</b>` : ''}${now.text.replaceAll("'", '’')}`;
+  }
+}
+
+const film = gsap.timeline({ paused: true, onUpdate: () => paint(film.time()) });
+film.set({}, {}, END);
+window.__timelines = window.__timelines || {};
+window.__timelines.main = film;
+window.addEventListener('hf-seek', event => Number.isFinite(event.detail?.time) && paint(event.detail.time)); // the renderer's warm-up sends no time
+paint(0);
 </script>
 </body>
 </html>
