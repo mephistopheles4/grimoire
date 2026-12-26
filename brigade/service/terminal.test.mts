@@ -630,6 +630,31 @@ test('claim 11: a restart toward an older copy is refused while a terminal is op
 });
 
 // Holds brigade-service C159.
+test('claim 11: an older copy can read of a member in a terminal that holds a message of the lead before (GRIM-772)', LIMIT, async () => {
+  // Its first turn never ends, so what comes after waits.
+  writeFileSync(join(seat, 'plan.json'), JSON.stringify({ capabilities: RESUMES, hangs: 'session/prompt' }));
+  await serve();
+  const lead = await app();
+  assert.match(await lead.call('start', request({ harness: 'fake', folder })), /^Started worker/);
+  await until(() => recordOf()?.state === 'working', 'it works');
+  assert.match(await lead.call('send', { member: 'worker', message: 'say one' }), /held/);
+  await lead.close();
+  await until(() => recordOf().leadGone, 'its lead has gone');
+  // Another conversation is another lead.
+  const next = await app();
+  const other = A.replace(/a$/, 'b');
+  const asOther = { _meta: { [CONVERSATION]: other, 'antigravity.google/root_conversation_id': other } };
+  const { content } = await next.tool('take_over', { member: 'worker' }, asOther);
+  assert.match(content[0].text, /^You are now the lead/);
+  await next.tool('panel_open_terminal', { member: recordOf().id }, { _meta: { [CONVERSATION]: other } });
+  await until(() => inWindow().length > 0, 'the harness runs in the window');
+  await until(() => (readTerminals(at.folder) as KeptTerminal[])[0]?.child, 'its process is kept');
+  const [kept] = readTerminals(at.folder) as KeptTerminal[];
+  // The keys that every copy knows.
+  assert.deepEqual(kept!.member.held.filter(({ kind }) => kind === 'lead').map(one => Object.keys(one).sort()), [['kind', 'text']]);
+});
+
+// Holds brigade-service C159.
 for (const isConfirmed of [true, false]) test(`claims 8 and 11: a service that ${isConfirmed ? 'restarts on a yes' : 'just ends'} while a member is on its way back loses no message`, LIMIT, async () => {
   const { lead, service } = await withWorker();
   await opened(lead);

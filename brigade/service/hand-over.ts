@@ -41,7 +41,8 @@ export type CarriedLead = { id: string; entries: CarriedLeadEntry[]; refused: nu
 export type CarriedNews = { kind: 'lost'; member: string; count: number; copied?: true } | { kind: 'crash'; members: string[] }
 /** A message held for a member, in order. The owner's is a mark: its entry's number in the member's messages record, and its text's SHA-256. */
 export type CarriedHeld =
-  | { kind: 'lead'; text: string; urgent?: true }
+  /** `from`: the lead that sent it, when another has taken the member over since. */
+  | { kind: 'lead'; from?: string; text: string; urgent?: true }
   /** `from`: the sending lead's Brigade id, so it can be told if the message is lost. */
   | { kind: 'otherLead'; from?: string; text: string; urgent?: true }
   | { kind: 'peer'; from: string; text: string; urgent?: true }
@@ -69,7 +70,7 @@ const isEntry = shape({ n: v => positive(v) && (v as number) <= MAX_CARRIED_N, k
 const isNews = either(shape({ kind: kind('lost'), member: id, count: positive, 'copied?': v => v === true }), shape({ kind: kind('crash'), members: few(id) }))
 const isLead = shape({ id, entries: few(isEntry), refused: count, oracleDropped: count, 'news?': few(isNews) })
 const isHeld = either(
-  shape({ kind: kind('lead'), text, 'urgent?': urgent }),
+  shape({ kind: kind('lead'), 'from?': id, text, 'urgent?': urgent }),
   shape({ kind: kind('otherLead'), 'from?': id, text, 'urgent?': urgent }),
   shape({ kind: kind('peer'), from: id, text, 'urgent?': urgent }),
   shape({ kind: kind('owner'), entry: positive, digest, 'urgent?': urgent }),

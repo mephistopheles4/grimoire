@@ -37,6 +37,8 @@ type Event =
   | { do: 'turn begins' | 'turn ends' | 'program ends' | 'prompt fails'; member: Name }
   | { do: 'tell'; to: Lead; from: Name | 'other lead' }
   | { do: 'read' | 'leave' | 'return'; lead: Lead }
+  /** `new chat`: another chat takes that lead's id while the first is still there. `join`: that lead takes the other's id, and the two are one. */
+  | { do: 'new chat' | 'join'; lead: Lead }
   | { do: 'restart'; back: [boolean, boolean]; resumes: 'at once' | 'later' | 'never' }
   | { do: 'crash'; back: [boolean, boolean] }
   | { do: 'resumes go on' }
@@ -47,7 +49,7 @@ const HELD: Event[] = [{ do: 'turn begins', member: 'a' }, ...([0, 'peer', 0, 1,
 const begins = (member: Name): Event => ({ do: 'turn begins', member });
 const stop = (member: Name, by: Lead = 0): Event => ({ do: 'stop', member, by });
 const takeOver = (member: Name, by: Lead): Event => ({ do: 'take over', member, by });
-const at = (what: 'read' | 'leave' | 'return', lead: Lead): Event => ({ do: what, lead });
+const at = (what: 'read' | 'leave' | 'return' | 'new chat' | 'join', lead: Lead): Event => ({ do: what, lead });
 const READ = [at('read', 0), at('read', 1)];
 const restart = (resumes: 'at once' | 'later' | 'never' = 'at once', back: [boolean, boolean] = [true, true]): Event => ({ do: 'restart', back, resumes });
 const crash = (back: [boolean, boolean] = [true, true]): Event => ({ do: 'crash', back });
@@ -100,6 +102,27 @@ const KNOWN: Event[][] = [
   [...HELD, crash([false, true]), takeOver('a', 1), at('return', 0)],
   [{ do: 'tell', to: 0, from: 'other lead' }, restart('later', [false, true]), takeOver('a', 1), at('return', 0)],
   [restart('at once', [false, true]), { do: 'time', minutes: 11 }, takeOver('a', 1), at('return', 0), takeOver('a', 0)],
+  // Another chat takes a lead's id, or two leads become one: its members, its messages and its news come along.
+  [...HELD, at('new chat', 0), stop('a'), restart()],
+  [{ do: 'tell', to: 0, from: 'a' }, { do: 'tell', to: 1, from: 'b' }, at('join', 1), { do: 'tell', to: 1, from: 'a' }, restart()],
+  [{ do: 'tell', to: 0, from: 'a' }, { do: 'tell', to: 0, from: 'a' }, at('join', 0)],
+  [...HELD, at('join', 0), stop('a', 1), restart()],
+  [...HELD, stop('a'), at('leave', 0), at('join', 1), restart('later'), at('return', 1)],
+  // Two leads that heard of one crash become one, which hears of it once, also after the next crash.
+  [crash(), at('join', 0)],
+  [crash(), at('join', 0), crash()],
+  // One had heard of the crash before the next, so each line names other members, and the one that is left names all.
+  [crash(), at('read', 0), { do: 'resume', member: 'b', by: 0 }, crash(), at('join', 1)],
+  // News that was copied as a lead took over, and then the two leads become one.
+  [...HELD, stop('a'), at('leave', 0), takeOver('b', 1), takeOver('a', 1), at('join', 1)],
+  [...HELD, stop('a'), at('leave', 0), takeOver('b', 1), takeOver('a', 1), at('return', 0), at('join', 0)],
+  // Both had read the copied news, so the join hides no later loss.
+  [...HELD, stop('a'), at('leave', 0), takeOver('b', 1), takeOver('a', 1), at('return', 0), ...READ, { do: 'resume', member: 'a', by: 1 }, begins('a'), { do: 'send', to: 'a', from: 0 }, stop('a', 1), at('join', 0)],
+  // A message of the lead's own is lost after another took the member over: the one that sent it hears.
+  [begins('a'), { do: 'send', to: 'a', from: 0 }, restart('later', [false, true]), takeOver('a', 1), stop('a', 1)],
+  [begins('a'), { do: 'send', to: 'a', from: 0 }, at('leave', 0), takeOver('a', 1), restart('later'), stop('a', 1)],
+  // `b` has read that its message was lost, so no crash names the member that it was for.
+  [begins('a'), begins('b'), { do: 'send', to: 'a', from: 'peer' }, stop('a'), { do: 'turn ends', member: 'b' }, crash()],
 ];
 
 const said = (event: Event) => JSON.stringify(event);
@@ -121,7 +144,8 @@ function sameEachTime(salt: number): () => void {
   };
 }
 
-type Sent = { text: string; from: string; isFirst: boolean };
+/** `by` keeps apart who sent it, and `from` says who hears of it, which a join changes. */
+type Sent = { text: string; by: string; from: string; isFirst: boolean };
 type Seen = { state: string; heldMessages: number; paused?: true; leadGone: boolean; notResumed?: string };
 
 /** One service after another on one folder, driven by the events, with the model of what was said and given. */
@@ -196,7 +220,9 @@ async function world(isSteering: boolean, salt: number) {
     harness.members.get(name)!.events.state('idle');
   }
   await call(leads[1]!, 'status');
-  const ids = leads.map(lead => members.leadIdOf(lead!));
+  /** Each lead's Brigade id: none once it joined as the other and nobody has come in its place. `aliases` is the id it had. */
+  const ids: (string | undefined)[] = leads.map(lead => members.leadIdOf(lead!));
+  const aliases: (string | undefined)[] = [undefined, undefined];
   const memberIds = Object.fromEntries(NAMES.map(name => [name, harness.members.get(name)!.id])) as Record<Name, string>;
   const worktrees = Object.fromEntries(NAMES.map(name => [name, harness.members.get(name)!.worktree])) as Record<Name, string>;
 
@@ -220,6 +246,11 @@ async function world(isSteering: boolean, salt: number) {
   /** How much of the news was copied to a lead that took over, which has to hear it too, and how much of each lead's was: that is copied once. */
   const copies: Record<Name, number> = { a: 0, b: 0 };
   const copied: Record<Name, number>[] = [{ a: 0, b: 0 }, { a: 0, b: 0 }];
+  /** How much of the news both leads were owed, and, once they are one, how much of that lead's news is there twice: it has to hear that once. */
+  const shared: Record<Name, number> = { a: 0, b: 0 };
+  const twice: Record<Name, number>[] = [{ a: 0, b: 0 }, { a: 0, b: 0 }];
+  /** The leads that have read their part of `shared`. */
+  const hasRead: Record<Name, Set<Lead>> = { a: new Set(), b: new Set() };
   /** The members that a crash took messages from, until each lead heard their names. */
   const crashed: Set<Name>[] = [new Set(), new Set()];
   /** Those that its news may name: one that waited to resume, when its turn had come, and one that held the owner's messages alone. */
@@ -301,10 +332,45 @@ async function world(isSteering: boolean, salt: number) {
     }
     assert.deepEqual(waiting[lead], [], `C192: what lead ${lead} was sent and its inbox did not give it`);
     members.written(signal, true);
+    for (const name of NAMES) {
+      // What was there twice was told, once or twice.
+      twice[lead]![name] = Math.max(0, Math.min(twice[lead]![name], lostOf[lead]![name] - heard[lead]![name]));
+      if (hasRead[name].add(lead).size === 2) shared[name] = 0;
+    }
+  };
+  /** A chat with no id of its own is a new lead from its first call on. */
+  const begin = async (lead: Lead) => {
+    await call(leads[lead]!, 'status');
+    ids[lead] = members.leadIdOf(leads[lead]!);
+    assert.ok(ids[lead] && !ids.includes(ids[lead], lead + 1) && ids.indexOf(ids[lead]) === lead, 'C194: a new chat got the id of a lead');
+  };
+  /** Lead `by` has taken the id of `to`: what was the one's is the other's. */
+  const joined = (by: Lead, to: Lead) => {
+    for (const name of NAMES) {
+      if (leadOf[name] === by) leadOf[name] = to;
+      if (leadOf[name] === to) goneFrom[name] = undefined;
+      for (const one of pending[name]) if (one.from === String(by)) one.from = String(to);
+      copied[to]![name] = Math.max(copied[to]![name], heard[to]![name]) + Math.max(copied[by]![name], heard[by]![name]);
+      heard[to]![name] += heard[by]![name];
+      lostOf[to]![name] += lostOf[by]![name];
+      twice[to]![name] += twice[by]![name] + shared[name];
+      copied[by]![name] = heard[by]![name] = lostOf[by]![name] = twice[by]![name] = shared[name] = 0;
+    }
+    waiting[to]!.push(...waiting[by]!);
+    waiting[by] = [];
+    for (const names of [crashed, mayName]) {
+      for (const name of names[by]!) names[to]!.add(name);
+      names[by]!.clear();
+    }
+    if (unheard.delete(by)) unheard.add(to);
+    aliases[by] = ids[by];
+    aliases[to] = undefined;
+    ids[by] = undefined;
   };
   const back = async (lead: Lead) => {
     if (leads[lead]) return;
     leads[lead] = connect(home);
+    if (ids[lead] === undefined) return begin(lead);
     assert.match((await call(leads[lead]!, 'join_as_lead', { id: ids[lead] })).text, /^You are Brigade lead/);
     for (const name of NAMES) if (leadOf[name] === lead) goneFrom[name] = undefined;
   };
@@ -323,7 +389,7 @@ async function world(isSteering: boolean, salt: number) {
         const at = pending[name].findIndex(one => one.text === of);
         assert.notEqual(at, -1, `C191: ${name} was given "${of}" again, or after its sender was told that it was lost`);
         const [taken] = pending[name].splice(at, 1);
-        const before = pending[name].slice(0, at).find(one => one.from === taken!.from && !taken!.isFirst);
+        const before = pending[name].slice(0, at).find(one => one.by === taken!.by && !taken!.isFirst);
         assert.equal(before, undefined, `C191: ${name} was given "${of}" before "${before?.text}" of the same sender`);
       }
     }
@@ -386,13 +452,16 @@ async function world(isSteering: boolean, salt: number) {
 
   async function run(event: Event): Promise<void> {
     if (event.do === 'tell') {
-      const { to, from } = event;
+      const { from } = event;
+      // The id that a lead had before it joined as the other reaches that one.
+      const id = ids[event.to] ?? aliases[event.to];
+      const to = ids[event.to] === undefined ? (1 - event.to) as Lead : event.to;
       const who = from === 'other lead' ? leads[1 - to] : isLive[from] && resumes !== 'later' ? connect(worktrees[from]) : undefined;
       if (!who) return;
       const text = `note ${++sends}`;
-      const answer = await call(who, 'send', { member: ids[to], message: text });
+      const answer = await call(who, 'send', { member: id, message: text });
       assert.equal(answer.refused, undefined, `C192: the message of ${from} to lead ${to}`);
-      waiting[to]!.push({ text, from });
+      waiting[to]!.push({ text, from: from === 'other lead' ? ids[1 - to]! : from });
       return;
     }
     if (event.do === 'send' || event.do === 'interrupt') {
@@ -404,7 +473,7 @@ async function world(isSteering: boolean, salt: number) {
       const who = isOwner ? leads[leadOf[to]] : from === 'peer' ? (to !== 'b' && isLive.b && resumes !== 'later' ? connect(worktrees.b) : undefined) : leads[from];
       if (!who) return;
       const isLeads = typeof from === 'number' && leadOf[to] === from;
-      const one: Sent = { text, from: String(from), isFirst: event.do === 'interrupt' || (isLeads && isPaused[to]) };
+      const one: Sent = { text, by: typeof from === 'number' ? ids[from]! : from, from: String(from), isFirst: event.do === 'interrupt' || (isLeads && isPaused[to]) };
       // Put down first: a member may be given it before its sender hears.
       if (one.isFirst) pending[to].unshift(one);
       else pending[to].push(one);
@@ -453,6 +522,9 @@ async function world(isSteering: boolean, salt: number) {
           if (owed > 0) {
             copies[name] += owed;
             lostOf[by]![name] += owed;
+            shared[name] += owed;
+            hasRead[name].clear();
+            twice[by]![name] += Math.min(owed, twice[before]![name]);
           }
           copied[before]![name] = Math.max(copied[before]![name], lostOf[before]![name]);
         }
@@ -489,6 +561,24 @@ async function world(isSteering: boolean, salt: number) {
       members.left(who);
       leads[event.lead] = undefined;
       for (const name of NAMES) if (leadOf[name] === event.lead) goneFrom[name] = now;
+    } else if (event.do === 'new chat') {
+      const first = leads[event.lead];
+      if (!first || ids[event.lead] === undefined) return;
+      leads[event.lead] = undefined;
+      await back(event.lead);
+      // The first one closes later, and that takes no member from the lead.
+      members.left(first);
+    } else if (event.do === 'join') {
+      const by = event.lead, to = (1 - by) as Lead;
+      const who = leads[by], first = leads[to];
+      if (!who || ids[to] === undefined) return;
+      assert.match((await call(who, 'join_as_lead', { id: ids[to] })).text, /^You are Brigade lead/);
+      assert.equal(members.leadIdOf(who), ids[to], 'C194: the lead that joined has the id that it named');
+      joined(by, to);
+      leads[to] = who;
+      // The chat that was that lead goes on as a new one.
+      leads[by] = first;
+      if (first) await begin(by);
     } else if (event.do === 'resumes go on') {
       resumes = 'at once';
       gate.resolve();
@@ -512,9 +602,11 @@ async function world(isSteering: boolean, salt: number) {
       }
     } else if (event.do === 'crash') {
       for (let n = 2 ** 30; n <= pid; n++) gone.add(n);
-      if (waiting.some(one => one.length > 0)) for (const lead of [0, 1] as const) unheard.add(lead);
+      if (waiting.some(one => one.length > 0)) for (const lead of [0, 1] as const) if (ids[lead] !== undefined) unheard.add(lead);
       waiting[0] = [];
       waiting[1] = [];
+      // A lead that has made no call yet has no id, and is told of nothing.
+      const known = (all: Set<Name>[]) => all.filter((_, lead) => ids[lead] !== undefined);
       for (const name of NAMES) {
         // News on its way to `b` is cut off, and the crash's names the member in its place.
         const isCut = owedPeer[name] > 0;
@@ -523,10 +615,10 @@ async function world(isSteering: boolean, salt: number) {
         if (isLive[name] && resumes === 'later') {
           queued.add(name);
           isNamed.delete(name);
-          for (const names of mayName) names.add(name);
+          for (const names of known(mayName)) names.add(name);
         }
-        if (isCut || (isLive[name] && resumes !== 'later') || pending[name].some(({ from }) => from !== 'owner')) for (const names of crashed) names.add(name);
-        else if (pending[name].length > 0) for (const names of mayName) names.add(name);
+        if (isCut || (isLive[name] && resumes !== 'later') || pending[name].some(({ from }) => from !== 'owner')) for (const names of known(crashed)) names.add(name);
+        else if (pending[name].length > 0) for (const names of known(mayName)) names.add(name);
         cutOwner[name].push(...pending[name].filter(({ from }) => from === 'owner').map(({ text }) => text));
         pending[name] = [];
         isLive[name] = isPaused[name] = false;
@@ -554,7 +646,7 @@ async function world(isSteering: boolean, salt: number) {
     for (const lead of [0, 1] as const) read(lead);
     assert.deepEqual(pending, { a: [], b: [] }, 'C192: these were held to the end, and nobody was told');
     for (const name of NAMES) {
-      for (const lead of [0, 1] as const) assert.ok(heard[lead]![name] >= lostOf[lead]![name], `C192: lead ${lead} was told that ${heard[lead]![name]} messages for ${name} were lost, and it had to hear of ${lostOf[lead]![name]}`);
+      for (const lead of [0, 1] as const) assert.ok(heard[lead]![name] >= lostOf[lead]![name] - twice[lead]![name], `C192: lead ${lead} was told that ${heard[lead]![name]} messages for ${name} were lost, and it had to hear of ${lostOf[lead]![name] - twice[lead]![name]}`);
       assert.ok(heardOf(name) >= lost[name] && heardOf(name) <= lost[name] + copies[name], `C192: ${heardOf(name)} messages for ${name} were told as lost, and ${lost[name]} were`);
     }
     for (const [lead, names] of crashed.entries()) assert.deepEqual([...names], [], `C192: lead ${lead} never heard that a crash ended these, or took what was held for them`);
@@ -617,6 +709,7 @@ test('brigade-service C191 to C195 (GRIM-762): no random order of events breaks 
     { weight: 6, arbitrary: fc.record({ do: fc.constantFrom('turn begins', 'turn begins', 'turn begins', 'turn ends', 'program ends', 'prompt fails'), member }) },
     { weight: 3, arbitrary: fc.record({ do: fc.constant('tell'), to: lead, from: fc.constantFrom('a', 'b', 'other lead') }) },
     { weight: 4, arbitrary: fc.record({ do: fc.constantFrom('read', 'leave', 'return', 'return'), lead }) },
+    { weight: 2, arbitrary: fc.record({ do: fc.constantFrom('new chat', 'join', 'join'), lead }) },
     { weight: 2, arbitrary: fc.record({ do: fc.constant('restart'), back: fc.tuple(isBack, isBack), resumes: fc.constantFrom('at once', 'later', 'never') }) },
     { weight: 1, arbitrary: fc.record({ do: fc.constant('crash'), back: fc.tuple(isBack, isBack) }) },
     { weight: 2, arbitrary: fc.constant({ do: 'resumes go on' }) },

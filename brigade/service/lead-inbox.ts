@@ -138,6 +138,8 @@ export type LeadInboxesOptions = {
   isOpen: (connection: string) => boolean
   /** Called when a session's message came or left, and once a lead took news of lost messages. */
   onLosable?: () => void
+  /** The words that tell of a crash, by the ids of the members it names. */
+  crashSays: (members: readonly string[]) => string
 }
 
 export type LeadInboxes = ReturnType<typeof openLeadInboxes>
@@ -156,7 +158,7 @@ const roomOf = (box: Box) => box.held.filter(inRoom).length
 const waitingOf = (box: Box) => box.held.filter(held => held.kind !== 'note').length
 const refusedOf = (box: Box) => [...box.refused.values()].reduce((all, n) => all + n, box.refusedCarried)
 
-export function openLeadInboxes({ settings, isOpen, onLosable }: LeadInboxesOptions) {
+export function openLeadInboxes({ settings, isOpen, onLosable, crashSays }: LeadInboxesOptions) {
   const boxes = new Map<string, Box>()
 
   function boxOf(id: string): Box {
@@ -540,6 +542,7 @@ export function openLeadInboxes({ settings, isOpen, onLosable }: LeadInboxesOpti
     held.out = undefined
     if (!isFree && ++held.tries >= MAX_DELIVERY_TRIES) held.toPull = true
     dropEnded(box)
+    foldCrashes(box)
     wakeAll(box)
   }
 
@@ -600,6 +603,7 @@ export function openLeadInboxes({ settings, isOpen, onLosable }: LeadInboxesOpti
       else {
         for (const held of carried) held.pulledBy = undefined
         dropEnded(box)
+        foldCrashes(box)
         wakeAll(box)
       }
     }
@@ -669,6 +673,20 @@ export function openLeadInboxes({ settings, isOpen, onLosable }: LeadInboxesOpti
   const hasNote = (box: Box) => box.held.some(held => held.kind === 'note')
   const mayMove = (held: Held) => !held.isDropped && held.kind !== 'note'
 
+  /**
+   * Makes the news of crashes that waits in one inbox one line, with every member it names: two leads that became one hear
+   * of a crash once (GRIM-772). What is on its way to the lead is left to its outcome.
+   */
+  function foldCrashes(box: Box): void {
+    const [first, ...rest] = box.held.filter(held => held.news?.kind === 'crash' && !isHandedOut(held))
+    if (rest.length === 0) return
+    const members = [...new Set([first, ...rest].flatMap(({ news }) => (news?.kind === 'crash' ? news.members : [])))]
+    first.news = { kind: 'crash', members }
+    first.text = crashSays(members)
+    box.held = box.held.filter(held => !rest.includes(held))
+    onLosable?.()
+  }
+
   /** Moves every waiting message of an id merged into another into that one's inbox, oldest first, and ends the merged inbox (GRIM-539). */
   function merge(fromId: string, toId: string): void {
     const from = boxes.get(fromId)
@@ -681,7 +699,13 @@ export function openLeadInboxes({ settings, isOpen, onLosable }: LeadInboxesOpti
     addRefused(from, to)
     to.oracleDropped += from.oracleDropped
     const moving = from.held.filter(mayMove)
-    for (const held of moving) handOn(held, to)
+    for (const held of moving) {
+      const { pulledBy } = held
+      handOn(held, to)
+      // The answer that carries news of a crash goes to the chat that is this lead now, so it still takes that out.
+      if (held.news?.kind === 'crash') held.pulledBy = pulledBy
+    }
+    foldCrashes(to)
     handOnOracleWake(from, to, moving)
     to.handed.push(...from.handed)
     to.told.push(...from.told)

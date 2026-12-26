@@ -30,6 +30,7 @@ const state = (at = Date.now()) => ({
       lead: 'connection-1:conversation',
       held: [
         { kind: 'lead', text: 'from the lead' },
+        { kind: 'lead', from: ORACLE, text: 'from the lead before' },
         { kind: 'peer', from: 'd'.repeat(32), text: 'from a peer', urgent: true },
         { kind: 'otherLead', from: ORACLE, text: 'from another lead' },
         { kind: 'owner', entry: 3, digest: 'e'.repeat(64) },

@@ -20,7 +20,7 @@ const [LEAD, NEXT, CHAT] = ['lead', 'next', 'chat'];
 
 function open(t: TestContext, settings: { maxHeld?: number; maxWakesPerHour?: number } = {}) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_800_000_000_000 });
-  const inboxes = openLeadInboxes({ settings: { maxHeld: 20, maxWakesPerHour: 30, ...settings }, isOpen: () => true });
+  const inboxes = openLeadInboxes({ settings: { maxHeld: 20, maxWakesPerHour: 30, ...settings }, isOpen: () => true, crashSays: members => INBOX_SAYS.lostInCrash(members) });
   const send = (to: string, text: string, sent: Partial<Sent>) => inboxes.send(to, { kind: 'lead', text, firstLine: FIRST_LINES.otherLead, sender: 'a session', ...sent });
   const bodies = (texts: string[]) => texts.map(text => text.split('\n\n').at(-1));
   return {
@@ -150,6 +150,36 @@ test('a merge moves every message once and in order after those that wait, with 
   t.mock.timers.tick(HOUR - 1);
   fromMember(NEXT, 'went out');
   assert.deepEqual(inboxes.take(NEXT, CHAT, 50, true).map(({ routine }) => routine), [true], 'and the same words again are a repeat there');
+});
+
+// Holds brigade-service C192.
+test('two leads that become one hear of a crash in one line, whatever became of the answer that had the news of either (GRIM-772)', t => {
+  const says = (...names: string[]) => INBOX_SAYS.lostInCrash(names);
+  for (const [reader, isWritten, left] of [
+    [undefined, true, says('b', 'a')], [LEAD, true, says('b')], [NEXT, true, says('a')], [LEAD, false, says('b', 'a')], [NEXT, false, says('b', 'a')],
+  ] as const) {
+    const { inboxes, read } = open(t);
+    for (const [id, name] of [[LEAD, 'a'], [NEXT, 'b']] as const) inboxes.put(id, { text: says(name), isRiding: true, news: { kind: 'crash', members: [name] } });
+    const answer = new AbortController().signal;
+    if (reader) assert.equal(inboxes.readAll(reader, answer).length, 1);
+    inboxes.merge(LEAD, NEXT);
+    inboxes.written(answer, isWritten);
+    assert.deepEqual(read(NEXT).sort(), [left], `${reader} had read it, and the answer was ${isWritten ? '' : 'not '}written`);
+    assert.deepEqual(inboxes.news(), []);
+    t.mock.timers.reset();
+  }
+});
+
+// Holds brigade-service C192.
+test('news of a crash that a chat did not take is one line with the news that a join brought meanwhile (GRIM-772)', t => {
+  const { inboxes, fromLead, read } = open(t);
+  for (const [id, name] of [[LEAD, 'a'], [NEXT, 'b']] as const) inboxes.put(id, { text: INBOX_SAYS.lostInCrash([name]), isRiding: true, news: { kind: 'crash', members: [name] } });
+  fromLead(NEXT, 'n1');
+  const out = inboxes.take(NEXT, CHAT, 50);
+  assert.equal(out.length, 2);
+  inboxes.merge(LEAD, NEXT);
+  for (const { n } of out) assert.ok(inboxes.settle(NEXT, CHAT, n, 'refused'));
+  assert.deepEqual(read(NEXT).sort(), [INBOX_SAYS.lostInCrash(['b', 'a']), 'n1'].sort());
 });
 
 // Holds brigade-service C56.

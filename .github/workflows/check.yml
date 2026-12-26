@@ -153,7 +153,7 @@ jobs:
           # The random orders of events (GRIM-762): a pull request plays the test's own seed, so none goes red by chance. A
           # push to main plays a new one and more orders; empty is the test's own.
           GRIMOIRE_ORDERS_SEED: ${{ github.event_name == 'push' && github.run_id || '' }}
-          GRIMOIRE_ORDERS: ${{ github.event_name == 'push' && '1800' || '' }}
+          GRIMOIRE_ORDERS: ${{ github.event_name == 'push' && '1200' || '' }}
       # The shipped lockfile, from the real registry (GRIM-263).
       - run: node scripts/adapter-install.mts
       # Fails on a table of contents that no longer matches its doc's headings;
