@@ -235,13 +235,15 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 ## Motion and the scroll bar (GRIM-586)
 
-**C142.** On the panel, in an app and in a browser, each change moves for its time (DESIGN.md, X6), and nothing that left is still in the page after it, also when changes follow each other fast. A redraw with no change starts no motion. Where the system asks for less motion, nothing travels and nothing is cut: what enters fades in.
+**C142.** On the panel, in an app and in a browser, each change moves for its time (DESIGN.md, X6), and nothing that left is still in the page after it, also when changes follow each other fast. A redraw with no change starts no motion. A card's buttons are never seen cut while it opens or closes (GRIM-787). Where the system asks for less motion, nothing travels and nothing is cut: what enters fades in.
 
 **C144.** While a chat opens, gives its place to another and closes, the page is never wider than its window. The chat stands at its newest message and follows the next ones, and its line and box stand still as messages come.
 
 **C145.** The panel's scroll bar always takes its place, so nothing that opens or closes moves the panel to the side.
 
 **C147.** The words, the focus and the caret in the message box stay as a message comes. A row on its way out takes no focus and no press, and a focus in it goes to its group's heading.
+
+**C180.** On the panel, in an app and in a browser, every plan's usage is closed when the page loads, also where an older version kept some open (GRIM-785). One that a press opens stays open until a press closes it or the page loads again. The service keeps none of it.
 
 **C174.** Under 900 px, the opened plans have 12 px on both sides and one width, whether they scroll or not, and also where a scroll bar takes no room (GRIM-720).
 
@@ -304,6 +306,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 **C170.** The service keeps which cards of a lead are dismissed, in memory. Every page of that lead hides the same ones, also after a reload of the page, and **Undo** and **Show N dismissed** act on every page. A finished card that worked and ended again while no page looked shows again, and so does one whose dismissal got no answer. A restart of the service shows them all again. The lead's own `view` doesn't say which cards are dismissed. A dismissed card's pull request gives the lead no note, until the card shows again, and a note that already waits for the lead when the card is dismissed never goes out.
 
 **C172.** **Phone room** on every page, on the computer, in an app and on a joined phone, opens the room's one popup. It says that anyone who joins can do everything you can, and it holds the switch, the QR code, the link that joins, with **Copy** but for an app's frame, and who joined with **Remove**. Nothing of the room is asked before that.
+
+**C181.** The phone room's popup stays where the reader scrolled it when a new answer comes, when a phone joins or leaves, and when the window changes its size (GRIM-788).
 
 **C173.** On a phone the page takes the join code off its address, asks nothing before the phone has joined, and sends its key with each call. When the computer refuses the key, the page forgets it and shows Join in place of the brigade, asks nothing until the phone has joined, and then goes on with no reload. When another tab of the phone has joined since, the page takes that key instead. When the room is off, it ends, says so and keeps the key. When the computer does not answer, it says so, keeps trying however long that takes, and goes on.
 

@@ -1722,7 +1722,7 @@ test('GRIM-240: the browser opens each Antigravity quota group separately', asyn
   assert.equal(root.querySelectorAll('.mark').length, 1, 'a window that starts on use has no time mark');
 });
 
-// Holds brigade-panel C178.
+// Holds brigade-panel C180.
 test('U1 to U6: the plan usage shows the fuller limit, opens on a press with both and their pace, and is not there without figures', async () => {
   // A lead was picked, and the choice is still of no lead.
   const leads = [LEAD, `77d0be41${LEAD.slice(8)}`].map(lead => ({ lead, label: lead, updatedAt: 0 }));
@@ -2253,7 +2253,7 @@ test("C120: in a browser a member's chat has the same box, and a send names the 
   assert.equal(opened.page.getElementById('chat-box').value, '');
 });
 
-// Holds brigade-panel C129, brigade-panel C178.
+// Holds brigade-panel C129, brigade-panel C180.
 test('GRIM-566: in a browser a quick action goes to the lead on the second press, and Copy stands only where the send failed, with why', async () => {
   const line = 'Merge PR #7 in o/r.';
   const opened = await openInBrowser({ cards: [merges('tide-tables')] });
@@ -2276,7 +2276,7 @@ test('GRIM-566: in a browser a quick action goes to the lead on the second press
   assert.deepEqual(callsOf('panel_send_line').at(-1), { tool: 'panel_send_line', lead: LEAD, line });
 });
 
-// Holds brigade-panel C129, brigade-panel C178.
+// Holds brigade-panel C129, brigade-panel C180.
 test('GRIM-566: Ask lead goes to the lead on one press, in an app and in a browser, and a failed one leaves its line to copy', async () => {
   const line = 'What does "tide-tables" need from me?';
   const inApp = await openPage({ cards: [asks('tide-tables')] });
@@ -2386,7 +2386,7 @@ test('GRIM-567: in the Browser pane the pop-out sign says what came of its press
   assert.ok(seen().includes(WEB_SAYS.failed));
 });
 
-// Holds brigade-panel C178.
+// Holds brigade-panel C180.
 test('GRIM-785: a page that loads again starts with every plan closed', async () => {
   const kept = new Map();
   const first = await openInBrowser({ usage: [plan()] }, undefined, { kept });
@@ -3069,7 +3069,7 @@ async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: numbe
       if (name === 'panel_open_plan') given[at] = { ...given[at], isAutonomyShut: !asked.isOpen };
       // And which cards are dismissed.
       if (name === 'panel_dismiss') given[at] = { ...given[at], dismissed: asked.isDismissed ? asked.cards : [] };
-      const result = name === 'panel_dismiss' ? { content: [], structuredContent: { isDismissed: asked.isDismissed } } : name === 'panel_open_plan' ? { content: [], structuredContent: { isOpen: asked.isOpen } } : data.method === 'ui/initialize' ? { protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: {}, hostContext } : { content: [], structuredContent: answerOf(given[at], data.params?.arguments) };
+      const result = name === 'panel_room' ? { content: [], structuredContent: (given[at] as { room?: object }).room } : name === 'panel_dismiss' ? { content: [], structuredContent: { isDismissed: asked.isDismissed } } : name === 'panel_open_plan' ? { content: [], structuredContent: { isOpen: asked.isOpen } } : data.method === 'ui/initialize' ? { protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: {}, hostContext } : { content: [], structuredContent: answerOf(given[at], data.params?.arguments) };
       (source as Window).postMessage({ jsonrpc: '2.0', id: data.id, result }, '*');
     });
     document.body.append(...frames);
@@ -3383,6 +3383,27 @@ test('GRIM-586 C142: in Chrome each change moves for its time, and nothing that 
     390: { started: { ...IN_MOTION, 'now goes': ['gone: fades and travels, 240', 'travels, 240'], 'chat opens': ['fades and travels, 280', 'gone: fades, 280'], 'chat closes': ['fades and travels, 280', 'gone: fades, 280'] }, left: [0, 0] },
     1440: { started: IN_MOTION, left: [0, 0] },
   });
+});
+
+// Holds brigade-panel C181.
+test('GRIM-788: in Chrome the phone room\'s popup stays where the reader scrolled when a phone joins and when the window changes', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [360, 1440];
+  const joined = (count: number) => Array.from({ length: count }, (_, i) => ({ person: `Person ${i}`, phone: 'Pixel', ref: `p${i}` }));
+  const given = (count: number) => ({ ...snapshotOf(), room: { isOn: true, link: 'https://192.0.2.1:47613/', code: 'ABCD-EFGH', joined: joined(count) } });
+  const measured = await measure(t, given(20), widths, '#multiplayer-button', withValues(async more => {
+    const pop = document.getElementById('multiplayer')!;
+    const rows = () => pop.querySelectorAll('.joined li').length;
+    document.getElementById('multiplayer-button')!.click();
+    await until(() => rows() === 20);
+    pop.scrollTop = 1e6;
+    const at = pop.scrollTop;
+    dispatchEvent(new Event('resize'));
+    const afterResize = pop.scrollTop - at;
+    await give(more, () => rows() === 21);
+    return { isScrolled: at > 100, afterResize, afterJoin: pop.scrollTop - at };
+  }, given(21)));
+  assert.deepEqual(measured, sameAt(widths, { isScrolled: true, afterResize: 0, afterJoin: 0 }));
 });
 
 // Holds brigade-panel C142.

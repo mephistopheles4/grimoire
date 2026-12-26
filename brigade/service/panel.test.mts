@@ -1244,7 +1244,7 @@ test('GRIM-615: Codex and Antigravity are read every 30 minutes, and every 5 pas
   }
 });
 
-// Holds brigade-panel C132, brigade-panel C178.
+// Holds brigade-panel C132, brigade-panel C180.
 test('GRIM-126, GRIM-785: the snapshot has the plans of a lead\'s usage, all closed, and the service remembers the Autonomy part alone', () => withConfig(async config => {
   const now = Date.now();
   ofMod(config, 'grimoire-inline', 'plan.json', { version: 1, at: now, seven_day: { percent: 32, resetsAt: now + 9000 * MINUTE } });
