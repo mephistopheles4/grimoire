@@ -143,6 +143,7 @@ test('GRIM-298: a card is matched to its member by the member id its bgId holds,
   assert.equal(match({ bgId: live.id, desktopId: 'local_1' }), undefined);
 });
 
+// Holds brigade-panel C34.
 test('claim 19: a member with no roster card has a card while it lives and for a day after it ended by itself', async () => {
   for (const [name, over] of Object.entries({
     starting: { state: 'starting' }, waiting: { state: 'waiting' }, done: { state: 'done' }, failed: { state: 'failed', reason: 'turn' },

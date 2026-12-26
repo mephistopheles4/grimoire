@@ -404,7 +404,7 @@ export function leadRepoOf({ cards, pullRequests: { open, draft, merged, closed 
   return rows.find(row => cardRepo(row) !== undefined && unnamed.has(`${row.number} ${row.cardTitle}`))?.repo
 }
 
-/** What the lead's snapshot says of each pull request of its cards (docs/spec/brigade-panel/04-claims.md, C70), for a
+/** What the lead's snapshot says of each pull request of its cards (docs/spec/brigade-panel/04-claims.md, C164), for a
  *  surface that draws its own roster: a row is found by its card's title, its number and its repository, which the
  *  snapshot's card gives when it is not the lead's own, `ownRepo`. A pull request that a card naming none got since the
  *  snapshot was built is in its member's repository. With no member in the snapshot nothing is said of it: one that the

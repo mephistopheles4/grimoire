@@ -488,7 +488,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     return { value: { ...next, previousLevel } }
   }
 
-  // brigade-panel C101: a level above 1 stays only while the log's last word on it is the entry that set it.
+  // brigade-panel C4: a level above 1 stays only while the log's last word on it is the entry that set it.
   // With a log that cannot be read it is 1 for this run, and its file stays for the next.
   function checkLevel(lead: string): void {
     if (load<Autonomy>(lead, 'autonomy', held(isAutonomy)) === 'unusable') unwritten.add(lead)

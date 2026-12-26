@@ -154,6 +154,7 @@ describe('permission warning', () => {
     expect(warnings()).toEqual(['show_permission_warning', 'show_permission_warning'])
   })
 
+  // Holds brigade-panel C21.
   test("the owner's deny rule, or an ask rule naming the tool, refuses the call and shows nothing", async ($, on) => {
     const w = session(on)
     await $.session.start(START)

@@ -190,6 +190,7 @@ const HALF = 500;
 
 // --- the snapshot it draws (docs/adr/0077; docs/spec/brigade-panel/04-claims.md, C61 and C62) ---
 
+// Holds brigade-panel C61.
 test('C61: the page draws the word and group a card comes with, and works none out from its member', async () => {
   const { seen } = await openPage({ cards: [{ ...card('a', { member: member('a', { state: 'failed', isLive: false }) }), word: 'done', group: 'finished' }, { ...card('b'), word: 'failed', group: 'working' }] });
   assert.match(seen(), /Working and idle1/);
@@ -197,6 +198,7 @@ test('C61: the page draws the word and group a card comes with, and works none o
   assert.match(seen(), /Done and stopped1/);
 });
 
+// Holds brigade-panel C75.
 test('C75: the page lists the worktrees left behind in a group that starts shut, and none when there are none or an older service names none', async () => {
   const left = { member: 'm'.repeat(32), name: 'tide-tables', repository: 'acme/harbour', branch: 'worktree-tide-tables', state: 'stopped', endedAt: 0 };
   const header: ViewHeader = { ...headerOf(), omitted: [{ at: 'leftovers', kept: 1, total: 4, why: 'cap' }] };
@@ -214,6 +216,7 @@ test('C75: the page lists the worktrees left behind in a group that starts shut,
   for (const leftovers of [[], undefined]) assert.doesNotMatch((await openPage({ leftovers })).seen(), /left behind/);
 });
 
+// Holds brigade-panel C62.
 test('C62: a field the page does not know is ignored, and a snapshot of another major draws one line and no lead data', async () => {
   const held = Object.assign(card('tide-tables'), { later: { more: 1 } });
   const opened = await openPage({ cards: [held], weather: [1] } as Partial<Snapshot>);
@@ -226,6 +229,7 @@ test('C62: a field the page does not know is ignored, and a snapshot of another 
   assert.match(opened.seen(), /tide-tables/, 'it draws again once the service is this version');
 });
 
+// Holds brigade-panel C62.
 test('C62: a section of another form is told of in its tab, and the rest still draws', async () => {
   const { seen, press } = await openPage({ cards: [card('tide-tables')], todos: [{ id: 7 }], usage: 'none' } as unknown as Partial<Snapshot>);
   assert.match(seen(), /Part of this tab can't be shown: todos\[0\]\.id came in a form that is not known here\./);
@@ -252,6 +256,7 @@ test('each button of a card\'s member is one of its acts, beside Chat, and no lo
 
 // --- what reaches the page ---
 
+// Holds brigade-panel C28.
 test('claim 12: the page takes no message but the app\'s, and answers a ping', async () => {
   const { app, seen } = await openPage({ cards: [card('tide-tables')] });
   assert.match(seen(), /tide-tables/);
@@ -272,6 +277,7 @@ test('claim 12: an answer from another window is not taken for the app\'s', asyn
   assert.doesNotMatch(opened.seen(), /forged/);
 });
 
+// Holds brigade-panel C28.
 test('claim 12: hostile text stays text', async () => {
   const hostile = '<img src=x onerror=alert(1)><script>alert(1)</script>';
   const { seen, root } = await openPage({
@@ -377,6 +383,7 @@ test('claim 12: a call that the app never answers gives its place back after 30 
 });
 
 for (const [where, more] of [['an app', {}], ['a browser', { answers: () => undefined }]] satisfies [string, PageOptions][]) {
+  // Holds brigade-panel C60.
   test(`C60: in ${where} the page holds one question at a time, draws what comes of it, and keeps no timer of its own`, async () => {
     const held: ((given: unknown) => void)[] = [];
     const { snapshot, asked, callsOf, passed, seen, press, app } = await openPage({ cards: [card('a')] }, more);
@@ -426,6 +433,7 @@ for (const [where, more] of [['an app', {}], ['a browser', { answers: () => unde
   });
 }
 
+// Holds brigade-panel C60.
 test('C60: the times on the page go on while nothing changes, and when two questions in a row fail it says when it last heard from the service', async () => {
   let given: { unchanged: boolean } | string | Snapshot;
   const { app, passed, seen } = await openPage({ cards: [card('a', { since: Date.parse('2026-12-03T14:20:00Z') })] });
@@ -527,6 +535,7 @@ test('claim 12: a refresh keeps the typing, the focus and what is open', async (
 
 // --- a permission request ---
 
+// Holds brigade-panel C25.
 test('claim 12: a new request\'s buttons are off for half a second, and again when they move or the page comes back', async () => {
   const { app, snapshot, press, passed, isOff, turnTo, callsOf } = await openPage();
   app.tools.panel_answer_request = () => ({ said: 'ok' });
@@ -559,6 +568,7 @@ test('claim 12: a new request\'s buttons are off for half a second, and again wh
   assert.deepEqual(callsOf('panel_answer_request'), [{ tool: 'panel_answer_request', request: 'r1', decision: 'allow' }]);
 });
 
+// Holds brigade-panel C25.
 test('claim 12: buttons that moved since the last drawing take no press', async () => {
   const { page, root, press, passed, callsOf, app } = await openPage({ requests: [request()] });
   app.tools.panel_answer_request = () => ({ said: 'ok' });
@@ -575,6 +585,7 @@ test('claim 12: buttons that moved since the last drawing take no press', async 
   assert.equal(callsOf('panel_answer_request').length, 1);
 });
 
+// Holds brigade-panel C23.
 test('claim 12: a long request can be allowed before this page drew all of it, and Show all still draws the rest', async () => {
   const whole = `${'x'.repeat(2500)}the end`;
   const { app, seen, press, passed, isOff, find } = await openPage({ requests: [request(whole, { detailLoaded: true })] });
@@ -606,6 +617,7 @@ test('P7: a request whose end nobody has can only be denied', async () => {
   assert.equal(short.find('Allow once'), undefined);
 });
 
+// Holds brigade-panel C28.
 test('claim 12: each hidden character is drawn, and plain text that looks the same is not', async () => {
   const input = 'a\u202Eb\u200Bc\u00A0d\u0007e\uD800f\u{E0041}g\rh\r\n\ti \\u{202E} \u2028\u3164\u2800';
   const { root, seen } = await openPage({ requests: [request(input, { title: 'Run\u202E it', kind: 'ex\u2066ec' })] });
@@ -632,6 +644,7 @@ test('Q1: the action follows Chat in the opened row, and a closed row has none',
   assert.deepEqual(card.querySelectorAll('button').map(({ textContent }: any) => textContent), ['crane-hours', 'Chat', 'Merge', 'Stop', 'Dismiss']);
 });
 
+// Holds brigade-panel C25.
 test('claim 12: a quick action goes out on the second press, word for word', async () => {
   const { app, press, seen, passed } = await openPage({ cards: [merges('crane-hours')] });
   await mergeOn({ press });
@@ -709,6 +722,7 @@ test('C9: Stop asks in the row, and stops the member that it named', async () =>
   assert.deepEqual(callsOf('panel_stop_member').map((call: any) => call.member), [member('another').id]);
 });
 
+// Holds brigade-panel C156.
 test('GRIM-427 C156: Open in terminal asks first in the row of a member at work, and at once opens one that is idle', async () => {
   const at = (state: string, more?: Partial<ViewMember>) => card('berth-planner', { word: 'working', member: { ...member('berth-planner', { state, ...more }), acts: ['stop', 'terminal'] } });
   const { app, snapshot, press, seen, passed, find, callsOf } = await openPage({ cards: [at('waiting')] });
@@ -737,6 +751,7 @@ test('GRIM-427 C156: Open in terminal asks first in the row of a member at work,
   assert.equal(callsOf('panel_open_terminal').length, 2, 'an idle one is asked nothing');
 });
 
+// Holds brigade-panel C157.
 test('GRIM-427 C157: with no window the row shows the command to paste, until its ticket is worthless or the member is in a terminal', async () => {
   const one = (more: Partial<ViewMember>, acts: MemberAct[]) => card('berth-planner', { member: { ...member('berth-planner', more), acts } });
   const { app, snapshot, press, seen, passed, find } = await openPage({ cards: [one({}, ['stop', 'terminal'])] });
@@ -759,6 +774,7 @@ test('GRIM-427 C157: with no window the row shows the command to paste, until it
   assert.ok(!seen().includes(command), 'the member is back, and the ticket is used');
 });
 
+// Holds brigade-panel C158.
 test('GRIM-427 C158: a member in a terminal stands with the working ones, says so, and has Take back in place of the other acts', async () => {
   const held = card('berth-planner', { word: 'stopped', member: { ...member('berth-planner', { state: 'in terminal', inTerminal: 0 }), acts: ['take_back'] } });
   const { app, press, seen, find, callsOf } = await openPage({ cards: [held] });
@@ -778,6 +794,7 @@ test('GRIM-427 C158: a member in a terminal stands with the working ones, says s
   assert.match(seen(), /Took berth-planner back\./);
 });
 
+// Holds brigade-panel C162.
 test('GRIM-617 C162: only a live member that is not on what it started on says to check its model and effort', async () => {
   const settings = 'sonnet, medium (started on low)';
   for (const [more, isSaid] of [
@@ -823,6 +840,7 @@ test('GRIM-159 claim 4: one press of Open in Codex opens it, and a refusal stand
   assert.match(seen(), /the Codex app could not be opened on this machine/);
 });
 
+// Holds brigade-panel C167, brigade-panel C168.
 test('GRIM-678 lines 10 to 12: a Claude Code card with no member shows its figures, model and last report, and Open in Claude names it by its title', async () => {
   const hostile = '<b>done</b>';
   const lone = card('dock-plan', { member: undefined, settings: 'sonnet, high', graph: graph(), model: 'opus', report: { at: '10:05', line: hostile }, canOpen: true });
@@ -877,6 +895,7 @@ const levels = (opened: Page, level: Level) => {
 const isSet = (opened: Page, level: number) => opened.find(`level-${level}`).getAttribute('aria-checked') === 'true';
 const LINE = 'Autonomy level is now Manual. Call read_autonomy before continuing.';
 
+// Holds brigade-panel C5.
 test('claim 7: a lower level is told to the lead in one fixed line, and a higher one is not', async () => {
   const opened = await openPage();
   levels(opened, 2);
@@ -974,6 +993,7 @@ const keepsFold = ({ app, snapshot }: Page) => {
   };
 };
 
+// Holds brigade-panel C132.
 test('C132: a press on its top line closes the Autonomy part to one line that names the level, and opens it again', async () => {
   const opened = await openPage();
   levels(opened, 3);
@@ -1004,6 +1024,7 @@ test('C132: a press on its top line closes the Autonomy part to one line that na
   assert.match(part().textContent, /^Autonomy: Manualsince .*\d\d:\d\d$/, 'no restart set it back');
 });
 
+// Holds brigade-panel C132.
 test('C132: a warning stands under the closed line, and an open goal box keeps the part open', async () => {
   const opened = await openPage();
   levels(opened, 2);
@@ -1027,6 +1048,7 @@ test('C132: a warning stands under the closed line, and an open goal box keeps t
   assert.ok(opened.root.querySelector('.autonomy').textContent.includes(PANEL_REFUSALS.unkept), 'a choice that is not kept says so');
 });
 
+// Holds brigade-panel C132.
 test('C132: a page opens with the part closed as it was left, and says when the level was set back to Manual', async () => {
   const history = [{ ...LOGGED, source: 'pane' }];
   const opened = await openInBrowser({ isAutonomyShut: true, autonomy: { level: 1, setAt: 1 }, decisions: { ...snapshotOf().decisions!, history } });
@@ -1203,6 +1225,7 @@ const chatWith = async ({ press }: Pick<Page, 'press'>, name: string) => {
 };
 const shownOf = (root: Page['root']) => () => root.querySelectorAll('.written').map((node: any) => node.textContent);
 
+// Holds brigade-panel C118.
 test('C118: a card press shows details only, and Chat opens the whole conversation, oldest first, in place of the list', async () => {
   const { kept, asked, tools } = writer(wrote(...Array.from({ length: 15 }, (_, i) => `m${i + 1}.`)), true);
   const { root, press, passed, seen, find, keyDown } = await openPage({ cards: [writes('tide-tables', kept), card('crane-hours')] }, { tools });
@@ -1234,6 +1257,7 @@ test('C118: a card press shows details only, and Chat opens the whole conversati
   assert.equal(asked.length, before, 'a closed chat asks for nothing');
 });
 
+// Holds brigade-panel C118.
 test('C118: the chat marks where the messages this page had not drawn begin, and a fresh page marks none', async () => {
   const { kept, tools } = writer(wrote('One.', 'Two.'));
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
@@ -1246,6 +1270,7 @@ test('C118: the chat marks where the messages this page had not drawn begin, and
   assert.match(opened.seen(), new RegExp(`Two\\.2 newtide-tables${AT_CLOCK}Three\\.tide-tables${AT_CLOCK}Four\\.`));
 });
 
+// Holds brigade-panel C71.
 test('the messages are asked for again once there is more to read, and not while another view is open', async () => {
   const { kept, asked, tools } = writer(wrote('Hello.'));
   const { press, passed, root, keyDown } = await openPage({ cards: [writes('tide-tables', kept)], mic: { isMuted: false } }, { tools });
@@ -1264,6 +1289,7 @@ test('the messages are asked for again once there is more to read, and not while
   assert.deepEqual(shownOf(root)(), ['Hello.', 'Again.']);
 });
 
+// Holds brigade-panel C71.
 test('GRIM-333: a member that failed and goes on shows what it writes then, on a page that had read its messages', async () => {
   const { kept, asked, tools } = writer(wrote('It broke.'));
   const opened = await openPage({ cards: [writes('tide-tables', kept, { state: 'failed', isLive: false })] }, { tools });
@@ -1300,6 +1326,7 @@ test('the words when there is no message, when none are kept and when they canno
   assert.equal(asked.length, before, 'it has ended, so there is no more to come');
 });
 
+// Holds brigade-panel C131.
 test('C131: a message is drawn as its Markdown says, the member\'s and the owner\'s', async () => {
   const text = '# Found\n\n##### Deep\n\n**Three** `faults`\nin all, *b* ~~c~~\n\n3. one\n4. two\n\n- a\n\n```js\nlet a;\n```\n\n|a|b|\n|-|-|\n|1|2|\n\n> said\n\n---';
   const { kept, tools } = writer([...wrote(text), { n: 2, at: AT, text, from: 'owner', delivery: 'delivered' }]);
@@ -1315,6 +1342,7 @@ test('C131: a message is drawn as its Markdown says, the member\'s and the owner
   }
 });
 
+// Holds brigade-panel C131.
 test('C131: in the Browser pane a link in a message names the message to the service, and its site stands after it', async () => {
   const { kept, tools } = writer(wrote('[https://good.example](https://evil.example/a)'));
   const opened = await openInBrowser({ inPane: true, cards: [writes('tide-tables', kept)] }, undefined, { tools });
@@ -1326,6 +1354,7 @@ test('C131: in the Browser pane a link in a message names the message to the ser
   assert.deepEqual(opened.callsOf('panel_open_link'), [{ tool: 'panel_open_link', lead: LEAD, url: 'https://evil.example/a', member: member('tide-tables').id, n: 1 }]);
 });
 
+// Holds brigade-panel C131.
 test('C131: a slow message is drawn as typed, and the ones after it are read at the next drawing', async () => {
   const slow = `${'*a* '.repeat(300)}a`;
   const { kept, tools } = writer(wrote(slow, '**b**'));
@@ -1337,6 +1366,7 @@ test('C131: a slow message is drawn as typed, and the ones after it are read at 
   assert.deepEqual(shownOf(opened.root)(), [slow, 'b']);
 });
 
+// Holds brigade-panel C131.
 test('C131: markup in a message is drawn as letters, and one that is too long is all letters, with its line breaks', async () => {
   const markup = '<img src=x onerror=alert(1)> <button>Allow once</button>\n\n<script>alert(1)</script>';
   const read = writer(wrote(markup));
@@ -1370,6 +1400,7 @@ test('GRIM-241: leading and trailing blank lines are trimmed and blank entries a
   assert.deepEqual([asked.at(-1), shownOf(opened.root)()], [{ member: member('tide-tables').id, from: 2 }, ['  First.', 'Secondline.', 'Third.']]);
 });
 
+// Holds brigade-panel C118.
 test('C118: a chat whose member leaves the list gives the pane back to the list', async () => {
   const { kept, tools } = writer(wrote('Hello.'));
   const opened = await openPage({ cards: [writes('tide-tables', kept), card('crane-hours')] }, { tools });
@@ -1381,6 +1412,7 @@ test('C118: a chat whose member leaves the list gives the pane back to the list'
   assert.equal(opened.root.querySelectorAll('.chat').length, 0);
 });
 
+// Holds brigade-panel C119.
 test('C119: from 900 px the list and the chat sit side by side, a row press switches the chat, and Esc puts the focus on its row', async () => {
   const a = writer(wrote('From tide.'));
   const b = writer(wrote('From crane.'));
@@ -1410,6 +1442,7 @@ test('C119: from 900 px the list and the chat sit side by side, a row press swit
   assert.deepEqual(picked(), ['tide-tables', 'crane-hours'], 'with no chat open each opened card has it');
 });
 
+// Holds brigade-panel C120.
 test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off while the call runs, and keeps its text when a send is refused', async () => {
   const { kept, tools } = writer(wrote('Ready.'));
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools: { ...tools, panel_send_member: () => ({ said: 'delivered' }) } });
@@ -1454,7 +1487,8 @@ test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off whil
   assert.equal(isOff('chat-send'), false);
 });
 
-test('C171: what a guest wrote carries their name, and is not drawn as yours', async () => {
+// Holds brigade-panel C121.
+test('C121: what a guest wrote carries their name, and is not drawn as yours', async () => {
   const { kept, tools } = writer([{ n: 1, at: AT, text: 'Try the blue one.', from: 'owner', guest: '"Maya" on "Pixel 8"', run: 'a'.repeat(16), surface: 'browser', delivery: 'delivered' }]);
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
   await chatWith(opened, 'tide-tables');
@@ -1462,6 +1496,7 @@ test('C171: what a guest wrote carries their name, and is not drawn as yours', a
   assert.equal(opened.root.querySelector('.bubble').textContent, '"Maya" on "Pixel 8": Try the blue one.');
 });
 
+// Holds brigade-panel C121.
 test('C121: what the owner wrote says where it went and whether the lead saw it, and changes as the record does', async () => {
   const owner = (n: number, more?: Partial<Message>): Message => ({ n, at: AT, text: `Owner ${n}.`, from: 'owner', run: 'a'.repeat(16), surface: 'app', ...more });
   const { kept, tools } = writer([owner(1, { delivery: 'held' }), owner(2, { delivery: 'paused', noLead: true }), owner(3, { delivery: 'lost' }), owner(4, { delivery: 'mid-work', leadSaw: true })]);
@@ -1495,6 +1530,7 @@ test('C121 (GRIM-774): a message drawn as delivered says that it may not have ar
   assert.deepEqual(heads(), ['may not have arrived: the turn that began with it broke off · lead saw it', 'delivered · lead saw it']);
 });
 
+// Holds brigade-panel C121.
 test('C121: where the box stood, a member that has ended has the words why it takes no message, and its conversation stays', async () => {
   const { kept, tools } = writer(wrote('Done here.'));
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
@@ -1507,6 +1543,7 @@ test('C121: where the box stood, a member that has ended has the words why it ta
   assert.match(opened.seen(), /Done here\./);
 });
 
+// Holds brigade-panel C121.
 test('C121: a permission the member waits on stands between the conversation and the box, with Allow and Deny', async () => {
   const { kept, tools } = writer(wrote('I need to run the tests.'));
   const one = writes('tide-tables', kept);
@@ -1571,6 +1608,7 @@ test('GRIM-415 C54: dismissing a card hides the rows of every pull request it ca
   assert.equal(shown.some((text: any) => text.includes('Pull 7')), true);
 });
 
+// Holds brigade-panel C56, brigade-panel C58.
 test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press lists each with its mark, one draws a pill, and Pull requests marks each row', async () => {
   const row = (number: string, cardTitle: string, review?: string, state = 'open') => ({ number, state, title: `Pull ${number}`, url: `https://github.com/acme/harbour/pull/${number}`, review, cardTitle, repo: 'acme/harbour' });
   const many = card('relaunch', { pulls: [...pullsOf(994, 999), { number: '1000', state: 'draft' }] });
@@ -1593,6 +1631,7 @@ test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press
   assert.deepEqual(marks, ['approved by you', 'changes asked', 'commented', 'approved']);
 });
 
+// Holds brigade-panel C56.
 test('GRIM-758 C56: the chip of several pull requests draws the state of the set, and its name counts each state', async () => {
   const cases: [string[], string, string][] = [
     [['merged', 'merged'], 'merged', '2 pull requests, 2 merged'],
@@ -1607,6 +1646,7 @@ test('GRIM-758 C56: the chip of several pull requests draws the state of the set
   assert.deepEqual(chips.map((chip: any) => chip.getAttribute('aria-label')), cases.map(([,, said], n) => `${said}: show them for s${n}`));
 });
 
+// Holds brigade-panel C59.
 test('GRIM-759 C59: a stack\'s sign has the colour of its set, open while any layer is, else a draft', async () => {
   const stackOf = (first: number, ...states: string[]) => {
     const layers = states.map((state, k) => ({ number: String(first + k), state, title: `Pull ${first + k}`, cardTitle: 'relaunch', repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${first + k}` }));
@@ -1625,6 +1665,7 @@ test('GRIM-417: a card keeps its title above, its work and facts at the left, an
   assert.equal(root.querySelectorAll('.top').some((row: any) => row.querySelectorAll('.pill, .pull-chip').length > 0), false, 'never in the title\'s row');
 });
 
+// Holds brigade-panel C59.
 test('GRIM-415 C59: in Pull requests a stack is one entry, its layers from the top down with their marks, and the count holds each', async () => {
   const layer = (number: string, review?: string) => ({ number, state: 'open', title: `Pull ${number}`, cardTitle: 'relaunch', repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}`, review });
   const top = { ...layer('3'), stack: [layer('1'), layer('2', 'owner'), layer('3')] };
@@ -1869,6 +1910,7 @@ test('C65: flagged decisions cut for room are counted whole, and a line says tha
   }
 });
 
+// Holds brigade-panel C100.
 test('GRIM-678 line 13: Decisions says how many archived ones are left out, also when nothing else is there', async () => {
   const given = full();
   const none = { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0 }, markAllDigest: '', markAllCount: 0 };
@@ -1935,6 +1977,7 @@ test('claim 14: in the chat the page asks once, for the counts alone, and has no
 /** An app that says it can put the page beside the chat, which Codex has not been seen to say. */
 const OFFERS = { displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] };
 
+// Holds brigade-panel C175.
 test('claim 14: in the chat the page has Expand only where the app offers to dock it, and it asks the app for that', async () => {
   const { app, seen, root, press, callsOf } = await openPage(full(), { host: 'codex', context: OFFERS });
   assert.equal(seen(), '2 live members1 waiting requestPress Expand to open Brigade beside this chat.Expand');
@@ -1954,6 +1997,7 @@ test('claim 14: in the chat the page has Expand only where the app offers to doc
   assert.equal(root.querySelectorAll('button').length, 1);
 });
 
+// Holds brigade-panel C175.
 test('claim 14: when the app keeps the page in the chat, refuses or stays silent, the page says so and what to press', async () => {
   const KEPT = /The app kept this page in the chat\. Open it with the app's own Expand button\.$/;
   for (const moved of [{ mode: 'inline' }, { error: { code: -32000, message: 'No.' } }]) {
@@ -2201,6 +2245,7 @@ test('S4.1 and S4.2: in a browser the page signs in, starts on the lead that ask
   assert.equal(app.calls.at(-1).lead, OTHER);
 });
 
+// Holds brigade-panel C120.
 test("C120: in a browser a member's chat has the same box, and a send names the lead that the page shows", async () => {
   const { kept, tools } = writer(wrote('Ready.'));
   const opened = await openInBrowser({ cards: [writes('tide-tables', kept)] }, undefined, { tools: { ...tools, panel_send_member: () => ({ said: 'delivered' }) } });
@@ -2316,6 +2361,7 @@ test('S4.1: in a browser a link is the page\'s own, only to an https address wit
   assert.deepEqual(root.querySelectorAll('a').map((node: any) => ['href', 'target', 'rel'].map(name => node.getAttribute(name))), urls.slice(0, 4).map(url => [url, '_blank', 'noopener noreferrer']));
 });
 
+// Holds brigade-panel C105.
 test('GRIM-482: in the Browser pane a press on a link asks the service to open it, says so, and shows the address when it does not', async () => {
   const url = 'https://linear.app/acme/issue/HAR-1';
   const { app, root, press, callsOf } = await openInBrowser({ inPane: true, todos: [{ id: 't1', text: 'Look', label: 'HAR-1', url, isDone: false }, { id: 't2', text: 'No', label: 'odd', url: 'http://github.com/1', isDone: false }] });
@@ -2404,6 +2450,7 @@ test('S3.2: a page that is loaded again goes on with its token and its lead, unt
 /** The link that joins, as the popover's box holds it. */
 const linkIn = (pop: any) => pop.querySelectorAll('.address')[0].kids[0].value;
 
+// Holds brigade-panel C172.
 test('GRIM-680: the room is switched from the page in the browser through a call of its own, and nothing of it is asked before the popup opens', async () => {
   const { app, page, press } = await openInBrowser({}, undefined, { tools: { panel_room: ({ isOn = false }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }) } });
   assert.ok(!app.calls.some(({ tool }: any) => tool === 'panel_room'));
@@ -2421,6 +2468,7 @@ test('GRIM-680: the room is switched from the page in the browser through a call
   assert.equal(picture.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/brigade#join=ABCD-EFGH')));
 });
 
+// Holds brigade-panel C172.
 test('GRIM-712: a page in the Browser pane switches the room as one in the browser does', async () => {
   const { page, press, callsOf } = await openInBrowser({ inPane: true }, undefined, { tools: { panel_room: ({ isOn = false }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }) } });
   await press('Phone room');
@@ -2431,6 +2479,7 @@ test('GRIM-712: a page in the Browser pane switches the room as one in the brows
   assert.match(linkIn(pop), /brigade#join=ABCD-EFGH$/);
 });
 
+// Holds brigade-panel C172.
 test("GRIM-712, GRIM-724: the app's page switches the room, and shows the QR code and the link that joins", async () => {
   for (const host of ['antigravity', 'codex']) {
     const { page, press, callsOf } = await openPage({ canOpenBrowser: true }, { host, context: { displayMode: 'fullscreen' }, tools: {
@@ -2448,6 +2497,7 @@ test("GRIM-712, GRIM-724: the app's page switches the room, and shows the QR cod
   }
 });
 
+// Holds brigade-panel C172.
 test('GRIM-724: Copy puts the link that joins on the Brigade page in the clipboard', async () => {
   const copied: string[] = [];
   const { page, press } = await openInBrowser({}, undefined, { copied, tools: { panel_room: () => ({ isOn: true, steers: true, joined: [], link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' }) } });
@@ -2501,6 +2551,7 @@ async function openOnPhone({ kept = new Map(), hash = '', answers }: { kept?: Ma
 const OUT = /^This phone is out of the room\./;
 const STALE = /The service does not answer\. The panel keeps trying\./;
 
+// Holds brigade-panel C173.
 test('GRIM-680: a phone joins before anything is asked, keeps its key, and sends it with each call', async () => {
   const phone = await openOnPhone({ hash: '#join=ABCD-EFGH', answers: path => (path === '/join' ? { body: { key: 'the-key', isGuest: true } } : undefined) });
   assert.deepEqual(phone.app.addresses, ['/brigade'], 'the code is out of the address');
@@ -2534,6 +2585,7 @@ test('GRIM-724: the code field shows only once the link\'s code is refused, and 
   assert.equal(phone.form(), undefined);
 });
 
+// Holds brigade-panel C173.
 test('GRIM-680: a phone whose room closed ends, says so and keeps its key', async () => {
   let isOff = false;
   const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: () => (isOff ? { status: 403 } : undefined) });
@@ -2553,6 +2605,7 @@ test('GRIM-680: a phone whose room closed ends, says so and keeps its key', asyn
   assert.equal(phone.posts.length, sent);
 });
 
+// Holds brigade-panel C173.
 test('GRIM-711: a phone whose key the computer refuses gets Join in place of the page, just opened or open before, and goes on once it joined', async () => {
   for (const wasOpen of [false, true]) {
     let isKnown = wasOpen;
@@ -2576,6 +2629,7 @@ test('GRIM-711: a phone whose key the computer refuses gets Join in place of the
   }
 });
 
+// Holds brigade-panel C173.
 test('GRIM-711: a tab whose phone joined in another tab takes that key, with no second Join', async () => {
   let known = 'old';
   const open = () => openOnPhone({ kept: new Map([['key', 'old']]), answers: (_, __, key) => (key === known ? undefined : { status: 401 }) });
@@ -2595,6 +2649,7 @@ test('GRIM-711: a tab whose phone joined in another tab takes that key, with no 
   assert.equal(phone.loads.again, 1, 'its Join gives way to the page');
 });
 
+// Holds brigade-panel C173.
 test('GRIM-680: a phone with a key the computer forgot joins anew with a new link', async () => {
   let isJoined = false;
   const phone = await openOnPhone({ kept: new Map([['key', 'old']]), hash: '#join=ABCD-EFGH', answers: path => (path === '/join' ? { body: { key: 'new' } } : isJoined ? undefined : { status: 401 }) });
@@ -2605,6 +2660,7 @@ test('GRIM-680: a phone with a key the computer forgot joins anew with a new lin
   assert.equal(phone.posts.at(-1)!.key, 'new');
 });
 
+// Holds brigade-panel C173.
 test('GRIM-712: a phone whose computer is silent or out of reach says so, keeps trying, and goes on once it answers', async () => {
   let fails: Error | undefined;
   const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: () => { if (fails) throw fails; return undefined; } });
@@ -2624,7 +2680,7 @@ test('GRIM-712: a phone whose computer is silent or out of reach says so, keeps 
   assert.equal(phone.kept.get('key'), 'the-key');
 });
 
-// Holds brigade-service C178.
+// Holds brigade-service C178, brigade-panel C172.
 test('GRIM-724: a phone\'s Brigade page has the computer\'s popup, whose off ends this phone\'s page too', async () => {
   const room = { isOn: true, steers: true, controls: true, link: `${ORIGIN}/`, code: 'WXYZ-2345', joined: [{ person: 'Maya', phone: 'Pixel', ref: '0123456789abcdef', mark: 'a1b2' }] };
   const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: (_, { tool, inputs }) => (tool !== 'panel_room' ? undefined : { body: { data: inputs.isOn === false ? { isOn: false, steers: true, controls: true, joined: [] } : room } }) });
@@ -2668,6 +2724,7 @@ const pickLead = async (opened: Page, index: number) => {
 const twoChats = () => ({ cards: ['tide-tables', 'crane-hours'].map(name => writes(name, writer(wrote('Ready.')).kept)) });
 const [HOME, AWAY] = ['1f3c9a2b', '77d0be41'];
 
+// Holds brigade-panel C149.
 test('GRIM-598 C149: in a browser back closes the chat and goes to the chat, the tab and the lead before, and forward does the reverse', async () => {
   const opened = await openInBrowser(twoChats());
   const { press, trail } = opened;
@@ -2707,6 +2764,7 @@ test('GRIM-598 C149: in a browser back closes the chat and goes to the chat, the
   assert.deepEqual([...new Set(opened.app.addresses)], ['/'], 'the address never changes');
 });
 
+// Holds brigade-panel C149.
 test('GRIM-598 C149: a chat closed by its own button does not come back at the next press on back', async () => {
   const opened = await openInBrowser(twoChats());
   await opened.press('tab-decisions');
@@ -2729,6 +2787,7 @@ test('GRIM-598 C149: a chat closed by its own button does not come back at the n
   assert.equal(placeOf(opened), `${HOME} chat tide-tables`, 'the chat before it');
 });
 
+// Holds brigade-panel C149.
 test('GRIM-598 C149: back and forward faster than the service answers, also while a page signs in again, go to the same places', async () => {
   const kept = new Map();
   const opened = await openInBrowser(twoChats(), undefined, { kept });
@@ -2754,6 +2813,7 @@ test('GRIM-598 C149: back and forward faster than the service answers, also whil
   assert.equal(placeOf(again), `${HOME} tab-sessions`);
 });
 
+// Holds brigade-panel C150.
 test('GRIM-598 C150: back undoes no act, and a fold, an opened card and a search are no places', async () => {
   const opened = await openInBrowser({ ...twoChats(), usage: [] });
   const { trail, app, press } = opened;
@@ -2788,7 +2848,8 @@ test('GRIM-598 C150: back undoes no act, and a fold, an opened card and a search
   assert.equal(opened.find('tide-tables') === undefined, true, 'what was dismissed stays so');
 });
 
-test('GRIM-598 C151: a place that is gone is skipped, and skipping never leaves the page', async () => {
+// Holds brigade-panel C149.
+test('GRIM-598 C149: a place that is gone is skipped, and skipping never leaves the page', async () => {
   const opened = await openInBrowser(twoChats());
   const { snapshot, trail, passed } = opened;
   await opened.press('tab-decisions');
@@ -2815,6 +2876,7 @@ test('GRIM-598 C151: a place that is gone is skipped, and skipping never leaves 
   assert.deepEqual([placeOf(other), other.trail.hasLeft], [`${AWAY} tab-sessions`, false]);
 });
 
+// Holds brigade-panel C152.
 test('GRIM-598 C152: what was typed and not sent is there again after back, for its own lead alone, and what was sent is not', async () => {
   const opened = await openInBrowser({ ...twoChats() });
   const { trail, page, type, press, app } = opened;
@@ -2876,6 +2938,7 @@ test('GRIM-598 C152: what was typed and not sent is there again after back, for 
   }
 });
 
+// Holds brigade-panel C153.
 test('GRIM-598 C153: a page loaded again is connected and at its place, and back goes on from there', async () => {
   const [kept, trail] = [new Map(), trailOf()];
   const first = await openInBrowser(twoChats(), undefined, { kept, trail });
@@ -2896,6 +2959,7 @@ test('GRIM-598 C153: a page loaded again is connected and at its place, and back
   assert.equal(placeOf(anew), `${HOME} tab-sessions`, 'a new link starts on the lead that asked');
 });
 
+// Holds brigade-panel C154.
 test('GRIM-598 C154: a panel inside an app has no history of its own, and the page in the Browser pane has', async () => {
   const inApp = await openPage({ fallbackMode: true, leads: LIVE, ...twoChats() }, { around: (window: object) => Object.defineProperty(window, 'history', { get() { throw new Error('The page in an app used the history.'); } }) });
   await inApp.press('tab-decisions');
@@ -2914,6 +2978,7 @@ const CHROMES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Applic
 const chrome = CHROMES.find(path => path && existsSync(path));
 const NEEDS_CHROME = { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
 
+// Holds brigade-panel C27.
 test('claim 12: in Chrome the page makes no markup from a string and runs no other script, and without its policy both work', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const folder = mkdtempSync(join(tmpdir(), 'brigade-panel-'));
@@ -3076,6 +3141,7 @@ test('GRIM-685 F7: in Chrome the opened plans never scroll sideways and cut no f
 });
 
 for (const [bars, flags] of [['classic', []], ['overlay', ['--hide-scrollbars']]] as const) {
+  // Holds brigade-panel C174.
   test(`GRIM-720 F7b: in Chrome the opened plans have the same space on both sides and one width, scrolling or not, with ${bars} scroll bars`, NEEDS_CHROME, async t => {
     assert.ok(chrome, 'the runner has a Chrome');
     const widths = [320, 420, 800];
@@ -3153,6 +3219,7 @@ test('C13: in Chrome, under the page\'s policy, an idle session\'s sign and disc
   assert.notEqual(late.disc, fresh.disc);
 });
 
+// Holds brigade-panel C119, brigade-panel C131.
 test('C119: in Chrome the chat opens at its newest message, stays there as the box grows and stays put once scrolled up, with the box in sight and nothing sideways, in the pane and in the window', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [300, 420, 900, 1440];
@@ -3306,6 +3373,7 @@ const IN_MOTION = {
   leaves: ['gone: fades and travels, 260', 'travels, 260'],
 };
 
+// Holds brigade-panel C142.
 test('GRIM-586 C142: in Chrome each change moves for its time, and nothing that left is still in the page after it', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [390, 1440];
@@ -3315,7 +3383,8 @@ test('GRIM-586 C142: in Chrome each change moves for its time, and nothing that 
   });
 });
 
-test('GRIM-586 C143: in Chrome nothing travels and nothing is cut where less motion is asked for', NEEDS_CHROME, async t => {
+// Holds brigade-panel C142.
+test('GRIM-586 C142: in Chrome nothing travels and nothing is cut where less motion is asked for', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [390, 1440];
   const started = {
@@ -3370,7 +3439,8 @@ const FOLDS = async () => {
 };
 const FOLD_MOVES = ['foot, transform, 280', 'line, transform, 280'];
 
-test('GRIM-598 C148: in Chrome the Autonomy part slides open and shut from where it stood, also when it turns round on the way', NEEDS_CHROME, async t => {
+// Holds brigade-panel C132, brigade-panel C142.
+test('GRIM-598 C132: in Chrome the Autonomy part slides open and shut from where it stood, also when it turns round on the way', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [390, 1440];
   const long = movable({ more: Array.from({ length: 30 }, (_, n) => `quay-${n}`) });
@@ -3384,12 +3454,14 @@ test('GRIM-598 C148: in Chrome the Autonomy part slides open and shut from where
   }));
 });
 
-test('GRIM-598 C148: in Chrome the Autonomy part moves nothing where less motion is asked for', NEEDS_CHROME, async t => {
+// Holds brigade-panel C132, brigade-panel C142.
+test('GRIM-598 C132: in Chrome the Autonomy part moves nothing where less motion is asked for', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const { 390: { closes, opens, closed } } = await measure(t, movable({ more: Array.from({ length: 30 }, (_, n) => `quay-${n}`) }), [390], '.name', FOLDS, CALM);
   assert.deepEqual([closes.started, opens.started, closed], [[], ['levels, opacity, 280'], 'true,true,0,true']);
 });
 
+// Holds brigade-panel C142.
 test('GRIM-586 C142: in Chrome a redraw with no change starts no motion', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const same = movable({ word: 'working' });
@@ -3414,6 +3486,7 @@ test('GRIM-586 C142: in Chrome a redraw with no change starts no motion', NEEDS_
   assert.deepEqual(started, { quiet: 0, arrives: true });
 });
 
+// Holds brigade-panel C144.
 test('GRIM-586 C144: in Chrome no frame of a chat\'s opening, switch and closing is wider than the page, and the chat stands at its newest message', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [390, 890, 1440];
@@ -3467,6 +3540,7 @@ test('GRIM-586 C144: in Chrome no frame of a chat\'s opening, switch and closing
   assert.deepEqual(measured, sameAt(widths, { isOver: false, ends: 'true,true,true,true', hasHeadMoved: false, isSeenWhereItWas: true }));
 });
 
+// Holds brigade-panel C145.
 test('GRIM-586 C145: in Chrome the panel\'s edge stays where it is as cards, a plan and a chat open, and the bars take their place from the start', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [890, 1440];
@@ -3498,7 +3572,8 @@ test('GRIM-586 C145: in Chrome the panel\'s edge stays where it is as cards, a p
   assert.deepEqual(measured, { 890: { ...same, hasChatBar: 'the page has it' }, 1440: { ...same, hasChatBar: true } });
 });
 
-test('GRIM-586 C146: in Chrome one press on Allow answers a request that came with motion, though the page was drawn on the way', NEEDS_CHROME, async t => {
+// Holds brigade-panel C25.
+test('GRIM-586 C25: in Chrome one press on Allow answers a request that came with motion, though the page was drawn on the way', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [390, 1440];
   const waits = ['r1', 'r2'].map(id => request('npm test', { id, member: member('crane-hours').id }));
@@ -3533,6 +3608,7 @@ test('GRIM-586 C146: in Chrome one press on Allow answers a request that came wi
   assert.deepEqual(measured, sameAt(widths, { isOffAtFirst: true, isMoving: true, isOffStill: true, isOn: true, isAnswered: true }));
 });
 
+// Holds brigade-panel C147.
 test('GRIM-586 C147: in Chrome the words, the focus and the caret stay as a message comes, and the focus of a row that leaves goes to its heading', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const measured = await measure(t, movable({ more: ['quay-lights'] }), [1440], '.name', withValues(async (next, last) => {
@@ -3563,6 +3639,7 @@ const entry = (input = 'npm publish', more: Partial<ViewOwnerEntry> = {}): ViewO
 // --- brigade-panel C155: a session that asks to rejoin ---
 const rejoin = (more: Partial<ViewRejoin> = {}): ViewRejoin => ({ id: 'j1abcdef0123', member: 'm9', name: 'tide-tables', openedAt: 0, expiresAt: 600_000, app: 'Codex', conversation: true, inWorktree: false, ...more });
 
+// Holds brigade-panel C155.
 test('C155: a request to rejoin waits on you with its unverified facts, and Admit and Refuse take a press after half a second', async () => {
   const { app, seen, find, press, passed, isOff, callsOf, snapshot } = await openPage({ rejoins: [rejoin()] });
   assert.match(seen(), /A session asks to rejoin as tide-tables/);
@@ -3590,6 +3667,7 @@ test('C155: a request to rejoin waits on you with its unverified facts, and Admi
   assert.match(seen(), /Refused the session that asked to rejoin as tide-tables\./);
 });
 
+// Holds brigade-panel C76.
 test('C76: an input that came shorter as the view was over its size has no Allow until the page has read it whole', async () => {
   for (const [isEntry, at] of [[true, 'ownerList.input'], [false, 'requests.input']] satisfies [boolean, string][]) {
     const input = 'x'.repeat(900);
@@ -3649,6 +3727,7 @@ test('GRIM-224: an entry reads as passed or timed out, and one whose title was n
   assert.ok(timedOut.find('Leave'));
 });
 
+// Holds brigade-panel C23.
 test('GRIM-369: in a browser a held request and an entry show with Allow, Deny and Leave', async () => {
   const opened = await openInBrowser({ requests: [request('npm test')], ownerList: [entry('npm publish')] });
   await opened.passed(HALF + 20);
@@ -3866,6 +3945,7 @@ test('brigade-panel C17: silent wake sets a sticky header note cleared only on n
 
 const failedCard = (title: string, more: Partial<ViewCard> = {}) => card(title, { word: 'working', member: member(title, { state: 'failed', isLive: false }), ...more });
 
+// Holds brigade-panel C48.
 test('GRIM-390: a failed row\'s sign dismisses it on one press, telling the service alone, and Undo brings it back until its time is up', async () => {
   const { find, press, seen, passed, page, callsOf } = await openPage({ cards: [failedCard('berth-planner'), card('tide-tables')] });
   assert.equal(find('Dismiss tide-tables'), undefined, 'an idle row\'s sign opens it, as before');
@@ -3885,6 +3965,7 @@ test('GRIM-390: a failed row\'s sign dismisses it on one press, telling the serv
   assert.match(seen(), /Show 1 dismissed/, 'and Show dismissed still brings it back');
 });
 
+// Holds brigade-panel C170.
 test('C170: what the service keeps dismissed is hidden on a page that opens, and Show dismissed asks it to show each again', async () => {
   const [gone, twin] = [failedCard('berth-planner'), card('berth-planner', { member: member('twin') })];
   const { press, seen, callsOf } = await openPage({ cards: [gone, twin, card('tide-tables')], dismissed: [{ title: 'berth-planner', member: gone.member!.id }] });
@@ -3895,6 +3976,7 @@ test('C170: what the service keeps dismissed is hidden on a page that opens, and
   assert.equal(seen().match(/berth-planner does its work/g).length, 2);
 });
 
+// Holds brigade-panel C170.
 test('C170: a dismissed card stays hidden until the service has answered, and one it refuses shows again with the reason', async () => {
   const { app, press, seen, passed } = await openPage({ dismissed: [], cards: [failedCard('berth-planner'), card('tide-tables')] });
   app.tools.panel_dismiss = () => PANEL_REFUSALS.lead;
@@ -3909,6 +3991,7 @@ test('C170: a dismissed card stays hidden until the service has answered, and on
   assert.ok(seen().includes(PANEL_REFUSALS.lead));
 });
 
+// Holds brigade-panel C170.
 test('C170: a dismiss that gets no answer shows the card again without Undo, and says so', async () => {
   const { app, press, seen, passed } = await openPage({ dismissed: [], cards: [failedCard('berth-planner'), card('tide-tables')] });
   app.holds.add('panel_dismiss');
@@ -3920,6 +4003,7 @@ test('C170: a dismiss that gets no answer shows the card again without Undo, and
   assert.doesNotMatch(seen(), /Undo/);
 });
 
+// Holds brigade-panel C170.
 test('C170: a look asked for before a dismiss was kept, and answered after it, does not bring the card back', async () => {
   const { app, press, seen, passed, snapshot, callsOf } = await openPage({ dismissed: [], cards: [failedCard('berth-planner'), card('tide-tables')] });
   const old = structuredClone(snapshot);
@@ -3934,6 +4018,7 @@ test('C170: a look asked for before a dismiss was kept, and answered after it, d
   assert.doesNotMatch(seen(), /berth-planner does its work/);
 });
 
+// Holds brigade-panel C170.
 test('C170: an open page shows a card again once the service no longer has it as dismissed', async () => {
   const { seen, passed, snapshot } = await openPage({ dismissed: [{ title: 'berth-planner', member: member('berth-planner').id }], cards: [failedCard('berth-planner'), card('tide-tables')] });
   assert.doesNotMatch(seen(), /berth-planner does its work/);
@@ -3942,6 +4027,7 @@ test('C170: an open page shows a card again once the service no longer has it as
   assert.match(seen(), /berth-planner does its work/);
 });
 
+// Holds brigade-panel C170.
 test('C170: a page in a browser says which lead it dismisses a card for', async () => {
   const { press, callsOf } = await openInBrowser({ cards: [failedCard('berth-planner')] });
   await press('Dismiss berth-planner');
@@ -4005,6 +4091,7 @@ test('C10b: in Chrome dismissing a failed row far down a long list leaves the pa
   assert.deepEqual([after, focused], [before, 'undo']);
 });
 
+// Holds brigade-panel C49.
 test('GRIM-390: in Working, Select boxes the idle and failed rows alone, picks the failed in one press, and dismisses them with their count', async () => {
   const cards = [card('crane-hours', { word: 'working', member: member('crane-hours', { state: 'working' }) }), card('tide-tables'), failedCard('berth-planner'), failedCard('quay-lights')];
   const { root, find, press, seen } = await openPage({ cards });
@@ -4025,6 +4112,7 @@ test('GRIM-390: in Working, Select boxes the idle and failed rows alone, picks t
   assert.match(seen(), /quay-lights does its work/);
 });
 
+// Holds brigade-panel C50.
 test('GRIM-390: a working sign has a trace that runs along it, an idle or failed one has none, and the trace stands still when less movement is asked for', async () => {
   const graph = { used: 1000, full: 2000, warmUntil: 0, burn: [] };
   const cards = [
@@ -4041,6 +4129,7 @@ test('GRIM-390: a working sign has a trace that runs along it, an idle or failed
   assert.doesNotMatch(style.replace(moving, ''), /animation:/, 'no other rule moves anything');
 });
 
+// Holds brigade-panel C137, brigade-panel C138.
 test('C137 and C138: a pull request with no session is a row under Pull requests, and an ended one is not drawn', async () => {
   const entry = (number: string, state: string) => ({ number, state, title: `Release ${number}`, cardTitle: '', repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${number}` });
   const { root, press } = await openPage({ cards: [], pullRequests: { open: [entry('7', 'open')], draft: [], merged: [entry('8', 'merged')], closed: [entry('9', 'closed')] } });
@@ -4054,6 +4143,7 @@ const FIVE_ACTS = card('tide-tables', { member: member('tide-tables', { acts: ['
 // The widest set: a member whose lead is gone has Take over in place of Stop.
 const SIX_ACTS = card('tide-tables', { member: member('tide-tables', { acts: ['open', 'terminal', 'take_over'] }), quickAction: { action: 'cleanup', label: 'Clean up', line: 'Show me what cleaning up "tide-tables" would remove.', quickDigest: 'q1' } });
 
+// Holds brigade-panel C176.
 test('GRIM-744 and GRIM-758: in Chrome, with a mouse and on a touch screen, a card\'s acts are icons with a short word under each, on one row from 340 px up and never stretched over a wide card, and a press on its way moves none', NEEDS_CHROME, async t => {
   for (const [one, words, names, titles, rows] of [
     [FIVE_ACTS, ['Chat', 'Ask', 'Terminal', 'Stop', 'Dismiss'], ['Chat with tide-tables', 'Ask lead: tide-tables', 'Open in terminal', 'Stop', 'Dismiss'], [null, 'Ask lead', 'Open in terminal', null, null], { 300: [5], 390: [5], 690: [5], 900: [5] }],

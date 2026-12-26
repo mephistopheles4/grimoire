@@ -137,6 +137,7 @@ for (const [who, over] of [
   ["the plugin's own copy by its full name", { skill: 'grimoire:head-chef' }],
   ["the owner's own copy", { source: 'userSettings', pluginName: undefined }],
 ] as const) {
+  // Holds brigade-panel C166.
   test(`GRIM-678 line 6: a head-chef load of ${who} opens no view, starts the reads, offers the tools and says how the owner opens the page`, async ($, on) => {
     const w = world(on, w => {
       w.dirs(BRIGADE)
@@ -223,6 +224,7 @@ test('C5: the load returns while the first roster read is unanswered, and the ro
   expect(w.roster.some(x => JSON.stringify(x).includes('alpha'))).toBe(true)
 })
 
+// Holds brigade-panel C166.
 test('GRIM-678 line 7: when the tool cannot be offered the line says so, with no error text', async ($, on) => {
   const w = world(on)
   await start($)
@@ -395,6 +397,7 @@ const ALARM_444 = { source: 'alarm', work: 'Autonomy slider', question: 'Autonom
 
 // Issue 509 T2, S5.2 (C5, C6): the pinning test. Another session's log holds
 // every kind of entry; none is drawn or taken, and no file of it is read or changed.
+// Holds brigade-panel C8.
 test(`issue 509 C5, C6: nothing from another session's log or marks file is drawn, counted, taken by Mark all as read, read or changed`, async ($, on) => {
   const surface = 'terminal' as const
   const peerLog = logText([
@@ -473,6 +476,7 @@ test('claim 13: in a flood of files in the decisions folder the mod reads its ow
   expect(readsOf(w, LOG)).toBeGreaterThan(0)
 })
 
+// Holds brigade-panel C20.
 test('log_decision, read_autonomy, stop_background_session and read_context are offered on a reload and a head-chef load too', async ($, on) => {
   const w = loads(on, $)
   const count = (name: string) => w.registered.filter(n => n === name).length

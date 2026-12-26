@@ -18,6 +18,7 @@ import { test } from './test-kit.ts'
 // The rules are held in tests/brigade-prs.test.mts; these drive the wiring: the reading in
 // the snapshot, the lead's turns, and the submit.
 const FAR = 'gitlab.com/group/sub/app'
+// Holds brigade-panel C163.
 test('GRIM-287: a card on another host gets no note, not even of its number in the lead\'s own repository', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
     w.put(FILE, { type: 'file', data: { text: JSON.stringify(roster(card('far', { status: 'working', pr: '341', repo: FAR }), card('near', { status: 'working', pr: '342' }))) } })
@@ -28,6 +29,7 @@ test('GRIM-287: a card on another host gets no note, not even of its number in t
   expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): near PR 342 is ready to merge. Act ${PR_SAYS}`])
 })
 
+// Holds brigade-panel C163.
 test('GRIM-287: the registered set_roster schema takes a repository on another host for a card and each of its pull requests', async ($, on) => {
   const w = world(on)
   await start($)
@@ -38,6 +40,7 @@ test('GRIM-287: the registered set_roster schema takes a repository on another h
   expect(new RegExp(prs.items.properties.repo.pattern).test(FAR)).toBe(false)
 })
 
+// Holds brigade-panel C15.
 test("GRIM-691: a lead gets one note of what the service read, framed as the plugin's, and the mod runs no gh", async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => {
     w.watchOut[''] = JSON.stringify([watchedPr(341), watchedPr(999)])
@@ -53,6 +56,7 @@ test("GRIM-691: a lead gets one note of what the service read, framed as the plu
   expect(w.procs.filter(p => p[0] === 'gh')).toEqual([])
 })
 
+// Holds brigade-panel C15.
 test('GRIM-691: a reading is counted once, however often its snapshot comes', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => { w.isWatchDown = true })
   // The asks go once a second, and each is answered with the first pass's failed read.
@@ -79,6 +83,7 @@ test('GRIM-415 C54: a card with several pull requests gets a note for each of th
   expect(prNotes(seen).map(e => e.text)).toContain(`Brigade (plugin note): pull requests can't be read for alpha. Keep a timer, ${PR_SAYS}`)
 })
 
+// Holds brigade-panel C170.
 test("GRIM-733: a dismissed card's pull request gives no note, nor does a read of it that fails, until the card shows again", async ($, on) => {
   // The page names a card by its title as drawn. Gamma is in alpha's repository, and beta's pull request is also an entry with no session.
   const cards = [card('alpha  one', { status: 'working', pr: '341' }), card('gamma', { status: 'working', pr: '342' }), BETA]
@@ -164,6 +169,7 @@ async function movedWorld(on: On, $: any, alpha = ALPHA) {
   return { w, seen }
 }
 
+// Holds brigade-panel C53.
 test('GRIM-403: a reminder that a target branch moved wakes no idle lead, and wakes it after 15 minutes', async ($, on) => {
   const { w, seen } = await movedWorld(on, $)
   expect(prNotes(seen)).toEqual([])
@@ -174,6 +180,7 @@ test('GRIM-403: a reminder that a target branch moved wakes no idle lead, and wa
   expect(prNotes(seen).map(e => e.text)).toEqual([MOVE_NOTE])
 })
 
+// Holds brigade-panel C53.
 test('GRIM-403: a reminder that a target branch moved goes with the next prompt that wakes the lead', async ($, on) => {
   const { w, seen } = await movedWorld(on, $)
   expect(prNotes(seen)).toEqual([])
@@ -188,6 +195,7 @@ const leadTurn = ($: any, over: object = {}) => ({
 })
 
 for (const isDismissed of [false, true]) {
+  // Holds brigade-panel C170.
   test(`GRIM-737: a reminder that waits ${isDismissed ? 'goes nowhere once its card is dismissed' : "rides the lead's next tool result"}`, async ($, on) => {
     on('tool.call', () => ({ result: { stdout: 'ok' } }) as any)
     const { w } = await movedWorld(on, $)
@@ -199,6 +207,7 @@ for (const isDismissed of [false, true]) {
   })
 }
 
+// Holds brigade-panel C170.
 test('GRIM-737: a reminder that waits when its card is dismissed never wakes the lead, and the other card in it is told of later', async ($, on) => {
   const both = (over: Record<string, unknown>) => ({ '': JSON.stringify([watchedPr(341, 'o/r', over)]), 'other/proj': JSON.stringify([LOOSE_PR(7, over)]) })
   // The page names a card by its title as drawn, with one space.
@@ -220,6 +229,7 @@ for (const [what, goes, change, alpha] of [
   ['has no state there still goes, though its card says merged', true, w => { w.ghOut = '[]' }, card('alpha', { status: 'working', pr: '341', prState: 'merged' })],
   ['is asked about in vain still goes', true, w => { w.lookSays = UNREACHED }],
 ] as [string, boolean, (w: World) => void, typeof ALPHA?][]) {
+  // Holds brigade-panel C53.
   test(`GRIM-750: a reminder that waits for a busy lead while its pull request ${what}`, async ($, on) => {
     const { w, seen } = await movedWorld(on, $, alpha)
     await w.clock.advance(60000)
@@ -233,6 +243,7 @@ for (const [what, goes, change, alpha] of [
   })
 }
 
+// Holds brigade-panel C53.
 test('GRIM-750: of two pull requests in a reminder that waits, the one that merges is let go of and the other is told of later', async ($, on) => {
   const both = (over: Record<string, unknown>) => ({ '': JSON.stringify([watchedPr(341, 'o/r', over)]), 'other/proj': JSON.stringify([LOOSE_PR(7, over)]) })
   const { w, seen } = await watchWorld(on, $, w => { Object.assign(w.watchOut, both({ mergeStateStatus: 'BLOCKED' })) })
@@ -335,6 +346,7 @@ const reportFrom = (session: string, name: string) =>
 const SITTING = /^Brigade \(plugin note\): .* sat idle 20 minutes/
 const sittingNotes = (seen: any[]) => seen.filter(e => SITTING.test(String(e.text)))
 
+// Holds brigade-panel C126.
 test('GRIM-556 C126: a member that reported and then sat idle 20 minutes hands the lead one waking note, once in the spell', async ($, on) => {
   const { w, seen } = await quietWorld(on, $)
   await sendTo($, { to: 'build-q', message: 'go on' })
@@ -353,6 +365,7 @@ test('GRIM-556 C126: a member that reported and then sat idle 20 minutes hands t
   expect(sittingNotes(seen).length).toBe(1)
 })
 
+// Holds brigade-panel C126.
 test('GRIM-645: a member that goes idle with no report brings one note, at 20 minutes', async ($, on) => {
   const { w, seen } = await quietWorld(on, $)
   await sendTo($, { to: 'build-q', message: 'go on' })
@@ -645,6 +658,7 @@ async function seatStart($: any, w: World) {
   await w.clock.settle()
 }
 
+// Holds brigade-panel C115.
 test('GRIM-523 C2 and C3: after a reload the panel opens in a browser with no word of a restart, and the seat goes on listening', async ($, on) => {
   const { w, s } = seatWorld(on, $)
   await seatStart($, w)
@@ -692,6 +706,7 @@ for (const [kind, over, asks, renewals, shows] of [
   // A second ask contests a connection whose key is another's.
   ['the connection holds another key', { tag: '0'.repeat(16) }, 2, 0, false],
 ] as const) {
+  // Holds brigade-panel C116.
   test(`GRIM-523 C4: a kept key is never used once ${kind}: the reload acts on it before the first prompt`, async ($, on) => {
     const { w, s } = await keyedLead(on, $)
     Object.assign(s, over)
@@ -703,6 +718,7 @@ for (const [kind, over, asks, renewals, shows] of [
   })
 }
 
+// Holds brigade-panel C117.
 test('GRIM-523 C5: what a reload takes back is kept for the session alone, and in no answer, row or toast', async ($, on) => {
   const stored: any[] = []
   on('store.set', ((_$: any, e: any, next: any) => (stored.push(e), next(e))) as any)
@@ -717,6 +733,7 @@ test('GRIM-523 C5: what a reload takes back is kept for the session alone, and i
   expect(secrets.filter(x => seen.includes(x))).toEqual([])
 })
 
+// Holds brigade-panel C117.
 test('GRIM-523 C6: a kept value of the wrong shape is passed over and says nothing of itself, and the reload asks as today', async ($, on) => {
   const { w } = await keyedLead(on, $, {}, w => {
     w.plant = (key, value) => (key === 'paneHold' ? { ...value, key: `${value.key}SECRET` } : value)
@@ -731,6 +748,7 @@ test('GRIM-523 C6: a kept value of the wrong shape is passed over and says nothi
   expect(JSON.stringify([w.toasts, w.notes, text]).includes('SECRET')).toBe(false)
 })
 
+// Holds brigade-panel C117.
 test('GRIM-523 C6: a test copy, with a .git at its root, keeps nothing for a reload and takes nothing back', async ($, on) => {
   const root = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '').replace(/\/$/, '').replaceAll('/', SEP)
   const { w } = await keyedLead(on, $, {}, w => {
@@ -746,6 +764,7 @@ test('GRIM-523 C6: a test copy, with a .git at its root, keeps nothing for a rel
   expect(keyAsksOf(w)).toBe(3)
 })
 
+// Holds brigade-panel C117.
 test('GRIM-523 C7: a load whose id is no longer the one kept asks for no key', async ($, on) => {
   const { w, s } = await keyedLead(on, $)
   // A later load writes: from here on the id kept is another load's. A renewal is a write of this copy's.
@@ -761,6 +780,7 @@ test('GRIM-523 C7: a load whose id is no longer the one kept asks for no key', a
   expect(keyAsksOf(w)).toBe(1)
 })
 
+// Holds brigade-panel C117.
 test('GRIM-523 C7: a load whose id is no longer the one kept listens on no seat, so it fetches no press', async ($, on) => {
   const { w, s } = seatWorld(on, $)
   await seatStart($, w)
@@ -803,6 +823,7 @@ test('a list that does not reach the service while the key is checked keeps the 
   expect(s.key).toBe(RENEWED_KEY)
 })
 
+// Holds brigade-panel C74.
 test('GRIM-315: a poll of the list while the key is renewed leaves the renewal its nonce, so the first try after a restart gives the key', async ($, on) => {
   const { w, s } = await keyedLead(on, $)
   s.hasKey = false
@@ -876,6 +897,7 @@ test('a mod with no key whose list says the connection has one asks once, which 
 
 // --- the timers (brigade-view-model C60) ------------------------------------------------
 
+// Holds brigade-panel C60.
 test('C60: the mod starts six timers: its roster, its sessions, the pull requests, the copy check, what waits on the owner, and the level', async ($, on) => {
   const w = await decisionsPane(on, $)
   // The level is watched above Manual alone.
@@ -884,6 +906,7 @@ test('C60: the mod starts six timers: its roster, its sessions, the pull request
   expect([...w.everies].sort((a, b) => a - b)).toEqual([3000, 5000, 5000, 10000, 60000, 60000])
 })
 
+// Holds brigade-panel C133.
 test('581 C1: set_roster keeps a list of pull requests with no session, and refuses a bad one by its rule', async ($, on) => {
   const w = world(on)
   await start($)
@@ -911,6 +934,7 @@ test('581 C1: set_roster keeps a list of pull requests with no session, and refu
   }
 })
 
+// Holds brigade-panel C133.
 test('581 C2: a call with no prs, or an empty list, writes none and answers as before', async ($, on) => {
   const w = world(on)
   await start($)
@@ -941,6 +965,7 @@ const LOOSE_PR = (n: number, over: Record<string, unknown> = {}) => watchedPr(n,
 const PENDING = { mergeStateStatus: 'UNKNOWN' }
 const review = (as: string) => ({ reviews: [{ id: `r-${as}`, state: as === 'OWNER' ? 'APPROVED' : 'COMMENTED', as, by: 'carol' }] })
 
+// Holds brigade-panel C135.
 test('581 C3: each event on a pull request with no session gives a note naming its repository and number', async ($, on) => {
   const { seen } = await loosePane(on, $, { cards: [], todos: [], prs: loose(1, 2, 3, 4, 5) }, w => {
     w.watchOut['other/proj'] = JSON.stringify([
@@ -958,12 +983,14 @@ test('581 C3: each event on a pull request with no session gives a note naming i
   expect(prNotes(seen).length).toBe(1)
 })
 
+// Holds brigade-panel C135.
 test('581 C4: after three failed reads of its repository the note names the repository', async ($, on) => {
   const { w, seen } = await loosePane(on, $, { cards: [], todos: [], prs: loose(1) }, w => { w.isWatchDown = true })
   await w.clock.advance(180000)
   expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): pull requests can't be read for other/proj. Keep a timer, ${PR_SAYS}`])
 })
 
+// Holds brigade-panel C137.
 test("581 C7: a pull request a card also carries gives one note under the card's name", async ($, on) => {
   const card1 = card('alpha', { status: 'working', pr: '7', repo: 'other/proj' })
   const { w, seen } = await loosePane(on, $, { cards: [card1], todos: [], prs: loose(7) }, w => {
@@ -985,6 +1012,7 @@ test("581 C7: in the lead's own repository, a card that names none wins over the
   expect(text).not.toContain('PR 341 (no session)')
 })
 
+// Holds brigade-panel C164.
 test("GRIM-646: a card that names no repository, whose member works in another one, opens there, gives no note of the lead's pull request of its number, and hides no entry of it", async ($, on) => {
   const { w, seen } = await loosePane(on, $, { cards: [], todos: [] }, w => {
     w.dirs(SERVICE_RECORDS)
@@ -1010,6 +1038,7 @@ test("GRIM-646: a card that names no repository, whose member works in another o
 
 const LOOSE_ONLY = { cards: [], todos: [], prs: loose(7) }
 
+// Holds brigade-panel C141.
 test('581 C9: the mod reports the entries beside a roster an older service still takes', async ($, on) => {
   const { w } = await loosePane(on, $, LOOSE_ONLY, () => {})
   const served = w.pane!

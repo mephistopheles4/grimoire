@@ -28,6 +28,7 @@ function world(endedAt: number, since = 0, status = 'done') {
   return { cards, matched };
 }
 
+// Holds brigade-panel C13.
 test('C1: a working member whose run ended with no report is noted once, and only after the grace period', () => {
   const w = newWatch();
   const { cards, matched } = world(1000);
@@ -63,6 +64,7 @@ test('C2: no note while idle, busy, waiting or shell, for a card not working, or
   assert.equal(quietCheck(newWatch(), cards, new Map(), late), undefined, 'no row');
 });
 
+// Holds brigade-panel C13.
 test('C3: a report by session id, or by name from a wrapper with no id, at or after the window start stops the note', () => {
   const late = 10 * GRACE_MS;
   for (const attrs of ['from-session="id-build-1" from-name="someone"', 'from-name="build-1"']) {
@@ -112,6 +114,7 @@ test('C3: text with no wrapper, or a wrapper past its first tag, matches nothing
   assert.deepEqual(sender('<cross-session-message from="a">\nfrom-session="s" from-name="n"'), {}, 'attributes past the opening tag');
 });
 
+// Holds brigade-panel C13.
 test('C4: a new send re-arms the member; busy then ended again inside one window is not noted twice', () => {
   const w = newWatch();
   const cards = [card('build-1')];
@@ -247,6 +250,7 @@ test('C1: a card with no since and no send is noted once', () => {
   assert.equal(quietCheck(w, cards, matched, 10 * GRACE_MS), undefined);
 });
 
+// Holds brigade-panel C13.
 test('C7: a session seen with one row that vanishes is noted once after the grace; one never seen is not', () => {
   const w = newWatch();
   const cards = [card('build-1')];
@@ -387,6 +391,7 @@ test('C14: an incomplete read of the records notes nothing for a card that had a
   assert.equal(pollRecords(w, cards, [], 50 * GRACE_MS), undefined, 'still not gone');
 });
 
+// Holds brigade-panel C67.
 test("GRIM-425: a send through the service from a session's launch folder is a report from the card whose one row has that folder", async () => {
   const { heardIn } = await import('../brigade/quiet.ts');
   for (const [said, cwd] of [['H:\\src\\a', 'h:/src/a/'], ['/home/o/a', '/home/o/a']]) {

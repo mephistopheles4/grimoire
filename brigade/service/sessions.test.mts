@@ -172,6 +172,7 @@ test("C97: a page's snapshot has a card's session figures and its last report, a
   }
 });
 
+// Holds brigade-panel C168.
 test('GRIM-678 line 10: a card with no member has the context, cache time and burn of its own session, and the lead is told that they are left out', () => {
   const at = Date.now() - 2 * MINUTE;
   const its = { cache: { kind: 'call', at, tokens: 100_000, windowMs: 60 * MINUTE }, meter: { at: Date.now(), window: 1_000_000, burn: Array(30).fill(3000), context: [90_000, 100_000], compactAt: 400_000 } };
@@ -184,6 +185,7 @@ test('GRIM-678 line 10: a card with no member has the context, cache time and bu
   assert.deepEqual(lead.header.omitted.find(({ at: field }) => field === 'cards.graph'), { at: 'cards.graph', kept: 0, total: 1, why: 'audience' });
 });
 
+// Holds brigade-panel C167.
 test("GRIM-678 line 12: a card can be opened by its own id or link in its whole form alone, and only where this computer has an opener", () => {
   const web = 'https://claude.ai/code/session_01Abc';
   const local = 'local_0a1b2c3d-0000-4000-8000-000000000001';
@@ -194,6 +196,7 @@ test("GRIM-678 line 12: a card can be opened by its own id or link in its whole 
   }
 });
 
+// Holds brigade-panel C100.
 test('GRIM-678 line 13: the snapshot says how many archived decisions the report left out, and nothing of a count that is none', () => {
   const omitted = (archiveLeft: string|number|null|undefined, audience: Audience = 'page') => viewed([card('one')], [], {}, { more: { archiveLeft } })(audience).header.omitted.filter(({ at }) => at === 'decisions.archive');
   assert.deepEqual(omitted(12), [{ at: 'decisions.archive', kept: 0, total: 12, why: 'cap' }]);

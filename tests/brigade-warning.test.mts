@@ -25,6 +25,7 @@ test('the version is stable for one wording and moves when any line changes', ()
   assert.notEqual(versionOf([WORDING[1], WORDING[0], ...WORDING.slice(2)]), versionOf(WORDING));
 });
 
+// Holds brigade-panel C21.
 test('only an acknowledgement of the current wording hides the warning for good', () => {
   const version = versionOf(WORDING);
   assert.equal(isAcknowledged({ at: '2026-10-21T12:00:00.000Z', version }, version), true);

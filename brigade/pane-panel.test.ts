@@ -35,6 +35,7 @@ test('/brigade browser opens a browser alone for the owner at the prompt, with n
 })
 
 const WAKE = 'The owner typed /brigade. Call set_roster now with the full roster of the sessions you lead.'
+// Holds brigade-panel C165.
 test('GRIM-678 line 1: bare /brigade at the computer opens the page and no pane, offers the tools and gives the lead one turn', async ($, on) => {
   const w = world(on)
   const seen = submits(on)
@@ -52,6 +53,7 @@ test('GRIM-678 line 1: bare /brigade at the computer opens the page and no pane,
   expect(seen.map(({ text, origin }) => [text, origin])).toEqual([[WAKE, { kind: 'plugin', name: 'grimoire' }]])
 })
 
+// Holds brigade-panel C165.
 test('GRIM-678 line 2: where the page cannot open, /brigade says why, and offers the tools and gives the turn all the same', async ($, on) => {
   const w = world(on)
   const seen = submits(on)
@@ -72,6 +74,7 @@ test('GRIM-678 line 2: where the page cannot open, /brigade says why, and offers
   expect(w.open).toBe(false)
 })
 
+// Holds brigade-panel C165.
 test('GRIM-678 line 2: where the call to the service throws, /brigade says that it did not open, and offers the tools and gives the turn all the same', async ($, on) => {
   const w = world(on)
   const seen = submits(on)
@@ -87,6 +90,7 @@ test('GRIM-678 line 2: where the call to the service throws, /brigade says that 
   expect(seen.length).toBe(1)
 })
 
+// Holds brigade-panel C165.
 test('GRIM-678 line 3: bare /brigade from any origin but the computer and Remote Control answers as /brigade browser does, opens nothing and gives no turn', async ($, on) => {
   const w = world(on)
   const seen = submits(on)
@@ -135,6 +139,7 @@ test('GRIM-712: /brigade over Remote Control answers with the link that joins on
   expect(wakes()).toBe(2)
 })
 
+// Holds brigade-panel C166.
 test('GRIM-678 line 9: after a reload a session that never led starts no reads, and one that leads keeps the word that it does', async ($, on) => {
   const w = world(on, w => {
     w.dirs(BRIGADE)
@@ -154,6 +159,7 @@ test('GRIM-678 line 9: after a reload a session that never led starts no reads, 
   expect(w.states.filter(([key]) => key === 'leading').at(-1)?.[1]).toBe('true')
 })
 
+// Holds brigade-panel C166.
 test('GRIM-678 line 9: a module that loads with the word that its session led starts the reads, with no view and no tool called', async ($, on) => {
   const w = world(on, w => {
     w.dirs(BRIGADE)
@@ -172,6 +178,7 @@ test('GRIM-678 line 9: a module that loads with the word that its session led st
   expect(w.open).toBe(false)
 })
 
+// Holds brigade-panel C100.
 test('GRIM-678 line 13: the report says how many archived decisions it had no room for', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => {
     w.dirs(ARCHIVE)
@@ -289,6 +296,7 @@ test('the service gets what the page shows, again within 15 seconds of a change 
   expect(s.states.at(-1).roster.cards.map((c: any) => c.title)).toEqual(['beta'])
 })
 
+// Holds brigade-panel C99.
 test('a mark, Mark all as read, a tick and a lower level from the browser are written by the mod, once each', async ($, on) => {
   const w = await decisionsPane(on, $, 'desktop', w => seed(w, LOG, logText([kept(1, 100), kept(2, 200), kept(3, 300)])))
   const s = browserService(w, $)
@@ -613,6 +621,7 @@ test('after a clear the seat moves to the new session id with the same key', asy
   expect([s.states.at(-1).session, s.states.at(-1).log]).toEqual([NEW_SID, null])
 })
 
+// Holds brigade-panel C63.
 test("GRIM-439: a lead's mod reports its state with no page open, again only when it changed or the service lost it, and after its key was renewed", async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
@@ -667,6 +676,7 @@ test("GRIM-439: a lead's mod reports its state with no page open, again only whe
   expect([keys.key, s.states.length]).toEqual([RENEWED_AGAIN, before + 1])
 })
 
+// Holds brigade-panel C73.
 test('GRIM-439: /brigade browser opens nothing where the page could not show this lead, and says why', async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
@@ -678,6 +688,7 @@ test('GRIM-439: /brigade browser opens nothing where the page could not show thi
   expect(s.opens).toEqual([])
 })
 
+// Holds brigade-panel C73.
 test("GRIM-439: /brigade browser gives the service's own reason when it refuses this session for anything but its key", async ($, on) => {
   const w = world(on)
   browserService(w, $)
@@ -688,6 +699,7 @@ test("GRIM-439: /brigade browser gives the service's own reason when it refuses 
   expect((await typedBrowser($)).text).toBe(`${why}.`)
 })
 
+// Holds brigade-panel C73.
 test('GRIM-439: /brigade browser on a service from before the report says it is being updated, and opens nothing', async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)

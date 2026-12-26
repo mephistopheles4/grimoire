@@ -230,7 +230,7 @@ test('claim 2: a new link ends the page before it, its connections and its port,
   assert.equal(left.filter(Boolean).length, 1);
 });
 
-// --- several pages at once (brigade-panel C106 to C108) ---
+// --- several pages at once (brigade-panel C106 and C108) ---
 
 /** The id of another chat. */
 const chat = (n: number) => LEAD.replace(/1$/, String(n));
@@ -242,6 +242,7 @@ async function pageOf(link: (lead?: string) => Promise<Link>, lead: string) {
 }
 const isGone = async ({ port }: { port: number }) => assert.equal(await takes(port), false, 'its port is closed');
 
+// Holds brigade-panel C106.
 test('GRIM-479: two chats each have a page, on its own port, with its own lead and a token that the other refuses', async () => {
   const { link } = await serve();
   const first = await pageOf(link, chat(2));
@@ -254,6 +255,7 @@ test('GRIM-479: two chats each have a page, on its own port, with its own lead a
   await says(401, '', ask(second.port, '/call', { token: first.token }));
 });
 
+// Holds brigade-panel C106.
 test("GRIM-479: a new page opens, signs in and is answered while all the connections of another chat's page are held", LIMIT, async () => {
   const { link } = await serve();
   const before = await link(chat(2));
@@ -269,6 +271,7 @@ test("GRIM-479: a new page opens, signs in and is answered while all the connect
   for (const { socket } of held) socket.destroy();
 });
 
+// Holds brigade-panel C106.
 test("GRIM-479: a second open from one chat ends that chat's page, its connections and its port, and another chat's page still answers", LIMIT, async () => {
   const { link } = await serve();
   const other = await pageOf(link, chat(2));
@@ -285,6 +288,7 @@ test("GRIM-479: a second open from one chat ends that chat's page, its connectio
   await listensOn(2);
 });
 
+// Holds brigade-panel C108.
 test('GRIM-479: a ninth page ends the signed-in one that was used longest ago, and a link that waits only when no signed-in page is left', LIMIT, async () => {
   const { link } = await serve();
   const pages = [];
@@ -319,6 +323,7 @@ test('GRIM-479: a ninth page ends the signed-in one that was used longest ago, a
   for (const one of links.slice(1)) await signIn(one);
 });
 
+// Holds brigade-panel C112.
 test('GRIM-567: with 8 pages open a pop-out ends the one used longest ago, and never the page it was pressed on', LIMIT, async () => {
   const callers: Caller[] = [];
   const answer = async (_body: unknown, caller: Caller) => (callers.push(caller), {});

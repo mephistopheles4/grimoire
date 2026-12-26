@@ -9,6 +9,7 @@ import type { Card } from '../brigade/types/index.d.ts';
 
 const { REMINDER_LINE, endTurn, sendsMessage, tally } = await import('../brigade/reminder.ts');
 
+// Holds brigade-panel C16.
 test('a send after the last set_roster gets the reminder, so the order counts', () => {
   const t = { owed: false };
   tally(t, 'roster');
@@ -16,6 +17,7 @@ test('a send after the last set_roster gets the reminder, so the order counts', 
   assert.equal(endTurn(t), REMINDER_LINE);
 });
 
+// Holds brigade-panel C16.
 test('a background start after the last set_roster gets the reminder too, and set_roster clears it', () => {
   const t = { owed: false };
   tally(t, 'start');
@@ -36,6 +38,7 @@ test('only a send that carries a message owes an update', () => {
 
 // --- the turn end (issue 532) ----------------------------------------------------
 
+// Holds brigade-panel C16.
 test('a turn end gives the roster note alone, and clears the tally', () => {
   const t = { owed: true };
   assert.equal(endTurn(t), REMINDER_LINE);

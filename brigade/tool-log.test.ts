@@ -75,6 +75,7 @@ test('claim 14 (630): a hidden character is stripped, repeated options merge and
 
 // An organisation's ceiling is set by the engine alone (a hook's own is
 // dropped), so it cannot be given here; the refusal shares the check below.
+// Holds brigade-panel C6.
 test("claim 3: log_decision refuses a subagent's call, a deny verdict and an ask naming a rule, naming no reason it was given", async ($, on) => {
   const w = world(on)
   await start($)
@@ -99,6 +100,7 @@ test("claim 3: log_decision refuses a subagent's call, a deny verdict and an ask
   expect((await decide($)).ok).toBe(true)
 })
 
+// Holds brigade-panel C20.
 test('claims 3 and 24: until the mod has offered it, log_decision refuses and writes nothing, and read_autonomy answers 1; a session start offers it with no pane (GRIM-346)', async ($, on) => {
   const w = world(on)
   // The session start's offer fails, so nothing is offered.
@@ -477,6 +479,7 @@ test('GRIM-25 claim 3: a call sending decision, id, source owner and no pick is 
   expect([e.id, e.source, e.pick, e.options]).toEqual(['1', 'lead', 'not given', ['Thorough', 'Standard', 'not given']])
 })
 
+// Holds brigade-panel C69.
 test("GRIM-25 claim 5: no answer holds any text from the call, in a field, in an unused key's name or in its value", async ($, on) => {
   const w = await logging(on, $)
   const m = 'MARKER'
@@ -497,6 +500,7 @@ test("GRIM-25 claim 5: no answer holds any text from the call, in a field, in an
   }
 })
 
+// Holds brigade-panel C68.
 test('GRIM-25 claim 6: an answer to a missing id, an entry that does not wait or an answered wait is logged unpaired, and closes no wait', async ($, on) => {
   const w = await logging(on, $)
   const answer = (answers: string, over: Record<string, unknown> = {}) => decide($, { ...ENTRY, source: 'relayed', answers, ...over })

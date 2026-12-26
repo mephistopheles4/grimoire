@@ -66,6 +66,7 @@ test('__proto__ and constructor are refused at the top level and nested', () => 
   assert.equal(({} as { x?: unknown }).x, undefined);
 });
 
+// Holds brigade-panel C36.
 test('the strict check holds every rule the normal one does', () => {
   const bad = [
     { cards: [card('a', { status: 'paused' })], todos: [] },
@@ -98,6 +99,7 @@ test('the cap counts UTF-8 bytes of the text that is written, and refuses one by
   assert.deepEqual(serialize({ cards: [], todos: [] }), { value: empty });
 });
 
+// Holds brigade-panel C36.
 test('the cap is 256 KiB', () => {
   assert.equal(MAX_ROSTER_BYTES, 256 * 1024);
 });
@@ -550,6 +552,7 @@ test('a card takes pr as 1 to 7 digits and prState as open, merged or closed, fr
   }
 });
 
+// Holds brigade-panel C54.
 test('GRIM-415 C1: a card takes prs, up to three pull requests, each a pr with its own prState and repo, from the file and from the tool', () => {
   for (const check of [fileCheck, toolCheck]) {
     const prs = [{ pr: '994' }, { pr: '999', prState: 'draft' }, { pr: '7', prState: 'open', repo: 'o/r' }];
@@ -676,6 +679,7 @@ test('issue 545: an open pull request that gh calls a draft parses as draft; onl
   assert.equal(parse([pr({ state: 'CLOSED', isDraft: true })]).value!.get(341)!.state, 'closed');
 });
 
+// Holds brigade-panel C58.
 test('GRIM-415 C6: each pull request takes one review mark from the latest reviews: changes asked, then approved by the owner, then approved, then commented', () => {
   const mark = (reviews: unknown) => parse([pr({ reviews })]).value!.get(341)!.review;
   const r = (s: string, as = 'MEMBER') => ({ s, as });
@@ -692,6 +696,7 @@ test('GRIM-415 C6: each pull request takes one review mark from the latest revie
   assert.equal(mark([...Array(20).fill(r('COMMENTED')), r('CHANGES_REQUESTED')]), 'commented');
 });
 
+// Holds brigade-panel C59.
 test('GRIM-415 C59: a pull request stacks on the listed one whose head is its base, and no branch name is kept', () => {
   const at = (number: number, base: string, head: string, over: Printed = {}) => pr({ number, url: `https://github.com/owner/repo/pull/${number}`, base, head, ...over });
   const below = (list: Printed[]) => [...parse(list).value!.values()].map(({ number, below }) => [number, below]);
@@ -710,6 +715,7 @@ test('GRIM-415 C59: a pull request stacks on the listed one whose head is its ba
   for (const row of parse([at(1, 'main', 'a'), at(2, 'a', 'b')]).value!.values()) assert.ok(!('base' in row) && !('head' in row), JSON.stringify(row));
 });
 
+// Holds brigade-panel C58.
 test('GRIM-415 C9: a row keeps no review, author or branch name', () => {
   const got = parse([pr({ reviews: [{ s: 'APPROVED', as: 'OWNER' }], base: 'main', head: 'grim-415' })]).value!.get(341);
   assert.deepEqual(Object.keys(got!).sort(), ['additions', 'deletions', 'number', 'repo', 'review', 'state', 'title', 'updatedAt']);
@@ -857,6 +863,7 @@ const BAD_CARD_REPOS = [
   `gitlab.com/${Array.from({ length: 11 }, (_, i) => `g${i}`).join('/')}`, `gitlab.com/${'g'.repeat(100)}/${'a'.repeat(90)}`,
 ];
 
+// Holds brigade-panel C163.
 test('GRIM-287: a card and each of its pull requests take a repository on any host, from the file and from the tool, strict or not', () => {
   for (const repo of HOST_REPOS) {
     for (const strict of [false, true]) {
@@ -868,6 +875,7 @@ test('GRIM-287: a card and each of its pull requests take a repository on any ho
   }
 });
 
+// Holds brigade-panel C163.
 test('GRIM-287: github.com/owner/name is kept as owner/name, on a card and on each of its pull requests', () => {
   for (const [given, kept] of [['github.com/o/r', 'o/r'], ['GitHub.com/O/R', 'O/R']]) {
     const r = checkRoster(JSON.stringify({ cards: [card('a', { repo: given, prs: [{ pr: '1' }, { pr: '2', repo: given }] })], todos: [] }));
@@ -875,6 +883,7 @@ test('GRIM-287: github.com/owner/name is kept as owner/name, on a card and on ea
   }
 });
 
+// Holds brigade-panel C163.
 test('GRIM-287: a roster that passed before is read and written back byte for byte', () => {
   const cards = GOOD_REPOS.flatMap((repo, i) => [
     { ...card(`one ${i}`), pr: '7', prState: 'open', repo, since: 5 },
@@ -888,6 +897,7 @@ test('GRIM-287: a roster that passed before is read and written back byte for by
   }
 });
 
+// Holds brigade-panel C163.
 test('GRIM-287: a pull request with no session stays on github.com, as owner/name', () => {
   for (const repo of [...HOST_REPOS, 'github.com/o/r']) {
     const r = checkRoster(JSON.stringify({ cards: [], todos: [], prs: [{ repo, pr: '1' }] }));
@@ -897,6 +907,7 @@ test('GRIM-287: a pull request with no session stays on github.com, as owner/nam
 
 /** The parts of a tool's input schema that the next test reads. */
 type Schema = { properties: Record<string, Schema>; items: Schema; pattern: string };
+// Holds brigade-panel C163.
 test("GRIM-287: the service's tool offers the schema on a card and on each of its pull requests, and it takes what the check takes", () => {
   const { properties } = LEAD_TOOLS.find(({ name }) => name === 'set_roster')!.inputSchema as unknown as Schema;
   const offered = properties.cards.items.properties;
