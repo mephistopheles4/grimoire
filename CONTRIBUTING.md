@@ -430,7 +430,7 @@ GRIMOIRE_LINT_DIR="$D" node lint/check.mts
 
 **The random orders of events.** `tests/brigade-orders.test.mts` holds the Brigade service to its rules on messages and
 restarts ([C191 to C195](docs/spec/brigade-service/04-claims.md#the-rules-on-messages-and-restarts)). fast-check makes
-900 random orders of sends, turns, stops, take-overs, leads that join as another, restarts and crashes,
+900 random orders of sends, turns, permission requests, stops, take-overs, leads that join as another, restarts and crashes,
 the service's real code runs them on a mocked clock, and a small model says what each sender should have heard. In a pull request and in athanor the seed is
 fixed, so a red comes from your change. A push to `main` takes a new seed and 1,200 orders (fewer on Node 24, which is
 slower), so a red there can be an older bug. The test prints the seed and the shortest order that breaks a rule, and a

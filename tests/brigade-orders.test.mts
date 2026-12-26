@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openMembers } from '../brigade/service/members.ts';
-import type { Adapter, Caller, Events, Members } from '../brigade/service/members.ts';
+import type { Adapter, Ask, Caller, Events, Members } from '../brigade/service/members.ts';
 import { DEFAULTS } from '../brigade/service/names.ts';
 import { request, standIn } from '../brigade/service/stand-in.mts';
 import { INBOX_SAYS, NOT_RESUMED } from '../brigade/service/words.ts';
@@ -34,7 +34,8 @@ type Lead = 0 | 1;
 type Event =
   | { do: 'send'; to: Name; from: Lead | 'owner' | 'peer' }
   | { do: 'interrupt' | 'pause' | 'resume' | 'stop' | 'take over'; member: Name; by: Lead }
-  | { do: 'turn begins' | 'turn ends' | 'program ends' | 'prompt fails' | 'turn fails'; member: Name }
+  /** `asks`: it asks for permission, in a turn or between two, and waits. A cancel of its turn withdraws the request, as ACP's does. */
+  | { do: 'turn begins' | 'asks' | 'turn ends' | 'program ends' | 'prompt fails' | 'turn fails'; member: Name }
   | { do: 'tell'; to: Lead; from: Name | 'other lead' }
   | { do: 'read' | 'leave' | 'return'; lead: Lead }
   /** `new chat`: another chat takes that lead's id while the first is still there. `join`: that lead takes the other's id, and the two are one. */
@@ -47,6 +48,7 @@ type Event =
 /** `a` works, and each kind of sender has sent it a message, which is held. */
 const HELD: Event[] = [{ do: 'turn begins', member: 'a' }, ...([0, 'peer', 0, 1, 'owner'] as const).map((from): Event => ({ do: 'send', to: 'a', from }))];
 const begins = (member: Name): Event => ({ do: 'turn begins', member });
+const asks = (member: Name): Event => ({ do: 'asks', member });
 const turnFails = (member: Name): Event => ({ do: 'turn fails', member });
 const stop = (member: Name, by: Lead = 0): Event => ({ do: 'stop', member, by });
 const takeOver = (member: Name, by: Lead): Event => ({ do: 'take over', member, by });
@@ -72,6 +74,9 @@ const KNOWN: Event[][] = [
   // What is held goes over a restart, or its senders hear.
   [...HELD, restart()],
   [{ do: 'pause', member: 'a', by: 0 }, restart()],
+  // A pause of a member that waits on a request, asked in a turn or between two, holds its messages.
+  [begins('a'), asks('a'), { do: 'send', to: 'a', from: 1 }, { do: 'pause', member: 'a', by: 0 }, { do: 'send', to: 'a', from: 'peer' }],
+  [asks('a'), { do: 'send', to: 'a', from: 1 }, { do: 'pause', member: 'a', by: 0 }, restart()],
   [restart('later'), { do: 'send', to: 'b', from: 0 }, stop('b')],
   [begins('b'), { do: 'send', to: 'b', from: 0 }, ...HELD, restart('later'), stop('a'), stop('b')],
   [...HELD, restart('never'), restart()],
@@ -168,6 +173,8 @@ async function world(isSteering: boolean, salt: number) {
   const given: Record<Name, string[]> = { a: [], b: [] };
   /** What the turn under way of each began with. */
   const opened: Record<Name, string | undefined> = { a: undefined, b: undefined };
+  /** What each still waits on an answer to. */
+  const asked: Record<Name, Ask[]> = { a: [], b: [] };
   /** The members whose program refused a prompt, until the test has seen it. */
   const refused = new Set<Name>();
   /** What went wrong where no assertion of the test's own can say so. */
@@ -180,14 +187,15 @@ async function world(isSteering: boolean, salt: number) {
   agent.midWork = isSteering;
   const { start } = agent;
   const harness = Object.assign(agent, {
-    async start(asked: Parameters<typeof start>[0], events: Events) {
-      const name = asked.input.name as Name;
+    async start(member: Parameters<typeof start>[0], events: Events) {
+      const name = member.input.name as Name;
       const seen: Events = { ...events, state(state, ...more) {
         if (state === 'idle') opened[name] = undefined;
         events.state(state, ...more);
       } };
       opened[name] = undefined;
-      const { child, send, steer, ...running } = await start.call(agent, asked, seen) as Awaited<ReturnType<typeof start>> & { steer?: (message: string, firstLine?: string) => Promise<'injected' | 'idle' | 'none'> };
+      asked[name] = [];
+      const { child, send, steer, cancel, ...running } = await start.call(agent, member, seen) as Awaited<ReturnType<typeof start>> & { steer?: (message: string, firstLine?: string) => Promise<'injected' | 'idle' | 'none'>; cancel?: () => Promise<void> };
       return {
         ...running,
         child: { ...child, pid: ++pid },
@@ -203,6 +211,10 @@ async function world(isSteering: boolean, salt: number) {
           const how = await steer(message, firstLine);
           if (how === 'injected') given[name].push(message);
           return how;
+        } } : {}),
+        ...(cancel ? { cancel: async () => {
+          for (const one of asked[name].splice(0)) events.withdrawn(one);
+          await cancel();
         } } : {}),
       };
     },
@@ -573,7 +585,7 @@ async function world(isSteering: boolean, salt: number) {
         waiting[before] = waiting[before]!.filter(({ from }) => !isLast && from !== member);
       }
       goneFrom[member] = undefined;
-    } else if (event.do === 'turn begins' || event.do === 'turn ends' || event.do === 'program ends' || event.do === 'prompt fails' || event.do === 'turn fails') {
+    } else if (event.do === 'turn begins' || event.do === 'asks' || event.do === 'turn ends' || event.do === 'program ends' || event.do === 'prompt fails' || event.do === 'turn fails') {
       const { member } = event;
       const fake = harness.members.get(member)!;
       if (!isLive[member] || resumes === 'later') return;
@@ -581,6 +593,11 @@ async function world(isSteering: boolean, salt: number) {
         fake.events.state('working');
         // A turn that its program begins of itself ends the pause.
         isPaused[member] = false;
+      }
+      if (event.do === 'asks') {
+        const one: Ask = { kind: 'execute', title: 'Run npm test', input: '{}', options: ['Allow once', 'Reject'], answer: () => true };
+        asked[member].push(one);
+        fake.events.asks(one);
       }
       if (event.do === 'turn ends') fake.events.state('idle');
       if (event.do === 'program ends') {
@@ -752,7 +769,7 @@ test('brigade-service C191 to C195 (GRIM-762): no random order of events breaks 
   const event = fc.oneof(
     { weight: 8, arbitrary: fc.record({ do: fc.constant('send'), to: member, from: fc.constantFrom(0, 1, 'owner', 'peer') }) },
     { weight: 5, arbitrary: fc.record({ do: fc.constantFrom('interrupt', 'pause', 'resume', 'stop', 'stop', 'take over'), member, by: steering }) },
-    { weight: 6, arbitrary: fc.record({ do: fc.constantFrom('turn begins', 'turn begins', 'turn begins', 'turn ends', 'program ends', 'prompt fails', 'turn fails'), member }) },
+    { weight: 6, arbitrary: fc.record({ do: fc.constantFrom('turn begins', 'turn begins', 'turn begins', 'asks', 'turn ends', 'program ends', 'prompt fails', 'turn fails'), member }) },
     { weight: 3, arbitrary: fc.record({ do: fc.constant('tell'), to: lead, from: fc.constantFrom('a', 'b', 'other lead') }) },
     { weight: 4, arbitrary: fc.record({ do: fc.constantFrom('read', 'leave', 'return', 'return'), lead }) },
     { weight: 2, arbitrary: fc.record({ do: fc.constantFrom('new chat', 'join', 'join'), lead }) },
