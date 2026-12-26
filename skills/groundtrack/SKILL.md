@@ -132,10 +132,13 @@ logs it. The debugging session drops where the data was worth having. The
 8. **Open or render the page**, and say where it is. When Brigade MCP
    skill-page tools are available, open it via `skill_page_open` (`skill:
    'groundtrack'`, `path: '<scratch>/<topic>.flightpath.json'`, plus optional
-   `pageId` to hot-reload) in an MCP App pane or 127.0.0.1 browser; use
+   `pageId` to hot-reload) in the app's pane or chat, or a 127.0.0.1 browser; use
    `skill_page_read` and `skill_page_act` (`set_state` / `press` / `pick` /
    `scroll`) when the reader asks to step moves, switch tabs or views, or walk
-   the tour, and `skill_page_close` when done. When Brigade MCP is unavailable,
+   the tour, and `skill_page_close` when done. In a Claude chat the page is a card that
+   you can neither read nor work: say which move, tab or view to press, or ask
+   the reader to press **Open in browser** on it. If no card shows, or they want
+   the browser, open it with `surface: 'browser'`. When Brigade MCP is unavailable,
    or the reader asks for a standalone file, run `render.mjs --out <page>.html`
    for a zero-network static file. Tell the reader that AI drew it, that it can
    be wrong, and to check it against the change.
@@ -240,11 +243,11 @@ says why.
 
 The static `--out` page makes no network request. Open it by double-clicking,
 or send it to somebody else. When hosted through Brigade MCP (`skill_page_open`),
-the page opens in an MCP App pane or on 127.0.0.1 via the Brigade service, adds
+the page opens in the app or on 127.0.0.1 via the Brigade service, adds
 a **Send view to agent** bar (with an optional note) that sends the active graph,
 run, move, node, and note back as `<skill_page_data untrusted="true">` data, and
 lets `skill_page_act` step moves, tabs (`source`, `files`, `contract`), views
-(`plan`, `tree`), layers, and tour stops on the reader's request.
+(`plan`, `tree`), layers, and tour stops on the reader's request, but not in a Claude chat's card.
 
 ## Cutting a large change
 

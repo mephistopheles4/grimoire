@@ -170,10 +170,11 @@ as drafted".
 
 ## The page link
 
-Brigade MCP (`skill_page_*`) hosts the hiring page in the host's MCP App pane
-(`ui://brigade/pages/skill-page.html` in Antigravity and Codex) or on
-`127.0.0.1` via `skill-web.ts` (in Claude Code and CLI browsers). The person's
-button sends you the validated answer block, and you can read and work the
+Brigade MCP (`skill_page_*`) hosts the hiring page in the host's app
+(`ui://brigade/pages/skill-page.html`: a pane in Antigravity and Codex, a card in
+a Claude chat, see [In a Claude chat](#in-a-claude-chat)) or on `127.0.0.1` via
+`skill-web.ts` (in a terminal, and wherever the person asks for the browser: pass
+`surface: 'browser'`). The person's button sends you the validated answer block, and you can read and work the
 page they look at:
 
 | Tool | What it does |
@@ -212,7 +213,9 @@ the answer block, and they paste it in chat.
 
 **Where the answers are kept.** In browser mode (`127.0.0.1:<keptPort>`), the
 browser keeps them for that stable port (unless another program holds the port),
-so a half-done interview is there again on reopen. In an opaque MCP App iframe,
+so a half-done interview is there again on reopen. In a Claude chat
+the app keeps them with the card, and may store them in the person's Claude
+account, as the page says; Reset removes them there too. In another app's pane
 the hosted bridge syncs state via `skill_page_sync(state)` into the Brigade
 service's `skill-pages/` folder. A static file opened from disk keeps its
 answers apart, with those of other pages opened from disk.
@@ -363,7 +366,9 @@ Reset clears the answers of the origin/state it is pressed at, and no others:
   for `127.0.0.1` as the way to clear them.
 
 When the person declines Reset, that stored data is the last way too, once the
-draft is gone.
+draft is gone. A card in a Claude chat is apart: its answers stay with it, and what
+was sent stays on this computer, until the person presses Reset there. Clearing the
+browser's data removes neither.
 
 Then delete the page and the answers file:
 

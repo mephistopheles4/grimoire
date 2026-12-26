@@ -84,7 +84,7 @@ from the file.
   and sends all of it with `submit` (page-link C39). The contract's page holds a `poll` as
   well, while the skill fills it in with the person: an `ack` with `hold` is the next one.
 - **A page in a Claude Code chat:** where Claude Code says that it draws pages,
-  the same page opens in the chat, when the call names `mcp-app` or is the self-check. Its sends go into the lead's
+  the same page opens in the chat, unless the call names `browser` or the kind `page`. Its sends go into the lead's
   queue as from a browser copy, never by `ui/message`, for which Claude would ask each
   time. Claude draws a card for each opening, also for one in the browser. So a card with an id
   waits a moment for the opening's result, and when that says `inBrowser` it asks

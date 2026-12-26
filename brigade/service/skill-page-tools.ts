@@ -186,8 +186,7 @@ const CODEX_TOOL_META: Record<string, Partial<Tool>> = {
 
 const ANTIGRAVITY_OPEN_META = entryOf('antigravity', SKILL_PAGE_URI, 'Skill Page')
 
-/** Claude may refuse the calls of a page in the chat, or ask about each, so nobody lands on one unasked. */
-const CLAUDE_OPEN_ADDS = ' In this chat the page opens in the browser. Pass `surface` `mcp-app` only when the person asks for the page in the chat. `skill` `self-check` takes nothing else: it checks in the chat what a page there can do, and `skill_page_wait` gives its result. When Claude does not show a page in the chat, it opens in the browser and a message says so.'
+const CLAUDE_OPEN_ADDS = ' In this chat the page opens in the chat, but a page of the kind `page` in the browser. There you can read and work only the contract page, until the person sends it; of the others you get what the person sends. Pass `surface` `browser` when the person asks for the browser, and in plan mode, where the app refuses the calls of a page in the chat. A page that is already in the chat then opens anew there: to take unsent answers along, ask the person to press Open in browser on the page instead. `skill` `self-check` takes nothing else: it checks in the chat what a page there can do, and `skill_page_wait` gives its result. When Claude does not show a page in the chat, it opens in the browser and a message says so.'
 
 /** The tool's input with one more value to choose for `name`. */
 function withChoice({ inputSchema }: Tool, name: string, value: string): Tool['inputSchema'] {
@@ -453,7 +452,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if (vouchSentence) {
           lines.push(`Codex delivery sentence (paste once if not yet vouched): ${vouchSentence}`)
         }
-        if (isUndrawn && !res.reloaded && args.surface === 'mcp-app' && args.skill !== 'page' && res.surface === 'browser') lines.push(res.isShown ? UNDRAWN_SAYS.shown : UNDRAWN_SAYS.notShown)
+        if (isUndrawn && !res.reloaded && args.surface !== 'browser' && args.skill !== 'page' && res.surface === 'browser') lines.push(res.isShown ? UNDRAWN_SAYS.shown : UNDRAWN_SAYS.notShown)
         if (isClaudeThatDraws(who) && !res.reloaded && res.surface === 'mcp-app') watchDrawing(who, res.pageId)
         // The page in the chat reads this line where its app passes on the text alone (GRIM-719).
         const isElsewhere = isClaudeThatDraws(who) && res.surface === 'browser'

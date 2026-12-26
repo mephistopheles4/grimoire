@@ -99,10 +99,11 @@ can:
 
 The static `--out` page makes no network request. Three monospace faces ship with
 the skill and are inlined into it. When opened through the Brigade MCP service
-(`skill_page_open`), the page runs inside your app's MCP App pane or on
+(`skill_page_open`), the page runs inside your app or on
 `127.0.0.1` (`skill-web.ts`) so you can send a view and optional note back to
 your agent and ask the agent to step moves, views, tabs, layers, or tour stops
-live.
+live. In a Claude chat the page opens in the chat, where the agent can't step it;
+press **Open in browser** for the page where it can.
 
 ## Run the renderer by hand
 
