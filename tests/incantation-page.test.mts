@@ -168,7 +168,7 @@ test('claim 16: in Codex the voice page sends and the Brigade page does not befo
   const data = Object.fromEntries([...page.matchAll(/<script type="application\/json" id="([^"]+)">(.*?)<\/script>/g)].map(([, id, text]) => [id, JSON.parse(text)]));
   const brigade = await openDocument({ script: scriptOf(page), roots: ['panel', 'live'], data, tools, context: DOCKED });
   await brigade.press('tide-tables');
-  await brigade.press('Ask lead');
+  await brigade.press('Ask');
   assert.equal(brigade.find('Send it'), undefined);
   assert.match(brigade.seen(), /What do you need\?/);
   await brigade.press('level-1');
