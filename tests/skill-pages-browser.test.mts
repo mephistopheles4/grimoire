@@ -1687,6 +1687,7 @@ for (const [skill, path] of SKILL_PAGES) {
       if (by === 'send') for (const step of BEFORE_SEND[skill]) await waitFor(() => pane.iframeJs(step), 'the page is ready to send');
       const changed = await pane.iframeJs(shows);
       await isKept(host, card, pane);
+      if (by === 'load') await waitFor(() => opsOf(host).includes('state'), 'the reset has come before the page is gone');
       // As after a restart of the service, which knows no page from before.
       await ask('skill_page_close', { pageId: opened.structuredContent.pageId });
       const gone = 'This page has closed. NEXT: Ask in the chat to open it again; your answers are kept.';
