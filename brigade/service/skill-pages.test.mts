@@ -1344,6 +1344,29 @@ test('a Reset in the browser holds for an older card of a page that was in a Cla
   assert.deepEqual((await page({ op: 'init', pageId, key, at, state: { pick: 'mine' } })).structuredContent, { closed: true, isKept: false, isOld: true });
 });
 
+// Holds page-link C43.
+test('what a card brings along to the browser counts only when it is newer than what was saved there (GRIM-784)', async () => {
+  let time = Date.now();
+  const { call, page, openedUrls } = claudeTools({ now: () => time });
+  const { pageId } = (await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app' }, 'toolu_1')).structuredContent!;
+  const { view, rev } = (await page({ op: 'init', pageId, quiet: true })).structuredContent!;
+  const kept = async () => (await page({ op: 'init', pageId, quiet: true })).structuredContent!.savedState;
+  const popout = async (pick: string, at?: number, key?: string) => {
+    await page({ op: 'popout', pageId, view, rev, at, key, state: { pick } });
+    return (await kept()).pick;
+  };
+  assert.equal(await popout('first'), 'first');
+  assert.equal(await popout('second'), 'second', 'nothing was saved in the browser yet');
+  const { ws } = await signIn(openedUrls[0]!);
+  ws.send(JSON.stringify({ type: 'state', state: { pick: 'of the browser' } }));
+  await until(async () => (await kept()).pick === 'of the browser', 'the browser has saved');
+  assert.equal(await popout('older', time - 60_000), 'of the browser');
+  assert.equal(await popout('of no known time'), 'of the browser');
+  assert.equal(await popout('of other data', time + 60_000, 'another-key'), 'of the browser');
+  time += 1_000;
+  assert.equal(await popout('of another card, newer', time), 'of another card, newer');
+});
+
 // Holds page-link C44.
 test('in a Claude chat the later press wins, whichever call comes first (GRIM-782)', async () => {
   const start = 1_800_000_000_000;
