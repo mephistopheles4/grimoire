@@ -41,7 +41,9 @@ request to run a skill or agent that already exists.
 contract before you use it, as you would any code from someone else.
 
 **The hiring page keeps your answers until Reset.** The page keeps your
-answers in your browser until you press **Reset** on it. The draft, the page,
+answers in your browser until you press **Reset** on it. In a Claude chat the app
+keeps them with the page's card instead, maybe in your Claude account, also until
+**Reset**. The draft, the page,
 a pasted block and a text that the skill puts in a field for you sit in the
 interview's scratch folder until the skill deletes them at the hand-back. The scratch folder is in your own temporary
 folder on Windows and macOS, and under `$XDG_CACHE_HOME/contract-interview/`

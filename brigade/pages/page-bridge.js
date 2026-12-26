@@ -57,6 +57,16 @@
     starting: false,
     inBrowser: false,
     relays: true,
+    /* In a Claude chat: the page calls when it opens and when the person sends, and never on its own (GRIM-719). `rev` says which data it shows and `key` names its draft. */
+    quiet: false,
+    rev: 0,
+    key: '',
+    /* What the person did here, which the app keeps with the card: { key, at, state }. */
+    draft: null,
+    keptDraft: null,
+    keeping: null,
+    /* The app has no place for a draft, or did not take it. */
+    isUnkept: false,
     again: null,
     /* The mark of the answers that the chat took last. */
     sentMark: '',
@@ -208,6 +218,9 @@
     detachedBanner.setAttribute('role', 'status');
     detachedBanner.hidden = !state.paneDetached;
     dock.appendChild(detachedBanner);
+    var draftLine = el('div', 'sp-draft-line', 'What you do here may be stored in your Claude account until you press Reset.');
+    draftLine.hidden = true;
+    dock.appendChild(draftLine);
 
     var elsewhereBanner = el('div', 'sp-elsewhere-banner');
     elsewhereBanner.id = 'sp-elsewhere-banner';
@@ -244,6 +257,7 @@
       popoutBtn: popoutBtn,
       popoutLabel: popoutLabel,
       detachedBanner: detachedBanner,
+      draftLine: draftLine,
       elsewhereBanner: elsewhereBanner,
       elsewhereText: elsewhereText,
       heldBanner: heldBanner
@@ -262,7 +276,7 @@
       refs.dot.textContent = 'Open elsewhere';
       refs.dot.className = 'sp-hosted-status';
     } else if (state.connected) {
-      refs.dot.textContent = state.poppedOut ? 'Popped out' : 'Live';
+      refs.dot.textContent = state.poppedOut ? 'Popped out' : state.quiet ? 'Ready' : 'Live';
       refs.dot.className = 'sp-hosted-status sp-status-live';
     } else {
       refs.dot.textContent = surface === 'browser' ? 'Reconnecting...' : state.again ? 'Not connected' : 'Connecting...';
@@ -280,11 +294,12 @@
     if (refs.detachedBanner) {
       refs.detachedBanner.hidden = !state.paneDetached || state.elsewhere;
     }
+    refs.draftLine.hidden = !state.quiet || (!state.keptDraft && (state.poppedOut || state.closed || state.isUnkept));
     refs.elsewhereBanner.hidden = !state.elsewhere;
     refs.heldBanner.hidden = !state.again || state.closed || state.elsewhere;
-    refs.elsewhereText.textContent = state.elsewhere
-      ? (surface === 'mcp-app' ? 'This page is open in another card of this chat.' : state.opening ? 'This page is now open in your browser.' : 'This page is open in another tab or window.') + ' This copy is paused, so nothing changed here is kept.' + (state.lost && ' ' + state.lost)
-      : '';
+    refs.elsewhereText.textContent = !state.elsewhere ? '' : state.quiet
+      ? 'The chat has changed this page since. NEXT: Press Use it here. Your answers here stay.'
+      : (surface === 'mcp-app' ? 'This page is open in another card of this chat.' : state.opening ? 'This page is now open in your browser.' : 'This page is open in another tab or window.') + ' This copy is paused, so nothing changed here is kept.' + (state.lost && ' ' + state.lost);
   }
 
   /* While another copy has the page, this one takes no input: its changes could not be kept. */
@@ -841,6 +856,8 @@
   var mcpApp = null;
   /* No call gives up waiting on its own: a poll of skill_page_sync waits as long as the service holds it. */
   var NO_TIMEOUT = { timeout: 2147483647 };
+  /* The library wants a schema for each answer, and this one has nothing in it for the page. */
+  var ANY_ANSWER = { safeParse: function (answer) { return { success: true, data: answer }; } };
 
   /* The app's theme, or else the system's, until the person presses the page's own button (GRIM-717). */
   var systemDark = window.matchMedia('(prefers-color-scheme: dark)');
@@ -901,6 +918,11 @@
   /* How long a card with an id waits for the opening's result, which may say that the page is in the browser. */
   var OPENING_WAIT_MS = 1000;
   /* For a change that came to the service after the page had moved, and after a newer change in the card that has it. */
+  var NO_DRAFT = 'The app could not keep what you did here. NEXT: Send it before you leave this card.';
+  var NOT_EMPTIED = 'The app may still have what you did here. NEXT: ';
+  var NOT_RESET = 'What you sent may still be kept on this computer. NEXT: Press Reset again.';
+  /* Between two times that the app is given the draft, which it may pass on to the person's account. */
+  var DRAFT_MS = 1000;
   var LOST = 'Your last change here came too late and was not kept. NEXT: ';
   var NOT_SAVED = 'Your last change here was not saved. NEXT: ';
   /* The service's words for a page that is not there for this chat: noPage and notForLead in service/words.ts. */
@@ -918,12 +940,18 @@
     sayInPlace(state.asking && !state.hasFailed ? WAITING : CANT_REACH);
   }
 
-  function endAsGone() {
+  /* `isKept`: whether the service took the draft of a page that calls only at a press. */
+  function endAsGone(isKept, isOld) {
+    /* The service has this card's draft now, or something newer, and nobody can press Reset here any more. */
+    if (isKept || isOld) {
+      if (!state.keptDraft) state.keptDraft = draftNow();
+      keepDraft(null);
+    }
     state.closed = true;
     state.connected = false;
     updateBar();
     /* The service keeps the answers of the skills' own pages alone, and a page that was never drawn doesn't know its skill. */
-    var isKept = state.skill && state.skill !== 'page';
+    if (isKept === undefined) isKept = state.skill && state.skill !== 'page' && !state.quiet;
     var words = 'This page has closed. NEXT: Ask in the chat to open it again' + (isKept ? '; your answers are kept.' : '.');
     sayInPlace(words);
     if (state.activeSkill) setBarNotice(words);
@@ -939,6 +967,7 @@
   function callSync(args) {
     var view = state.view;
     if (view) args.view = view;
+    if (state.quiet && args.op !== 'init') args.rev = state.rev;
     return appNow().callServerTool({ name: 'skill_page_sync', arguments: args }, NO_TIMEOUT).then(function (res) {
       var answer = answerOf(res);
       /* A call that a paused copy made has nothing to pause, and its answer can come after the person took the page back. */
@@ -1172,9 +1201,8 @@
         }, Promise.resolve()).then(function () {
           setTimeout(step, 0);
         });
-      }).catch(function (error) {
-        if (!state.closed && isHeldByApp(error)) holdCalls(step);
-        else if (!state.closed) setTimeout(step, 500);
+      }).catch(function () {
+        if (!state.closed) setTimeout(step, 500);
         else state.polling = false;
       });
     })();
@@ -1198,6 +1226,12 @@
     if (pageId) ask.pageId = pageId;
     if (card) ask.card = card;
     if (take) ask.take = true;
+    if (IS_IN_CHAT) {
+      ask.quiet = true;
+      /* A service that no longer knows the page keeps the draft for its next opening. */
+      var draft = draftNow();
+      if (draft && !state.hasStarted) Object.assign(ask, draft);
+    }
     callSync(ask).then(function (res) {
       if (res.refused && !IS_GONE.test(res.refused)) throw new Error(res.refused);
       state.asking = false;
@@ -1209,7 +1243,7 @@
         return;
       }
       if (res.refused || res.closed) {
-        endAsGone();
+        endAsGone(res.isKept, res.isOld);
         return;
       }
       start(res);
@@ -1257,6 +1291,43 @@
     };
   }
 
+  /* This card's own draft: from its memory, or from the app when the card has loaded again. */
+  function draftNow() {
+    if (state.draft || state.activeSkill) return state.draft;
+    var kept = (appNow().getHostContext() || {}).viewState;
+    return kept && typeof kept.key === 'string' && typeof kept.at === 'number' && kept.state ? { key: kept.key, at: kept.at, state: kept.state } : null;
+  }
+
+  /* The app keeps one small thing for a card, and that is no call of a tool. It gets the newest draft, one at a time. */
+  function keepDraft(draft) {
+    state.draft = draft;
+    if (!state.keeping) state.keeping = setTimeout(giveDraft, DRAFT_MS);
+  }
+
+  function giveDraft() {
+    clearTimeout(state.keeping);
+    var given = state.draft;
+    if (given === state.keptDraft) {
+      state.keeping = null;
+      return Promise.resolve();
+    }
+    state.keeping = -1;
+    return appNow().request({ method: 'ui/set-view-state', params: { state: given } }, ANY_ANSWER).then(function () {
+      state.isUnkept = false;
+      state.keptDraft = given;
+      saySaved();
+    }, function () {
+      /* What it took before is still there, and the page goes on saying so. */
+      state.isUnkept = !state.keptDraft;
+      state.saveNotice = given ? NO_DRAFT : state.poppedOut || state.closed ? NOT_EMPTIED + 'Ask in the chat to open this page again, and press Reset there.' : NOT_EMPTIED + 'Press Reset again.';
+      setBarNotice(state.saveNotice);
+    }).then(function () {
+      state.keeping = null;
+      updateBar();
+      if (state.draft !== given) keepDraft(state.draft);
+    });
+  }
+
   function start(res) {
     /* `connected` goes back to false when the app holds a call. Asking again then would bring older answers over the person's. */
     state.hasStarted = true;
@@ -1272,16 +1343,33 @@
     state.relays = res.relays !== false;
     state.starting = true;
     if (res.skill === 'self-check') linkCheck();
+    state.quiet = res.quiet === true;
+    window.pageLink.isQuiet = state.quiet;
+    if (state.quiet) {
+      state.rev = res.rev;
+      state.key = String(res.key);
+      state.draft = draftNow();
+      /* The app has this one already, and Reset must take it away there also when the page doesn't use it. */
+      if (!state.activeSkill) state.keptDraft = state.draft;
+      if (state.draft && !state.activeSkill) {
+        /* The person has pressed Reset in another copy of this page since. */
+        if (state.draft.at <= res.clearedAt) keepDraft(null);
+        else if (state.draft.key !== state.key) state.draft = null;
+      }
+      if (state.draft) res.savedState = state.draft.state;
+    }
     if (state.activeSkill) {
       /* Back from another card, whose answers and draft are the newer ones. */
       applyReload(res);
-      applySavedState(res.savedState, 'back');
+      if (!state.quiet) applySavedState(res.savedState, 'back');
       state.poppedOut = Boolean(res.poppedOut);
       if (state.poppedOut) showPopoutCard();
     } else {
       mountMcpSkillView(res);
     }
     state.starting = false;
+    /* The chat changed the page, and the page carried over the answers that still fit it. */
+    if (state.draft && state.draft.key !== state.key) keepDraft({ key: state.key, at: Date.now(), state: getHostState() });
     if (res.elsewhere) {
       pauseHere();
       return;
@@ -1290,7 +1378,7 @@
     updateBar();
     showSent();
     /* No command goes to the self-check, and an app may ask the person about each call. */
-    if (res.skill !== 'self-check') pollLoop();
+    if (res.skill !== 'self-check' && !state.quiet) pollLoop();
   }
 
   /* The page's id, from the opening's data or from the line of its own in its text. */
@@ -1355,6 +1443,7 @@
     app.onteardown = function () {
       state.closed = true;
       state.polling = false;
+      if (state.quiet && state.draft !== state.keptDraft) return giveDraft().then(function () { return {}; });
       return Promise.resolve({});
     };
 
@@ -1412,8 +1501,14 @@
       });
     }
     var mark = answersMark();
-    return callSync({ op: 'submit', pageId: state.pageId, text: txt, payload: payload, mark: mark }).then(function (res) {
+    var send = { op: 'submit', pageId: state.pageId, text: txt, payload: payload, mark: mark };
+    if (state.quiet) Object.assign(send, { state: getHostState(), key: state.key });
+    return callSync(send).then(function (res) {
       if (res && res.elsewhere) return false;
+      if (res && res.closed) {
+        endAsGone(Boolean(res.isKept));
+        return false;
+      }
       if (res && (res.refused || res.ok === false)) {
         sayRefused(res.refused || res.error || 'Submission refused.');
         return false;
@@ -1445,6 +1540,17 @@
     if (reset) state.sentMark = '';
     showSent();
     if (!state.pageId) return Promise.resolve(false);
+    if (state.quiet) {
+      /* Until the service has forgotten what was sent, an empty draft keeps that from coming back. */
+      keepDraft({ key: state.key, at: Date.now(), state: state.savedState || {} });
+      if (!reset) return Promise.resolve(true);
+      var emptied = state.draft;
+      return callSync({ op: 'state', pageId: state.pageId, key: state.key, state: null, reset: true }).catch(function () { return {}; }).then(function (res) {
+        if (res.ok !== true) setBarNotice(NOT_RESET);
+        else if (state.draft === emptied) keepDraft(null);
+        return res.ok === true;
+      });
+    }
     var hadPage = Boolean(state.view);
     return callSync({ op: 'state', pageId: state.pageId, state: state.savedState, reset: reset }).catch(function () { return { ok: false }; }).then(function (res) {
       var isSaved = !res.refused && res.ok !== false && (!res.elsewhere || Boolean(res.isKept));
@@ -1489,6 +1595,8 @@
     state.hasSaved = true;
     callSync({ op: 'popout', pageId: state.pageId, state: getHostState() }).then(function (res) {
       if (res && res.ok) {
+        /* The browser's copy has the answers now, and what stands here only gets older. */
+        if (state.quiet) keepDraft(null);
         state.poppedOut = true;
         updateBar();
         showPopoutCard();
@@ -1512,6 +1620,8 @@
     send: sendSubmission,
     /* The last send did not reach the chat, but Brigade kept it and the bar says what to do, so the page offers no copy. */
     wasKept: false,
+    /* The chat gets what the person sends and can read nothing before that. */
+    isQuiet: false,
     /* The edges, in px, that the app's own controls cover. A page that places a box against the window keeps it inside them. */
     safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
     saveState: saveState,

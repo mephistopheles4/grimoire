@@ -333,6 +333,9 @@ Reset clears the answers of the origin/state it is pressed at, and no others:
 
 - When the page shows in more than one tab, ask the person to close the others
   first. An old tab can save its answers again.
+- In a Claude chat, one Reset is enough for all cards of the page. An older card
+  drops its answers when it loads again. When Brigade restarted since and the draft
+  had changed, it does not: ask for Reset on that card too.
 - When `skill_page_close` has run and a tab still shows the page, Reset works
   there. Reopen with `skill_page_open` only when no tab shows it.
 - When the person opened a static `--out` file as well, ask for Reset there too.
