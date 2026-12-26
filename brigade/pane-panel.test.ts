@@ -1533,11 +1533,19 @@ test("GRIM-767: when the panel in this chat asks for what it shows, the lead tak
 test("GRIM-767: a call that is not the page's, one for counts alone and one that was refused take no seat, and each answer comes back as it is", async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
-  on('tool.call', { tool: SNAPSHOT }, () => ({ result: { shows: 'as it is' } }) as any)
+  let answer: object = { result: { shows: 'as it is' } }
+  const inputs: unknown[] = []
+  on('tool.call', { tool: SNAPSHOT }, (_: unknown, { page, countsOnly }: any) => {
+    inputs.push([page, countsOnly])
+    return answer as any
+  })
   w.verdict = { decision: 'allow' }
   await start($)
   for (const tool_use_id of ['toolu_01AbC', 'toolu_plugin_1', undefined]) expect(((await $.tool.call({ tool: SNAPSHOT, tool_use_id } as any)) as any).result).toEqual({ shows: 'as it is' })
   expect(((await $.tool.call({ ...PAGE_CALL, countsOnly: true } as any)) as any).result).toEqual({ shows: 'as it is' })
+  answer = { result: 'Refused: a line of the service.', isError: true }
+  expect(await $.tool.call({ ...PAGE_CALL, page: 'p1' } as any)).toMatchObject(answer)
+  expect(inputs.slice(-2)).toEqual([[undefined, true], ['p1', undefined]])
   // The owner said no to Claude's question.
   w.verdict = { decision: 'deny' }
   expect(((await $.tool.call(PAGE_CALL as any)) as any).result?.shows).toBe(undefined)

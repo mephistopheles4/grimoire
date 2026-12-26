@@ -457,7 +457,9 @@
     if (old) old.until = old.at + SHOWN_FOR;
     ui.busy.set(place, { word, after: Infinity });
     render();
-    const { data, refused, hasEnded: isOver } = await host.call(tool, lead === undefined || OF_NO_LEAD.includes(tool) ? inputs : { ...inputs, lead });
+    // In Claude's chat a cleared chat leads anew, so a press names the lead it was drawn for.
+    const pressedFor = lead ?? (host.app === 'claude-code' ? snap?.activeLead : undefined);
+    const { data, refused, hasEnded: isOver } = await host.call(tool, !pressedFor || OF_NO_LEAD.includes(tool) ? inputs : { ...inputs, lead: pressedFor });
     const answeredAt = turn;
     if (isOver) end();
     if (hasEnded) return { data, answeredAt };

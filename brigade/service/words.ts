@@ -406,7 +406,7 @@ export const PANEL_REFUSALS = {
   unopened: 'the Codex app could not be opened on this machine',
   notInApp: 'only the Brigade panel in Antigravity or Codex uses this',
   pageOnly: "only the Brigade panel that the app draws in this chat makes this call, and this one does not carry the app's mark of a page",
-  noSeat: "nothing changed: this chat's own part of Brigade does not listen to the page yet",
+  noSeat: 'nothing changed: this chat is not ready for presses from the page yet',
   notInPane: 'only the Brigade panel in the Browser pane opens itself or a link in the default browser',
   notShown: 'url: none of the links this page was last shown for the lead',
   unopenedInBrowser: 'the default browser could not be opened on this machine',
