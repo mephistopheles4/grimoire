@@ -648,7 +648,7 @@ version can disagree with CI.
 The `linux-mod` job in `check.yml` runs `node scripts/npm-audit.mts`, which runs
 `npm audit` over each pinned lockfile: `brigade/deps`, the Claude Code adapter,
 `tests/container` (GRIM-522), the test-hygiene lint's `tests/container/lint` (GRIM-554),
-the type check's `tests/container/typecheck` (GRIM-740) and `scripts/toc`, which holds doctoc for the docs' tables of contents. A high or critical advisory fails the job,
+the type check's `tests/container/typecheck` (GRIM-740), the random orders' `tests/container/orders` (GRIM-762) and `scripts/toc`, which holds doctoc for the docs' tables of contents. A high or critical advisory fails the job,
 and the `check` gate with it, in both tiers. A moderate one does not. It runs on
 Linux alone, since `npm audit` reads the whole lockfile on any OS. A test fails
 when git tracks a lockfile the script does not audit.

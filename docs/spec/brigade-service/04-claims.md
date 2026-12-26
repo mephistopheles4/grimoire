@@ -28,17 +28,17 @@ Each test link points to its case. Titles leave out older reference labels and u
 
 ## The rules on messages and restarts
 
-These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../../../CONTEXT.md). The other claims on messages and restarts tell single cases of them. Each rule names the cases tested today; no test holds a whole rule yet (GRIM-762).
+These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../../../CONTEXT.md). The other claims on messages and restarts tell single cases of them. One test holds them (GRIM-762): it runs random orders of events against the service's real code, and compares what comes of it with a small model of the rules. An event ends before the next begins there, so two that overlap, such as a stop still under way as a restart begins, are held by the cases each rule names. So are a member in the owner's terminal, a restart toward an older copy, and what no lead has read of a member.
 
-**C191.** A member is given each message at most once, and the messages of one sender in the order they were sent, also when a restart comes in between. Only its lead can go ahead, with an interrupt or with the message that ends a pause. Cases: C19 to C22, C124 and C140.
+**C191.** A member is given each message at most once, and the messages of one sender in the order they were sent, also when a restart comes in between. Only its lead can go ahead, with an interrupt or with the message that ends a pause. Cases: C19 to C22, C124 and C140. Test: [`tests/brigade-orders.test.mts`](../../../tests/brigade-orders.test.mts), "no random order of events breaks a rule on messages and restarts".
 
-**C192.** A message held for a member is delivered, or its sender's side hears that it was lost: the member that sent it or that member's lead, the lead that sent it, or the owner on the page. After a crash, the news names the members and not the messages. Two gaps are known: a restart toward an older copy, and another lead's message to a member that was in the owner's terminal over a restart. Cases: C187 to C190.
+**C192.** A message held for a member is delivered, or its sender's side hears that it was lost: the member that sent it or that member's lead, the lead that sent it, or the owner on the page. After a crash, the news names the members and not the messages. Two gaps are known: a restart toward an older copy, and another lead's message to a member that was in the owner's terminal over a restart. Cases: C187 to C190. Test: [`tests/brigade-orders.test.mts`](../../../tests/brigade-orders.test.mts), "no random order of events breaks a rule on messages and restarts".
 
-**C193.** After a restart, each member that was live goes on as the same member: with its lead, its session, what was held for it, what no lead has read of it, and its pause. One that cannot go on stays listed with the reason, and its lead is told. Cases: C98, C124, C139 and C141.
+**C193.** After a restart, each member that was live goes on as the same member: with its lead, its session, what was held for it, what no lead has read of it, and its pause. One that cannot go on stays listed with the reason, and its lead is told. Cases: C98, C124, C139 and C141. Test: [`tests/brigade-orders.test.mts`](../../../tests/brigade-orders.test.mts), "no random order of events breaks a rule on messages and restarts".
 
-**C194.** A live member has one lead, or is marked as having none once its lead is gone. After a restart it stays its lead's for 10 minutes while the lead comes back. No other lead gets it but by a take-over, which needs that mark or those 10 minutes. Cases: C9, C49 and C139.
+**C194.** A live member has one lead, or is marked as having none once its lead is gone. After a restart it stays its lead's for 10 minutes while the lead comes back. No other lead gets it but by a take-over, which needs that mark or those 10 minutes. Cases: C9, C49 and C139. Test: [`tests/brigade-orders.test.mts`](../../../tests/brigade-orders.test.mts), "no random order of events breaks a rule on messages and restarts".
 
-**C195.** A member that was stopped stays stopped, also over a restart or a crash, until a lead resumes it or the owner opens it in a terminal. Until then it takes no message. Cases: C24, C187 and C189.
+**C195.** A member that was stopped stays stopped, also over a restart or a crash, until a lead resumes it or the owner opens it in a terminal. Until then it takes no message. Cases: C24, C187 and C189. Test: [`tests/brigade-orders.test.mts`](../../../tests/brigade-orders.test.mts), "no random order of events breaks a rule on messages and restarts".
 
 ## The service and its shim
 

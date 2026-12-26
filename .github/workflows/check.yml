@@ -140,6 +140,14 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-lint"
           rm -f "$RUNNER_TEMP/grimoire-lint/package.json" "$RUNNER_TEMP/grimoire-lint/package-lock.json"
           echo "GRIMOIRE_LINT_DIR=$RUNNER_TEMP/grimoire-lint" >> "$GITHUB_ENV"
+      - name: Install the maker of random orders
+        run: |
+          mkdir -p "$RUNNER_TEMP/grimoire-orders"
+          cp tests/container/orders/deps-package.json "$RUNNER_TEMP/grimoire-orders/package.json"
+          cp tests/container/orders/deps-package-lock.json "$RUNNER_TEMP/grimoire-orders/package-lock.json"
+          npm ci --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-orders"
+          rm -f "$RUNNER_TEMP/grimoire-orders/package.json" "$RUNNER_TEMP/grimoire-orders/package-lock.json"
+          echo "GRIMOIRE_ORDERS_DIR=$RUNNER_TEMP/grimoire-orders" >> "$GITHUB_ENV"
       - run: node scripts/check.mjs
       # The shipped lockfile, from the real registry (GRIM-263).
       - run: node scripts/adapter-install.mts
@@ -863,6 +871,14 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-lint"
           rm -f "$RUNNER_TEMP/grimoire-lint/package.json" "$RUNNER_TEMP/grimoire-lint/package-lock.json"
           echo "GRIMOIRE_LINT_DIR=$RUNNER_TEMP/grimoire-lint" >> "$GITHUB_ENV"
+      - name: Install the maker of random orders
+        run: |
+          mkdir -p "$RUNNER_TEMP/grimoire-orders"
+          cp tests/container/orders/deps-package.json "$RUNNER_TEMP/grimoire-orders/package.json"
+          cp tests/container/orders/deps-package-lock.json "$RUNNER_TEMP/grimoire-orders/package-lock.json"
+          npm ci --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-orders"
+          rm -f "$RUNNER_TEMP/grimoire-orders/package.json" "$RUNNER_TEMP/grimoire-orders/package-lock.json"
+          echo "GRIMOIRE_ORDERS_DIR=$RUNNER_TEMP/grimoire-orders" >> "$GITHUB_ENV"
       - run: node scripts/check.mjs
 
   # **The gate the ruleset requires.** It runs after every other job, also when
