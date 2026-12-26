@@ -1257,7 +1257,6 @@ export function openSkillPages(options: SkillPagesOptions) {
       // The view survives a reload. The save and the press can both arrive after the pane acknowledged new data.
       const stale = pageOf(session.host) && (args.rev === undefined ? session.viewKey !== session.stateKey : args.rev !== session.rev)
       if (op === 'state') {
-        if (stale) return { ok: false }
         const reset = args.reset === true
         if (isTooLarge(args.state)) {
           return {
@@ -1266,6 +1265,7 @@ export function openSkillPages(options: SkillPagesOptions) {
             next: SKILL_PAGE_REFUSAL_NEXTS.submissionTooLarge,
           }
         }
+        if (stale) return { ok: false }
         if (isLateSave) {
           // It is kept only once the live card shows it. That card may have a change of its own on its way, lose the page, or not answer.
           let sent = ''
