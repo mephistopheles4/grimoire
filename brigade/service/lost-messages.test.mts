@@ -13,19 +13,25 @@ import type { Adapter, Caller, Events } from './members.ts';
 import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import { request, standIn } from './stand-in.mts';
-import { INBOX_SAYS, NOT_RESUMED, RESUME_SAYS } from './words.ts';
+import { INBOX_SAYS, RESUME_SAYS } from './words.ts';
 
 /** Lets what the last step began run on: nothing here waits for the clock or another program. */
 const settle = async () => { for (let turn = 0; turn < 6; turn++) await new Promise(done => setImmediate(done)); };
 
 /** A lead with the members `a`, which works, and `b`, and another lead. Each of them, and the owner, sends `a` a message, which is held. */
-async function threeHeld(t: TestContext) {
+async function threeHeld(t: TestContext, { hasProgram = true } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'gbl-'));
   const checkout = join(home, 'repo');
   mkdirSync(checkout);
   let now = 1_800_000_000_000;
   const agent = standIn();
+  const { start } = agent;
   const harness = Object.assign(agent, {
+    /** Without a program on record, a member an earlier service left stays live until its heartbeat is stale. */
+    async start(given: Parameters<typeof start>[0], events: Events) {
+      const { child, ...running } = await start.call(agent, given, events);
+      return { ...running, ...(hasProgram ? { child } : {}) };
+    },
     refusal: async () => undefined,
     /** Set to leave each resume open until its member is stopped. */
     holdsResume: false,
@@ -132,6 +138,15 @@ test('brigade-service C189 (GRIM-764): after a crash each lead is told once whic
     assert.equal(await waits, INBOX_SAYS.none);
     assert.equal(count(at.inbox(lead), INBOX_SAYS.lostInCrash(['a'])), 1);
   }
+});
+
+test('brigade-service C189 (GRIM-764): a restart after a crash is told as no second one', async t => {
+  const at = await threeHeld(t, { hasProgram: false });
+  await at.crash();
+  const [id] = at.ids;
+  assert.equal(count(at.inbox(await at.back(id)), 'as after a crash'), 1);
+  await at.restart();
+  assert.equal(at.inbox(await at.back(id)), '');
 });
 
 test('brigade-service C189 (GRIM-768): a stop still under way as a restart begins tells each sender\'s lead', async t => {

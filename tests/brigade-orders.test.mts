@@ -22,6 +22,7 @@ import { openMembers } from '../brigade/service/members.ts';
 import type { Adapter, Caller, Events, Members } from '../brigade/service/members.ts';
 import { DEFAULTS } from '../brigade/service/names.ts';
 import { request, standIn } from '../brigade/service/stand-in.mts';
+import { INBOX_SAYS, NOT_RESUMED } from '../brigade/service/words.ts';
 
 /** The seed of a pull request's run, and how many orders it plays. */
 const SEED = 8, ORDERS = 900;
@@ -85,7 +86,7 @@ const KNOWN: Event[][] = [
   // A member that did not come back is told of once, and listed with why until it is resumed.
   [restart('never'), restart(), ...READ, restart(), { do: 'resume', member: 'a', by: 0 }, stop('a'), restart()],
   [restart('never'), crash(), ...READ, crash(), { do: 'resume', member: 'a', by: 0 }, stop('a'), crash()],
-  [restart('later'), crash()],
+  [restart('later'), crash(), ...READ, ...READ],
   [at('leave', 0), takeOver('b', 1), at('return', 0), restart('never'), ...READ, ...READ],
   // A lead leaves, and another takes over or the first comes back.
   [at('leave', 0), restart('at once', [false, true])],
@@ -209,7 +210,7 @@ async function world(isSteering: boolean, salt: number) {
   const heardOf = (name: Name) => heard.reduce((sum, one) => sum + one[name], 0);
   /** Of how many of its lost messages `b` has still to hear. */
   const owedPeer: Record<Name, number> = { a: 0, b: 0 };
-  /** How much of the news a lead that took over may have a copy of, and how much of each lead's was copied: that is copied once. */
+  /** How much of the news was copied to a lead that took over, which has to hear it too, and how much of each lead's was: that is copied once. */
   const copies: Record<Name, number> = { a: 0, b: 0 };
   const copied: Record<Name, number>[] = [{ a: 0, b: 0 }, { a: 0, b: 0 }];
   /** The members that a crash took messages from, until each lead heard their names. */
@@ -221,10 +222,8 @@ async function world(isSteering: boolean, salt: number) {
   const isPaused: Record<Name, boolean> = { a: false, b: false };
   /** From when a member counts as having no lead: at once when its lead leaves, and after 10 minutes when a restart cut it off. */
   const goneFrom: Record<Name, number | undefined> = { a: undefined, b: undefined };
-  /** The members that a restart could not bring back, until resumed, and those of them whose lead has not heard. */
-  const left = new Set<Name>();
-  /** Those that a lead could not resume: they are listed with the reason too. */
-  const tried = new Set<Name>();
+  /** Why a restart, or a lead, could not bring a member back, until it is resumed. The set: those whose lead has not heard. */
+  const left = new Map<Name, string>();
   const untold = new Set<Name>();
   /** The members that waited to resume as a crash came: its news names them, or their lead is told that they did not come back. */
   const queued = new Set<Name>();
@@ -259,14 +258,18 @@ async function world(isSteering: boolean, salt: number) {
   const hear = (text: string, by?: Lead) => {
     for (const [, name, count] of text.matchAll(/\b([ab]) has ended, and (\d+) messages? /g)) {
       heard[by ?? PEER]![name as Name] += Number(count);
+      const says = by === undefined ? INBOX_SAYS.lostYours : INBOX_SAYS.lostHeld;
+      assert.ok(text.includes(says(name!, Number(count))), `C192: ${by === undefined ? 'b' : `lead ${by}`} was told of ${name} in words for another`);
       if (by === undefined) owedPeer[name as Name] -= Number(count);
     }
     if (by === undefined) return;
+    assert.ok(text.split('as after a crash').length <= 2, `C192: lead ${by} was told of crashes in more than one line`);
     if (text.includes('a message to a lead')) unheard.delete(by);
     for (const [, names] of text.matchAll(/had messages held for them: ([ab, ]+)\./g)) for (const name of names!.split(', ')) {
       assert.ok(crashed[by]!.delete(name as Name) || mayName[by]!.delete(name as Name), `C192: lead ${by} was told again that a crash hit ${name}, or none did`);
       isNamed.add(name as Name);
     }
+    if (text.includes('as after a crash')) mayName[by]!.clear();
   };
   const read = (lead: Lead) => {
     const who = leads[lead];
@@ -276,7 +279,7 @@ async function world(isSteering: boolean, salt: number) {
     for (const [, name] of notes.matchAll(/\b([ab]) could not be resumed/g)) {
       assert.equal(leadOf[name as Name], lead, `C193: lead ${lead} was told that ${name} did not come back, and does not lead it`);
       assert.ok(untold.delete(name as Name) || queued.delete(name as Name), `C193: lead ${lead} was told again that ${name} did not come back, or it had`);
-      left.add(name as Name);
+      if (!left.has(name as Name)) left.set(name as Name, NOT_RESUMED.handOver);
     }
     const told = members.inbox(who, undefined, signal).join('\n');
     hear(told, lead);
@@ -352,8 +355,7 @@ async function world(isSteering: boolean, salt: number) {
       if (isLive[name]) assert.equal(one.leadGone, from !== undefined && now >= from, `C194: whether ${name} has no lead`);
       if (leads[leadOf[name]]) {
         assert.notEqual(one.heldMessages, undefined, `C194: the lead of ${name} sees it as another's`);
-        if (left.has(name)) assert.ok(one.notResumed, `C193: ${name} is listed with no reason why it did not come back`);
-        else if (!queued.has(name) && !tried.has(name)) assert.equal(one.notResumed, undefined, `C193: ${name} is listed as one that did not come back`);
+        if (left.has(name) || !queued.has(name)) assert.equal(one.notResumed, left.get(name), `C193: why ${name} did not come back`);
         assert.equal(one.heldMessages, pending[name].length, `C192: ${name} holds ${one.heldMessages} messages, and senders were told of ${pending[name].length}`);
         if (isLive[name] && one.state !== 'resuming') assert.equal(one.paused === true, isPaused[name], `C193: whether ${name} is paused`);
       }
@@ -414,7 +416,7 @@ async function world(isSteering: boolean, salt: number) {
       if (leadOf[member] !== by) return assert.ok(!isDone, `C194: lead ${by} could ${event.do} ${member}, which it does not lead`);
       if (event.do === 'stop') assert.equal(isDone, isLive[member], `C195: whether ${member} could be stopped`);
       if (event.do === 'resume') assert.equal(isDone, !isLive[member] && resumes === 'at once', `C195: whether ${member} could be resumed`);
-      if (event.do === 'resume' && !isDone && !isLive[member]) tried.add(member);
+      if (event.do === 'resume' && !isDone && !isLive[member]) left.set(member, NOT_RESUMED.program);
       if (!isDone) return;
       if (event.do === 'pause') isPaused[member] = true;
       if (event.do === 'stop') ended(member);
@@ -424,7 +426,6 @@ async function world(isSteering: boolean, salt: number) {
         untold.delete(member);
         queued.delete(member);
         left.delete(member);
-        tried.delete(member);
       }
     } else if (event.do === 'take over') {
       const { member, by } = event;
@@ -440,7 +441,10 @@ async function world(isSteering: boolean, salt: number) {
         const isLast = !NAMES.some(name => isLive[name] && leadOf[name] === before);
         if (isLast) for (const name of NAMES) {
           const owed = lostOf[before]![name] - Math.max(heard[before]![name], copied[before]![name]);
-          if (owed > 0) copies[name] += owed;
+          if (owed > 0) {
+            copies[name] += owed;
+            lostOf[by]![name] += owed;
+          }
           copied[before]![name] = Math.max(copied[before]![name], lostOf[before]![name]);
         }
         waiting[by]!.push(...waiting[before]!.filter(({ from }) => isLast || from === member));
@@ -495,7 +499,7 @@ async function world(isSteering: boolean, salt: number) {
         // It holds its messages back, and its pause, until a lead resumes it (C141).
         isLive[name] = false;
         untold.add(name);
-        left.add(name);
+        left.set(name, NOT_RESUMED.program);
       }
     } else if (event.do === 'crash') {
       for (let n = 2 ** 30; n <= pid; n++) gone.add(n);
