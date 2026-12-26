@@ -432,9 +432,9 @@ GRIMOIRE_LINT_DIR="$D" node lint/check.mts
 restarts ([C191 to C195](docs/spec/brigade-service/04-claims.md#the-rules-on-messages-and-restarts)). fast-check makes
 900 random orders of sends, turns, stops, take-overs, restarts and crashes, the service's real code runs them on a
 mocked clock, and a small model says what each sender should have heard. In a pull request and in athanor the seed is
-fixed, so a red comes from your change. A push to `main` takes a new seed and 1,800 orders, so a red there can be an
-older bug. The test prints the seed and the shortest order that breaks a rule, and a seed plays the same orders each
-time. Run that seed again, or more orders, with:
+fixed, so a red comes from your change. A push to `main` takes a new seed and 1,800 orders (fewer on Node 24, which is
+slower), so a red there can be an older bug. The test prints the seed and the shortest order that breaks a rule, and a
+seed plays the same orders each time. Run that seed again, or more orders, with:
 
 ```bash
 athanor run -- sh -c 'GRIMOIRE_ORDERS_SEED=<seed> GRIMOIRE_ORDERS=2000 node --test tests/brigade-orders.test.mts'

@@ -889,7 +889,8 @@ jobs:
           # The random orders of events (GRIM-762): a pull request plays the test's own seed, so none goes red by chance. A
           # push to main plays a new one and more orders; empty is the test's own.
           GRIMOIRE_ORDERS_SEED: ${{ github.event_name == 'push' && github.run_id || '' }}
-          GRIMOIRE_ORDERS: ${{ github.event_name == 'push' && '1800' || '' }}
+          # Node 24 plays an order in 58 ms, against 22 ms in `linux`, so fewer: under a minute.
+          GRIMOIRE_ORDERS: ${{ github.event_name == 'push' && '800' || '300' }}
 
   # **The gate the ruleset requires.** It runs after every other job, also when
   # one failed or was cancelled (always(), so a cancelled run fails closed), and
