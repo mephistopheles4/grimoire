@@ -542,11 +542,16 @@ test('a harness that cannot be started gives the member back, and the window say
   await untilEnded(windows.holder!.pid);
 });
 
-test('claims 11 and 12: a service that ends leaves the terminal open, and the next one holds the member with its messages', LIMIT, async () => {
+for (const isConfirmed of [false, true]) test(`claims 11 and 12: a service that ${isConfirmed ? 'restarts on a yes' : 'ends'} leaves the terminal open, and the next one holds the member with its messages`, LIMIT, async () => {
   const { lead, service } = await withWorker();
   const shown = await opened(lead);
   await lead.call('send', { member: 'worker', message: 'say later' });
-  await service!.close();
+  if (isConfirmed) {
+    lead.restart('9.9.9');
+    await until(async () => /is installed/.test(await lead.call('restart')), 'the newer copy waits');
+    await lead.call('restart', { confirm: 'yes' });
+    assert.equal(await service!.done, 'restart');
+  } else await service!.close();
   open.length = 0;
   assert.equal(isRunning(shown.pid), true);
   assert.equal(recordOf().state, 'stopped', 'an older copy reads an ordinary stopped member');

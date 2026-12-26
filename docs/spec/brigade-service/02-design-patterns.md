@@ -90,9 +90,10 @@ puts the member's record back as it was. A service that stops by itself, or
 crashes, writes neither file.
 
 News of lost messages crosses a restart too, as a member's id and a count that
-the next service puts in its own words. For a crash, `holding.json` names, by id
-alone, the ended members that still hold messages: their records say stopped, so
-nothing else would show it. The next service reads it once and deletes it.
+the next service puts in its own words. For a crash, `holding.json` keeps, by ids
+and counts alone, what no record shows: the ended members that still hold
+messages, and the news no lead has taken. The next service reads it when it has
+no hand-over file that it can use.
 [One service decision](../../adr/0042-one-service-per-account-and-one-per-test-copy.md) ·
 [Outside the app's job](../../adr/0083-windows-starts-the-brigade-service-outside-the-apps-job.md) ·
 [Restart decision](../../adr/0039-the-service-restarts-on-the-owners-word.md) ·

@@ -31,8 +31,11 @@ before any member resumes.
   written when the service ends by itself or crashes.
 - **A member that holds messages is written down by its id alone, never with
   text** (GRIM-768): in `holding.json`, while it has ended and waits to resume or
-  did not resume, and as the service ends with no hand-over. The next service
-  reads it once, deletes it, and names those members in its news of a crash.
+  did not resume, and as the service ends. Beside them stands the news of lost
+  messages each lead has not taken, as ids and a count. The next service reads
+  the file when it has no hand-over file that it can use, tells the leads, and
+  writes the file anew from its own state. An older copy does not know the file,
+  so one it left can later name a member falsely.
 - **Read as outside input.** The next service takes the file by rename, reads it
   once and deletes it. Its shape is strict and capped. Every first line is
   rebuilt from the sender's kind: for a lead's inbox a member or a lead, and for

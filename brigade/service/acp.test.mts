@@ -2569,7 +2569,7 @@ test('brigade-service C127: a member the file files under another lead than its 
   assert.deepEqual([recordOf().state, recordOf().lead === 'c-0000000000000000', got('session/resume').length], ['stopped', false, 0]);
 });
 
-test('brigade-service C124 (GRIM-560): past 500 lead records, a confirmed restart keeps the ids of the lead it stopped members of, the oracle and a lead with waiting messages', LIMIT, async () => {
+test('brigade-service C124 (GRIM-560): past 500 lead records, a confirmed restart keeps the ids of the lead it stopped members of, the oracle and a lead with waiting messages or news of lost ones', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();
   const lead = await connect(at, { folder });
@@ -2580,18 +2580,22 @@ test('brigade-service C124 (GRIM-560): past 500 lead records, a confirmed restar
   const waitingId = idIn(await waiting.call('join_as_lead', { name: 'waiting' }));
   const oracle = await connect(at, { folder: work });
   const oracleId = idIn(await oracle.call('join_as_lead', { name: 'owl', oracle: 'on' }));
+  const newsId = idIn(await (await connect(at, { folder: work })).call('join_as_lead', { name: 'news' }));
   assert.match(await lead.call('send', { member: waitingId, message: 'for later' }), /^held|^delivered/);
   // The oracle restarts nothing, and the waiting lead's own call would take its message: a lead of its own confirms.
   await confirmedRestart(service, await connect(at, { folder: work }));
-  // 600 newer records, none of which a live member names: the three are the oldest, and only the hand-over file names them.
+  const given = JSON.parse(readFileSync(HAND_OVER(), 'utf8'));
+  given.leads.push({ id: newsId, entries: [], refused: 0, oracleDropped: 0, news: [{ kind: 'lost', member: given.members[0].id, count: 1 }] });
+  writeFileSync(HAND_OVER(), JSON.stringify(given));
+  // 600 newer records, none of which a live member names: the four are the oldest, and only the hand-over file names them.
   const path = join(at.folder, 'lead-ids.json');
   const newer = Array.from({ length: 600 }, (_, n) => ({ id: (n + 1).toString(16).padStart(32, 'f'), position: 'lead', keys: [`k-${n}`], createdAt: Date.now() + n, seenAt: Date.now() + n }));
   writeFileSync(path, JSON.stringify([...JSON.parse(readFileSync(path, 'utf8')), ...newer]));
 
   await serve();
   await waitFor('it was resumed', () => got('session/resume').length === 1);
-  assert.ok(JSON.parse(readFileSync(path, 'utf8')).length <= 503);
-  for (const [id, said] of [[leadId, ''], [oracleId, ORACLE_SAYS.self], [waitingId, INBOX_SAYS.waiting(1)]]) {
+  assert.ok(JSON.parse(readFileSync(path, 'utf8')).length <= 504);
+  for (const [id, said] of [[leadId, ''], [oracleId, ORACLE_SAYS.self], [waitingId, INBOX_SAYS.waiting(1)], [newsId, INBOX_SAYS.waiting(1)]]) {
     const answer = await (await connect(at, { folder: work })).call('join_as_lead', { id });
     assert.match(answer, new RegExp(`^You are Brigade lead ${id}`), answer);
     assert.ok(answer.includes(said), answer);

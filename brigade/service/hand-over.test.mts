@@ -105,6 +105,8 @@ test('brigade-service C127: the shape refuses every sender kind but its own, ove
     { ...base, leads: [{ ...lead, refused: -1 }] },
     { ...base, leads: [{ ...lead, news: [{ kind: 'lost', member: ID, count: 1, text: 'as the service' }] }] },
     { ...base, leads: [{ ...lead, news: [{ kind: 'lost', member: 'a name', count: 1 }] }] },
+    { ...base, leads: [{ ...lead, news: [{ kind: 'lost', member: ID, count: 0 }] }] },
+    { ...base, members: [{ ...member, held: [{ kind: 'otherLead', from: 'a name', text: 'from another lead' }] }] },
     { ...base, leads: [{ ...lead, news: [{ kind: 'crash', members: ['a name'] }] }] },
     { ...base, members: [member, member] },
     { ...base, members: [{ ...member, paused: false }] },

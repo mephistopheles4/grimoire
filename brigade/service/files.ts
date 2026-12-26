@@ -201,10 +201,6 @@ export type Files = {
   saveResumes(resumes: Resume[]): boolean
   /** Reads and deletes what an earlier service left of them. A file that is malformed or older than 10 minutes answers none. */
   takeResumes(): Resume[]
-  /** Writes which members hold messages with no live record to show it, by id alone; none removes the file (brigade-service C190). */
-  saveHolding(ids: readonly string[]): void
-  /** Reads and deletes what an earlier service left of them. A malformed file answers none. */
-  takeHolding(): string[]
 }
 
 /** One member a confirmed restart ends, to be resumed by the next service (brigade-service C98). */
@@ -216,8 +212,6 @@ const isResumes = shape({
   at: count,
   members: each(shape({ id: v => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v), session: isSession })),
 })
-
-const isHolding = each(v => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v))
 
 const isChoices = shape({ 'model?': v => typeof v === 'string' && MODEL.test(v), 'effort?': v => EFFORTS.includes(v as string) })
 
@@ -239,7 +233,6 @@ export function openFiles(folder: string, hasHeard: (member: string) => boolean 
   const chosen = join(folder, 'choices')
   const startLog = join(folder, 'start.log')
   const resumes = join(folder, 'resume.json')
-  const holding = join(folder, 'holding.json')
   const serviceLog = join(folder, 'service.log')
   mkdirSync(records, { recursive: true })
   mkdirSync(said, { recursive: true })
@@ -358,25 +351,6 @@ export function openFiles(folder: string, hasHeard: (member: string) => boolean 
         return []
       } finally {
         rmSync(resumes, { force: true })
-      }
-    },
-    saveHolding(ids) {
-      try {
-        if (ids.length > 0) writeFileSync(holding, JSON.stringify(ids))
-        else rmSync(holding, { force: true })
-      } catch (problem) {
-        error('holding', problem)
-      }
-    },
-    takeHolding() {
-      try {
-        const size = statSync(holding, { throwIfNoEntry: false })?.size
-        const kept = size !== undefined && size <= MAX_RECORD_BYTES ? JSON.parse(readFileSync(holding, 'utf8')) : undefined
-        return isHolding(kept) ? (kept as string[]) : []
-      } catch {
-        return []
-      } finally {
-        rmSync(holding, { force: true })
       }
     },
   }
