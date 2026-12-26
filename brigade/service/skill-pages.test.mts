@@ -1049,6 +1049,25 @@ test('one card has the page: the newest, or the one the person takes it to; the 
   assert.match((await pane({ op: 'init', card: 'card-2' })).content[0].text, /^Refused: No skill page with that id is open\./);
 });
 
+// Holds page-link C46.
+test('Open in browser from the previous data leaves the new data’s saved answers alone (GRIM-793)', async () => {
+  const { codex, pane } = pageTools();
+  const open = async (title: string, pageId?: string) =>
+    (await codex('skill_page_open', { skill: 'eagle-eye', data: { title }, pageId })).structuredContent!.pageId;
+  const init = async (pageId: string) => (await pane({ op: 'init', pageId })).structuredContent!;
+  const second = await open('Second');
+  const saved = { sel: { colour: 'green' } };
+  const shown = await init(second);
+  assert.deepEqual((await pane({ op: 'state', pageId: second, view: shown.view, state: saved })).structuredContent, { ok: true });
+
+  const pageId = await open('First');
+  const { view } = await init(pageId);
+  assert.equal(await open('Second', pageId), pageId);
+  const press = await pane({ op: 'popout', pageId, view, state: { sel: { colour: 'blue' } } });
+  assert.equal(press.isError, undefined);
+  assert.deepEqual((await init(await open('Second'))).savedState, saved);
+});
+
 // Holds page-link C43.
 test('a save that comes after the page moved is kept, from the card that had the page just before and until the new one saves (GRIM-755)', async () => {
   const { codex, pane } = pageTools();

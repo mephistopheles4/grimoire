@@ -1099,7 +1099,12 @@
     if (!cmd || !cmd.id) return Promise.resolve();
     if (cmd.kind === 'read' || cmd.kind === 'act') return callSync(answerTo(cmd));
     if (cmd.kind === 'reload') {
+      /* A template can save as it redraws. Leave the destination's answers alone while a press is on its way. */
+      state.starting = Boolean(state.leaving);
       applyReload(cmd);
+      state.starting = false;
+      state.rev = cmd.rev;
+      if (state.leaving && state.leaving.retryAfterReload <= state.rev && !state.elsewhere && !state.closed) requestPopout();
       state.sentMark = cmd.sentMark || '';
       showSent();
       return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: true });
@@ -1428,8 +1433,8 @@
     window.pageLink.isQuiet = state.quiet;
     window.pageLink.isLed = state.isLed = res.isLed === true;
     state.holdMs = Number(res.holdMs) || 0;
+    state.rev = res.rev;
     if (state.quiet) {
-      state.rev = res.rev;
       state.key = String(res.key);
       state.draft = draftNow();
       /* The app has this one already, and Reset must take it away there also when the page doesn't use it. */
@@ -1698,6 +1703,7 @@
        and the person can make none here until the answer comes. A second press asks again, for a call may be lost. */
     state.hasSaved = true;
     var presses = state.leaving = state.leaving || { count: 0 };
+    delete presses.retryAfterReload;
     presses.count++;
     setPaused(true);
     setBarNotice(LEAVING);
@@ -1705,8 +1711,14 @@
     /* Before the page is drawn it has no answers to give but its draft. One without a draft has nothing that the service lacks. */
     var draft = draftNow();
     if (draft) Object.assign(args, draft);
-    else if (state.hasStarted && !state.quiet) args.state = getHostState();
+    else if (state.hasStarted && !state.quiet) Object.assign(args, { state: getHostState(), rev: state.rev });
     callSync(args).then(function (res) {
+      if (res.retryAfterReload && state.leaving === presses && !state.closed && !state.elsewhere) {
+        presses.count--;
+        if (state.rev >= res.retryAfterReload) requestPopout();
+        else presses.retryAfterReload = res.retryAfterReload;
+        return;
+      }
       if (!stays(presses, Boolean(res && res.ok))) return;
       if (res && res.ok) {
         /* The browser's copy has the answers now, and what stands here only gets older. */

@@ -76,7 +76,7 @@ export type SkillBuilderModule = {
 export type SkillPageCommand =
   | { id: string; kind: 'read' }
   | { id: string; kind: 'act'; action: unknown }
-  | { id: string; kind: 'reload'; title: string; kindName: string; data: unknown; extra?: Record<string, unknown>; savedState: unknown; sentMark?: string }
+  | { id: string; kind: 'reload'; rev: number; title: string; kindName: string; data: unknown; extra?: Record<string, unknown>; savedState: unknown; sentMark?: string }
   | { id: string; kind: 'popout_state' }
   | { id: string; kind: 'sent'; sentMark: string }
   | { id: string; kind: 'state'; savedState: unknown; sentMark: string | undefined }
@@ -780,7 +780,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         const isInBrowser = existing.surface === 'browser' || existing.poppedOut
         noteCard(existing, args.card)
         existing.isSent = false
-        if (JSON.stringify(existing.data) !== JSON.stringify(loaded.data)) {
+        if (JSON.stringify(existing.data) !== JSON.stringify(loaded.data) || (pageOf(existing.host) && existing.stateKey !== loaded.stateKey)) {
           forgetSent(existing)
           existing.rev++
         }
@@ -811,6 +811,7 @@ export function openSkillPages(options: SkillPagesOptions) {
           enqueueAppCommand(existing, {
             id: `reload-${cmdSeq++}`,
             kind: 'reload',
+            rev: existing.rev,
             title: existing.title,
             kindName: existing.skill,
             data: existing.data,
@@ -1145,7 +1146,8 @@ export function openSkillPages(options: SkillPagesOptions) {
           // Whether what is sent from the browser copy goes into the chat through this card.
           relays: viewOf(session.host)?.delivers === true,
           ...(takes ? { view } : { elsewhere: true }),
-          ...(quiet ? { quiet: true, rev: session.rev, key: sanitizeStateKey(session.stateKey), clearedAt: clearedAt(session), now: now() } : {}),
+          rev: session.rev,
+          ...(quiet ? { quiet: true, key: sanitizeStateKey(session.stateKey), clearedAt: clearedAt(session), now: now() } : {}),
           ...(isLed ? { isLed, holdMs: ledHoldMs } : {}),
         }
       }
@@ -1300,10 +1302,13 @@ export function openSkillPages(options: SkillPagesOptions) {
       }
 
       if (op === 'popout') {
+        // The view survives a reload. Even after its acknowledgement a press can still be on its way from the previous data.
+        const stale = pageOf(session.host) && (args.rev === undefined ? session.viewKey !== session.stateKey : args.rev !== session.rev)
+        if (stale && !session.poppedOut && session.savedState == null && args.rev !== undefined) return { retryAfterReload: session.rev }
         // The pane shows only a card for a page of the kind `page`, so the state it names is none of the page's.
         // The card may not know that the page is in the browser already, so what it holds can be older than what was done there.
         const isNewest = pressedAt === undefined ? !session.hasSavedInBrowser : pressedAt > past(session.stateAt) && (args.key === undefined || args.key === sanitizeStateKey(session.stateKey))
-        if (args.state !== undefined && session.skill !== 'page' && !isInBrowser && isNewest) {
+        if (args.state !== undefined && session.skill !== 'page' && !isInBrowser && !stale && isNewest) {
           session.hasSaved = true
           keepState(session, args.state, false, pressedAt)
         }
