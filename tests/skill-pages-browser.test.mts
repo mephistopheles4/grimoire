@@ -2170,6 +2170,12 @@ for (const isHeld of [false, true]) test(`in a Claude chat what the person chang
   assert.equal(await next.iframeJs(shows), changed);
 });
 
+const storageHint = `(() => {
+  const note = document.querySelector('[data-send-note]');
+  const hint = document.getElementById(note.getAttribute('aria-describedby'));
+  return hint?.checkVisibility() ? hint.textContent : '';
+})()`;
+
 async function groundtrackPane() {
   const { client, openedUrls } = await openServiceAndClient();
   const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'groundtrack', path: GROUNDTRACK_PATH } });
@@ -2191,15 +2197,24 @@ test('groundtrack keeps an unsent note across pane and browser reloads until Res
   const { pane, mount, openedUrls, openTab } = await groundtrackPane();
   const note = "document.querySelector('[data-send-note]')";
   const write = (words: string) => `${note}.value = '${words}'; ${note}.dispatchEvent(new Event('input', { bubbles: true }))`;
+  assert.match(await pane.iframeJs(storageHint), /computer/i);
+  const [next, move] = CHANGES.groundtrack;
+  const initial = await pane.iframeJs(move);
   await pane.iframeJs(WATCH_SAVES);
+  await pane.iframeJs(next);
+  const advanced = await pane.iframeJs(move);
+  assert.notEqual(advanced, initial);
   await pane.iframeJs(write('first note'));
   await pane.iframeJs(SAVED);
   const again = await mount();
   assert.equal(await again.iframeJs(`${note}.value`), 'first note');
+  assert.equal(await again.iframeJs(move), advanced);
   await again.iframeJs(WATCH_SAVES);
   assert.equal(await again.iframeJs(pressing('Reset')), true);
+  assert.equal(await again.iframeJs(move), initial);
   await again.iframeJs(SAVED);
   const cleared = await mount();
+  assert.equal(await cleared.iframeJs(move), initial);
   assert.equal(await cleared.iframeJs(`${note}.value`), '');
   await cleared.iframeJs(write('second note'));
   assert.equal(await cleared.iframeJs(pressing('Open in browser')), true);
@@ -2208,17 +2223,24 @@ test('groundtrack keeps an unsent note across pane and browser reloads until Res
   cleanups.push(() => tab.close());
   await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the browser is connected');
   assert.equal(await tab.js(`${note}.value`), 'second note');
+  assert.match(await tab.js(storageHint), /computer/i);
+  await tab.js(next);
   await tab.js(write('browser note'));
   await reload(tab);
   assert.equal(await tab.js(`${note}.value`), 'browser note');
+  assert.equal(await tab.js(move), advanced);
   assert.equal(await tab.js(pressing('Reset')), true);
+  assert.equal(await tab.js(move), initial);
   await reload(tab);
+  assert.equal(await tab.js(move), initial);
   assert.equal(await tab.js(`${note}.value`), '');
 });
 
 // Holds page-link C26.
 test('groundtrack gives just the recovery notice when the app refuses a kept send (GRIM-794)', IN_CHROME, async () => {
   const { pane } = await groundtrackPane();
+  await pane.iframeJs(SEND);
+  await noticeIs(pane, 'Sent to chat.');
   await pane.js(`window.__messageAnswer = ${JSON.stringify(REFUSED_MESSAGE[0])}`);
   await pane.iframeJs(SEND);
   await noticeIs(pane, NOT_IN_CHAT);
@@ -2232,6 +2254,7 @@ test("in a Claude chat groundtrack's note is there again when its card loads aga
   const opened = await open('toolu_1', { skill: 'groundtrack', path });
   const { host, pane } = await show('toolu_1', opened);
   await isNow(pane, 'Ready', 'the page is drawn');
+  assert.match(await pane.iframeJs(storageHint), /card/i);
   const note = "document.querySelector('[data-send-note]')";
   await pane.iframeJs(`${note}.value = 'look here'; ${note}.dispatchEvent(new Event('input', { bubbles: true }))`);
   await isKept(host, 'toolu_1', pane);
