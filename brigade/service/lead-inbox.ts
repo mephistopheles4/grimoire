@@ -4,8 +4,8 @@
 
 import { createHash } from 'node:crypto'
 import { QUIET_MAX_MS, ROUTINE } from '../routine.ts'
-import { MAX_CARRIED_TEXT } from './hand-over.ts'
-import type { CarriedLead, CarriedLeadEntry } from './hand-over.ts'
+import { MAX_CARRIED_TEXT, MAX_ITEMS } from './hand-over.ts'
+import type { CarriedLead, CarriedLeadEntry, CarriedNews } from './hand-over.ts'
 import type { Settings } from './names.ts'
 import type { VoiceItem } from './room.ts'
 import { FIRST_LINES, INBOX_SAYS } from './words.ts'
@@ -54,6 +54,8 @@ type Held = {
   onSeen?: () => void
   /** It goes beside the lead's next answer and wakes nobody (GRIM-558): an oracle message within the minute, or a note within 5 minutes. */
   rides?: boolean
+  /** What a line of the service's own tells of lost messages, for a hand-over to carry it (brigade-service C189). */
+  news?: CarriedNews
   /** An oracle message's own text, before a count of dropped ones was put ahead of it. */
   base?: string
 }
@@ -134,6 +136,8 @@ export type LeadInboxesOptions = {
   settings: Pick<Settings, 'maxHeld' | 'maxWakesPerHour'>
   /** Whether a connection that has called is still open. */
   isOpen: (connection: string) => boolean
+  /** Called once a lead took news of lost messages. */
+  onNewsTaken?: () => void
 }
 
 export type LeadInboxes = ReturnType<typeof openLeadInboxes>
@@ -150,7 +154,7 @@ const roomOf = (box: Box) => box.held.filter(inRoom).length
 const waitingOf = (box: Box) => box.held.filter(held => held.kind !== 'note').length
 const refusedOf = (box: Box) => [...box.refused.values()].reduce((all, n) => all + n, box.refusedCarried)
 
-export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
+export function openLeadInboxes({ settings, isOpen, onNewsTaken }: LeadInboxesOptions) {
   const boxes = new Map<string, Box>()
 
   function boxOf(id: string): Box {
@@ -293,9 +297,9 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
   }
 
   /** Puts a line of the service's own in a lead's inbox. One that rides wakes nobody. */
-  function put(id: string, { text, firstLine = FIRST_LINES.serviceToLead, folder, isRiding = false }: { text: string; firstLine?: string; folder?: string; isRiding?: boolean }): ServiceLine {
+  function put(id: string, { text, firstLine = FIRST_LINES.serviceToLead, folder, isRiding = false, news }: { text: string; firstLine?: string; folder?: string; isRiding?: boolean; news?: CarriedNews }): ServiceLine {
     const box = boxOf(id)
-    const held = add(box, { kind: 'service', text, firstLine, ...(folder === undefined ? {} : { folder }), ...(isRiding ? { rides: true } : {}) })
+    const held = add(box, { kind: 'service', text, firstLine, ...(folder === undefined ? {} : { folder }), ...(isRiding ? { rides: true } : {}), ...(news ? { news } : {}) })
     if (!isRiding) wakeAll(box)
     return held
   }
@@ -552,6 +556,7 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
       if (held.kind === 'member' && free.has(held)) box.handed.push(Date.now())
     }
     box.held = box.held.filter(held => !going.includes(held))
+    if (going.some(held => held.news)) onNewsTaken?.()
     if (roomOf(box) < settings.maxHeld / 2) box.noteArmed = true
     armHour(box)
   }
@@ -708,9 +713,18 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
     wakeAll(to)
   }
 
+  const newsIn = (box: Box): CarriedNews[] => box.held.flatMap(held => held.news ?? []).slice(-MAX_ITEMS)
+
+  /** The news of lost messages that each lead has not taken. */
+  const news = (): { id: string; news: CarriedNews[] }[] =>
+    [...boxes].flatMap(([id, box]) => {
+      const waiting = newsIn(box)
+      return waiting.length > 0 ? [{ id, news: waiting }] : []
+    })
+
   /**
    * Each inbox for a hand-over file: its members' and leads' messages, the oracle's as a lead's, each with its number. The
-   * owner's copies and the service's own lines are not carried (GRIM-558 D7).
+   * owner's copies are not carried, and of the service's own lines only its news of lost messages (GRIM-558 D7).
    */
   function carried(): CarriedLead[] {
     return [...boxes].flatMap(([id, box]) => {
@@ -721,7 +735,8 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
       })
       // The refused and dropped counts go too, so the warnings survive the restart (GRIM-558 D7).
       const refused = refusedOf(box)
-      return entries.length > 0 || refused > 0 || box.oracleDropped > 0 ? [{ id, entries, refused, oracleDropped: box.oracleDropped }] : []
+      const news = newsIn(box)
+      return entries.length + news.length > 0 || refused > 0 || box.oracleDropped > 0 ? [{ id, entries, refused, oracleDropped: box.oracleDropped, ...(news.length > 0 ? { news } : {}) }] : []
     })
   }
 
@@ -748,6 +763,6 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
     speak, hush, hasDeliverer,
     take, onQueue, setWorking, takeDropped, hasDropped, settle,
     pull, readAll, written, watch, counts,
-    merge, move, carried, takeOn,
+    merge, move, news, carried, takeOn,
   }
 }

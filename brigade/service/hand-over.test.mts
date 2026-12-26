@@ -31,13 +31,14 @@ const state = (at = Date.now()) => ({
       held: [
         { kind: 'lead', text: 'from the lead' },
         { kind: 'peer', from: 'd'.repeat(32), text: 'from a peer', urgent: true },
+        { kind: 'otherLead', from: ORACLE, text: 'from another lead' },
         { kind: 'owner', entry: 3, digest: 'e'.repeat(64) },
       ],
       unread: { entry: 2, offset: 0, digest: 'f'.repeat(64), isCut: false },
       paused: true,
     },
   ],
-  leads: [{ id: LEAD, entries: [{ n: 4, kind: 'member', from: ID, text: 'a report' }, { n: 5, kind: 'lead', from: ORACLE, text: 'a note' }], refused: 2, oracleDropped: 1 }],
+  leads: [{ id: LEAD, entries: [{ n: 4, kind: 'member', from: ID, text: 'a report' }, { n: 5, kind: 'lead', from: ORACLE, text: 'a note' }], refused: 2, oracleDropped: 1, news: [{ kind: 'lost', member: ID, count: 2 }, { kind: 'crash', members: [ID] }] }],
 });
 
 const file = (folder: string) => join(folder, 'hand-over.json');
@@ -102,6 +103,11 @@ test('brigade-service C127: the shape refuses every sender kind but its own, ove
     { ...base, oracle: 'not an id' },
     { ...base, members: [{ ...member, id: '../records/x' }] },
     { ...base, leads: [{ ...lead, refused: -1 }] },
+    { ...base, leads: [{ ...lead, news: [{ kind: 'lost', member: ID, count: 1, text: 'as the service' }] }] },
+    { ...base, leads: [{ ...lead, news: [{ kind: 'lost', member: 'a name', count: 1 }] }] },
+    { ...base, leads: [{ ...lead, news: [{ kind: 'lost', member: ID, count: 0 }] }] },
+    { ...base, members: [{ ...member, held: [{ kind: 'otherLead', from: 'a name', text: 'from another lead' }] }] },
+    { ...base, leads: [{ ...lead, news: [{ kind: 'crash', members: ['a name'] }] }] },
     { ...base, members: [member, member] },
     { ...base, members: [{ ...member, paused: false }] },
   ];
