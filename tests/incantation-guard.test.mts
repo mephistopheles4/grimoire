@@ -52,6 +52,7 @@ test('ok with valid settings, a healthy sherpa engine and a fake recorder', asyn
   assert.equal(await guard(f), 'ok');
 });
 
+// Holds incantation C46.
 test('ok when ffmpeg has moved since setup, with the settings left as they are', async t => {
   const f = fixture({ settings: { recorder: win ? 'C:\\elsewhere\\ffmpeg.exe' : '/elsewhere/ffmpeg' } });
   t.after(f.remove);
@@ -106,6 +107,7 @@ test('it gives the late line when a check is still running at its deadline', asy
 
 // The real sherpa engine and the real runtime check, on files of the real table
 // laid at their pinned sizes in the fixture home.
+// Holds incantation C7, incantation C44.
 test('with the real sherpa engine, all six runtime parts pass and any missing or short part fails with runtime', async t => {
   const f = fixture();
   t.after(f.remove);

@@ -48,6 +48,7 @@ test('claim 9: without the canceller, 360 ms of voice over a reply is still a ba
   assert.equal(r.barges, 1);
 });
 
+// Holds incantation C127.
 test('claim 9: with the canceller, voice that is not 10 dB over the voice level never cuts a reply', () => {
   const r = rig();
   r.gate.playback(1, r.t);
@@ -110,6 +111,7 @@ function eventRig() {
 }
 const stopsOf = (r: any) => r.events.filter((e: any) => e.type === 'stop-over').length;
 
+// Holds incantation C127.
 test('GRIM-510 claim 3: with the canceller, only frames that pass the person test count toward the 2 s talk-over stop; frames it mostly removed never do', () => {
   const echo = eventRig();
   echo.gate.playback(1, echo.t);
@@ -125,6 +127,7 @@ test('GRIM-510 claim 3: with the canceller, only frames that pass the person tes
   assert.equal(stopsOf(person), 1, '2 s of the person stops it');
 });
 
+// Holds incantation C14.
 test('GRIM-510 S3 (gate): a turn says how much of it passed the person test when the canceller ran, and null when none ran', () => {
   const r = eventRig();
   r.gate.playback(1, r.t);

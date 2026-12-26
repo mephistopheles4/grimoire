@@ -131,6 +131,7 @@ test('S5.4: run/phone says the listener knows the page\'s take', async t => {
   assert.match(s.given.token, /^[0-9a-f]{64}$/);
 });
 
+// Holds incantation C28.
 test('claim 1: on g ffmpeg closes, the page\'s words come in as the owner\'s own [voice], and the chat\'s lines play on the page', async t => {
   const { r, s } = await pageRig(t);
   await takes(r, s);
@@ -262,6 +263,7 @@ test('claim 3: a service restart (the pipe closing) hands the mic back to ffmpeg
   assert.equal(r.mic(), 'page-left\n');
 });
 
+// Holds incantation C28.
 test('claims 3 and 5: a mute the person set holds through the take and the hand-back', async t => {
   const { r, s } = await pageRig(t);
   assert.equal(await ask(readChannel(r.home), 'mute', HANG_MS), 'mic-muted\n');
@@ -530,6 +532,7 @@ const quietForCue = async (r: Rig) => {
   await new Promise(done => setImmediate(done));
 };
 
+// Holds incantation C19.
 test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue echo, and room: group metadata', async t => {
   const { isNameAddressed, settingsPath } = await import('../skills/incantation/scripts/lib.mjs');
   const { openPhoneSound, openSharedSound, PAGE_HOLDER } = await import('../brigade/service/phone-sound.ts');

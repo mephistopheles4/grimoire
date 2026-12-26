@@ -74,6 +74,7 @@ test('claim 3: a working word lapses after workingMs, ends on a line spoken, and
   assert.notEqual(await cli(again.home, 'status'), 'working\n', 'a heard turn ends it');
 });
 
+// Holds incantation C9.
 test('claim 3: a muted voice makes no synthesis call and plays nothing, and the say still counts as played', async t => {
   const r = await live(t, { engineOptions: { text: 'Yes.' } });
   await wordsMade(r); // count only what comes after
@@ -114,6 +115,7 @@ test('claim 3: a listener older than a command closes the connection, and the cl
   assert.equal(await run(none, 'working'), 'listener: not running\n');
 });
 
+// Holds incantation C19.
 test('claim 4: a kept turn plays one spinner word after 2 s of quiet, never the same twice running over 50 turns, and it is not counted in plays', async t => {
   const r = await live(t, { engineOptions: { text: 'Run the tests.' } });
   await wordsMade(r);
@@ -141,6 +143,7 @@ test('claim 4: a kept turn plays one spinner word after 2 s of quiet, never the 
   assert.match(out, /^plays 0$/m);
 });
 
+// Holds incantation C19.
 test('follow-up 1: the spinner word waits for the quiet, not for a slow transcript', async t => {
   let transcribed!: (text: string) => void;
   const r = await live(t, { engineOptions: { text: () => new Promise(done => (transcribed = done)) } });
@@ -332,6 +335,7 @@ test('claim 5: a repeat of working does not push the beat back', async t => {
   assert.equal(await pending, 'progress-due\n');
 });
 
+// Holds incantation C17.
 test('claim 6: a kept turn during a line stops it, drops the lines queued behind it with say-held, and the next delivery says interrupted', async t => {
   const r = await live(t, { engineOptions: { text: 'Hold on.' } });
   r.push(1000, 34);
@@ -355,6 +359,7 @@ test('claim 6: a kept turn during a line stops it, drops the lines queued behind
 const LOWER = [-KNOBS.lowerDb, KNOBS.lowerRampMs];
 const RAISE = [0, KNOBS.raiseMs];
 
+// Holds incantation C17.
 test('GRIM-429 claim 9: 360 ms of voice over a line lowers it on the player and sets no interrupted', async t => {
   const r = await live(t, { engineOptions: { text: 'Mhm.' } });
   r.push(1000, 34);
@@ -371,6 +376,7 @@ test('GRIM-429 claim 9: 360 ms of voice over a line lowers it on the player and 
   assert.doesNotMatch(out, /^interrupted/m, 'a lowered line that comes back up was not cut');
 });
 
+// Holds incantation C17.
 test('GRIM-429 claim 10: a kept turn with a word beyond the backchannels, "yeah" included, stops a lowered line and drops the lines behind it', async t => {
   for (const word of ['Yeah.', 'Yep.', 'Wait, use the other file.']) {
     const r = await live(t, { engineOptions: { text: word } });
@@ -389,6 +395,7 @@ test('GRIM-429 claim 10: a kept turn with a word beyond the backchannels, "yeah"
   }
 });
 
+// Holds incantation C17.
 test('GRIM-429 claim 11: a cough heard as nothing, a fragment, or "mhm" alone raises the line over raiseMs and drops no line', async t => {
   for (const text of ['', '[coughs]', 'Um.', 'Mhm.', 'Uh huh, okay.']) {
     const r = await live(t, { engineOptions: { text } });
@@ -409,6 +416,7 @@ test('GRIM-429 claim 11: a cough heard as nothing, a fragment, or "mhm" alone ra
   }
 });
 
+// Holds incantation C17.
 test('GRIM-429 claim 11, S6.4: a line that ends while lowered leaves the next at its level, and the turn still decides', async t => {
   const r = await live(t, { engineOptions: { text: 'Mhm.' } });
   r.push(1000, 34);
@@ -436,6 +444,7 @@ test('GRIM-429 S4.3: the interrupted text of a lowered line that is then stopped
   assert.match(await wait(r.home), /^interrupted heard "First second …"$/m, 'what played up to the lowering, not up to the stop');
 });
 
+// Holds incantation C10.
 test('claim 7: the saved mic is found by its digests, a changed list falls back to a mic that is not a loopback and names it before ready, and nothing is named otherwise', async t => {
   const dev = PARSED[process.platform] ?? PARSED.linux;
   // The saved mic, by the digest of its id.
@@ -515,6 +524,7 @@ test('bug b: idle holds while a turn is being heard and returns once it has been
   assert.equal(r.engine.calls, 1, 'idle came back after the text was settled, not before');
 });
 
+// Holds incantation C18.
 test('bug b: a say waits while the person is mid-sentence and then speaks when that turn was a fragment; when the turn is kept the line is stale and is held', async t => {
   const r = await live(t, { engineOptions: { text: texts('you', 'Hold on.') } });
   r.push(1000, 34);
@@ -540,6 +550,7 @@ test('bug b: a say waits while the person is mid-sentence and then speaks when t
   assert.equal(r.player.plays.length, 1, 'never played');
 });
 
+// Holds incantation C18.
 test('bug b: a line waits at most holdSayMs for the person to finish, then fails rather than speak over them', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const r = await live(t, { knobs: { holdSayMs: 200 } });
@@ -602,6 +613,7 @@ const dueIn = async (r: any, frames: number) => {
   return { isDue: socket.writableEnded, pending };
 };
 
+// Holds incantation C131.
 test('GRIM-317 claim 2: a progress line leaves the session working, the next check comes 12 seconds after its end, and it goes on no list', async t => {
   const r = await live(t);
   await quietWork(r);
@@ -620,6 +632,7 @@ test('GRIM-317 claim 2: a progress line leaves the session working, the next che
   assert.doesNotMatch(existsSync(shown) ? readFileSync(shown, 'utf8') : '', /reading the issue/);
 });
 
+// Holds incantation C131.
 test('GRIM-317 (decision 1070): after a line of 23 seconds, with work from its first second, no check comes before 12 seconds from its end', async t => {
   const r = await live(t);
   r.push(1000, 34);
@@ -674,6 +687,7 @@ test('GRIM-317 claim 3: the permission nudge ends the working state, and work-on
   assert.equal(await wait(r.home), 'progress-due\n');
 });
 
+// Holds incantation C20.
 test('GRIM-317 claim 7: a progress line plays nothing when the session does not work, someone speaks or has spoken, or the voice is muted', async t => {
   const r = await live(t);
   r.push(1000, 434);
@@ -803,6 +817,7 @@ test('bug a: a turn cut at 30 s and its rest reach the session as one turn, in o
 
 // GRIM-51: the cue means "you stopped". A cut for length is not a stop. The waits
 // let a spinner word that did play end, so a second one could not hide behind it.
+// Holds incantation C19.
 test('GRIM-51: no spinner word plays at a cut for length; one plays when the person stops', async t => {
   const r = await live(t, { engineOptions: { text: texts('This is the first part.', 'And the rest.') } });
   await wordsMade(r);
@@ -894,6 +909,7 @@ test('S5.6: the voice file reads on or muted while a listener runs, and goes wit
 const shownFile = (home: string) => (existsSync(join(runDir(home), 'spoken')) ? JSON.parse(readFileSync(join(runDir(home), 'spoken'), 'utf8')) : { from: 0, lines: [] });
 const shownOf = (home: string) => shownFile(home).lines;
 
+// Holds incantation C26, incantation C39.
 test('GRIM-103: each line said is kept for the band in order, from when it starts, with the voice muted too, and goes with the listener', async t => {
   const home = makeHome();
   writeFileSync(join(runDir(home), 'spoken'), '["left by a killed listener"]');
@@ -948,6 +964,7 @@ test('GRIM-103: a heard turn or a typed message changes nothing until the next l
   assert.deepEqual(shownFile(r.home), { from: 2, lines: ['One.', 'Two.', 'Three.'] });
 });
 
+// Holds incantation C26.
 test('GRIM-103: the newest 20 lines are kept', async t => {
   const r = await live(t);
   await cli(r.home, 'mute-voice');
@@ -1071,6 +1088,7 @@ test('GRIM-57: a recorder that ignores the stop signal is killed once the grace 
 });
 
 for (const [when, hold] of [['its audio is made', true], ['it waits for the person to finish', false]] as [string, boolean][]) {
+  // Holds incantation C9.
   test(`GRIM-779: a line makes no sound when the voice is muted while ${when}`, async t => {
     let made!: (wav: Buffer) => void;
     const r = await live(t, { engineOptions: { text: () => 'you', ...(hold && { synth: () => new Promise(done => (made = done)) }) } });
@@ -1087,6 +1105,7 @@ for (const [when, hold] of [['its audio is made', true], ['it waits for the pers
   });
 }
 
+// Holds incantation C18.
 test('GRIM-779: on a muted voice too, a line that comes while the person is speaking is held', async t => {
   const r = await live(t, { engineOptions: { text: 'Yes.' } });
   assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
@@ -1101,6 +1120,7 @@ test('GRIM-779: on a muted voice too, a line that comes while the person is spea
   assert.equal(await line, 'say-held\n');
 });
 
+// Holds incantation C15.
 test('GRIM-779: a voice muted during a spinner word leaves no later turn counted as said over sound', async t => {
   const r = await live(t, { player: fakePlayer({ spins: 'held' }), engineOptions: { text: texts('Run the tests.', 'First line.') } });
   await wordsMade(r);
@@ -1122,6 +1142,7 @@ test('GRIM-779: a voice muted during a spinner word leaves no later turn counted
   assert.match(String(await byNow(next)), /^Heard.*"First line\."$/m, 'their own words, and no echo');
 });
 
+// Holds incantation C19.
 test('GRIM-779: a spinner word waits for a cue that is tried out', async t => {
   const r = await live(t);
   await wordsMade(r);
@@ -1137,6 +1158,7 @@ test('GRIM-779: a spinner word waits for a cue that is tried out', async t => {
   await until(() => r.player.spinners.length === 1, 'then the spinner word');
 });
 
+// Holds incantation C19.
 test('GRIM-779: a line waits for a cue that is tried out', async t => {
   const r = await live(t);
   await wordsMade(r);
@@ -1151,6 +1173,7 @@ test('GRIM-779: a line waits for a cue that is tried out', async t => {
   assert.equal(await line, 'speaking\n');
 });
 
+// Holds incantation C7.
 test('GRIM-779: a listener that ends by itself says how many turns it had not delivered', async t => {
   const list = ['Run the tests.', 'And the lint.'];
   const r = await live(t, { engineOptions: { text: () => list.shift() ?? null }, knobs: { perMinute: 1, sttFailures: 1 } });

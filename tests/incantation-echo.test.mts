@@ -80,6 +80,7 @@ for (const [language, one, more, other] of [
   ['Japanese, where the added word joins its neighbour', '日本の会社に連絡してください', '今日本の会社に連絡してください', '日本の会社に連絡しください'],
   ['Japanese in kana, where the added word joins its neighbour', 'ここでみんなとはなします', 'ここでもみんなとはなします', 'ここでみんなとはなしまして'],
   ['French, with two letters after the apostrophe', 'Il en parle avec le client demain.', 'Il m\'en parle avec le client demain.', 'Il en parle avec le client demande.'],
+// Holds incantation C35.
 ]) test(`GRIM-710: in ${language}, a sentence that says more is not held in the shorter one, and one with a word changed is`, () => {
   assert.equal(isHeldIn(more, [one]), false);
   assert.equal(isHeldIn(one, [more]), true);
@@ -96,6 +97,7 @@ for (const [text, said, isHeld] of [
   ['run tests', 'run_tests', true],
   ['दिन दो', 'दान दे', false],
   ['蜂蜜', '蜜蜂', false],
+// Holds incantation C35.
 ] satisfies [string, string, boolean][]) test(`GRIM-710: "${text}" is ${isHeld ? '' : 'not '}held in "${said}"`, () => {
   assert.equal(isHeldIn(text, [said]), isHeld);
 });
@@ -317,6 +319,7 @@ function outputRig(kidIs: (n: number) => Partial<Kid> = () => ({})) {
 const settledAs = async (line: { done: Promise<unknown> }) => Promise.race([line.done, new Promise(r => setImmediate(() => r('playing')))]);
 const LEAD = (300 * OUT_RATE) / 1000;
 
+// Holds incantation C23.
 test('a change of output starts one new ffplay, and the next lines play there', async () => {
   const r = outputRig();
   r.player.changed();
@@ -339,6 +342,7 @@ test('a change of output starts one new ffplay, and the next lines play there', 
   r.player.close();
 });
 
+// Holds incantation C23.
 test('a line playing when the output changes ends where it is, and the one behind it goes whole to the new ffplay', async () => {
   const r = outputRig();
   await r.pump(30);
@@ -377,6 +381,7 @@ test('a new ffplay gets the lead and nothing more until its output opens, and a 
   r.player.close();
 });
 
+// Holds incantation C22.
 test('a line on an output that is gone settles failed, and the next one plays on a new ffplay', async () => {
   const r = outputRig();
   await r.pump(30);
@@ -403,6 +408,7 @@ test('a line on an output that is gone settles failed, and the next one plays on
   r.player.close();
 });
 
+// Holds incantation C22.
 test('a line the output stops taking settles failed within a second, and the next one starts a new ffplay', async () => {
   const r = outputRig();
   await r.pump(300);

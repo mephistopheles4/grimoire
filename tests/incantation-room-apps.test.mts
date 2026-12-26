@@ -97,6 +97,7 @@ const NOTICES = [
   'answers your question', 'not here: Chef', 'left the room: Chef', 'in the room: Chef on antigravity',
 ];
 for (const notice of NOTICES) {
+  // Holds incantation C121.
   test(`the voice server knows the listener's notice "${notice}", and files it under no background`, async () => {
     assert.equal(waitLines(notice), `${notice}\n`);
     const { app, listener, relayed } = await voiceOn();
@@ -145,6 +146,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
     };
   };
 
+  // Holds incantation C118.
   test(`claims 1, 2 and 12, the room run by ${app}: with nobody in it nothing is added, and a chat joins and leaves while voice runs`, async t => {
     const it = await opened(t);
     const { r } = it;
@@ -177,6 +179,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
     assert.equal(r.recorder.spawned.length, 1, 'one mic all along');
   });
 
+  // Holds incantation C118.
   test(`claims 3, 4, 5 and 7, the room run by ${app}: the listener picks who answers, one chat is woken, and the other reads the rest as background`, async t => {
     const it = await opened(t);
     const { r } = it;
@@ -217,6 +220,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
     assert.equal(parts(await it.next()).own[0], 'Heard: "Anything else?"');
   });
 
+  // Holds incantation C111, incantation C118.
   test(`GRIM-749, the room run by ${app}: with two chats in, each gets its own turns, "wait" reaches all, and pass and remove take a name`, async t => {
     const it = await opened(t);
     const { r } = it;
@@ -255,6 +259,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
     assert.deepEqual(it.service.chats(), [SCOUT.chat]);
   });
 
+  // Holds incantation C118.
   test(`claim 6, the room run by ${app}: a turn of 8,000 quotes and backslashes arrives whole, with a background`, async t => {
     const it = await opened(t);
     const { r } = it;
@@ -270,6 +275,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
     assert.deepEqual(background, ['- the owner, to Chef: "Chef, listen."']);
   });
 
+  // Holds incantation C118.
   test(`claims 8 and 9, the room run by ${app}: an old number says nothing, and with nothing to answer Chef can't speak`, async t => {
     const it = await opened(t);
     const { r } = it;
@@ -291,6 +297,7 @@ for (const [app, open] of Object.entries(ROOMS)) {
     assert.equal(r.played().includes('preston: Late.'), false);
   });
 
+  // Holds incantation C118.
   test(`claim 10, the room run by ${app}: a yes counts for the chat that asked and no other, and a hand-over is none`, async t => {
     const it = await opened(t);
     const { r } = it;

@@ -766,7 +766,7 @@ define, a claim number that a part defines twice, and a link there to a line of 
 
 A fix adds a claim only when it changes something people rely on. A fix of a single case of a
 claim adds a test that names that claim, or an order in `KNOWN` for the rules on messages and
-restarts. In the claims of the Brigade service and the Brigade panel the check fails a claim that no test names, one that is
+restarts. In the claims of the Brigade service, the Brigade panel and Incantation the check fails a claim that no test names, one that is
 too long, and a link to a test: see [a part's four documents](docs/spec/README.md#a-parts-four-documents).
 
 ## What a good patch looks like

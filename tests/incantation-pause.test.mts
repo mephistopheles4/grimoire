@@ -135,6 +135,7 @@ async function room(t: TestContext, { chances = [], texts = [], textMs = 0, sett
 }
 
 
+// Holds incantation C84.
 test('GRIM-599 claim 1: speech that resumes 0.70 or 0.87 s after a finished-sounding sentence is one turn with it', async t => {
   for (const pause of [720, 870]) {
     const r = await room(t, { texts: ['First part.', 'Both parts.'], textMs: 300 });
@@ -155,6 +156,7 @@ test('GRIM-599 claim 1: a short second turn whose text takes 700 ms still joins 
   assert.deepEqual(await heardNext(r), ['First part and this.']);
 });
 
+// Holds incantation C84.
 test('GRIM-599 claim 2: a finished-sounding turn goes 1200 ms after its last voice, or as soon as its text is there, whatever its punctuation', async t => {
   for (const [textMs, text, whole] of [[300, 'Run the tests.', 1200], [700, 'Run the tests.', 1400], [300, 'Run the tests', 1200]] satisfies [number, string, number][]) {
     // The text joiner's own wait is far past the deadline of every wait here: a turn it held would never come.
@@ -197,6 +199,7 @@ test('GRIM-599 claim 4: a stop word goes as soon as its text is there, even when
   assert.deepEqual(await heardNext(r), ['Stop.', 'Something else.']);
 });
 
+// Holds incantation C126.
 test('GRIM-599 claim 4: "Mute." and "Stop." said 0.9 s after another sentence stay commands of their own', async t => {
   const r = await room(t, { texts: ['Let me think.', 'Stop.', 'Let me think.', 'Mute.'] });
   await r.say(1800);
@@ -212,6 +215,7 @@ test('GRIM-599 claim 4: "Mute." and "Stop." said 0.9 s after another sentence st
   assert.deepEqual(await heardNext(r), ['Let me think.'], 'the words before a spoken mute still come');
 });
 
+// Holds incantation C19.
 test('GRIM-599 claim 5: no cue plays in a pause, and one plays at 2 s of quiet, or when the turn goes if that is later', async t => {
   for (const [chance, pause, at] of [[0.95, 720, 2000], [0.92, 870, 2000], [0.97, 1800, 2000], [0.1, 2550, 3200]]) {
     const r = await room(t, { chances: [chance, 0.92, chance] });
@@ -314,6 +318,7 @@ test('GRIM-317 claim 7: a progress line is dropped in a pause that may not end t
   assert.deepEqual(await heardNext(r), ['Run the tests.'], 'the turn was held, and goes later');
 });
 
+// Holds incantation C84.
 test('GRIM-599 claim 6: two devices\' held turns go apart, each under its own tag, and speech on one does not hold the other', async t => {
   const r = await room(t, { phones: true, chances: [0.92, 0.92], texts: ['From the PC.', 'From Ana.'] });
   await r.opens();
@@ -349,6 +354,7 @@ test('GRIM-599 claim 6: words said while muted never go, though an unmute and mo
   assert.deepEqual(await heardNext(open), ['Said after.']);
 });
 
+// Holds incantation C8.
 test('GRIM-599 claim 6: words said before a mute are delivered, open, held or being written out, and never joined to words after an unmute', async t => {
   for (const [where, still, textMs] of [['open', 0, 0], ['held', 870, 0], ['being written out', 1260, 900]] satisfies [string, number, number][]) {
     const r = await room(t, { texts: ['Said before.', 'Said after.'], textMs });
@@ -364,6 +370,7 @@ test('GRIM-599 claim 6: words said before a mute are delivered, open, held or be
   }
 });
 
+// Holds incantation C8.
 test('GRIM-599 claim 6: a mute in the middle of a sentence delivers the part before the click and nothing after it', async t => {
   const r = await room(t, { texts: ['The first half', 'the second half.', 'Said after.'], settings: { debugTrace: true } });
   await r.say(1800);
@@ -405,6 +412,7 @@ test('GRIM-599 claim 6: the band\'s click counts from the time of its file, so w
   assert.deepEqual(r.trace().map(line => [line.outcome, line.voiceMs]), [['delivered', 900]]);
 });
 
+// Holds incantation C5.
 test('GRIM-695: a click whose file cannot be deleted counts once, also when it could not be read at first, and the next click counts too', async t => {
   const r = await room(t, { knobs: { commandPollMs: 5, commandFreshMs: HANG_MS } });
   const path = commandPath(r.home);
@@ -552,6 +560,7 @@ test('GRIM-599 claim 5: a mute click at the computer leaves a phone its cue', as
 });
 
 for (const [clicked, agoMs, kept] of [['after the sound has stopped', 150, 900], ['before the sound stops', 5150, 750]] satisfies [string, number, number][]) {
+  // Holds incantation C125.
   test(`GRIM-708: a mute click ${clicked} keeps the words said before the click and no later one`, async t => {
     const r = await room(t, { knobs: { commandPollMs: 5, commandFreshMs: HANG_MS } });
     await r.say(900);
@@ -565,6 +574,7 @@ for (const [clicked, agoMs, kept] of [['after the sound has stopped', 150, 900],
   });
 }
 
+// Holds incantation C125.
 test('GRIM-708: a mute click keeps the words said before it, also when the sound stops and comes again after the click', async t => {
   const r = await room(t, { knobs: { commandPollMs: HANG_MS, commandFreshMs: HANG_MS } });
   await r.say(900);
@@ -576,6 +586,7 @@ test('GRIM-708: a mute click keeps the words said before it, also when the sound
   assert.deepEqual(r.trace().map(line => [line.outcome, line.voiceMs]), [['delivered', 900]]);
 });
 
+// Holds incantation C125.
 test('GRIM-708: a click made while another is being read counts too', async t => {
   const r = await room(t, { knobs: { commandPollMs: 5, commandFreshMs: HANG_MS } });
   const path = commandPath(r.home);
@@ -616,6 +627,7 @@ test('GRIM-599 claim 6: a click made before a long talk is cut ends the part at 
 });
 
 for (const change of ['takes the mic', 'leaves']) {
+  // Holds incantation C125.
   test(`GRIM-703: a mute click just before the voice page ${change} counts from the moment of the click`, async t => {
     const r = await room(t, { phones: true, knobs: { commandPollMs: HANG_MS, commandFreshMs: HANG_MS } });
     const sent = (type: string, body = Buffer.alloc(0)) => r.pipe.socket.write(messageOf(type, body));
@@ -655,6 +667,7 @@ for (const held of [false, true]) {
   const from = held ? 'the pipe' : 'the command line';
   const asks = (r: PauseRig, word: string) => (held ? r.ask(word) : cli(r.home, word));
   for (const [clicked, asked, isMuted] of [['unmute', 'mute', true], ['mute', 'unmute', false]] satisfies [string, string, boolean][]) {
+    // Holds incantation C125.
     test(`GRIM-703: "${asked}" from ${from} after a click on "${clicked}" counts, though the click was not read yet`, async t => {
       // The ask reads the click. The talk past softTurnMs is there so that the file is read in any case, as the timer would.
       const r = await room(t, { held, knobs: { softTurnMs: 300, commandPollMs: HANG_MS, commandFreshMs: HANG_MS } });
@@ -667,6 +680,7 @@ for (const held of [false, true]) {
     });
   }
 
+  // Holds incantation C125.
   test(`GRIM-703: with a mute click and then "unmute" from ${from}, the part before the click is what is delivered`, async t => {
     const r = await room(t, { held, knobs: { commandPollMs: HANG_MS, commandFreshMs: HANG_MS } });
     await r.say(1500);
@@ -694,6 +708,7 @@ const TALK = ['Check the deploy.', 'Tell me what fails.', 'Then fix it.'];
 const gates = (r: PauseRig) => r.trace().map(line => line.gate);
 
 for (const [which, textMs] of [['the last part', [0, 5000]], ['every part', [5000, 5000, 5000]], ['the first part', [5000, 0]]] as [string, number[]][]) {
+  // Holds incantation C126.
   test(`GRIM-676: a long talk is one message when the text of ${which} comes after its end`, async t => {
     const parts = textMs.length;
     const r = await room(t, { knobs: LONG, textMs, texts: TALK.slice(0, parts) });
@@ -704,6 +719,7 @@ for (const [which, textMs] of [['the last part', [0, 5000]], ['every part', [500
   });
 }
 
+// Holds incantation C126.
 test('GRIM-676: a long talk on a phone is one message when the text of its last part comes after its end', async t => {
   const r = await room(t, { phones: true, knobs: LONG, textMs: [0, 5000], texts: TALK.slice(0, 2) });
   await r.opens();
@@ -730,6 +746,7 @@ test('GRIM-676: two long talks stay two messages when the second phone gets the 
 });
 
 for (const [what, late] of [['fails', null], ['is only noise', 'uh'], ['is a spoken mute', 'Mute.']] as [string, string | null][]) {
+  // Holds incantation C126.
   test(`GRIM-676: a late text that ${what} lets the parts before it go`, async t => {
     const r = await room(t, { knobs: LONG, textMs: [0, 5000], texts: [TALK[0], late] });
     await longTalk(r.say, r.still);
@@ -739,6 +756,7 @@ for (const [what, late] of [['fails', null], ['is only noise', 'uh'], ['is a spo
   });
 }
 
+// Holds incantation C126.
 test('GRIM-676: a text that never comes lets the parts before it go in the end', async t => {
   const r = await room(t, { knobs: { ...LONG, cutJoinMs: 1500 }, textMs: [0, 1e9], texts: [TALK[0], 'Never.'] });
   await longTalk(r.say, r.still);
@@ -753,6 +771,7 @@ test('GRIM-676: a long talk whose texts are all there goes when it ends', async 
   assert.deepEqual(heardIn(String(await byNow(next))), ['Check the deploy. Tell me what']);
 });
 
+// Holds incantation C125.
 test('GRIM-599 claim 6: a click outranks a spoken mute or unmute said before it, however late its text is', async t => {
   for (const textMs of [300, 900]) {
     const start = (texts: string[]) => room(t, { texts, textMs, settings: { debugTrace: true } });
@@ -855,6 +874,7 @@ test('GRIM-599: the end of voice throws away what is still on its way, so its go
   }
 });
 
+// Holds incantation C125.
 test('GRIM-703: the first sound after an unmute click is dropped also when the voice page takes the mic with the canceller behind', async t => {
   const behind: (() => void)[] = [];
   let isBehind = false;
@@ -886,6 +906,7 @@ test('GRIM-703: the first sound after an unmute click is dropped also when the v
   assert.ok(line.voiceMs <= 900 - 90 && line.voiceMs >= 600, `the sound after the unmute: ${line.voiceMs}`);
 });
 
+// Holds incantation C125.
 test('GRIM-703: the end of voice throws away the held part of a long talk, also with a mute click not read yet', async t => {
   const r = await room(t, { held: true, texts: ['The long part.'], knobs: { softTurnMs: 3000, commandPollMs: HANG_MS, commandFreshMs: HANG_MS } });
   const next = r.ask('wait');
@@ -905,6 +926,7 @@ test('GRIM-599 claim 6: words that wait in the text joiner are never joined over
   assert.deepEqual(joiner.offer({ text: 'Said after.', muteAt: 1 }, 1).map((item: any) => item.text), ['said before', 'Said after.']);
 });
 
+// Holds incantation C8.
 test('GRIM-599 claim 6: a spoken "mute" holds from the end of the word, and a spoken "unmute" too', async t => {
   const r = await room(t, { texts: ['Mute.', 'Said under it.', 'Unmute.', 'Said after.'], textMs: 600 });
   const turn = async () => {
@@ -944,6 +966,7 @@ test('GRIM-599 claim 6: a mute reaches the turn whose frames are still in the ec
   assert.deepEqual(await heardNext(r), ['Said before.', 'Said after.']);
 });
 
+// Holds incantation C84.
 test('GRIM-599 claim 6: a phone relabelled during a hold, or while its turn is open, gives two deliveries, each under its own label', async t => {
   for (const still of [870, 0]) {
     const r = await room(t, { phones: true, texts: ['From the guest.', 'From the owner.'] });
@@ -985,6 +1008,7 @@ for (const [after, by, holds, when] of [
   [1200, ANA, false, '1.2 s after a phone\'s speech'],
   [1200, ANA, true, '1.2 s after a phone\'s speech, with no detector, while its turn is open and still plays here'],
 ] satisfies [number, string, boolean, string][]) {
+  // Holds incantation C37.
   test(`GRIM-701: an unmute heard ${when} ${holds ? 'leaves the computer muted' : 'counts'}`, async t => {
     const r = await room(t, { phones: true, texts: ['Unmute.', 'Unmute.', 'Unmute.'], ...(!when.includes('no detector') && { phoneSpeech: () => isLoud }) });
     await r.opens(by);
@@ -1003,6 +1027,7 @@ for (const [after, by, holds, when] of [
   });
 }
 
+// Holds incantation C37.
 test('GRIM-701: an unmute heard over a phone\'s first words, before its gate knows the room, leaves the computer muted', async t => {
   const r = await room(t, { phones: true, texts: ['Unmute.'], phoneSpeech: () => isLoud });
   assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
@@ -1022,6 +1047,7 @@ test('GRIM-701: a sentence whose text comes over a minute after it, as when the 
   assert.deepEqual(heardIn(await next), ['Ship the build now.']);
 });
 
+// Holds incantation C37.
 test('GRIM-701: an unmute counts when a phone starts to speak after it, before its text is there', async t => {
   const r = await room(t, { phones: true, texts: ['Unmute.'], textMs: 1500 });
   await r.opens();
@@ -1034,6 +1060,7 @@ test('GRIM-701: an unmute counts when a phone starts to speak after it, before i
 });
 
 for (const [first, more] of [['computer', 0], ['phone', 300]] satisfies [string, number][]) {
+  // Holds incantation C35.
   test(`GRIM-701: a computer's sentence comes too when under 70% of its words are in the phone's copy, the ${first}'s turn first`, async t => {
     const [part, whole, last] = ['Run it.', 'Run it after the lunch break.', 'Call the office today.'];
     const r = await room(t, { phones: true, texts: [part, whole, last] });
@@ -1067,6 +1094,7 @@ test('GRIM-599 claim 6: a phone that joins two sentences replaces both of the co
 });
 
 for (const first of ['phone', 'computer']) {
+  // Holds incantation C35.
   test(`GRIM-701: two sentences that a phone sends apart and the computer joins come once, the ${first}'s last turn first`, async t => {
     const [one, two, last] = ['Ship the build now.', 'Then call the office today.', 'Run the tests.'];
     const joined = `${one} ${two}`;
@@ -1103,6 +1131,7 @@ for (const [name, words, comes] of [
   ['three different sentences said at once all come', ['Call the office about a car now.', 'Today and water my old green shoes.', 'Call the office today and water the plants.'], [0, 1, 2]],
   ['a sentence that the computer joins from two phones comes once', ['Ship the build now.', 'Then call the office today.', 'Ship the build now. Then call the office today.'], [0, 1]],
 ] satisfies [string, string[], number[]][]) for (const isPcLast of [true, false]) {
+  // Holds incantation C35.
   test(`GRIM-701: ${name}, the ${isPcLast ? 'computer' : 'phones'} last`, async t => {
     const last = 'Run the tests.';
     const r = await room(t, { phones: true, texts: [...(isPcLast ? words : [words[2], words[0], words[1]]), last] });
@@ -1119,6 +1148,7 @@ for (const [name, words, comes] of [
   });
 }
 
+// Holds incantation C35.
 test('GRIM-707: a long sentence on one phone comes beside a short one on another, also when it says the same words again', async t => {
   const [short, long] = ['Yes, okay.', 'Yes, yes, yes, okay, yes, okay.'];
   const r = await room(t, { phones: true, texts: [short, long] });
@@ -1133,6 +1163,7 @@ test('GRIM-707: a long sentence on one phone comes beside a short one on another
   assert.ok(out[0].includes(`from ${ANA}\n`) && out[1].includes(`from ${OWNER}\n`));
 });
 
+// Holds incantation C35.
 test('GRIM-707: two sentences that one phone sends apart and another joins come once', async t => {
   const [one, two, last] = ['Ship the build now.', 'Then call the office today.', 'Run the tests.'];
   const r = await room(t, { phones: true, chances: [0.92, 0.1, 0.92, 0.92], texts: [one, one, two, `${one} ${two}`, last] });
@@ -1214,6 +1245,7 @@ test('GRIM-599 claim 8: a wait that a person set is honoured', async t => {
   }
 });
 
+// Holds incantation C84.
 test('GRIM-599 claim 9: a held turn never passes 6 joins, and takes no other hold past 60 s of sound', async () => {
   const { released, hold } = holdOf([]);
   for (let i = 0; i < 7; i++) await hold.offer(turnOf('a'), i * 100);
@@ -1226,6 +1258,7 @@ test('GRIM-599 claim 9: a held turn never passes 6 joins, and takes no other hol
   assert.equal(long.released.length, 1);
 });
 
+// Holds incantation C80.
 test('GRIM-599 claim 10: the trace gives each kept turn its wait and the pause before it, and no words with debug mode off', async t => {
   const r = await room(t, { texts: ['One.', 'One and two.'] });
   await r.say(1800);
@@ -1236,6 +1269,7 @@ test('GRIM-599 claim 10: the trace gives each kept turn its wait and the pause b
   assert.ok(r.trace().every(line => !('text' in line)));
 });
 
+// Holds incantation C103.
 test('GRIM-231 claim 4: the quiet carried into the next turn never crosses a mute, an unmute click, a new label or a change of mic', async t => {
   const LEFT = 900; // the quiet just before the switch: under the voice bar, not silence, and told from the room by its level
   const phone = async (r: PauseRig, amp: number, n: number) => r.both(ROOM, amp, n * FRAME);
@@ -1303,6 +1337,7 @@ for (const [what, then] of [
   }],
   ['mutes itself', (r: PauseRig) => r.both(ROOM, 0, 3000)],
 ] as [string, (r: PauseRig) => Promise<void>][]) {
+  // Holds incantation C37, incantation C126.
   test(`GRIM-779: a long talk goes to the chat when the phone ${what} after a part of it, and holds no line`, async t => {
     const r = await room(t, { phones: true, knobs: LONG, texts: [TALK[0]] });
     await r.opens();
@@ -1316,6 +1351,7 @@ for (const [what, then] of [
   });
 }
 
+// Holds incantation C126.
 test("GRIM-779: a long talk goes to the chat when the PC's page sends silence after a part of it", async t => {
   const r = await room(t, { phones: true, knobs: LONG, texts: [TALK[0]] });
   r.pipe.socket.write(messageOf('g'));

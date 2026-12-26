@@ -56,6 +56,7 @@ test('the skill\'s own listener, with a made-up mic, hears, speaks and ends thro
   }
 });
 
+// Holds incantation C4.
 test('the Brigade panel mutes and stops the skill\'s own listener, the voice page shows it, and the chat gets its last line, with nothing said aloud', async () => {
   mock.timers.reset();
   const rig = heldRig();

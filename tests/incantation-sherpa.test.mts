@@ -91,6 +91,7 @@ const fixture = () => {
   return { home, remove: () => rmSync(home, { recursive: true, force: true }) };
 };
 
+// Holds incantation C44.
 test('claim 16: warm loads Parakeet and the Phonon worker once; transcribe and synthesize return text and a WAV', async () => {
   const f = fixture();
   try {
@@ -114,6 +115,7 @@ test('claim 16: warm loads Parakeet and the Phonon worker once; transcribe and s
   }
 });
 
+// Holds incantation C44.
 test('claim 16: no provider but cpu is ever passed, and no PATH is changed', async () => {
   const f = fixture();
   const before = process.env.PATH;

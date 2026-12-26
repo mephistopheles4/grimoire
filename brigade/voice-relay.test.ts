@@ -166,6 +166,7 @@ describe('voice relay', () => {
     await finish($, w)
   })
 
+  // Holds incantation C47.
   test('a main-thread start with no typed command before it is not refused, and the relay holds one wait through node by name', async ($, on) => {
     const w = world(on)
     for (const tool of ['Bash', 'PowerShell']) {
@@ -209,6 +210,7 @@ describe('voice relay', () => {
     await finish($, w)
   })
 
+  // Holds incantation C11.
   test('a subagent never binds, and its tool results carry no heard text', async ($, on) => {
     const w = world(on)
     await turnStart($)
@@ -237,6 +239,7 @@ describe('voice relay', () => {
     await finish($, w)
   })
 
+  // Holds incantation C11.
   test('between turns a heard turn goes as a prompt in the person\'s role, labelled, timing left out, plays kept', async ($, on) => {
     const w = world(on)
     await bind($, w)
@@ -261,6 +264,7 @@ describe('voice relay', () => {
     await finish($, w)
   })
 
+  // Holds incantation C11.
   test('while a turn runs a heard turn rides the next tool result as context, ending (heard while you worked); the rest goes at the turn\'s end', async ($, on) => {
     const w = world(on)
     await bind($, w)
@@ -280,6 +284,7 @@ describe('voice relay', () => {
     await finish($, w)
   })
 
+  // Holds incantation C11.
   test("GRIM-723: a page's own call, and the mod's to the service, take no heard words: the session's next call does, and with none the turn's end", async ($, on) => {
     const w = world(on)
     await bind($, w)
@@ -470,6 +475,7 @@ describe('GRIM-181: a reload', () => {
 })
 
 describe('permission nudge and progress', () => {
+  // Holds incantation C21.
   test('a permission prompt in a bound session runs nudge.mjs, not awaited, and passes the event on unchanged', async ($, on) => {
     const w = world(on)
     w.permission = { hookSpecificOutput: { decision: { behavior: 'allow' } } }
@@ -494,6 +500,7 @@ describe('permission nudge and progress', () => {
 
   const call = ($: any, tool: string, extra: object = {}) => $.tool.call({ tool, ...extra } as any)
 
+  // Holds incantation C20.
   test('GRIM-317 claim 1: with tool calls ending every second a progress-due leads to one spoken line, and nothing in the session\'s context', async ($, on) => {
     const w = world(on)
     await bind($, w)
@@ -554,6 +561,7 @@ describe('permission nudge and progress', () => {
     await finish($, w)
   })
 
+  // Holds incantation C131.
   test('GRIM-317 claim 3: the permission nudge ends the listener\'s working state, so the check is started again after it, but not while a question is open', async ($, on) => {
     const w = world(on)
     await bind($, w)
@@ -712,6 +720,7 @@ describe('permission nudge and progress', () => {
     for await (const _ of $.turn.step({ turnId: 't1', index: 1, model: 'claude-opus-5-5' } as any)) void _
   }
 
+  // Holds incantation C18.
   test('GRIM-510 claim 8: a say that runs while a heard turn waits to ride a result is held, unplayed, and the turn rides the next result', async ($, on) => {
     const w = world(on)
     await bind($, w)
@@ -730,6 +739,7 @@ describe('permission nudge and progress', () => {
     await finish($, w)
   })
 
+  // Holds incantation C116, incantation C132.
   test('GRIM-602: a say whose script path or hex sits in a shell variable is held like any other, its file is removed, and a command that only speaks of a say runs', async ($, on) => {
     const w = world(on)
     await bind($, w)
@@ -770,6 +780,7 @@ describe('permission nudge and progress', () => {
     }
   })
 
+  // Holds incantation C18.
   test('GRIM-510 claim 8: a say in the same model step as the result a heard turn rode is held; one in a later step plays', async ($, on) => {
     const w = world(on)
     await bind($, w)

@@ -99,6 +99,7 @@ async function room({ make = async () => true, erase = () => {}, voice = voiceOf
   return { room: made as unknown as Pressed, folder, home, port, told, voiceOff: () => (isVoiceOn = false) };
 }
 
+// Holds incantation C33.
 test('the room is off at its start, opens on the owner\'s press while voice is on, and tells the chat each change', async () => {
   const { room: made, told, folder } = await room();
   assert.equal(made.isOn(), false);
@@ -150,6 +151,7 @@ test('GRIM-724: a phone presses the popup and takes the second chat out in this 
   assert.deepEqual(told.removed, [{ remove: 'Chef' }]);
 });
 
+// Holds incantation C113.
 test('GRIM-514: the page in a browser alone renews the certificate and erases', async () => {
   const made: any = [];
   let sha256 = CERT.sha256;
@@ -241,6 +243,7 @@ test('GRIM-429 claim 18: while debugTrace is on, a phone\'s view in this room ca
   assert.equal((await made.phonePage({ tool: 'voice_view', inputs: {} })).data.debug, undefined);
 });
 
+// Holds incantation C119.
 test('GRIM-625: a phone\'s view says who is in the voice room, and names each speaker', async () => {
   const lines = [{ from: 'mic', who: 'You', to: 'Chef', text: 'Is it green?' }, { from: 'chat', who: 'Chef', joined: true, text: 'Yes.' }, { from: 'chat', who: 'Chat', text: 'Good.' }];
   const { room: made, home } = await room({ voice: voiceOf({ lines }) });
@@ -261,6 +264,7 @@ test('a phone\'s wait answers whether voice is on and nothing else, and a call t
   }
 });
 
+// Holds incantation C37.
 test('GRIM-724: a phone changes the Wisp settings and stops voice as the page at the computer does, and is answered before the room ends with voice', async () => {
   const { room: made, told } = await room();
   assert.deepEqual(await made.phonePage({ tool: 'voice_settings', inputs: { name: 'Pip' } }), { data: { wisp: { name: 'Pip' } } });
@@ -288,6 +292,7 @@ test('the room\'s errors are fixed words: no error text, address, port, path, na
   }
 });
 
+// Holds incantation C55.
 test('while this computer is muted, a phone\'s view has the room\'s word', async () => {
   const { room: made } = await room({ voice: voiceOf({ mic: { word: 'muted', room: 'hearing' } }) });
   const { data } = await made.phonePage({ tool: 'voice_view', inputs: {} });
