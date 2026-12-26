@@ -162,7 +162,7 @@ const plain = <Value,>(value: Value): Value => JSON.parse(JSON.stringify(value))
 
 for (const [name, given] of Object.entries(STATES)) {
   // Holds brigade-panel C99.
-  test(`C70: the snapshot has the level and goal that the mod keeps: ${name}`, async () => {
+  test(`C99: the snapshot has the level and goal that the mod keeps: ${name}`, async () => {
     const state = whole(given);
     const { autonomy, header } = await snapshotOf(state);
     assert.deepEqual([header.errors, autonomy.level, autonomy.goal], [{}, state.level.level, state.level.goal]);
@@ -188,7 +188,7 @@ test("C99: the snapshot has the decisions of the mod's report: the archive with 
 
 // The mod keeps its own roster, and finds what `gh` said of each pull request in the snapshot (GRIM-443).
 for (const [name, given] of Object.entries(STATES).filter(([, { cards = [] }]) => cards.some(one => one.pr || one.prs))) {
-  test(`C70: the mod's pull requests and quick actions, found in the snapshot, are what gh answered for its own cards: ${name}`, async () => {
+  test(`the mod's pull requests and quick actions, found in the snapshot, are what gh answered for its own cards: ${name}`, async () => {
     const state = whole(given);
     const { cards, base, named } = state;
     const read = await polled(state);

@@ -131,7 +131,7 @@ test('brigade-panel C61: a failed member with no roster card is failed, under Wo
   const figures = { settings: 'claude-opus-5-5 · high' };
   assert.deepEqual(looks({ records: [record(1, { state: 'failed' })], figures }), [['session-1', 'failed', 'working']]);
   assert.deepEqual(looks({ cards: [card(1), card(2, { status: 'done' }), card(3, { status: 'idle' })], records: [record(1, { state: 'failed' }), record(2, { state: 'failed' }), record(3, { state: 'done' })], figures }), [['session-1', 'failed', 'working'], ['session-2', 'done', 'finished'], ['session-3', 'done', 'finished']]);
-  // The pane's own rule for a move (C70): an idle session can be asked, and one that ended cannot, whatever its card says.
+  // The pane's own rule for a move: an idle session can be asked, and one that ended cannot, whatever its card says.
   const asks = (state: string) => sealed({ cards: [card(1), card(2, { status: 'idle' })], records: [record(1, { state }), record(2, { state })] }).cards.map(({ quickAction }) => quickAction?.action);
   assert.deepEqual([asks('idle'), asks('done'), asks('stopped')], [['ask', 'ask'], [undefined, undefined], [undefined, undefined]]);
 });

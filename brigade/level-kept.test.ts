@@ -268,6 +268,7 @@ for (const [how, setManual] of [
   })
 }
 
+// Holds brigade-panel C4.
 test('a log that cannot be read gives Manual and loses nothing: the next opening that can read it gives the level back', async ($, on) => {
   const w = await decisionsPane(on, $)
   const at = await pressed($, w)

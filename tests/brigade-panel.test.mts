@@ -1488,7 +1488,7 @@ test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off whil
 });
 
 // Holds brigade-panel C121.
-test('C171: what a guest wrote carries their name, and is not drawn as yours', async () => {
+test('C121: what a guest wrote carries their name, and is not drawn as yours', async () => {
   const { kept, tools } = writer([{ n: 1, at: AT, text: 'Try the blue one.', from: 'owner', guest: '"Maya" on "Pixel 8"', run: 'a'.repeat(16), surface: 'browser', delivery: 'delivered' }]);
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
   await chatWith(opened, 'tide-tables');
@@ -2849,7 +2849,7 @@ test('GRIM-598 C150: back undoes no act, and a fold, an opened card and a search
 });
 
 // Holds brigade-panel C149.
-test('GRIM-598 C151: a place that is gone is skipped, and skipping never leaves the page', async () => {
+test('GRIM-598 C149: a place that is gone is skipped, and skipping never leaves the page', async () => {
   const opened = await openInBrowser(twoChats());
   const { snapshot, trail, passed } = opened;
   await opened.press('tab-decisions');
@@ -3384,7 +3384,7 @@ test('GRIM-586 C142: in Chrome each change moves for its time, and nothing that 
 });
 
 // Holds brigade-panel C142.
-test('GRIM-586 C143: in Chrome nothing travels and nothing is cut where less motion is asked for', NEEDS_CHROME, async t => {
+test('GRIM-586 C142: in Chrome nothing travels and nothing is cut where less motion is asked for', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [390, 1440];
   const started = {
@@ -3439,8 +3439,8 @@ const FOLDS = async () => {
 };
 const FOLD_MOVES = ['foot, transform, 280', 'line, transform, 280'];
 
-// Holds brigade-panel C132.
-test('GRIM-598 C148: in Chrome the Autonomy part slides open and shut from where it stood, also when it turns round on the way', NEEDS_CHROME, async t => {
+// Holds brigade-panel C132, brigade-panel C142.
+test('GRIM-598 C132: in Chrome the Autonomy part slides open and shut from where it stood, also when it turns round on the way', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [390, 1440];
   const long = movable({ more: Array.from({ length: 30 }, (_, n) => `quay-${n}`) });
@@ -3454,8 +3454,8 @@ test('GRIM-598 C148: in Chrome the Autonomy part slides open and shut from where
   }));
 });
 
-// Holds brigade-panel C132.
-test('GRIM-598 C148: in Chrome the Autonomy part moves nothing where less motion is asked for', NEEDS_CHROME, async t => {
+// Holds brigade-panel C132, brigade-panel C142.
+test('GRIM-598 C132: in Chrome the Autonomy part moves nothing where less motion is asked for', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const { 390: { closes, opens, closed } } = await measure(t, movable({ more: Array.from({ length: 30 }, (_, n) => `quay-${n}`) }), [390], '.name', FOLDS, CALM);
   assert.deepEqual([closes.started, opens.started, closed], [[], ['levels, opacity, 280'], 'true,true,0,true']);
@@ -3573,7 +3573,7 @@ test('GRIM-586 C145: in Chrome the panel\'s edge stays where it is as cards, a p
 });
 
 // Holds brigade-panel C25.
-test('GRIM-586 C146: in Chrome one press on Allow answers a request that came with motion, though the page was drawn on the way', NEEDS_CHROME, async t => {
+test('GRIM-586 C25: in Chrome one press on Allow answers a request that came with motion, though the page was drawn on the way', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [390, 1440];
   const waits = ['r1', 'r2'].map(id => request('npm test', { id, member: member('crane-hours').id }));

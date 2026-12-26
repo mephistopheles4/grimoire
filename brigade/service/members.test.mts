@@ -2468,7 +2468,7 @@ test('in the Browser pane the mod gets the link, the page shows its pop-out sign
   assert.equal(web.links.length, 2);
 });
 
-// --- several pages at once (GRIM-479; brigade-panel C109, C112 and C113) ---
+// --- several pages at once (GRIM-479; brigade-panel C106, C109 and C112) ---
 
 const THREE = ONE.replace(/1$/, '3');
 /** Opens a page from a chat, and signs it in. */

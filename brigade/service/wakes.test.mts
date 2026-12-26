@@ -1216,7 +1216,7 @@ test('GRIM-737: a line that wakes the lead for a note let go since lets no later
 });
 
 // Holds brigade-panel C126.
-test('GRIM-556 C127: a member that sits idle past the wait, with no send from the lead, wakes an app lead once each spell', async () => {
+test('GRIM-556 C126: a member that sits idle past the wait, with no send from the lead, wakes an app lead once each spell', async () => {
   // It is the only note for a member that goes idle (GRIM-645). Also on a waitsOnLead card and with no pull request cards; a refused wake offers it again; a send, a move or a stop ends the spell.
   plant(A, 'roster', { cards: [card({ title: 'waiter', status: 'idle', waitsOnLead: true })], todos: [] });
   await serve({ wake: { sittingMs: 400 } });

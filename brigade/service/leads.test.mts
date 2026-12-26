@@ -402,6 +402,7 @@ test('claim 7: a level from before its entry was kept beside it goes to 1 at a r
   assert.equal(leadsIn().autonomy(A).level, 1);
 });
 
+// Holds brigade-panel C4.
 test('claim 7: a log that cannot be read gives 1 for that run, and the level is back at the next start that can read it', () => {
   leadsIn().setAutonomy(A, 3, 'GRIM-1');
   const log = readFileSync(path(A, 'decisions'), 'utf8');

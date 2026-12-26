@@ -230,7 +230,7 @@ test('claim 2: a new link ends the page before it, its connections and its port,
   assert.equal(left.filter(Boolean).length, 1);
 });
 
-// --- several pages at once (brigade-panel C106 to C108) ---
+// --- several pages at once (brigade-panel C106 and C108) ---
 
 /** The id of another chat. */
 const chat = (n: number) => LEAD.replace(/1$/, String(n));
