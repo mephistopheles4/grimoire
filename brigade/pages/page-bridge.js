@@ -49,6 +49,10 @@
     /* In an app: what makes this copy the live one. The service gives it, every call carries it, and it ends when the service gives the page to another copy. */
     view: '',
     asking: false,
+    /* The wait for the first answer is over, a call for the page failed, and the opening itself was refused. */
+    isLate: false,
+    hasFailed: false,
+    wasRefused: false,
     /* The page is being drawn from what the service holds, so a save that the drawing sets off would only send older answers back. */
     starting: false,
     inBrowser: false,
@@ -886,14 +890,14 @@
 
   /* What stands where the page would be, while it is not drawn: a card is never blank (GRIM-719). */
   var CANT_REACH = "This page can't reach grimoire from here. NEXT: Ask in the chat to open it in the browser.";
+  /* A call that is on its way is no lost connection: Claude's own look at a page's call took up to 9.5 s (2026-12-26). */
+  var WAITING = 'Still waiting for the app to let this page reach grimoire. This can take some seconds. NEXT: Allow it if the app asks, or ask in the chat to open the page in the browser.';
   var HELD = 'The app did not let this page reach grimoire. NEXT: Press Try again and allow it, or ask in the chat to open the page in the browser.';
   var NOT_OPENED = 'Could not open in browser. NEXT: Ask in the chat to open the page there.';
   var ANSWER_WAIT_MS = 5000;
   /* Between the messages of a chat: as tall as what the page shows, up to a height that leaves the chat in sight. */
   var IS_IN_CHAT = document.documentElement.hasAttribute('data-sp-in-chat');
   var MAX_IN_CHAT_PX = 640;
-  /* As the self-check's step 6 (SELF_CHECK_SLOW_MS): Claude's own look at a page's first call took up to 5.3 s. */
-  var START_WAIT_MS = IS_IN_CHAT ? 10000 : ANSWER_WAIT_MS;
   /* How long a card with an id waits for the opening's result, which may say that the page is in the browser. */
   var OPENING_WAIT_MS = 1000;
   /* For a change that came to the service after the page had moved, and after a newer change in the card that has it. */
@@ -906,6 +910,12 @@
     if (state.activeSkill || state.poppedOut) return;
     var opening = document.getElementById('sp-opening');
     if (opening) opening.textContent = text;
+  }
+
+  /* Why the page is not drawn yet, once the wait is over. */
+  function sayWhyLate() {
+    if (!state.isLate || state.closed || state.wasRefused || state.again) return;
+    sayInPlace(state.asking && !state.hasFailed ? WAITING : CANT_REACH);
   }
 
   function endAsGone() {
@@ -1182,6 +1192,7 @@
     var card = cardNow();
     if (state.asking || state.closed || !(pageId || card)) return;
     state.asking = true;
+    sayWhyLate();
     var ask = { op: 'init' };
     if (pageId) ask.pageId = pageId;
     if (card) ask.card = card;
@@ -1193,6 +1204,7 @@
       if (res.unknown) {
         /* The opening result, with the page's id, came meanwhile or is still to come. */
         if (state.pageId !== pageId) askInit(take);
+        else sayWhyLate();
         return;
       }
       if (res.refused || res.closed) {
@@ -1201,13 +1213,18 @@
       }
       start(res);
     }).catch(function (error) {
+      /* The opening's result came meanwhile and said what stands here. */
+      if (state.closed || state.wasRefused) return;
       if (isHeldByApp(error)) {
         holdCalls(function () {
           state.asking = false;
+          state.hasFailed = false;
           askInit(take);
         });
         return;
       }
+      state.hasFailed = true;
+      sayWhyLate();
       setTimeout(function () {
         state.asking = false;
         askInit(take);
@@ -1307,8 +1324,10 @@
   function startMcpApp() {
     var app = appNow();
     document.documentElement.classList.add('sp-in-app');
-    var wasRefused = false;
-    setTimeout(function () { if (!state.closed && !wasRefused && !state.again) sayInPlace(CANT_REACH); }, START_WAIT_MS);
+    setTimeout(function () {
+      state.isLate = true;
+      sayWhyLate();
+    }, ANSWER_WAIT_MS);
     app.addEventListener('toolresult', function (result) {
       var opening = openingOf(result);
       if (opening) {
@@ -1322,7 +1341,7 @@
         if (!state.pageId) state.pageId = String(opening.pageId);
         askInit();
       } else if (result.isError) {
-        wasRefused = true;
+        state.wasRefused = true;
         sayInPlace(result.content && result.content[0] && result.content[0].text || CANT_REACH);
       }
     });
@@ -1344,7 +1363,7 @@
       followTheme();
       keepClear(context.safeAreaInsets || {});
       updateBar();
-      setTimeout(function () { if (!state.hasStarted && !wasRefused) askInit(); }, cardNow() ? OPENING_WAIT_MS : 0);
+      setTimeout(function () { if (!state.hasStarted && !state.wasRefused) askInit(); }, cardNow() ? OPENING_WAIT_MS : 0);
       if (IS_IN_CHAT) sizeInChat(app);
       else if (typeof ResizeObserver === 'function' && document.body) {
         var ro = new ResizeObserver(function () {

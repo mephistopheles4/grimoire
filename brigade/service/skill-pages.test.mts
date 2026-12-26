@@ -1392,7 +1392,7 @@ test('the self-check is for a Claude chat that draws alone, and a step that neve
   const tell = async (payload: unknown) => (await page({ op: 'check', pageId, view, payload })).structuredContent!;
   assert.deepEqual(await tell({ step: 'versions', app: '1.2; rm' }), { ok: true });
   assert.deepEqual(await tell({ step: 'look', mode: 'inline', theme: 'dark', width: 10, height: 0, side: 'fullscreen' }), { ok: true });
-  assert.deepEqual(await tell({ step: 'times', ms: [5, 10_001] }), { ok: true });
+  assert.deepEqual(await tell({ step: 'times', ms: [5, null] }), { ok: true });
   for (const payload of [undefined, 'text', { step: 'nothing' }]) assert.deepEqual(await tell(payload), { ok: false });
   for (const op of ['state', 'submit', 'popout', 'poll']) assert.equal((await page({ op, pageId, view, text: 'x' })).isError, true, op);
   assert.match((await call('skill_page_open', { skill: 'self-check', pageId })).content[0].text, /^Refused: A page of this kind is not reloaded in place/);
@@ -1448,9 +1448,14 @@ test('the self-check judges each step by its own numbers, and its log keeps the 
   t.mock.timers.tick(1);
   assert.deepEqual(await long, { ok: true });
 
-  for (const [ms, result] of [[10_000, 'pass'], [10_001, 'fail']] as const) {
-    await tell({ step: 'times', ms: [ms] });
-    assert.equal(stepOf('one', 'times').result, result, `${ms} ms`);
+  for (const [ms, result, facts] of [
+    [[5, 60_000], 'pass', { calls: 2, answered: 2, 'slowest in ms': 60_000 }],
+    [[5, null], 'fail', { calls: 2, answered: 1, 'slowest in ms': 5 }],
+    [[...Array(20).fill(5), null], 'fail', { calls: 21, answered: 20, 'slowest in ms': 5 }],
+    [[], 'fail', { calls: 0, answered: 0, 'slowest in ms': 0 }],
+  ] as const) {
+    await tell({ step: 'times', ms });
+    assert.deepEqual(stepOf('one', 'times'), { step: 'times', result, facts });
   }
   const good = { mode: 'inline', theme: 'dark', width: 10, height: 10, side: 'refused' };
   for (const [missing, result] of [['none', 'pass'], ...Object.keys(good).map(name => [name, 'fail'])]) {

@@ -188,7 +188,7 @@ embedded `</skill_page_data>` escaped. `[data-send]` controls are tagged
 Every refusal comes from `SKILL_PAGE_REFUSALS` (or the skill builder) with a
 `NEXT:` line. The bridge words the end of its own connection itself, and in an
 app what stands in the card until the page is drawn: that it is opening, that it
-can't reach grimoire, or that it has closed. A refused opening shows the service's
+is still waiting for the app, that it can't reach grimoire, or that it has closed. A refused opening shows the service's
 own words. A page knows that it is gone by the words of two refusals, `noPage` and
 `notForLead`; after any other refusal it asks again (GRIM-719).
 

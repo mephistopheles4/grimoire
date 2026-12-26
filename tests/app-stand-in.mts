@@ -89,6 +89,7 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
             const call = () => fetch('/call?strip=${query.get('strip')}', { method: 'POST', body: JSON.stringify(msg.params) }).then(answer => answer.json());
             const answer = msg.params.arguments?.op === 'state' ? (lastSave = lastSave.then(call, call)) : call();
             tell({ id: msg.id, ...(await answer) });
+            window.__told = msg.params.arguments?.op;
           } else if (msg.method === 'ui/notifications/size-changed' && ${inScript(isSized)}) {
             // As Claude does: the frame gets the height its page asks for, up to 5000 px.
             window.__heights = [...(window.__heights ?? []), msg.params.height];

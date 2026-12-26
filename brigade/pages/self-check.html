@@ -29,9 +29,11 @@ function told(step, more) { return Object.assign({ step: step }, more); }
 /* A call that the app refused leaves its step unreported, and the check goes on. */
 function attempt(work) { return work().catch(function () {}); }
 async function timed(payload) {
+  /* It stays null when the app cuts or refuses the call. */
+  var at = times.push(null) - 1;
   var from = performance.now();
   var said = await link.call(payload);
-  times.push(Math.round(performance.now() - from));
+  if (!said.answer.refused) times[at] = Math.round(performance.now() - from);
   return said;
 }
 
