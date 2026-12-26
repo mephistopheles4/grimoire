@@ -1899,6 +1899,7 @@ test('GRIM-617: a member is back on its model and effort after a restart of the 
   assert.equal(await settingsOn(back), 'opus, low');
 });
 
+// Holds brigade-service C193.
 test('GRIM-617: after a confirmed restart, members whose resumes fail hold back none of the others', LIMIT, async () => {
   plan({ capabilities: RESUMES, offers: TWO });
   const service = await serve();
@@ -2027,6 +2028,7 @@ async function takenThenRestarted(change = (record: DispatchRecord) => record) {
   return { back, earlier: ids };
 }
 
+// Holds brigade-service C194.
 test('GRIM-462: a takeover survives a restart of the service, and the lead that is back resumes, sends to, reads and stops the member; the leads before it stay out', LIMIT, async () => {
   const { back, earlier } = await takenThenRestarted();
   for (const id of earlier) {
@@ -2042,6 +2044,7 @@ test('GRIM-462: a takeover survives a restart of the service, and the lead that 
   assert.equal(await back.call('stop', { member: 'worker' }), 'worker is stopped.');
 });
 
+// Holds brigade-service C194.
 test('GRIM-462: a member whose record has lost its takeover comes back to its own lead with take_over, and to no other', LIMIT, async () => {
   const { back } = await takenThenRestarted(({ takenBy, ...record }) => record);
   assert.equal(await resumeOf(back), refusedAs(REFUSALS_TEXT.notYours));
@@ -2087,7 +2090,7 @@ test('a member that finished, and one a session asks to rejoin as, are not resum
   assert.equal(recordOf('second').state, 'stopped');
 });
 
-test('brigade-service C98: a confirmed restart resumes its ACP members in the next service, and tells their lead once', LIMIT, async () => {
+test('brigade-service C193: a confirmed restart resumes its ACP members in the next service, and tells their lead once', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();
   const lead = await connect(at, { folder });
@@ -2116,7 +2119,7 @@ test('brigade-service C98: a confirmed restart resumes its ACP members in the ne
   assert.ok(!(await all('status', {})).some(text => text.includes('was resumed')), 'told once');
 });
 
-test('brigade-service C98: a stale or malformed file resumes nothing, and a service that stops by itself writes none', LIMIT, async () => {
+test('brigade-service C193: a stale or malformed file resumes nothing, and a service that stops by itself writes none', LIMIT, async () => {
   const { service } = await stoppedWorker();
   await service.close();
   assert.ok(!existsSync(join(at.folder, 'resume.json')));
@@ -2137,14 +2140,14 @@ test('brigade-service C98: a stale or malformed file resumes nothing, and a serv
   }
 });
 
-// --- the hand-over file (GRIM-559 D4: brigade-service C124 to C128) ---
+// --- the hand-over file (GRIM-559 D4: brigade-service C193 and C125 to C128) ---
 
 const HAND_OVER = () => join(at.folder, 'hand-over.json');
 const idIn = (text: string) => /Brigade lead ([0-9a-f]{32})/.exec(text)![1]!;
 /** Every text of a call's answer: its own, then each inbox entry beside it. */
 const textsOf = async (who: Client, name: string, args: Args = {}) => (await who.ask('tools/call', { name, arguments: args })).content.map(({ text }: { text: string }) => text) as string[];
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
-/** A restart the lead confirms, with a newer copy waiting, as brigade-service C98's test does. */
+/** A restart the lead confirms, with a newer copy waiting, as brigade-service C193's test does. */
 async function confirmedRestart(service: Service, by: Who, version?: string) {
   const newer = await connect(at, { folder, version: version ?? '9.9.9' });
   newer.restart(version);
@@ -2153,7 +2156,7 @@ async function confirmedRestart(service: Service, by: Who, version?: string) {
   assert.equal(await service.done, 'restart');
 }
 
-test("brigade-service C124: after a confirmed restart the lead's inbox, the member's held message and unread output, and the oracle are as they were", LIMIT, async () => {
+test("brigade-service C193: after a confirmed restart the lead's inbox, the member's held message and unread output, and the oracle are as they were", LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();
   const lead = await connect(at, { folder });
@@ -2205,6 +2208,7 @@ test("brigade-service C124: after a confirmed restart the lead's inbox, the memb
   assert.match(await owl.call('join_as_lead', { id: oracleId }), new RegExp(ORACLE_SAYS.self.replace('.', '\\.')));
 });
 
+// Holds brigade-service C193.
 test("GRIM-558 D7: a lead's refused and dropped counts cross a confirmed restart, and the lead is told of them", LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve(undefined, { ...DEFAULTS, maxHeld: 2 });
@@ -2280,7 +2284,7 @@ test('brigade-service C183 (GRIM-741): a restart at the same version waits for t
   assert.deepEqual(['worker', 'second'].map(name => prompts().filter(prompt => prompt.endsWith(`say held for ${name}`)).length), [1, 1], 'each once');
 });
 
-test('brigade-service C138: a member started with no issue is loaded and resumed after a confirmed restart, as any other is', LIMIT, async () => {
+test('brigade-service C193: a member started with no issue is loaded and resumed after a confirmed restart, as any other is', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();
   const lead = await connect(at, { folder });
@@ -2303,7 +2307,7 @@ async function restartedUnder(service: Service, lead: Client) {
   return lead.controls.find(line => line.brigade === 'bye')!.was;
 }
 
-test('brigade-service C139 (GRIM-563 C1): after a confirmed restart a member keeps its lead, which its shim names, with no moment of leadGone', LIMIT, async () => {
+test('brigade-service C194 (GRIM-563 C1): after a confirmed restart a member keeps its lead, which its shim names, with no moment of leadGone', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();
   const lead = await connect(at, { folder });
@@ -2323,7 +2327,7 @@ test('brigade-service C139 (GRIM-563 C1): after a confirmed restart a member kee
   assert.equal(recordOf().leadGone, false);
 });
 
-test('brigade-service C139 (GRIM-763): a lead whose shim comes back while the service still loads its packages has its member resumed, with what was held for it', LIMIT, async () => {
+test('brigade-service C194 (GRIM-763): a lead whose shim comes back while the service still loads its packages has its member resumed, with what was held for it', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();
   const lead = await connect(at, { folder });
@@ -2354,7 +2358,7 @@ test('brigade-service C139 (GRIM-763): a lead whose shim comes back while the se
   assert.equal(went('held over the restart'), 1);
 });
 
-test('brigade-service C139: a lead that does not come back in time leaves its member as left, and one that did keeps its own', LIMIT, async () => {
+test('brigade-service C194: a lead that does not come back in time leaves its member as left, and one that did keeps its own', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();
   const lead = await connect(at, { folder });
@@ -2372,7 +2376,7 @@ test('brigade-service C139: a lead that does not come back in time leaves its me
   assert.equal(recordOf('second').leadGone, false);
 });
 
-test('brigade-service C140 (GRIM-563 C8): a send to a resuming member is held and answered so, the member lists as resuming, and the message goes out once it is idle', LIMIT, async () => {
+test('brigade-service C193 (GRIM-563 C8): a send to a resuming member is held and answered so, the member lists as resuming, and the message goes out once it is idle', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();
   const lead = await connect(at, { folder });
@@ -2391,7 +2395,7 @@ test('brigade-service C140 (GRIM-563 C8): a send to a resuming member is held an
   await waitFor('the message goes out', () => prompts().some(prompt => prompt.includes('after the restart')));
 });
 
-test('brigade-service C141 (GRIM-563 C7): a member whose session will not load stays listed with why, and its lead is told what it holds back', LIMIT, async () => {
+test('brigade-service C193 (GRIM-563 C7): a member whose session will not load stays listed with why, and its lead is told what it holds back', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();
   const lead = await connect(at, { folder });
@@ -2430,7 +2434,7 @@ test('brigade-service C141 (GRIM-563 C7): a member whose session will not load s
   assert.equal((await statusOf(back)).notResumed, NOT_RESUMED.load);
 });
 
-test('brigade-service C141: a member whose agent offers no session load is listed with that reason', LIMIT, async () => {
+test('brigade-service C193: a member whose agent offers no session load is listed with that reason', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();
   const lead = await connect(at, { folder });
@@ -2444,7 +2448,7 @@ test('brigade-service C141: a member whose agent offers no session load is liste
   await waitFor('it is not resumed', async () => (await statusOf(back))?.notResumed === NOT_RESUMED.load);
 });
 
-test('brigade-service C141: a member whose agent\'s program will not start is listed with that reason', LIMIT, async () => {
+test('brigade-service C193: a member whose agent\'s program will not start is listed with that reason', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();
   const lead = await connect(at, { folder });
@@ -2457,7 +2461,7 @@ test('brigade-service C141: a member whose agent\'s program will not start is li
   await waitFor('it is not resumed', async () => (await statusOf(back))?.notResumed === NOT_RESUMED.program);
 });
 
-test('brigade-service C126: a service that finds a list of today\'s shape and no hand-over file resumes its members as today', LIMIT, async () => {
+test('brigade-service C193: a service that finds a list of today\'s shape and no hand-over file resumes its members as today', LIMIT, async () => {
   const { service } = await stoppedWorker();
   await service.close();
   const { id } = recordOf();
@@ -2467,6 +2471,7 @@ test('brigade-service C126: a service that finds a list of today\'s shape and no
   assert.ok(!existsSync(join(at.folder, 'resume.json')));
 });
 
+// Holds brigade-service C193.
 test('brigade-service C125: a stale, unknown or broken hand-over file is deleted, resumes nobody, logs a fixed word, and the next lead is told', LIMIT, async () => {
   const { service } = await stoppedWorker();
   await service.close();
@@ -2534,7 +2539,7 @@ test('brigade-service C127: a planted hand-over file speaks for no owner or serv
   assert.ok(!texts.some(text => text.includes(ORACLE_SAYS.self)), 'a lead with a member is not registered as the oracle');
 });
 
-test("brigade-service C124: a carried member that cannot be resumed is named to its lead, with what it loses", LIMIT, async () => {
+test("brigade-service C193: a carried member that cannot be resumed is named to its lead, with what it loses", LIMIT, async () => {
   const { service, lead: first } = await stoppedWorker();
   const leadId = idIn(await first.call('status'));
   await service.close();
@@ -2569,7 +2574,7 @@ test('brigade-service C127: a member the file files under another lead than its 
   assert.deepEqual([recordOf().state, recordOf().lead === 'c-0000000000000000', got('session/resume').length], ['stopped', false, 0]);
 });
 
-test('brigade-service C124 (GRIM-560): past 500 lead records, a confirmed restart keeps the ids of the lead it stopped members of, the oracle and a lead with waiting messages or news of lost ones', LIMIT, async () => {
+test('brigade-service C193 (GRIM-560): past 500 lead records, a confirmed restart keeps the ids of the lead it stopped members of, the oracle and a lead with waiting messages or news of lost ones', LIMIT, async () => {
   plan({ capabilities: RESUMES });
   const service = await serve();
   const lead = await connect(at, { folder });
@@ -2612,7 +2617,7 @@ test('brigade-service C125: toward an older copy a confirmed restart writes only
   assert.deepEqual([existsSync(join(at.folder, 'resume.json')), existsSync(HAND_OVER())], [true, false]);
 });
 
-test('brigade-service C124: a member its lead paused resumes paused, and its held message waits for the lead\'s next send', LIMIT, async () => {
+test('brigade-service C193: a member its lead paused resumes paused, and its held message waits for the lead\'s next send', LIMIT, async () => {
   // The pause cancels the turn under way, so the member is idle and paused, with its message held, when the restart comes.
   plan({ capabilities: RESUMES, cancels: true });
   const service = await serve();
@@ -2636,7 +2641,7 @@ test('brigade-service C124: a member its lead paused resumes paused, and its hel
   assert.deepEqual(prompts().filter(prompt => /say (unpaused|while paused)$/.test(prompt)).map(prompt => prompt.split(' ').at(-1)), ['unpaused', 'paused'], "the lead's send unpauses it and goes first");
 });
 
-test("brigade-service C124: an owner's held message crosses as a mark and goes out under the owner's line", LIMIT, async () => {
+test("brigade-service C193: an owner's held message crosses as a mark and goes out under the owner's line", LIMIT, async () => {
   const { service } = await stoppedWorker();
   await service.close();
   const { id, lead } = recordOf();
@@ -4429,6 +4434,7 @@ test('with agents["claude-code"] set, the service installs nothing and runs that
   assert.deepEqual([runs, existsSync(join(at.folder, 'adapters'))], [[], false]);
 });
 
+// Holds brigade-service C83.
 test('GRIM-448 C12: trailing <effort> template picks base model + thought_level or falls back to alternateModel', LIMIT, async () => {
   mkdirSync(join(home, '.pact', 'builder', 'harnesses'), { recursive: true });
   mkdirSync(join(home, '.pact', 'builder', 'pact'), { recursive: true });

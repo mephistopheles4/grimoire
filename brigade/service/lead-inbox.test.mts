@@ -68,6 +68,7 @@ test('a full room refuses a member and a lead, and the oracle, the note and the 
   assert.deepEqual(inboxes.counts(LEAD), { waiting: 0, refused: 0, entries: 0 });
 });
 
+// Holds brigade-service C52.
 test("past the hour's cap a member's message rides the next answer, spends no wake, and wakes a lead that waits once the hour turns", t => {
   const { inboxes, fromMember, fromLead, taken, waiting } = open(t, { maxWakesPerHour: 2 });
   taken(LEAD);
@@ -94,6 +95,7 @@ test("past the hour's cap a member's message rides the next answer, spends no wa
   assert.equal(fromLead(LEAD, 'l'), 'delivered', "a lead's is not counted");
 });
 
+// Holds brigade-service C56.
 test("a member's message the same as one that went out in the last hour waits, and wakes past the hour", t => {
   const { inboxes, fromMember, taken } = open(t);
   fromMember(LEAD, 'Done: PR 12.');
@@ -114,6 +116,7 @@ test("a member's message the same as one that went out in the last hour waits, a
   assert.deepEqual(taken(LEAD), ['Once more.']);
 });
 
+// Holds brigade-service C56.
 test('a routine message that no turn takes wakes the lead after 15 minutes', t => {
   const { inboxes, fromMember, taken } = open(t);
   fromMember(LEAD, 'moving');
@@ -149,6 +152,7 @@ test('a merge moves every message once and in order after those that wait, with 
   assert.deepEqual(inboxes.take(NEXT, CHAT, 50, true).map(({ routine }) => routine), [true], 'and the same words again are a repeat there');
 });
 
+// Holds brigade-service C56.
 test('a routine message waits the rest of its 15 minutes after a merge and a take-over, then wakes the new lead', t => {
   for (const [how, what] of [['merge', 'moving'], ['move', 'moving'], ['merge', 'copy'], ['move', 'copy']] as const) {
     const { inboxes, fromMember, taken } = open(t);

@@ -513,6 +513,7 @@ test('claim 21: after a file was moved by hand, a rename still changes the impor
   assert.equal(started().length, before + 1);
 });
 
+// Holds brigade-service C42.
 test('claim 21: a rename that cannot reach the symbol in another project changes nothing, and one that can says where it did not look', async () => {
   await serve();
   const from = `//from ${join(repo, 'a', 'i.ts')}\n`;

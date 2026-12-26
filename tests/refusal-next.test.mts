@@ -19,6 +19,7 @@ const source = (file: string) => readFileSync(join(root, file), 'utf8');
 /** A next step: one line, a sentence of its own. */
 const STEP = /^[A-Z][^\n]*[.]$/;
 
+// Holds brigade-service C90.
 test('each table of refusals gives every refusal in it a next step, and no other key', () => {
   for (const [name, whys, nexts] of REFUSAL_TABLES) {
     assert.deepEqual(Object.keys(nexts).sort(), Object.keys(whys).sort(), `${name}: a refusal with no next step, or a step with no refusal`);
