@@ -1,4 +1,5 @@
 // Brigade panel, web, codex, pull-request, skill-page, and phone tests (GRIM-373).
+import '../brigade/service/claude-panel.test.mts';
 import '../brigade/service/codex.test.mts';
 import '../brigade/service/mic.test.mts';
 import '../brigade/service/pulls.test.mts';
