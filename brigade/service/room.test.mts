@@ -39,6 +39,7 @@ test('the link takes every shared message of the listener, and nothing else', ()
   for (const line of bad) assert.equal(readFromListener(line), undefined, line);
 });
 
+// Holds incantation C109.
 test('a delivery has the one shape, with each notice as the shared file has it', () => {
   const text = deliveryText(turn, 'Chef', false);
   assert.equal(text, [

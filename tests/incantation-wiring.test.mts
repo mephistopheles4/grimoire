@@ -90,6 +90,7 @@ async function rig(t: TestContext, { text = 'hello there', ...layers }: { text?:
   return r;
 };
 
+// Holds incantation C14.
 test('claim 9: a turn that starts over a line just spoken and repeats its words is dropped; a stop word over it is kept', async t => {
   const r = await rig(t, { text: (n: number) => (n === 1 ? 'I will run the tests now and tell you what they say' : 'stop') });
   r.push(1000, 34);

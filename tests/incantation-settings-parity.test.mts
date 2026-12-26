@@ -31,6 +31,7 @@ import {
   readWispSettings as bReadWispSettings,
 } from '../brigade/voice/settings.ts';
 
+// Holds incantation C56.
 test('brigade/voice/settings.ts matches lib.mjs constants, presets, and cleanCueText', () => {
   assert.equal(B_DEFAULT_NAME, DEFAULT_NAME);
   assert.deepEqual(B_WISP_CUES, WISP_CUES);
@@ -57,6 +58,7 @@ test('brigade/voice/settings.ts matches lib.mjs constants, presets, and cleanCue
   }
 });
 
+// Holds incantation C56.
 test('readWispSettings handles pre-install, valid, corrupt, and stat-cached updates identically', t => {
   const home = mkdtempSync(join(tmpdir(), 'incantation-parity-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));

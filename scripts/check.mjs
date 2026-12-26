@@ -513,7 +513,7 @@ for (const [a, b] of caseTwinPaths(files.map(relRaw).filter(isSkillPath))) {
 // SHORT_CLAIMS are the parts whose claims stay short (GRIM-762, GRIM-781): the tests name
 // the claims, so the claims document needs no list of tests that grows with
 // each fix. A test names a claim in its title, or in a "// Holds" line above.
-const SHORT_CLAIMS = ['brigade-service', 'brigade-panel'];
+const SHORT_CLAIMS = ['brigade-service', 'brigade-panel', 'incantation'];
 const CLAIM_LIMIT = 800;
 const partSet = new Set(trackedParts);
 if (trackedFiles.has('docs/spec/README.md')) {

@@ -98,6 +98,7 @@ test('windows: only fully qualified drive folders count, and the real path must 
   assert.equal(resolveRecorder({ platform: 'win32', pathValue: 'C:\\ok', startDir: 'C:\\proj', fs } as Asked), 'C:\\ok\\ffmpeg.exe');
 });
 
+// Holds incantation C46.
 test('posix: a relative, empty or current-folder entry, or one inside the start folder, is never used', () => {
   const fs = fsOf({ '/proj/bin/ffmpeg': '/proj/bin/ffmpeg', '/usr/bin/ffmpeg': '/usr/bin/ffmpeg' });
   assert.equal(resolveRecorder({ platform: 'linux', pathValue: '.::bin:/proj/bin:/usr/bin', startDir: '/proj', fs } as Asked), '/usr/bin/ffmpeg');
@@ -120,6 +121,7 @@ test('a start folder that is the home folder or holds it skips no user PATH entr
   }
 });
 
+// Holds incantation C46.
 test('posix: a recorder is taken from an absolute entry whoever owns it and whatever its mode', () => {
   // An owner and a mode the old rule refused: nothing asks for either now.
   const fs = { ...fsOf({ '/opt/x/bin/ffmpeg': '/opt/x/bin/ffmpeg' }), lstat: () => ({ uid: 501, mode: 0o40777 }), uid: () => 1000 };

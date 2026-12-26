@@ -72,6 +72,7 @@ function mac({ main = state(GLOBAL), service = state(STATE), interfaces = { en0:
 
 const place = (more = {}) => ({ interface: 'en0', address: '192.0.2.23', prefix: 24, router: ROUTER, hardware: MAC, ...more });
 
+// Holds incantation C69.
 test('M1: on macOS one Wi-Fi or Ethernet default route gives its address and its place', async () => {
   const { network, asked } = await mac();
   assert.deepEqual(network, { address: '192.0.2.23', place: place() });
@@ -81,6 +82,7 @@ test('M1: on macOS one Wi-Fi or Ethernet default route gives its address and its
   assert.equal((await mac({ interfaces: { en0: [own('198.51.100.7'), own()] } })).network.address, '192.0.2.23');
 });
 
+// Holds incantation C69.
 test('M1: on macOS no route, a VPN or a bridge is no adapter, and what does not parse is unread', async () => {
   for (const main of ['No such key\n', '  No such key\n', state({ ...GLOBAL, PrimaryInterface: 'utun3' }), state({ ...GLOBAL, PrimaryInterface: 'bridge100' }), state({ PrimaryInterface: 'en0', PrimaryService: SERVICE })]) {
     const { network, asked } = await mac({ main });
@@ -133,6 +135,7 @@ function linux({ routes = [route(), LOCAL], arp = [arpRow({ address: '192.0.2.77
   });
 }
 
+// Holds incantation C69.
 test('M1: on Linux one Wi-Fi or Ethernet default route gives its address and its place, with no program', async () => {
   const home = { address: '192.0.2.23', place: place({ interface: 'wlan0' }) };
   assert.deepEqual(await linux(), home);
@@ -140,6 +143,7 @@ test('M1: on Linux one Wi-Fi or Ethernet default route gives its address and its
   assert.deepEqual(await linux({ routes: [route({ name: '*', flags: '0201', metric: 0 }), route()] }), home, 'a route that only refuses is none');
 });
 
+// Holds incantation C69.
 test('M1: on Linux no route, two at one metric, a VPN, a bridge and a container are no adapter, and what does not parse is unread', async () => {
   for (const given of [{ routes: [LOCAL] }, { routes: [] }, { routes: [route(), route({ name: 'eth0' })] }, { routes: [route({ name: 'tun0', metric: 50 }), route()], type: '65534\n' },
     { type: '65534\n' }, { device: false }, { routes: [route({ gateway: '0.0.0.0', flags: '0001' })] }]) {
@@ -159,6 +163,7 @@ test('M1: on Linux a hardware address that is missing, not resolved, a placehold
   }
 });
 
+// Holds incantation C69.
 test('M2: the real reader of this system answers a network or a listed reason, and throws nothing', async () => {
   const network = await comes(readNetwork(), 'the reader answers');
   const isOff = process.platform !== 'win32';
@@ -251,6 +256,7 @@ async function connected(port: number, certificate: Certificate) {
 
 const isClosedFor = (access: PhoneAccess, why: string) => access.listening() === undefined && access.status().why === why;
 
+// Holds incantation C70.
 test('M3: only on opens the room: a network that comes after an on with none opens nothing, and a phone.on file does nothing', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const folder = folderNow();
@@ -279,6 +285,7 @@ test('M3: only on opens the room: a network that comes after an on with none ope
   assert.equal(readFileSync(join(folder, 'phone.on'), 'utf8'), 'x', 'neither read, written nor deleted');
 });
 
+// Holds incantation C70.
 test('M4: when any part of the place changes, the listener and its sockets close at the next check; back there, it goes on with the same code and certificate', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const { access, port, held, certificate } = await serve();
@@ -323,6 +330,7 @@ function gates(held: Held) {
   return { next: async () => (await until(() => waiting.length > 0, 'a read begins'), waiting.shift()) };
 }
 
+// Holds incantation C70.
 test('M5: a read held while the computer sleeps opens nothing; a fresh read does', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const { access, held } = await serve();
@@ -388,6 +396,7 @@ test('M5: an on whose read was held through a sleep keeps no place', async () =>
   assert.ok(isClosedFor(access, 'moved'), 'nobody knows on which network it was pressed');
 });
 
+// Holds incantation C70.
 test('M5: after a sleep a connection that comes before the look is closed before TLS; the same network opens the room again', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const { access, port, held } = await serve();
@@ -402,6 +411,7 @@ test('M5: after a sleep a connection that comes before the look is closed before
   await until(() => access.listening(), 'the same network opens it again');
 });
 
+// Holds incantation C70.
 test('M5: the 2-second look notices a sleep and closes the room at once, and takes time that passes as usual for none', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const { access, port, held, certificate } = await serve();
@@ -422,6 +432,7 @@ test('M5: the 2-second look notices a sleep and closes the room at once, and tak
   await until(() => isClosedFor(access, 'moved'), 'it woke on another network');
 });
 
+// Holds incantation C70.
 test('M5: with no hardware address on reads for 3 seconds, then opens; a refusal, a sleep or another place keeps it closed until the next on', async t => {
   t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
   const { access, held } = await serve({ network: at(VAGUE), on: false });
@@ -468,6 +479,7 @@ test('M5: with no hardware address on reads for 3 seconds, then opens; a refusal
   assert.ok(access.listening(), 'with one, the same network opens it again');
 });
 
+// Holds incantation C69.
 test('M1: an address counts as in a network\'s range by its prefix, and one that does not parse is in none', () => {
   const home = { address: '192.0.2.23', prefix: 26 };
   for (const inside of ['192.0.2.1', '192.0.2.63']) assert.equal(isWithin(inside, home), true, inside);
@@ -477,6 +489,7 @@ test('M1: an address counts as in a network\'s range by its prefix, and one that
   assert.equal(isWithin('192.0.2.22', { address: '192.0.2.23', prefix: 32 }), false);
 });
 
+// Holds incantation C71.
 test('M6: a phone from outside the network\'s range, as over a VPN, reaches the page and joins with the code, and without the code it is turned away', async () => {
   // The network that the room was turned on for is a range that 127.0.0.1, where this phone comes from, is not in.
   const { access, port, certificate } = await serve({ network: at({ ...HOME, address: '192.0.2.23', prefix: 24 }) });
@@ -496,6 +509,7 @@ test('M6: a phone from outside the network\'s range, as over a VPN, reaches the 
 /** Every file under a folder, as one text. */
 const textOf = (folder: string) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(entry => readFileSync(join(entry.parentPath, entry.name), 'utf8')).join('\n');
 
+// Holds incantation C72.
 test('M8: no file holds the key, the certificate or a detail of the router, through on, a join, renew, off and erase', async () => {
   const { access, port, folder, certificate } = await serve();
   const secrets = new Set([ROUTER, MAC]);
@@ -530,6 +544,7 @@ test('M8: no file holds the key, the certificate or a detail of the router, thro
   isClean('erase');
 });
 
+// Holds incantation C72.
 test('M8: the end of the room\'s host leaves no joined phone, and neither does its start after a crash, unless another host holds the lock', async () => {
   const { access, port, folder, certificate } = await serve();
   await joinPhone(port, certificate);
@@ -580,6 +595,7 @@ async function service({ folder = folderNow(), phone = {} }: { folder?: string; 
   };
 }
 
+// Holds incantation C73.
 test('M9: in the Brigade service the room opens with the certificate made in memory, says it holds to one network, and no answer or log names the router', async () => {
   const { folder, held, port, mod, close } = await service({ phone: { oneNetwork: true } });
   const answers = [];
@@ -615,6 +631,7 @@ test('M8: the end of the service takes run/network and who joined with it', asyn
   assert.deepEqual(openPhoneStore(folder).list(), []);
 });
 
+// Holds incantation C72.
 test('M8: a service\'s start clears the run/network that a crash left, but not while another host holds the lock; one whose switch is off leaves another\'s file', async () => {
   const folder = folderNow();
   mkdirSync(dirname(phoneFile(folder)), { recursive: true });
@@ -650,6 +667,7 @@ async function voiceRoom(phone: { oneNetwork?: boolean } = {}) {
   return { folder, held, room };
 }
 
+// Holds incantation C73.
 test('M9: in the voice server the room opens with the certificate made in memory, says it holds to one network, and no answer or log names the router', async () => {
   const { folder, held, room } = await voiceRoom({ oneNetwork: true });
   try {
@@ -668,6 +686,7 @@ test('M9: in the voice server the room opens with the certificate made in memory
   }
 });
 
+// Holds incantation C73.
 test('M9, M10: each host holds to one network on macOS and Linux, and not on Windows', async () => {
   const expected = process.platform === 'win32' ? undefined : true;
   const { mod, close } = await service();

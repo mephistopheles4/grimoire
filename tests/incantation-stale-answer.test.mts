@@ -34,6 +34,7 @@ const sayFile = (r: any) =>
     execFile(process.execPath, [LISTEN, 'say', HEX], { env: { ...process.env, HOME: r.home, USERPROFILE: r.home }, encoding: 'utf8', timeout: HANG_MS }, (_, out) => res(out));
   });
 
+// Holds incantation C18.
 test('GRIM-602: idle then say, with a turn spoken and delivered during the idle, holds the line, and one written after that turn plays', async t => {
   const r = await live(t, 'The skill needs to say so.');
   write(r, -1000);

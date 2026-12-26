@@ -98,6 +98,7 @@ async function phoneRig(t: TestContext, options: RigOptions = {}) {
   return { r, l, s };
 }
 
+// Holds incantation C38.
 test('claim 15: with a phone\'s mic open the PC\'s stays open; the phone\'s words come under its tag; each line plays on the PC and goes down to the phone', async t => {
   const { r, s } = await phoneRig(t, { settings: { nameGatedCues: false } });
   await r.opens();
@@ -120,6 +121,7 @@ test('claim 15: with a phone\'s mic open the PC\'s stays open; the phone\'s word
   assert.equal(await ask(readChannel(r.home), 'ping', HANG_MS), 'alive\n');
 });
 
+// Holds incantation C20.
 test('GRIM-317 claim 8: with only the phone of the person at the computer the full progress line is said, with another\'s the plain one, and someone who joins while the full one is made never hears it', async t => {
   const made: any = [];
   const { r, s } = await phoneRig(t, { engineOptions: { synth: (text: string) => new Promise(done => made.push({ text, done: () => done(Buffer.from('RIFF-made-up-audio')) })) } });
@@ -183,6 +185,7 @@ test('claim 15: a line\'s handle ends on the PC\'s player alone, and its stop re
   assert.equal(r.player.plays[1].stopped, true, 'the PC\'s player stops it too');
 });
 
+// Holds incantation C17.
 test('GRIM-429 claim 16: with two mics a lowered line stays lowered while either has an open turn, and comes up once both have decided', async t => {
   const { r, s } = await phoneRig(t, { engineOptions: { text: texts('Mhm.', 'Mhm.') } });
   await r.opens();
@@ -223,6 +226,7 @@ test('GRIM-429 claim 11: a turn the gate drops as too short, the last one open o
   assert.equal(r.engine.calls, 1, 'the short turn was never transcribed');
 });
 
+// Holds incantation C35.
 test('claim 18: the PC\'s mic and two phones talking at once each reach the chat as their own message, under their own tag, in the order their ends were found', async t => {
   const { r, s } = await phoneRig(t, { engineOptions: { text: texts('From the PC.', 'From Ana.', 'From Omar.') } });
   await r.opens(1, TAG);
@@ -272,6 +276,7 @@ test('claim 18: a turn whose words are slower to find still comes in before a tu
   assert.deepEqual([...said.matchAll(/^Heard: "(.*)"$/gm)].map(m => m[1]), ['From the PC.', 'From Ana.']);
 });
 
+// Holds incantation C35.
 test('claim 18, S8.3: a person heard by the PC\'s mic and their phone at once comes in once, under the phone\'s tag', async t => {
   const { r } = await phoneRig(t, { engineOptions: { text: texts('Ship the build now.', 'Ship the build now.', 'Ship the build now.', 'Something else.') } });
   await r.opens();
@@ -345,6 +350,7 @@ test('claim 7: a phone closing, going quiet, or the service going changes nothin
   assert.equal(again.side.destroyed, false, 'a new service joins again');
 });
 
+// Holds incantation C37.
 test('claim 7, S7.6: a phone\'s words never mute or unmute this computer, and the PC\'s mute never holds over a phone', async t => {
   const { r, s } = await phoneRig(t, { engineOptions: { text: texts('Mute.', 'Unmute.', 'hello there') } });
   await r.opens();
@@ -388,6 +394,7 @@ test('S9.1: a phone\'s new tag ends its open turn under the old one, and a tag f
   assert.equal(s.side.destroyed, false);
 });
 
+// Holds incantation C35.
 test('S8.3: at most six phone mics are heard; a seventh open is not heard', async t => {
   const { r, s } = await phoneRig(t, { engineOptions: { text: texts('From the seventh.') } });
   for (let n = 1; n <= 7; n++) s.open(n, `[voice from P${n} on "Phone"]`);
@@ -739,6 +746,7 @@ test('the voice server\'s start arguments open the pipe, and a shell\'s start pi
 });
 
 // incantation C55: this computer's mute is its own, so what joined devices show goes on without it (GRIM-496).
+// Holds incantation C55.
 test('while this computer is muted, run/speakers holds the word for joined devices and never names the muted mic', async t => {
   const { r } = await phoneRig(t, { engineOptions: { text: texts('From Ana.') } });
   await r.opens();
@@ -786,6 +794,7 @@ test("incantation C81: a line the PC's page plays says what share was heard: the
   line!.stop();
 });
 
+// Holds incantation C127.
 test('GRIM-510 claim 2: 2 s of talk from a phone over a line stops it on every device, before the turn is transcribed', async t => {
   const { r, s } = await phoneRig(t);
   await r.opens();
@@ -802,6 +811,7 @@ test('GRIM-510 claim 2: 2 s of talk from a phone over a line stops it on every d
   assert.equal(r.engine.calls, 0, 'before any transcript');
 });
 
+// Holds incantation C18.
 test('GRIM-335: in a group, a line held by turns that the delivery limit keeps back lets them go, and one written after them plays', async t => {
   const heard = ['One.', 'Two.', 'Three.', 'Four.', 'Five.', 'Six.'];
   const { r, s } = await phoneRig(t, { engineOptions: { text: texts(...heard) } });
@@ -829,6 +839,7 @@ test('GRIM-335: in a group, a line held by turns that the delivery limit keeps b
   assert.equal(await say(channel, 'An answer to all of it.', HANG_MS), 'speaking\n');
 });
 
+// Holds incantation C121.
 test('GRIM-668: in a group, only the first turn after the session\'s line needs no name, at the PC\'s mic or on a phone', async t => {
   const { r, s } = await phoneRig(t, { knobs: { perMinute: 1000 } });
   let turns = 0;
@@ -872,6 +883,7 @@ test('GRIM-668: in a group, only the first turn after the session\'s line needs 
   }
 });
 
+// Holds incantation C121.
 test('GRIM-668: in a group, a turn needs the name while another mic hears speech, whichever mic it came from', async t => {
   const isMarked = async (isBusyWith: 'nobody' | 'the PC' | 'a phone', isOnPhone: boolean) => {
     const { r, s } = await phoneRig(t);
@@ -897,6 +909,7 @@ test('GRIM-668: in a group, a turn needs the name while another mic hears speech
   assert.equal(await isMarked('the PC', true), false);
 });
 
+// Holds incantation C121.
 test('GRIM-668: in a group, a yes needs the name when the line was not heard whole, was long ago, or someone spoke unheard', async t => {
   const said: null[] = [];
   const { r, s } = await phoneRig(t, { knobs: { perMinute: 1000 }, engineOptions: { text: () => (said.length ? said.shift() : 'Yes.') } });

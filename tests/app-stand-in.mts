@@ -38,7 +38,7 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
     trail: [] as string[],
     /** Which calls of the page wait before they go to the service, and for what: a call that is slow on its way. */
     holds: (_args: any): Promise<unknown> | undefined => undefined,
-    /** What the app makes of the service's answer to a call before the page gets it. */
+    /** What the app makes of the service's answer to a call before the page gets it, or a promise of that: an answer that is slow on its way back. */
     passes: (_args: any, answer: any): any => answer,
     /** Until a test says that the person acted, the page is only loading, and may send nothing. */
     personActed: false,
@@ -141,7 +141,7 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
     const { structuredContent, ...text } = await ask('tools/call', { name: call.name, arguments: call.arguments, ...(callMeta ? { _meta: callMeta } : {}) });
     const { ok, elsewhere, view: given } = structuredContent ?? {};
     host.trail.push(`< ${named} ${JSON.stringify({ ok, elsewhere, given: given?.slice(0, 4) })}`);
-    return { result: host.passes(call.arguments ?? {}, strip || !structuredContent ? text : { ...text, structuredContent }) };
+    return { result: await host.passes(call.arguments ?? {}, strip || !structuredContent ? text : { ...text, structuredContent }) };
   };
 
   const server = http.createServer(async (request, response) => {
