@@ -1285,7 +1285,12 @@ const MOUNTS: Mount[] = [{ opening: 'data' }, { opening: 'data', strip: true }, 
 const BEFORE_SEND = {
   'eagle-eye': [],
   contract: [pressing('Agree'), pressing('Sign')],
-  groundtrack: ["(() => { const note = document.querySelector('[data-send-note]'); if (note) note.value = 'a note'; return Boolean(note); })()"],
+  groundtrack: [`(() => {
+    const note = document.querySelector('[data-send-note]');
+    if (!note) return false;
+    note.value = 'a note';
+    return note.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`],
 };
 const CANT_REACH = "This page can't reach grimoire from here. NEXT: Ask in the chat to open it in the browser.";
 const WAITING = 'Still waiting for the app to let this page reach grimoire. This can take some seconds. NEXT: Allow it if the app asks, or ask in the chat to open the page in the browser.';
@@ -2163,6 +2168,61 @@ for (const isHeld of [false, true]) test(`in a Claude chat what the person chang
   const { pane: next } = await show('toolu_2', await open('toolu_2', input));
   await isNow(next, 'Ready', 'the next opening is drawn');
   assert.equal(await next.iframeJs(shows), changed);
+});
+
+async function groundtrackPane() {
+  const { client, openedUrls } = await openServiceAndClient();
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'groundtrack', path: GROUNDTRACK_PATH } });
+  const host = await openPaneHost(client, [opened]);
+  const openTab = await getBrowser();
+  const mount = async () => {
+    const pane = await openTab(host.urlOf(opened.structuredContent.pageId));
+    cleanups.push(() => pane.close());
+    await isNow(pane, 'Live', 'groundtrack is ready');
+    return pane;
+  };
+  const pane = await mount();
+  host.personActed = true;
+  return { pane, mount, openedUrls, openTab };
+}
+
+// Holds page-link C47.
+test('groundtrack keeps an unsent note across pane and browser reloads until Reset (GRIM-794)', IN_CHROME, async () => {
+  const { pane, mount, openedUrls, openTab } = await groundtrackPane();
+  const note = "document.querySelector('[data-send-note]')";
+  const write = (words: string) => `${note}.value = '${words}'; ${note}.dispatchEvent(new Event('input', { bubbles: true }))`;
+  await pane.iframeJs(WATCH_SAVES);
+  await pane.iframeJs(write('first note'));
+  await pane.iframeJs(SAVED);
+  const again = await mount();
+  assert.equal(await again.iframeJs(`${note}.value`), 'first note');
+  await again.iframeJs(WATCH_SAVES);
+  assert.equal(await again.iframeJs(pressing('Reset')), true);
+  await again.iframeJs(SAVED);
+  const cleared = await mount();
+  assert.equal(await cleared.iframeJs(`${note}.value`), '');
+  await cleared.iframeJs(write('second note'));
+  assert.equal(await cleared.iframeJs(pressing('Open in browser')), true);
+  await waitFor(() => openedUrls.length > 0, 'the browser opens');
+  const tab = await openTab(openedUrls[0]!, { apart: true });
+  cleanups.push(() => tab.close());
+  await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the browser is connected');
+  assert.equal(await tab.js(`${note}.value`), 'second note');
+  await tab.js(write('browser note'));
+  await reload(tab);
+  assert.equal(await tab.js(`${note}.value`), 'browser note');
+  assert.equal(await tab.js(pressing('Reset')), true);
+  await reload(tab);
+  assert.equal(await tab.js(`${note}.value`), '');
+});
+
+// Holds page-link C26.
+test('groundtrack gives just the recovery notice when the app refuses a kept send (GRIM-794)', IN_CHROME, async () => {
+  const { pane } = await groundtrackPane();
+  await pane.js(`window.__messageAnswer = ${JSON.stringify(REFUSED_MESSAGE[0])}`);
+  await pane.iframeJs(SEND);
+  await noticeIs(pane, NOT_IN_CHAT);
+  assert.equal(await pane.iframeJs("document.querySelector('.gt-send-wrap [aria-live]').textContent"), '');
 });
 
 // Holds page-link C44.
