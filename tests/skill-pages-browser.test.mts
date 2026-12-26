@@ -1455,7 +1455,9 @@ test('in a Claude chat the card of a page in the browser says where the page is 
   assert.equal(await held.pane.iframeJs(pressing('Try again')), true);
   await waitFor(() => opsOf(held.host).length === 2, 'a press asks once more');
   held.host.answers.init = undefined;
-  await waitFor(() => held.pane.iframeJs(pressing('Try again')), 'the card can be asked again');
+  // The hidden button is in the page all along, and a press on it before the app's answer is back does nothing.
+  await waitFor(async () => (await statusIn(held.pane)) === 'Not connected', 'the app held that call too');
+  assert.equal(await held.pane.iframeJs(pressing('Try again')), true);
   await held.says(IN_BROWSER);
   assert.deepEqual(opsOf(held.host), ['init', 'init', 'init'], 'a held card asked by itself');
 
