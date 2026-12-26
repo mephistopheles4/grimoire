@@ -370,6 +370,10 @@ export const CERTIFICATE_SAYS = {
   usual: "The phone's browser shows a certificate warning the first time, and again about once a week.",
   oneNetwork: "The phone's browser shows a certificate warning the first time, and again each time the room is turned on.",
   goPast: 'Go past it only on your home network or its VPN.',
+  /** With the owner's own name in the link (docs/adr/0099), and with the address in its place while that name's certificate is not good or it leads elsewhere. */
+  byName: "No certificate warning should come. If one does, don't go past it.",
+  fallback: 'Run your certificate tool first. This address shows a warning that the app never does. Use it only on your home network or its VPN.',
+  elsewhere: 'The name does not lead here, so this link uses the address and shows a warning that the app never does. Go past it only on your home network or its VPN.',
   compare: 'To be sure, compare its SHA-256 with the one /incantation phones gives in a Claude Code chat.',
 }
 

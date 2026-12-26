@@ -8,13 +8,13 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
-/** The tests of phone.test.mts about one room's network and its checks; not those of the service's own switch or mod. */
-const RULES = '^(claim [14589]|C133|S5\\.5|S6\\.1|S6\\.4|S7\\.5): ';
+/** The tests of phone.test.mts about one room's network and its checks, and those of the owner's own name; not those of the service's own switch or mod. */
+const RULES = '^(claim [14589]|C13[3-9]|C14[0-2]|S5\\.5|S6\\.1|S6\\.4|S7\\.5): ';
 
 test('the phone room\'s checks pass as the voice server holds them, by the same tests run in the service', () => {
   // A test run inside a test run reports to its parent unless this is cleared, and then prints nothing.
   const { NODE_TEST_CONTEXT: _, ...env } = process.env;
-  const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', `--test-name-pattern=${RULES}`, join(import.meta.dirname, 'phone.test.mts')], {
+  const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', `--test-name-pattern=${RULES}`, join(import.meta.dirname, 'phone.test.mts'), join(import.meta.dirname, 'phone-name.test.mts')], {
     env: { ...env, GRIMOIRE_PHONE_HOST: 'voice' },
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
@@ -22,9 +22,10 @@ test('the phone room\'s checks pass as the voice server holds them, by the same 
   });
   assert.equal(run.error, undefined, String(run.error));
   const passed = run.stdout.split('\n').filter(line => /^ok \d+ - /.test(line) && !/# SKIP/.test(line)).length;
-  const failed = run.stdout.split('\n').filter(line => /^not ok/.test(line));
-  assert.deepEqual(failed, []);
+  // Each failed one with its reason, which the run inside alone knows.
+  const failed = run.stdout.match(/^not ok[^\n]*(\n {2}[^\n]*)*/gm) ?? [];
+  assert.equal(failed.length, 0, failed.join('\n'));
   // Enough of them ran that a pattern gone stale cannot pass empty.
-  assert.ok(passed >= 25, `only ${passed} ran`);
+  assert.ok(passed >= 40, `only ${passed} ran`);
   assert.equal(run.status, 0);
 });

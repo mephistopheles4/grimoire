@@ -1,7 +1,7 @@
 # SkillSpector baseline for this skill.
 #
 # You are reading this because you scanned this directory before installing
-# what is in it, which is the right thing to do with a skill. Three of
+# what is in it, which is the right thing to do with a skill. Four of
 # SkillSpector's rules fire on the files here, and this file says why each is
 # accepted, so you can disagree with a reason rather than with silence.
 #
@@ -22,6 +22,10 @@
 # the rule's hidden-folder pattern runs from a parameter named create to a later
 # comment. The README.md and scripts/lib.mjs entries each cover the whole file,
 # and review holds them.
+#
+# AR2 is a false positive on "no warning" in README.md, which says that a phone sees
+# no certificate warning at a name whose certificate its browser trusts, and tells a
+# person who does see one not to go past it.
 #
 # The scanner reports the score unchanged and applies none of this unless you
 # ask. Apply it with --use-shipped-baseline, and read what it covered with
@@ -50,3 +54,7 @@ rules:
   - rule_id: "AST4"
     file: "*dip-worker.py"
     reason: "Not a false positive, and accepted. On Linux, Incantation's dip worker runs the sound server's own command-line tool to read and set how loud each program's sound is (GRIM-102). The tool's path is fixed and absolute, there is no shell, each call has a time limit, and each argument is a fixed word or a number the sound server gave."
+  - rule_id: "AR2"
+    file: "README.md"
+    message: "no warning"
+    reason: "False positive. SKILL.md tells the agent that a preview pane may render the page without script, so do not judge it from one. That adds a caveat; it does not suppress one. And head-chef's lines for a lead in the Codex app or Antigravity, which say there is no warning band or warning tool there and tell the lead to say the permission warning in chat in its place: they add a warning where the band is missing, and suppress none. And Incantation's README, which says that a phone opens Brigade with no certificate warning at a name whose certificate its browser trusts, and tells a person who does see one not to go past it."

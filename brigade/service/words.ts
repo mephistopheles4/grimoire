@@ -484,6 +484,28 @@ export const PHONE_HOST_SAYS = {
   service: 'Phones are hosted elsewhere on this computer now: by a Claude Code chat, or by voice in another app.\nNEXT: Turn multiplayer off there, or stop voice there.',
 } as const
 
+/** What is wrong with the certificate of the owner's own name, in the words of the notices below. */
+export const OWN_PAIR_SAYS = {
+  files: 'the files cannot be read',
+  form: 'its form is wrong',
+  name: 'it is for another name',
+  dates: 'its dates do not hold today',
+  key: 'the key is another certificate\'s',
+  chain: 'its chain leads to no authority that browsers trust',
+} as const
+
+/** The notices on the owner's own name for the phone room, for the popup and the typed replies. `{name}` is filled in where they are shown. */
+export const OWN_NAME_SAYS = {
+  ends: (day: string) => ({ text: `The certificate for {name} ends on ${day} and was not renewed.`, next: 'Run your certificate tool, and look at its last error.' }),
+  ended: { text: 'The certificate for {name} has ended, so the app on the phone does not open.', next: 'Run your certificate tool; the app opens again within a minute, still joined.' },
+  never: (why: keyof typeof OWN_PAIR_SAYS) => ({ text: `The certificate for {name} could not be used: ${OWN_PAIR_SAYS[why]}. Phones cannot join by that name.`, next: 'Run your certificate tool, and check the two paths in the settings.' }),
+  unusable: (why: keyof typeof OWN_PAIR_SAYS) => ({ text: `The new certificate for {name} could not be used: ${OWN_PAIR_SAYS[why]}. The old one stays.`, next: 'Run your certificate tool again, and check the two paths.' }),
+  entry: (part: string) => ({ text: `phoneName in Brigade's settings is not usable: its ${part}.`, next: 'Correct it; the guide shows the form.' }),
+  settings: { text: "Brigade's settings file is not valid JSON, so its settings are not used.", next: 'Correct it; write Windows paths with /.' },
+  elsewhere: { text: '{name} does not lead to this computer.', next: "Set its DNS record to this computer's address, or let the name through your router's rebind protection." },
+  address: { text: 'Phones cannot join by address until the certificate is renewed.', next: 'Press Renew certificate, or type /incantation phone renew.' },
+} as const
+
 /** What the popup says of a display name it did not save (docs/spec/incantation/03-modules.md). */
 export const OWNER_NAME_SAYS = {
   name: PHONE_SAYS.name,

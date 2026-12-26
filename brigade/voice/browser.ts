@@ -98,6 +98,12 @@ export type Multiplayer = {
   /** The owner's display name, which the popup's field opens with (S6.8.1). */
   owner?: string
   isOn: boolean; link?: string; why?: string
+  /** The owner set a name of their own for the room, whose certificate files and settings entry an erase leaves. */
+  hasName?: true
+  /** The link takes the owner's own name, which brings no certificate warning, or the address in its place while the name's certificate is not good or the name leads elsewhere. */
+  certificate?: 'name' | 'fallback' | 'elsewhere'
+  /** What is wrong with that name or a certificate, and what to do. */
+  notices?: { text: string; next: string }[]
   /** Who joins gets the Brigade page too, and steers there: the service's room alone (GRIM-680). */
   steers?: true
   /** The page may renew and erase: not one in an app's frame (GRIM-514). */
@@ -109,7 +115,7 @@ export type Multiplayer = {
   /** The list of joined phones could not be read, so each phone joins again. */
   isListLost?: true
   /** Each joined phone, with the handle **Remove** sends back (S4.6). */
-  joined: { person: string; phone: string; ref: string; mark?: string }[] }
+  joined: { person: string; phone: string; ref: string; mark?: string; way?: 'name' | 'address' }[] }
 /** A handle of S4.6, as the service makes it. */
 const REF = /^[0-9a-f]{16}$/
 

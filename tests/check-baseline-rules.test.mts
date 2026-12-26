@@ -58,18 +58,20 @@ test('an empty rules block fails, because a baseline that suppresses nothing is 
 // entry may narrow a rule-wide root entry. The root's AR2 names neither.
 const SKILL_AR2 = '  - rule_id: "AR2"\n    file: "SKILL.md"\n    message: "do not judge"\n';
 
-// head-chef ships two AR2 entries of its own, on other files and another
+// head-chef ships two AR2 entries of its own and incantation one, on other files and another
 // message. A case that narrows the root's AR2 to eagle-eye's file or message
 // would see them as broader, so it takes them out of its copy first: those
 // cases are about eagle-eye's entry.
-function dropHeadChefAr2(dir: string) {
-  const path = join(dir, 'skills', 'head-chef', '.skillspector-baseline.yaml');
-  const text = lf(path);
-  const at = text.indexOf('  - rule_id: "AR2"\n');
-  assert.ok(at > 0, `${path} holds no AR2 entry`);
-  // The AR2 entries are the file's last: an entry after them would drop out of these cases unseen.
-  assert.deepEqual([...text.slice(at).matchAll(/rule_id: "(\w+)"/g)].map(m => m[1]), ['AR2', 'AR2'], `${path}: its AR2 entries are not the last two`);
-  writeFileSync(path, text.slice(0, at));
+function dropOtherAr2(dir: string) {
+  for (const [skill, held] of [['head-chef', ['AR2', 'AR2']], ['incantation', ['AR2']]] as const) {
+    const path = join(dir, 'skills', skill, '.skillspector-baseline.yaml');
+    const text = lf(path);
+    const at = text.indexOf('  - rule_id: "AR2"\n');
+    assert.ok(at > 0, `${path} holds no AR2 entry`);
+    // The AR2 entries are the file's last: an entry after them would drop out of these cases unseen.
+    assert.deepEqual([...text.slice(at).matchAll(/rule_id: "(\w+)"/g)].map(m => m[1]), held, `${path}: its AR2 entries are not the last`);
+    writeFileSync(path, text.slice(0, at));
+  }
 }
 const ROOT_AR2 = '  - rule_id: "AR2"\n';
 
@@ -98,7 +100,7 @@ test('a skill entry that names a file where the root names none passes', () => {
 
 test('a rule narrowed to the same file in both baselines passes', () => {
   const dir = baselineTree();
-  dropHeadChefAr2(dir);
+  dropOtherAr2(dir);
   edit(rootBaselineIn(dir), ROOT_AR2, `${ROOT_AR2}    file: "*SKILL.md"\n`);
   for (const p of skillSides(dir)) edit(p, '    file: "SKILL.md"\n    message: "do not judge"\n', '    file: "*SKILL.md"\n    message: "do not judge"\n');
   baselinesPass(dir);
@@ -116,7 +118,7 @@ test('a rule narrowed to a message in the skill and not the root fails when the 
 
 test('a rule narrowed to the same message in both baselines passes', () => {
   const dir = baselineTree();
-  dropHeadChefAr2(dir);
+  dropOtherAr2(dir);
   edit(rootBaselineIn(dir), ROOT_AR2, `${ROOT_AR2}    file: "*SKILL.md"\n    message: "*preview pane*"\n`);
   for (const p of skillSides(dir)) edit(p, SKILL_AR2, '  - rule_id: "AR2"\n    file: "*SKILL.md"\n    message: "*preview pane*"\n');
   baselinesPass(dir);
@@ -426,7 +428,7 @@ test('a skill entry may pin an exact message where the root has none, never a wi
 
 // The skill's RA2 entry names its file, and dropping it, or widening it, would
 // pass every other check: pin the entries here.
-test('the incantation skill ships exactly its six entries, LP3, RA2 with its four files and AST4 on the dip worker', () => {
+test('the incantation skill ships exactly its seven entries, LP3, RA2 with its four files, AST4 on the dip worker and AR2 on one phrase of the README', () => {
   const got = entriesOf(join(root, 'skills', 'incantation', '.skillspector-baseline.yaml'));
   assert.deepEqual(
     got.map(e => [e.rule_id, e.file, e.message].filter(v => v !== undefined)),
@@ -437,6 +439,7 @@ test('the incantation skill ships exactly its six entries, LP3, RA2 with its fou
       ['RA2', 'README.md'],
       ['RA2', 'scripts/lib.mjs'],
       ['AST4', '*dip-worker.py'],
+      ['AR2', 'README.md', 'no warning'],
     ],
   );
 });

@@ -23,7 +23,7 @@ type X509 = typeof X509Package
 /** The package, loaded once from each folder of pinned packages. */
 const loaded = new Map<string, Promise<X509>>()
 
-function x509From(depsDir: string): Promise<X509> {
+export function x509From(depsDir: string): Promise<X509> {
   let x509 = loaded.get(depsDir)
   if (!x509) {
     const load = (...parts: string[]) => import(pathToFileURL(join(depsDir, 'node_modules', ...parts)).href)

@@ -310,9 +310,9 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     if (tool === 'panel_room') {
       const given = await room(args)
       if ('refused' in given) return given
-      // The page is shown to a person, who joins with the link. A model gets neither its code nor its address.
-      const { code: _code, link: _link, ...ofModelRoom } = given.data
-      return done(isModel ? ofModelRoom : given.data)
+      // The page is shown to a person, who joins with the link. A model gets these alone: no code, no address, and no name of the owner's.
+      const { isOn, steers, controls, oneNetwork, renewed, why, owner, isListLost, joined } = given.data
+      return done(isModel ? { isOn, steers, controls, oneNetwork, renewed, why, owner, isListLost, joined } : given.data)
     }
     if (tool === 'panel_open_plan') return turnOver(args)
     const from = members.leadOf(who, meta, tool)

@@ -236,6 +236,27 @@ describe('phone access at the PC', () => {
     expect((await typed($, 'phones')).text).toContain(PHONE_COMMAND_SAYS.listLost)
   })
 
+  // Holds incantation C143.
+  test('C143: with the owner\'s own name the replies hold each notice with its next step, how each phone joined, and no SHA-256 for its link', async ($, on) => {
+    const w = world(on)
+    await chat($, w)
+    const phones = [{ id: PHONE_ID, person: 'Maya', phone: 'Pixel 8', address: '192.168.1.40', seenAt: Date.now(), way: 'name' }]
+    const byName = { isOn: true, link: 'https://brigade.example.com:47613/', ownName: 'brigade.example.com', certificate: 'name', sha256: 'ab'.repeat(32), endsAt: Date.now() + 86400000, phones }
+    w.status = byName
+    const link = (await typed($, 'phone link', 'bridge')).text
+    expect(link).toContain('https://brigade.example.com:47613/#join=')
+    expect(link).toContain(CERTIFICATE_SAYS.byName)
+    expect(link).not.toContain(CERTIFICATE_SAYS.usual)
+    expect(link).not.toContain('SHA-256')
+    const listed = (await typed($, 'phones')).text
+    expect(listed).toContain('1. Maya on "Pixel 8", by name, seen now')
+    expect(listed).not.toContain('SHA-256')
+    expect(listed).not.toContain('The phone certificate ends on')
+    w.status = { ...byName, link: LINK, certificate: 'fallback', notices: [{ text: 'It has ended.', next: 'Run your tool.' }] }
+    for (const command of ['phone link', 'phones']) expect((await typed($, command, 'bridge')).text).toContain('It has ended.\nNEXT: Run your tool.')
+    expect((await typed($, 'phone link', 'bridge')).text).toContain(`${CERTIFICATE_SAYS.fallback} ${CERTIFICATE_SAYS.compare}`)
+  })
+
   test('S6.5: erase tells the owner to clear each phone\'s site data', async ($, on) => {
     const w = world(on)
     await chat($, w)

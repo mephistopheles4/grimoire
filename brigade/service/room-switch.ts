@@ -3,6 +3,7 @@
 
 import { randomBytes } from 'node:crypto'
 import type { Multiplayer, RoomChange } from '../voice/browser.ts'
+import { named } from './phone-own-name.ts'
 import type { After, PhoneAccess } from './room-door.ts'
 
 export type RoomPress = {
@@ -56,9 +57,12 @@ export function openRoomSwitch({ access: accessNow, steers, canOpen = () => true
       ...(status.link && code ? { code } : {}),
       ...(act === access.renew ? { renewed: status.sha256 !== undefined && status.sha256 !== old } : {}),
       ...(status.why ? { why: status.why } : {}),
+      ...(status.ownName ? { hasName: true as const } : {}),
+      ...(status.certificate ? { certificate: status.certificate } : {}),
+      ...(status.notices ? { notices: status.notices.map(notice => named(notice, status.ownName ?? '')) } : {}),
       ...(name ? { owner: name } : {}),
       ...(status.isListLost ? { isListLost: true as const } : {}),
-      joined: status.phones.map(({ id, person, phone, mark }) => ({ person, phone, ref: refOf(id), mark })),
+      joined: status.phones.map(({ id, person, phone, mark, way }) => ({ person, phone, ref: refOf(id), mark, ...(way ? { way } : {}) })),
     }
   }
 }

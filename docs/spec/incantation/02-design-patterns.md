@@ -70,6 +70,7 @@ temporary list of spoken replies for the band.
 [Loopback decision](../../adr/0021-the-brigade-service-may-listen-on-127-0-0-1.md) ·
 [Phone room](../../adr/0029-incantation-admits-phones-on-a-private-network.md) ·
 [Phone room off Windows](../../adr/0086-off-windows-the-phone-room-holds-to-one-network.md) ·
+[A name of the owner's own](../../adr/0099-the-phone-room-may-have-a-name-of-the-owners-own.md) ·
 [Browser audio](../../adr/0030-incantation-uses-browser-echo-cancellation.md)
 
 ## Text goes in a body
