@@ -22,8 +22,9 @@ test('the phone room\'s checks pass as the voice server holds them, by the same 
   });
   assert.equal(run.error, undefined, String(run.error));
   const passed = run.stdout.split('\n').filter(line => /^ok \d+ - /.test(line) && !/# SKIP/.test(line)).length;
-  const failed = run.stdout.split('\n').filter(line => /^not ok/.test(line));
-  assert.deepEqual(failed, []);
+  // Each failed one with its reason, which the run inside alone knows.
+  const failed = run.stdout.match(/^not ok[^\n]*(\n {2}[^\n]*)*/gm) ?? [];
+  assert.equal(failed.length, 0, failed.join('\n'));
   // Enough of them ran that a pattern gone stale cannot pass empty.
   assert.ok(passed >= 40, `only ${passed} ran`);
   assert.equal(run.status, 0);

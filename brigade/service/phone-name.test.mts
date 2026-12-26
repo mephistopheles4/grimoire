@@ -229,7 +229,8 @@ test('C136: a renewed pair is served at the next check, with an open socket left
       seen.on('error', failed);
     });
   assert.equal(await served(), GOOD.endsAt);
-  const renewed = await authority.issue(NAME, { over: 0 });
+  // Begun half a day ago: one that begins now can begin after the room's clock, which stands still.
+  const renewed = await authority.issue(NAME, { over: 0.5 });
   // Halfway through: the new certificate beside the old key.
   put({ cert: renewed.cert, key: GOOD.key });
   await check();
@@ -407,12 +408,18 @@ test('C140: an answer counts only for the name and the address it was asked abou
   const { access, port, held, check } = await open(t, { lookup: () => new Promise<string[]>(done => answers.push(done)), isOn: false });
   const turnedOn = access.on();
   await wait(() => answers.length === 1, 'the name is asked about');
+  // A Mac has no such address, so the room listens nowhere there meanwhile.
   held.address = '127.0.0.2';
   await check();
   answers[0]!([ADDRESS]);
   await wait(() => answers.length === 2, 'it is asked about again');
-  assert.deepEqual([access.status().link, access.status().certificate], [`https://127.0.0.2:${port}/`, 'elsewhere']);
+  assert.notEqual(access.status().certificate, 'name');
+  held.address = ADDRESS;
+  await check();
   answers[1]!(['127.0.0.2']);
+  await wait(() => answers.length === 3, 'and again');
+  assert.deepEqual([access.status().link, access.status().certificate], [`https://${ADDRESS}:${port}/`, 'elsewhere']);
+  answers[2]!([ADDRESS]);
   await turnedOn;
   await wait(() => access.status().link === `https://${NAME}:${port}/`, 'the answer for the address of now counts');
 });
