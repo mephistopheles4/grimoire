@@ -29,6 +29,43 @@ lead's first call of a service tool. Members and other leads reach the lead
 by it with the service's `send`.
 _Avoid_: lead name, session title
 
+**Member**:
+A session that the Brigade service runs for a lead, from its start until it
+ends. It has a name, a worktree and one lead at a time; one whose lead's chat
+is gone keeps that lead on its record, marked as gone. Resuming it goes on
+with the same member.
+_Avoid_: worker, agent, subagent
+
+**Message**:
+What someone sends with the service's `send`, or the owner types to a member on
+the Brigade page. It goes to one member or one lead, and its first line names
+who sent it. What the service itself tells a lead or a member is a note.
+_Avoid_: prompt, ping
+
+**Held**:
+Taken by the service and not yet delivered. The sender is told so, with the
+reason, such as: the member works, is paused or is resuming, or the message is
+for a lead, whose inbox holds it.
+_Avoid_: queued, pending, waiting message
+
+**Delivered**:
+Given to the member's program or to the lead's chat. It says nothing of
+whether it was read: one delivered mid-work is read at the member's next tool
+call, and a pause or an interrupt before then can drop it.
+_Avoid_: received, read, sent
+
+**Restart**:
+A Brigade service ends on the owner's word and a new one takes its place, with
+a hand-over between them. A service that crashes, or ends by itself once no
+member is live, leaves no hand-over, so what follows it is no restart.
+_Avoid_: reload, relaunch, update
+
+**Hand-over**:
+What a service that restarts leaves for the next one: the members to resume,
+the held messages, what no lead has read yet, and the oracle. It is used once
+and lasts 10 minutes. When a member goes to another lead, that is a take-over.
+_Avoid_: handoff, migration, state file
+
 **Oracle**:
 The session that holds the big picture across active work for the owner, under
 the oracle skill, and sends a lead short notes. It steers no member. One may
