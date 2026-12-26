@@ -1900,6 +1900,43 @@ test('brigade-service C22: a pause ends the turn and holds every message until t
   assert.deepEqual([member.sent.at(-1), (await seen(lead)).worker.paused], ['work', true]);
 });
 
+test('brigade-service C192 (GRIM-780): a send or an interrupt whose message a stop drops meanwhile is refused, not answered as delivered', async () => {
+  harness.midWork = true;
+  await serve();
+  const lead = await asLead();
+  for (const tool of ['send', 'interrupt']) {
+    await run(lead, tool);
+    const member = harness.members.get(tool)!;
+    member.events.state('working');
+    const { promise, resolve } = Promise.withResolvers<void>();
+    member.steerHold = promise;
+    member.steerAs = 'idle';
+    member.cancelHangs = true;
+    const first = lead.call('send', { member: tool, message: 'Mind the icons.' });
+    await waitFor(() => member.steerCalls === 1);
+    const sent = tool === 'send' ? first : lead.call('interrupt', { member: tool, message: 'Mind the tides.' });
+    if (tool === 'interrupt') await waitFor(() => member.cancels === 1);
+    assert.match(await lead.call('stop', { member: tool }), /is stopped/);
+    resolve();
+    assert.equal(await sent, `Refused: ${REFUSALS.ended}.`);
+  }
+});
+
+test('brigade-service C26 (GRIM-780): the reason of a denial goes ahead of a held message, also for a request asked between two turns', async () => {
+  await serve();
+  const [lead, other] = [await asLead(), await asLead()];
+  await run(lead, 'worker');
+  const member = harness.members.get('worker')!;
+  member.events.state('idle');
+  member.events.asks({ kind: 'execute', title: 'Run npm test', input: '{}', options: ['Allow once', 'Reject'], answer: () => true });
+  assert.equal(await other.call('send', { member: 'worker', message: 'Later.' }), 'held');
+  assert.match(await lead.call('answer', { request: recordOf('worker').request.id, decision: 'deny', reason: 'Use the mock.' }), /^Denied/);
+  member.events.state('idle');
+  assert.equal(member.sent.length, 2);
+  assert.match(member.sent[0]!, /Use the mock\./);
+  assert.equal(member.sent[1], 'Later.');
+});
+
 test('brigade-service C22: an interrupt is its steering lead\'s, ends the turn and hands the message as the next prompt, first', async () => {
   harness.midWork = true;
   await serve();

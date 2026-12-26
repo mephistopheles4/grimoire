@@ -443,7 +443,8 @@ athanor run -- sh -c 'GRIMOIRE_ORDERS_SEED=<seed> GRIMOIRE_ORDERS=2000 node --te
 A rule that breaks is a bug in the service, or an event the model has wrong: fix that, and never soften a rule to pass.
 When you fix a bug in these rules, add its shortest order to `KNOWN` in place of a test and a claim of its own: that
 list needs no fast-check, and CI plays it on Linux, macOS and Windows. When you change what the service promises, change
-the model with it, then break the code on purpose and see the test fail. fast-check is pinned in
+the model with it, then break the code on purpose and see the test fail. An event ends here before the next begins, so a
+new design with overlapping events gets a throwaway model first (GRIM-775). fast-check is pinned in
 `tests/container/orders/` and installed as the lint's packages are, and `GRIMOIRE_ORDERS_DIR` names where it is. A host
 run with neither that nor `CI` set skips the random orders.
 
