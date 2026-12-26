@@ -1,7 +1,7 @@
 // The Wisp settings and QR popovers stay inside the window at any width (GRIM-326). Both place their
 // `right` by popRight in ../popover.mjs, and stand by placeBy; their width is min(340px, 100vw - 24px) from pop.css.
 
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { placeBy, popRight } from '../popover.mjs';
 
@@ -22,11 +22,9 @@ test('with room, the popover stays flush with its button', () => {
 });
 
 /** Where a popover of `tall` px, borders included, stands in a window of 400 by 800 px by a button of 40 px whose top is at `top`. */
-function placed(t: TestContext, tall: number, top: number) {
-  Object.assign(globalThis, { innerWidth: 400, innerHeight: 800 });
-  t.after(() => {
-    for (const name of ['innerWidth', 'innerHeight']) delete (globalThis as Record<string, unknown>)[name];
-  });
+function placed(tall: number, top: number) {
+  globalThis.innerWidth = 400;
+  globalThis.innerHeight = 800;
   const pop = { style: {} as Record<string, string>, offsetWidth: 340, scrollHeight: tall - 2, offsetHeight: 102, clientHeight: 100 };
   placeBy(pop, { top, bottom: top + 40, right: 380 });
   return pop.style;
@@ -38,7 +36,7 @@ for (const [says, tall, top, stands] of [
   ['that fits only above stands 8 px over its button', 600, 700, { top: 'auto', bottom: '108px', maxHeight: '680px' }],
   ['that fits on neither side stands over the page from its top', 600, 400, { top: '12px', bottom: 'auto', maxHeight: '776px' }],
 ] as const) {
-  test(`a popover ${says}`, t => {
-    assert.deepEqual(placed(t, tall, top), { right: '20px', ...stands });
+  test(`a popover ${says}`, () => {
+    assert.deepEqual(placed(tall, top), { right: '20px', ...stands });
   });
 }

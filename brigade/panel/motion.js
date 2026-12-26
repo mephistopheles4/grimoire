@@ -242,7 +242,7 @@ function movement(root, redraw) {
 
     for (const { node, kind, shown, x, y, rect, isSwap } of goes) {
       Object.assign(node.style, { left: `${x}px`, top: `${y}px` });
-      for (const acts of node.querySelectorAll('.card-acts')) acts.style.visibility = 'hidden';
+      if (kind !== 'chat') for (const acts of node.querySelectorAll('.card-acts')) acts.style.visibility = 'hidden';
       const frames = kind === 'chat' ? [{ opacity: shown, offset: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 0, offset: 1 }]
         : isSwap ? [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${-TRAVEL / 2}px)` }]
           : [{ opacity: shown, clipPath: cut(node, (1 - shown) * rect.height) }, { opacity: 0, clipPath: cut(node, rect.height) }];
