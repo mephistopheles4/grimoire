@@ -1254,7 +1254,10 @@ export function openSkillPages(options: SkillPagesOptions) {
         }
       }
 
+      // The view survives a reload. The save and the press can both arrive after the pane acknowledged new data.
+      const stale = pageOf(session.host) && (args.rev === undefined ? session.viewKey !== session.stateKey : args.rev !== session.rev)
       if (op === 'state') {
+        if (stale) return { ok: false }
         const reset = args.reset === true
         if (isTooLarge(args.state)) {
           return {
@@ -1302,8 +1305,6 @@ export function openSkillPages(options: SkillPagesOptions) {
       }
 
       if (op === 'popout') {
-        // The view survives a reload. Even after its acknowledgement a press can still be on its way from the previous data.
-        const stale = pageOf(session.host) && (args.rev === undefined ? session.viewKey !== session.stateKey : args.rev !== session.rev)
         if (stale && !session.poppedOut && session.savedState == null && args.rev !== undefined) return { retryAfterReload: session.rev }
         // The pane shows only a card for a page of the kind `page`, so the state it names is none of the page's.
         // The card may not know that the page is in the browser already, so what it holds can be older than what was done there.

@@ -1100,10 +1100,10 @@
     if (cmd.kind === 'read' || cmd.kind === 'act') return callSync(answerTo(cmd));
     if (cmd.kind === 'reload') {
       /* A template can save as it redraws. Leave the destination's answers alone while a press is on its way. */
-      state.starting = Boolean(state.leaving);
+      state.rev = cmd.rev;
+      state.starting = Boolean(state.leaving || state.poppedOut);
       applyReload(cmd);
       state.starting = false;
-      state.rev = cmd.rev;
       if (state.leaving && state.leaving.retryAfterReload <= state.rev && !state.elsewhere && !state.closed) requestPopout();
       state.sentMark = cmd.sentMark || '';
       showSent();
@@ -1659,7 +1659,7 @@
       });
     }
     var hadPage = Boolean(state.view);
-    return callSync({ op: 'state', pageId: state.pageId, state: state.savedState, reset: reset }).catch(function () { return { ok: false }; }).then(function (res) {
+    return callSync({ op: 'state', pageId: state.pageId, rev: state.rev, state: state.savedState, reset: reset }).catch(function () { return { ok: false }; }).then(function (res) {
       var isSaved = !res.refused && res.ok !== false && (!res.elsewhere || Boolean(res.isKept));
       if (isSaved) saySaved();
       /* What went to the browser had this change in it. */

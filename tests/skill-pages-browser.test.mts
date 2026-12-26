@@ -2803,6 +2803,7 @@ for (const [skill, path] of SKILL_PAGES) {
     const tab = await openTab(openedUrls[0]!, { apart: true });
     cleanups.push(() => tab.close());
     await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the browser has the page');
+    assert.equal(await tab.js("document.querySelector('.sp-hosted-title').textContent"), data.title);
     assert.equal(await tab.js(shows), picked);
     assert.equal(openedUrls.length, 1);
   });
@@ -2834,17 +2835,35 @@ test('a press delayed past the reload acknowledgement keeps the destination pick
   const pane = await mount(1);
   assert.notEqual(await pane.iframeJs(shows), picks);
   const press = Promise.withResolvers<void>();
-  host.holds = args => (args.op === 'popout' ? press.promise : undefined);
+  const save = Promise.withResolvers<void>();
+  const pageId = first.structuredContent.pageId;
+  let reloaded = false;
+  host.passes = (args, answer) => {
+    if (args.pageId === pageId && args.op === 'ack' && args.requestId.startsWith('reload-') && answer.structuredContent?.ok) reloaded = true;
+    return answer;
+  };
+  host.holds = args => args.op === 'popout' ? press.promise : args.op === 'state' ? save.promise : undefined;
+  await pane.iframeJs(WATCH_SAVES);
+  await pane.iframeJs("document.querySelector('#viewSheet').click()");
+  await waitFor(() => host.hostCalls.some(({ arguments: a }) => a.pageId === pageId && a.op === 'state'), 'the old save is on its way');
   await pane.iframeJs(pressing('Open in browser'));
   await waitFor(() => opsOf(host).includes('popout'), 'the press is on its way');
-  assert.equal((await open('Second', first.structuredContent.pageId)).isError, undefined);
-  await waitFor(() => ranOf(host).some(id => id.startsWith('reload-')), 'the pane has applied the reload');
+  assert.equal((await open('Second', pageId)).isError, undefined);
+  await waitFor(() => reloaded, 'the service has accepted the reload acknowledgement');
+  save.resolve();
+  await pane.iframeJs(SAVED);
   press.resolve();
   await waitFor(() => openedUrls.length > 0, 'the browser opens');
   const copy = await openTab(openedUrls[0]!, { apart: true });
   cleanups.push(() => copy.close());
   await waitFor(async () => (await statusOf(copy)) === 'Popped out', 'the browser is connected');
   assert.equal(await copy.js(shows), picks);
+  const again = await open('Second');
+  const fresh = await openPaneHost(client, [again]);
+  const reopened = await openTab(fresh.urlOf(0));
+  cleanups.push(() => reopened.close());
+  await isNow(reopened, 'Live', 'the destination opens again');
+  assert.equal(await reopened.iframeJs(shows), picks);
 });
 
 /** Two cards of one page, of which the second has it. */
