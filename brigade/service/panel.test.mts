@@ -1087,7 +1087,7 @@ test('GRIM-126: the plan is the newest one there is, without a limit whose reset
   assert.deepEqual(plans(), []);
 }));
 
-test('GRIM-240: Antigravity quota reads are shared and both groups have independent choices', async t => {
+test('GRIM-240: Antigravity quota reads are shared and both groups are shown', async t => {
   const now = Date.parse('2026-12-06T12:00:00Z');
   t.mock.timers.enable({ apis: ['Date'], now });
   const hours = new Date(now + 120 * MINUTE).toISOString();
@@ -1099,15 +1099,14 @@ test('GRIM-240: Antigravity quota reads are shared and both groups have independ
     { buckets: [bucket('unknown-5h', '5h', 0.5, hours)] },
   ] } } });
   let reads = 0;
-  const { plans, turn } = openUsage({ folder: at.folder, readAgy: async () => (++reads, raw) });
+  const { plans } = openUsage({ folder: at.folder, readAgy: async () => (++reads, raw) });
   plans();
   plans();
   await new Promise(setImmediate);
   assert.equal(reads, 1);
-  assert.equal(turn('antigravity-claude-gpt', true), true);
   assert.deepEqual(plans().filter(plan => plan.harness === 'antigravity'), [
     { key: 'antigravity-gemini', harness: 'antigravity', name: 'Gemini', isOpen: false, readAt: now, hours: { percent: 50, resetsAt: Date.parse(hours) }, week: { percent: 75, resetsAt: Date.parse(week) } },
-    { key: 'antigravity-claude-gpt', harness: 'antigravity', name: 'Claude and GPT', isOpen: true, readAt: now, hours: { percent: 0 }, week: { percent: 25, resetsAt: Date.parse(week) } },
+    { key: 'antigravity-claude-gpt', harness: 'antigravity', name: 'Claude and GPT', isOpen: false, readAt: now, hours: { percent: 0 }, week: { percent: 25, resetsAt: Date.parse(week) } },
   ]);
   raw = '{';
   t.mock.timers.setTime(Date.parse(hours) + 1);
@@ -1180,13 +1179,12 @@ test('GRIM-250: the Codex plan stands beside the others, is read once for all, a
   const week = { percent: 40, resetsAt: now + 5000 * MINUTE };
   let reading: CodexReading | 'throws' | undefined = { readAt: now, hours, week };
   let reads = 0;
-  const { plans, turn } = openUsage({ folder: at.folder, readCodex: async () => { ++reads; if (reading === 'throws') throw new Error('no'); return reading; } });
+  const { plans } = openUsage({ folder: at.folder, readCodex: async () => { ++reads; if (reading === 'throws') throw new Error('no'); return reading; } });
   const codex = () => plans().filter(plan => plan.harness === 'codex');
   assert.deepEqual(codex(), []);
   await new Promise(setImmediate);
   assert.deepEqual(codex(), [{ harness: 'codex', name: 'Codex', isOpen: false, readAt: now, hours, week }]);
   assert.equal(reads, 1, 'one read is shared');
-  assert.equal(turn('codex', true), true);
   reading = 'throws';
   t.mock.timers.setTime(now + 30 * MINUTE);
   codex();
@@ -1198,7 +1196,7 @@ test('GRIM-250: the Codex plan stands beside the others, is read once for all, a
   codex();
   await new Promise(setImmediate);
   assert.equal(reads, 3);
-  assert.deepEqual(codex(), [{ harness: 'codex', name: 'Codex', isOpen: true, readAt: now, week }], 'a failed read keeps an unexpired limit');
+  assert.deepEqual(codex(), [{ harness: 'codex', name: 'Codex', isOpen: false, readAt: now, week }], 'a failed read keeps an unexpired limit');
   t.mock.timers.setTime(week.resetsAt + 1);
   assert.deepEqual(codex(), []);
 });
@@ -1246,8 +1244,8 @@ test('GRIM-615: Codex and Antigravity are read every 30 minutes, and every 5 pas
   }
 });
 
-// Holds brigade-panel C132.
-test('GRIM-126: the snapshot has the plans of a lead\'s usage, and the service remembers what is open', () => withConfig(async config => {
+// Holds brigade-panel C132, brigade-panel C180.
+test('GRIM-126, GRIM-785: the snapshot has the plans of a lead\'s usage, all closed, and the service remembers the Autonomy part alone', () => withConfig(async config => {
   const now = Date.now();
   ofMod(config, 'grimoire-inline', 'plan.json', { version: 1, at: now, seven_day: { percent: 32, resetsAt: now + 9000 * MINUTE } });
   const service = await serve({ readCodex: async () => ({ readAt: now, week: { percent: 40, resetsAt: now + 9000 * MINUTE } }) });
@@ -1256,37 +1254,33 @@ test('GRIM-126: the snapshot has the plans of a lead\'s usage, and the service r
   await lead.snapshot(); // It starts the Codex read, which the next one has.
   const { usage } = await lead.snapshot();
   assert.deepEqual(usage.map(({ name, isOpen }: any) => [name, isOpen]), [['Claude', false], ['Codex', false]]);
-  isRefused(await lead.press('panel_open_plan', { harness: 'gemini', isOpen: true }), PANEL_REFUSALS.input);
-  assert.deepEqual((await lead.press('panel_open_plan', { harness: 'codex', isOpen: false })).structuredContent, { isOpen: false });
-  isRefused(await lead.press('panel_open_plan', { harness: 'claude', isOpen: 1 }), PANEL_REFUSALS.input);
-  assert.deepEqual((await lead.press('panel_open_plan', { harness: 'claude', isOpen: true })).structuredContent, { isOpen: true });
-  await lead.press('panel_open_plan', { harness: 'autonomy', isOpen: false });
+  isRefused(await lead.press('panel_open_plan', { harness: 'claude', isOpen: true }), PANEL_REFUSALS.input);
+  isRefused(await lead.press('panel_open_plan', { harness: 'autonomy', isOpen: 1 }), PANEL_REFUSALS.input);
   await service.close();
+  writeFileSync(join(at.folder, 'panel.json'), JSON.stringify({ open: ['claude', 'codex', 'autonomy-shut'] })); // As an older version left it.
   await serve();
   const next = await app();
   const kept = await next.snapshot({}, B);
-  assert.deepEqual([kept.usage[0].isOpen, kept.isAutonomyShut], [true, true], 'and the Autonomy part (C132)');
-  await next.press('panel_open_plan', { harness: 'claude', isOpen: false });
-  assert.equal((await next.snapshot({}, B)).usage[0].isOpen, false);
+  assert.deepEqual([kept.usage[0].isOpen, kept.isAutonomyShut], [false, true]);
   rmSync(join(at.folder, 'panel.json'));
   mkdirSync(join(at.folder, 'panel.json'));
-  isRefused(await next.press('panel_open_plan', { harness: 'claude', isOpen: true }), PANEL_REFUSALS.unkept);
+  isRefused(await next.press('panel_open_plan', { harness: 'autonomy', isOpen: true }), PANEL_REFUSALS.unkept);
 }));
 
 // --- a page in a browser (brigade-panel C31) ---
 
 // Holds brigade-panel C132.
-test('C132: the service keeps whether the Autonomy part is closed, for a page in an app and in a browser, beside which plan is open', async t => {
+test('C132: the service keeps whether the Autonomy part is closed, for a page in an app and in a browser', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
   const page = await inBrowser(web, lead);
   const shut = async () => [(await lead.snapshot()).isAutonomyShut, (await page.snapshot({ lead: A })).isAutonomyShut];
   assert.deepEqual(await shut(), [undefined, undefined], 'open at first');
-  await lead.press('panel_open_plan', { harness: 'codex', isOpen: true });
+  writeFileSync(join(at.folder, 'panel.json'), JSON.stringify({ open: ['claude'] })); // An older version kept a plan, and a press here drops it (GRIM-785).
   assert.deepEqual((await page.call('panel_open_plan', { harness: 'autonomy', isOpen: false })).data, { isOpen: false });
   assert.deepEqual(await shut(), [true, true]);
-  assert.deepEqual(JSON.parse(readFileSync(join(at.folder, 'panel.json'), 'utf8')), { open: ['codex', 'autonomy-shut'] });
+  assert.deepEqual(JSON.parse(readFileSync(join(at.folder, 'panel.json'), 'utf8')), { open: ['autonomy-shut'] });
   says(await page.call('panel_open_plan', { harness: 'codex', isOpen: false }), PANEL_REFUSALS.input);
   isRefused(await lead.tool('panel_open_plan', { harness: 'autonomy', isOpen: true }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
   assert.deepEqual((await lead.press('panel_open_plan', { harness: 'autonomy', isOpen: true })).structuredContent, { isOpen: true });

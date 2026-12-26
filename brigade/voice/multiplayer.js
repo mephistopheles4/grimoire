@@ -357,16 +357,7 @@ function createMultiplayer(given) {
 
   function place() {
     const at = document.getElementById('multiplayer-button')?.getBoundingClientRect();
-    if (!at) return;
-    pop.style.right = `${popover.popRight(innerWidth, at.right, pop.offsetWidth)}px`;
-    pop.style.maxHeight = '';
-    const tall = pop.offsetHeight;
-    const below = innerHeight - at.bottom - 20;
-    const above = at.top - 20;
-    // Below the button when it fits, else on the side with more room, and else over the page from its top.
-    if (below >= tall || (below >= above && below >= 360)) Object.assign(pop.style, { top: `${at.bottom + 8}px`, bottom: 'auto', maxHeight: `${below}px` });
-    else if (above >= tall) Object.assign(pop.style, { top: 'auto', bottom: `${innerHeight - at.top + 8}px` });
-    else Object.assign(pop.style, { top: '12px', bottom: 'auto', maxHeight: `${innerHeight - 24}px` });
+    if (at) popover.placeBy(pop, at);
   }
 
   function redraw() {
