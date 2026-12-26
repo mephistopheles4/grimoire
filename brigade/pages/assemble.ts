@@ -45,9 +45,10 @@ html.sp-in-app dialog:modal{inset:var(--sp-safe-top,0px) var(--sp-safe-right,0px
 html.sp-in-app dialog:modal>.vl-tool-sheet{max-height:calc(100vh - var(--sp-safe-top,0px) - var(--sp-safe-bottom,0px) - 24px)}
 html.sp-in-app .vl-tour{width:min(44ch,calc(100vw - var(--sp-safe-left,0px) - var(--sp-safe-right,0px) - 2*var(--vl-s2)));max-height:calc(100vh - var(--sp-safe-top,0px) - var(--sp-safe-bottom,0px) - 2*var(--vl-s2))}
 html.sp-in-app :is(.sp-hosted-bar,.sp-hosted-left,.sp-hosted-right){flex-wrap:wrap}
+html.sp-in-app body{margin:0}
 html.sp-hosted,html body{height:auto}
 html.sp-hosted body,html.sp-hosted .vl-tool{min-height:calc(100vh - var(--sp-dock-h,0px))}
-html.sp-in-chat body,html.sp-in-chat .vl-tool{min-height:0}
+html.sp-in-chat body,html.sp-in-chat .vl-tool{height:auto;min-height:0;overflow:visible}
 .sp-hosted-dock{position:fixed;left:0;right:0;bottom:0;z-index:10;padding:0 var(--sp-safe-right,0px) var(--sp-safe-bottom,0px) var(--sp-safe-left,0px);background:var(--vl-paper,#fffdf7)}
 .sp-hosted-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 14px;background:var(--vl-surface,#f6f4ee);border-top:1px solid var(--vl-ink-30,#c8c3b8);font-family:var(--vl-font-sans,system-ui,sans-serif);font-size:12px;color:var(--vl-ink,#1c1b18)}
 .sp-hosted-left,.sp-hosted-right{display:flex;align-items:center;gap:8px;min-width:0}
@@ -75,7 +76,9 @@ html.sp-in-chat body,html.sp-in-chat .vl-tool{min-height:0}
 .sp-popout-card{margin:24px auto;max-width:460px;padding:20px;border:1px solid var(--vl-ink-30,#c8c3b8);background:var(--vl-paper,#fffdf7);font-family:var(--vl-font-sans,system-ui,sans-serif)}
 .sp-popout-card h2{margin:0 0 8px;font-size:16px}
 .sp-popout-card p{margin:0 0 14px;font-size:13px;line-height:1.5;color:var(--vl-ink-70,#57534a)}
-.sp-skill-mount{min-height:0}
+/* No box of its own, so a page can take the height of the body. */
+.sp-skill-mount{display:contents}
+.sp-skill-mount[hidden]{display:none}
 .sp-opening{margin:0;padding:16px;font-family:var(--vl-font-sans,system-ui,sans-serif);font-size:13px;line-height:1.5;color:var(--vl-ink,#1c1b18);white-space:pre-line}
 `.trim()
 

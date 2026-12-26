@@ -74,6 +74,13 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
         // An app passes a page's saves on in their order, which requests side by side would not keep.
         let lastSave = Promise.resolve();
         window.__uiMessages = [];
+        // As Claude does when the person moves the card to another pane, resizes that or puts the card back. In the chat the page asks for its height.
+        let mode = ${inScript((hostContext as { displayMode?: string }).displayMode ?? null)};
+        window.__show = (displayMode, width, height) => {
+          mode = displayMode;
+          Object.assign(frame.style, { width: width + 'px', ...(height ? { height: height + 'px' } : {}) });
+          tell({ method: 'ui/notifications/host-context-changed', params: { displayMode } });
+        };
         window.__messageAnswer = { result: {} };
         window.addEventListener('message', async ({ data: msg, source }) => {
           if (source !== frame.contentWindow || !msg || typeof msg !== 'object') return;
@@ -91,9 +98,9 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
             tell({ id: msg.id, ...(await answer) });
             window.__told = msg.params.arguments?.op;
           } else if (msg.method === 'ui/notifications/size-changed' && ${inScript(isSized)}) {
-            // As Claude does: the frame gets the height its page asks for, up to 5000 px.
+            // As Claude does: in the chat the frame gets the height its page asks for, up to 5000 px. In a pane it has the pane's.
             window.__heights = [...(window.__heights ?? []), msg.params.height];
-            frame.style.height = Math.min(msg.params.height, 5000) + 'px';
+            if (mode !== 'fullscreen') frame.style.height = Math.min(msg.params.height, 5000) + 'px';
           } else if (msg.method === 'ui/request-display-mode') {
             // As Claude does for a page that asks with no press of the person.
             tell({ id: msg.id, error: { code: -32000, message: 'Refused: no press.' } });

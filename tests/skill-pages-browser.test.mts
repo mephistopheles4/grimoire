@@ -1723,19 +1723,65 @@ test('a page in a Claude chat is as tall as what it shows, up to 640 px, also af
     await waitFor(async () => (await given()) === 640, `${what}: it grows to the most a page can have`);
     await fits('with much in it');
     // The app enlarges the page by its own button, and puts it back: the page only hears of it.
-    const enlarge = (displayMode: string, px: number) =>
-      pane.js(`(() => { const app = document.getElementById('app'); app.style.height = '${px}px'; window.__heights = []; app.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { displayMode: '${displayMode}' } }, '*'); })()`);
+    const enlarge = (displayMode: string, px: number) => pane.js(`(window.__heights = [], window.__show('${displayMode}', 1244, ${px}))`);
     await holds(120);
     await waitFor(async () => (await given()) < 300, `${what}: it shrinks again`);
     await enlarge('fullscreen', 1000);
     await waitFor(async () => (await shown()) >= 1000, `${what}: in the full view the page fills the window`);
+    await pane.js('window.__heights = []');
     await holds(1500);
     await drawn(30);
-    assert.equal(await given(), 1000, `${what}: the page asks for no height in the full view: ${await pane.js('window.__heights.join()')}`);
+    assert.equal(await pane.js('window.__heights.join()'), '', `${what}: the page asks for no height in the full view`);
     assert.ok((await shown()) >= 1500, `${what}: and shows more than 640 px of it`);
     await enlarge('inline', 1000);
     await waitFor(async () => (await given()) === 640, `${what}: back in the chat it has its limit again`);
     await fits('back in the chat');
+  }
+});
+
+/** From where a page ends to where its dock begins, how much there is to scroll, and what shows below the page's own box. */
+const PANE_SAYS = `(() => {
+  const root = document.documentElement;
+  const box = document.querySelector('#zones, #skill-mount > .vl-tool') ?? document.body;
+  const bottom = Math.round(document.querySelector('.sp-hosted-dock').getBoundingClientRect().top);
+  return { height: innerHeight, isWide: innerWidth > 900, toScroll: root.scrollHeight - innerHeight, below: bottom - Math.round(box.getBoundingClientRect().bottom + root.scrollTop) };
+})()`;
+
+test('a page in a pane of Claude fills it, at each size and also when it loads there, and is a card again in the chat (GRIM-719)', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
+  const openTab = await getBrowser();
+  for (const [what, path] of [['self-check', undefined], ...SKILL_PAGES] as [string, string | undefined][]) {
+    const card = `toolu_pane_${what}`;
+    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: what, ...(path ? { path } : {}), surface: 'mcp-app' }, ...inClaude(card) });
+    const open = async (looks: object) => {
+      const host = await openPaneHost(client, [opened], looks, OF_CLAUDE_PAGE, undefined, true);
+      const pane = await openTab(host.urlOf(0, { card }));
+      cleanups.push(() => pane.close());
+      await waitFor(() => pane.iframeJs("document.getElementById('sp-opening') === null"), `${what}: the page is drawn`);
+      return pane;
+    };
+    const fills = async (pane: Tab, width: number, height: number) => {
+      const at = `${what} at ${width}x${height}`;
+      await pane.js(`window.__show('fullscreen', ${width}, ${height})`);
+      // Groundtrack in a wide pane scrolls inside its parts. Any other page is as long as what it shows, and scrolls when that is longer than the pane.
+      const isWhole = height > 2400 || (what === 'groundtrack' && width > 900);
+      let says: any;
+      await waitFor(async () => {
+        says = await pane.iframeJs(PANE_SAYS);
+        return says.height === height && !(await pane.iframeJs("document.documentElement.classList.contains('sp-in-chat')")) && (isWhole ? says.toScroll === 0 && says.below >= 0 && says.below <= 8 : says.below <= 8);
+      }, `${at}: no empty band and no needless scroll bar`).catch(error => { throw new Error(`${error.message}: ${JSON.stringify(says)}`, { cause: error }); });
+    };
+    const pane = await open(LOOKS);
+    const given = () => pane.js("document.getElementById('app').offsetHeight");
+    for (const [width, height] of [[1500, 1000], [1000, 600], [760, 1000], [1500, 2600]] as const) await fills(pane, width, height);
+    await pane.js("window.__show('inline', 1244)");
+    const shown = () => pane.iframeJs('Math.ceil(document.documentElement.getBoundingClientRect().height)');
+    await waitFor(async () => (await given()) === Math.min(await shown(), 640), `${what}: back in the chat it is as high as what it shows`);
+    await pane.js('new Promise(done => { let left = 30; const next = () => (left-- ? requestAnimationFrame(next) : done(true)); next(); })');
+    // Each example shows more than a card holds. A page that takes its height from the card ends up at the card's own.
+    assert.equal((await shown()) > 640, what !== 'self-check', `${what}: ${await shown()} px in a card of ${await given()} px`);
+    // The app may load the page anew where it moves it to.
+    await fills(await open({ ...LOOKS, displayMode: 'fullscreen' }), 1400, 900);
   }
 });
 
