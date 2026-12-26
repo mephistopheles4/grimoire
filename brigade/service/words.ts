@@ -204,6 +204,9 @@ export const INBOX_SAYS = {
   lostHeld: (name: string, count: number) => `${name} has ended, and ${count === 1 ? '1 message' : `${count} messages`} from you or your members, held for it, ${count === 1 ? 'was' : 'were'} never delivered. Send what still matters again, once it is resumed or to another member.`,
   /** The same, to a member that sent them. */
   lostYours: (name: string, count: number) => `${name} has ended, and ${count === 1 ? '1 message' : `${count} messages`} of yours, held for it, ${count === 1 ? 'was' : 'were'} never delivered. Ask your lead who takes ${count === 1 ? 'it' : 'them'} now, if it still matters.`,
+  /** The same two when a turn that began with the message broke off: its harness may have refused it, or the member had read it (GRIM-774). */
+  unsureHeld: (name: string) => `${name} has ended: a turn of it broke off with an error, and it began with a message from you or your members, so that message may not have arrived. Read what ${name} wrote, then send it again if it still matters, once ${name} is resumed or to another member.`,
+  unsureYours: (name: string) => `${name} has ended: a turn of it broke off with an error, and it began with a message of yours, so that message may not have arrived. Ask your lead who takes it now, if it still matters.`,
   /** To every lead, after a service that ended with no hand-over (brigade-service C192). */
   lostInCrash: (names: readonly string[]) => `What the Brigade service held before it last started is gone, as after a crash. ${names.length > 0 ? `These members were live then, or had messages held for them: ${names.join(', ')}. If you or your members sent them a message that still waited, or a message to a lead,` : 'If you or your members sent a message to a lead that had not read it,'} send what still matters again.`,
   /** What a lead's wait answers when a message came to its inbox, which follows beside the answer. */

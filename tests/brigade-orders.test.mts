@@ -34,7 +34,7 @@ type Lead = 0 | 1;
 type Event =
   | { do: 'send'; to: Name; from: Lead | 'owner' | 'peer' }
   | { do: 'interrupt' | 'pause' | 'resume' | 'stop' | 'take over'; member: Name; by: Lead }
-  | { do: 'turn begins' | 'turn ends' | 'program ends' | 'prompt fails'; member: Name }
+  | { do: 'turn begins' | 'turn ends' | 'program ends' | 'prompt fails' | 'turn fails'; member: Name }
   | { do: 'tell'; to: Lead; from: Name | 'other lead' }
   | { do: 'read' | 'leave' | 'return'; lead: Lead }
   /** `new chat`: another chat takes that lead's id while the first is still there. `join`: that lead takes the other's id, and the two are one. */
@@ -47,6 +47,7 @@ type Event =
 /** `a` works, and each kind of sender has sent it a message, which is held. */
 const HELD: Event[] = [{ do: 'turn begins', member: 'a' }, ...([0, 'peer', 0, 1, 'owner'] as const).map((from): Event => ({ do: 'send', to: 'a', from }))];
 const begins = (member: Name): Event => ({ do: 'turn begins', member });
+const turnFails = (member: Name): Event => ({ do: 'turn fails', member });
 const stop = (member: Name, by: Lead = 0): Event => ({ do: 'stop', member, by });
 const takeOver = (member: Name, by: Lead): Event => ({ do: 'take over', member, by });
 const at = (what: 'read' | 'leave' | 'return' | 'new chat' | 'join', lead: Lead): Event => ({ do: what, lead });
@@ -121,6 +122,13 @@ const KNOWN: Event[][] = [
   // A message of the lead's own is lost after another took the member over: the one that sent it hears.
   [begins('a'), { do: 'send', to: 'a', from: 0 }, restart('later', [false, true]), takeOver('a', 1), stop('a', 1)],
   [begins('a'), { do: 'send', to: 'a', from: 0 }, at('leave', 0), takeOver('a', 1), restart('later'), stop('a', 1)],
+  // A turn breaks off, and what it began with may not have arrived: a message of each sender, or news of a loss.
+  ...([0, 1, 'peer', 'owner'] as const).map((from): Event[] => [{ do: 'send', to: 'a', from }, turnFails('a')]),
+  [...HELD, { do: 'turn ends', member: 'a' }, turnFails('a'), restart(), ...READ],
+  [begins('b'), { do: 'send', to: 'a', from: 'peer' }, turnFails('a'), stop('b')],
+  [begins('b'), { do: 'send', to: 'a', from: 'peer' }, turnFails('a'), crash()],
+  [begins('a'), { do: 'send', to: 'a', from: 'peer' }, stop('a'), turnFails('b')],
+  [{ do: 'send', to: 'a', from: 1 }, turnFails('a'), at('leave', 1), takeOver('a', 0), restart(), at('return', 1)],
   // `b` has read that its message was lost, so no crash names the member that it was for.
   [begins('a'), begins('b'), { do: 'send', to: 'a', from: 'peer' }, stop('a'), { do: 'turn ends', member: 'b' }, crash()],
 ];
@@ -158,6 +166,8 @@ async function world(isSteering: boolean, salt: number) {
   let now = 1_800_000_000_000;
   /** Each text a member's program was given, in order, over every service. */
   const given: Record<Name, string[]> = { a: [], b: [] };
+  /** What the turn under way of each began with. */
+  const opened: Record<Name, string | undefined> = { a: undefined, b: undefined };
   /** The members whose program refused a prompt, until the test has seen it. */
   const refused = new Set<Name>();
   /** What went wrong where no assertion of the test's own can say so. */
@@ -171,8 +181,13 @@ async function world(isSteering: boolean, salt: number) {
   const { start } = agent;
   const harness = Object.assign(agent, {
     async start(asked: Parameters<typeof start>[0], events: Events) {
-      const { child, send, steer, ...running } = await start.call(agent, asked, events) as Awaited<ReturnType<typeof start>> & { steer?: (message: string, firstLine?: string) => Promise<'injected' | 'idle' | 'none'> };
       const name = asked.input.name as Name;
+      const seen: Events = { ...events, state(state, ...more) {
+        if (state === 'idle') opened[name] = undefined;
+        events.state(state, ...more);
+      } };
+      opened[name] = undefined;
+      const { child, send, steer, ...running } = await start.call(agent, asked, seen) as Awaited<ReturnType<typeof start>> & { steer?: (message: string, firstLine?: string) => Promise<'injected' | 'idle' | 'none'> };
       return {
         ...running,
         child: { ...child, pid: ++pid },
@@ -181,6 +196,7 @@ async function world(isSteering: boolean, salt: number) {
             refused.add(name);
             throw problem;
           });
+          opened[name] = message;
           given[name].push(message);
         },
         ...(steer ? { steer: async (message: string, firstLine?: string) => {
@@ -230,6 +246,10 @@ async function world(isSteering: boolean, salt: number) {
   let sends = 0;
   /** Told as held or delivered, and not given yet. */
   const pending: Record<Name, Sent[]> = { a: [], b: [] };
+  /** What each was given, by its text. */
+  const taken: Record<Name, Map<string, Sent>> = { a: new Map(), b: new Map() };
+  /** The owner's messages that a turn which broke off began with. */
+  const unsureOwner: Record<Name, string[]> = { a: [], b: [] };
   /** What waits in each lead's inbox, by its sender. */
   const waiting: { text: string; from: string }[][] = [[], []];
   /** The leads that have to hear of a crash, for a message to a lead was lost in it. */
@@ -300,6 +320,11 @@ async function world(isSteering: boolean, salt: number) {
       assert.ok(text.includes(says(name!, Number(count))), `C192: ${by === undefined ? 'b' : `lead ${by}`} was told of ${name} in words for another`);
       if (by === undefined) owedPeer[name as Name] -= Number(count);
     }
+    for (const [, name] of text.matchAll(/\b([ab]) has ended: a turn of it broke off/g)) {
+      heard[by ?? PEER]![name as Name]++;
+      assert.ok(text.includes((by === undefined ? INBOX_SAYS.unsureYours : INBOX_SAYS.unsureHeld)(name!)), `C192: ${by === undefined ? 'b' : `lead ${by}`} was told of ${name}'s broken turn in words for another`);
+      if (by === undefined) owedPeer[name as Name]--;
+    }
     if (by === undefined) return;
     assert.ok(text.split('as after a crash').length <= 2, `C192: lead ${by} was told of crashes in more than one line`);
     // A crash that hit no member is told of only for a message to a lead.
@@ -349,7 +374,7 @@ async function world(isSteering: boolean, salt: number) {
     for (const name of NAMES) {
       if (leadOf[name] === by) leadOf[name] = to;
       if (leadOf[name] === to) goneFrom[name] = undefined;
-      for (const one of pending[name]) if (one.from === String(by)) one.from = String(to);
+      for (const one of [...pending[name], ...taken[name].values()]) if (one.from === String(by)) one.from = String(to);
       copied[to]![name] = Math.max(copied[to]![name], heard[to]![name]) + Math.max(copied[by]![name], heard[by]![name]);
       heard[to]![name] += heard[by]![name];
       lostOf[to]![name] += lostOf[by]![name];
@@ -388,8 +413,9 @@ async function world(isSteering: boolean, salt: number) {
         if (of === undefined) continue;
         const at = pending[name].findIndex(one => one.text === of);
         assert.notEqual(at, -1, `C191: ${name} was given "${of}" again, or after its sender was told that it was lost`);
-        const [taken] = pending[name].splice(at, 1);
-        const before = pending[name].slice(0, at).find(one => one.by === taken!.by && !taken!.isFirst);
+        const [one] = pending[name].splice(at, 1);
+        taken[name].set(of, one!);
+        const before = pending[name].slice(0, at).find(other => other.by === one!.by && !one!.isFirst);
         assert.equal(before, undefined, `C191: ${name} was given "${of}" before "${before?.text}" of the same sender`);
       }
     }
@@ -402,17 +428,32 @@ async function world(isSteering: boolean, salt: number) {
     }
   }
   /** The member has ended: what it was not given is lost. */
-  function ended(name: Name): void {
+  function ended(name: Name, unsure: readonly Sent[] = []): void {
     takeGiven();
     if (name === 'b') peerEnded();
     isLive[name] = isPaused[name] = false;
-    lost[name] += pending[name].filter(({ from }) => from !== 'owner').length;
-    for (const lead of [0, 1] as const) lostOf[lead]![name] += pending[name].filter(({ from }) => from === String(lead)).length;
-    const ofPeer = pending[name].filter(({ from }) => from === 'peer').length;
+    const untaken = [...pending[name], ...unsure];
+    lost[name] += untaken.filter(({ from }) => from !== 'owner').length;
+    for (const lead of [0, 1] as const) lostOf[lead]![name] += untaken.filter(({ from }) => from === String(lead)).length;
+    const ofPeer = untaken.filter(({ from }) => from === 'peer').length;
     if (isLive.b && resumes !== 'later') owedPeer[name] += ofPeer;
     else lostOf[leadOf.b]![name] += ofPeer;
     lostOwner[name].push(...pending[name].filter(({ from }) => from === 'owner').map(({ text }) => text));
     pending[name] = [];
+  }
+
+  /** The turn of a member breaks off, and nobody knows whether it had read what the turn began with. */
+  function broken(name: Name): void {
+    takeGiven();
+    const text = opened[name] ?? '';
+    const one = taken[name].get(/^message \d+$/.exec(text.split('\n')[0]!)?.[0] ?? '');
+    if (one?.from === 'owner') unsureOwner[name].push(one.text);
+    // News goes on to the lead, which hears it beside `b`.
+    for (const [, of, count] of text.matchAll(/\b([ab]) has ended(?:, and (\d+) messages? |: a turn of it broke off)/g)) {
+      lostOf[leadOf[name]]![of as Name] += Number(count ?? 1);
+      copies[of as Name] += Number(count ?? 1);
+    }
+    ended(name, one ? [one] : []);
   }
 
   /** The rules that can be seen after every event. */
@@ -532,7 +573,7 @@ async function world(isSteering: boolean, salt: number) {
         waiting[before] = waiting[before]!.filter(({ from }) => !isLast && from !== member);
       }
       goneFrom[member] = undefined;
-    } else if (event.do === 'turn begins' || event.do === 'turn ends' || event.do === 'program ends' || event.do === 'prompt fails') {
+    } else if (event.do === 'turn begins' || event.do === 'turn ends' || event.do === 'program ends' || event.do === 'prompt fails' || event.do === 'turn fails') {
       const { member } = event;
       const fake = harness.members.get(member)!;
       if (!isLive[member] || resumes === 'later') return;
@@ -545,6 +586,10 @@ async function world(isSteering: boolean, salt: number) {
       if (event.do === 'program ends') {
         fake.events.failed('ended');
         ended(member);
+      }
+      if (event.do === 'turn fails') {
+        broken(member);
+        fake.events.failed('turn');
       }
       if (event.do === 'prompt fails') {
         fake.problem = new Error('the prompt was refused');
@@ -656,6 +701,7 @@ async function world(isSteering: boolean, salt: number) {
     for (const name of NAMES) {
       const delivery = (text: string) => members.messages(memberIds[name]).messages.find(one => one.text === text)?.delivery;
       for (const text of lostOwner[name]) assert.equal(delivery(text), 'lost', `C192: the owner's "${text}" to ${name}`);
+      for (const text of unsureOwner[name]) assert.equal(members.messages(memberIds[name]).messages.find(one => one.text === text)?.unsure, true, `C192: the owner's "${text}" to ${name}, whose turn broke off`);
       for (const text of cutOwner[name]) assert.match(delivery(text) ?? 'gone', /^(held|paused|lost)$/, `C192: the owner's "${text}" to ${name}, which a crash took`);
     }
   }
@@ -706,7 +752,7 @@ test('brigade-service C191 to C195 (GRIM-762): no random order of events breaks 
   const event = fc.oneof(
     { weight: 8, arbitrary: fc.record({ do: fc.constant('send'), to: member, from: fc.constantFrom(0, 1, 'owner', 'peer') }) },
     { weight: 5, arbitrary: fc.record({ do: fc.constantFrom('interrupt', 'pause', 'resume', 'stop', 'stop', 'take over'), member, by: steering }) },
-    { weight: 6, arbitrary: fc.record({ do: fc.constantFrom('turn begins', 'turn begins', 'turn begins', 'turn ends', 'program ends', 'prompt fails'), member }) },
+    { weight: 6, arbitrary: fc.record({ do: fc.constantFrom('turn begins', 'turn begins', 'turn begins', 'turn ends', 'program ends', 'prompt fails', 'turn fails'), member }) },
     { weight: 3, arbitrary: fc.record({ do: fc.constant('tell'), to: lead, from: fc.constantFrom('a', 'b', 'other lead') }) },
     { weight: 4, arbitrary: fc.record({ do: fc.constantFrom('read', 'leave', 'return', 'return'), lead }) },
     { weight: 2, arbitrary: fc.record({ do: fc.constantFrom('new chat', 'join', 'join'), lead }) },

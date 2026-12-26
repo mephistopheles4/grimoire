@@ -207,7 +207,7 @@
         if (of !== ui || hasEnded) return;
         if (isOver) return end();
         its.isLost = !data;
-        if (data) Object.assign(its, { messages: [...its.messages.filter(({ n }) => n < (from ?? 0)), ...data.messages], isCut: data.isCut, isRead: true, wrote });
+        if (data) Object.assign(its, { messages: [...its.messages.filter(({ n }) => n < (from ?? 0)), ...data.messages].map(one => (data.unsure?.includes(one.n) ? { ...one, unsure: true } : one)), isCut: data.isCut, isRead: true, wrote });
         render();
         if (data) {
           readWritten(); // It can have written more meanwhile.
@@ -1396,6 +1396,8 @@
     paused: 'held while it is paused', lost: 'not delivered: the session or the service ended',
   };
 
+  const UNSURE = 'may not have arrived: the turn that began with it broke off';
+
   /** Opens a member's chat. The messages drawn before mark where the new ones begin (M3). */
   function openChatOf(id, isFocused = true) {
     ui.chat = id;
@@ -1471,17 +1473,18 @@
   }
 
   /** One message: the member's in plain type at the left, the owner's or a guest's on a fill at the right with where it went under it (M3, M4). */
-  function message({ n, at, text, from, guest, delivery, leadSaw, noLead }, name, member) {
+  function message({ n, at, text, from, guest, delivery, unsure, leadSaw, noLead }, name, member) {
     if (from !== 'owner') {
       return h('li', { key: n, class: 'theirs' },
         h('p', { class: 'by' }, h('span', { class: 'strong any' }, name), h('span', { class: 'small soft' }, when(at))),
         body(member, n, text));
     }
     const lead = leadSaw === true ? [' · ', h('span', { class: 'saw' }, icon('eye'), 'lead saw it')] : noLead === true ? ' · lead has not seen it' : '';
+    const went = unsure === true ? UNSURE : DELIVERY[delivery];
     return h('li', { key: n, class: 'mine' },
       guest !== undefined && h('p', { class: 'by' }, h('span', { class: 'strong any' }, guest)),
       h('div', { class: 'bubble' }, h('span', { class: 'unseen' }, guest === undefined ? 'You: ' : `${guest}: `), body(member, n, text)),
-      h('p', { class: 'small soft' }, when(at), DELIVERY[delivery] ? ` · ${DELIVERY[delivery]}` : '', lead));
+      h('p', { class: 'small soft' }, when(at), went ? ` · ${went}` : '', lead));
   }
 
   /** The chat with one member: its line, the conversation oldest first, what it waits on, and the box (S2). */
