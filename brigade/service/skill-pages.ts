@@ -1333,8 +1333,7 @@ export function openSkillPages(options: SkillPagesOptions) {
             }
           }
         }
-        // A Claude chat may keep the answer, and the link signs its holder in.
-        return { ok: true, poppedOut: true, openedByHost, ...(openedByHost && !pageOf(session.host) ? {} : { url }) }
+        return { ok: true, poppedOut: true, openedByHost, ...(openedByHost ? {} : { url }) }
       }
 
       if (op === 'detach') {

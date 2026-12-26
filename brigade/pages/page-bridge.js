@@ -961,7 +961,10 @@
     if (isKept === undefined) isKept = state.skill && state.skill !== 'page' && !state.quiet;
     var words = 'This page has closed. NEXT: Ask in the chat to open it again' + (isKept ? '; your answers are kept.' : '.');
     sayInPlace(words);
-    if (state.activeSkill) setBarNotice(words);
+    if (state.activeSkill) {
+      setPaused(true);
+      setBarNotice(words);
+    }
   }
 
   /* What the person reads when the service refuses their press. For a page that is gone, the service's next step is one for the model. */
@@ -1138,9 +1141,8 @@
       });
     }
     if (cmd.kind === 'close') {
-      state.closed = true;
       state.polling = false;
-      updateBar();
+      endAsGone();
       return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: true });
     }
     return Promise.resolve();
@@ -1199,10 +1201,8 @@
         if (res && res.epoch) state.pollEpoch = String(res.epoch);
         if (res && typeof res.version === 'number') state.pollVersion = res.version;
         if (res && res.closed) {
-          state.closed = true;
-          state.connected = false;
           state.polling = false;
-          updateBar();
+          endAsGone();
           return;
         }
         if (res && res.poppedOut !== undefined && Boolean(res.poppedOut) !== state.poppedOut) {
@@ -1533,8 +1533,10 @@
       followTheme();
     });
     app.onteardown = function () {
+      var shouldDetach = !state.closed && !state.quiet && Boolean(state.pageId && state.view);
       state.closed = true;
       state.polling = false;
+      if (shouldDetach) void callSync({ op: 'detach', pageId: state.pageId }).catch(function () {});
       if (state.quiet && state.draft !== state.keptDraft) return giveDraft().then(function () { return {}; });
       return Promise.resolve({});
     };
@@ -1755,7 +1757,7 @@
     if (state.leaving !== presses) return isOpen;
     if (!isOpen && presses.count > 0) return false;
     state.leaving = null;
-    setPaused(state.elsewhere === true);
+    setPaused(state.elsewhere === true || state.closed === true);
     if (ensureHostedBar().noticeEl.textContent === LEAVING) setBarNotice('');
     return true;
   }

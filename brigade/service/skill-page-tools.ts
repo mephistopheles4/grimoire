@@ -442,8 +442,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if (pageOf(who.host)?.needsCode) {
           vouchSentence = getOrCreateVouch(resolved.leadId).sentence
         }
-        // Claude keeps this answer, and the link signs its holder in. So it is there only for a person who sees no copy in a browser.
-        const url = isClaudeThatDraws(who) && res.isShown ? undefined : res.url
+        const url = getsSkillPages(who) && res.isShown ? undefined : res.url
         const surfaceNote = url ? `surface=${res.surface}, url=${url}` : `surface=${res.surface}`
         const lines = [
           `${res.reloaded ? 'Skill page reloaded' : 'Skill page opened'}: ${res.title} (${res.skill}, pageId=${res.pageId}, ${surfaceNote}).`,
