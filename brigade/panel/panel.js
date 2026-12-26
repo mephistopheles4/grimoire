@@ -445,6 +445,8 @@
     else mark('over'); // Skipping never leaves the page.
   });
 
+  /** The lead a press names: the chosen one. In Claude's chat a cleared chat leads anew, so there it is the one the page drew. */
+  const leadPressed = () => lead ?? (host.app === 'claude-code' ? snap?.activeLead : undefined);
   const OF_NO_LEAD = ['panel_mic_command', 'panel_open_plan'];
   /**
    * One press that calls the service. Its control stays off until what it did is drawn (X7, D7).
@@ -452,17 +454,13 @@
    */
   async function press(place, word, tool, inputs, taken) {
     if (isWaiting(place)) return {};
-    if (host.words?.looks && tool !== 'panel_request_detail') {
-      note(place, host.words.looks, { stays: true, tone: 'warn' });
-      render();
-      return {};
-    }
     const of = ui;
     const old = ui.notes.get(place);
     if (old) old.until = old.at + SHOWN_FOR;
     ui.busy.set(place, { word, after: Infinity });
     render();
-    const { data, refused, hasEnded: isOver } = await host.call(tool, lead === undefined || OF_NO_LEAD.includes(tool) ? inputs : { ...inputs, lead });
+    const pressedFor = leadPressed();
+    const { data, refused, hasEnded: isOver } = await host.call(tool, !pressedFor || OF_NO_LEAD.includes(tool) ? inputs : { ...inputs, lead: pressedFor });
     const answeredAt = turn;
     if (isOver) end();
     if (hasEnded) return { data, answeredAt };
@@ -1204,7 +1202,8 @@
     const cards = snap.cards.filter(({ uid }) => chosen.includes(uid)).map(({ title, member }) => (member ? { title, member: member.id } : { title }));
     for (const uid of chosen) isDismissed ? dismissed.add(uid) : dismissed.delete(uid);
     dismissing.calls += 1;
-    const { data, refused, hasEnded: isOver } = await host.call('panel_dismiss', { cards, isDismissed, ...(lead === undefined ? {} : { lead }) });
+    const pressedFor = leadPressed();
+    const { data, refused, hasEnded: isOver } = await host.call('panel_dismiss', { cards, isDismissed, ...(pressedFor ? { lead: pressedFor } : {}) });
     dismissing.calls -= 1;
     dismissing.after = turn;
     if (isOver) end();
@@ -2209,7 +2208,6 @@
       h('header', { key: 'header' },
         snap.fallbackMode && leadBar(),
         noteAt('popout'),
-        host.words?.looks && h('div', { key: 'looks', class: 'notice' }, h('p', { class: 'soft' }, host.words.looks)),
         isStale() && h('div', { key: 'stale', class: 'notice warn' }, icon('warning'), h('p', {}, staleWords())),
         untold.has(snap.activeLead) && notTold(),
         snap.sentence && !snap.fallbackMode && !isVouched() && vouch(),

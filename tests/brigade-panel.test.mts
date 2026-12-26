@@ -2088,11 +2088,28 @@ test("GRIM-767: beside Claude's chat the page is whole, asks at most every 5 sec
   assert.deepEqual([app.messages, callsOf('panel_next_wake')], [[], []]);
 });
 
-test("GRIM-767: a press beside Claude's chat changes nothing yet, and says where to press", async () => {
-  const { app, seen, press } = await inClaude('fullscreen');
-  assert.match(seen(), /This page only shows\. To press something, type \/brigade browser\./);
-  await press('1 Manual');
-  assert.deepEqual([...new Set(app.calls.map(({ tool }: { tool: string }) => tool))], ['panel_snapshot']);
+test("GRIM-767: a press beside Claude's chat goes to the service, a line for the lead too, and the app is sent no message", async () => {
+  const { app, press, callsOf } = await openPage({ ...full(), autonomy: { level: 2, setAt: 1 } }, { host: 'claude-code', context: { displayMode: 'fullscreen' }, isText: true });
+  app.tools.panel_set_autonomy = () => ({ level: 1, previousLevel: 2, setAt: 3 });
+  app.tools.panel_send_line = () => ({ how: 'taken' });
+  await press('level-1');
+  assert.deepEqual(callsOf('panel_set_autonomy'), [{ tool: 'panel_set_autonomy', lead: LEAD, level: 1 }]);
+  assert.deepEqual(callsOf('panel_send_line'), [{ tool: 'panel_send_line', lead: LEAD, line: 'Autonomy level is now Manual. Call read_autonomy before continuing.' }]);
+  assert.deepEqual(app.messages, []);
+  const failed = await openPage({ cards: [failedCard('berth-planner')] }, { host: 'claude-code', context: { displayMode: 'fullscreen' }, isText: true });
+  await failed.press('Dismiss berth-planner');
+  assert.equal(failed.callsOf('panel_dismiss')[0].lead, LEAD);
+});
+
+test("GRIM-767: beside Claude's chat a member's messages that could not be read are asked for again after 5 seconds, and no sooner", async () => {
+  const opened = await openPage({ cards: [writes('tide-tables', writer([]).kept)] }, { host: 'claude-code', context: { displayMode: 'fullscreen' }, isText: true, tools: { panel_member_messages: () => 'no' } });
+  await chatWith(opened, 'tide-tables');
+  const reads = () => opened.callsOf('panel_member_messages').length;
+  assert.equal(reads(), 1);
+  await opened.passed(4900);
+  assert.equal(reads(), 1);
+  await opened.passed(200);
+  assert.equal(reads(), 2);
 });
 
 test("GRIM-767: a page that Claude moves beside the chat and back becomes whole, and small again", async () => {
@@ -3089,7 +3106,8 @@ test("GRIM-767: in Chrome the page beside Claude's chat fills its pane, clear of
   const probe = () => {
     const box = document.getElementById('panel')!.getBoundingClientRect();
     const foot = document.querySelector('footer')!.getBoundingClientRect();
-    const head = document.querySelector('header')!.getBoundingClientRect();
+    // The header has no box while it holds nothing.
+    const head = [...document.getElementById('panel')!.children].map(one => one.getBoundingClientRect()).find(({ height }) => height > 0)!;
     return { high: box.height, foot: Math.round(foot.bottom), head: Math.round(head.top), left: Math.round(head.left), over: document.scrollingElement!.scrollHeight - innerHeight };
   };
   const context = { displayMode: 'fullscreen', safeAreaInsets: inset };

@@ -13,14 +13,21 @@ import { APP_TOOLS } from './panel-tools.ts';
 import { ownConfig } from './ports.ts';
 import { waitingOf } from './panel-view.ts';
 import { startService } from './service.ts';
+import type { Caller } from './members.ts';
+import type { Report } from './reports.ts';
+import { openSeats } from './seats.ts';
 import type { Service } from './service.ts';
-import { checkout, connect, request, standIn, whyOf } from './stand-in.mts';
-import { APP_WORDS, PANEL_REFUSALS } from './words.ts';
+import { browser as linkCatcher, checkout, connect, request, standIn, whyOf } from './stand-in.mts';
+import { APP_WORDS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS } from './words.ts';
 
 const LEAD = '0a1b2c3d-0000-4000-8000-00000000000a';
 const OTHER = '0a1b2c3d-0000-4000-8000-00000000000b';
 const PAGE = 'ui://brigade/panel.html';
 const READS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages'];
+const PRESSES = [
+  'panel_send_member', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member',
+  'panel_take_over', 'panel_open_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_open_browser', 'panel_send_line',
+];
 const DRAWS = { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }, clientInfo: { name: 'claude-code', version: '2.1.358' } };
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbc-')));
@@ -39,7 +46,7 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-const serve = async () => void open.push((await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) }))!);
+const serve = async (options: Partial<Parameters<typeof startService>[0]> = {}) => void open.push((await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), ...options }))!);
 
 const by = (id: unknown) => ({ _meta: { 'claudecode/toolUseId': id } });
 type Given = { isError?: boolean; content: { text: string }[]; structuredContent?: any };
@@ -55,23 +62,43 @@ async function chat() {
     const mac = createHmac('sha256', Buffer.from(key, 'hex')).update(`report\n${createHash('sha256').update(state).digest('hex')}`).digest('hex');
     assert.equal(await client.call('status', { engine: { config: ownConfig(), pane: { report: { state, mac } } } }), '{}');
   };
-  return { ...client, tool, report };
+  const browser = async (given: object) => JSON.parse(await client.call('status', { engine: { config: ownConfig(), browser: given } }));
+  /** As the mod does once it noticed the page: it takes a seat, and answers each press that it then hears of. */
+  const seated = async () => {
+    const { seat } = await browser({ sit: { session: LEAD } });
+    const listen = (results: object[] = []) => browser({ seat, listen: { results } });
+    // One call after another waits for the next press, as the mod's do.
+    let hears = listen();
+    hears.catch(() => {});
+    /** What the mod got of one press, whose answer it gives as `result`, and what the page then got. */
+    const pressed = async (name: string, args: object, result = 'done') => {
+      const answer = tool(name, args);
+      const early = answer.then(given => assert.fail(`answered before the mod heard of it: ${JSON.stringify(given)}`));
+      const [{ id, ...act }] = (await Promise.race([hears, early])).presses;
+      early.catch(() => {});
+      hears = listen([{ id, result }]);
+      hears.catch(() => {});
+      return { act, given: await answer };
+    };
+    return { pressed };
+  };
+  return { ...client, tool, report, browser, seated };
 }
 const refusal = (given: Given) => (given.isError ? whyOf(given.content[0].text) : `not refused: ${JSON.stringify(given)}`);
 const requestOf = (name: string) => readdirSync(join(at.folder, 'records')).map(file => JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8'))).find(record => record.name === name).request.id;
-const asks = (name: string, input = 'npm test') => {
-  harness.members.get(name)!.events.asks({ kind: 'execute', title: 'Run', input, options: ['Allow once', 'Reject'], answer: () => true });
+const asks = (name: string, input = 'npm test', given: unknown[] = []) => {
+  harness.members.get(name)!.events.asks({ kind: 'execute', title: 'Run', input, options: ['Allow once', 'Reject'], answer: (isAllowed: boolean) => (given.push(isAllowed), true) });
   return requestOf(name);
 };
 
-test('GRIM-767: a Claude chat that draws pages gets the panel and the tools that read it, each marked as reading', async () => {
+test('GRIM-767: a Claude chat that draws pages gets the panel, and of its tools the reads alone are marked as reading', async () => {
   await serve();
   const lead = await chat();
   const { tools } = await lead.ask('tools/list');
   const ofPanel = tools.filter(({ name }: { name: string }) => name === 'open_brigade' || name.startsWith('panel_'));
-  assert.deepEqual(ofPanel.map(({ name }: { name: string }) => name), ['open_brigade', ...READS]);
+  assert.deepEqual(ofPanel.map(({ name }: { name: string }) => name), ['open_brigade', ...READS, ...PRESSES]);
   for (const { name, annotations, _meta } of ofPanel) {
-    assert.deepEqual(annotations, { readOnlyHint: true }, name);
+    assert.deepEqual(annotations, PRESSES.includes(name) ? undefined : { readOnlyHint: true }, name);
     assert.deepEqual(_meta, { ui: name === 'open_brigade' ? { resourceUri: PAGE } : { visibility: ['app'] } }, name);
   }
   const { resources } = await lead.ask('resources/list');
@@ -91,9 +118,9 @@ test("GRIM-767: a call without the page's own mark is refused, and a tool that C
   const lead = await chat();
   await lead.report();
   for (const mark of ['toolu_01AbC', 'toolu_plugin_1', 'call_toolu_mcp_call_1', '', 7, ['toolu_mcp_call_1'], null]) {
-    for (const name of READS) assert.equal(refusal(await lead.tool(name, {}, mark)), `Refused: ${PANEL_REFUSALS.pageOnly}.`, `${name} by ${mark}`);
+    for (const name of [...READS, ...PRESSES]) assert.equal(refusal(await lead.tool(name, {}, mark)), `Refused: ${PANEL_REFUSALS.pageOnly}.`, `${name} by ${mark}`);
   }
-  for (const { name } of APP_TOOLS.filter(({ name }) => !READS.includes(name))) {
+  for (const { name } of APP_TOOLS.filter(({ name }) => ![...READS, ...PRESSES].includes(name))) {
     for (const mark of ['toolu_mcp_call_1', 'toolu_01AbC', null]) assert.match((await lead.ask('tools/call', { ...by(mark), name, arguments: {} })).error?.message, /has no such tool/, name);
   }
 });
@@ -115,7 +142,8 @@ test("GRIM-767: the page shows the lead that the chat's own mod reported, as tex
 
   assert.equal((await lead.tool('panel_request_detail', { request: id })).structuredContent.input, 'npm run tides');
   assert.deepEqual((await lead.tool('panel_member_messages', { member: cards[0].member.id })).structuredContent.isUntrusted, true);
-  for (const name of READS) assert.equal(refusal(await lead.tool(name, { lead: OTHER, request: id, member: cards[0].member.id })).startsWith('Refused: '), true, name);
+  const inputs = { panel_snapshot: {}, panel_request_detail: { request: id }, panel_member_messages: { member: cards[0].member.id } };
+  for (const [name, args] of Object.entries(inputs)) assert.equal(refusal(await lead.tool(name, { ...args, lead: OTHER })), `Refused: ${PANEL_REFUSALS.lead}.`, name);
   assert.equal(refusal(await lead.tool('panel_snapshot', { lead: OTHER })), `Refused: ${PANEL_REFUSALS.lead}.`);
 
   const beside = await chat();
@@ -178,4 +206,99 @@ test('GRIM-767: open_brigade tells the model in one line what waits, and shows t
   assert.deepEqual(await said(), { lead: null, says: byHand });
   await lead.report();
   assert.deepEqual(await said(), { lead: LEAD, says: `Brigade: 0 live members, 0 to-dos, 0 waiting requests, 0 decisions to review, autonomy level: Manual. ${byHand}` });
+});
+
+test('GRIM-767: a press for a member acts as the owner does, on this lead alone', async () => {
+  await serve();
+  const lead = await chat();
+  await lead.report();
+  await lead.call('start', request({ folder, name: 'tide-tables' }));
+  const given: unknown[] = [];
+  const id = asks('tide-tables', 'npm test', given);
+  const { member } = (await lead.tool('panel_snapshot')).structuredContent.cards[0];
+  await lead.tool('panel_request_detail', { request: id });
+  assert.equal(refusal(await lead.tool('panel_answer_request', { request: id, decision: 'allow' }, 'toolu_01AbC')), `Refused: ${PANEL_REFUSALS.pageOnly}.`);
+  assert.deepEqual(given, [], 'the model allows nothing');
+  assert.equal((await lead.tool('panel_answer_request', { request: id, decision: 'allow' })).isError, undefined);
+  assert.deepEqual(given, [true]);
+  assert.deepEqual((await lead.tool('panel_snapshot')).structuredContent.requests, []);
+  assert.equal((await lead.tool('panel_dismiss', { cards: [{ title: 'tide-tables', member: member.id }], isDismissed: true })).structuredContent.isDismissed, true);
+  assert.equal((await lead.tool('panel_open_plan', { harness: 'autonomy', isOpen: false })).structuredContent.isOpen, false);
+
+  const beside = await chat();
+  await beside.report({ session: OTHER });
+  for (const [name, args] of [['panel_stop_member', {}], ['panel_send_member', { text: 'Stop.' }], ['panel_open_terminal', {}]] as [string, object][]) assert.equal(refusal(await beside.tool(name, { member: member.id, ...args })), `Refused: ${REFUSALS.member}.`, name);
+  assert.equal(refusal(await beside.tool('panel_stop_member', { lead: LEAD, member: member.id })), `Refused: ${PANEL_REFUSALS.lead}.`);
+  assert.equal((await lead.tool('panel_stop_member', { member: member.id })).isError, undefined);
+});
+
+test("GRIM-767: what the chat's mod does reaches it from the page, once it has a seat, and is refused until then", async () => {
+  const { web, links, signIn } = linkCatcher();
+  await serve({ web });
+  const lead = await chat();
+  const entry = { id: '1', at: 1000, level: 2, source: 'lead', waiting: false, work: 'GRIM-1', question: 'Which?', options: ['a', 'b'], pick: 'a', why: 'It is.', undo: 'Pick b.', revisit: '', answers: '' };
+  await lead.report({ roster: { cards: [], todos: [{ id: 't1', text: 'Read the tide tables' }] }, log: { kind: 'decisions', v: 1, next: 2, project: null, entries: [entry] } });
+  const before = (await lead.tool('panel_snapshot')).structuredContent;
+  const flag = { action: 'flag', ids: [before.decisions.toReview.entry.key] };
+  const acts: [string, object][] = [['panel_set_autonomy', { level: 2 }], ['panel_mark_decision', flag], ['panel_toggle_todo', { id: 't1', isTicked: true }], ['panel_send_line', { line: 'Merge PR #7 in o/r.' }], ['panel_open_browser', {}]];
+  for (const [name, args] of acts) assert.equal(refusal(await lead.tool(name, args)), `Refused: ${PANEL_REFUSALS.noSeat}.`, name);
+  assert.deepEqual([(await lead.tool('panel_snapshot')).structuredContent.header.version, links], [before.header.version, []], 'a refused press changes nothing');
+  const { pressed } = await lead.seated();
+  const level = await pressed('panel_set_autonomy', { lead: LEAD, level: 2 });
+  assert.deepEqual([level.act, level.given.structuredContent.level], [{ act: 'level', level: 2 }, 2]);
+  assert.deepEqual((await pressed('panel_mark_decision', flag)).act, { act: 'mark', state: 'flagged', entries: [{ id: '1', at: 1000 }] });
+  assert.equal((await lead.tool('panel_open_browser')).structuredContent.isOpen, true);
+  assert.equal(links.length, 1);
+  await (await signIn()).leave();
+  assert.deepEqual((await pressed('panel_send_line', { line: 'Merge PR #7 in o/r.' })).act, { act: 'say', line: 'Merge PR #7 in o/r.' });
+  const { act, given } = await pressed('panel_toggle_todo', { id: 't1', isTicked: true });
+  assert.deepEqual([act, given.isError], [{ act: 'tick', todo: 't1', isTicked: true }, undefined]);
+  assert.deepEqual((await pressed('panel_send_line', { lead: LEAD, line: 'Go on.' }, 'waiting')).given.structuredContent, { how: 'waiting' });
+});
+
+test('GRIM-767: the seat of another connection takes no press of this page', async () => {
+  await serve();
+  const [lead, beside] = [await chat(), await chat()];
+  await beside.report();
+  await beside.tool('panel_snapshot');
+  await beside.seated();
+  await lead.report();
+  assert.equal(refusal(await lead.tool('panel_send_line', { line: 'Go on.' })), `Refused: ${PANEL_REFUSALS.noSeat}.`);
+});
+
+test("GRIM-767: a status call with the mod's own input is refused to the model, and taken from the mod and from a client that marks no call", async () => {
+  await serve();
+  const lead = await chat();
+  await lead.report();
+  await lead.tool('panel_snapshot');
+  const sit = { engine: { config: ownConfig(), browser: { sit: { session: LEAD } } } };
+  assert.equal(refusal(await lead.tool('status', sit, 'toolu_01AbC')), `Refused: ${SEAT_REFUSALS.client}.`);
+  for (const own of ['browser', 'pane', 'voice', 'phone', 'queue', 'copy']) {
+    assert.equal(refusal(await lead.tool('status', { engine: { config: ownConfig(), [own]: {} } }, 'toolu_01AbC')), `Refused: ${SEAT_REFUSALS.client}.`, own);
+  }
+  for (const mark of ['toolu_plugin_1', null]) assert.match((await lead.tool('status', sit, mark)).content[0].text, /"seat"/);
+  assert.equal((await lead.tool('status', {}, 'toolu_01AbC')).isError, undefined, 'its own look at its members goes on');
+});
+
+test('GRIM-767: a seat lasts while the page in its chat asks and for 30 seconds after, also when the last browser page closes', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const who = {} as Caller;
+  const seats = openSeats({ folder: work, leads: { callerOf: () => undefined }, reports: { of: () => ({ session: LEAD, name: 'lead', at: 0, sources: {} }) as unknown as Report }, web: { canOpen: () => false, open: async () => 'failed', isOpen: () => false, moved: () => {} } });
+  const ask = async (browser: object) => JSON.parse(((await seats.call(who, { config: ownConfig(), browser }, AbortSignal.abort(), null)) as { text: string }).text);
+  const { seat } = await ask({ sit: { session: LEAD } });
+  const listen = () => ask({ seat, listen: { results: [] } });
+  const answered = seats.pageAsks(who);
+  t.mock.timers.tick(14_000);
+  assert.deepEqual(await listen(), { presses: [] });
+  answered();
+  seats.over();
+  for (const _ of [1, 2]) {
+    t.mock.timers.tick(14_000);
+    assert.deepEqual(await listen(), { presses: [] });
+  }
+  t.mock.timers.tick(2_000);
+  assert.deepEqual(await listen(), { isOver: true });
+  const again = await ask({ sit: { session: LEAD } });
+  seats.over();
+  assert.match((await ask({ seat: again.seat, listen: { results: [] } })).refused, /none with that key/);
 });

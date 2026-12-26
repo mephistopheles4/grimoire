@@ -1494,3 +1494,70 @@ test('GRIM-76: a mark on a card that is not idle is refused', async ($, on) => {
   expect(r.text).toContain('waitsOnLead')
   expect((await call($, roster(card('plan-a', { status: 'idle', waitsOnLead: 'yes' })))).ok).toBe(false)
 })
+
+// --- GRIM-767: the Brigade panel in Claude's chat -----------------------------------------------
+const SNAPSHOT = 'mcp__plugin_grimoire_brigade__panel_snapshot'
+const PAGE_CALL = { tool: SNAPSHOT, tool_use_id: 'toolu_mcp_call_1' }
+
+test("GRIM-767: when the panel in this chat asks for what it shows, the lead takes one seat, and what is pressed there comes to it", async ($, on) => {
+  const w = world(on)
+  const s = browserService(w, $)
+  const answer = { result: { shows: 'the snapshot' } }
+  on('tool.call', { tool: SNAPSHOT }, () => answer as any)
+  // The owner allows the page's call alone: the mod's own calls go on to the service.
+  const asks = async (n: number) => {
+    w.verdict = { decision: 'allow' }
+    const { result } = (await $.tool.call({ ...PAGE_CALL, tool_use_id: `toolu_mcp_call_${n}` } as any)) as any
+    w.verdict = { decision: 'ask' }
+    return result
+  }
+  await start($)
+  expect(await asks(1)).toEqual(answer.result)
+  await asks(2)
+  s.presses.push({ id: pressIdOf(1), act: 'level', level: 2 })
+  for (let i = 0; i < 20 && s.results.length === 0; i++) await w.clock.advance(1000)
+  expect(s.results).toEqual([{ id: pressIdOf(1), result: 'done' }])
+  await asks(3)
+  await w.clock.advance(1000)
+  expect(s.sits).toEqual([{ sit: { session: SID } }])
+  expect([w.open, s.opens]).toEqual([false, []])
+  // The page went away and came back: the seat is over, and the next question takes a new one.
+  s.isOver = true
+  await w.clock.advance(3000)
+  s.isOver = false
+  await asks(4)
+  await w.clock.advance(1000)
+  expect(s.sits.length).toBe(2)
+})
+
+test("GRIM-767: a call that is not the page's, one for counts alone and one that was refused take no seat, and each goes on and is answered as it is", async ($, on) => {
+  const w = world(on)
+  const s = browserService(w, $)
+  const shown = { result: { shows: 'as it is' } }
+  let answer: object = shown
+  const inputs: unknown[] = []
+  on('tool.call', { tool: SNAPSHOT }, (_: unknown, { page, epoch, version, countsOnly, lead }: any) => {
+    inputs.push({ page, epoch, version, countsOnly, lead })
+    return answer as any
+  })
+  await start($)
+  // The verdict holds for the one call: the mod's own go on to the service, so a seat it took would show.
+  const asks = async (call: object, decision = 'allow') => {
+    w.verdict = { decision } as any
+    const given = (await $.tool.call({ tool: SNAPSHOT, ...call } as any)) as any
+    w.verdict = { decision: 'ask' }
+    for (const _ of [1, 2, 3]) await w.clock.advance(1000)
+    return given
+  }
+  for (const tool_use_id of ['toolu_01AbC', 'toolu_plugin_1', undefined]) expect((await asks({ tool_use_id })).result).toEqual(shown.result)
+  expect((await asks({ ...PAGE_CALL, countsOnly: true })).result).toEqual(shown.result)
+  answer = { result: 'Refused: a line of the service.', isError: true }
+  expect(await asks({ ...PAGE_CALL, page: 'p1', epoch: 'e1', version: 3 })).toMatchObject(answer)
+  expect(inputs.at(-1)).toEqual({ page: 'p1', epoch: 'e1', version: 3, countsOnly: undefined, lead: undefined })
+  // The owner said no to Claude's question.
+  answer = shown
+  expect((await asks(PAGE_CALL, 'deny')).result?.shows).toBe(undefined)
+  expect(s.sits).toEqual([])
+  await asks(PAGE_CALL)
+  expect(s.sits).toEqual([{ sit: { session: SID } }])
+})
