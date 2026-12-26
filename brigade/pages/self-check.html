@@ -22,8 +22,10 @@ var times = [];
 var NO_RESULT = 'The app did not let this page reach grimoire. NEXT: Ask in the chat for the result of the self-check.';
 
 /* The service's result, or why there is none: the card never stays blank. */
-function show(said) {
-  says.textContent = said.answer.text || said.answer.refused || NO_RESULT;
+function show(answer) {
+  says.textContent = answer.text || answer.refused || NO_RESULT;
+  /* A card that is drawn again while the check runs has a text and no result yet. */
+  if (!answer.text || answer.isEnded) link.over(!answer.text ? 'No result' : answer.isPassed ? 'Passed' : 'Failed');
 }
 function told(step, more) { return Object.assign({ step: step }, more); }
 /* A call that the app refused leaves its step unreported, and the check goes on. */
@@ -61,7 +63,7 @@ async function look() {
 
 async function run() {
   if (__EXTRA__.hasRun) {
-    show(await link.call(told('again')));
+    show(__EXTRA__);
     return;
   }
   says.textContent = 'Checking what a page in this chat can do. This takes about half a minute.';
@@ -76,12 +78,10 @@ async function run() {
   await attempt(longCall);
   await attempt(look);
   await attempt(function () { return link.call(told('times', { ms: times })); });
-  show(await link.call(told('end')));
+  show((await link.call(told('end'))).answer);
 }
 
-run().catch(function () {
-  says.textContent = NO_RESULT;
-});
+run().catch(function () { show({}); });
 </script>
 </body>
 </html>

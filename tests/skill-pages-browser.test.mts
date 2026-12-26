@@ -2663,6 +2663,7 @@ test('the self-check passes in an app where all works, and fails the one step th
     }
     const { content, structuredContent } = await client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
     await waitFor(async () => (await pane.iframeJs("document.querySelector('#self-check-says').textContent")) === content[0].text, `${what}: the card shows the result`);
+    assert.equal(await statusIn(pane), structuredContent.isPassed ? 'Passed' : 'Failed', `${what}: and its bar says how it ended`);
     assert.equal(structuredContent.says, content[0].text, `${what}: the model gets the result too`);
     return { what, card, host, pane, text: content[0].text, result: structuredContent, isSlow };
   }));
@@ -2679,10 +2680,13 @@ test('the self-check passes in an app where all works, and fails the one step th
 
   const { card, host } = checked[0]!;
   const before = host.hostCalls.length;
+  // The app may hold each later call of a card that it draws again, so the first answer has to bring the result (GRIM-796).
+  host.holds = args => (args.op === 'init' ? undefined : new Promise(() => {}));
   const again = await openTab(host.urlOf(0, { card }));
   cleanups.push(() => again.close());
-  await waitFor(async () => (await again.iframeJs("document.querySelector('#self-check-says')?.textContent ?? ''")).endsWith('\nmounted again: 1'), 'the card that comes back says so');
-  assert.deepEqual(host.hostCalls.slice(before).map(call => call.arguments.payload?.step ?? call.arguments.op), ['init', 'again'], 'and repeats nothing');
+  await waitFor(async () => (await again.iframeJs("document.querySelector('#self-check-says')?.textContent ?? ''")) === `${checked[0]!.text}\nmounted again: 1`, 'the card that comes back shows the result');
+  assert.equal(await statusIn(again), 'Passed');
+  assert.deepEqual(host.hostCalls.slice(before).map(call => call.arguments.payload?.step ?? call.arguments.op), ['init'], 'and repeats nothing');
 
   const log = readFileSync(join(dir, 'page-check.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
   assert.deepEqual(log.map(line => line.result ?? line.note).sort(), [...SELF_CHECKS.map(one => (one.fails ? 'fail' : 'pass')), 'mounted again'].sort());

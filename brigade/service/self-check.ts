@@ -28,6 +28,7 @@ type Fact = string | number | boolean
 type Verdict = { isPass: boolean; facts: Record<string, Fact> }
 export type SelfCheckStep = { step: string; result: 'pass' | 'fail' | 'not yet'; facts: Record<string, Fact> }
 export type SelfCheckResult = { isEnded: boolean; isPassed: boolean; steps: SelfCheckStep[]; text: string }
+type Outcome = Pick<SelfCheckResult, 'text' | 'isEnded' | 'isPassed'>
 
 type Run = {
   startedAt: number
@@ -133,6 +134,12 @@ export function openSelfChecks({ folder, version, now = Date.now, holdMs = SELF_
     }
   }
 
+  /** What the card shows of a run, and what its bar says. */
+  function outcomeOf(pageId: string): Outcome {
+    const { text, isEnded, isPassed } = resultOf(pageId)!
+    return { text, isEnded, isPassed }
+  }
+
   /** The long call. The answer to another call that comes meanwhile shows that two go at once. */
   async function hold(run: Run, signal: AbortSignal): Promise<{ ok: boolean }> {
     if (run.hold !== 'none') return { ok: false }
@@ -161,11 +168,14 @@ export function openSelfChecks({ folder, version, now = Date.now, holdMs = SELF_
       runs.set(pageId, { startedAt: now(), client, isFoundByCard: false, verdicts: new Map(), hasBegun: false, isEnded: false, isUndrawn: false, timesMounted: 0, hold: 'none', isHoldWhole: false, hasSentBig: false })
     },
 
-    /** What a copy that starts is told: whether the check ran already. */
-    opened(pageId: string, isFoundByCard: boolean): { hasRun: boolean } {
+    /** What a copy that starts is told: whether the check ran already, and what came of it. The app may hold a second call for that. */
+    opened(pageId: string, isFoundByCard: boolean): { hasRun: false } | ({ hasRun: true } & Outcome) {
       const run = runs.get(pageId)
       if (run) run.isFoundByCard ||= isFoundByCard
-      return { hasRun: run?.hasBegun === true }
+      if (!run?.hasBegun) return { hasRun: false }
+      run.timesMounted++
+      log({ note: 'mounted again' })
+      return { hasRun: true, ...outcomeOf(pageId) }
     },
 
     /** Ends a run whose page the app never asked for: no step of it can come. */
@@ -180,13 +190,8 @@ export function openSelfChecks({ folder, version, now = Date.now, holdMs = SELF_
       const run = runs.get(pageId)
       const said = isObject(payload) ? payload : {}
       if (!run) return { ok: false }
-      if (said.step === 'again') {
-        run.timesMounted++
-        log({ note: 'mounted again' })
-        return { ok: true, text: resultOf(pageId)!.text }
-      }
       // The time may be up while the page still works. Then it shows what the lead got.
-      if (run.isEnded) return said.step === 'end' ? { ok: true, text: resultOf(pageId)!.text } : { ok: false }
+      if (run.isEnded) return said.step === 'end' ? { ok: true, ...outcomeOf(pageId) } : { ok: false }
       run.hasBegun = true
       switch (said.step) {
         case 'versions': {
@@ -233,7 +238,7 @@ export function openSelfChecks({ folder, version, now = Date.now, holdMs = SELF_
         }
         case 'end':
           end(run)
-          return { ok: true, text: resultOf(pageId)!.text }
+          return { ok: true, ...outcomeOf(pageId) }
         default:
           return { ok: false }
       }
