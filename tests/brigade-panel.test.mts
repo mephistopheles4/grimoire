@@ -1467,7 +1467,7 @@ test('C121: what the owner wrote says where it went and whether the lead saw it,
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools });
   await chatWith(opened, 'tide-tables');
   const heads = () => opened.root.querySelectorAll('.mine').map((node: any) => node.querySelector('.small').textContent.replace(`${AT_CLOCK} · `, ''));
-  assert.deepEqual(heads(), ['held until it is idle', 'held while it is paused · lead has not seen it', 'not delivered: the service restarted', 'read at its next step · lead saw it']);
+  assert.deepEqual(heads(), ['held until it is idle', 'held while it is paused · lead has not seen it', 'not delivered: the session or the service ended', 'read at its next step · lead saw it']);
   assert.doesNotMatch(opened.seen(), /aaaa|app/, 'the run and the surface are not drawn');
   assert.equal(opened.root.querySelectorAll('.mine')[3].querySelectorAll('svg').length, 1, 'the eye');
   assert.equal(opened.root.querySelector('.bubble').textContent, 'You: Owner 1.', 'a screen reader hears whose it is');

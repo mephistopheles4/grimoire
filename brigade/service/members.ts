@@ -994,6 +994,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     }
     if (reason) record.reason = reason
     else delete record.reason
+    const lost = isLive(record) ? [] : member.held
     if (!isLive(record)) {
       room.gone(record.id)
       member.held = []
@@ -1014,7 +1015,10 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (isLive(record)) {
       deliver(member)
       if (activityChanged || quieting) changed()
-    } else changed()
+    } else {
+      tellLost(member, lost)
+      changed()
+    }
   }
 
   // --- a restart that waits for turns (GRIM-741) ---
@@ -1210,6 +1214,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     const sent = held ? running.send(withOutNotice(member, held.text), held.firstLine) : running.send(withOutNotice(member, notice as string), FIRST_LINES.service)
     sent.catch(problem => {
       files.error('send', problem, record.id)
+      // Its program did not take it, so its sender is told with the rest as the member ends (brigade-service C187).
+      if (held) member.held.unshift(held)
       return end(member, 'send')
     })
   }
@@ -2325,7 +2331,9 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     // Waiting its turn to resume: the stop takes it out of the queue.
     if (member.resuming && !isLive(record) && !member.running) {
       member.resuming = false
+      const lost = member.held
       member.held = []
+      tellLost(member, lost)
       changed()
       return { text: `${record.name} is stopped.` }
     }
@@ -3144,15 +3152,53 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
 
   /** Tells each sender's lead how many messages a member that did not resume holds back (GRIM-559 C8). */
   function tellHeld(member: Member): void {
+    for (const [id, count] of leadsOf(member, member.held)) inboxes.put(id, { text: RESUME_SAYS.heldBack(member.record.name, count), firstLine: FIRST_LINES.service })
+  }
+
+  /**
+   * Tells who sent what a member that has ended never took (brigade-service C187): another live member itself, the lead
+   * for the rest, and the owner on the page. A service that ends hands it over instead.
+   */
+  function tellLost(member: Member, lost: readonly Held[]): void {
+    if (isClosing) return
+    const { name } = member.record
+    const peers = new Map<Member, number>()
+    const rest = lost.filter(held => {
+      if (held.owner) {
+        markDelivery(member, held.owner, 'lost')
+        return false
+      }
+      const from = held.fromMember === undefined ? undefined : members.get(held.fromMember)
+      if (!from?.running?.send || !isLive(from.record) || from.stopping) return true
+      peers.set(from, (peers.get(from) ?? 0) + 1)
+      return false
+    })
+    for (const [peer, count] of peers) tell(peer, INBOX_SAYS.lostYours(name, count))
+    for (const [id, count] of leadsOf(member, rest)) inboxes.put(id, { text: INBOX_SAYS.lostHeld(name, count) })
+  }
+
+  /**
+   * After a service that ended with no hand-over, tells each lead once which members were live then (brigade-service C188):
+   * what was held was in memory alone, so nothing says whose it was. It rides beside a lead's next answer and wakes none.
+   */
+  function tellCrashed(): void {
+    // A restart came before this service: one still marked live is what an earlier crash left, and was told of then.
+    if (handedOver !== undefined || listed.length > 0) return
+    const names = [...members.values()].filter(member => isLive(member.record) && !isBeforeAcp(member.record) && !isWithOwner(member)).map(({ record }) => record.name)
+    if (names.length > 0) for (const lead of leadIds.all()) inboxes.put(lead.id, { text: INBOX_SAYS.lostInCrash(names), isRiding: true })
+  }
+
+  /** The lead of each sender, with how many of these messages are its own or its members'. */
+  function leadsOf(member: Member, messages: readonly Held[]): Map<string, number> {
     const counts = new Map<string, number>()
-    for (const held of member.held) {
+    for (const held of messages) {
       const from = held.fromMember === undefined ? undefined : members.get(held.fromMember)
       // Another lead's message a restart carried names no lead: nobody is told of it in that lead's place.
       if (held.fromLead === undefined && !from && held.firstLine === FIRST_LINES.otherLead) continue
       const id = held.fromLead ?? leadOfKey(from?.record.lead ?? member.record.lead)?.id
       if (id !== undefined) counts.set(id, (counts.get(id) ?? 0) + 1)
     }
-    for (const [id, count] of counts) inboxes.put(id, { text: RESUME_SAYS.heldBack(member.record.name, count), firstLine: FIRST_LINES.service })
+    return counts
   }
 
   // --- a member in the owner's terminal (docs/adr/0094) ---
@@ -3656,6 +3702,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   for (const kept of keptTerminals) takeOnTerminal(kept)
   // What it did not take on is gone from the file.
   saveTerminals()
+  tellCrashed()
   for (const member of members.values()) if (member.record.reason === 'stop' && !isBeforeAcp(member.record)) void recover(member)
   for (const id of carried ? carriedUnder.keys() : listed.map(one => one.id)) {
     const member = members.get(id)
@@ -3679,6 +3726,13 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     toResume = takeHandedOver()
   } catch (problem) {
     files.error('resume', problem)
+    handOverNote = RESUME_SAYS.handOverUnusable
+    // Nothing would resume them later, and a member that stays marked takes messages it never gets (GRIM-764).
+    for (const member of members.values()) {
+      if (!member.resuming) continue
+      member.resuming = false
+      member.notResumed = NOT_RESUMED.handOver
+    }
   }
   // Once the service around this has been made, which its `changed` reaches.
   setImmediate(() => void resumeAfterRestart(toResume).catch(problem => files.error('resume', problem)))

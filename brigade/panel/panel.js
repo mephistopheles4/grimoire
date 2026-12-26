@@ -1381,7 +1381,7 @@
   /** How the service passed on what the owner wrote, from the record's `delivery`. */
   const DELIVERY = {
     delivered: 'delivered', 'mid-work': 'read at its next step', held: 'held until it is idle',
-    paused: 'held while it is paused', lost: 'not delivered: the service restarted',
+    paused: 'held while it is paused', lost: 'not delivered: the session or the service ended',
   };
 
   /** Opens a member's chat. The messages drawn before mark where the new ones begin (M3). */
