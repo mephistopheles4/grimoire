@@ -58,8 +58,8 @@ const reports = atom({ plugin: 'grimoire', key: 'reports' } as const, [])
 
 // --- the Brigade panel in a browser (brigade-panel C31 and C102) --------
 //
-// The owner types /brigade or /brigade browser, and the service opens the panel and gives this session a
-// seat in it, with which the mod fetches what the owner presses. What the page shows of this lead
+// The owner types /brigade or /brigade browser, or opens the panel beside this chat, and the service gives this session a
+// seat, with which the mod fetches what the owner presses. What the page shows of this lead
 // is what the mod reports (`reportLead`), with or without a seat. The mod stays the only writer:
 // the mod applies a press by the rules of its own acts. The key of the seat is in mod/state.ts, and in the session state a
 // reload takes back (`paneHold`, GRIM-523).

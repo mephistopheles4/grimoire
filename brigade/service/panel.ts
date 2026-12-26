@@ -1,7 +1,7 @@
 // The Brigade panel's side of the service (docs/spec/brigade-panel/03-modules.md),
 // in Antigravity, in Codex, in Claude Code and in a browser:
 // its page, the lead's tools that go with it, and the tools that only the page may call.
-// The owner's presses come through here, and the chat's model may press as well, as the lead and
+// The owner's presses come through here, and but for Claude Code the chat's model may press as well, as the lead and
 // never as the owner: allowing a request, answering an entry on the owner's list and setting the
 // level stay the owner's (`isOwnersPress`). A page in a browser has signed in
 // (brigade-panel C31).

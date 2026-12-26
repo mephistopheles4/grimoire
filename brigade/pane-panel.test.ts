@@ -1502,16 +1502,22 @@ const PAGE_CALL = { tool: SNAPSHOT, tool_use_id: 'toolu_mcp_call_1' }
 test("GRIM-767: when the panel in this chat asks for what it shows, the lead takes one seat, and what is pressed there comes to it", async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
-  w.verdict = { decision: 'allow' }
   const answer = { result: { shows: 'the snapshot' } }
   on('tool.call', { tool: SNAPSHOT }, () => answer as any)
+  // The owner allows the page's call alone: the mod's own calls go on to the service.
+  const asks = async (n: number) => {
+    w.verdict = { decision: 'allow' }
+    const { result } = (await $.tool.call({ ...PAGE_CALL, tool_use_id: `toolu_mcp_call_${n}` } as any)) as any
+    w.verdict = { decision: 'ask' }
+    return result
+  }
   await start($)
-  expect(((await $.tool.call(PAGE_CALL as any)) as any).result).toEqual(answer.result)
-  await $.tool.call({ ...PAGE_CALL, tool_use_id: 'toolu_mcp_call_2' } as any)
+  expect(await asks(1)).toEqual(answer.result)
+  await asks(2)
   s.presses.push({ id: pressIdOf(1), act: 'level', level: 2 })
   for (let i = 0; i < 20 && s.results.length === 0; i++) await w.clock.advance(1000)
   expect(s.results).toEqual([{ id: pressIdOf(1), result: 'done' }])
-  await $.tool.call({ ...PAGE_CALL, tool_use_id: 'toolu_mcp_call_3' } as any)
+  await asks(3)
   await w.clock.advance(1000)
   expect(s.sits).toEqual([{ sit: { session: SID } }])
   expect([w.open, s.opens]).toEqual([false, []])
@@ -1519,7 +1525,7 @@ test("GRIM-767: when the panel in this chat asks for what it shows, the lead tak
   s.isOver = true
   await w.clock.advance(3000)
   s.isOver = false
-  await $.tool.call({ ...PAGE_CALL, tool_use_id: 'toolu_mcp_call_4' } as any)
+  await asks(4)
   await w.clock.advance(1000)
   expect(s.sits.length).toBe(2)
 })
