@@ -79,6 +79,22 @@ render split between workers starts a new creature at each split.
 Lint warns that the fonts are named and not carried: the film uses Windows' own
 Segoe UI Variable, so render it on Windows to get the same letters.
 
+### 4. Where it is shown
+
+The film is not in the repository, as GitHub shows a film kept there as a bare
+link. [Incantation's README](../../skills/incantation/README.md) opens with its
+address on a line of its own, and GitHub draws a player there.
+
+GitHub takes the upload only from an account with write access, so it needs a
+person's own sign-in: an app is refused. Either drag the file into a comment or
+a description on GitHub, or have `gh` attach it to a pull request:
+
+```bash
+gh pr comment <number> --body "The film, for the README." --attach <film>.mp4
+```
+
+Then put the address it gives in Incantation's README.
+
 ## What leaves the machine
 
 - `make.mts` sends the narrator's, Robin's and Sam's lines, with the voice and delivery

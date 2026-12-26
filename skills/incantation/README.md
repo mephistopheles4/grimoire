@@ -23,7 +23,7 @@ chat, nudges you at permission prompts, and draws the mic band. The
 skill is told to start the mic only when you ask with `/incantation`, anywhere
 in your message. The mod does not enforce that.
 
-https://github.com/user-attachments/assets/d0ec0db2-012f-49f1-92f0-f6d3154ab2d8
+https://github.com/user-attachments/assets/40d588c6-f2a9-4c6d-b027-aa300b3e6225
 
 ## How a turn works
 
