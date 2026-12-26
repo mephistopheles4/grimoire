@@ -64,7 +64,7 @@ export type RoomOptions = {
   /** The voice's one connection to the listener's pipe, which the pop-out page's mic shares (S4.4). Its caller closes it. With none, the room opens its own. */
   sound?: SharedSound
   /** Here for the tests. */
-  phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode' | 'lock' | 'limits' | 'recheckMs' | 'oneNetwork'>>
+  phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode' | 'lock' | 'limits' | 'recheckMs' | 'oneNetwork' | 'ownName'>>
 }
 
 export type Room = {
@@ -99,6 +99,7 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chat
     certificate: given.certificate ?? (oneNetwork ? openMemoryCertificate({ depsDir }) : openPhoneCertificate(folder)),
     oneNetwork,
     ...(given.newCode ? { newCode: given.newCode } : {}),
+    ...(given.ownName ? { ownName: given.ownName } : {}),
     ...(given.lock ? { lock: given.lock } : {}),
     ...(given.limits ? { limits: given.limits } : {}),
     ...(given.recheckMs ? { recheckMs: given.recheckMs } : {}),

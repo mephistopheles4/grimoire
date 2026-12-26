@@ -99,7 +99,7 @@ export type ServiceOptions = {
   /** The folder that holds the apps' lists of trusted folders and Incantation's files. Here for the tests. */
   home?: string
   /** Here for the tests: the network and the certificate of phone access, and whether it holds to one network. */
-  phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode' | 'oneNetwork'>>
+  phone?: Partial<Pick<PhoneOptions, 'readNetwork' | 'interfaces' | 'certificate' | 'newCode' | 'oneNetwork' | 'ownName'>>
   /** Here for the tests: the switch of docs/spec/brigade-service/02-design-patterns.md, which ships off. */
   /** How long a member a restart carried waits for its lead; a test sets a short one. */
   leadBackMs?: number
@@ -538,6 +538,7 @@ export async function startService({ place, version, settings, harnesses = new M
     readNetwork: phoneOptions?.readNetwork ?? (() => readNetwork()),
     interfaces: phoneOptions?.interfaces ?? interfacesNow,
     ...(phoneOptions?.newCode ? { newCode: phoneOptions.newCode } : {}),
+    ...(phoneOptions?.ownName ? { ownName: phoneOptions.ownName } : {}),
     certificate: phoneOptions?.certificate ?? (oneNetwork ? openMemoryCertificate({ depsDir: deps.dir }) : openPhoneCertificate(place.folder)),
     oneNetwork,
     page: phoneVoicePage(deps.dir),
