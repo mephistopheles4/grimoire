@@ -1039,7 +1039,7 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   const pop = popOf(page);
   assert.equal(pop.isOpen, true);
   assert.equal(find('Multiplayer voice').getAttribute('aria-expanded'), 'true');
-  assert.match(pop.textContent, /^Multiplayer voiceAnyone with the link who can reach this computer can join, and anyone who joins can do everything you can: talk to Wisp, which can run commands on the computer\.Turn it on/, 'incantation C56: one plain line');
+  assert.match(pop.textContent, /^Multiplayer voiceAnyone with the link can join and do everything you can, commands on the computer included\.Join from/);
   const toggle = pop.all().find((node: any) => node.getAttribute('role') === 'switch');
   assert.equal(toggle.getAttribute('aria-checked'), 'false');
   assert.ok(!pop.all().some((node: any) => node.tag === 'svg'), 'no code while it is off');
@@ -1052,14 +1052,20 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   assert.equal(code.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=ABCD-EFGH')), 'S6.1: the QR code carries the code after #');
   await pressIn(pop, 'Copy');
   assert.equal(server.copied, 'https://192.168.1.23:47613/#join=ABCD-EFGH', 'GRIM-724: the link that joins');
-  const scan = `Scan it with a phone's camera, or open this link there. ${CERTIFICATE_SAYS.usual} ${CERTIFICATE_SAYS.goPast}`;
-  assert.ok(pop.textContent.includes(`${scan}Copied`), 'no word of the SHA-256 where no command gives it');
-  assert.match(pop.textContent, /CopiedCode, to type it: ABCD-EFGH.*JoinedNobody yet\./);
+  assert.match(pop.textContent, /Go past the browser's warning only on your home network or its VPN\.CopiedOr type the code: ABCD-EFGH.*JoinedNobody yet\./);
+  assert.doesNotMatch(pop.textContent, /until you clear it/);
+  const says = `${CERTIFICATE_SAYS.usual} ${CERTIFICATE_SAYS.goPast}`;
+  assert.ok(!pop.textContent.includes(says), 'the rest of it is one press away');
+  await pressIn(pop, 'About this room');
+  assert.ok(pop.textContent.includes(`${says}Phones stay paired`), 'no word of the SHA-256 where no command gives it');
+  assert.match(pop.textContent, /People who join see your name until you clear it\./);
   server.multi = { ...server.multi, steers: true };
   await press('Multiplayer voice');
   await press('Multiplayer voice');
-  assert.ok(pop.textContent.includes(`${scan} ${CERTIFICATE_SAYS.compare}`), 'the Brigade service has the command');
-  const firewall = /If this computer asks whether Node may accept connections, allow it\. On Windows, allow Private networks only\. On a Mac, this lets every Node program accept connections\./;
+  assert.doesNotMatch(pop.textContent, /Phones stay paired/, 'opened again, it is closed');
+  await pressIn(pop, 'About this room');
+  assert.ok(pop.textContent.includes(`${says} ${CERTIFICATE_SAYS.compare}`), 'the Brigade service has the command');
+  const firewall = /If Windows asks about Node, allow Private networks only\./;
   assert.match(pop.textContent, firewall, 'GRIM-283: before anyone joins, the popup says what to allow');
   assert.doesNotMatch(seen(), /Multiplayer is on/, 'revision 16: the lit button says so, and the page has no notice of its own');
   assert.match(find('Multiplayer voice').getAttribute('class'), /\blive\b/);
@@ -1113,7 +1119,7 @@ test("the popup's Your name opens with the saved name, saves the name alone, and
   const field = page.getElementById('owner-name');
   assert.equal(field.value, 'Ali', 'the field opens with the saved name');
   assert.equal(field.getAttribute('placeholder'), 'the owner');
-  assert.match(pop.textContent, /Your nameSavePeople who join see this name until you clear it\./);
+  assert.match(pop.textContent, /Your nameSave/);
   field.value = 'Maya';
   field.oninput({ target: field });
   await pressIn(pop, 'Save');
@@ -1137,6 +1143,7 @@ test('GRIM-514: with the server\'s controls the popup renews, and erases only at
   server.multi = room;
   await press('Multiplayer voice');
   const pop = popOf(page);
+  await pressIn(pop, 'About this room');
   assert.doesNotMatch(pop.textContent, /Renew certificate|Erase/, 'an app\'s frame has neither');
   const asked: any[] = [];
   app.tools.voice_multiplayer = ({ renew, erase }: any) => {
@@ -1147,16 +1154,17 @@ test('GRIM-514: with the server\'s controls the popup renews, and erases only at
   server.multi = { ...room, controls: true };
   pop.hidePopover();
   await press('Multiplayer voice');
-  assert.doesNotMatch(pop.textContent, /This is me|Not me/);
+  assert.doesNotMatch(pop.textContent, /This is me|Not me|Renew certificate|Erase/, 'both wait behind About this room');
   // With the room off a phone stays paired, and is still there to remove.
   server.multi = { ...server.multi, isOn: false };
   pop.hidePopover();
   await press('Multiplayer voice');
-  assert.match(pop.textContent, /Pixel 8Remove.*They stay paired while the room is off/);
+  assert.match(pop.textContent, /Pixel 8Remove/);
   server.multi = { ...server.multi, isOn: true, isListLost: true };
   pop.hidePopover();
   await press('Multiplayer voice');
-  assert.match(pop.textContent, /The list of joined phones could not be read, so it starts empty\. Join again on each phone, with the link\./);
+  assert.match(pop.textContent, /The list of phones could not be read\. Join again on each phone, with the link\./);
+  await pressIn(pop, 'About this room');
   await pressIn(pop, 'Renew certificate');
   assert.deepEqual(asked.at(-1), { renew: true });
   assert.match(pop.textContent, /was not renewed/);
@@ -1164,9 +1172,9 @@ test('GRIM-514: with the server\'s controls the popup renews, and erases only at
   renews = true;
   await pressIn(pop, 'Renew certificate');
   assert.match(pop.textContent, /Renewed\./);
-  await pressIn(pop, 'Erase saved data');
+  await pressIn(pop, 'Erase phones, names and certificate');
   await pressIn(pop, 'Keep it');
-  await pressIn(pop, 'Erase saved data');
+  await pressIn(pop, 'Erase phones, names and certificate');
   assert.equal(asked.length, 2, 'the first press only asks, and Keep it keeps');
   await pressIn(pop, 'Erase it');
   assert.deepEqual(asked.at(-1), { erase: true });
@@ -1174,8 +1182,13 @@ test('GRIM-514: with the server\'s controls the popup renews, and erases only at
   server.multi = { isOn: true, why: 'expired', controls: true, joined: [] };
   pop.hidePopover();
   await press('Multiplayer voice');
-  assert.match(pop.textContent, /Press Renew certificate below\./);
-  assert.doesNotMatch(pop.textContent, /Type \/incantation/);
+  assert.match(pop.textContent, /Nobody can join\. The certificate has ended\.Renew certificate/, 'the press stands beside the reason');
+  assert.doesNotMatch(pop.textContent, /Anyone with the link can join/);
+  await pressIn(pop, 'Renew certificate');
+  assert.deepEqual(asked.at(-1), { renew: true });
+  assert.equal(pop.textContent.split('Renew certificate').length, 2);
+  await pressIn(pop, 'About this room');
+  assert.equal(pop.textContent.split('Renew certificate').length, 2, 'and is not there a second time');
 });
 
 test('S4.4: on a network that is not Private the popup says why nothing listens, and shows no code', async () => {
@@ -1183,7 +1196,7 @@ test('S4.4: on a network that is not Private the popup says why nothing listens,
   server.multi = { isOn: true, why: 'public', joined: [] };
   await press('Multiplayer voice');
   const pop = popOf(page);
-  assert.match(pop.textContent, /This network is not marked Private in Windows, so nothing listens\./);
+  assert.match(pop.textContent, /Nobody can join\. Mark this network Private in Windows settings, or use another network\./);
   assert.ok(!pop.all().some((node: any) => node.tag === 'svg'));
 });
 
@@ -1192,7 +1205,7 @@ test('M9: where the room holds to one network the popup warns before the press, 
   const { server, page, press } = await openInBrowser(listening());
   const pop = popOf(page);
   const toggle = () => pop.all().find((node: any) => node.getAttribute('role') === 'switch');
-  const warning = /Turn it on only on a network you trust, such as your home Wi-Fi\. It stops when this computer leaves that network or Grimoire restarts\./;
+  const warning = /Turn it on only on a network you trust, such as your home Wi-Fi\./;
   const reopen = async (multi: object) => {
     if (pop.isOpen) await press('Multiplayer voice');
     server.multi = multi;
@@ -1202,6 +1215,7 @@ test('M9: where the room holds to one network the popup warns before the press, 
   assert.doesNotMatch(pop.textContent, warning);
   assert.equal(toggle().getAttribute('aria-describedby'), 'multiplayer-caution');
   await pressIn(pop, 'switch');
+  await pressIn(pop, 'About this room');
   assert.ok(pop.textContent.includes(CERTIFICATE_SAYS.usual));
   await reopen({ isOn: false, oneNetwork: true, joined: [] });
   assert.match(pop.textContent, warning);
@@ -1210,9 +1224,12 @@ test('M9: where the room holds to one network the popup warns before the press, 
   await pressIn(pop, 'switch');
   assert.doesNotMatch(pop.textContent, warning, 'once it is on');
   assert.equal(toggle().getAttribute('aria-describedby'), 'multiplayer-caution');
-  assert.ok(pop.textContent.includes(`${CERTIFICATE_SAYS.oneNetwork} ${CERTIFICATE_SAYS.goPast}`));
+  assert.match(pop.textContent, /If a Mac asks about Node, allow it\. That lets every Node program accept connections\./);
+  await pressIn(pop, 'About this room');
+  assert.ok(pop.textContent.includes(`${CERTIFICATE_SAYS.oneNetwork} ${CERTIFICATE_SAYS.goPast}The room stops when this computer leaves the network or Grimoire restarts.`));
   await reopen({ isOn: true, oneNetwork: true, why: 'moved', joined: [] });
-  assert.match(pop.textContent, /not on the network you turned the room on for, so nothing listens\. Go back to that network, or turn the room off and on to use it here\./);
+  assert.match(pop.textContent, /Nobody can join\. Go back to the network you turned the room on for, or turn it off and on to use this one\./);
+  assert.equal(toggle().getAttribute('aria-describedby'), null, 'nobody can join, so there is no warning to name');
 });
 
 test('S4.1: the app\'s page has no multiplayer at all while the voice server hosts no room', async () => {
@@ -1259,12 +1276,19 @@ for (const app of APPS) {
     const pop = popOf(page);
     assert.equal(pop.isOpen, true);
     assert.equal(pop.all().find((node: any) => node.getAttribute('aria-label') === 'The link that joins').value, 'https://192.168.1.23:47613/#join=ABCD-EFGH');
-    assert.match(pop.textContent, /Code, to type it: ABCD-EFGH.*Open in your browser/);
+    assert.match(pop.textContent, /Or type the code: ABCD-EFGH/);
     const qr = new Function(`${qrLibrary(DEPS)}; return { qrModules, qrPath };`)();
     assert.equal(pop.all().find((node: any) => node.tag === 'svg').kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=ABCD-EFGH')));
     assert.ok(!pop.all().some((node: any) => node.tag === 'button' && node.textContent === 'Copy'), 'no Copy: the frame\'s clipboard is refused (P3)');
-    await pressIn(pop, 'Open in your browser');
+    await pressIn(pop, 'About this room');
+    await pressIn(pop, 'Renew or erase in your browser');
     assert.equal(callsOf('voice_popout').length, 1);
+    server.multi = { isOn: true, why: 'expired', joined: [] };
+    pop.hidePopover();
+    find('Multiplayer voice').onclick({ detail: 1 });
+    await settle();
+    await pressIn(pop, 'Renew in your browser');
+    assert.equal(callsOf('voice_popout').length, 2, 'the way stands beside the reason');
   });
 }
 
@@ -1358,19 +1382,24 @@ test('GRIM-724: a phone\'s page has the computer\'s popup: the QR code and the l
   button.onclick({});
   await settle();
   const pop = popOf(page);
+  assert.match(pop.textContent, /Turning it off disconnects this phone too\.Joined1MayaPixelRemoveAnyone with the link can join.*Share this room.*About this room/);
+  assert.doesNotMatch(pop.textContent, /WXYZ-2345|Renew certificate/);
+  const described = () => pop.all().find((node: any) => node.getAttribute('role') === 'switch').getAttribute('aria-describedby');
+  assert.equal(described(), 'multiplayer-caution multiplayer-off');
+  await pressIn(pop, 'Share this room');
+  await pressIn(pop, 'About this room');
   const qr = new Function(`${qrLibrary(DEPS)}; return { qrModules, qrPath };`)();
-  assert.equal(pop.all().find((node: any) => node.tag === 'svg').kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=WXYZ-2345')));
-  assert.match(pop.textContent, /MayaPixelRemove/);
-  assert.match(pop.textContent, /Turning it off disconnects this phone too\. It is turned on again at the computer or over Remote Control\./);
+  assert.equal(pop.all().find((node: any) => node.tag === 'svg' && node.kids[0].getAttribute('fill') === '#000').kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=WXYZ-2345')));
   assert.match(pop.textContent, /Renewing cuts this page off/);
   assert.match(pop.textContent, /Group rooms/);
   await pressIn(pop, 'Renew certificate');
   assert.match(pop.textContent, /The computer is renewing it\. Load this page again/);
-  await pressIn(pop, 'Erase saved data');
+  await pressIn(pop, 'Erase phones, names and certificate');
   assert.match(pop.textContent, /each phone joins again, this one too\./);
   Object.assign(room, { isOn: false, link: undefined, code: undefined, joined: [] });
   await pressIn(pop, 'switch');
-  assert.match(pop.textContent, /The room is off, and this phone with it\. Turn it on again at the computer or over Remote Control\./);
+  assert.match(pop.textContent, /The room is off\. Turn it on at the computer or over Remote Control\./);
+  assert.equal(described(), null);
   await pressIn(pop, 'switch');
   asked.push(...sent.filter(one => one.body?.tool === 'voice_multiplayer').map(one => one.body.inputs).filter(inputs => Object.keys(inputs).length > 0));
   assert.deepEqual(asked, [{ renew: true }, { isOn: false }], 'a room that is off is out of this phone\'s reach');
@@ -2334,7 +2363,7 @@ test('Wisp settings popover edits name/presets/custom cues (sibling buttons), pr
   assert.ok(ownerIdx >= 0 && codeIdx === ownerIdx + 1, '.owner sits inside .pop-body immediately above .code');
 });
 
-test('Multiplayer popover reads live view.wisp, toggles group switches via voice_settings, and uses live familiar name in caution', async () => {
+test('Multiplayer popover reads live view.wisp, toggles group switches via voice_settings', async () => {
   let wispState = { installed: true, name: 'Pip', preset: 'wisp', cues: ['One sec.'], customCues: [], nameGatedCues: true, proactiveGroup: false };
   const calls: any[] = [];
   const { page, app, press } = await openInBrowser(listening({ wisp: wispState }));
@@ -2345,9 +2374,6 @@ test('Multiplayer popover reads live view.wisp, toggles group switches via voice
   };
   await press('Multiplayer voice');
   const pop = popOf(page);
-  const caution = pop.querySelector('.caution').textContent;
-  assert.equal(caution, 'Anyone with the link who can reach this computer can join, and anyone who joins can do everything you can: talk to Pip, which can run commands on the computer.');
-  assert.doesNotMatch(caution, /\bpact\b|autonomy/i, 'zero private config jargon in caution');
 
   const switches = pop.all().filter((n: any) => n.getAttribute('role') === 'switch');
   const nameGatedSw = switches.find((n: any) => n.getAttribute('aria-labelledby') === 'group-name-gated-label');
@@ -2731,6 +2757,8 @@ test('GRIM-326: the QR, Wisp settings and phone buttons each close their popover
   const phone = await openWithMic({ answers: { voice_view: on } });
   await phone.passed(3000);
   const pop = phone.page.getElementById('phone-pop');
+  const brigade = pop.all().find((node: any) => node.tag === 'a');
+  assert.deepEqual([brigade.textContent, brigade.getAttribute('href')], ['Open Brigade', '/brigade']);
   const button = phone.page.getElementById('phone-button');
   if (pop.matches(':popover-open')) pop.hidePopover(); // joining may open it to show the next press
   button.onclick({});

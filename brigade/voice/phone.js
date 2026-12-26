@@ -247,7 +247,7 @@ function connectHost() {
     el('div', { class: 'phone-top' }, el('h2', { id: 'phone-title' }, 'This phone'), hostLine),
     asked, useButton, listenButton, holds, bad, el('p', { class: 'hint small soft' }, SAYS.provider),
     soundRow, el('p', { class: 'hint small soft' }, SAYS.oneRoom),
-    el('div', { class: 'phone-ways' }, el('a', { href: '/brigade' }, 'Open Brigade')));
+    el('a', { class: 'button way', href: '/brigade' }, 'Open Brigade'));
   const closeButton = el('button', { class: 'button', type: 'button' }, 'Close');
   const pop = el('div', { id: 'phone-pop', class: 'pop phone-pop', popover: '', role: 'dialog', 'aria-labelledby': 'phone-title' },
     bar, el('div', { class: 'pop-foot' }, closeButton));

@@ -167,7 +167,7 @@ C3. A **to-do** is a round box, the text, the session's name and the link's labe
 
 C4. A ticked to-do stays for 30 seconds with its text struck through and `Goes in 18 seconds. Clear the box to keep it.` The panel counts from `tickedAt`. After that the to-do leaves, and it cannot come back from the panel. A to-do with `isDone` is not drawn.
 
-C5. A **session row** has, from left to right: its [dial](#the-dial-and-the-figures), whose ring is empty when the session has no figures, with its status sign inside; the title, the work in up to two lines, and a line of small facts; and the age. The small facts are the status words, the program it runs in (`harness`), the PR, and those of C15. No button stands at the right.
+C5. A **session row** has, from left to right: its [dial](#the-dial-and-the-figures), whose ring is empty when the session has no figures, with its status sign inside; the title, the work in up to two lines, and a line of small facts; and the age. The title and the work stand beside the dial and the facts under them, on a phone too, where the title's press area reaches 44 px down without moving them (GRIM-790). The small facts are the status words, the program it runs in (`harness`), the PR, and those of C15. No button stands at the right.
 
 | Data | Icon | Words |
 | --- | --- | --- |

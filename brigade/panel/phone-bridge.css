@@ -7,7 +7,3 @@
 .join .bad { margin-top: 12px; }
 .join .bad:empty, .join [hidden], .join + #panel { display: none; }
 .join .button { width: 100%; min-height: 44px; margin-top: 20px; }
-/* The way to the other page of the room. */
-.room-ways { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 16px 0; }
-.room-ways p { margin: 0; }
-.room-ways a { display: inline-flex; align-items: center; min-height: 44px; }
