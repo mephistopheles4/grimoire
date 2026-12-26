@@ -1150,3 +1150,17 @@ test('GRIM-779: a line waits for a cue that is tried out', async t => {
   assert.deepEqual(await preview, { ok: true });
   assert.equal(await line, 'speaking\n');
 });
+
+test('GRIM-779: a listener that ends by itself says how many turns it had not delivered', async t => {
+  const list = ['Run the tests.', 'And the lint.'];
+  const r = await live(t, { engineOptions: { text: () => list.shift() ?? null }, knobs: { perMinute: 1, sttFailures: 1 } });
+  r.turn();
+  await written(r, 1);
+  assert.match(await wait(r.home), /Run the tests/);
+  r.turn();
+  await written(r, 2); // held back by the limit of deliveries
+  const next = wait(r.home);
+  await asked(r.home);
+  r.turn();
+  assert.equal(await next, 'listener error stt\ndropped 1\n');
+});

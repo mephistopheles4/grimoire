@@ -753,6 +753,12 @@ test('a listener that ends by itself tells the chat and the page why', async () 
   }
 });
 
+test('GRIM-779: the line that tells of a listener\'s end says how many turns it had not delivered', async () => {
+  const { listener, relayed } = await voiceOn();
+  await listener.end('mic', 2);
+  assert.equal(bodies(relayed).at(-1), 'dropped 2 · voice ended: the microphone was lost or did not open');
+});
+
 // --- one voice at a time ---
 
 test('claim 14: a second start is refused, in another chat and in another app, and the first hears on', async () => {

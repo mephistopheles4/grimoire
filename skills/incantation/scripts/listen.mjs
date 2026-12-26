@@ -381,6 +381,7 @@ export async function startListener(options = {}) {
       if (state.wroteSpeakers) removeIfPossible(speakersPath(home));
       if (state.lastJoined) removeIfPossible(joinedPath(home));
       for (const link of state.links.values()) link.end({ type: 'out', why: 'ended' });
+      const lost = queue.dropped + queue.items.length + state.incoming.length + (joiner.hold ? 1 : 0);
       queue.items = [];
       state.incoming = [];
       joiner.take();
@@ -394,7 +395,7 @@ export async function startListener(options = {}) {
       await recorderGone;
       if (state.waiter) {
         // A stop the person asked for is no error.
-        state.waiter.end(reason === 'stopped' ? 'stopped\n' : `listener error ${reason}\n`);
+        state.waiter.end(reason === 'stopped' ? 'stopped\n' : `listener error ${reason}\n${lost > 0 ? `dropped ${lost}\n` : ''}`);
         state.waiter = null;
       }
       state.server?.close();

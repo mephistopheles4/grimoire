@@ -226,7 +226,12 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
       const delivery = await listener.wait()
       const out = delivery?.answer
       // What was on its way before a closing mic was muted still counts.
-      if (out === undefined || (!isOn() && last !== 'waits') || /^(stopped|listener error .*)$/m.test(out)) return
+      if (out === undefined || (!isOn() && last !== 'waits')) return
+      if (/^(stopped|listener error .*)$/m.test(out)) {
+        // The turns that a listener that ended by itself had not delivered: the closing line tells of them.
+        dropped += Number(/^dropped (\d+)$/m.exec(out)?.[1] ?? 0)
+        return
+      }
       taken++
       take(out.split('\n').map(line => line.trimEnd()).filter(line => line !== '' && !line.startsWith('timing:') && !FROM.test(line)), delivery?.tag ?? null)
     }
