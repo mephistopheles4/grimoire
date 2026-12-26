@@ -3249,3 +3249,20 @@ test('GRIM-575 claim 13: while the phone is in the room and in front the page ho
   await settle();
   assert.equal(page.locks.at(-1).released, true);
 });
+
+test('GRIM-779: a line that the computer stops or lowers before the page has decoded it stays silent, or starts low', async () => {
+  const page = await openWithMic();
+  await page.click('Use this phone');
+  const [socket] = page.sockets;
+  const before = page.audio.gains.length;
+  socket.onmessage({ data: lineDown(7, 'RIFF') });
+  socket.onmessage({ data: JSON.stringify({ stop: 7 }) });
+  socket.onmessage({ data: lineDown(9, 'bad') });
+  socket.onmessage({ data: JSON.stringify({ stop: 9 }) });
+  socket.onmessage({ data: lineDown(8, 'RIFF') });
+  socket.onmessage({ data: JSON.stringify({ level: 8, db: -12, ms: 50 }) });
+  await settle();
+  assert.equal(page.audio.sources.filter((source: any) => source.started).length, 1, 'only the line that was not stopped');
+  assert.ok(!socket.sent.some((sent: unknown) => String(sent).includes('failed')), 'and a stopped line that could not be decoded is not reported');
+  assert.ok(page.audio.gains.slice(before).some(({ ramps }: any) => ramps.some(([kind, value]: any) => kind === 'ramp' && value === 10 ** (-12 / 20))), 'lowered');
+});
