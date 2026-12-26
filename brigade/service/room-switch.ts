@@ -3,8 +3,9 @@
 
 import { randomBytes } from 'node:crypto'
 import type { Multiplayer, RoomChange } from '../voice/browser.ts'
-import { named } from './phone-own-name.ts'
-import type { After, PhoneAccess } from './room-door.ts'
+import { named, UNNAMED } from './phone-own-name.ts'
+import type { Notice } from './phone-own-name.ts'
+import type { After, PhoneAccess, PhoneStatus } from './room-door.ts'
 
 export type RoomPress = {
   /** The page may renew and erase: one in a browser, on this computer or a phone, and not one in an app's frame (GRIM-514). */
@@ -14,6 +15,9 @@ export type RoomPress = {
 }
 
 export type RoomSwitch = (change: RoomChange, press?: RoomPress) => Promise<Multiplayer | { refused: string }>
+
+/** The notices that the Brigade page says with the popup closed. They leave the name out, since the page's answer also goes through the app that shows it. While another host holds the room, this one no longer looks at the files. */
+export const pageNotices = ({ notices = [], why }: Pick<PhoneStatus, 'notices' | 'why'>): Notice[] => notices.filter(({ isOnPage }) => isOnPage && why !== 'host').map(notice => named(notice, UNNAMED))
 
 /** `canOpen` false makes a press of on an off: the voice server has no room while voice is off. `steers`: who joins gets the Brigade page. */
 export function openRoomSwitch({ access: accessNow, steers, canOpen = () => true }: { access(): PhoneAccess; steers?: true; canOpen?(): boolean }): RoomSwitch {

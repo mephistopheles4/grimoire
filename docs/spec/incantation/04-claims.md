@@ -173,7 +173,9 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C143.** The popup, and the typed replies in Claude Code, show each notice with its next step and how each phone joined. The words about the certificate follow the link: by name, that no warning should come, with no SHA-256; at the address in the name's place, that the certificate tool comes first, or that the name leads elsewhere. After a renewal only phones that joined by address are told of the warning.
 
-**C144.** The answer of `panel_room` that a model could get is a fixed list with no link, code, name or notice, and the panel's snapshot holds none of them. The replies to `on` and `link` name the name; the notices in the other typed replies do not.
+**C144.** The answer of `panel_room` that a model could get is a fixed list with no link, code, name or notice, and a snapshot that a model could get holds none of them. A page gets the notices of brigade-panel C182 beside its snapshot. The replies to `on` and `link` name the name; the notices in the other typed replies do not.
+
+**C145.** On macOS and Linux a phone that joined by the owner's own name stays joined over `off`, `on`, a restart, a crash and another network, until **Remove**, `erase` or 90 days unused, and one that joined by address does not. A phone removed, erased or joined at one host is so at the other too. A list that does not read and held such a phone is set aside and told of as in C94. The answer to `off` names who stays. The room itself still opens only when it is turned on (C70).
 
 **C53.** The skill's default group mode waits for the familiar name before replying, while its stop and owner-confirmation rules still apply. No test holds it.
 
@@ -183,11 +185,11 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C69.** On macOS and Linux the network reader answers this computer's address and its place (interface, address, range, router and, when known, the router's hardware address) for one Wi-Fi or Ethernet default route, and a fixed reason for anything else; it sends nothing to the network. The test of the real reader shows that it answers and does not throw; `unread` passes there, so only a try on a real Mac shows that it reads the network. A VPN is refused when it holds the default route; one that leaves the Wi-Fi's default route in place is not seen, and the room then listens on the Wi-Fi alone.
 
-**C70.** On macOS and Linux only turning the phone room on opens it, for the network of that moment: it closes by the next check when any part of the place changes and at a sleep, and opens again when that network is read again; when the router's hardware address is not known, a refusal, a sleep or another place keeps it closed until it is turned on again. Turned on at another network, it has a new code and certificate and nobody joined.
+**C70.** On macOS and Linux only turning the phone room on opens it, for the network of that moment: it closes by the next check when any part of the place changes and at a sleep, and opens again when that network is read again; when the router's hardware address is not known, a refusal, a sleep or another place keeps it closed until it is turned on again. Turned on at another network, it has a new code and certificate, and nobody who joined by address is joined.
 
 **C71.** On macOS and Linux a phone from outside the network's range, as over a VPN, reaches the phone room's page and joins with the code, and without the code it is turned away.
 
-**C72.** On macOS and Linux no file holds the phone room's key, its certificate, its switch or a detail of the router, and no joined phone and no `run/network` of it stays after its host ends or at the start after a crash.
+**C72.** On macOS and Linux no file holds the phone room's key, its certificate, its switch or a detail of the router, and no phone that joined by address and no `run/network` of it stays after its host ends or at the start after a crash.
 
 **C73.** The Brigade service and the voice server hold the phone room to one network on macOS and Linux and not on Windows; there the popup warns while the switch is off and the reply to `/incantation phone on` warns when the room opens, and no answer names the interface, the router or its hardware address.
 

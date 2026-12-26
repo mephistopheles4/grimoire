@@ -146,10 +146,10 @@ const BUILT_IN = ['antigravity']
 const isAgent = ([name, command]: [string, unknown]) =>
   /^[a-z0-9][a-z0-9-]{0,39}$/.test(name) && !BUILT_IN.includes(name) && Array.isArray(command) && command.length > 0 && command.every(word => typeof word === 'string' && word !== '')
 
-/** The settings in the data folder's `settings.json`. A missing or unusable one keeps its default. */
 /** The settings file's text, without the mark that some Windows editors begin a file with. */
 const settingsText = (folder: string): string => readFileSync(join(folder, 'settings.json'), 'utf8').replace(/^\uFEFF/, '')
 
+/** The settings in the data folder's `settings.json`. A missing or unusable one keeps its default. */
 export function readSettings(folder: string): Settings {
   let given: { [key: string]: unknown } = {}
   try {

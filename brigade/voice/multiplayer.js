@@ -198,11 +198,11 @@ function createMultiplayer(given) {
 
   /** What someone may want to know, and the presses that few need: one tap away. */
   function about() {
-    const { isOn, why, oneNetwork, controls } = state;
+    const { isOn, why, oneNetwork, controls, hasName, joined } = state;
     return [
       isPhone && room && line('provider', "What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's."),
       line('certificate', certificateSays()),
-      line('stay', oneNetwork ? 'The room stops when this computer leaves the network or Grimoire restarts.' : 'Phones stay paired while the room is off, for up to 90 days unused, until you press Remove.'),
+      line('stay', oneNetwork ? `The room stops when this computer leaves the network or Grimoire restarts.${hasName || joined.some(({ way }) => way === 'name') ? ' Phones that joined by name stay paired, for up to 90 days unused, until you press Remove.' : ''}` : 'Phones stay paired while the room is off, for up to 90 days unused, until you press Remove.'),
       !isPhone && line('name', 'People who join see your name until you clear it.'),
       isPhone && isOn && ownerName(),
       controls && isOn && !RENEWS.includes(why) && renewing(),

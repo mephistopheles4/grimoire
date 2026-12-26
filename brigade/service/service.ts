@@ -55,7 +55,7 @@ import { openSharedSound } from './phone-sound.ts'
 import type { SharedSound } from './phone-sound.ts'
 import type { PhoneOptions } from './phone.ts'
 import type { PhoneAccess } from './room-door.ts'
-import { openRoomSwitch } from './room-switch.ts'
+import { openRoomSwitch, pageNotices } from './room-switch.ts'
 import type { RoomPress } from './room-switch.ts'
 import { openPhoneCalls, writePhoneFile } from './phone-calls.ts'
 import type { PhoneCalls } from './phone-calls.ts'
@@ -570,7 +570,7 @@ export async function startService({ place, version, settings, harnesses = new M
     }
   }
   phoneCalls = openPhoneCalls(phone, (who, proof, act) => paneKeys.provesPhone(who, proof, act), openFiles(place.folder).error)
-  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, room: inputs => roomCall(inputs, {}) })
+  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, room: inputs => roomCall(inputs, {}), roomNotices: () => pageNotices(phone.status()) })
   const skillPort = join(place.folder, 'skill-pages-port.json')
   const outsidePort = join(place.folder, 'outside-pages-port.json')
   const shared = { ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: skillPagesOptions?.authTimeoutMs }

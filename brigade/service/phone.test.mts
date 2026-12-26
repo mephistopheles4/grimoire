@@ -630,7 +630,7 @@ test('S6.4: a phones.json that does not read is set aside, and everyone joins ag
   assert.deepEqual(store.list(), []);
   assert.ok(existsSync(join(folder, 'phones.json.bad')));
   assert.ok(!existsSync(join(folder, 'phones.json')));
-  store.clear();
+  store.keepNamed(Date.now());
   assert.ok(!existsSync(join(folder, 'phones.json.bad')), 'off keeps no names or addresses no one can use');
 });
 

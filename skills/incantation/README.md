@@ -345,7 +345,7 @@ the phone then starts voice in that chat.
 | Where the room opens | on a network that Windows marks as Private | on the network you turned it on for, and no other |
 | When you change networks | it stops on one that is not marked Private | it stops, and goes on when you are back on the first one |
 | After a restart or an update of Grimoire | in Claude Code the switch stays as you left it | it is off until you turn it on |
-| After the room was off | each phone that joined comes back, for up to 90 days unused | each phone joins again |
+| After the room was off | each phone that joined comes back, for up to 90 days unused | each phone joins again, unless it joined by [a name of your own](#a-name-of-your-own) |
 | The certificate warning on a phone, without [a name of your own](#a-name-of-your-own) | about once a week | after each time you turn it on |
 
 macOS and Linux don't mark a network as private, so Grimoire can't refuse a
@@ -406,7 +406,8 @@ knows nothing of your VPN. Set it up once:
 Within a minute, with nothing restarted, the QR code and the link take the name. No certificate warning should come; if one
 does, don't go past it. Join with the link, add the icon again from
 that page, and remove the phone's old row, which says **by address**, and any row you don't know. A phone joins once for each way, since the name is a
-new place to its browser. On macOS and Linux it joins again each time the room was off, as in the table above.
+new place to its browser. From then on it stays joined on every system, also when the room was off or Grimoire restarted, until you press
+**Remove** or it goes unused for 90 days. On macOS and Linux you still turn the room on again after a restart.
 
 **What it costs you.**
 
@@ -431,10 +432,14 @@ daily job read the token, and only your own account the certificate's key beside
 
 [A daily job for lego](../../docs/phone-room-name.md) has the commands for each system.
 
+**If you lose a phone,** press **Remove** in its row and in any row you don't know, since whoever holds it can let other
+devices in, or **Erase** to remove them all. Turning the room off ends none of them.
+
 **When something is wrong,** the popup says so, and in Claude Code so do the replies to the `/incantation phone` commands, each with the next step:
 a certificate that ends soon and was not renewed, one that has ended or cannot be used, a wrong entry, a
 name that does not lead to this computer. Some routers drop public names that lead to a private address;
-let the name through your router's rebind protection.
+let the name through your router's rebind protection. A certificate that ends soon, has ended or cannot be used also
+stands at the top of the Brigade page while Brigade holds the room. When the voice of Codex or Antigravity holds it, look in the popup there.
 
 - **If the certificate ends,** the app on the phone does not open, and the link goes back to the address. Run your tool. The app opens again within a
   minute, still joined.
