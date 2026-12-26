@@ -80,6 +80,16 @@ RUN mkdir -p /opt/grimoire-lint \
  && rm -rf /tmp/grimoire-lint \
  && npm cache clean --force
 ENV GRIMOIRE_LINT_DIR=/opt/grimoire-lint
+# The random orders of events (GRIM-762): fast-check, pinned in orders/ and installed the same way, for
+# tests/brigade-orders.test.mts. .github/workflows/check.yml installs the same lock.
+COPY orders/deps-package.json /tmp/grimoire-orders/package.json
+COPY orders/deps-package-lock.json /tmp/grimoire-orders/package-lock.json
+RUN mkdir -p /opt/grimoire-orders \
+ && npm ci --ignore-scripts --no-audit --no-fund --prefix /tmp/grimoire-orders \
+ && mv /tmp/grimoire-orders/node_modules /opt/grimoire-orders/node_modules \
+ && rm -rf /tmp/grimoire-orders \
+ && npm cache clean --force
+ENV GRIMOIRE_ORDERS_DIR=/opt/grimoire-orders
 # The type check (GRIM-740): TypeScript's native compiler and Node's types, pinned in typecheck/ and installed the
 # same way, for the `typecheck` command. .github/workflows/check.yml installs the same lock.
 COPY typecheck/deps-package.json /tmp/grimoire-typecheck/package.json

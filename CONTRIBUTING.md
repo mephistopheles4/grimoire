@@ -428,6 +428,22 @@ GRIMOIRE_LINT_DIR="$D" node lint/check.mts
 `lint/pact-selectors.mjs` is a vendored copy of the pact's selectors. To update it, copy the lists from the pact's
 `gates/testlint/oxlint.config.mts` and set that commit in its Source line.
 
+**The random orders of events.** `tests/brigade-orders.test.mts` holds the Brigade service to its rules on messages and
+restarts ([C191 to C195](docs/spec/brigade-service/04-claims.md#the-rules-on-messages-and-restarts)). fast-check makes
+300 random orders of sends, turns, stops, take-overs, restarts and crashes, the service's real code runs them on a mocked
+clock, and a small model says what each sender should have heard. Each run has a new seed, so one can fail on a bug that
+was there before your change. It prints the seed and the shortest order that breaks a rule. Run that seed again, or more
+orders, with:
+
+```bash
+athanor run -- sh -c 'GRIMOIRE_ORDERS_SEED=<seed> GRIMOIRE_ORDERS=2000 node --test tests/brigade-orders.test.mts'
+```
+
+A rule that breaks is a bug in the service, or an event the model has wrong: fix that, and never soften a rule to pass.
+When you change what the service promises, change the model with it, then break the code on purpose and see the test
+fail. fast-check is pinned in `tests/container/orders/` and installed as the lint's packages are, and
+`GRIMOIRE_ORDERS_DIR` names where it is. A host run with neither that nor `CI` set skips the test.
+
 **Test at the seam a reader uses.** The renderer's seam is its command line, and
 the check's seam is its exit code and its output. A test that reaches inside
 either one breaks on a refactor that changed no behaviour. The check's two small
