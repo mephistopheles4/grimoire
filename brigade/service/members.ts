@@ -1281,7 +1281,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     const sent = held ? running.send(withOutNotice(member, held.text), held.firstLine) : running.send(withOutNotice(member, (notice as Notice).text), FIRST_LINES.service)
     sent.catch(problem => {
       files.error('send', problem, record.id)
-      // Its program did not take it, so its sender is told with the rest as the member ends (brigade-service C187).
+      // Its program did not take it, so its sender is told with the rest as the member ends (brigade-service C192).
       if (held) member.held.unshift(held)
       else if (notice) member.notices.unshift(notice)
       return end(member, 'send')
@@ -3243,7 +3243,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   }
 
   /**
-   * Tells who sent what a member that has ended never took (brigade-service C187): another live member itself, the lead
+   * Tells who sent what a member that has ended never took (brigade-service C192): another live member itself, the lead
    * for the rest, and the owner on the page. As a restart ends the service, what the hand-over file carries is not lost,
    * and news of the rest goes to the leads, whose inboxes that file carries (C189).
    */
@@ -3267,7 +3267,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
 
   /**
    * After a service whose hand-over this one does not have or cannot use, tells each lead once which members were live
-   * then or held messages (brigade-service C188): what was held was in memory alone, so nothing says whose it was. It
+   * then or held messages (brigade-service C192): what was held was in memory alone, so nothing says whose it was. It
    * rides beside a lead's next answer and wakes none. News that a lead had not taken then is put back (C190).
    */
   function tellCrashed(): void {
