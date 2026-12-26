@@ -249,17 +249,18 @@ const LEAD_CUTS: readonly Cut[] = [
 ]
 
 /**
- * For the mod. Its cards go last: without its card in the snapshot, a pull request that names no repository leaves the
+ * For the mod. It takes a pull request it has no row of for an open one, so those that ended go after the open ones: without its
+ * row, one that merged could be told of as unread, or in a reminder. The cards go last: without its card in the snapshot, a pull request that names no repository leaves the
  * watch, and nobody is told.
  */
 const MOD_CUTS: readonly Cut[] = [
   cutReviews,
   ({ header, cards }) => strip(header.omitted, 'cards.meter', 'cap', cards, 'meter', ({ group }) => group === 'finished'),
-  cutRows('closed'),
-  cutRows('merged'),
-  ({ header, cards }) => strip(header.omitted, 'cards.meter', 'cap', cards, 'meter'),
   cutRows('draft'),
   cutRows('open'),
+  ({ header, cards }) => strip(header.omitted, 'cards.meter', 'cap', cards, 'meter'),
+  cutRows('closed'),
+  cutRows('merged'),
   // The finished cards with nothing left to watch, the last first.
   ({ header, cards }, over) => {
     const total = cards.length

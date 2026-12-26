@@ -68,9 +68,10 @@ it does not list the rest as left out. It is capped at 48 KiB with all that stan
 in its answer, because Claude Code, where the settings have a tool hook that
 matches the call, saves an answer of over 50,000 characters to a file, and past
 100,000 hands the mod an error in its place (measured on 2.1.358). Over that cap
-go, in order: reviews past the newest five, finished cards' figures, closed and
-merged pull requests, the other figures, draft and open pull requests, and
-finished cards with nothing open. Then watched pull requests are counted as unread,
+go, in order: reviews past the newest five, finished cards' figures, draft and
+open pull requests, the other figures, closed and merged pull requests, and
+finished cards with nothing open. The open ones go before those that ended, as the
+mod takes a pull request that it has no row of for an open one. Then watched pull requests are counted as unread,
 so that the lead is told to look itself, and cards go last. Its header says `page`,
 as a mod's check takes no third audience. A new reader in the mod adds its field
 here.

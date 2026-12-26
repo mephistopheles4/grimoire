@@ -284,13 +284,13 @@ test("GRIM-756: a mod's answer is under its cap whatever its lead holds: its car
   }
 });
 
-test("GRIM-756: over its cap a mod's answer loses finished cards' figures and then merged rows, before any open one", () => {
+test("GRIM-756: over its cap a mod's answer loses finished cards' figures and then open rows, before any that merged: without its row the mod takes one for open", () => {
   const cards = Array.from({ length: 100 }, (_, n) => card(n, { title: words(80, n), status: n % 2 ? 'working' : 'done', prs: [0, 1].map(k => ({ pr: String(n * 2 + k), prState: n % 2 ? 'open' : 'merged' })) }));
   const whole = gathered({ cards });
   for (const one of whole.cards) one.meter = { at: NOW, window: 200_000, context: [10] };
   const { header, cards: kept, pullRequests } = openSnapshots(assert.fail).forMod(ID, whole);
-  assert.deepEqual(header.omitted.map(({ at }) => at), ['cards.meter', 'pullRequests.merged']);
-  assert.deepEqual([kept.filter(({ meter }) => meter).length, pullRequests.open.length, pullRequests.merged.length > 0, pullRequests.merged.length < 100], [50, 100, true, true]);
+  assert.deepEqual(header.omitted.map(({ at }) => at), ['cards.meter', 'pullRequests.open']);
+  assert.deepEqual([kept.filter(({ meter }) => meter).length, pullRequests.merged.length, pullRequests.open.length > 0, pullRequests.open.length < 100], [50, 100, true, true]);
 });
 
 test('C65: the oldest history goes first, and no more goes than has to', () => {
