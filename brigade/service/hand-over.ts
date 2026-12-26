@@ -97,13 +97,14 @@ const isOnce = (handOver: HandOver): boolean =>
  * lead has heard, and which of the two notes that is. Ids, counts and fixed words alone, never a message.
  */
 export type NotResumed = { id: string; why: keyof typeof NOT_RESUMED; untold?: 'notResumed' | 'notCarried' }
-export type Holding = { members: string[]; leads: { id: string; news: CarriedNews[] }[]; notResumed?: NotResumed[] }
-const isHolding = shape({ members: few(id), leads: few(shape({ id, news: few(isNews) })), 'notResumed?': few(shape({ id, why: kind(...Object.keys(NOT_RESUMED)), 'untold?': kind('notResumed', 'notCarried') })) })
+/** `messages`: some waited in a lead's inbox (GRIM-771). */
+export type Holding = { members: string[]; messages?: true; leads: { id: string; news: CarriedNews[] }[]; notResumed?: NotResumed[] }
+const isHolding = shape({ members: few(id), 'messages?': v => v === true, leads: few(shape({ id, news: few(isNews) })), 'notResumed?': few(shape({ id, why: kind(...Object.keys(NOT_RESUMED)), 'untold?': kind('notResumed', 'notCarried') })) })
 const holdingOf = (folder: string) => join(folder, 'holding.json')
 
 /** Writes that file, or removes it when there is nothing to tell. Throws when it cannot. */
 export function writeHolding(folder: string, holding: Holding): void {
-  if (holding.members.length + holding.leads.length + (holding.notResumed?.length ?? 0) > 0) writeFileSync(holdingOf(folder), JSON.stringify(holding))
+  if (holding.messages || holding.members.length + holding.leads.length + (holding.notResumed?.length ?? 0) > 0) writeFileSync(holdingOf(folder), JSON.stringify(holding))
   else rmSync(holdingOf(folder), { force: true })
 }
 
