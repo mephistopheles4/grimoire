@@ -1,7 +1,7 @@
 // The Claude Code leads in the browser panel (brigade-panel C31 and C102).
 // Such a lead's mod keeps its state and its level, and reports them signed with its pane key
-// (./reports.ts). A seat carries none of it: once the owner typed `/brigade`, the mod has
-// one here to open the page, or for the page on a phone, and to fetch the owner's presses, through `status` calls with an
+// (./reports.ts). A seat carries none of it: once the owner typed `/brigade` or opened the panel
+// beside Claude's chat, the mod has one here to open the page, or for a page elsewhere, and to fetch the owner's presses, through `status` calls with an
 // `engine` input. It is in memory alone, for as long as it lasts.
 
 import { randomBytes } from 'node:crypto'
