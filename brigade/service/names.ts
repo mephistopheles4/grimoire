@@ -170,3 +170,32 @@ export function readSettings(folder: string): Settings {
     phonePort: Number.isSafeInteger(given.phonePort) && (given.phonePort as number) >= 1024 && (given.phonePort as number) <= 65535 ? (given.phonePort as number) : DEFAULTS.phonePort,
   }
 }
+
+/** A name of the owner's own for the phone room, and the PEM files of its certificate, with its chain, and of its key. */
+export type PhoneName = { name: string; certificate: string; key: string }
+
+/** One full DNS name in lower case, with a dot: no port, no wildcard and no address, whose last label is a number. */
+const DNS_NAME = /^(?=.{1,70}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?=.*[a-z])[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+/** The names that a computer or a home network gives itself. */
+const LOCAL_NAME = /\.(?:local|localhost)$/
+
+/**
+ * `phoneName` of the settings file, read afresh at each call: the entry, none, the part of it that is wrong, or that the
+ * file is there and is no JSON. A person typed it, so nothing of it is dropped in silence.
+ */
+export function readPhoneName(folder: string): { entry?: PhoneName } | { wrong: keyof PhoneName } | { isUnread: true } {
+  const file = join(folder, 'settings.json')
+  let given: unknown
+  try {
+    given = JSON.parse(readFileSync(file, 'utf8'))
+  } catch (problem) {
+    return (problem as { code?: string }).code === 'ENOENT' ? {} : { isUnread: true }
+  }
+  const entry = (given as { phoneName?: unknown } | null)?.phoneName
+  if (entry === undefined || entry === null) return {}
+  const { name, certificate, key } = entry as { [part in keyof PhoneName]?: unknown }
+  if (typeof name !== 'string' || !DNS_NAME.test(name) || LOCAL_NAME.test(name)) return { wrong: 'name' }
+  if (typeof certificate !== 'string' || !isAbsolute(certificate)) return { wrong: 'certificate' }
+  if (typeof key !== 'string' || !isAbsolute(key)) return { wrong: 'key' }
+  return { entry: { name, certificate, key } }
+}
