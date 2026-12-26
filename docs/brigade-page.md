@@ -61,16 +61,15 @@ asks to rejoin as a member that ended is there too, with **Admit** and **Refuse*
 pull request. A member the Brigade service started that the lead has put on no row has one of its own, while it lives and
 for a day after it ended by itself. One whose service stopped without ending it says `not answering`, and one that failed
 says `failed`. Press a row to open it. It then has its context, cache and burn, its model, its last report, and the buttons
-that fit. Each is an icon: point at it, or move to it with the keyboard, to read what it does. On a phone a short word stands
-under each:
+that fit. Each is an icon with a short word under it:
 
 - **Chat** opens the member's whole conversation, with a box to write to it. Your lead sees what you write there too.
-- **Ask lead** asks the lead what an idle session needs from you, on one press. **Merge**, on a done row whose pull request
+- **Ask** asks the lead what an idle session needs from you, on one press. **Merge**, on a done row whose pull request
   `gh` says is open, and **Clean up**, on an ended row with no open pull request, show the line they send, and send it to the
   lead's chat on a second press.
-- **Open in Claude** opens the session of a Claude Code lead's card in the Claude app, where the card or the session's Remote
-  Control names one. **Open in Codex** opens a Codex member's chat in the Codex app. While the member lives you can read along there.
-- **Open in terminal** opens the member's session in a terminal window on the computer that runs Brigade. A member at work is
+- **Open** opens the session of a Claude Code lead's card in the Claude app, where the card or the session's Remote
+  Control names one. On a Codex member it opens the chat in the Codex app. While the member lives you can read along there.
+- **Terminal** opens the member's session in a terminal window on the computer that runs Brigade. A member at work is
   asked about first, because this cuts its turn off. Close the window, or press **Take back**, and the member goes on.
   Meanwhile your lead leaves it alone, and what is sent to it waits. If no window opens, the row shows a command to paste into
   any terminal on that computer.
@@ -198,7 +197,7 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
 
 - **In the chat.** The app can draw Brigade in the chat itself. It then shows only how much waits, as it was at that
   moment. Press **Expand** to open it beside the chat.
-- **Your presses go to the chat once you have sent the page's sentence there.** Until then **Ask lead**, Merge and Clean up,
+- **Your presses go to the chat once you have sent the page's sentence there.** Until then **Ask**, Merge and Clean up,
   and the line that tells the lead of a lower level, are there to copy. A lower level holds at once, also without its line.
 - Messages to the lead, and notes on a member or a pull request, go into the chat by themselves only after you
   have sent the sentence that the page shows there. Until then the lead works as before.
