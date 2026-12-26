@@ -405,6 +405,7 @@ export const PANEL_REFUSALS = {
   unopenedLink: 'the app could not be opened on this machine',
   unopened: 'the Codex app could not be opened on this machine',
   notInApp: 'only the Brigade panel in Antigravity or Codex uses this',
+  pageOnly: "only the Brigade panel that the app draws in this chat makes this call, and this one does not carry the app's mark of a page",
   notInPane: 'only the Brigade panel in the Browser pane opens itself or a link in the default browser',
   notShown: 'url: none of the links this page was last shown for the lead',
   unopenedInBrowser: 'the default browser could not be opened on this machine',
@@ -412,6 +413,10 @@ export const PANEL_REFUSALS = {
 
 /** What names the place of the Brigade panel, by the app it stands in. */
 export const APP_WORDS = {
+  'claude-code': {
+    opens: 'Shows the Brigade panel in this chat, where the owner sees your roster, its pull requests, your decisions and the autonomy level. Takes no input. The answer says in one line what waits there. Each call leaves a page in the chat, so call it once.',
+    byHand: "The owner sees Brigade in this chat, and can move it beside the chat with the app's Show in another pane. If it does not show, they can type /brigade browser.",
+  },
   antigravity: {
     opens: 'Opens the Brigade panel in the side pane, where the owner sees your roster, its pull requests, your decisions and the autonomy level. Takes no input. The answer says in one line what waits there.',
     byHand: "Open Brigade from the side pane's + menu if it did not open automatically.",
@@ -948,6 +953,7 @@ export const PANEL_REFUSAL_NEXTS = {
   unopenedLink: 'Open the app by hand, then press again.',
   unopened: 'Open the Codex app by hand, then press again.',
   notInApp: 'Leave this to the Brigade panel in Antigravity or Codex.',
+  pageOnly: 'Type /brigade browser and use the panel there.',
   notInPane: "Type /brigade browser in the lead's chat to open the panel again.",
   notShown: 'Wait for the panel to draw again, then press a link it shows.',
   unopenedInBrowser: 'Open the browser by hand, then press again.',

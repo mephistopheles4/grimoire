@@ -50,7 +50,10 @@
   let hasEnded = false;
   let isOther = false; // whether the newest answer was of a shape this page does not read
   let isDocked; // whether the page stands beside the chat, once it was told
-  let counts; // all that it holds while it stands in the chat
+  let counts; // all that it holds while it stands in the chat, but for the two below
+  let waiting; // the sessions that wait on the owner, where the service names them
+  let countedAt = 0;
+  let isUnanswered = false; // its one question got no answer
   let refusal; // why the newest question to the service was refused
   let mic;
   let micEndedAt = 0; // the newest question when Stop was answered
@@ -125,7 +128,7 @@
   /** Tells this page's held question from that of another page on the same connection. It is no secret. */
   const PAGE = `p${Math.random().toString(36).slice(2)}`;
   /** The least time between two questions, and the time before the next one when one failed. */
-  const LEAST = 500;
+  const LEAST = host.least ?? 500;
   const AGAIN = 2500;
   let loops = 0; // the newest run of the loop in `refresh`, which ends the one before
   let nextLook;
@@ -143,7 +146,7 @@
     const began = Date.now();
     const next = await look(drawn);
     if (loop !== loops || document.hidden || hasEnded) return;
-    nextLook = setTimeout(refresh, next === undefined ? AGAIN : Math.max(0, began + LEAST - Date.now()), next);
+    nextLook = setTimeout(refresh, next === undefined ? Math.max(AGAIN, LEAST) : Math.max(0, began + LEAST - Date.now()), next);
   }
 
   /** One question. Hands back the `epoch` and `version` to ask with next, or undefined when there are none. */
@@ -211,11 +214,11 @@
           if (its.messages.some(isChanging)) setTimeout(() => {
             its.isDue = true;
             if (of === ui && !document.hidden) readWritten();
-          }, AGAIN);
+          }, Math.max(AGAIN, LEAST));
         } else setTimeout(() => {
           its.isAsking = false;
           if (of === ui && !document.hidden) readWritten();
-        }, AGAIN);
+        }, Math.max(AGAIN, LEAST));
       });
     }
   }
@@ -247,7 +250,8 @@
     stopWakes();
     for (const timer of [nextLook, searchTimer]) clearTimeout(timer);
     drop();
-    counts = refusal = undefined;
+    counts = waiting = refusal = undefined;
+    isUnanswered = false;
     misses = 0;
     askedAt = Date.now();
     unsaid.length = 0;
@@ -259,9 +263,13 @@
 
   async function count() {
     const mine = moves;
-    const { data } = await host.call('panel_snapshot', { countsOnly: true });
+    const { data, refused } = await host.call('panel_snapshot', { countsOnly: true });
     if (mine !== moves) return;
+    refusal = refused;
     counts = data?.counts;
+    waiting = data?.waiting;
+    isUnanswered = !data && refused === undefined;
+    countedAt = Date.now();
     render();
   }
 
@@ -444,6 +452,11 @@
    */
   async function press(place, word, tool, inputs, taken) {
     if (isWaiting(place)) return {};
+    if (host.words?.looks && tool !== 'panel_request_detail') {
+      note(place, host.words.looks, { stays: true, tone: 'warn' });
+      render();
+      return {};
+    }
     const of = ui;
     const old = ui.notes.get(place);
     if (old) old.until = old.at + SHOWN_FOR;
@@ -467,7 +480,7 @@
   const isStale = () => misses >= 2;
   const isBusy = place => ui.busy.has(place);
   const isWaiting = place => isStale() || isBusy(place);
-  const staleWords = () => `Last updated at ${clock(snapAt)}. The service does not answer. The panel keeps trying.`;
+  const staleWords = () => `Last updated at ${clock(snapAt)}. The service does not answer. The panel keeps trying.${host.words.lost ? ` ${host.words.lost}` : ''}`;
 
   // --- the questions that the panel asks before it acts (Q1, C9, D8) ---
 
@@ -2104,7 +2117,7 @@
   const room = typeof createMultiplayer === 'function'
     ? createMultiplayer({ h, fill, call: host.call, render: () => {}, inFrame: host.app !== undefined, isPhone: host.isPhone === true, room: { tool: 'panel_room', title: 'Phone room', path: 'brigade' } })
     : undefined;
-  const phoneRoom = () => room?.button();
+  const phoneRoom = () => host.hasRoom !== false && room?.button();
 
   /** Where the page has signed in, it can sign out (B5). */
   const signOut = () => {
@@ -2159,10 +2172,21 @@
       noteAt('copy sentence')));
   }
 
+  /** The page asked once and does not ask again, so it says when that was. */
+  const whoWaits = () => (counts.length === 0
+    ? h('p', {}, host.words.none.says[0])
+    : h('p', { class: 'strong any' }, waiting.length > 0 ? `Waiting on you: ${waiting.join(', ')}` : 'No session waits on you', h('span', { class: 'small soft' }, ` (as of ${clock(countedAt)})`)));
+
+  /** What a refusal of the page's question says to do instead. */
+  const wayOut = () => refusal?.split('\n').find(line => line.startsWith('NEXT: '))?.slice('NEXT: '.length);
+
   /** All that there is of the page in the chat (R1). */
   const inChat = () => h('main', { key: 'chat', class: 'in-chat' },
+    waiting && whoWaits(),
     counts && h('ul', { class: 'facts' }, counts.map(text => h('li', {}, text))),
-    h('p', { class: 'soft' }, host.words.chat),
+    refusal && h('p', { class: 'warn any' }, refusal.split('\n')[0]),
+    isUnanswered && h('p', { class: 'warn any' }, 'The Brigade service does not answer.'),
+    h('p', { class: 'soft' }, wayOut() ?? ((isUnanswered && host.words.lost) || host.words.chat)),
     host.canExpand() && button('Expand', expand, { firm: true }),
     noteAt('expand'));
   async function expand() {
@@ -2176,7 +2200,7 @@
     if (hasEnded) return whole(passage(host.words.end));
     if (isOther) return whole(h('p', { class: 'any' }, OTHER_VERSION));
     if (!snap) {
-      if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'));
+      if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'), (wayOut() ?? host.words.lost) && h('p', { class: 'soft any' }, wayOut() ?? host.words.lost));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
     if (!snap.activeLead) return snap.leads?.length ? picker() : whole(popOutLine(), passage(host.words.none), phoneRoom(), signOut());
@@ -2185,6 +2209,7 @@
       h('header', { key: 'header' },
         snap.fallbackMode && leadBar(),
         noteAt('popout'),
+        host.words?.looks && h('div', { key: 'looks', class: 'notice' }, h('p', { class: 'soft' }, host.words.looks)),
         isStale() && h('div', { key: 'stale', class: 'notice warn' }, icon('warning'), h('p', {}, staleWords())),
         untold.has(snap.activeLead) && notTold(),
         snap.sentence && !snap.fallbackMode && !isVouched() && vouch(),

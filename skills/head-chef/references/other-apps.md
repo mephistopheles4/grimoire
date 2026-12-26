@@ -1,7 +1,7 @@
 # Leading from the Antigravity or the Codex app
 
-You lead from one of these apps when `open_brigade` is among your tools. This skill
-holds there as written, with these differences.
+You lead from one of these apps when `open_brigade` is among your tools and no
+`mcp__grimoire__` tool is. This skill holds there as written, with these differences.
 
 - **Your tools.** `set_roster`, `log_decision` and `read_autonomy` are the Brigade
   server's, named `brigade` in Antigravity and `brigade-lead` in Codex, and there is

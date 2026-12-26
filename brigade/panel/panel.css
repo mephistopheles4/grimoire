@@ -82,10 +82,11 @@ textarea { width: 100%; min-height: 62px; margin: 6px 0 4px; padding: 7px 9px; r
 
 /* The frame */
 /* The clip keeps a part that slides in from bringing up a bar for the side. It is no scroller, so the head and the foot stay in sight. */
-#panel { display: flex; flex-direction: column; min-height: 100vh; overflow: clip; }
-header { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--line); background: var(--ground); }
+/* The padding keeps clear of what an app lays over the page's edges, and is within the height. */
+#panel { display: flex; flex-direction: column; min-height: 100vh; padding: var(--clear-top, 0px) var(--clear-right, 0px) var(--clear-bottom, 0px) var(--clear-left, 0px); overflow: clip; }
+header { position: sticky; top: var(--clear-top, 0px); z-index: 1; border-bottom: 1px solid var(--line); background: var(--ground); }
 header:empty { display: none; }
-footer { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--line); background: var(--ground); }
+footer { position: sticky; bottom: var(--clear-bottom, 0px); z-index: 1; border-top: 1px solid var(--line); background: var(--ground); }
 .views { flex: 1; padding: 0 var(--side) 20px; }
 .lead { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 8px var(--side); border-bottom: 1px solid var(--line); background: var(--raised); }
 /* On a narrow page the lead's name has a line of its own, and what is about it stands under it (L3). */
