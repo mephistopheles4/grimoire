@@ -26,6 +26,8 @@
     poppedOut: Boolean(browserCfg && browserCfg.poppedOut),
     paneDetached: Boolean(browserCfg && browserCfg.paneDetached),
     closed: false,
+    /* How the self-check ended, for the bar. */
+    verdict: '',
     connected: false,
     /* The page is open in another tab or window, and this copy waits (GRIM-473). */
     elsewhere: false,
@@ -282,8 +284,8 @@
       refs.dot.textContent = 'Open elsewhere';
       refs.dot.className = 'sp-hosted-status';
     } else if (state.connected) {
-      refs.dot.textContent = state.poppedOut ? 'Popped out' : state.quiet && !state.isHolding ? 'Ready' : 'Live';
-      refs.dot.className = 'sp-hosted-status sp-status-live';
+      refs.dot.textContent = state.verdict || (state.poppedOut ? 'Popped out' : state.quiet && !state.isHolding ? 'Ready' : 'Live');
+      refs.dot.className = 'sp-hosted-status ' + (state.verdict && state.verdict !== 'Passed' ? 'sp-status-closed' : 'sp-status-live');
     } else {
       refs.dot.textContent = surface === 'browser' ? 'Reconnecting...' : state.again ? 'Not connected' : 'Connecting...';
       refs.dot.className = 'sp-hosted-status';
@@ -1354,6 +1356,10 @@
     window.pageLink.check = {
       app: appNow(),
       openedBy: function () { return state.openedBy; },
+      over: function (verdict) {
+        state.verdict = verdict;
+        updateBar();
+      },
       call: function (payload) {
         var args = { op: 'check', pageId: state.pageId, payload: payload };
         if (state.view) args.view = state.view;

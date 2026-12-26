@@ -1776,7 +1776,8 @@ test('the self-check judges each step by its own numbers, and its log keeps the 
   assert.deepEqual(checks.opened('one', false), { hasRun: false });
   assert.equal(((await tell({ step: 'big' })).big as string).length, 1_048_576);
   assert.deepEqual(await tell({ step: 'big' }), { ok: false }, 'once');
-  assert.deepEqual(checks.opened('one', false), { hasRun: true }, 'a card that comes back while the check runs does not start it again');
+  const { text: _, ...again } = checks.opened('one', false) as { text?: string };
+  assert.deepEqual(again, { hasRun: true, isEnded: false, isPassed: false }, 'a card that comes back while the check runs does not start it again');
 
   let isBack = false;
   const long = tell({ step: 'hold' }).finally(() => { isBack = true; });
@@ -1806,7 +1807,7 @@ test('the self-check judges each step by its own numbers, and its log keeps the 
   assert.equal(checks.resultOf('one')!.isEnded, false);
   time = 300_000;
   assert.equal(checks.resultOf('one')!.isEnded, true);
-  assert.deepEqual(await tell({ step: 'end' }), { ok: true, text: checks.resultOf('one')!.text }, 'a page that ends late still shows the result');
+  assert.deepEqual(await tell({ step: 'end' }), { ok: true, text: checks.resultOf('one')!.text, isEnded: true, isPassed: false }, 'a page that ends late still shows the result');
   const file = join(folder, 'page-check.jsonl');
   assert.doesNotMatch(readFileSync(file, 'utf8'), /secret/);
 
