@@ -33,6 +33,8 @@ import type { Pair, Report, Roster } from './types'
 
 /** What `/brigade` and `/brigade browser` answer the owner, beside the service's own words. */
 export const BROWSER_SAYS = {
+  inChat: 'The lead shows the Brigade page in this chat next. /brigade browser opens it in a browser.',
+  inChatAlready: 'The lead was asked for the Brigade page less than a minute ago, so it was not asked again.\nNEXT: Look for the page in this chat, or type /brigade browser to open it in a browser.',
   elsewhere: 'Only what a person types opens the page.\nNEXT: Type it on the computer, where it opens a browser, or over Remote Control, where it answers with a link.',
   unseated: 'That page cannot show this chat yet.\nNEXT: Type /brigade again.',
   noFolder: "No browser was opened: this session's Claude config folder was not found.",
@@ -54,6 +56,18 @@ export async function askPage($: EngineInterface, engine: { config: string } & (
 /** The app's own tools: one opens an address in a new tab of the Browser pane, and the other shows that pane. A chat outside Claude Desktop has none. */
 export const PANE_TOOL = 'mcp__Claude_Browser__preview_start'
 export const SHOW_TOOL = 'mcp__ccd_view__show_pane'
+
+/** The service offers it only to a chat that draws pages. */
+const CHAT_TOOL = 'mcp__plugin_grimoire_brigade__open_brigade'
+
+/** Whether this chat draws the Brigade page, by the tool that shows it. */
+export async function drawsPages($: EngineInterface): Promise<boolean> {
+  try {
+    return (await $.tool.list()).some(({ name }) => name === CHAT_TOOL)
+  } catch {
+    return false
+  }
+}
 
 /** Whether the engine lists both of the Browser pane's tools by those exact names. */
 export async function hasPane($: EngineInterface): Promise<boolean> {
