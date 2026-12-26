@@ -682,7 +682,8 @@ function noticesEl() {
   if (D.site) box.append(h('p', null, 'This example keeps nothing.'));
   else if (window.pageLink?.isQuiet) box.append(h('p', null, 'Your answers are kept with this card, and may be stored in your Claude account. What you send is also kept on this computer. Reset removes both.'));
   else box.append(h('p', null, 'Your answers are kept in this browser until you press Reset. Reset removes them from this page\'s store; the browser may keep its own copy on disk for a while. Your browser\'s history keeps this page\'s title and location.'));
-  if (window.pageLink?.isQuiet) box.append(h('p', null, 'This page is linked to your agent, which reads what you send and nothing before that. What you send goes to its model\'s provider, and to your other devices if Remote Control is on.'));
+  if (window.pageLink?.isLed) box.append(h('p', null, 'This page is linked to your agent. Until you send, it can read and fill in all of the page, also what you have not sent, and that goes to its model\'s provider, and to your other devices if Remote Control is on.'));
+  else if (window.pageLink?.isQuiet) box.append(h('p', null, 'This page is linked to your agent, which reads what you send and nothing before that. What you send goes to its model\'s provider, and to your other devices if Remote Control is on.'));
   else if (window.pageLink?.on) box.append(h('p', null, 'This page is linked to your agent. It can read all of the page, also what you have not sent, and that goes to its model\'s provider, and to your other devices if Remote Control is on.'));
   box.append(h('p', null, 'Dictation sends your speech to your system\'s maker. A copied block stays on your clipboard, and in its history or sync if you turned them on. Your browser\'s online spell check, if on, sends what you type.'));
   return box;

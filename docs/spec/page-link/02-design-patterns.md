@@ -81,7 +81,8 @@ from the file.
 - **A page in a Claude chat** sends no `poll` and no `state` for a change: each call
   there may ask the person or take seconds. It gives the draft to the app with
   `ui/set-view-state`, at most once a second, gets it back as `hostContext.viewState`,
-  and sends all of it with `submit` (page-link C39).
+  and sends all of it with `submit` (page-link C39). The contract's page holds a `poll` as
+  well, while the skill fills it in with the person: an `ack` with `hold` is the next one.
 - **A page in a Claude Code chat:** where Claude Code says that it draws pages,
   the same page opens in the chat, when the call names `mcp-app` or is the self-check. Its sends go into the lead's
   queue as from a browser copy, never by `ui/message`, for which Claude would ask each
