@@ -1099,3 +1099,24 @@ test('GRIM-779: on a muted voice too, a line that comes while the person is spea
   assert.match(await wait(r.home), /"Yes\."\n(?:.*\n)*plays 0\n/, 'the words began before the line, so no line came before them');
   assert.equal(await line, 'say-held\n');
 });
+
+test('GRIM-779: a voice muted during a spinner word leaves no later turn counted as said over sound', async t => {
+  const r = await live(t, { player: fakePlayer({ spins: 'held' }), engineOptions: { text: texts('Run the tests.', 'First line.') } });
+  await wordsMade(r);
+  assert.equal(await spoken(r, 'First line.'), 'speaking\n');
+  r.player.plays[0].end();
+  await quiet(r);
+  r.t += 1600; // past the echo of the line
+  r.turn();
+  await quietForCue(r);
+  await until(() => r.player.spinners.length === 1, 'the cue plays');
+  assert.match(await wait(r.home), /Run the tests/);
+  assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
+  assert.equal(r.player.spinners[0].stopped, true);
+  r.t += 5000; // long past the cue's echo
+  const next = wait(r.home);
+  r.turn(); // the person says the words of the last line, in a quiet room
+  await until(() => r.engine.answered >= 2, 'the turn is written out');
+  await cli(r.home, 'status');
+  assert.match(String(await byNow(next)), /^Heard.*"First line\."$/m, 'their own words, and no echo');
+});

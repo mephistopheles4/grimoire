@@ -81,6 +81,14 @@ export function makeCues(voice, parts) {
     });
   };
 
+  // Cuts it off, and the gates hear at once that it is over.
+  const endSpinner = () => {
+    if (!state.spinner) return;
+    state.spinner.stop();
+    state.spinner = null;
+    parts.mic.allGates.sound(false, clock());
+  };
+
   // The cue waits until the person has been quiet for cueMs and their turn has gone (GRIM-599),
   // so none plays while they only pause. Speech on any mic, or a line of the session's, comes
   // first and there is none. The text may still be on its way then: `settle`, in hear.mjs, takes the cue back
@@ -184,5 +192,5 @@ export function makeCues(voice, parts) {
     }
   };
 
-  return { isRecentCueEcho, isCueEcho, armCue, armChainCue, checkCue, dropCue, noCue, makeCues, makeSpinners, previewCue };
+  return { isRecentCueEcho, isCueEcho, endSpinner, armCue, armChainCue, checkCue, dropCue, noCue, makeCues, makeSpinners, previewCue };
 }
