@@ -33,13 +33,20 @@ panes.
   `state`, `submit`, `sent`, `popout`, `detach`). One card of a page is live at a
   time (page-link C33).
 - **Multi-page loopback browser host (`skill-web.ts` + `page-bridge.js`):**
-  Hosts with no MCP App pane (`claude-code`, CLI hosts) and popped-out MCP App
+  Hosts with no MCP App pane (CLI hosts, and `claude-code` unless its app draws pages and the call names `mcp-app`) and popped-out MCP App
   pages open on `http://127.0.0.1:<keptPort>/p/<pageId>#<secret>` over HTTP and
   WebSocket (`ws`, `maxPayload: 1 MiB`). Unlike `web.ts` (one page at a time for
   the Brigade panel), `skill-web.ts` serves multiple concurrent skill pages on
   a persisted port (`<data>/skill-pages-port.json`, falling back to ephemeral
   port `0` on `EADDRINUSE`) so `contract`'s browser `localStorage` origin stays
   stable across reloads and restarts.
+- **In Claude Code (GRIM-719)** a page can open in the chat where the app says that it draws pages.
+  The service tells the page's calls from the model's by the start of the call's tool-use id,
+  `toolu_mcp_call_`. Claude documents that nowhere, so a call without it is refused: if the mark
+  goes away, pages in Claude's chat stop working, and pages still open in the browser. The mark says
+  that a page the app drew made the call, not that the page is ours or that a person pressed.
+  Claude also hides the tool from the model. Claude may ask the person at each call of a page, so
+  one that the app held is made again only at a press.
 - **Shared non-CLI skill builders (`page.mjs`):** Each skill's `render.mjs`
   remains an unconditional CLI entrypoint (`--check`, `--out`, `--text`,
   `--answers`, `--clean`), while `skills/eagle-eye/lib/page.mjs`,
@@ -124,4 +131,5 @@ listener on another address than `127.0.0.1`. Each is a new decision by the owne
 - **2026-12-23.** GRIM-612 took in what still held of ADR 0022.
 - **2026-12-24.** GRIM-657 added pages that grimoire did not write, on the owner's yes to what they can do.
 - **2026-12-25.** GRIM-719 gave a page in an app one live card, since two cards of a page took each other's
-  commands, and `sent`, by which the page says that the app took its send.
+  commands, and `sent`, by which the page says that the app took its send. It also let the pages open in Claude
+  Code's chat, so that a person there works on a page beside the talk, as in the other two apps.

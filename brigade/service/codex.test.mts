@@ -537,17 +537,18 @@ async function pretend() {
 test('claim 3: a shim for Codex offers an older service no client that shows pages, and passes its calls on', async () => {
   const seen = await pretend();
   // An empty id is none: the service is sent none, and takes the connection for a lead.
-  const [flagged, named, empty, other, member] = [shim(['--host=codex']), shim([]), shim(['--host=codex'], { GRIMOIRE_BRIGADE_MEMBER: '' }), shim([]), shim(['--host=codex', '--member=abc'])];
-  for (const [client, params] of [[flagged, { capabilities: PAGES, clientInfo: { name: 'renamed' } }], [named, GREETING], [empty, GREETING], [other, { capabilities: ANTIGRAVITY }], [member, GREETING]] satisfies [ReturnType<typeof shim>, object][]) await client.ask('initialize', params);
+  const [flagged, named, empty, other, claude, member] = [shim(['--host=codex']), shim([]), shim(['--host=codex'], { GRIMOIRE_BRIGADE_MEMBER: '' }), shim([]), shim([]), shim(['--host=codex', '--member=abc'])];
+  for (const [client, params] of [[flagged, { capabilities: PAGES, clientInfo: { name: 'renamed' } }], [named, GREETING], [empty, GREETING], [other, { capabilities: ANTIGRAVITY }], [claude, { capabilities: PAGES, clientInfo: { name: 'claude-code' } }], [member, GREETING]] satisfies [ReturnType<typeof shim>, object][]) await client.ask('initialize', params);
   // With `ui` true an older service would offer a panel.
   assert.deepEqual(seen.filter(({ brigade }) => brigade === 'client'), [
     { brigade: 'client', ui: false, host: 'codex', page: true },
     { brigade: 'client', ui: false, host: 'codex', page: false },
     { brigade: 'client', ui: false, host: 'codex', page: false },
     { brigade: 'client', ui: true },
+    { brigade: 'client', ui: false, page: true, name: 'claude-code' },
     { brigade: 'client', ui: false, host: 'codex', page: false },
   ]);
-  for (const client of [flagged, named, empty, other, member]) assert.equal(await client.call('status'), 'tools/call');
+  for (const client of [flagged, named, empty, other, claude, member]) assert.equal(await client.call('status'), 'tools/call');
 });
 
 test('GRIM-566: a line pressed in a browser goes into a Codex chat under the code and the words that its sentence vouches for as the owner\'s', async t => {

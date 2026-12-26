@@ -23,7 +23,7 @@ export type AppHost = Awaited<ReturnType<typeof openAppHost>>;
 const inScript = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
 
 /** Plays the app for the page `html`, opened by each of `openings`. */
-export async function openAppHost({ ask, html, openings, hostContext = {} }: { ask: Ask; html: string; openings: Opening[]; hostContext?: object }) {
+export async function openAppHost({ ask, html, openings, hostContext = {}, callMeta }: { ask: Ask; html: string; openings: Opening[]; hostContext?: object; /** What the app says of each call of the page. */ callMeta?: object }) {
   const forPage = new Set<string>((await ask('tools/list')).tools.filter((tool: any) => tool._meta?.ui?.visibility?.includes('app')).map((tool: any) => tool.name));
   const problems: string[] = [];
   const hostCalls: any[] = [];
@@ -109,7 +109,7 @@ export async function openAppHost({ ask, html, openings, hostContext = {} }: { a
     host.trail.push(`> ${named}`);
     await host.holds(call.arguments ?? {});
     if (host.answers[op]) return { result: host.answers[op] };
-    const { structuredContent, ...text } = await ask('tools/call', { name: call.name, arguments: call.arguments });
+    const { structuredContent, ...text } = await ask('tools/call', { name: call.name, arguments: call.arguments, ...(callMeta ? { _meta: callMeta } : {}) });
     const { ok, elsewhere, view: given } = structuredContent ?? {};
     host.trail.push(`< ${named} ${JSON.stringify({ ok, elsewhere, given: given?.slice(0, 4) })}`);
     return { result: strip || !structuredContent ? text : { ...text, structuredContent } };

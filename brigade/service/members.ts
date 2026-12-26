@@ -202,7 +202,7 @@ export type Caller = {
   offersRoots?: boolean
   /** Asks its client one request, and answers its result, or undefined when it errs or gives no answer within `ms`. */
   askClient?: (method: string, ms: number) => Promise<unknown>
-  /** A Codex client that can show pages, as they say too: the app can, the command line can't. */
+  /** Its client said that it can show pages, as the Codex app and Claude Code in an app that draws them do; a command line doesn't. */
   hasPage?: boolean
   /** Its copy of the plugin, when that is older than the service's. */
   olderCopy?: OlderCopy

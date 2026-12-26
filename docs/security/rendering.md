@@ -159,8 +159,10 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   Codex (`io.modelcontextprotocol/ui`) UI apps, `skill_page_open` renders inside
   the host's MCP App pane (`ui://brigade/pages/skill-page.html`,
   `connect-src 'none'`, `require-trusted-types-for 'script'`, `'sha256-...'`
-  script hashes), synced through app-only `skill_page_sync`. In Claude Code,
-  CLI hosts, and pop-outs from an MCP App pane, `skill-web.ts` serves
+  script hashes), synced through app-only `skill_page_sync`. The same holds in a
+  Claude Code chat whose app says that it draws pages, when the call names `mcp-app`. For
+  every other call in Claude Code, for CLI hosts, and for pop-outs from an MCP App pane,
+  `skill-web.ts` serves
   concurrent pages on `127.0.0.1` on a kept port (`<data>/skill-pages-port.json`,
   falling back to port `0` on `EADDRINUSE`).
 - **The address and secret.** `skill-web.ts` listens strictly on `127.0.0.1`
@@ -207,7 +209,9 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   `require-trusted-types-for 'script'`).
 - **Member, stranger, and send/Reset protection.** Brigade members and
   strangers see no `skill_page_*` tools or `ui://` resource. Model calls
-  (`isOfModel`) cannot call `skill_page_sync`, and Codex `form === 'page'`
+  (`isOfModel`) cannot call `skill_page_sync`. In Claude Code only a call whose
+  tool-use id starts with `toolu_mcp_call_`, the app's mark for a page's call, can
+  (page-link C37); the mark is undocumented, so a call without it is refused. Codex `form === 'page'`
   calls cannot call model tools. `skill_page_read` tags `[data-send]` controls
   `[only for the person]`, and `skill_page_act` refuses `[data-send]` and
   `Reset` (`NEXT: Ask the person to press that button themselves.`).
@@ -219,6 +223,17 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   `skill_page_close` closes the hosted page and stops `skill-web.ts` when the
   last browser page closes; if an MCP App pane closes while popped out,
   `skill-web.ts` sends `pane_detached` to warn the browser tab.
+
+**What a page in a Claude chat passes through.** Each call between the page and the
+service goes through Claude Desktop, Claude Code and the hooks of the owner's own programs, which
+see it and may keep it: the page's draft and its folder's path, the answers, and words not yet sent. The answers to an opening and
+a reload hold none of that, since Claude keeps those in the transcript and with the card
+(page-link C38). Such a page has no port, link or secret until the person presses
+**Open in browser**. An answer to that, to an opening or to a reload holds the link only
+when the service could not start a browser or no copy in one is connected. The page may also show on the owner's other devices, with its
+buttons; nobody has measured that ([open issues](threat-model.md#open-issues)).
+The mark of a page's call says that a page the app drew made it, not that the page is ours or
+that a person pressed.
 
 **What nothing holds.** An extension that may read every site, and a model that
 drives the browser, can read a hosted browser page, type in it, and press its
