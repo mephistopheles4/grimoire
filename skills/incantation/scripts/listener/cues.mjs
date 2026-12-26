@@ -107,6 +107,7 @@ export function makeCues(voice, parts) {
     if (parts.hear.pcHold.turns.some(turn => !parts.mutes.isMutedTurn(turn)) || parts.hear.phonesHolding() || clock() - state.cue.lastVoiceAt < knobs.cueMs) return;
     // With a chat in the room the cue is in the voice of the one that answers, so it waits until the turn is placed.
     if (room.isShared && (state.unheard > 0 || state.incoming.length > 0 || joiner.hold)) return;
+    if (state.previewing) return; // it plays once the one that is tried out is over
     state.cue = null;
     const by = room.isShared ? state.cueFor : 'room';
     if (Object.hasOwn(cues, by)) playSpinner(by);

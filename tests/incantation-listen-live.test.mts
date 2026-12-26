@@ -16,6 +16,7 @@ import { SPINNERS, ask, leadSilence, pickSpinner, readChannel, say, sendProgress
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { LINE as NUDGE } from '../skills/incantation/scripts/nudge.mjs';
 import { FAMILIAR_PRESETS, deviceDigest, ensureKey, observeDir, runDir, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
+import { previewMic } from '../brigade/service/mic.ts';
 import { LISTEN, RECORDER, PARSED, byNow, fakePlayer, makeHome, rig, HANG_MS, asked, heldBack, passing, quiet, wait, until, written, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mts';
 import type { AddressInfo } from 'node:net';
 import type { RigOptions } from './incantation-listen-fixture.mts';
@@ -1119,4 +1120,33 @@ test('GRIM-779: a voice muted during a spinner word leaves no later turn counted
   await until(() => r.engine.answered >= 2, 'the turn is written out');
   await cli(r.home, 'status');
   assert.match(String(await byNow(next)), /^Heard.*"First line\."$/m, 'their own words, and no echo');
+});
+
+test('GRIM-779: a spinner word waits for a cue that is tried out', async t => {
+  const r = await live(t);
+  await wordsMade(r);
+  const preview = previewMic('Nearly there now', r.home);
+  await until(() => r.player.plays.length === 1, 'the cue plays');
+  r.turn();
+  await quietForCue(r);
+  assert.match(await wait(r.home), /^Heard/m);
+  assert.equal(r.player.spinners.length, 0, 'one sound at a time');
+  r.player.plays[0].end();
+  assert.deepEqual(await preview, { ok: true });
+  r.push(1000, 1);
+  await until(() => r.player.spinners.length === 1, 'then the spinner word');
+});
+
+test('GRIM-779: a line waits for a cue that is tried out', async t => {
+  const r = await live(t);
+  await wordsMade(r);
+  const preview = previewMic('Nearly there now', r.home);
+  await until(() => r.player.plays.length === 1, 'the cue plays');
+  const line = spoken(r, 'A line.');
+  await until(() => r.engine.synthesized.includes('A line.'), 'the audio of the line is made');
+  assert.equal(await cli(r.home, 'ping'), 'alive\n');
+  assert.equal(r.player.plays.length, 1, 'one sound at a time');
+  r.player.plays[0].end();
+  assert.deepEqual(await preview, { ok: true });
+  assert.equal(await line, 'speaking\n');
 });

@@ -203,7 +203,7 @@ export function makeSpeak(voice, parts) {
     // past holdSayMs fails the line rather than have it spoken over them.
     const waitedFrom = Date.now();
     // With other chats in the room it waits for another chat's line too, for the answer to another's question, and for an answer that another owes.
-    const held = () => parts.deliver.hearingTurn() || state.spinner || state.current || (next && next !== line) || (by && room.isBlocked(by));
+    const held = () => parts.deliver.hearingTurn() || state.spinner || state.previewing || state.current || (next && next !== line) || (by && room.isBlocked(by));
     let dipped = false;
     let lift = 0;
     for (;;) {
