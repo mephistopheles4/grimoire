@@ -53,6 +53,7 @@
   let counts; // all that it holds while it stands in the chat, but for the two below
   let waiting; // the sessions that wait on the owner, where the service names them
   let countedAt = 0;
+  let isUnanswered = false; // its one question got no answer
   let refusal; // why the newest question to the service was refused
   let mic;
   let micEndedAt = 0; // the newest question when Stop was answered
@@ -250,6 +251,7 @@
     for (const timer of [nextLook, searchTimer]) clearTimeout(timer);
     drop();
     counts = waiting = refusal = undefined;
+    isUnanswered = false;
     misses = 0;
     askedAt = Date.now();
     unsaid.length = 0;
@@ -266,6 +268,7 @@
     refusal = refused;
     counts = data?.counts;
     waiting = data?.waiting;
+    isUnanswered = !data && refused === undefined;
     countedAt = Date.now();
     render();
   }
@@ -477,7 +480,7 @@
   const isStale = () => misses >= 2;
   const isBusy = place => ui.busy.has(place);
   const isWaiting = place => isStale() || isBusy(place);
-  const staleWords = () => `Last updated at ${clock(snapAt)}. The service does not answer. The panel keeps trying.`;
+  const staleWords = () => `Last updated at ${clock(snapAt)}. The service does not answer. The panel keeps trying.${host.words.lost ? ` ${host.words.lost}` : ''}`;
 
   // --- the questions that the panel asks before it acts (Q1, C9, D8) ---
 
@@ -2182,7 +2185,8 @@
     waiting && whoWaits(),
     counts && h('ul', { class: 'facts' }, counts.map(text => h('li', {}, text))),
     refusal && h('p', { class: 'warn any' }, refusal.split('\n')[0]),
-    h('p', { class: 'soft' }, wayOut() ?? host.words.chat),
+    isUnanswered && h('p', { class: 'warn any' }, 'The Brigade service does not answer.'),
+    h('p', { class: 'soft' }, wayOut() ?? ((isUnanswered && host.words.lost) || host.words.chat)),
     host.canExpand() && button('Expand', expand, { firm: true }),
     noteAt('expand'));
   async function expand() {
@@ -2196,7 +2200,7 @@
     if (hasEnded) return whole(passage(host.words.end));
     if (isOther) return whole(h('p', { class: 'any' }, OTHER_VERSION));
     if (!snap) {
-      if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'), wayOut() && h('p', { class: 'soft any' }, wayOut()));
+      if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'), (wayOut() ?? host.words.lost) && h('p', { class: 'soft any' }, wayOut() ?? host.words.lost));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
     if (!snap.activeLead) return snap.leads?.length ? picker() : whole(popOutLine(), passage(host.words.none), phoneRoom(), signOut());
