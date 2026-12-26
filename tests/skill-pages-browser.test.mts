@@ -1707,6 +1707,65 @@ for (const [skill, path] of SKILL_PAGES) {
 }
 
 // Holds page-link C44.
+for (const [press, isGone] of [['Reset', false], ['Reset', true], ['Send', true]] as const) {
+  test(`in a Claude chat what the person changes while a ${press} is on its way is there when the card loads again${isGone ? ' and its page is gone' : ''}`, IN_CHROME, async () => {
+    const { ask, open, show } = await claudeCards();
+    const [change, shows] = CHANGES['eagle-eye'];
+    const input = { skill: 'eagle-eye', path: EXAMPLE_BOX };
+    const opened = await open('toolu_1', input);
+    const { host, pane } = await show('toolu_1', opened);
+    await isNow(pane, 'Ready', 'the page is drawn');
+    const op = press === 'Reset' ? 'state' : 'submit';
+    const arrives = Promise.withResolvers<void>();
+    host.holds = args => (args.op === op ? arrives.promise : undefined);
+    host.personActed = true;
+    await pane.iframeJs(press === 'Reset' ? pressing('Reset') : SEND);
+    await waitFor(() => opsOf(host).at(-1) === op, 'the call is on its way');
+    const before = await pane.iframeJs(shows);
+    await pane.iframeJs(change);
+    const changed = await pane.iframeJs(shows);
+    assert.notEqual(changed, before);
+    await isKept(host, 'toolu_1', pane);
+    arrives.resolve();
+    await waitFor(() => pane.js(`window.__told === '${op}'`), 'the call is answered');
+    await pane.close();
+    if (isGone) await ask('skill_page_close', { pageId: opened.structuredContent.pageId });
+    const { pane: again } = await show('toolu_1', opened, host);
+    if (isGone) await waitFor(async () => (await again.iframeJs(mountSays)) === `${CLOSED}; your answers are kept.`, 'it says that the answers are kept');
+    else await isNow(again, 'Ready', 'the card has loaded again');
+    const { pane: shown } = isGone ? await show('toolu_2', await open('toolu_2', input)) : { pane: again };
+    await isNow(shown, 'Ready', 'the page is drawn');
+    assert.equal(await shown.iframeJs(shows), changed);
+  });
+}
+
+// Holds page-link C44.
+test('in a Claude chat what the person changes while a send to a page that is gone is on its way goes to the next opening too', IN_CHROME, async () => {
+  const { ask, open, show } = await claudeCards();
+  const [change, shows] = CHANGES['eagle-eye'];
+  const input = { skill: 'eagle-eye', path: EXAMPLE_BOX };
+  const opened = await open('toolu_1', input);
+  const { host, pane } = await show('toolu_1', opened);
+  await isNow(pane, 'Ready', 'the page is drawn');
+  await ask('skill_page_close', { pageId: opened.structuredContent.pageId });
+  const arrives = Promise.withResolvers<void>();
+  host.holds = args => (args.op === 'submit' ? arrives.promise : undefined);
+  host.personActed = true;
+  await pane.iframeJs(SEND);
+  await waitFor(() => opsOf(host).at(-1) === 'submit', 'the send is on its way');
+  const before = await pane.iframeJs(shows);
+  await pane.iframeJs(change);
+  const changed = await pane.iframeJs(shows);
+  assert.notEqual(changed, before);
+  arrives.resolve();
+  await noticeIs(pane, `${CLOSED}; your answers are kept.`);
+  await waitFor(async () => (await pane.iframeJs(RUN_DUE), await pane.iframeJs(DRAFT_LINE)) === '', 'the service has all of it, and the app nothing');
+  const { pane: next } = await show('toolu_2', await open('toolu_2', input));
+  await isNow(next, 'Ready', 'the next opening is drawn');
+  assert.equal(await next.iframeJs(shows), changed);
+});
+
+// Holds page-link C44.
 test("in a Claude chat groundtrack's note is there again when its card loads again, and Reset empties it", IN_CHROME, async () => {
   const { open, show } = await claudeCards();
   const path = SKILL_PAGES.find(([skill]) => skill === 'groundtrack')![1];
