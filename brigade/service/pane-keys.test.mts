@@ -224,9 +224,11 @@ test("GRIM-756: a mod's snapshot is one that Claude Code hands on whole and save
   assert.ok(text.length <= CLAUDE_CODE_SAVES, `${text.length} characters`);
   const { cards: drawn, pullRequests, watch, header: { epoch, version } } = JSON.parse(text);
   assert.deepEqual([drawn.length, Object.values<unknown[]>(pullRequests).flat().length, watch.repos[0].prs.length], [18, 54, 21]);
-  // The mod reads no decision, so a change of the log is none for it: its ask is held to the end and gets no snapshot.
+  // The mod reads no decision, so a change of the log is none for it. Its next ask ends the one that is held.
   await report({ log: null });
-  assert.equal(await look({ epoch, version }), '{"unchanged":true}');
+  const held = look({ epoch, version });
+  void look({ epoch, version }).catch(() => undefined);
+  assert.equal(await held, '{"unchanged":true}');
 });
 
 test("brigade-panel C99: a report of another session gives the mod's snapshot another number, also when both draw the same", async () => {

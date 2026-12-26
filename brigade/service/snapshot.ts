@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto'
 import { newestReviews } from '../prs.ts'
 import { emptySection, SECTION_TABS, VIEW_CAPS, VIEW_SCHEMA } from '../view-shape.mjs'
-import { checkWatchedView } from '../watch-shape.ts'
+import { checkWatchedView, readByMod } from '../watch-shape.ts'
 import type { Audience, Omitted, Section, View, ViewRow, ViewSections } from '../view-shape.mjs'
 import { randomMark } from './wakes.ts'
 
@@ -99,19 +99,6 @@ function forLead(view: View): void {
 }
 
 const MOD_SECTIONS: readonly Section[] = ['cards', 'pullRequests']
-
-/**
- * Leaves the mod what it reads: each card's look, member and pull requests for its watch, the last context for `read_context`,
- * and each pull request's state. The shape wants a card's `work`, so that stays as an empty text.
- */
-function forWatch(view: View): void {
-  view.cards = view.cards.map(({ title, status, word, group, since, pulls, member, meter }) => ({
-    title, work: '', status, word, group, since, pulls,
-    member: member && { id: member.id, name: member.name, harness: member.harness, repository: member.repository, state: member.state, isLive: member.isLive, acts: [] },
-    meter: meter && { at: meter.at, window: meter.window, context: meter.context?.slice(-1) },
-  }))
-  for (const row of layersOf(view.pullRequests)) for (const field of ['title', 'url', 'review', 'age', 'below'] as const) delete row[field]
-}
 
 type Cut = (view: View, over: number) => void
 
@@ -386,7 +373,7 @@ export function openSnapshots(failed: (what: string, problem: unknown) => void):
     seal: (lead, audience, gathered, beside = {}, room = 0) => made(lead, audience, gathered, beside, fitting(audience, room, SECTION_CUTS)),
     forMod: (lead, gathered, beside = {}) =>
       made(lead, 'page', { ...only(MOD_SECTIONS, gathered), ...(gathered.watch ? { watch: gathered.watch } : {}) }, beside, view => {
-        forWatch(view)
+        Object.assign(view, readByMod(view))
         // The answer has the errors a second time, beside the snapshot, and the names of what stands there.
         cut(view, MOD_CAP - bytesOf(beside) - bytesOf(view.header.errors) - 2 * LINE_BYTES, MOD_CUTS)
       }, 'mod'),

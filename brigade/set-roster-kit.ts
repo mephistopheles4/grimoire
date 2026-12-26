@@ -43,6 +43,7 @@ import { nameKnown, resolveProgram, worktreeFolder } from './start.ts'
 import { cardLook } from './view-model.mjs'
 import { formOf, watchedOf } from './prs.ts'
 import { VIEW_SCHEMA } from './view-shape.mjs'
+import { readByMod } from './watch-shape.ts'
 import type { ViewMember, ViewWatch } from './view-shape.mjs'
 import { cardPrs, cardRepo, drawnTitle, loosePulls, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
 
@@ -856,25 +857,13 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
     made = newSnapshot(wanted)
     return made
   }
-  /** What the service leaves in a mod's snapshot (`forMod` in brigade/service/snapshot.ts). */
-  const forMod = ({ header, autonomy, cards, pullRequests, watch }: any): any => {
-    const row = ({ title: _, url, review, age, below, stack, ...kept }: any): any => ({ ...kept, ...(stack ? { stack: stack.map(row) } : {}) })
-    return {
-      header: { ...header, errors: {} }, autonomy, todos: [], requests: [], ownerList: [], usage: [],
-      cards: cards.map(({ title, status, word, group, since, pulls, member, meter }: any) => ({
-        title, work: '', status, word, group, since, pulls,
-        ...(member ? { member: { id: member.id, name: member.name, harness: member.harness, repository: member.repository, state: member.state, isLive: member.isLive, acts: [] } } : {}),
-        ...(meter ? { meter: { at: meter.at, window: meter.window, context: meter.context?.slice(-1) } } : {}),
-      })),
-      pullRequests: Object.fromEntries(Object.entries(pullRequests).map(([state, rows]) => [state, Array.isArray(rows) ? rows.map(row) : rows])),
-      decisions: null,
-      ...(watch ? { watch } : {}),
-    }
-  }
+  /** The mod's own form of a snapshot, as `forMod` in brigade/service/snapshot.ts makes it. */
+  const forMod = ({ header, autonomy, watch, ...view }: any) =>
+    ({ header: { ...header, errors: {} }, autonomy, todos: [], requests: [], ownerList: [], usage: [], decisions: null, ...readByMod(view), ...(watch ? { watch } : {}) })
   const newSnapshot = (wanted: any) => {
     const sections = sectionsOf(w.clock.now(), wanted)
     // As the service numbers it: another session's report is another snapshot, also when it draws the same.
-    const text = JSON.stringify([state?.session, sections])
+    const text = JSON.stringify([state?.session, forMod(sections)])
     if (text !== before) [version, before] = [version + 1, text]
     const header = { schema: VIEW_SCHEMA, epoch: 'e1', version, lead: LEAD_ID, audience: 'page', builtAt: w.clock.now(), omitted: [], errors: sections.decisions ? {} : { decisions: LOG_DAMAGED } }
     return { header, autonomy: { level: 1, setAt: 0 }, todos: [], requests: [], ownerList: [], usage: [], ...sections }
