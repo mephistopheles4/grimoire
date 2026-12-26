@@ -254,6 +254,8 @@ export async function connect({ address }: Pick<Place, 'address'> & Partial<Plac
     tools: async () => (await ask('tools/list')).tools.map((tool: { name: string }): string => tool.name),
     /** Gives up on the last call. */
     cancel: () => void socket.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } })}\n`),
+    /** What a shim says of its client, as after the service restarted. */
+    client: (line: object) => void socket.write(`${JSON.stringify({ brigade: 'client', ...line })}\n`),
     /** Asks as a newer shim does, with the version it says when one is given. */
     restart: (version?: string) => void socket.write(`${JSON.stringify({ brigade: 'restart', ...(version ? { version } : {}) })}\n`),
     ask,

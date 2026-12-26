@@ -32,8 +32,9 @@ Its title is the call's `title`, or `Page`, and the call's answer holds nothing
 from the file.
 
 - **Always in the browser.** A pane runs only the scripts built into it. On a
-  host with one, the page opens popped out: the pane shows the "open in your
-  browser" card and passes each send into the chat.
+  host with one, the page opens popped out: in Codex and Antigravity the pane shows the
+  "open in your browser" card and passes each send into the chat. In a Claude chat the card
+  says where the page is and passes nothing on: a send goes into the lead's queue.
 - **An origin of its own.** These pages have a second `skill-web.ts` host, with
   its port in `<data>/outside-pages-port.json`. Browsers keep storage by origin,
   so such a page can't read what `contract` stores. Neither host takes the number
@@ -68,7 +69,7 @@ from the file.
   `_meta.ui.resourceUri = 'ui://brigade/pages/skill-page.html'` and opens inside
   the host's MCP App pane. `page-bridge.js` communicates with the service via
   app-only `skill_page_sync` (`init`, held `poll` via `openHolds`, `ack`,
-  `state`, `submit`, `sent`, `popout`, `detach`) and delivers submissions via
+  `state`, `submit`, `sent`, `popout`, `detach`, and `check` for the self-check alone) and delivers submissions via
   `ui/message` (with `[brigade <code>]` vouching on Codex). It speaks to the
   host through the `App` class of `@modelcontextprotocol/ext-apps`, whose
   browser build goes inline before it (`brigade/panel/app-library.ts`), and ends
@@ -77,13 +78,20 @@ from the file.
   when the host passes on the text alone. Where the host gives a card id, it can ask
   by that. It then asks the service with `init`, and draws from that answer alone. An answer
   whose data the host took out is read from its text (GRIM-719).
-- **Pop-out and browser hosts (`claude-code`, CLI hosts):** `skill-web.ts`
+- **A page in a Claude Code chat:** where Claude Code says that it draws pages,
+  the same page opens in the chat, when the call names `mcp-app` or is the self-check. Its sends go into the lead's
+  queue as from a browser copy, never by `ui/message`, for which Claude would ask each
+  time. Claude draws a card for each opening, also for one in the browser. So a card with an id
+  waits a moment for the opening's result, and when that says `inBrowser` it asks
+  for nothing. Claude may ask the person at each call of a page, so a call that the app held
+  is made again only at a press.
+- **Pop-out and browser hosts (CLI hosts, and `claude-code` but for the pages above):** `skill-web.ts`
   serves `http://127.0.0.1:<keptPort>/p/<pageId>#<secret>` over HTTP and `ws`
   (`maxPayload: 1 MiB`), keeping the port in `<data>/skill-pages-port.json`
   (falling back to port `0` on `EADDRINUSE`) so `contract`'s `localStorage`
   origin persists across reloads and restarts. Unlike `web.ts`, `skill-web.ts`
   allows multiple concurrent skill pages without closing one another.
-- **No polling in Claude Code:** Browser submissions enqueue via
+- **Sends in Claude Code:** they enqueue via
   `members.enqueueLeadNotice` (`[brigade]`) and wake the session immediately
   through `brigade/lead-relay.ts`. CLI hosts without a pane or relay fall back
   to `skill_page_wait`.

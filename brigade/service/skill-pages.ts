@@ -5,15 +5,18 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { pageOf } from '../apps.mjs'
+import { pageOf, viewOf } from '../apps.mjs'
 import type { Members } from './members.ts'
+import { openSelfChecks, SELF_CHECK } from './self-check.ts'
+import type { SelfCheckResult } from './self-check.ts'
 import type { SkillWeb } from './skill-web.ts'
 import type { Host } from './wire.ts'
 import { SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from './words.ts'
 
 /** `page` is any self-contained .html file; the others are grimoire's own pages. */
 export const SKILL_KINDS = ['eagle-eye', 'contract', 'groundtrack', 'page'] as const
-export type SkillKind = (typeof SKILL_KINDS)[number]
+/** The self-check is offered to a Claude chat that draws pages alone, so it is not on the list above. */
+export type SkillKind = (typeof SKILL_KINDS)[number] | typeof SELF_CHECK
 
 export const SKILL_PAGE_DEFAULT_HOLD_MS = 25_000
 export const SKILL_PAGE_DEFAULT_ACK_MS = 5_000
@@ -24,7 +27,7 @@ export const SKILL_PAGE_MAX_PAYLOAD = 1024 * 1024 // 1 MiB
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..', '..')
 
-const BUILDER_PATHS: Record<Exclude<SkillKind, 'page'>, string> = {
+const BUILDER_PATHS: Record<Exclude<SkillKind, 'page' | typeof SELF_CHECK>, string> = {
   'eagle-eye': join(ROOT, 'skills', 'eagle-eye', 'lib', 'page.mjs'),
   contract: join(ROOT, 'skills', 'contract', 'scripts', 'page.mjs'),
   groundtrack: join(ROOT, 'skills', 'groundtrack', 'scripts', 'page.mjs'),
@@ -107,6 +110,8 @@ export type SkillPageSession = {
   surface: 'browser' | 'mcp-app'
   browserUrl?: string
   poppedOut: boolean
+  /** The opener started a browser for it as it opened. */
+  isShown?: boolean
   paneDetached: boolean
   appAttached: boolean
   closed: boolean
@@ -119,6 +124,9 @@ export type SkillPageSession = {
   view?: string
   /** The view before it, whose card may still have a save on its way. */
   formerView?: string
+  /** The draft that the card of `view` shows, by its `stateKey`, and the one that `formerView` showed. */
+  viewKey?: string
+  formerKey?: string
   /** Whether the card that has the page has saved. Then its answers are the newer ones. */
   hasSaved?: boolean
   /** What the page calls the answers of the last send that was taken: its own digest of them, never their text. In memory alone. */
@@ -155,6 +163,10 @@ export type SkillPagesOptions = {
   holdMs?: number
   ackTimeoutMs?: number
   waitTimeoutMs?: number
+  /** grimoire's version, and the times of the self-check. */
+  version?: string
+  selfCheckHoldMs?: number
+  selfCheckLimitMs?: number
 }
 
 const SINGLE_LINE_UNSAFE = /[\p{Cc}\p{Default_Ignorable_Code_Point}\u2028\u2029]/gu
@@ -221,6 +233,16 @@ const OUTSIDE_PAGE: SkillBuilderModule = {
   },
 }
 
+/** The self-check takes nothing but its name. */
+const SELF_CHECK_PAGE: SkillBuilderModule = {
+  async loadPageInput() {
+    return { ok: true, kind: SELF_CHECK, title: 'Self-check', data: null, summary: 'Checks what a page in this chat can do. NEXT: Call skill_page_wait for the result.', templateHtml: '', stateKey: '' }
+  },
+}
+
+/** Brigade writes no answers down for these. */
+const KEEPS_NOTHING: readonly SkillKind[] = ['page', SELF_CHECK]
+
 /** The refusals a page may name by their code. Only the code is the page's. */
 const PAGE_CODES = ['sendProtected', 'resetProtected', 'controlNotFound', 'controlDisabled', 'optionNotFound', 'notTextInput', 'readOnlyInput', 'unknownAct', 'pageDisconnected', 'actTimeout', 'cutOff', 'closed'] as const
 
@@ -232,7 +254,7 @@ function refusalOf(code: string | undefined): string {
 }
 
 export const isSkillKind = (value: unknown): value is SkillKind =>
-  typeof value === 'string' && (SKILL_KINDS as readonly string[]).includes(value)
+  typeof value === 'string' && (value === SELF_CHECK || (SKILL_KINDS as readonly string[]).includes(value))
 
 export type SkillPages = ReturnType<typeof openSkillPages>
 
@@ -242,6 +264,13 @@ export function openSkillPages(options: SkillPagesOptions) {
   const ackTimeoutMs = options.ackTimeoutMs ?? SKILL_PAGE_DEFAULT_ACK_MS
   const waitTimeoutMs = options.waitTimeoutMs ?? SKILL_PAGE_DEFAULT_WAIT_MS
   const storageDir = join(options.dataDir, 'skill-pages')
+  const selfChecks = openSelfChecks({
+    folder: options.dataDir,
+    version: options.version,
+    now,
+    ...(options.selfCheckHoldMs !== undefined ? { holdMs: options.selfCheckHoldMs } : {}),
+    ...(options.selfCheckLimitMs !== undefined ? { limitMs: options.selfCheckLimitMs } : {}),
+  })
 
   const sessions = new Map<string, SkillPageSession>()
   const stateCache = new Map<string, unknown>()
@@ -257,7 +286,7 @@ export function openSkillPages(options: SkillPagesOptions) {
   /** Brigade writes nothing down for a page of the kind `page`. */
   function keepState(session: SkillPageSession, nextState: unknown, reset: boolean): void {
     session.savedState = reset && nextState === undefined ? null : nextState
-    if (session.skill !== 'page') savePersistedState(session.stateKey, nextState, reset)
+    if (!KEEPS_NOTHING.includes(session.skill)) savePersistedState(session.stateKey, nextState, reset)
   }
 
   function statePathOf(stateKey: string): string {
@@ -306,6 +335,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       }
     }
     if (skill === 'page') return OUTSIDE_PAGE
+    if (skill === SELF_CHECK) return SELF_CHECK_PAGE
     const target = BUILDER_PATHS[skill]
     if (!existsSync(target)) return undefined
     try {
@@ -341,6 +371,8 @@ export function openSkillPages(options: SkillPagesOptions) {
   /** Gives the page to a copy that starts. A command that the copy before took and did not finish is not run again. */
   function giveView(session: SkillPageSession): string {
     session.formerView = session.view
+    session.formerKey = session.viewKey
+    session.viewKey = session.stateKey
     session.hasSaved = false
     session.view = randomUUID()
     // A late change is about the copy that had the page then, and the next one may start with newer answers.
@@ -539,6 +571,8 @@ export function openSkillPages(options: SkillPagesOptions) {
       leadId: string
       host: Host | undefined
       hasPanel: boolean
+      /** A Claude Code chat that draws pages: a page opens there only when the call asks for `mcp-app` by name, or is the self-check. */
+      isClaudeThatDraws?: boolean
       skill: unknown
       sourcePath?: unknown
       data?: unknown
@@ -551,16 +585,19 @@ export function openSkillPages(options: SkillPagesOptions) {
       pageId?: unknown
       card?: string
       openBrowser?: boolean
+      /** What the client said its version is. */
+      clientVersion?: string
     }) {
       if (closedAll) return { refused: SKILL_PAGE_REFUSALS.closed }
-      if (!isSkillKind(args.skill)) return { refused: SKILL_PAGE_REFUSALS.missingSkill }
+      if (!isSkillKind(args.skill) || (args.skill === SELF_CHECK && !args.isClaudeThatDraws)) return { refused: SKILL_PAGE_REFUSALS.missingSkill }
+      const isSelfCheck = args.skill === SELF_CHECK
 
-      const sourcePath = typeof args.sourcePath === 'string' ? args.sourcePath : undefined
+      const sourcePath = !isSelfCheck && typeof args.sourcePath === 'string' ? args.sourcePath : undefined
       const title = typeof args.title === 'string' ? args.title : undefined
       const sel = typeof args.sel === 'string' ? args.sel : undefined
       const graph = typeof args.graph === 'string' ? args.graph : undefined
       const shared = typeof args.shared === 'boolean' ? args.shared : undefined
-      const folder = typeof args.folder === 'string' ? args.folder : undefined
+      const folder = !isSelfCheck && typeof args.folder === 'string' ? args.folder : undefined
       const replacePageId = typeof args.pageId === 'string' && args.pageId.trim() ? args.pageId.trim() : undefined
 
       if (!replacePageId && sessions.size >= SKILL_PAGE_MAX_OPEN) {
@@ -571,7 +608,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         const check = ownSession(args.leadId, replacePageId)
         if ('refused' in check) return check
         // The two kinds have origins of their own, and a page keeps the one it opened on.
-        if (args.skill === 'page' || check.session.skill === 'page') return { refused: SKILL_PAGE_REFUSALS.noReuse }
+        if (KEEPS_NOTHING.includes(args.skill) || KEEPS_NOTHING.includes(check.session.skill)) return { refused: SKILL_PAGE_REFUSALS.noReuse }
       }
 
       const builder = await loadBuilder(args.skill)
@@ -607,6 +644,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         const check = ownSession(args.leadId, replacePageId)
         if ('refused' in check) return check
         const existing = check.session
+        const isInBrowser = existing.surface === 'browser' || existing.poppedOut
         noteCard(existing, args.card)
         if (JSON.stringify(existing.data) !== JSON.stringify(loaded.data)) forgetSent(existing)
         existing.skill = args.skill
@@ -621,7 +659,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         existing.shared = isShared
         existing.savedState = loadPersistedState(loaded.stateKey)
         existing.builder = builder
-        if (existing.surface === 'browser' || existing.poppedOut) {
+        if (isInBrowser) {
           options.skillWeb.updatePage(existing.pageId, { title: existing.title })
           options.skillWeb.sendReload(existing.pageId, {
             title: existing.title,
@@ -652,6 +690,7 @@ export function openSkillPages(options: SkillPagesOptions) {
           summary: existing.summary,
           surface: existing.poppedOut ? ('browser' as const) : existing.surface,
           url: existing.browserUrl,
+          isShown: isInBrowser && webOf(existing).isConnected(existing.pageId),
           structuredContent: {
             pageId: existing.pageId,
             skill: existing.skill,
@@ -668,9 +707,10 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       // A pane runs no script that was not built into it, so there a page of the kind `page` opens popped out.
       const poppedOut = args.skill === 'page' && args.hasPanel
-      const surface: 'browser' | 'mcp-app' = !poppedOut && (args.surface === 'browser' || !args.hasPanel) ? 'browser' : 'mcp-app'
+      const isInApp = poppedOut || (args.isClaudeThatDraws ? isSelfCheck || (args.surface === 'mcp-app' && args.skill !== 'page') : args.hasPanel && args.surface !== 'browser')
+      const surface: 'browser' | 'mcp-app' = isInApp ? 'mcp-app' : 'browser'
       const pageId = randomUUID()
-      const savedState = args.skill === 'page' ? null : loadPersistedState(loaded.stateKey)
+      const savedState = KEEPS_NOTHING.includes(args.skill) ? null : loadPersistedState(loaded.stateKey)
       const session: SkillPageSession = {
         pageId,
         leadId: args.leadId,
@@ -701,12 +741,15 @@ export function openSkillPages(options: SkillPagesOptions) {
       }
       sessions.set(pageId, session)
       noteCard(session, args.card)
+      if (isSelfCheck) selfChecks.start(pageId, args.clientVersion)
 
+      let isShown = false
       if (surface === 'browser' || poppedOut) {
         const { url } = await registerBrowserSurface(session)
         if (args.openBrowser !== false && options.opener) {
           try {
-            await options.opener(url)
+            isShown = (await options.opener(url)) !== false
+            session.isShown = isShown
           } catch {
             return {
               refused: 'Could not open the skill page in a browser.\nNEXT: Open the link manually or try skill_page_open again.',
@@ -726,6 +769,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         summary: session.summary,
         surface: session.poppedOut ? ('browser' as const) : session.surface,
         url: session.browserUrl,
+        isShown,
         structuredContent: {
           pageId: session.pageId,
           skill: session.skill,
@@ -782,6 +826,14 @@ export function openSkillPages(options: SkillPagesOptions) {
       if ('refused' in check) return check
       const { session } = check
 
+      /** What the self-check says by now: whole once it ended, or when the wait is over. */
+      const checked = (): { ok: true; status: 'checked'; result: SelfCheckResult } | undefined => {
+        const result = session.skill === SELF_CHECK ? selfChecks.resultOf(session.pageId) : undefined
+        return result && { ok: true, status: 'checked', result }
+      }
+      const already = checked()
+      if (already?.result.isEnded) return already
+
       const pending = session.submissions.find(s => !s.consumed)
       if (pending) {
         pending.consumed = true
@@ -811,7 +863,7 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       if (sub) return { ok: true as const, status: 'submitted' as const, submission: sub }
       if (session.closed) return { ok: true as const, status: 'closed' as const }
-      return { ok: true as const, status: 'timeout' as const }
+      return checked() ?? { ok: true as const, status: 'timeout' as const }
     },
 
     async closePage(args: { leadId: string; pageId: unknown }) {
@@ -834,6 +886,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       wakePolls(session.pageId)
       await webOf(session).closePage(session.pageId)
       sessions.delete(session.pageId)
+      selfChecks.forget(session.pageId)
       return { ok: true as const, pageId: session.pageId }
     },
 
@@ -873,10 +926,13 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       if (op === 'init') {
         if (session.closed) return { closed: true, pageId: session.pageId }
+        // Its copy in the browser stays the live one, and the card says where the page is. The other apps' card relays what is sent there.
+        if (session.surface === 'browser' && !pageOf(session.host)) return { ok: true, pageId: session.pageId, inBrowser: true, isShown: session.isShown || webOf(session).isConnected(session.pageId) }
         // An older card that loads again, as it does when the person scrolls back to it, does not take the page.
         const takes = args.take === true || session.newestCard === undefined || card === session.newestCard
         if (takes) {
-          session.appAttached = true
+          // The self-check asks for no commands, so nothing waits for it.
+          session.appAttached = session.skill !== SELF_CHECK
           session.paneDetached = false
           webOf(session).updatePage(session.pageId, { paneDetached: false })
         }
@@ -888,12 +944,14 @@ export function openSkillPages(options: SkillPagesOptions) {
           title: session.title,
           summary: session.summary,
           data: session.data,
-          extra: session.extra,
-          savedState: session.skill === 'page' ? null : session.savedState,
+          extra: session.skill === SELF_CHECK ? selfChecks.opened(session.pageId, card !== undefined && cards.get(card) === session.pageId) : session.extra,
+          savedState: KEEPS_NOTHING.includes(session.skill) ? null : session.savedState,
           poppedOut: session.poppedOut,
           epoch: session.epoch,
           version: session.version,
           sentMark: session.sentMark,
+          // Whether what is sent from the browser copy goes into the chat through this card.
+          relays: viewOf(session.host)?.delivers === true,
           ...(takes ? { view: giveView(session) } : { elsewhere: true }),
         }
       }
@@ -909,8 +967,15 @@ export function openSkillPages(options: SkillPagesOptions) {
       }
 
       // The person changed an answer and the page moved before the save came here. The card that has the page now hears of it.
-      const isLateSave = op === 'state' && args.view !== undefined && args.view === session.formerView && !session.hasSaved && !session.poppedOut
-      if (args.view !== session.view && !isLateSave) return { elsewhere: true }
+      const isLateSave = op === 'state' && args.view !== undefined && args.view === session.formerView && session.formerKey === session.stateKey && !session.hasSaved && !session.poppedOut
+      if (args.view !== session.view && !isLateSave) return { elsewhere: true, ...(op === 'state' && session.poppedOut ? { poppedOut: true } : {}) }
+
+      if (session.skill === SELF_CHECK) {
+        if (op !== 'check') return { refused: SKILL_PAGE_REFUSALS.surfaceForbidden }
+        const answer = await selfChecks.take(session.pageId, args.payload, args.signal)
+        if (selfChecks.resultOf(session.pageId)?.isEnded) for (const wake of [...session.waiters]) wake(null)
+        return answer
+      }
 
       if (op === 'poll') {
         session.appAttached = true
@@ -959,6 +1024,7 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       if (op === 'ack') {
         const reqId = typeof args.requestId === 'string' ? args.requestId : ''
+        if (reqId.startsWith('reload-')) session.viewKey = session.stateKey
         const pending = session.pendingAcks.get(reqId)
         if (pending) {
           clearTimeout(pending.timer)
@@ -991,8 +1057,8 @@ export function openSkillPages(options: SkillPagesOptions) {
           let sent = ''
           const told = await sendAppCommandRpc(session, id => ({ id: (sent = id), kind: 'state', savedState: args.state ?? null, sentMark: reset ? undefined : session.sentMark }))
           session.appCommands = session.appCommands.filter(one => one.id !== sent)
-          if (!told.ok || session.poppedOut) return { elsewhere: true, isKept: false }
-          // What that card saved since has this change in it.
+          if (!told.ok || (session.poppedOut && !session.hasSaved)) return { elsewhere: true, isKept: false, ...(session.poppedOut ? { poppedOut: true } : {}) }
+          // What that card saved since, or took along to the browser, has this change in it.
           if (!session.hasSaved) {
             if (reset) forgetSent(session)
             keepState(session, args.state, reset)
@@ -1038,7 +1104,8 @@ export function openSkillPages(options: SkillPagesOptions) {
             }
           }
         }
-        return { ok: true, poppedOut: true, url, openedByHost }
+        // A Claude chat may keep the answer, and the link signs its holder in.
+        return { ok: true, poppedOut: true, openedByHost, ...(openedByHost && !pageOf(session.host) ? {} : { url }) }
       }
 
       if (op === 'detach') {
@@ -1063,6 +1130,7 @@ export function openSkillPages(options: SkillPagesOptions) {
     },
 
     letGo(): void {
+      selfChecks.letGo()
       for (const set of heldPolls.values()) {
         for (const wake of [...set]) wake()
       }

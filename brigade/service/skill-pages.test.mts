@@ -21,6 +21,7 @@ import { leadOfTool } from './hosts.ts';
 import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
+import { openSelfChecks } from './self-check.ts';
 import { startService } from './service.ts';
 import { openSkillPageTools, SKILL_PAGE_URI } from './skill-page-tools.ts';
 import { formatSkillPageData, openSkillPages, SKILL_PAGE_MAX_PAYLOAD } from './skill-pages.ts';
@@ -890,7 +891,7 @@ const NO_SIGNAL = () => new AbortController().signal;
 const PAGE_TEXT = 'Words of the page.\nMore of its words.';
 
 /** The page tools for one Codex chat with a pane, and one chat with none, over real page hosts. */
-function pageTools({ ackTimeoutMs = NEVER_MS } = {}) {
+function pageTools({ opener = () => undefined, ...times }: { opener?: () => unknown; ackTimeoutMs?: number; waitTimeoutMs?: number; now?: () => number } = {}) {
   const dir = nextDir();
   const notices: Notice[] = [];
   const openedUrls: string[] = [];
@@ -902,11 +903,12 @@ function pageTools({ ackTimeoutMs = NEVER_MS } = {}) {
     skillWeb,
     outsideWeb,
     members: { enqueueLeadNotice: (leadId, notice) => notices.push({ leadId, ...notice }), leadIdOfCall: (_who, conv) => conv ?? 'lead-plain' },
-    opener: url => { openedUrls.push(url); },
+    opener: url => { openedUrls.push(url); return opener() as boolean | undefined; },
     skillLoaders: makeMockLoaders() as Loaders,
     holdMs: NEVER_MS,
-    ackTimeoutMs,
+    ackTimeoutMs: NEVER_MS,
     waitTimeoutMs: NEVER_MS,
+    ...times,
   }) as PageTools;
   cleanupTasks.push(async () => {
     ext.close();
@@ -919,7 +921,7 @@ function pageTools({ ackTimeoutMs = NEVER_MS } = {}) {
   const claude: Caller = { connection: 'c2', host: undefined, hasPage: false, member: undefined, isStranger: false, isOpen: true };
   const chatMeta = { threadId: CHAT, sessionId: CHAT, 'x-codex-turn-metadata': { thread_id: CHAT, session_id: CHAT, thread_source: 'user' } };
   return {
-    dir, notices, openedUrls,
+    dir, notices, openedUrls, ext,
     /** A call by the model of the chat with a pane, drawn on the card `card` if given; by that pane, whose last copy is the live one unless `args` names a `view`; and by the model of the chat with none. */
     codex: (name: string, args: Args, card?: string) => ext.callTool(name, codex, args, NO_SIGNAL(), { ...chatMeta, ...(card ? { 'claudecode/toolUseId': card } : {}) }),
     pane: async (args: Args) => {
@@ -1062,8 +1064,17 @@ test('a late save that the live card did not take is not kept, and does not come
 
   const out = await opened();
   await out.ask({ op: 'popout', view: out.second });
-  assert.deepEqual(await out.save(out.first, 'late'), { elsewhere: true }, 'the page is in the browser');
+  assert.deepEqual(await out.save(out.first, 'late'), { elsewhere: true, poppedOut: true }, 'the page is in the browser');
   assert.equal((await out.take()).savedState, null);
+
+  for (const [state, answer, stored] of [[{ sel: 'late' }, { elsewhere: true, isKept: true }, { sel: 'late' }], [undefined, { ...lost, poppedOut: true }, null]] as const) {
+    const along = await opened();
+    const change = along.save(along.first, 'late');
+    const [shown] = (await along.ask({ op: 'poll', view: along.second })).commands;
+    await along.ask({ op: 'popout', view: along.second, state });
+    await along.ask({ op: 'ack', view: along.second, requestId: shown.id, ok: true });
+    assert.deepEqual([await change, (await along.take()).savedState], [answer, stored], `popped out with ${JSON.stringify(state)} before the card's answer came`);
+  }
 
   const ahead = await opened();
   const late = ahead.save(ahead.first, 'late');
@@ -1071,6 +1082,263 @@ test('a late save that the live card did not take is not kept, and does not come
   await ahead.save(ahead.second, 'late and more');
   await ahead.ask({ op: 'ack', view: ahead.second, requestId: commands[0].id, ok: true });
   assert.deepEqual([await late, (await ahead.take()).savedState], [{ elsewhere: true, isKept: true }, { sel: 'late and more' }], 'the save that has the change in it stays');
+});
+
+test('a late save goes only to the draft that its card showed (GRIM-755)', async () => {
+  const { codex, pane } = pageTools();
+  const open = async (title: string, pageId?: string) => (await codex('skill_page_open', { skill: 'eagle-eye', data: { title }, pageId })).structuredContent!.pageId;
+  const pageId = await open('One');
+  const ask = async (args: Args) => (await pane({ pageId, ...args })).structuredContent!;
+  const take = async () => (await ask({ op: 'init', take: true })).view;
+  const save = (view: string, sel: string) => ask({ op: 'state', view, state: { sel } });
+  const first = await take();
+  await open('Two', pageId);
+  const second = await take();
+  assert.deepEqual(await save(first, 'of One'), { elsewhere: true }, 'the card never showed the draft that is open now');
+
+  await open('Three', pageId);
+  const { commands } = await ask({ op: 'poll', view: second });
+  assert.equal(commands.at(-1).kind, 'reload');
+  await ask({ op: 'ack', view: second, requestId: commands.at(-1).id, ok: true });
+  const third = await take();
+  const late = save(second, 'of Three');
+  const [shown] = (await ask({ op: 'poll', view: third })).commands;
+  await ask({ op: 'ack', view: third, requestId: shown.id, ok: true });
+  assert.deepEqual(await late, { elsewhere: true, isKept: true }, 'the card had loaded the new draft');
+});
+
+/** The page tools for a Claude Code chat that draws pages. `by` is the tool-use id Claude gives a call. */
+function claudeTools(more?: Parameters<typeof pageTools>[0]) {
+  const tools = pageTools(more);
+  const who: Caller = { connection: 'c3', host: undefined, client: 'claude-code', hasPage: true, member: undefined, isStranger: false, isOpen: true };
+  const call = (name: string, args: Args, by?: unknown) => tools.ext.callTool(name, who, args, NO_SIGNAL(), by === undefined ? {} : { 'claudecode/toolUseId': by });
+  return { ...tools, who, call, page: (args: Args) => call('skill_page_sync', args, 'toolu_mcp_call_1') };
+}
+const NO_DATA = ['data', 'extra', 'savedState'];
+
+test('a Claude chat that draws is offered the page with its tool, and one that does not gets the tools it had (GRIM-719)', async () => {
+  const { ext, who } = claudeTools();
+  const plain = { ...who, hasPage: false };
+  const before = ext.tools({ ...plain, client: undefined });
+  assert.deepEqual(ext.tools(plain), before);
+  assert.deepEqual([ext.resources(plain), ext.readResource!(plain, SKILL_PAGE_URI), ext.handlesTool('skill_page_sync', plain)], [[], undefined, false]);
+  assert.ok(!before.some(tool => tool._meta || tool.name === 'skill_page_sync'));
+
+  const drawn = ext.tools(who);
+  assert.deepEqual(drawn.find(({ name }) => name === 'skill_page_open')!._meta, { ui: { resourceUri: SKILL_PAGE_URI } });
+  assert.deepEqual(drawn.find(({ name }) => name === 'skill_page_sync')!._meta, { ui: { visibility: ['app'] } });
+  const [open, ...others] = drawn.map(({ _meta, ...tool }) => tool).filter(({ name }) => name !== 'skill_page_sync');
+  const { description, inputSchema, ...opens } = before[0]!;
+  assert.deepEqual([{ ...open, description, inputSchema }, ...others], [{ ...opens, description, inputSchema }, ...before.slice(1)]);
+  assert.ok(open!.description.startsWith(`${description} In this chat the page opens in the browser. Pass \`surface\` \`mcp-app\` only when the person asks for the page in the chat. `));
+  const choices = (tools: any[], name: string, prop: string) => (tools.find(tool => tool.name === name)!.inputSchema as any).properties[prop].enum;
+  assert.deepEqual(choices(drawn, 'skill_page_open', 'skill'), [...choices(before, 'skill_page_open', 'skill'), 'self-check']);
+  const codex = ext.tools({ ...who, host: 'codex', client: undefined });
+  assert.deepEqual(choices(drawn, 'skill_page_sync', 'op'), [...choices(codex, 'skill_page_sync', 'op'), 'check']);
+  assert.doesNotMatch(JSON.stringify(codex), /self-check|"check"/, 'the other apps get the tools they had');
+  const looks = { ui: { prefersBorder: false, preferredDisplayMode: 'fullscreen', csp: { connectDomains: [], resourceDomains: [] } } };
+  assert.deepEqual([ext.resources(who)[0]!._meta, ext.readResource!(who, SKILL_PAGE_URI)![0]!._meta], [looks, looks]);
+  for (const other of [{ ...who, isStranger: true }, { ...who, client: 'another' }]) {
+    assert.deepEqual([ext.resources(other), ext.handlesTool('skill_page_sync', other)], [[], false]);
+    const { content } = await ext.callTool('skill_page_sync', other, { op: 'init' }, NO_SIGNAL(), { 'claudecode/toolUseId': 'toolu_mcp_call_1' });
+    assert.ok(content[0]!.text.includes(SKILL_PAGE_REFUSALS.surfaceForbidden));
+  }
+});
+
+test('a Claude chat that does not draw gets the whole answer, and a Codex card relays also for a page in the browser (GRIM-719)', async () => {
+  const { claude, codex, pane } = pageTools();
+  const plain = (await claude('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } })).structuredContent!;
+  assert.ok(NO_DATA.every(key => key in plain));
+  assert.deepEqual([plain.data.title, 'inBrowser' in plain, /^http:/.test(plain.url)], ['Box', false, true]);
+
+  const { pageId } = (await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'browser' })).structuredContent!;
+  const started = (await pane({ op: 'init', pageId })).structuredContent!;
+  assert.deepEqual([Boolean(started.view), started.inBrowser, started.relays], [true, undefined, true]);
+});
+
+test("in Claude only a call with the page's own mark reaches skill_page_sync, and any other changes nothing (GRIM-719)", async () => {
+  const { ext, call, page } = claudeTools();
+  const { pageId } = (await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app' }, 'toolu_1')).structuredContent!;
+  const { view, relays } = (await page({ op: 'init', card: 'toolu_1' })).structuredContent!;
+  assert.equal(relays, false);
+  const session = () => JSON.stringify(ext.pages.getSession(pageId), (_key, value) => (value instanceof Map || value instanceof Set ? [...value] : value));
+  const before = session();
+  for (const by of ['toolu_01AbC', 'toolu_plugin_1', 'toolu_', 'call_toolu_mcp_call_1', '', 7, ['toolu_mcp_call_1'], undefined]) {
+    for (const op of ['init', 'state', 'submit', 'popout', 'poll']) {
+      const refused = await call('skill_page_sync', { op, pageId, view, card: 'toolu_1', take: true, state: { sel: 'x' }, text: 'x' }, by);
+      assert.equal(refused.isError, true, String(by));
+      assert.ok(refused.content[0].text.startsWith(`Refused: ${SKILL_PAGE_REFUSALS.modelForbidden}\nNEXT: `), String(by));
+    }
+  }
+  assert.equal(session(), before);
+  assert.equal((await page({ op: 'state', pageId, view, state: { sel: 'x' } })).structuredContent!.ok, true);
+});
+
+test('a Claude chat opens a page in the chat only when the call asks for that by name, and no answer holds what is on the page (GRIM-719)', async () => {
+  const { dir, openedUrls, notices, call, page } = claudeTools();
+  const holdsNothing = ({ content, structuredContent }: Awaited<ReturnType<PageTools['callTool']>>, what: string) => {
+    for (const key of NO_DATA) assert.ok(!(key in structuredContent!), `${what}: ${key}`);
+    assert.doesNotMatch(JSON.stringify([content, structuredContent]), /ANSWER-ON-PAGE/, what);
+  };
+  const data = { title: 'Box', note: 'ANSWER-ON-PAGE' };
+  for (const [args, opens] of [
+    [{ skill: 'contract', data }, true],
+    [{ skill: 'contract', data, surface: 'browser' }, true],
+    [{ skill: 'page', path: writePage(dir), surface: 'mcp-app' }, true],
+    [{ skill: 'contract', data, surface: 'mcp-app' }, false],
+  ] as const) {
+    const what = JSON.stringify(args);
+    const before = openedUrls.length;
+    const opened = await call('skill_page_open', args, 'toolu_' + before + opens);
+    const { pageId, surface, inBrowser } = opened.structuredContent!;
+    assert.deepEqual([surface, inBrowser, openedUrls.length - before], opens ? ['browser', true, 1] : ['mcp-app', undefined, 0], what);
+    assert.equal(opened.content[0].text.split('\n').at(-1), `page_id: ${pageId}${opens ? ' surface=browser' : ''}`);
+    holdsNothing(opened, what);
+    if (args.skill === 'page') continue;
+    const first = (await page({ op: 'init', pageId })).structuredContent!;
+    if (!opens) await page({ op: 'state', pageId, view: first.view, state: { answers: 'ANSWER-ON-PAGE' } });
+    else assert.deepEqual(first, { ok: true, pageId, inBrowser: true, isShown: true });
+    holdsNothing(await call('skill_page_open', { ...args, pageId }, 'toolu_again' + before + opens), `${what}, again`);
+    if (opens) continue;
+
+    const { view } = (await page({ op: 'init', pageId })).structuredContent!;
+    assert.deepEqual((await page({ op: 'submit', pageId, view, text: 'mine' })).structuredContent, { ok: true });
+    assert.match(notices.at(-1)!.text, /\nmine\n/);
+    assert.deepEqual((await page({ op: 'popout', pageId, view })).structuredContent, { ok: true, poppedOut: true, openedByHost: true });
+    assert.equal(openedUrls.length, before + 1);
+    const reloaded = await call('skill_page_open', { ...args, pageId }, 'toolu_last');
+    assert.equal(reloaded.structuredContent!.inBrowser, true, 'a page that went to the browser is reloaded there');
+    holdsNothing(reloaded, 'after Open in browser');
+  }
+});
+
+test('in Claude the card of a page in the browser leaves the browser copy the live one, and Open in browser gives the link only when nothing opened (GRIM-719)', async () => {
+  let opens: () => unknown = () => undefined;
+  const { call, page, openedUrls } = claudeTools({ opener: () => opens() });
+  const opened = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } }, 'toolu_1');
+  const { pageId } = opened.structuredContent!;
+  const { ws } = await signIn(openedUrls[0]!);
+  assert.deepEqual((await page({ op: 'init', card: 'toolu_1', take: true })).structuredContent, { ok: true, pageId, inBrowser: true, isShown: true });
+  const ack = nextMessage(ws);
+  ws.send(JSON.stringify({ type: 'submit', id: 'one', text: 'from the browser' }));
+  assert.deepEqual(await ack, { type: 'submit_ack', id: 'one', ok: true });
+
+  // An answer holds the link only while no copy is in a browser.
+  const reload = () => call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, pageId }, 'toolu_again');
+  assert.doesNotMatch(JSON.stringify([opened, await reload()]), /url|127\.0\.0\.1/);
+  const gone = waitClose(ws);
+  ws.close();
+  await gone;
+  await until(async () => (await reload()).structuredContent!.url === openedUrls[0], 'the link is there for a person who closed the tab');
+
+  const { pageId: inChat } = (await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app' }, 'toolu_2')).structuredContent!;
+  const { view } = (await page({ op: 'init', card: 'toolu_2' })).structuredContent!;
+  const popout = async () => (await page({ op: 'popout', pageId: inChat, view })).structuredContent!;
+  assert.ok(!('url' in (await popout())));
+  opens = () => false;
+  assert.match((await popout()).url, /^http:\/\/127\.0\.0\.1:/);
+  const unopened = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } }, 'toolu_3');
+  assert.match(unopened.content[0].text, /\npage_id: \S+ surface=browser not_shown$/);
+  assert.match(unopened.structuredContent!.url, /^http:\/\/127\.0\.0\.1:/);
+  opens = () => { throw new Error('spawn ENOENT'); };
+  assert.match((await popout()).url, /^http:\/\/127\.0\.0\.1:/);
+});
+
+test('the self-check is for a Claude chat that draws alone, and a step that never comes fails when the time is up (GRIM-719)', async () => {
+  let time = 0;
+  const { dir, openedUrls, codex, claude, call, page } = claudeTools({ now: () => time });
+  for (const other of [codex, claude]) assert.match((await other('skill_page_open', { skill: 'self-check' })).content[0].text, /^Refused: Unknown skill page kind\./);
+
+  const open = async (card: string) => (await call('skill_page_open', { skill: 'self-check', surface: 'browser', path: '/no/such' }, card)).structuredContent!;
+  const { pageId, surface } = await open('toolu_1');
+  assert.deepEqual([surface, openedUrls], ['mcp-app', []]);
+  const { view, extra } = (await page({ op: 'init', card: 'toolu_1' })).structuredContent!;
+  assert.deepEqual(extra, { hasRun: false });
+  const tell = async (payload: unknown) => (await page({ op: 'check', pageId, view, payload })).structuredContent!;
+  assert.deepEqual(await tell({ step: 'versions', app: '1.2; rm' }), { ok: true });
+  assert.deepEqual(await tell({ step: 'look', mode: 'inline', theme: 'dark', width: 10, height: 0, side: 'fullscreen' }), { ok: true });
+  assert.deepEqual(await tell({ step: 'times', ms: [5, 1001] }), { ok: true });
+  for (const payload of [undefined, 'text', { step: 'nothing' }]) assert.deepEqual(await tell(payload), { ok: false });
+  for (const op of ['state', 'submit', 'popout', 'poll']) assert.equal((await page({ op, pageId, view, text: 'x' })).isError, true, op);
+  assert.match((await call('skill_page_open', { skill: 'self-check', pageId })).content[0].text, /^Refused: A page of this kind is not reloaded in place/);
+
+  const waited = async () => (await call('skill_page_wait', { pageId, timeoutMs: 1 })).structuredContent!;
+  const results = ({ steps }: Record<string, any>) => steps.map((one: any) => one.result);
+  const log = () => readFileSync(join(dir, 'page-check.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(results(await waited()), ['fail', 'not yet', 'not yet', 'not yet', 'fail', 'fail']);
+  time = 5 * 60_000;
+  const ended = await waited();
+  assert.deepEqual([ended.isEnded, ended.isPassed, results(ended)], [true, false, Array(6).fill('fail')]);
+  assert.deepEqual(await tell({ step: 'found', by: 'data' }), { ok: false }, 'nothing counts after the end');
+  await waited();
+  assert.deepEqual(log().map(line => line.result), ['fail'], 'an end is written down once');
+  assert.doesNotMatch(JSON.stringify(log()), /rm|such/);
+
+  // An app that drops the page's mark: every call is refused, and no step passes.
+  const unmarked = (await open('toolu_2')).pageId;
+  assert.equal((await call('skill_page_sync', { op: 'init', card: 'toolu_2' }, 'toolu_9')).isError, true);
+  time += 5 * 60_000;
+  const { content } = await call('skill_page_wait', { pageId: unmarked });
+  assert.match(content[0].text, /^Self-check: fail, 0 of 6 steps passed\.[^]*\nNo call of the page came here\. NEXT: /);
+
+  const third = (await open('toolu_3')).pageId;
+  const byId = (await page({ op: 'init', pageId: third })).structuredContent!;
+  await page({ op: 'check', pageId: third, view: byId.view, payload: { step: 'found', by: 'a guess' } });
+  assert.deepEqual((await call('skill_page_wait', { pageId: third, timeoutMs: 1 })).structuredContent!.steps[1], { step: 'found', result: 'fail', facts: { by: 'nothing' } });
+});
+
+test('the self-check judges each step by its own numbers, and its log keeps the newer half and only known words (GRIM-719)', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const folder = mkdtempSync(join(tmpdir(), 'self-check-'));
+  cleanupTasks.push(() => rmSync(folder, { recursive: true, force: true }));
+  let time = 0;
+  const checks = openSelfChecks({ folder, version: '1.0.0', now: () => time });
+  const { signal } = new AbortController();
+  const begin = (id: string) => (checks.start(id, '2.0'), (payload: object) => checks.take(id, payload, signal));
+  const stepOf = (id: string, step: string) => checks.resultOf(id)!.steps.find(one => one.step === step)!;
+
+  const tell = begin('one');
+  assert.deepEqual(checks.opened('one', false), { hasRun: false });
+  assert.equal(((await tell({ step: 'big' })).big as string).length, 1_048_576);
+  assert.deepEqual(await tell({ step: 'big' }), { ok: false }, 'once');
+  assert.deepEqual(checks.opened('one', false), { hasRun: true }, 'a card that comes back while the check runs does not start it again');
+
+  let isBack = false;
+  const long = tell({ step: 'hold' }).finally(() => { isBack = true; });
+  assert.deepEqual(await tell({ step: 'hold' }), { ok: false }, 'one long call');
+  t.mock.timers.tick(24_999);
+  // An answer that is due comes within a few turns.
+  for (let turn = 0; turn < 20; turn++) await null;
+  assert.deepEqual([await tell({ step: 'beside' }), isBack], [{ ok: true, isMeanwhile: true }, false]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(await long, { ok: true });
+
+  for (const [ms, result] of [[1000, 'pass'], [1001, 'fail']] as const) {
+    await tell({ step: 'times', ms: [ms] });
+    assert.equal(stepOf('one', 'times').result, result, `${ms} ms`);
+  }
+  const good = { mode: 'inline', theme: 'dark', width: 10, height: 10, side: 'refused' };
+  for (const [missing, result] of [['none', 'pass'], ...Object.keys(good).map(name => [name, 'fail'])]) {
+    await tell({ step: 'look', ...good, [missing!]: missing === 'none' ? undefined : 'secret' });
+    assert.equal(stepOf('one', 'look').result, result, missing);
+  }
+  time = 299_999;
+  assert.equal(checks.resultOf('one')!.isEnded, false);
+  time = 300_000;
+  assert.equal(checks.resultOf('one')!.isEnded, true);
+  assert.deepEqual(await tell({ step: 'end' }), { ok: true, text: checks.resultOf('one')!.text }, 'a page that ends late still shows the result');
+  const file = join(folder, 'page-check.jsonl');
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /secret/);
+
+  const closing = begin('two')({ step: 'hold' });
+  checks.forget('two');
+  assert.deepEqual(await closing, { ok: false }, 'a page that closes lets its long call go');
+
+  writeFileSync(file, Array.from({ length: 1040 }, (_, n) => `${JSON.stringify({ n, old: 'x'.repeat(1000) })}\n`).join(''));
+  await begin('three')({ step: 'end' });
+  const kept = readFileSync(file, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.ok(kept[0].n > 500, `the oldest line kept is ${kept[0].n}`);
+  assert.deepEqual([kept.at(-2).n, kept.at(-1).result], [1039, 'fail']);
 });
 
 test('without card ids the last copy that starts has the page, and a command that a copy did not finish is not run again (GRIM-719)', async () => {

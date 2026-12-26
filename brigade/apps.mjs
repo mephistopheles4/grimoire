@@ -5,9 +5,15 @@
 // This file keeps the rules of view-model.mjs, so that panel/assemble.ts can put it into a page's script: it imports
 // nothing, touches no DOM and no Node, and exports only `export const` and `export function` at the start of a line.
 
-/** An app with a `page` shows Brigade's page, which takes the lead's deliveries and wake notes into its chat. */
+/**
+ * An app with a `page` shows Brigade's page, which takes the lead's deliveries and wake notes into its chat. One with a
+ * `view` draws the skill pages alone, and only for a client that said it draws pages.
+ */
 export const APPS = {
-  'claude-code': { name: 'Claude Code' },
+  'claude-code': {
+    name: 'Claude Code',
+    view: { docks: true, delivers: false },
+  },
   antigravity: {
     name: 'Antigravity',
     page: { mustSayItDraws: false, needsCode: false, needsHints: false, docks: false },
@@ -27,6 +33,12 @@ const rowOf = app => (typeof app === 'string' && Object.hasOwn(APPS, app) ? APPS
  * service/leads.ts.
  */
 export const pageOf = app => rowOf(app)?.page;
+
+/** What an app does with a page it draws in a chat: a `page` delivers what it is given into that chat, and a `view` leaves that to the app's mod. */
+export const viewOf = app => {
+  const row = rowOf(app);
+  return row?.view ?? (row?.page && { docks: row.page.docks, delivers: true });
+};
 
 /** What the owner calls an app, or undefined for one that is not in the table. */
 export const nameOf = app => rowOf(app)?.name;

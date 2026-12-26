@@ -298,7 +298,7 @@ function readSharedFonts(skillDir: string): string {
 }
 
 export type SkillTemplateView = {
-  kind: 'eagle-eye' | 'contract' | 'groundtrack'
+  kind: 'eagle-eye' | 'contract' | 'groundtrack' | 'self-check'
   styleCss: string
   bodyHtml: string
   mountScript: string
@@ -418,6 +418,15 @@ function buildGroundtrackView(): SkillTemplateView {
   return { kind: 'groundtrack', styleCss: ownStyle, bodyHtml, mountScript }
 }
 
+/** The page of the self-check (brigade/service/self-check.ts), which only a Claude chat that draws pages can open. */
+function buildSelfCheckView(): SkillTemplateView {
+  const template = readFileSync(join(HERE, 'self-check.html'), 'utf8')
+  const mountScript = `window.__skillMounts['self-check'] = function(__DATA__, __EXTRA__) {
+  ${extractShellBootScript(template)}
+};`
+  return { kind: 'self-check', styleCss: extractOwnStyles(template), bodyHtml: extractBodyWithoutScripts(template), mountScript }
+}
+
 let cachedApp: { depsDir: string; html: string; cspMeta: string } | undefined
 
 /** The skill pages' MCP App; its bridge speaks through the ext-apps App class, from the deps folder `depsDir`. */
@@ -430,7 +439,7 @@ export function assembleSkillPageApp(depsDir: string, options: { views?: SkillTe
   const fontsCss = readSharedFonts(eeDir) || readSharedFonts(contractDir) || readSharedFonts(gtDir)
   const vellumCss = readOptional(join(eeDir, 'assets', 'vellum.bundle.css')) || readOptional(join(contractDir, 'assets', 'vellum.bundle.css'))
 
-  const views = options.views ?? [buildEagleEyeView(), buildContractView(), buildGroundtrackView()]
+  const views = options.views ?? [buildEagleEyeView(), buildContractView(), buildGroundtrackView(), buildSelfCheckView()]
 
   const templatesMarkup = views
     .map(v => `<template id="skill-tpl-${v.kind}">\n<style>${v.styleCss}</style>\n${v.bodyHtml}\n</template>`)

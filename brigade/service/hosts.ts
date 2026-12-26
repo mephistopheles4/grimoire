@@ -37,6 +37,16 @@ export const isOfModel = (meta: unknown): boolean => [ROOT, TURN, 'sessionId', '
 /** Whether a connection's calls are sorted by these rules: one of Codex that is no member's. */
 export const isCodexLead = (who: Caller): boolean => who.host === 'codex' && !who.member && !who.isStranger
 
+/**
+ * Who made a call in Claude Code, by the start of its tool-use id: a page that the app draws, a mod, or the model. Claude
+ * documents none of these, so a call without one is `unknown`, and what a page alone may do wants `page`.
+ */
+export function madeBy(meta: unknown): 'page' | 'mod' | 'model' | 'unknown' {
+  const id = object(meta)['claudecode/toolUseId']
+  if (typeof id !== 'string' || !id.startsWith('toolu_')) return 'unknown'
+  return id.startsWith('toolu_mcp_call_') ? 'page' : id.startsWith('toolu_plugin_') ? 'mod' : 'model'
+}
+
 const object = (value: unknown): Message => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Message) : {})
 const fold = (id: unknown) => (typeof id === 'string' ? id.toLowerCase() : undefined)
 

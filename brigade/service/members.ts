@@ -198,11 +198,13 @@ export type Caller = {
   host?: Host
   /** The name of its client, in the same way. */
   client?: string
+  /** The version of its client, as its `initialize` says. */
+  clientVersion?: string
   /** Its client said in `initialize` that it can name the folders it works in, its MCP roots. */
   offersRoots?: boolean
   /** Asks its client one request, and answers its result, or undefined when it errs or gives no answer within `ms`. */
   askClient?: (method: string, ms: number) => Promise<unknown>
-  /** A Codex client that can show pages, as they say too: the app can, the command line can't. */
+  /** Its client said that it can show pages, as the Codex app and Claude Code in an app that draws them do; a command line doesn't. */
   hasPage?: boolean
   /** Its copy of the plugin, when that is older than the service's. */
   olderCopy?: OlderCopy

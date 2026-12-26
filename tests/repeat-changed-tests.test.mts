@@ -7,8 +7,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
+import type { TestEvent } from 'node:test/reporters';
 import { HANG_MS } from '../brigade/service/wait.mts';
-import { failedTests, filesFor, repeat, runNode } from '../scripts/repeat-changed-tests.mts';
+import failedOnly from '../scripts/lib/failed-only.mts';
+import { failedTests, filesFor, modRun, repeat, runNode } from '../scripts/repeat-changed-tests.mts';
 import type { Run } from '../scripts/repeat-changed-tests.mts';
 
 /** A test file on disk that fails each time its count of runs comes to a multiple of `every`. */
@@ -35,6 +37,40 @@ test('a planted test that fails one time in three is caught, with its name and i
   assert.equal(said[1], `FAILED: ${file} failed 1 of 5 runs: the planted one`);
   assert.match(said.at(-1)!, /^NEXT: /);
   assert.equal(runs(), 5);
+});
+
+/** What the step says when each run of a file is `ran`. */
+function logOf(ran: Run) {
+  const said: string[] = [];
+  assert.equal(repeat({ files: ['a file'], run: () => ran, say: line => said.push(line) }), false);
+  return said.join('\n');
+}
+
+test('a test that fails early in a long file is named with its whole message, and the output stays short', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'grimoire-repeat-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, 'long.test.mjs');
+  writeFileSync(file, `import { test } from 'node:test';
+test('the early one', () => { throw new Error(Array.from({ length: 200 }, (_, i) => 'line ' + i + ' of the message').join('\\n')); });
+for (let i = 0; i < 400; i++) test('fine ' + i, () => console.log('chatter'));
+`);
+  const log = logOf(runNode(file, HANG_MS));
+  assert.match(log, /not ok \d+ - the early one/);
+  assert.deepEqual(Array.from({ length: 200 }, (_, i) => i).filter(i => !log.includes(`line ${i} of the message`)), []);
+  assert.ok(log.split('\n').length < 450, `${log.split('\n').length} lines`);
+});
+
+test('a failed test is shown before the run ends, so a run cut off still shows it', async () => {
+  const error = Object.assign(new Error('the wait failed'), { code: 'ERR_TEST_FAILURE', failureType: 'testCodeFailure' });
+  let isOver = false;
+  async function* events() {
+    yield { type: 'test:fail', data: { name: 'the early one', nesting: 0, testNumber: 1, details: { duration_ms: 1, error } } } as unknown as TestEvent;
+    isOver = true;
+  }
+  let shown = '';
+  for await (const text of failedOnly(events())) if (!isOver) shown += text;
+  assert.match(shown, /the wait failed/);
+  assert.match(logOf({ passed: undefined, output: 'not ok 1 - the early one\n', failures: shown }), /the wait failed[^]*FAILED: a file /);
 });
 
 /** Runs `files` on a clock of its own: each run takes the time `takes` gives next, or is cut off at its limit. */
@@ -101,8 +137,13 @@ test('the script itself exits 1 on a pull request whose new test fails, and 0 on
   assert.deepEqual([green.status, /ok: tests\/new\.test\.mjs passed 5 of 5 runs/.test(green.stdout)], [0, true], green.stdout + green.stderr);
 });
 
-test("a failed test of the mod is named from Claude Code's own output", () => {
-  assert.deepEqual(failedTests('brigade/a.test.ts:\n(pass) panes > it opens [2.92ms]\n(fail) panes > it shuts [1.73ms]\n  Error: now and then\n\n 1 pass\n 1 fail\n'), ['panes > it shuts']);
+test("a failed test of the mod is named, and its message kept, from Claude Code's own output", () => {
+  const output = 'brigade/a.test.ts:\n(pass) panes > it opens [2.92ms]\n(fail) panes > it shuts [1.73ms]\n  Error: now and then\n\n 1 pass\n 1 fail\n';
+  assert.deepEqual(failedTests(output), ['panes > it shuts']);
+  const passes = Array.from({ length: 400 }, (_, i) => `(pass) panes > fine ${i} [0.10ms]\n`).join('');
+  const log = logOf(modRun({ status: 1, signal: null, stdout: output + passes, stderr: 'chatter\n'.repeat(400) }));
+  assert.match(log, /\(fail\) panes > it shuts \[1\.73ms\]\n  Error: now and then\n/);
+  assert.ok(log.split('\n').length < 200, `${log.split('\n').length} lines`);
 });
 
 test('each job repeats the changed tests that it runs', () => {

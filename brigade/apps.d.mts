@@ -10,8 +10,15 @@ export type PageAbilities = {
   /** Its page can ask to stand beside the chat. */
   readonly docks: boolean
 }
-type InChat = { readonly name: string }
-type WithPage = InChat & { readonly page: PageAbilities }
+/** What an app does with a page it draws in a chat. */
+export type ViewAbilities = {
+  /** Its page can ask to stand beside the chat. */
+  readonly docks: boolean
+  /** Its page puts what it is given into the chat. Without it, the app's mod does. */
+  readonly delivers: boolean
+}
+type InChat = { readonly name: string; readonly view: ViewAbilities }
+type WithPage = { readonly name: string } & { readonly page: PageAbilities }
 
 export const APPS: { readonly 'claude-code': InChat; readonly antigravity: WithPage; readonly codex: WithPage }
 export type App = keyof typeof APPS
@@ -20,4 +27,6 @@ export type PageApp = { [app in App]: (typeof APPS)[app] extends WithPage ? app 
 export function pageOf(app: PageApp): PageAbilities
 /** It says nothing of one connection: whether that one gets a page is `drawsPage` in service/hosts.ts, and whether its caller may have one, `hasPanel` in service/leads.ts. */
 export function pageOf(app: unknown): PageAbilities | undefined
+export function viewOf(app: App): ViewAbilities
+export function viewOf(app: unknown): ViewAbilities | undefined
 export function nameOf(app: unknown): string | undefined
