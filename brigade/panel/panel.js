@@ -145,7 +145,7 @@
     const began = Date.now();
     const next = await look(drawn);
     if (loop !== loops || document.hidden || hasEnded) return;
-    nextLook = setTimeout(refresh, next === undefined ? AGAIN : Math.max(0, began + LEAST - Date.now()), next);
+    nextLook = setTimeout(refresh, next === undefined ? Math.max(AGAIN, LEAST) : Math.max(0, began + LEAST - Date.now()), next);
   }
 
   /** One question. Hands back the `epoch` and `version` to ask with next, or undefined when there are none. */
@@ -217,7 +217,7 @@
         } else setTimeout(() => {
           its.isAsking = false;
           if (of === ui && !document.hidden) readWritten();
-        }, AGAIN);
+        }, Math.max(AGAIN, LEAST));
       });
     }
   }
@@ -2172,14 +2172,17 @@
   /** The page asked once and does not ask again, so it says when that was. */
   const whoWaits = () => (counts.length === 0
     ? h('p', {}, host.words.none.says[0])
-    : h('p', { class: 'strong any' }, waiting.length > 0 ? `Waiting on you: ${waiting.join(', ')}` : 'No session waits on you', h('span', { class: 'small soft' }, ` at ${clock(countedAt)}`)));
+    : h('p', { class: 'strong any' }, waiting.length > 0 ? `Waiting on you: ${waiting.join(', ')}` : 'No session waits on you', h('span', { class: 'small soft' }, ` (as of ${clock(countedAt)})`)));
+
+  /** What a refusal of the page's question says to do instead. */
+  const wayOut = () => refusal?.split('\n').find(line => line.startsWith('NEXT: '))?.slice('NEXT: '.length);
 
   /** All that there is of the page in the chat (R1). */
   const inChat = () => h('main', { key: 'chat', class: 'in-chat' },
     waiting && whoWaits(),
     counts && h('ul', { class: 'facts' }, counts.map(text => h('li', {}, text))),
     refusal && h('p', { class: 'warn any' }, refusal.split('\n')[0]),
-    h('p', { class: 'soft' }, host.words.chat),
+    h('p', { class: 'soft' }, wayOut() ?? host.words.chat),
     host.canExpand() && button('Expand', expand, { firm: true }),
     noteAt('expand'));
   async function expand() {
@@ -2193,7 +2196,7 @@
     if (hasEnded) return whole(passage(host.words.end));
     if (isOther) return whole(h('p', { class: 'any' }, OTHER_VERSION));
     if (!snap) {
-      if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'));
+      if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'), wayOut() && h('p', { class: 'soft any' }, wayOut()));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
     if (!snap.activeLead) return snap.leads?.length ? picker() : whole(popOutLine(), passage(host.words.none), phoneRoom(), signOut());

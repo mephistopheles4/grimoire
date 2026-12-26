@@ -413,7 +413,7 @@ L6. Outside fallback mode the panel never names its lead. It stands beside that 
 
 R1. An app can draw the page in the chat, where it moves with the text above it. There the page is the small form: the counts in one line, as `open_brigade` gives them to the lead, and under it `Press Expand to open Brigade beside this chat.` Where the app says it can put the page beside the chat, one button follows, **Expand**, which asks it to; elsewhere there is no button. When the app keeps the page where it is, `The app kept this page in the chat. Open it with the app's own Expand button.` stands under the button. The small form asks once, and is only as high as what is in it. Without an answer it has no counts.
 
-R1a. In Claude's chat the small form begins with who waits on you, by name, and the time it asked, since it asks once: `Waiting on you: tide-tables at 14:20` or `No session waits on you at 14:20`. Its last line names the app's own sign, and it never has **Expand**: `To see all of Brigade beside this chat, press the app's own Show in another pane.` It is at most 640 px high (GRIM-767).
+R1a. In Claude's chat the small form begins with who waits on you, by name, and the time it asked, since it asks once: `Waiting on you: tide-tables (as of 14:20)` or `No session waits on you (as of 14:20)`. Its last line names the app's own sign, and it never has **Expand**: `To see all of Brigade beside this chat, press the app's own Show in another pane.` It is at most 640 px high (GRIM-767).
 
 R2. When the page moves beside the chat, it asks for everything at once and is the panel. It opens as a new one does, on Sessions.
 
