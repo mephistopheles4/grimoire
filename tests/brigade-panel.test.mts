@@ -1756,6 +1756,10 @@ test('U1 to U6: the plan usage shows the fuller limit, opens on a press with bot
   await press('Claude');
   assert.doesNotMatch(seen(), /resets in/);
   await press('Claudeweek 32%');
+  await press('Change');
+  root.querySelectorAll('.pick')[1].onclick({ detail: 1 });
+  await settle();
+  assert.match(seen(), /resets in/, 'it stays open when the page shows another lead');
   root.querySelector('.plan-open').onclick({ detail: 1 });
   await settle();
   assert.doesNotMatch(seen(), /resets in/, 'a press on the opened part closes it too');
@@ -2253,7 +2257,7 @@ test("C120: in a browser a member's chat has the same box, and a send names the 
   assert.equal(opened.page.getElementById('chat-box').value, '');
 });
 
-// Holds brigade-panel C129, brigade-panel C180.
+// Holds brigade-panel C129, brigade-panel C178.
 test('GRIM-566: in a browser a quick action goes to the lead on the second press, and Copy stands only where the send failed, with why', async () => {
   const line = 'Merge PR #7 in o/r.';
   const opened = await openInBrowser({ cards: [merges('tide-tables')] });
@@ -2276,7 +2280,7 @@ test('GRIM-566: in a browser a quick action goes to the lead on the second press
   assert.deepEqual(callsOf('panel_send_line').at(-1), { tool: 'panel_send_line', lead: LEAD, line });
 });
 
-// Holds brigade-panel C129, brigade-panel C180.
+// Holds brigade-panel C129, brigade-panel C178.
 test('GRIM-566: Ask lead goes to the lead on one press, in an app and in a browser, and a failed one leaves its line to copy', async () => {
   const line = 'What does "tide-tables" need from me?';
   const inApp = await openPage({ cards: [asks('tide-tables')] });
@@ -3106,9 +3110,9 @@ test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, two
       for (const key of ['other', 'codex']) document.getElementById(`plan-${key}`)!.click();
       const { scrollWidth, clientWidth } = document.scrollingElement!;
       const ends = [...document.querySelectorAll('.plan, .plan-open')].map(plan => plan.getBoundingClientRect().right);
-      return { plans: ends.length, over: Math.max(scrollWidth, ...ends) > clientWidth };
+      return { plans: ends.length, opened: document.querySelectorAll('.plan-open').length, over: Math.max(scrollWidth, ...ends) > clientWidth };
     });
-    assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { plans: 4, over: false }])), `the fullest limit at ${high}%`);
+    assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { plans: 4, opened: 2, over: false }])), `the fullest limit at ${high}%`);
   }
 });
 
@@ -3305,7 +3309,7 @@ const EVERY_CHANGE = async ({ arrived, busy, ticked, talked, told, rested }: Rec
   const play = Element.prototype.animate;
   Element.prototype.animate = function (frames, timing) {
     const moved = Object.keys((frames as Keyframe[])[0]).filter(one => (frames as Keyframe[]).some(frame => (frame[one] ?? 'none') !== 'none'));
-    note(`${this.matches('[data-ghost]') ? 'gone: ' : this.matches('.skin') ? 'fill: ' : ''}${does(moved, /opacity/)}, ${(timing as KeyframeAnimationOptions).duration}`);
+    note(`${this.matches('[data-ghost]') ? 'gone: ' : this.matches('.skin') ? 'fill: ' : this.matches('.card-acts') ? 'buttons: ' : ''}${does(moved, /opacity/)}, ${(timing as KeyframeAnimationOptions).duration}`);
     return play.call(this, frames, timing);
   };
   document.addEventListener('transitionrun', ({ target, pseudoElement, propertyName }) => {
@@ -3363,7 +3367,7 @@ const IN_MOTION = {
   arrives: ['fades and travels, 320', 'travels, 320'],
   'changes state': ['fades, 320', 'style: travels, 320'],
   ticked: ['style: fades, 200', 'style: travels, 200'],
-  opens: ['fades and travels, 280', 'fades, 280', 'fill: fades and travels, 280', 'travels, 280'], // The buttons of the card only fade (GRIM-787).
+  opens: ['buttons: fades, 280', 'fades and travels, 280', 'fill: fades and travels, 280', 'travels, 280'],
   folds: ['fill: fades and travels, 280', 'gone: fades and travels, 280', 'travels, 280'],
   'group opens': ['fades and travels, 280', 'travels, 280'],
   'group folds': ['gone: fades and travels, 280', 'travels, 280'], // The button under the last group.
@@ -3386,28 +3390,30 @@ test('GRIM-586 C142: in Chrome each change moves for its time, and nothing that 
 });
 
 // Holds brigade-panel C181.
-test('GRIM-788: in Chrome the phone room\'s popup stays where the reader scrolled when a phone joins and when the window changes', NEEDS_CHROME, async t => {
+test('GRIM-788: in Chrome the phone room\'s popup stays where the reader scrolled when a phone joins or leaves and when the window changes', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [360, 1440];
   const joined = (count: number) => Array.from({ length: count }, (_, i) => ({ person: `Person ${i}`, phone: 'Pixel', ref: `p${i}` }));
   const given = (count: number) => ({ ...snapshotOf(), room: { isOn: true, link: 'https://192.0.2.1:47613/', code: 'ABCD-EFGH', joined: joined(count) } });
-  const measured = await measure(t, given(20), widths, '#multiplayer-button', withValues(async more => {
+  const measured = await measure(t, given(20), widths, '#multiplayer-button', withValues(async (more, fewer) => {
     const pop = document.getElementById('multiplayer')!;
     const rows = () => pop.querySelectorAll('.joined li').length;
     document.getElementById('multiplayer-button')!.click();
     await until(() => rows() === 20);
-    pop.scrollTop = 1e6;
+    pop.scrollTop = (pop.scrollHeight - pop.clientHeight) / 2;
     const at = pop.scrollTop;
     dispatchEvent(new Event('resize'));
     const afterResize = pop.scrollTop - at;
     await give(more, () => rows() === 21);
-    return { isScrolled: at > 100, afterResize, afterJoin: pop.scrollTop - at };
-  }, given(21)));
-  assert.deepEqual(measured, sameAt(widths, { isScrolled: true, afterResize: 0, afterJoin: 0 }));
+    const afterJoin = pop.scrollTop - at;
+    await give(fewer, () => rows() === 19);
+    return { isScrolled: at > 100, afterResize, afterJoin, afterLeave: pop.scrollTop - at };
+  }, given(21), given(19)));
+  assert.deepEqual(measured, sameAt(widths, { isScrolled: true, afterResize: 0, afterJoin: 0, afterLeave: 0 }));
 });
 
 // Holds brigade-panel C142.
-test('GRIM-787: in Chrome no button of a card is seen cut at any moment while the card opens or closes', NEEDS_CHROME, async t => {
+test('GRIM-787: in Chrome no button in the row of a card is seen cut at any moment while the card opens or closes', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [360, 1440];
   const measured = await measure(t, movable(), widths, '.name', async () => {

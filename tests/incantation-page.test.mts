@@ -2218,6 +2218,7 @@ test('Wisp settings popover edits name/presets/custom cues (sibling buttons), pr
   await press('Wisp settings');
   const pop = page.getElementById('wisp-settings');
   assert.ok(pop.matches(':popover-open'));
+  assert.ok(pop.style.top, 'popover.placeBy placed it');
 
   // Name Save updates familiar name.
   const nameInput = page.getElementById('wisp-name');

@@ -235,7 +235,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 ## Motion and the scroll bar (GRIM-586)
 
-**C142.** On the panel, in an app and in a browser, each change moves for its time (DESIGN.md, X6), and nothing that left is still in the page after it, also when changes follow each other fast. A redraw with no change starts no motion. A card's buttons are never seen cut while it opens or closes (GRIM-787). Where the system asks for less motion, nothing travels and nothing is cut: what enters fades in.
+**C142.** On the panel, in an app and in a browser, each change moves for its time (DESIGN.md, X6), and nothing that left is still in the page after it, also when changes follow each other fast. A redraw with no change starts no motion. A card's row of buttons is never seen cut while the card opens or closes (GRIM-787). Where the system asks for less motion, nothing travels and nothing is cut: what enters fades in.
 
 **C144.** While a chat opens, gives its place to another and closes, the page is never wider than its window. The chat stands at its newest message and follows the next ones, and its line and box stand still as messages come.
 

@@ -1277,6 +1277,7 @@ test('C132: the service keeps whether the Autonomy part is closed, for a page in
   const page = await inBrowser(web, lead);
   const shut = async () => [(await lead.snapshot()).isAutonomyShut, (await page.snapshot({ lead: A })).isAutonomyShut];
   assert.deepEqual(await shut(), [undefined, undefined], 'open at first');
+  writeFileSync(join(at.folder, 'panel.json'), JSON.stringify({ open: ['claude'] })); // An older version kept a plan, and a press here drops it (GRIM-785).
   assert.deepEqual((await page.call('panel_open_plan', { harness: 'autonomy', isOpen: false })).data, { isOpen: false });
   assert.deepEqual(await shut(), [true, true]);
   assert.deepEqual(JSON.parse(readFileSync(join(at.folder, 'panel.json'), 'utf8')), { open: ['autonomy-shut'] });
