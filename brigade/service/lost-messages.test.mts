@@ -1,5 +1,5 @@
 // What the random orders of tests/brigade-orders.test.mts cannot play of lost messages (brigade-service C190 and C192):
-// events that overlap, a harness that resumes nobody, damaged files. The service's real members run on a mocked clock,
+// events that overlap, a member that another one started, a harness that resumes nobody, damaged files. The service's real members run on a mocked clock,
 // with a harness that is a stand-in. A crash drops the clock's timers and opens the members again on the
 // same folder, with no close.
 
@@ -513,4 +513,17 @@ test('brigade-service C192 (GRIM-774): a refusal told after the stop, for a peer
   at.b.onStop = () => new Promise(() => {});
   await at.crash();
   assert.match(at.inbox(await at.back(at.ids[0])), NAMES_A);
+});
+
+test('brigade-service C194 (GRIM-777): a helper that was taken over with its member keeps its new lead when the first one does not come back', async t => {
+  const at = await threeHeld(t);
+  assert.match(await at.call(at.connectTo(at.b.worktree), 'start', request({ folder: at.b.worktree, name: 'c' })), /^Started/);
+  const c = at.harness.members.get('c')!;
+  c.events.session('session-c');
+  c.events.state('idle');
+  await at.restart();
+  const next = await at.back(at.ids[1]);
+  assert.match(await at.call(next, 'take_over', { member: 'b' }), /^You are now the lead/);
+  mock.timers.tick(11 * 60_000);
+  assert.match(await at.call(at.connect(), 'take_over', { member: 'c' }), /^Refused: that member's lead is still connected/);
 });
