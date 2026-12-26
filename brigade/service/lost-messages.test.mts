@@ -209,7 +209,7 @@ test('brigade-service C192 (GRIM-768): a carried member that the next service ca
   assert.equal(count(at.inbox(await at.back(at.ids[1])), INBOX_SAYS.lostHeld('a', 1)), 1);
 });
 
-test('brigade-service C193 (GRIM-768): another lead\'s message that the file gives no lead for counts as nobody\'s', async t => {
+test('brigade-service C192 (GRIM-768): another lead\'s message that the file gives no lead for counts as nobody\'s', async t => {
   const at = await threeHeld(t);
   at.forget();
   at.harness.holdsResume = true;
@@ -238,6 +238,7 @@ test('brigade-service C192 (GRIM-768): a lead that has since joined under anothe
   assert.equal(count(at.inbox(at.other), INBOX_SAYS.lostHeld('a', 1)), 1);
 });
 
+// Holds brigade-service C195.
 test('brigade-service C192 (GRIM-768): a member stopped during its resume stays stopped over a restart, and what it held is told as lost', async t => {
   const at = await threeHeld(t);
   at.forget();
@@ -278,7 +279,6 @@ test('brigade-service C190 (GRIM-768): a service killed while it still ends its 
   for (const id of at.ids) assert.match(at.inbox(await at.back(id)), NAMES_A);
 });
 
-// Holds brigade-service C192.
 test('brigade-service C193 (GRIM-770): what a carried member that cannot be resumed at all lost is still told after a second restart', async t => {
   const at = await threeHeld(t);
   at.harness.hasNoResume = true;

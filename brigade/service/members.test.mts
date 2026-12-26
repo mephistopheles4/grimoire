@@ -601,7 +601,6 @@ test('brigade-service C194: a lead whose conversation comes back on a new connec
   assert.equal(idOf(await (await asLead()).call('status', {}, CHAT)), id, 'and across a service restart');
 });
 
-// Holds brigade-service C48.
 test('brigade-service C50: a lead-id file that cannot be read is set aside, and the service starts with no lead records', () => {
   for (const broken of ['{"not": "a list"', '{"not": "a list"}', '[{"id": "x"}]']) {
     const place = mkdtempSync(join(work, 'ids-'));
@@ -994,7 +993,7 @@ async function leadAndWorker(options: Partial<MembersOptions> = {}) {
   return { members, lead, id, worker, say, going };
 }
 
-// Holds brigade-service C194.
+// Holds brigade-service C3.
 test('GRIM-453: a service that has closed writes no more to a record, which the next service may have written', async () => {
   const { members, lead } = await leadAndWorker();
   await members.close();
