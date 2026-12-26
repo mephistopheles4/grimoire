@@ -1,36 +1,46 @@
 {
   "voices": {
     "narrator": "Fenrir",
-    "claude": "Everly",
-    "you": "Vindemiatrix"
+    "robin": "Vindemiatrix",
+    "sam": "Achird",
+    "wisp": "Everly",
+    "chef": "Preston",
+    "pippa": "Pippa"
   },
   "cloud": {
     "model": "google/gemini-3.8-flash-tts",
     "roles": {
       "narrator": { "voice": "Fenrir", "instructions": "A calm, steady narrator: unhurried and clear, explaining something simple to a friend." },
-      "you": { "voice": "Vindemiatrix", "instructions": "Warm, relaxed and natural." }
+      "robin": { "voice": "Vindemiatrix", "instructions": "Warm, relaxed and natural." },
+      "sam": { "voice": "Achird", "instructions": "Friendly, easy and natural, talking across the room to a friend." }
     }
   },
+  "tail": 2.2,
   "lines": [
-    { "id": "n01", "who": "narrator", "text": "You're in the kitchen, making dinner, and your work is on the computer in the other room. What if you could keep it moving, out loud?" },
-    { "id": "n02", "who": "narrator", "text": "Before you step away, type slash incantation. It warms up its voice on your own computer, and opens the mic." },
-    { "id": "c01", "who": "claude", "text": "Hi. I'm listening. What shall we look at?" },
-    { "id": "y01", "who": "you", "text": "How did the test run go?" },
-    { "id": "n03", "who": "narrator", "text": "Every thirty milliseconds, it strips out the echo of its own voice, and checks that you are really speaking." },
-    { "id": "c02", "who": "claude", "text": "One sec." },
-    { "id": "n04", "who": "narrator", "text": "When you pause, it waits a moment. If you sound unfinished, it waits longer. It never cuts you off sooner." },
-    { "id": "n05", "who": "narrator", "text": "Parakeet turns your words into text, right on your computer. Only the text goes to Claude. No audio leaves your machine." },
-    { "id": "c03", "who": "claude", "text": "Two tests failed, both on the same timeout. Want the details?" },
-    { "id": "n06", "who": "narrator", "text": "Claude answers out loud, one short fact at a time, and Phonon speaks it, locally too." },
-    { "id": "y02", "who": "you", "text": "No, fix the timeout, and run them again." },
-    { "id": "c04", "who": "claude", "text": "So you want me to fix the timeout, and run the tests again. Shall I?" },
-    { "id": "y03", "who": "you", "text": "Go ahead." },
-    { "id": "n07", "who": "narrator", "text": "Anything that changes your work, it says back first, and it acts only on a clear yes." },
-    { "id": "c05", "who": "claude", "text": "Fixed it, and all twelve tests passed. While I was in there, I noticed the" },
-    { "id": "y04", "who": "you", "text": "Thanks. File an issue to tidy the timeouts later." },
-    { "id": "c06", "who": "claude", "text": "I'll file that as a new issue now." },
-    { "id": "n08", "who": "narrator", "text": "Talk over it at any time. It stops at once, and listens." },
-    { "id": "y05", "who": "you", "text": "That's all." },
-    { "id": "n09", "who": "narrator", "text": "Say that's all, and the mic closes. Dinner's ready, and so is the work. Incantation. Think out loud together." }
+    { "id": "n1", "scene": 1, "gap": 0.8, "who": "narrator", "text": "Dinner needs you in the kitchen. Your work is on the computer in the other room. Take it with you." },
+    { "id": "n2", "scene": 2, "gap": 1.5, "who": "narrator", "text": "Start Incantation, turn on the room, and join with your phone." },
+    { "id": "w1", "gap": 1.3, "who": "wisp", "text": "Hi. I'm listening. What shall we look at?" },
+    { "id": "r1", "scene": 3, "gap": 1.5, "who": "robin", "text": "Wisp, how is the bakery page coming along?" },
+    { "id": "w2", "gap": 0.95, "who": "wisp", "text": "Nearly done. Only the order form is still being tested." },
+    { "id": "n3", "gap": 0.35, "who": "narrator", "text": "You cook. The work goes on." },
+    { "id": "n4", "scene": 4, "gap": 0.75, "who": "narrator", "text": "It's Sam's bakery, so Sam joins too, from the sofa." },
+    { "id": "s1", "gap": 0.45, "who": "sam", "text": "Wisp, on Sundays we close at four, not five." },
+    { "id": "w3", "gap": 0.8, "who": "wisp", "text": "I'll change that now." },
+    { "id": "r2", "scene": 5, "gap": 1.3, "who": "robin", "text": "Wisp, bring the chef in." },
+    { "id": "w4", "gap": 0.8, "who": "wisp", "text": "Bring Chef in?" },
+    { "id": "r3", "gap": 0.35, "who": "robin", "text": "Yes." },
+    { "id": "c1", "gap": 0.7, "seed": 4, "who": "chef", "text": "Chef here." },
+    { "id": "n5", "gap": 0.4, "who": "narrator", "text": "Your other chats can join, each with a voice of its own." },
+    { "id": "p1", "gap": 0.95, "who": "pippa", "text": "Pippa here." },
+    { "id": "r4", "scene": 6, "gap": 1.3, "who": "robin", "text": "Pippa, does the order form work on a phone?" },
+    { "id": "p2", "gap": 0.9, "who": "pippa", "text": "It does now. All twelve tests pass." },
+    { "id": "n6", "gap": 0.35, "who": "narrator", "text": "Say a name, and that one answers." },
+    { "id": "r5", "scene": 7, "gap": 1.3, "who": "robin", "text": "Wisp, put it online." },
+    { "id": "w5", "gap": 0.85, "who": "wisp", "text": "So I put the bakery page online. Shall I?" },
+    { "id": "s2", "gap": 0.4, "who": "sam", "text": "Go ahead." },
+    { "id": "n7", "gap": 0.7, "who": "narrator", "text": "Before a big step, it asks, and waits for a clear yes." },
+    { "id": "w6", "scene": 8, "gap": 1.3, "who": "wisp", "text": "It's online." },
+    { "id": "r6", "gap": 0.4, "who": "robin", "text": "That's all." },
+    { "id": "n8", "gap": 0.6, "who": "narrator", "text": "Dinner is ready, and so is the page. Incantation. Think out loud together." }
   ]
 }

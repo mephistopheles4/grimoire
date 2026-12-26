@@ -1,7 +1,6 @@
 # The Incantation film: the script
 
-The fifth cut, about 85 seconds, 1920 × 1080. Waiting for the owner's yes: no voice is made and nothing is rendered.
-[`index.html`](index.html) and [`lines.json`](lines.json) still hold the fourth cut, and change after that yes.
+93 seconds, 1920 × 1080. [`lines.json`](lines.json) holds the lines as they are spoken, and [`index.html`](index.html) the film.
 
 One evening in one house. Robin makes dinner while a web page for Sam's bakery gets finished on the computer in the other
 room. The house stands as one drawing with three rooms, and the camera moves between them. Every person, name, file and
@@ -11,29 +10,29 @@ page in it is made up.
 
 | Who | Voice | Made |
 | --- | --- | --- |
-| Narrator | Fenrir, as before | OpenRouter |
-| Robin, the person | Vindemiatrix, as before | OpenRouter |
-| Wisp, which is Claude | Everly, as before | on this computer |
-| Sam, who joins by phone | Achird, friendly (proposed) | OpenRouter |
+| Narrator | Fenrir | OpenRouter |
+| Robin, the person | Vindemiatrix | OpenRouter |
+| Wisp, which is Claude | Everly | on this computer |
+| Sam, who joins by phone | Achird | OpenRouter |
 | Chef, the first chat to join | Preston (Incantation gives this voice here) | on this computer |
 | Pippa, the second chat to join | Pippa (Incantation gives this voice here) | on this computer |
 
 ## Scenes
 
-### 1. Dinner calls (0 to 9 s)
+### 1. Dinner calls (0 to 7 s)
 
 The whole house in the evening. The computer glows in an empty room. Robin is in the kitchen. The name of the film stands in the sky.
 
 - **Narrator:** Dinner needs you in the kitchen. Your work is on the computer in the other room. Take it with you.
 
-### 2. The phone joins (9 to 19 s)
+### 2. The phone joins (7 to 19 s)
 
 A minute earlier, at the desk. Robin types /incantation and turns on Multiplayer voice. The phone scans the code and joins.
 
 - **Narrator:** Start Incantation, turn on the room, and join with your phone.
 - **Wisp:** Hi. I'm listening. What shall we look at?
 
-### 3. In the kitchen (19 to 30 s)
+### 3. In the kitchen (19 to 31 s)
 
 The phone leans on a jar beside the pot. The creature on it moves with each voice.
 
@@ -41,7 +40,7 @@ The phone leans on a jar beside the pot. The creature on it moves with each voic
 - **Wisp:** Nearly done. Only the order form is still being tested.
 - **Narrator:** You cook. The work goes on.
 
-### 4. Sam joins (30 to 42 s)
+### 4. Sam joins (31 to 42 s)
 
 The camera moves on to the sofa. Sam has joined with another phone, and an S shows whose voice is heard.
 
@@ -60,7 +59,7 @@ Robin asks for the first chat by voice. Sam adds the second one from the list on
 - **Narrator:** Your other chats can join, each with a voice of its own.
 - **Pippa:** Pippa here.
 
-### 6. Say a name (55 to 65 s)
+### 6. Say a name (55 to 66 s)
 
 The page on the computer lists who is in the room. Robin asks across the kitchen, and the chat with that name answers.
 
@@ -68,7 +67,7 @@ The page on the computer lists who is in the room. Robin asks across the kitchen
 - **Pippa:** It does now. All twelve tests pass.
 - **Narrator:** Say a name, and that one answers.
 
-### 7. It waits for a yes (65 to 76 s)
+### 7. It waits for a yes (66 to 79 s)
 
 The empty desk. The chat says back what it will do, and nothing happens until Sam's yes. Then it goes on.
 
@@ -77,7 +76,7 @@ The empty desk. The chat says back what it will do, and nothing happens until Sa
 - **Sam:** Go ahead.
 - **Narrator:** Before a big step, it asks, and waits for a clear yes.
 
-### 8. Dinner is ready (76 to 86 s)
+### 8. Dinner is ready (79 to 93 s)
 
 The whole house again. Robin and Sam stand at two full plates, and the bakery page is on the screen.
 
@@ -98,7 +97,7 @@ All from [Incantation's README](../../skills/incantation/README.md), unless anot
 - A change to a file on your own computer is done at once, and putting a page online waits for a yes, which may come from
   anyone who joined: "What a session feels like" and "Multiplayer voice".
 - "That's all" ends voice for everyone.
-- The page, its popup and its creature in the stills are the real ones from [`brigade/voice`](../../brigade/voice/DESIGN.md),
+- The page, its popup and its creature are the real ones from [`brigade/voice`](../../brigade/voice/DESIGN.md),
   with made-up data.
 
 Left out of the pictures: a phone's browser shows a certificate warning the first time, which Robin and Sam go past.

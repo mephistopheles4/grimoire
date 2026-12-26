@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<!-- The Incantation page itself, with made-up data, for the film: the real page.js and popup as they are in
+     brigade/voice, on a stand-in for the service. make.mts puts those files into assets/page/ui.css and ui.js, opens this
+     page once for each state below (?state=...), and keeps what it drew in assets/page/pages.js for index.html. It opens no mic and asks no service. -->
+<head>
+<meta charset="utf-8">
+<title>Incantation</title>
+<link rel="stylesheet" href="assets/page/ui.css">
+<style>:root { color-scheme: dark; } ::-webkit-scrollbar { display: none; } :root, .lines, .pop { scrollbar-width: none !important; }</style>
+</head>
+<body>
+<canvas id="creature" aria-hidden="true" hidden></canvas><h1 class="unseen">Incantation</h1><main id="page"></main><p id="live" class="unseen" role="status"></p>
+<script type="application/json" id="page-key">""</script>
+<script>
+'use strict';
+const asked = new URLSearchParams(location.search);
+const wisp = text => ({ from: 'chat', who: 'Wisp', text });
+const chef = text => ({ from: 'chat', who: 'Chef', text });
+const pippa = text => ({ from: 'chat', who: 'Pippa', text });
+const by = (who, text) => ({ from: 'phone', who, text });
+const HI = wisp('Hi. I’m listening. What shall we look at?');
+const HOW = 'Wisp, how is the bakery page coming along?';
+const NEARLY = wisp('Nearly done. Only the order form is still being tested.');
+const SUNDAY = 'Wisp, on Sundays we close at four, not five.';
+const FORM = 'Pippa, does the order form work on a phone?';
+const ASK = wisp('So I put the bakery page online. Shall I?');
+const ROBIN = { from: 'phone', who: 'Robin' };
+const SAM = { from: 'phone', who: 'Sam' };
+const CHEF = { name: 'Chef', app: 'claude-code' };
+const PIPPA = { name: 'Pippa', app: 'claude-code' };
+const JOINED = [{ person: 'Robin', phone: 'Red phone', ref: 'a' }, { person: 'Sam', phone: 'Blue phone', ref: 'b' }];
+
+// Every state the film shows, by device and name. word: the page's state. lines: what was said. speakers: whose voice is
+// heard now. isPhone: a joined phone's page. popup: the phone room's popup is open. press: a button that waits for its answer.
+const meR = { ...ROBIN, me: true }, meS = { ...SAM, me: true };
+const CHANGE = wisp('I’ll change that now.');
+const BRING = 'Wisp, bring the chef in.';
+const BRINGS = wisp('Bring Chef in?');
+const IN2 = [{ name: 'Wisp', app: 'claude-code', what: 'this chat' }, { ...CHEF, what: 'lead bakery' }];
+const FREE = [{ id: 'a', what: 'order-form', app: 'claude-code' }, { id: 'b', what: 'photos', app: 'codex' }];
+const PHONE = { isPhone: true, w: 384, h: 530 };
+const DESK = { w: 366, h: 430 };
+const ROOMY = { w: 400, h: 480 };
+const TALLER = { w: 366, h: 478 };
+const kitchen1 = [HI], kitchen2 = [HI, by('You', HOW)], kitchen3 = [...kitchen2, NEARLY];
+const sofa1 = [by('Robin', HOW), NEARLY], sofa2 = [NEARLY, by('You', SUNDAY)], sofa3 = [...sofa2, CHANGE];
+const sofa4 = [CHANGE, by('Robin', BRING)], sofa5 = [...sofa4, BRINGS], sofa6 = [...sofa5, by('Robin', 'Yes.')], sofa7 = [...sofa6, chef('Chef here.')];
+const both = [CHEF, PIPPA];
+const asks1 = [pippa('Pippa here.')], asks2 = [...asks1, by('Robin', FORM)], asks3 = [...asks2, pippa('It does now. All twelve tests pass.')];
+const yes0 = [pippa('It does now. All twelve tests pass.')], yes1 = [...yes0, by('Robin', 'Wisp, put it online.')], yes2 = [...yes1, ASK], yes3 = [...yes2, by('Sam', 'Go ahead.')];
+const SCENES = {
+  'desk.starting': { ...DESK, isStarting: true, lines: [], room: { isOn: false } },
+  'desk.off': { ...DESK, isStarting: true, lines: [], room: { isOn: false }, popup: true },
+  'desk.on': { ...DESK, isStarting: true, lines: [], popup: true },
+  'desk.joined': { ...DESK, isStarting: true, lines: [], popup: true, joined: JOINED.slice(0, 1) },
+  'desk.speaking': { ...DESK, word: 'speaking', lines: [HI], joined: JOINED.slice(0, 1) },
+  'desk.listening': { ...DESK, word: 'listening', lines: [HI], joined: JOINED.slice(0, 1) },
+  'join.form': { isJoin: true, w: 300, h: 440 },
+  'kitchen.listening1': { ...PHONE, word: 'listening', lines: kitchen1 },
+  'kitchen.hearing': { ...PHONE, word: 'hearing', speakers: [meR], lines: kitchen1 },
+  'kitchen.thinking': { ...PHONE, word: 'thinking', lines: kitchen2 },
+  'kitchen.speaking': { ...PHONE, word: 'speaking', lines: kitchen3 },
+  'kitchen.listening2': { ...PHONE, word: 'listening', lines: kitchen3 },
+  'sofa.listening1': { ...PHONE, word: 'listening', lines: sofa1 },
+  'sofa.hearing1': { ...PHONE, word: 'hearing', speakers: [meS], lines: sofa1 },
+  'sofa.thinking1': { ...PHONE, word: 'thinking', lines: sofa2 },
+  'sofa.speaking1': { ...PHONE, word: 'speaking', lines: sofa3 },
+  'sofa.listening2': { ...PHONE, word: 'listening', lines: sofa3 },
+  'sofa.hearing2': { ...PHONE, word: 'hearing', speakers: [ROBIN], lines: sofa3 },
+  'sofa.thinking2': { ...PHONE, word: 'thinking', lines: sofa4 },
+  'sofa.speaking2': { ...PHONE, word: 'speaking', lines: sofa5 },
+  'sofa.listening3': { ...PHONE, word: 'listening', lines: sofa5 },
+  'sofa.hearing3': { ...PHONE, word: 'hearing', speakers: [ROBIN], lines: sofa5 },
+  'sofa.thinking3': { ...PHONE, word: 'thinking', lines: sofa6 },
+  'sofa.speaking3': { ...PHONE, word: 'speaking', lines: sofa7, inRoom: [CHEF] },
+  'sofa.listening4': { ...PHONE, word: 'listening', lines: sofa7, inRoom: [CHEF] },
+  'sofa.list': { ...PHONE, word: 'listening', lines: sofa7, inRoom: [CHEF], popup: true, joined: JOINED, chats: IN2, canJoin: FREE, scrollTo: '.chats' },
+  'sofa.adding': { ...PHONE, word: 'listening', lines: sofa7, inRoom: [CHEF], popup: true, joined: JOINED, chats: IN2, canJoin: FREE, scrollTo: '.chats', press: '[aria-label^="Add order-form"]' },
+  'sofa.added': { ...PHONE, word: 'speaking', lines: sofa7, inRoom: both, popup: true, joined: JOINED, chats: [...IN2, { ...PIPPA, what: 'order-form' }], canJoin: FREE.slice(1), scrollTo: '.chats' },
+  'room.listening1': { ...ROOMY, word: 'listening', inRoom: both, lines: asks1 },
+  'room.hearing': { ...ROOMY, word: 'hearing', speakers: [ROBIN], inRoom: both, lines: asks1 },
+  'room.thinking': { ...ROOMY, word: 'thinking', inRoom: [CHEF, { ...PIPPA, is: 'answering' }], lines: asks2 },
+  'room.speaking': { ...ROOMY, word: 'speaking', inRoom: [CHEF, { ...PIPPA, is: 'answering' }], lines: asks3 },
+  'room.listening2': { ...ROOMY, word: 'listening', inRoom: both, lines: asks3 },
+  'yes.listening1': { ...TALLER, word: 'listening', inRoom: both, lines: yes0 },
+  'yes.hearing1': { ...TALLER, word: 'hearing', speakers: [ROBIN], inRoom: both, lines: yes0 },
+  'yes.thinking': { ...TALLER, word: 'thinking', inRoom: both, lines: yes1 },
+  'yes.speaking': { ...TALLER, word: 'speaking', inRoom: both, lines: yes2 },
+  'yes.listening2': { ...TALLER, word: 'listening', inRoom: both, lines: yes2 },
+  'yes.hearing2': { ...TALLER, word: 'hearing', speakers: [SAM], inRoom: both, lines: yes2 },
+  'yes.working': { ...TALLER, word: 'working', inRoom: both, lines: yes3 },
+};
+window.STATES = Object.fromEntries(Object.entries(SCENES).map(([name, { w, h, word, isStarting }]) => [name, { w, h, word: word ?? (isStarting ? 'starting' : 'listening') }]));
+const scene = SCENES[asked.get('state')] ?? SCENES['desk.starting'];
+if (scene.isPhone || scene.isJoin) document.body.classList.add('touch');
+// The creature is drawn by the film itself, under the page.
+const createCreature = () => ({ hasPicture: true, isMoving: () => false, set() {} });
+const view = {
+  state: scene.isStarting ? 'starting' : 'on', mic: scene.isStarting ? null : { stamp: 1, word: scene.word, digits: '0'.repeat(24), voice: 'on' },
+  heard: '', said: [], lines: scene.lines, missed: [], notices: [], speakers: scene.speakers ?? [], inRoom: scene.inRoom ?? [],
+};
+// The address is one kept for examples (RFC 5737), and the code is made up: the QR code leads nowhere.
+const ROOM = { isOn: true, joined: scene.joined ?? [], owner: undefined, link: 'https://192.0.2.10:47613', code: 'D1NE-RT1M', ...scene.room };
+const PHONE_SIGN = 'M7.5 2.5h9a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20V4a1.5 1.5 0 0 1 1.5-1.5M10.5 18h3';
+function connectHost() {
+  return {
+    app: undefined, isDocked: () => true, onDocked: then => setTimeout(then), onOpened() {}, canSend: () => !scene.isPhone, send: async () => 'taken',
+    async call(tool, inputs) {
+      if (tool === 'voice_view') return { data: view };
+      if (tool === 'voice_next') return new Promise(() => {});
+      if (tool === 'voice_multiplayer') return { data: ROOM };
+      if (tool === 'voice_chats' && inputs.add) return new Promise(() => {});
+      if (tool === 'voice_chats') return { data: { chats: scene.chats ?? [{ name: 'Wisp', app: 'claude-code', what: 'this chat' }], canJoin: scene.canJoin ?? [] } };
+      return { data: {} };
+    },
+    ...(scene.isPhone && {
+      hasDoor: true, leaveRoom() {},
+      button: h => h('button', { key: 'phone', type: 'button', class: 'button icon-button share live', 'aria-label': 'This phone' }, h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: PHONE_SIGN }))),
+    }),
+  };
+}
+// The words of phone.js's Join, which draws it only with a computer to ask.
+if (scene.isJoin) {
+  document.getElementById('page').outerHTML = `<form class="join start"><h2>Join this voice session</h2>
+    <p>Your words go to the chat on the computer, with your name. Everyone in the session hears what it says.</p>
+    <label>Your name (optional)</label><input class="find" value="Robin"><p class="hint small soft">Leave it empty to show as Guest and a number.</p>
+    <label>This phone's name (optional)</label><input class="find" value="Red phone">
+    <button class="button main" type="button">Join</button></form>`;
+  window.isDrawn = true;
+} else {
+  const script = document.createElement('script');
+  script.src = 'assets/page/ui.js';
+  /** The first match, once the page has drawn it. */
+  const drawn = async selector => {
+    for (;;) {
+      const node = document.querySelector(selector);
+      if (node) return node;
+      await new Promise(done => setTimeout(done, 20));
+    }
+  };
+  script.onload = async () => {
+    const button = await drawn('#multiplayer-button');
+    if (scene.lines.length) await drawn('.lines li');
+    if (scene.popup) {
+      // The popup asks for the room, and then for the chats: its rows come with the answers.
+      button.click();
+      if (scene.room?.isOn !== false) await drawn('#multiplayer .code, #multiplayer [aria-expanded]');
+      if (scene.joined?.length) await drawn('#multiplayer .joined li');
+      if (scene.press) (await drawn(scene.press)).click();
+      if (scene.scrollTo) document.getElementById('multiplayer').scrollTop = (await drawn(scene.scrollTo)).offsetTop - 12;
+    }
+    document.activeElement?.blur();
+    window.isDrawn = true;
+  };
+  document.body.append(script);
+}
+</script>
+</body>
+</html>
