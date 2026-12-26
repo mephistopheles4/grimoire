@@ -40,8 +40,8 @@ before any member resumes.
   whether its lead was told, also for one that still waited its turn to resume.
   The next service takes that last part on after a restart too. From GRIM-771 the
   file says whether a message waited in a lead's inbox, and no more of it. An
-  older copy does not know the file,
-  so one it left can later name a member falsely.
+  older copy does not know the file, so one it left can later name a member
+  falsely, and one that knows the file without a newer part ignores all of it.
 - **Read as outside input.** The next service takes the file by rename, reads it
   once and deletes it. Its shape is strict and capped. Every first line is
   rebuilt from the sender's kind: for a lead's inbox a member or a lead, and for

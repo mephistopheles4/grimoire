@@ -2606,9 +2606,10 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
         save(m)
         taken.push(m)
       }
-      // Move waiting messages from the gone lead's inbox, only the taken members' while it still has live ones, and tell each live member its new lead (GRIM-526).
+      // Move waiting messages from the gone lead's inbox, only the taken members' while it still has live ones or ones that wait to resume, and tell each live member its new lead (GRIM-526).
       if (who.leadId !== undefined && oldLead?.id !== who.leadId) {
-        if (oldLead && !isLiveLead(oldLead)) inboxes.move(oldLead.id, who.leadId, membersOf(oldLead) > 0 ? new Set(taken.map(m => m.record.id)) : undefined)
+        const isLeading = [...members.values()].some(m => (isLive(m.record) || m.resuming) && oldLead?.keys.includes(m.record.lead))
+        if (oldLead && !isLiveLead(oldLead)) inboxes.move(oldLead.id, who.leadId, isLeading ? new Set(taken.map(m => m.record.id)) : undefined)
         const nextLead = leadIds.byId(who.leadId)
         if (nextLead) {
           const notice = INBOX_SAYS.newLead(nextLead.id, nextLead.name)
@@ -3282,9 +3283,9 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       const news = left.leads.filter(({ id }) => leadIds.byId(id)?.id === lead.id).flatMap(one => one.news)
       for (const one of news) if (one.kind === 'lost') putNews(lead.id, one)
       // One line for every crash it has not heard of.
-      const all = new Set([...news.flatMap(one => (one.kind === 'crash' ? one.members : [])), ...names])
+      const all = new Set([...news.flatMap(one => (one.kind === 'crash' ? one.members.filter(id => members.has(id)) : [])), ...names])
       // With no member to name, it is told for a message to a lead alone.
-      if (all.size > 0 || left.messages || news.some(one => one.kind === 'crash')) putNews(lead.id, { kind: 'crash', members: [...all] })
+      if (all.size > 0 || left.messages || news.some(one => one.kind === 'crash' && one.members.length === 0)) putNews(lead.id, { kind: 'crash', members: [...all] })
     }
   }
 
