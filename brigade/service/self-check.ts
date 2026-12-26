@@ -9,12 +9,6 @@ export const SELF_CHECK = 'self-check'
 export const SELF_CHECK_HOLD_MS = 25_000
 /** A step that has not come by then fails. A person may be asked about each call meanwhile. */
 export const SELF_CHECK_LIMIT_MS = 5 * 60_000
-/**
- * As long as a page in the chat waits for its first answer before it tells the person that it can't reach grimoire
- * (START_WAIT_MS in page-bridge.js). In auto mode Claude looks at each call itself first: that took 2.3 to 5.3 s in the
- * real app (2026-12-25), and is no failure.
- */
-export const SELF_CHECK_SLOW_MS = 10_000
 export const SELF_CHECK_BYTES = 1024 * 1024
 export const SELF_CHECK_LOG = 'page-check.jsonl'
 const LOG_BYTES = 1024 * 1024
@@ -27,7 +21,7 @@ const TITLES: Record<Step, string> = {
   answer: 'An answer of 1 MiB came whole',
   waits: 'A long call was answered, and another one meanwhile',
   look: 'Mode, size, theme and safe area',
-  times: 'No short call took over 10 s',
+  times: 'Every short call was answered',
 }
 
 type Fact = string | number | boolean
@@ -231,9 +225,10 @@ export function openSelfChecks({ folder, version, now = Date.now, holdMs = SELF_
           run.verdicts.set('look', lookOf(said))
           return { ok: true }
         case 'times': {
-          const calls = Array.isArray(said.ms) ? said.ms.slice(0, 20).map(sizeOf) : []
-          const slowest = Math.max(0, ...calls.map(ms => ms ?? 1e9))
-          run.verdicts.set('times', { isPass: calls.length > 0 && slowest <= SELF_CHECK_SLOW_MS, facts: { calls: calls.length, 'slowest in ms': slowest } })
+          const calls = Array.isArray(said.ms) ? said.ms.slice(0, 200).map(sizeOf) : []
+          // A slow one is no failure: in auto mode Claude looks at each call itself first.
+          const answered = calls.filter(ms => ms !== undefined)
+          run.verdicts.set('times', { isPass: calls.length > 0 && answered.length === calls.length, facts: { calls: calls.length, answered: answered.length, 'slowest in ms': Math.max(0, ...answered) } })
           return { ok: true }
         }
         case 'end':

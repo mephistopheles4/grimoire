@@ -1287,6 +1287,7 @@ const BEFORE_SEND = {
   groundtrack: ["(() => { const note = document.querySelector('[data-send-note]'); if (note) note.value = 'a note'; return Boolean(note); })()"],
 };
 const CANT_REACH = "This page can't reach grimoire from here. NEXT: Ask in the chat to open it in the browser.";
+const WAITING = 'Still waiting for the app to let this page reach grimoire. This can take some seconds. NEXT: Allow it if the app asks, or ask in the chat to open the page in the browser.';
 const CLOSED = 'This page has closed. NEXT: Ask in the chat to open it again';
 const NOTICE = "document.querySelector('.sp-hosted-notice').textContent";
 const RUN_DUE = 'window.__runDue()';
@@ -1466,6 +1467,77 @@ test('in a Claude chat the card of a page in the browser says where the page is 
   assert.equal(read.isError, undefined, JSON.stringify(read));
 });
 
+test('in a Claude chat a page whose first call is still waiting says so, and that it cannot reach grimoire only when the call failed or named no page', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
+  const openTab = await getBrowser();
+  let cards = 0;
+  const waiting = async (what: string, opening: Mount['opening'], answers: AppHost['answers']) => {
+    const card = `toolu_${++cards}`;
+    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...inClaude(card) });
+    const host = await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE);
+    const look = Promise.withResolvers<void>();
+    host.holds = args => (args.op === 'init' ? look.promise : undefined);
+    Object.assign(host.answers, answers);
+    const pane = await openTab(host.urlOf(0, { card, opening }));
+    cleanups.push(() => pane.close());
+    const says = (words: string) => waitFor(async () => (await pane.iframeJs(mountSays)) === words, `${what}: ${words}`);
+    // With its opening the page has called before its wait is over, and with none only after.
+    if (opening !== 'never') {
+      await waitFor(() => opsOf(host).includes('init'), `${what}: the page asks for itself`);
+      await says('Opening the page…');
+    }
+    await waitFor(async () => (await pane.iframeJs(RUN_DUE), (await pane.iframeJs(mountSays)) === WAITING), `${what}: the page says that it is waiting`);
+    return { host, pane, look, says };
+  };
+
+  for (const opening of ['data', 'never'] as const) {
+    const { pane, look } = await waiting(opening, opening, {});
+    look.resolve();
+    await waitFor(() => pane.iframeJs('Boolean(window.__skillPageHost)'), `${opening}: the page is drawn`);
+  }
+  const none = await waiting('no page', 'never', { init: { structuredContent: { unknown: true } } });
+  none.look.resolve();
+  await none.says(CANT_REACH);
+
+  const failed = await waiting('refused by the service, then by the app', 'data', { init: BLOCKED });
+  failed.look.resolve();
+  await failed.says(CANT_REACH);
+  failed.host.answers.init = BY_APP;
+  await failed.pane.iframeJs(RUN_DUE);
+  await failed.says(HELD);
+  const again = Promise.withResolvers<void>();
+  failed.host.holds = () => again.promise;
+  assert.equal(await failed.pane.iframeJs(pressing('Try again')), true);
+  await failed.says(WAITING);
+  again.resolve();
+  await failed.says(HELD);
+
+  // A no that comes before the wait is over stays when it is over.
+  const card = `toolu_${++cards}`;
+  const early = await openPaneHost(client, [await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...inClaude(card) })], {}, OF_CLAUDE_PAGE);
+  early.answers.init = BY_APP;
+  const held = await openTab(early.urlOf(0, { card }));
+  cleanups.push(() => held.close());
+  await waitFor(async () => (await held.iframeJs(mountSays)) === HELD, 'the page says that the app held its call');
+  await held.iframeJs(RUN_DUE);
+  assert.equal(await held.iframeJs(mountSays), HELD);
+
+  // The opening's own words come while the call waits, and the app's no to that call comes after them.
+  for (const [result, words] of [
+    [{ content: [{ type: 'text', text: `page_id: ${'0'.repeat(32)} surface=browser` }] }, 'This page is open in your browser.'],
+    [refusal('noPage'), refusal('noPage').content[0]!.text],
+  ] as const) {
+    const { pane, look, says } = await waiting(words, 'never', { init: BY_APP });
+    await pane.js(`tell({ method: 'ui/notifications/tool-result', params: ${JSON.stringify(result)} })`);
+    await says(words);
+    look.resolve();
+    // The page has the answer before what is sent to it after.
+    await waitFor(() => pane.js("window.__told === 'init'"), 'the app answers the call');
+    await pane.iframeJs(RUN_DUE);
+    assert.equal(await pane.iframeJs(mountSays), words);
+  }
+});
+
 test('in a Claude chat the card of a page that no browser opened says so', IN_CHROME, async () => {
   let opens: () => unknown = () => false;
   const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS, opener: () => opens() });
@@ -1551,7 +1623,15 @@ const SELF_CHECKS: { what: string; fails?: string; mount?: Mount; looks?: object
     },
   },
   { what: 'the app tells no theme', fails: 'look', looks: { ...LOOKS, theme: undefined } },
-  { what: 'a call waits for somebody', fails: 'times', isSlow: true },
+  { what: 'a call waits for somebody', isSlow: true },
+  {
+    what: 'the app refuses a short call',
+    fails: 'times',
+    breaks: host => {
+      let wasRefused = false;
+      host.passes = (args, answer) => (args.payload?.step === 'beside' && !wasRefused ? ((wasRefused = true), BY_APP) : answer);
+    },
+  },
 ];
 
 test('the self-check passes in an app where all works, and fails the one step that is broken', IN_CHROME, async () => {
@@ -1594,6 +1674,8 @@ test('the self-check passes in an app where all works, and fails the one step th
   assert.match(checked[0]!.text, /^Self-check: pass, 6 of 6 steps passed\.\n1\. Versions: pass \(grimoire: 1\.0\.0, Claude Code: 9\.8\.7, app: 1\.0\)\n2\. .*: pass \(by: card and data\)/);
 
   assert.deepEqual(checked.slice(0, 2).map(({ result }) => result.steps[2].facts), ['data', 'text'].map(as => ({ bytes: 1_048_576, as })));
+
+  assert.equal(checked.find(({ isSlow }) => isSlow)!.result.steps[5].facts['slowest in ms'], 11_000, 'a slow call is told, and fails nothing');
 
   const { card, host } = checked[0]!;
   const before = host.hostCalls.length;
