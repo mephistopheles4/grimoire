@@ -1544,6 +1544,10 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
   }
   /** The permission requests not answered yet, each with what settles its answer. */
   const held = new Map<Ask, (answer: RequestPermissionResponse) => void>()
+  /** Set from the moment a held request is answered until that answer is on its way: the SDK sends it some promise steps later. */
+  let answering: Promise<void> | undefined
+  /** Runs `write` once the answers just given are ahead of it: an agent may refuse a prompt while its request waits. */
+  const behindAnswers = <T>(write: () => Promise<T>): Promise<T> => (answering ? answering.then(write) : write())
   /** The cancels under way: while there is one, no request is held. */
   let cancels = 0
   const burned = messageBurn(events)
@@ -1584,13 +1588,13 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
 
   const agent: Agent = {
     ask: (method, params) =>
-      connection.agent.request(method, params).then(object, async problem => {
+      behindAnswers(() => connection.agent.request(method, params)).then(object, async problem => {
         if (problem instanceof sdk.RequestError) throw agentError(problem)
         // The connection ended with the program: that is what the request is told, once all it wrote is read.
         await agent.drained
         throw await ended
       }),
-    notify: (method, params) => connection.agent.notify(method, params).catch(() => {}),
+    notify: (method, params) => behindAnswers(() => connection.agent.notify(method, params)).catch(() => {}),
     newParagraph: () => (isGap = hasSaid),
     cancelAsks(over) {
       if (over) {
@@ -1734,7 +1738,11 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
     // A member in the voice room speaks with no request. Any other call that names that tool is denied at once: a held
     // request keeps its input, and that has the words of the room.
     if (tool === VOICE_ROOM || namesVoiceRoom(call)) return once && tool === VOICE_ROOM && events.isInVoiceRoom?.() ? selected(once.optionId) : denied(options)
-    return new Promise(settle => {
+    return new Promise(done => {
+      const settle = (answer: RequestPermissionResponse) => {
+        answering ??= new Promise<void>(sent => setImmediate(sent)).then(() => (answering = undefined))
+        done(answer)
+      }
       const ask: Ask = {
         kind: words(kind) || 'other',
         title: words(title),
