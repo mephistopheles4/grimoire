@@ -90,10 +90,11 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build. E
 | Git branch (production) | `site` |
 | Root directory | empty, or `/` |
 | API token | the one Workers Builds creates when the Worker is connected to GitHub |
-| Build command | `test -f cloudflare.config.ts && env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci`; the `test -f` stops a tree with no site config, such as a branch of `main`, before npm runs (decision 429) |
+| Build command, production | `test -f cloudflare.config.ts && env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci`; the `test -f` stops a tree with no site config, such as a branch of `main`, before npm runs (decision 429) |
+| Build command, preview | `if [ ! -f cloudflare.config.ts ] && [ ! -f astro.config.mjs ]; then echo "No help site on this branch, nothing to do."; else test -f cloudflare.config.ts && env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npm run build:ci; fi`. Cloudflare sometimes builds a branch of `main`, which holds no site: that build now ends green without running npm, and a tree that has lost only `cloudflare.config.ts` still fails (the lead's decision 127) |
 | Deploy command | `git diff --quiet HEAD && npm run deploy` |
 | Enable Preview Builds | on (decision 418) |
-| Preview command | `npm run deploy:preview`, not the default `npx wrangler preview`. Cloudflare runs the Build command first, with the token stripped; this command then makes the same checks as the production Deploy command (git, `predeploy.mjs`, a clean reinstall) before `cf previews deploy` |
+| Preview command | `if [ ! -f cloudflare.config.ts ] && [ ! -f astro.config.mjs ]; then echo "No help site on this branch, nothing to do."; else npm run deploy:preview; fi`, not the default `npx wrangler preview`. Cloudflare runs the preview Build command first, with the token stripped; on a tree with the site, this command then makes the same checks as the production Deploy command (git, `predeploy.mjs`, a clean reinstall) before `cf previews deploy` |
 | Build watch paths, include | `astro.config.mjs`, `cloudflare.config.ts`, `package.json`, `package-lock.json`, `gallery.ref`, `src/*`, `public/*`, `vendor/*`, `scripts/preflight.mjs`, `scripts/lock-hosts.mjs`, `scripts/check-dist.mjs` |
 | Build variable, Node | `NODE_VERSION` = `24` |
 | Build variable, no install of Cloudflare's own | `SKIP_DEPENDENCY_INSTALL` = `1` |
@@ -104,7 +105,7 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build. E
 
 **What the deploy checks.** Workers Builds runs the Build and Deploy commands in one container, so package code that ran in the build could leave files for the deploy to run with the token. The Deploy command first has git show that no tracked file changed. `scripts/predeploy.mjs`, now known to be as committed, then refuses an untracked file, an `.npmrc`, `.env*` or `npm-shrinkwrap.json` in the checkout, an npmrc outside it that npm would read, and a `dist/` that `check-dist` refuses. `npm run deploy` then removes `node_modules/` and `.cloudflare/`, installs again from the lock file with no package script, and deploys. It doesn't stop a process the build left running, which could read the deploy's environment, or a change to node, npm or git outside the checkout. The preflight lists the `CLOUDFLARE_*` names each ancestor process holds, so the first build log shows whether the build could have read the token there.
 
-**Why the watch paths name files:** Workers Builds builds a preview for a push to any branch of the repository, and every branch of `main` is one. None of the listed paths exists on `main`, so its pushes build nothing. `scripts/*` is not listed, because `main` has a `scripts/` folder. Cloudflare skips the path match, and builds, when a push holds no file change (such as a new branch cut from `main` with no commits of its own), or 20 or more commits, or 3,000 or more changed files. On `main`'s tree such a build stops at once: both commands are `npm run`, and `main` has no `package.json`.
+**Why the watch paths name files:** Workers Builds builds a preview for a push to any branch of the repository, and every branch of `main` is one. Of the listed paths, `main` has only `package.json`, so a push there that leaves that file alone builds nothing. `scripts/*` is not listed, because `main` has a `scripts/` folder. Cloudflare skips the path match, and builds, when a push holds no file change (such as a new branch cut from `main` with no commits of its own), or 20 or more commits, or 3,000 or more changed files. On a branch of `main` such a build ends green at once: both preview commands find no site and run no npm.
 
 **`SKIP_DEPENDENCY_INSTALL`** turns off the install Workers Builds runs before the build command, which would run before the preflight with package scripts on. If Workers Builds ignores it, set `npm_config_ignore_scripts=true` instead: the preflight then reports a bad lock file after Cloudflare's install, not before it.
 
@@ -119,8 +120,8 @@ Still to check, at the first deploy and preview:
 - that the checkout has its `.git` folder, so the Deploy command's `git diff` runs; without it the deploy fails
 - that `SKIP_DEPENDENCY_INSTALL` is honoured
 - that `cf` reports telemetry off with `CF_SEND_TELEMETRY=false`
-- that the watch paths count from the repository's root and keep `main`'s pushes from building
-- that a pull request's preview build posts a working link, that a push to a branch of `main` starts no build, and that a fork's pull request does not build
+- that the watch paths count from the repository's root and keep a push to a branch of `main` from building when it touches none of them
+- that a pull request's preview build posts a working link, and that a fork's pull request does not build
 - whether a deleted branch's preview link still answers
 - that `grimoire.aymandiab.com` stays after later deploys
 - whether `/gallery/<name>.html` is served as written or redirected to `/gallery/<name>`
