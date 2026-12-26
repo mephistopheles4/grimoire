@@ -313,6 +313,25 @@ test('claim 12: the app\'s variables pass only with a plain name, and its colour
   assert.equal(page.body.style.get('--text'), 'var(--color-text-primary)');
 });
 
+test('GRIM-799: in Claude the ground is the app\'s third background when it sent one, and in another app the first', async () => {
+  const kinds = ['background', 'text', 'border'].flatMap(part => ['primary', 'secondary', 'info', 'warning', 'danger'].map(kind => `--color-${part}-${kind}`));
+  const set = Object.fromEntries([...kinds, '--color-background-inverse', '--color-text-inverse'].map(name => [name, '#303030']));
+  const third = { '--color-background-tertiary': '#151515' };
+  const grounds = async (host: string, variables: Record<string, string>, displayMode = 'fullscreen') => {
+    const { page, app } = await openPage({}, { host, context: { displayMode, styles: { variables } } });
+    app.say('ui/notifications/host-context-changed', { theme: 'dark' }); // A change that names no colour changes none.
+    await settle();
+    return ['--ground', '--raised'].map(name => page.body.style.get(name));
+  };
+  const [first, raised] = ['var(--color-background-primary)', 'var(--color-background-secondary)'];
+  assert.deepEqual(await grounds('claude-code', { ...set, ...third }), ['var(--color-background-tertiary)', raised]);
+  assert.deepEqual(await grounds('claude-code', set), [first, raised]);
+  assert.deepEqual(await grounds('claude-code', { ...set, ...third }, 'inline'), ['var(--color-background-tertiary)', raised]);
+  const { '--color-text-info': _, ...short } = set;
+  assert.deepEqual(await grounds('claude-code', { ...short, ...third }), [undefined, undefined], 'the third makes no set full');
+  for (const host of ['codex', 'antigravity']) assert.deepEqual(await grounds(host, { ...set, ...third }), [first, raised]);
+});
+
 test('claim 12, brigade-panel C29: a link opens only on a press, through the app, and only to an https address with no userinfo, port or IP host', async () => {
   const pull = (number: string, url: string) => ({ number, state: 'open', title: `PR ${number}`, cardTitle: 'x', url });
   const urls = ['https://github.com/acme/harbour/pull/1', 'https://linear.app/acme/issue/HAR-1', 'https://github.com.evil.example/1', 'https://example.atlassian.net/browse/ABC-12', 'http://github.com/1', 'javascript:alert(1)', 'https://u@jira.example/x', 'https://jira.example:8443/x', 'https://1.2.3.4/x', 'https://jira.example/a/../b', 'https://localhost/x'];
@@ -1044,8 +1063,94 @@ test('C132: a warning stands under the closed line, and an open goal box keeps t
   assert.match(opened.root.querySelector('.autonomy').textContent, /^Autonomy: Auto.*Refused: the level could not be written\./);
   opened.app.tools.panel_open_plan = () => PANEL_REFUSALS.unkept;
   await opened.press('autonomy');
-  assert.equal(opened.find('autonomy').getAttribute('aria-expanded'), 'false');
+  assert.equal(opened.find('autonomy').getAttribute('aria-expanded'), 'true', 'the turn stands');
   assert.ok(opened.root.querySelector('.autonomy').textContent.includes(PANEL_REFUSALS.unkept), 'a choice that is not kept says so');
+});
+
+// Holds brigade-panel C132.
+test('C132, GRIM-800: the Autonomy part turns while the service is still silent, and stays turned when its answer fails', async () => {
+  const opened = await openPage();
+  const { app, passed, press, callsOf, snapshot, root } = opened;
+  const isOpen = () => opened.find('autonomy').getAttribute('aria-expanded');
+  const NO = PANEL_REFUSALS.unkept;
+  app.tools.panel_open_plan = () => NO;
+  app.holds.add('panel_open_plan');
+  await press('autonomy');
+  assert.equal(isOpen(), 'false', 'before any answer');
+  await passed(2500);
+  assert.equal(isOpen(), 'false', 'a snapshot from before the save does not turn it back');
+  await press('autonomy', { detail: 2 });
+  assert.equal(isOpen(), 'false', 'nor does the second click of a double click');
+  await press('autonomy');
+  const saves = () => callsOf('panel_open_plan').map(({ isOpen }: any) => isOpen);
+  assert.deepEqual([isOpen(), saves()], ['true', [false]], 'a press during the save turns it too, and one save runs at a time');
+  app.holds.delete('panel_open_plan');
+  app.release();
+  await settle();
+  assert.deepEqual(saves(), [false, true], 'the newest choice is saved after it');
+  await press('autonomy');
+  await passed(2500);
+  assert.equal(isOpen(), 'false', 'a refusal turns nothing back');
+  assert.ok(root.querySelector('.autonomy').textContent.includes(NO));
+
+  keepsFold(opened);
+  await press('autonomy');
+  await passed(2500);
+  assert.deepEqual([isOpen(), snapshot.isAutonomyShut], ['true', false]);
+  assert.ok(!root.querySelector('.autonomy').textContent.includes(NO), 'the refusal goes with the next press');
+  snapshot.isAutonomyShut = true;
+  await passed(2500);
+  assert.equal(isOpen(), 'false', 'once it is kept, a press on another page counts here too');
+});
+
+// Holds brigade-panel C132.
+test('C132, GRIM-800: a snapshot asked for before the save, and a save that is never answered, do not turn the Autonomy part back', async () => {
+  const opened = await openPage();
+  keepsFold(opened);
+  const { app, passed, press } = opened;
+  const isOpen = () => opened.find('autonomy').getAttribute('aria-expanded');
+  const answers = app.tools.panel_snapshot;
+  let release = () => {};
+  app.tools.panel_snapshot = async (asked: object) => {
+    const old = structuredClone(answers(asked));
+    await new Promise<void>(done => (release = done));
+    return old;
+  };
+  await passed(2500);
+  app.tools.panel_snapshot = answers;
+  await press('autonomy');
+  release();
+  await settle();
+  assert.equal(isOpen(), 'false', 'the old snapshot came after the save');
+  await passed(2500);
+  assert.equal(isOpen(), 'false');
+
+  app.holds.add('panel_open_plan');
+  await press('autonomy');
+  await passed(35_000);
+  assert.equal(isOpen(), 'true', 'no answer came, and the service still says it is shut');
+});
+
+// Holds brigade-panel C132.
+test('C132, GRIM-800: another page\'s choice comes through when the held question was answered before the save was', async () => {
+  const { app, snapshot, passed, press, find } = await openPage();
+  const held: ((given: unknown) => void)[] = [];
+  app.tools.panel_snapshot = ({ version }: { version?: number }) => (version === snapshot.header.version ? new Promise(done => held.push(done)) : structuredClone(snapshot));
+  const change = async (version: number, isAutonomyShut: boolean) => {
+    Object.assign(snapshot, { header: { ...headerOf(), version }, isAutonomyShut });
+    for (const answer of held.splice(0)) answer(structuredClone(snapshot));
+    await passed(500);
+  };
+  let save = (_: object) => {};
+  app.tools.panel_open_plan = () => new Promise(done => (save = done));
+  await passed(2500);
+  await press('autonomy');
+  await change(2, true);
+  save({ isOpen: false });
+  await passed(500);
+  assert.equal(find('autonomy').getAttribute('aria-expanded'), 'false');
+  await change(3, false);
+  assert.equal(find('autonomy').getAttribute('aria-expanded'), 'true');
 });
 
 // Holds brigade-panel C132.
@@ -3530,7 +3635,6 @@ const FOLDS = async () => {
     return one;
   };
   const turn = async () => {
-    await until(() => line!.getAttribute('aria-disabled') === null); // The press before it is drawn (X7).
     const [before, was] = [foot().top, isShut()];
     started.clear();
     line!.focus();

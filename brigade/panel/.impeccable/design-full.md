@@ -59,13 +59,15 @@ K4. **The panel uses the app's colours as a full set or not at all.** The app ma
 
 | Panel | App variable |
 | --- | --- |
-| `ground`, `raised` | `--color-background-primary`, `--color-background-secondary` |
+| `ground`, `raised` | `--color-background-primary`, `--color-background-secondary`. In Claude, `ground` is `--color-background-tertiary` when the app sent it (K4a) |
 | `text`, `soft` | `--color-text-primary`, `--color-text-secondary` |
 | `edge`, `line` | `--color-border-primary`, `--color-border-secondary` |
 | `solid`, `on-solid` | `--color-background-inverse`, `--color-text-inverse` |
 | `you`, `you-bg`, `you-line` | `--color-text-info`, `--color-background-info`, `--color-border-info` |
 | `warn`, `warn-bg`, `warn-line` | `--color-text-warning`, `--color-background-warning`, `--color-border-warning` |
 | `bad`, `bad-bg`, `bad-line` | `--color-text-danger`, `--color-background-danger`, `--color-border-danger` |
+
+K4a. **In Claude the ground is the app's third background** (GRIM-799). In its dark theme the first one, `#303030`, is the colour of raised parts such as the message box, and brighter than `raised`. The third, `#151515`, is next to the app's own page, `#181818`, and `raised` stands out from it. The standard gives none of these names a meaning, so this holds for Claude alone, and without the third the ground is the first.
 
 K5. The panel's own colour names are declared on `body`, and the app's variables are set on the root element. So an app variable cannot replace a panel colour by having the same name. When the app's set is whole, `bridge.js` points each panel colour on `body` at the app's variable, and checks the set again when the app's values change.
 
@@ -369,7 +371,7 @@ A7. Raising the level or changing the goal sends nothing. The lead sees it when 
 
 A8. The level lasts through restarts of the app and of the service. It falls to Manual by itself only when a start can't confirm the level that was kept. The service logs that as a decision with `source` `pane`, unless the log can't be read or already ends at Manual. When the level is Manual and the newest entry in `history` with source `owner` or `pane` is a `pane` one, the explanation starts with `Set back to Manual: the level kept here could not be confirmed.` While a search is on, with no such entry among the loaded rows, it does not.
 
-A9. **A press on its top line closes the control to one line**, and opens it again (GRIM-573). The line is a button with the arrow of the page's groups, 36 px high at least. Closed, it reads `Autonomy: Turbo`, `since 14:14`, and at Turbo with no goal `No goal set`; after a fall as in A8 it ends with `Set back: the level kept here could not be confirmed`. It keeps its amber at Turbo. The level cannot change there. A refusal or a note about the level stands under the line. While the goal box is open there is no button, so the words in the box are never out of sight. The service remembers the choice, for every page and every lead. The change moves as X6 says.
+A9. **A press on its top line closes the control to one line**, and opens it again (GRIM-573). The line is a button with the arrow of the page's groups, 36 px high at least. Closed, it reads `Autonomy: Turbo`, `since 14:14`, and at Turbo with no goal `No goal set`; after a fall as in A8 it ends with `Set back: the level kept here could not be confirmed`. It keeps its amber at Turbo. The level cannot change there. A refusal or a note about the level stands under the line. While the goal box is open there is no button, so the words in the box are never out of sight. The part turns at the press, and a save that is late or fails does not turn it back (GRIM-800). The service remembers the choice, for every page and every lead. The change moves as X6 says.
 
 ### The mic line
 

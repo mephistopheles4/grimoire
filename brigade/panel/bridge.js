@@ -140,6 +140,8 @@ function connectHost(page) {
     const use = (own, theirs, isOn) => (isOn ? document.body.style.setProperty(own, `var(${theirs})`) : document.body.style.removeProperty(own));
     for (const [own, theirs] of Object.entries(COLOURS)) use(own, theirs, isWhole);
     use('--good', '--color-text-success', isWhole && given('--color-text-success'));
+    // In Claude's dark theme the first background is the one of raised parts, and the third is next to the app's own page (GRIM-799).
+    if (isView && isWhole && given('--color-background-tertiary')) use('--ground', '--color-background-tertiary', true);
     for (const [own, theirs] of Object.entries(ALONE)) use(own, theirs, given(theirs));
     document.body.classList.toggle('touch', context.deviceCapabilities?.touch === true);
     // What the app lays over the page's edges.

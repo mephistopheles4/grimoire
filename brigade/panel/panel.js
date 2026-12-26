@@ -60,6 +60,7 @@
   const untold = new Map(); // by lead: the level before a drop that the lead was not told of (A6)
   const kept = new Map(); // by lead: the words not sent and the presses on their way, for when it is shown again (L4)
   const unsure = new Map(); // by lead: the level before a press that got no answer or a refusal
+  let turned; // { isShut, after }: how a press here left the Autonomy part, until the service says it of a question newer than `after`
   const openPlans = new Set(); // by key: the plans that are open, on this page alone and of no lead (U3)
   let uids = 0;
 
@@ -304,6 +305,7 @@
     snap = { ...data, pullRequests, cards: recognise(data.cards.filter(({ word }) => word !== undefined), layersOf(pullRequests)) };
     snapAt = Date.now();
 
+    if (turned?.after < mine) turned = undefined;
     for (const [place, { after }] of ui.busy) if (after < mine) ui.busy.delete(place);
     // The service keeps what is dismissed, for every page of this lead (C48). An answer to a question asked before a press here was kept says nothing of it.
     if (data.dismissed && ui.dismissing.calls === 0 && ui.dismissing.after < mine) {
@@ -448,7 +450,6 @@
 
   /** The lead a press names: the chosen one. In Claude's chat a cleared chat leads anew, so there it is the one the page drew. */
   const leadPressed = () => lead ?? (host.app === 'claude-code' ? snap?.activeLead : undefined);
-  const OF_NO_LEAD = ['panel_mic_command', 'panel_open_plan'];
   /**
    * One press that calls the service. Its control stays off until what it did is drawn (X7, D7).
    * Answers `answeredAt`, the newest question to the service when the answer came.
@@ -461,7 +462,7 @@
     ui.busy.set(place, { word, after: Infinity });
     render();
     const pressedFor = leadPressed();
-    const { data, refused, hasEnded: isOver } = await host.call(tool, !pressedFor || OF_NO_LEAD.includes(tool) ? inputs : { ...inputs, lead: pressedFor });
+    const { data, refused, hasEnded: isOver } = await host.call(tool, !pressedFor || tool === 'panel_mic_command' ? inputs : { ...inputs, lead: pressedFor });
     const answeredAt = turn;
     if (isOver) end();
     if (hasEnded) return { data, answeredAt };
@@ -2007,6 +2008,28 @@
     show('level-3');
   }
 
+  /** Closes or opens the Autonomy part here at once. The service keeps the choice after that, and no answer of it turns the part. */
+  async function turnAutonomy(isShut) {
+    const isSaving = turned?.isSaving === true;
+    turned = { isShut, isSaving: true, after: Infinity };
+    render();
+    if (isSaving) return; // The save under way sends the newest choice when it ends.
+    const { notes } = ui;
+    notes.delete('fold');
+    let sent, answer;
+    do {
+      sent = turned.isShut;
+      answer = await host.call('panel_open_plan', { harness: 'autonomy', isOpen: !sent });
+      if (answer.hasEnded) end();
+      if (hasEnded) return;
+    } while (sent !== turned.isShut);
+    // A choice that was not kept stands on this page until the next press.
+    turned = { isShut: sent, isSaving: false, after: answer.data ? turn : Infinity };
+    if (answer.refused) note('fold', answer.refused, { stays: true, tone: 'warn', notes });
+    render();
+    refresh(); // A question under way may be older than `after`, and its answer would not end the choice here.
+  }
+
   function autonomy() {
     const { level, setAt, goal, guest } = snap.autonomy;
     const newest = snap.decisions?.history.find(({ source }) => source === 'owner' || source === 'pane');
@@ -2023,13 +2046,12 @@
       render();
     };
     // An open goal box keeps the part open, so its words are never out of sight (A9).
-    const isShut = snap.isAutonomyShut === true && ui.goal === undefined;
-    const turnOver = () => press('fold', undefined, 'panel_open_plan', { harness: 'autonomy', isOpen: isShut }, ({ isOpen }) => {
-      snap.isAutonomyShut = !isOpen;
-    });
+    const isShut = (turned?.isShut ?? snap.isAutonomyShut === true) && ui.goal === undefined;
+    // The second click of a double click would undo the first.
+    const turnOver = event => !(event.detail > 1) && turnAutonomy(!isShut);
     const since = setAt > 0 && h('span', { class: level === 3 ? 'small warn' : 'small soft' }, `since ${when(setAt)}`);
     const top = h('h3', { key: 'top', tabindex: '-1' }, ui.goal === undefined
-      ? h('button', { id: 'autonomy', type: 'button', class: 'fold', 'aria-expanded': String(!isShut), 'aria-disabled': isWaiting('fold') ? 'true' : undefined, onclick: turnOver },
+      ? h('button', { id: 'autonomy', type: 'button', class: 'fold', 'aria-expanded': String(!isShut), onclick: turnOver },
         icon(isShut ? 'right' : 'down'), h('span', {}, isShut ? 'Autonomy: ' : 'Autonomy', isShut && LEVEL_NAMES[level]), (isShut || level === 3) && since,
         isShut && level === 3 && !goal && h('span', { class: 'small no-goal' }, 'No goal set'),
         isShut && wasReset && h('span', { class: 'small soft' }, 'Set back: the level kept here could not be confirmed'))
