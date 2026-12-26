@@ -153,6 +153,28 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C133.** Each page of the phone room, the "Voice only" page of a page app's room included, links one web app manifest, **Brigade**, which starts at `/brigade`. The room serves it and its icons to anyone who reaches its address, joined or not, and they hold no join code, name or address of the computer. The pages on the computer link none.
 
+**C134.** With no `phoneName` in the settings the phone room answers for its address and `.local` name alone, with the certificate, link, words and status it had before there was such a name. The entry counts, and stops counting, at the next 30-second check with no restart.
+
+**C135.** With a good certificate for the owner's own name, a connection that asks for the name in TLS gets that certificate, and any other gets the computer's own. A request or an upgrade whose `Host` is not one of the way its connection asked for is refused, on a resumed TLS session too, and a resumed session gets nothing once the name's certificate has ended. Only the name's answers carry `Strict-Transport-Security`. The Brigade service and the voice server of Codex or Antigravity do the same.
+
+**C136.** A renewed pair of files is served within one check, and an open socket stays open. A pair that fails changes nothing that is served, and at the third check in a row brings a notice.
+
+**C137.** A pair that has ended, has not begun, is for another name, is self-signed, comes from an unknown authority, lacks its intermediate certificate, has another's key, does not parse or cannot be read is not served: the name's connection fails, the link goes back to the address, and one notice gives the reason and the next step, with no path and no error's text. A notice also comes when less than a quarter of the certificate's life is left, whether that life is 90, 45 or 6 days.
+
+**C138.** A `phoneName` with a wrong part, and a settings file that does not parse, each bring a notice, and a file that does not parse leaves the last good name in use. The name is one full DNS name in lower case, with a dot, no port, no wildcard, and is no address, `localhost` or `.local` name; both paths are absolute.
+
+**C139.** While the certificate that the computer made is refused or has ended, a good certificate for the name keeps the room open and its sockets with it. A connection by address then fails, and a notice offers the renewal.
+
+**C140.** The link takes the name only while every address that a lookup gives is the room's own. Any other answer, or none, gives the address and a notice that holds no address. It closes nothing, a lookup that never answers does not hold up `off`, and a wrong answer is asked again at each check.
+
+**C141.** A join code counts only on the way that the link of the moment uses, by name or by address, and a change of way makes a new one. A phone's key and its ticket count only on the way it joined by; a record that names no way joined by address.
+
+**C142.** `renew` and `erase` work with a name set and leave the person's own certificate files and the settings as they are. No file of the room holds the join code.
+
+**C143.** The popup, and the typed replies in Claude Code, show each notice with its next step and how each phone joined. The words about the certificate follow the link: by name, that no warning should come, with no SHA-256; at the address in the name's place, that the certificate tool comes first.
+
+**C144.** The answer of `panel_room` that a model could get is a fixed list with no link, code, name or notice, and the panel's snapshot holds none of them. The replies to `on` and `link` name the name; the notices in the other typed replies do not.
+
 **C53.** The skill's default group mode waits for the familiar name before replying, while its stop and owner-confirmation rules still apply. No test holds it.
 
 **C121.** In a group, the listener marks a turn `no name needed` when it is the first that the listener keeps from any mic, the PC's or a phone's, and began within `roomQuestionMs` (5 minutes) after the room chat's last line played to its end. A later turn, one after another speaker's, one that cuts the line, one to a line on a muted voice, and one said while another mic hears speech or has words that have not settled get no mark. Sound that the listener drops, such as a fragment, is no turn. With another chat in the room, only a turn that answers the room chat's question gets it; the first turn after a joined chat's question goes to that chat, within the same limits (C106). Whether the words are a clear yes is the model's to judge.

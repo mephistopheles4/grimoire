@@ -346,7 +346,7 @@ the phone then starts voice in that chat.
 | When you change networks | it stops on one that is not marked Private | it stops, and goes on when you are back on the first one |
 | After a restart or an update of Grimoire | in Claude Code the switch stays as you left it | it is off until you turn it on |
 | After the room was off | each phone that joined comes back, for up to 90 days unused | each phone joins again |
-| The certificate warning on a phone | about once a week | after each time you turn it on |
+| The certificate warning on a phone, without [a name of your own](#a-name-of-your-own) | about once a week | after each time you turn it on |
 
 macOS and Linux don't mark a network as private, so Grimoire can't refuse a
 café's Wi-Fi there. Turn it on only on a network you trust. On one that gives out
@@ -374,7 +374,73 @@ nobody joins with it alone.
 - **In Codex and Antigravity,** when their voice holds the room, the icon opens a page that says so, with a
   link to Voice.
 
-**If no phone can connect,** look at the computer's firewall. Grimoire changes no
+To have it as an app with no certificate warning, give the room [a name of your own](#a-name-of-your-own).
+
+### A name of your own
+
+This is optional. With a domain you own, the phone opens Brigade at a name such as
+`brigade.example.com`, with no certificate warning, and the browser can install it as an app. You bring the domain,
+the certificate and, for use away from home, a VPN into your home network. Brigade reads two files and
+knows nothing of your VPN. Set it up once:
+
+1. **Fix the computer's address.** In your router, give this computer a fixed address.
+2. **Point the name at it.** At your DNS provider, add an `A` record from the name to that address, such as `192.168.1.23`.
+   At Cloudflare set it to **DNS only**, not proxied. Use a name that serves nothing else.
+3. **Get the certificate** with a tool of your choice that proves the name through DNS and
+   renews by itself. [lego](https://go-acme.github.io/lego/) runs on Windows, macOS and Linux and knows many DNS
+   providers. On Windows [simple-acme](https://simple-acme.com/) is another choice: it makes its own
+   scheduled task and writes PEM files; take `<name>-chain.pem` and `<name>-key.pem`.
+4. **Tell Brigade.** Add `phoneName` to `settings.json` in `~/.grimoire/brigade-service`, with the full paths of the two files. Write Windows
+   paths with `/`, since a single `\` makes the whole file unreadable:
+
+   ```json
+   {
+     "phoneName": {
+       "name": "brigade.example.com",
+       "certificate": "C:/Program Files/lego/data/certificates/brigade.example.com.crt",
+       "key": "C:/Program Files/lego/data/certificates/brigade.example.com.key"
+     }
+   }
+   ```
+
+Within a minute, with nothing restarted, the QR code and the link take the name. No certificate warning should come; if one
+does, don't go past it. Join with the link, add the icon again from
+that page, and remove the phone's old row, which says **by address**. A phone joins once for each way, since the name is a
+new place to its browser. On macOS and Linux it joins again each time the room was off, as in the table above.
+
+**What it costs you.**
+
+- Whoever controls your domain can pose as Brigade, with no warning on the phone, and then do what you can. That is
+  anyone in your DNS provider's or registrar's account, with your DNS token, or who buys the domain after it lapses. **A private address and a VPN do not protect
+  you against somebody who takes over your domain: your own phone would open their page and carry their commands to
+  your computer.** Turn on two-step sign-in at both, and let the domain renew by itself.
+- **If you lose the domain or the token,** turn the room off, remove every phone and set a **new** name. The old name stays unsafe,
+  also after you get it back.
+- The name is public for good. Every certificate goes into public logs, and the DNS record shows the
+  computer's private address. Neither lets anybody in. A wildcard certificate (`*.example.com`) keeps the name out of the logs, but every machine that
+  holds its key can pose as Brigade.
+- Brigade asks this computer's DNS server for the name. The join link carries the name to your model's provider and
+  claude.ai when it stands in the chat, and Chrome probably sends it to Google to build the app.
+- For 90 days after a visit, the phone's browser refuses the name when its certificate is not valid.
+
+**Keep the DNS token small.** At Cloudflare, make a token for the one zone, with **Zone / Zone / Read** and **Zone / DNS / Edit**. It
+can still change every record of that domain. To narrow it, add a `CNAME` from `_acme-challenge.brigade.example.com` to a
+name in a small zone that serves nothing else, and give the token that zone alone; lego follows it. Let only the daily job read the token.
+
+[A daily job for lego](../../docs/phone-room-name.md) has the commands for each system.
+
+**When something is wrong,** the popup says so, and in Claude Code so do the replies to the `/incantation phone` commands, each with the next step:
+a certificate that ends soon and was not renewed, one that has ended or cannot be used, a wrong entry, a
+name that does not lead to this computer. Some routers drop public names that lead to a private address;
+let the name through your router's rebind protection.
+
+- **If the certificate ends,** the app on the phone does not open, and the link goes back to the address. Run your tool. The app opens again within a
+  minute, still joined.
+- **To stop using the name,** take `phoneName` out of the settings. **Erase** leaves your files and that entry alone.
+
+### If no phone can connect
+
+Look at the computer's firewall. Grimoire changes no
 firewall.
 
 - **Windows** asks about Node the first time. Allow it on Private networks only.
