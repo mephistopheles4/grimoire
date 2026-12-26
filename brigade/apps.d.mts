@@ -16,6 +16,8 @@ export type ViewAbilities = {
   readonly docks: boolean
   /** Its page puts what it is given into the chat. Without it, the app's mod does. */
   readonly delivers: boolean
+  /** It draws the page between the chat's messages, and may look at each of its calls first. */
+  readonly inChat?: boolean
 }
 type InChat = { readonly name: string; readonly view: ViewAbilities }
 type WithPage = { readonly name: string } & { readonly page: PageAbilities }

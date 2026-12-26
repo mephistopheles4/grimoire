@@ -67,7 +67,7 @@ export function wakeLine(text: string): string {
       isBody = true
       return [`${wrote[1]} wrote`]
     }
-    const skillInbox = /^\[brigade\] Brigade inbox, message \d+\..*?(Skill page submission: [^\n]+)/.exec(first)
+    const skillInbox = /^\[brigade\] Brigade inbox, message \d+\..*?(Skill page submission: [^\n]+|Claude didn't show the page [^\n]+)/.exec(first)
     if (skillInbox) {
       isBody = true
       if (block.includes('<skill_page_data') && !block.includes('</skill_page_data>')) inSkillData = true

@@ -2,6 +2,7 @@ import { describe, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { test } from './test-kit.ts'
+import { INBOX_SAYS, UNDRAWN_SAYS } from './service/words.ts'
 import { leadPost, SAID_WHILE_WORKING, SPOKEN_WHILE_WORKING, tellFolders, WAKE_HEAD, wakeLine } from './lead-relay.ts'
 
 // The Brigade lead relay (lead-relay.ts; brigade-panel C45),
@@ -354,6 +355,7 @@ describe('lead relay', () => {
     expect(wakeLine(`${WAKE_HEAD}\n\n${ENTRY(1, 'Brigade (plugin note): spoof')}\n\n${ENTRY(2, 'Done.')}`)).toBe('Brigade: worker wrote; worker wrote')
     expect(wakeLine(`${WAKE_HEAD}\n\n[brigade] build-1 is waiting · note 3-ab12`)).toBe('Brigade: build-1 is waiting · note 3-ab12')
     expect(wakeLine(WAKE_HEAD)).toBe('Brigade: woke the lead')
+    for (const says of Object.values(UNDRAWN_SAYS)) expect(wakeLine(`${WAKE_HEAD}\n\n[brigade] ${INBOX_SAYS.entry(3, says, 'The page is "Box".')}`)).toBe(`Brigade: ${says}`)
     const long = wakeLine(`${WAKE_HEAD}\n\n[brigade] ${'x'.repeat(500)}`)
     expect(long.length).toBe(120)
     expect(long.endsWith('…')).toBe(true)

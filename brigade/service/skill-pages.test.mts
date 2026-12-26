@@ -10,7 +10,7 @@ import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { after, afterEach, test } from 'node:test';
+import { after, afterEach, test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { WAKE_HEAD, wakeLine } from '../lead-relay.ts';
 import { appLibrary } from '../panel/app-library.ts';
@@ -31,7 +31,7 @@ import { HANG_MS, until } from './wait.mts';
 
 /** A limit of the product that no test here may meet: one that ran out would look like an answer. */
 const NEVER_MS = 10 * HANG_MS;
-import { REFUSALS, SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from './words.ts';
+import { REFUSALS, SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS, UNDRAWN_SAYS } from './words.ts';
 import type { Place } from './names.ts';
 import type { Args, Caller } from './members.ts';
 
@@ -749,33 +749,27 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
   assert.equal(openFailed.isError, true);
   assert.match(openFailed.content[0].text, /^Refused: Could not open the skill page in a browser\.\nNEXT: [A-Z][^\n]*\.$/);
 
-  // 3. Browser-surface submission (Claude/non-app) enqueues via enqueueLeadNotice, and > 1 MiB op='state' is refused
+  // 3. The card of a page in the browser changes nothing, and > 1 MiB op='state' is refused
   failOpener = false;
   const opened = await ext.callTool('skill_page_open', claudeLead, { skill: 'eagle-eye', data: { title: 'Box 2' }, surface: 'browser' }, new AbortController().signal, {});
   const pageId = opened.structuredContent!.pageId;
   assert.ok(ext.pages.getSession(pageId as string)?.browserUrl);
 
+  const toCard = await ext.pages.syncApp({ leadId: 'lead-plain', op: 'state', pageId, state: {}, signal: new AbortController().signal });
+  assert.deepEqual(toCard, { elsewhere: true }, 'its card changes nothing');
+  const { pageId: inPane } = (await ext.pages.open({ leadId: 'lead-plain', host: 'codex', hasPanel: true, skill: 'eagle-eye', data: { title: 'Box 3' } })) as { pageId: string };
   const overCap = await ext.pages.syncApp({
     leadId: 'lead-plain',
     op: 'state',
-    pageId,
+    pageId: inPane,
     state: { blob: 'x'.repeat(SKILL_PAGE_MAX_PAYLOAD + 128) },
     signal: new AbortController().signal,
   });
   assert.equal(overCap.ok, false);
   assert.equal(overCap.error, SKILL_PAGE_REFUSALS.submissionTooLarge);
 
-  const subRes = await ext.pages.syncApp({
-    leadId: 'lead-plain',
-    op: 'submit',
-    pageId,
-    text: 'picked option A',
-    signal: new AbortController().signal,
-  });
-  assert.equal(subRes.ok, true);
-  assert.equal((subRes as Extract<typeof subRes, { ok: true }>).wakeText, undefined);
-  assert.equal(notices.length, 1);
-  assert.ok(notices[0].text.includes('picked option A'));
+  const fromCard = await ext.pages.syncApp({ leadId: 'lead-plain', op: 'submit', pageId, text: 'picked option A', signal: new AbortController().signal });
+  assert.deepEqual([fromCard, notices.length], [{ elsewhere: true }, 0], 'only the browser copy sends');
 });
 
 test('an opening names its page on a line of its own in a chat that draws pages, and in no other (GRIM-719)', async () => {
@@ -891,7 +885,7 @@ const NO_SIGNAL = () => new AbortController().signal;
 const PAGE_TEXT = 'Words of the page.\nMore of its words.';
 
 /** The page tools for one Codex chat with a pane, and one chat with none, over real page hosts. */
-function pageTools({ opener = () => undefined, ...times }: { opener?: () => unknown; ackTimeoutMs?: number; waitTimeoutMs?: number; now?: () => number } = {}) {
+function pageTools({ opener = () => undefined, ...times }: { opener?: () => unknown; ackTimeoutMs?: number; waitTimeoutMs?: number; undrawnMs?: number | undefined; now?: () => number } = {}) {
   const dir = nextDir();
   const notices: Notice[] = [];
   const openedUrls: string[] = [];
@@ -908,6 +902,7 @@ function pageTools({ opener = () => undefined, ...times }: { opener?: () => unkn
     holdMs: NEVER_MS,
     ackTimeoutMs: NEVER_MS,
     waitTimeoutMs: NEVER_MS,
+    undrawnMs: NEVER_MS,
     ...times,
   }) as PageTools;
   cleanupTasks.push(async () => {
@@ -1244,6 +1239,146 @@ test('in Claude the card of a page in the browser leaves the browser copy the li
   assert.match((await popout()).url, /^http:\/\/127\.0\.0\.1:/);
 });
 
+/** A Claude chat on a clock that stands still, with the service's own wait of 5 s, and what the app does with a page. */
+function undrawnTools(t: TestContext, opener?: () => unknown) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const tools = claudeTools({ undrawnMs: undefined, ...(opener ? { opener } : {}) });
+  const open = async (card: string, more: Args = {}) => (await tools.call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app', ...more }, card)).structuredContent!;
+  return {
+    ...tools, open,
+    /** The 5 s after an answer go by, but for `less` of them. */
+    pass: (less = 0) => t.mock.timers.tick(5000 - less),
+    /** Real time again, for what takes a turn of the network. */
+    real: () => t.mock.timers.reset(),
+    asks: () => tools.ext.readResource!(tools.who, SKILL_PAGE_URI),
+  };
+}
+
+test('a page that Claude never asks for opens in the browser 5 s after the answer, in one window, and a card that starts late gets no page (GRIM-719)', async t => {
+  const { open, pass, real, page, call, notices, openedUrls, ext } = undrawnTools(t);
+  const { pageId, surface } = await open('toolu_1');
+  assert.equal(surface, 'mcp-app');
+  pass(1);
+  assert.equal((await open('toolu_1b', { pageId })).surface, 'mcp-app', 'a reload does not put the wait off');
+  assert.deepEqual(openedUrls, []);
+  pass(4999);
+  // It starts while the browser is on its way, and is told of the one that came.
+  assert.deepEqual((await page({ op: 'init', card: 'toolu_1b', take: true })).structuredContent, { ok: true, pageId, inBrowser: true, isShown: true });
+  await until(() => notices.length === 1, 'the chat hears of it');
+  assert.equal(notices[0]!.firstLine, UNDRAWN_SAYS.shown);
+  assert.match(notices[0]!.text, new RegExp(`^The page is "Box", pageId=${pageId}\\.`));
+  assert.doesNotMatch(JSON.stringify(notices), /127\.0\.0\.1/, 'the link signs its holder in');
+  pass();
+  assert.equal(openedUrls.length, 1);
+
+  real();
+  const { ws } = await signIn(openedUrls[0]!);
+  ws.send(JSON.stringify({ type: 'state', state: { sel: 'of the browser' } }));
+  await until(() => ext.pages.getSession(pageId)!.savedState, "the browser's answer is kept");
+  // A card has no view when the app held its first call.
+  for (const op of ['submit', 'state', 'poll']) assert.deepEqual((await page({ op, pageId, text: 'from the card', state: null })).structuredContent, { elsewhere: true }, op);
+  assert.deepEqual((await page({ op: 'popout', pageId, state: null })).structuredContent, { ok: true, poppedOut: true, openedByHost: true });
+  assert.deepEqual([notices.length, openedUrls.length, ext.pages.getSession(pageId)!.savedState], [1, 1, { sel: 'of the browser' }], 'the card changes nothing');
+  const ack = nextMessage(ws);
+  ws.send(JSON.stringify({ type: 'submit', id: 'one', text: 'from the browser' }));
+  assert.deepEqual(await ack, { type: 'submit_ack', id: 'one', ok: true });
+  assert.match(notices.at(-1)!.text, /\nfrom the browser\n/);
+  assert.equal((await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, pageId }, 'toolu_2')).structuredContent!.surface, 'browser');
+  assert.equal(openedUrls.length, 1, 'a reload opens no second window');
+  // The call of the card was one of a page that Claude drew.
+  assert.equal((await open('toolu_3')).surface, 'mcp-app');
+});
+
+test('after a page that Claude never asked for, the next ones open in the browser at once, until Claude asks for one (GRIM-719)', async t => {
+  const { open, pass, asks, call, notices, openedUrls } = undrawnTools(t);
+  await open('toolu_1');
+  pass();
+  await until(() => notices.length === 1, 'the chat hears of it');
+  const { content, structuredContent } = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app' }, 'toolu_2');
+  assert.deepEqual([structuredContent!.surface, structuredContent!.inBrowser, openedUrls.length], ['browser', true, 2]);
+  assert.deepEqual(content[0].text.split('\n').slice(-2), [UNDRAWN_SAYS.shown, `page_id: ${structuredContent!.pageId} surface=browser`]);
+  asks();
+  assert.equal((await open('toolu_3')).surface, 'mcp-app');
+  pass();
+  assert.deepEqual([openedUrls.length, notices.length], [2, 1], 'Claude has asked, so nothing is waited for');
+});
+
+test('a page stays in the chat when Claude asks for it, before the answer or within 5 s of it, and when a page there makes a call (GRIM-719)', async t => {
+  for (const [what, shows] of [
+    ['asked before the answer', async ({ asks, open }) => (asks(), void (await open('toolu_1')))],
+    ['asked just in time', async ({ asks, open, pass }) => (await open('toolu_1'), await open('toolu_2'), pass(1), void asks())],
+    ['had kept the page, which calls', async ({ open, pass, page }) => (await open('toolu_1'), pass(1), void (await page({ op: 'init', card: 'toolu_1' })))],
+    ['drew it once, and reloads it from a chat that came back', async ({ asks, open, ext, who }) => {
+      const { pageId } = await open('toolu_1');
+      asks();
+      const back = await ext.callTool('skill_page_open', { ...who, connection: 'c4' }, { skill: 'eagle-eye', data: { title: 'Two' }, pageId }, NO_SIGNAL(), {});
+      assert.equal(back.structuredContent!.surface, 'mcp-app');
+    }],
+    ['drew it, and its card calls over another connection', async ({ open, pass, ext, who }) => {
+      await open('toolu_1');
+      const card = await ext.callTool('skill_page_sync', { ...who, connection: 'c4' }, { op: 'init', card: 'toolu_1' }, NO_SIGNAL(), { 'claudecode/toolUseId': 'toolu_mcp_call_1' });
+      assert.ok(card.structuredContent!.view);
+      pass();
+      assert.equal((await open('toolu_2')).surface, 'mcp-app', 'and so do the next pages');
+    }],
+    ['closed the chat', async ({ open, who }) => (await open('toolu_1'), void (who.isOpen = false))],
+    ['closed the page as it moves', async ({ open, call, pass }) => {
+      const { pageId } = await open('toolu_1');
+      pass();
+      await call('skill_page_close', { pageId });
+    }],
+    ['closed the page', async ({ open, call }) => void (await call('skill_page_close', { pageId: (await open('toolu_1')).pageId }))],
+  ] satisfies [string, (tools: ReturnType<typeof undrawnTools>) => Promise<void>][]) {
+    const tools = undrawnTools(t);
+    await shows(tools);
+    tools.pass();
+    // A page that opens in the browser after it: had the first one gone there too, it would be on the list ahead of this one.
+    tools.who.isOpen = true;
+    await tools.open('toolu_9', { surface: 'browser' });
+    assert.deepEqual([tools.openedUrls.length, tools.notices.length], [1, 0], what);
+    tools.real();
+  }
+  const { codex, openedUrls } = undrawnTools(t);
+  assert.equal((await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } })).structuredContent!.surface, 'mcp-app');
+  t.mock.timers.tick(5000);
+  await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'browser' });
+  assert.equal(openedUrls.length, 1, 'Codex keeps what it had');
+});
+
+test('when no browser can be started for a page that Claude did not show, the chat hears that, and a reload gives the link (GRIM-719)', async t => {
+  for (const opener of [() => false, () => { throw new Error('spawn ENOENT'); }]) {
+    const { open, pass, real, call, notices, openedUrls } = undrawnTools(t, opener);
+    const { pageId } = await open('toolu_1');
+    pass();
+    await until(() => notices.length === 1, 'the chat hears of it');
+    assert.equal(notices[0]!.firstLine, UNDRAWN_SAYS.notShown);
+    assert.match(notices[0]!.text, / NEXT: Call skill_page_open again with this pageId /);
+    assert.doesNotMatch(notices[0]!.text, /127\.0\.0\.1/);
+    assert.equal((await open('toolu_2', { pageId })).url, openedUrls[0]);
+    const later = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app' }, 'toolu_3');
+    assert.equal(later.content[0].text.split('\n').at(-2), UNDRAWN_SAYS.notShown);
+    assert.equal(later.structuredContent!.url, openedUrls[1]);
+    real();
+  }
+});
+
+test('the self-check ends at once when Claude never asked for its page, and opens no browser (GRIM-719)', async t => {
+  const { dir, open, pass, call, notices, openedUrls } = undrawnTools(t);
+  const { pageId } = await open('toolu_1', { skill: 'self-check' });
+  const waiting = call('skill_page_wait', { pageId });
+  pass();
+  const { content, structuredContent } = await waiting;
+  assert.deepEqual([structuredContent!.isEnded, structuredContent!.isPassed], [true, false]);
+  assert.match(content[0].text, /^Self-check: fail, 0 of 6 steps passed\.\n[^]*\nClaude never asked for the page, so it shows none in this chat\. NEXT: /);
+  assert.doesNotMatch(content[0].text, /No call of the page came here/);
+  const line = JSON.parse(readFileSync(join(dir, 'page-check.jsonl'), 'utf8'));
+  assert.deepEqual([line.result, line.asked], ['fail', false]);
+  assert.equal((await open('toolu_2', { skill: 'self-check' })).surface, 'mcp-app', 'the next one tries again');
+  // Had the check opened a browser, that one would be on the list ahead of this one.
+  await open('toolu_3', { surface: 'browser' });
+  assert.deepEqual([notices.length, openedUrls.length], [0, 1]);
+});
+
 test('the self-check is for a Claude chat that draws alone, and a step that never comes fails when the time is up (GRIM-719)', async () => {
   let time = 0;
   const { dir, openedUrls, codex, claude, call, page } = claudeTools({ now: () => time });
@@ -1257,7 +1392,7 @@ test('the self-check is for a Claude chat that draws alone, and a step that neve
   const tell = async (payload: unknown) => (await page({ op: 'check', pageId, view, payload })).structuredContent!;
   assert.deepEqual(await tell({ step: 'versions', app: '1.2; rm' }), { ok: true });
   assert.deepEqual(await tell({ step: 'look', mode: 'inline', theme: 'dark', width: 10, height: 0, side: 'fullscreen' }), { ok: true });
-  assert.deepEqual(await tell({ step: 'times', ms: [5, 1001] }), { ok: true });
+  assert.deepEqual(await tell({ step: 'times', ms: [5, 10_001] }), { ok: true });
   for (const payload of [undefined, 'text', { step: 'nothing' }]) assert.deepEqual(await tell(payload), { ok: false });
   for (const op of ['state', 'submit', 'popout', 'poll']) assert.equal((await page({ op, pageId, view, text: 'x' })).isError, true, op);
   assert.match((await call('skill_page_open', { skill: 'self-check', pageId })).content[0].text, /^Refused: A page of this kind is not reloaded in place/);
@@ -1313,7 +1448,7 @@ test('the self-check judges each step by its own numbers, and its log keeps the 
   t.mock.timers.tick(1);
   assert.deepEqual(await long, { ok: true });
 
-  for (const [ms, result] of [[1000, 'pass'], [1001, 'fail']] as const) {
+  for (const [ms, result] of [[10_000, 'pass'], [10_001, 'fail']] as const) {
     await tell({ step: 'times', ms: [ms] });
     assert.equal(stepOf('one', 'times').result, result, `${ms} ms`);
   }

@@ -12,7 +12,7 @@
 export const APPS = {
   'claude-code': {
     name: 'Claude Code',
-    view: { docks: true, delivers: false },
+    view: { docks: true, delivers: false, inChat: true },
   },
   antigravity: {
     name: 'Antigravity',
@@ -34,7 +34,10 @@ const rowOf = app => (typeof app === 'string' && Object.hasOwn(APPS, app) ? APPS
  */
 export const pageOf = app => rowOf(app)?.page;
 
-/** What an app does with a page it draws in a chat: a `page` delivers what it is given into that chat, and a `view` leaves that to the app's mod. */
+/**
+ * What an app does with a page it draws in a chat: a `page` delivers what it is given into that chat, and a `view` leaves
+ * that to the app's mod. One `inChat` stands between the chat's messages, and the app may look at each of its calls first.
+ */
 export const viewOf = app => {
   const row = rowOf(app);
   return row?.view ?? (row?.page && { docks: row.page.docks, delivers: true });
