@@ -1245,3 +1245,26 @@ test('GRIM-749: the band\'s file takes out each chat that it names, a name of 24
   assert.deepEqual(joinedIn(r).map(({ name }: any) => name), ['Trevor']);
   assert.equal(await ask(readChannel(r.home), 'remove', HANG_MS, 'Trevor'), 'out\n');
 });
+
+for (const by of ['Wisp', 'Chef']) {
+  test(`GRIM-779: a turn after ${by}'s next line answers that line, and no question before it`, async t => {
+    const r = await roomRig(t);
+    const s = await r.join();
+    await r.says(`${by}, clean up.`);
+    if (by === 'Wisp') await wait(r.home);
+    else await s.turn(1);
+    const says = async (text: string, isAsk: boolean) => {
+      const said = by === 'Wisp' ? say(readChannel(r.home), text, HANG_MS, null, isAsk) : s.say(text, 1, isAsk);
+      await r.plays(`${by === 'Wisp' ? 'everly' : 'preston'}: ${text}`);
+      await said;
+      await r.ends();
+    };
+    await says('Shall I tidy the list?', true);
+    await says('I read the file first.', false);
+    await r.says('Yes.');
+    const out = await wait(r.home);
+    assert.match(out, /^Heard.*"Yes\."$/m, 'with no name and no open question it is the room chat\'s');
+    assert.doesNotMatch(out, /answers your question/);
+    assert.equal(s.of('turn').length, by === 'Chef' ? 1 : 0);
+  });
+}
