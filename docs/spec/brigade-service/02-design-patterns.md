@@ -250,8 +250,8 @@ counts as older.
 
 A pause or an interrupt waits at most 10 seconds for the turn to end. When the
 member waits on a permission request, that request is answered as cancelled.
-The mark of a pause is in memory alone, so it goes when the member ends and when
-the service restarts.
+The mark of a pause goes when the member ends. A restart hands it to the next
+service; a crash loses it.
 [Inbox decision](../../adr/0040-any-session-sends-to-any-live-member.md) ·
 [Mid-work decision](../../adr/0047-a-message-reaches-a-working-member-at-its-next-tool-call.md) ·
 [Tool calls finish first](../../adr/0084-a-message-waits-for-a-working-claude-members-tool-calls.md)
