@@ -4,7 +4,7 @@ A short film of one Incantation voice turn, made in
 [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0), with
 Claude speaking in Incantation's own Phonon voice, made on this computer, and
 the narrator and you in Gemini voices made through OpenRouter. [`SCRIPT.md`](SCRIPT.md) says what each
-scene shows and says. This is a cut for review (GRIM-197).
+scene of the next cut shows and says (GRIM-747).
 
 Nothing here ships with the plugin, and nothing here takes a dependency: this
 repository refuses a `package.json` or a lockfile anywhere in its tree. So
@@ -19,7 +19,9 @@ from there.
 | `lines.json` | Every spoken line, which voice speaks each part, and, under `cloud`, the parts OpenRouter speaks and how. |
 | `voices.py` | Speaks Claude's lines with Phonon, reads the lines OpenRouter spoke, and measures how loud each frame is. |
 | `make.mts` | Has OpenRouter speak the `cloud` parts, runs `voices.py`, and copies the page's creature. |
-| `SCRIPT.md` | The script, scene by scene. |
+| `SCRIPT.md` | The script of the fifth cut, scene by scene. `index.html` and `lines.json` still hold the fourth. |
+| `stills.html`, `stills-page.html` | One still picture of each scene of the fifth cut, with the real voice page on made-up data. |
+| `stills.mts` | Shoots the stills, and puts them with the script's words into one page for a phone, in `out/stills/`. |
 
 `make.mts` writes `assets/voice/`, `assets/page/` and `.cache/`, and a render
 writes `out/`. The root `.gitignore` keeps all four out of git.
@@ -45,7 +47,7 @@ OPENROUTER_API_KEY=… node make.mts
 Install HyperFrames once, in a folder outside this repository:
 
 ```bash
-npm install --prefix <tools folder> --ignore-scripts hyperframes@0.10.15
+npm install --prefix <tools folder> --ignore-scripts hyperframes@0.10.52
 ```
 
 Then, from this folder, with HyperFrames' usage notes and update checks off:
@@ -58,6 +60,17 @@ node <tools folder>/node_modules/hyperframes/bin/hyperframes.mjs render --worker
 
 Render with one worker. The creature's motion builds up frame by frame, so a
 render split between workers starts a new creature at each split.
+
+## Shoot the stills
+
+They need Chrome and two folders outside this repository: HyperFrames' own, as above, and one for the QR code's package.
+
+```bash
+npm install --prefix <QR folder> --ignore-scripts qrcode-generator@2.0.4
+node stills.mts <tools folder> <QR folder>
+```
+
+A scene's number after the folders shoots that scene alone. No voice starts, and no mic opens.
 
 ## What leaves the machine
 
@@ -75,6 +88,7 @@ render split between workers starts a new creature at each split.
 
 ## What is made up
 
-Every name, branch, file, test and line in the film. The page is re-created
-from `brigade/voice/DESIGN.md` and the panel's colours, not captured, so no
+Every name, branch, file, test and line in the film. In the film the page is
+re-created from `brigade/voice/DESIGN.md` and the panel's colours; in the stills it is the
+real page's own files on made-up data. Neither is captured from a running session, so no
 real path, account or session shows.
