@@ -90,6 +90,7 @@ async function makeCalls(fs: any, named: any, { execFileSync, Worker, join }: an
 
 const FORMS = WINDOWS ? ['\\\\other-machine\\share\\x', '//other-machine/share/x', '\\\\?\\UNC\\other-machine\\share\\x', '\\\\.\\UNC\\other-machine\\share\\x'] : ['//other-machine/share/x'];
 
+// Holds brigade-service C40.
 test('claim 6: with the module, the file calls of a process, of one it starts and of a thread of it take local paths alone', t => {
   const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbl-')));
   t.after(() => rmSync(folder, { recursive: true, force: true }));

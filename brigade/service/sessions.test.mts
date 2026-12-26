@@ -57,6 +57,7 @@ async function looked(sessions: ReturnType<typeof openSessions>, cards: ReturnTy
   return { found: look(), look, links: sessions.look(lead, cards, own).links };
 }
 
+// Holds brigade-service C97.
 test("C97: a card has its session's live word and name, its cache and its context and burn, by the pane's rules", async () => {
   const now = Date.now();
   plantSession(11, 'one', S1, { status: 'waiting', waitingFor: 'permission prompt' });
@@ -77,6 +78,7 @@ test("C97: a card has its session's live word and name, its cache and its contex
   assert.ok(!said.includes(S1));
 });
 
+// Holds brigade-service C97.
 test('C97: a member that no session file names is read by the session on its record', async () => {
   // In the form that the service keeps it (./files.ts).
   const member = { id: 'a'.repeat(32), name: 'm1', harness: 'claude-code', state: 'working', session: S1, worktree: cwdOf('m1') };
@@ -85,6 +87,7 @@ test('C97: a member that no session file names is read by the session on its rec
   assert.deepEqual([found.get('m1')!.session, (found.get('m1')!.cache as { tokens?: number }).tokens], [undefined, 21_010]);
 });
 
+// Holds brigade-service C97.
 test("C97: a session's own summary file gives the model and the figures of a transcript that is too large to read", async () => {
   const now = Date.now();
   plantSession(11, 'one', S1);
@@ -96,6 +99,7 @@ test("C97: a session's own summary file gives the model and the figures of a tra
   assert.deepEqual([found.get('one')!.model, found.get('one')!.cache, found.get('one')!.meter!.context], ['opus', { kind: 'call', at: now - 1000, tokens: 151_006, windowMs: 60 * MINUTE }, [151_006]]);
 });
 
+// Holds brigade-service C97.
 test('C97: it reads every 10 s while somebody looks, keeps what it knew when the folder cannot be read, and reads for nobody else', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   plantSession(11, 'one', S1);
@@ -127,6 +131,7 @@ test('C97: it reads every 10 s while somebody looks, keeps what it knew when the
   assert.equal(state(), undefined, 'nothing is read after the close');
 });
 
+// Holds brigade-service C97.
 test('C97: a transcript that is a link, or lies under one, is not read', { skip: process.platform === 'win32' && 'a file link needs a right of its own on Windows' }, async () => {
   plantSession(11, 'one', S1);
   const file = plantTranscript('one', S1, []);
@@ -151,6 +156,7 @@ function viewed(cards: ReturnType<typeof card>[], reports: unknown, found: Recor
   return (audience: Audience) => openSnapshots((what, problem) => assert.fail(problem as Error)).seal(LEAD, audience, { ...structuredClone(gathered), requests: [], ownerList: [] });
 }
 
+// Holds brigade-service C97.
 test("C97: a page's snapshot has a card's session figures and its last report, and the lead's has neither and says so", () => {
   const seal = viewed([card('one'), card('two')], [{ from: 'one', line: 'first', at: '10:00' }, { from: 'own name', line: 'newest', at: '10:05' }, { from: 'other', line: 'not its', at: '10:06' }], { one: figures });
   const [one, two] = seal('page').cards;
@@ -195,6 +201,7 @@ test('GRIM-678 line 13: the snapshot says how many archived decisions the report
   for (const none of [undefined, 0, -1, 1.5, '12', null]) assert.deepEqual(omitted(none), [], String(none));
 });
 
+// Holds brigade-service C97.
 test('C97: a report of a lead from an older mod, or with lines of another form, has its cards all the same', () => {
   for (const reports of [undefined, 'no list', [{ from: 'one' }, null, { from: 'one', line: 5, at: '10:00' }]]) {
     const [one] = viewed([card('one')], reports, {})('page').cards;

@@ -463,7 +463,7 @@ test('GRIM-594: with no Light column a light start is the light model at low, or
   })
 })
 
-// Holds brigade-service C83.
+// Holds brigade-service C88.
 test('GRIM-594: plan and build starts are the same with no Light column, a plain one and a malformed one', () => {
   const answers = (cells?: (string|undefined)[]|undefined) => {
     let all: Answer[] | undefined

@@ -597,12 +597,14 @@ async function play(isSteering: boolean, salt: number, events: readonly Event[])
   }
 }
 
+// Holds brigade-service C36, brigade-service C122, brigade-service C192, brigade-service C193, brigade-service C194, brigade-service C195.
 test('brigade-service C191 to C195 (GRIM-762): no known order of events breaks a rule on messages and restarts', async () => {
   for (const [n, events] of KNOWN.entries()) for (const isSteering of [false, true])
     await play(isSteering, 0, events).catch(why => assert.fail(`${why?.stack ?? why}\n\nKnown order ${n + 1}, on a harness that ${isSteering ? 'steers' : 'does not steer'}:\n${events.map(said).join('\n')}`));
 });
 
 const dir = process.env.GRIMOIRE_ORDERS_DIR?.trim();
+// Holds brigade-service C192, brigade-service C193, brigade-service C194, brigade-service C195.
 test('brigade-service C191 to C195 (GRIM-762): no random order of events breaks a rule on messages and restarts', { skip: !dir && !(process.env.CI && process.platform === 'linux') && 'GRIMOIRE_ORDERS_DIR is not set: athanor run check has fast-check, and CI has it on Linux' }, async t => {
   assert.ok(dir, 'GRIMOIRE_ORDERS_DIR names the folder with the locked fast-check');
   const from = createRequire(join(dir, 'package.json'));

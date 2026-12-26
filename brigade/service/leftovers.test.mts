@@ -15,6 +15,7 @@ let made = 0;
 const record = (name: string, fields?: Partial<Record<keyof DispatchRecord, unknown>>) => ({ id: String(++made).padStart(32, '0'), name, worktree: join(root, name), state: 'done', stateAt: made, ...fields }) as DispatchRecord;
 const named = (records: readonly DispatchRecord[]) => records.map(({ name }) => name);
 
+// Holds brigade-service C80.
 test('C80: an ended member whose worktree is there is listed, the last to end first, and is not once the folder is gone', () => {
   const own = ['done', 'stopped', 'failed', 'working', 'idle'].map(state => record(state, { state }));
   for (const { worktree } of own) mkdirSync(worktree);
@@ -26,6 +27,7 @@ test('C80: an ended member whose worktree is there is listed, the last to end fi
   assert.deepEqual(named(leftoversOf(all, all)), ['failed', 'done']);
 });
 
+// Holds brigade-service C80.
 test("C80: a folder is the newest member's of its name, so one that a live member, another lead's or a start that was taken back has had since is not listed", () => {
   const before = record('again');
   mkdirSync(before.worktree);

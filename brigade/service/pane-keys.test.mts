@@ -90,6 +90,7 @@ test('GRIM-292: the list names the ids of this connection\'s own members, and no
   assert.deepEqual((await two.pane({ waiting: true })).own, [recordOf('theirs').id]);
 });
 
+// Holds brigade-service C29.
 test('GRIM-725: a chat on an older copy still lists what waits, and each press there says where to answer', async () => {
   await serve();
   const old = await lead({ paneKey: 1, version: '0.0.0' });
@@ -130,6 +131,7 @@ test('GRIM-725: a chat on an older copy still lists what waits, and each press t
   assert.deepEqual((await now.pane({ waiting: true })).items, []);
 });
 
+// Holds brigade-service C29.
 test('claim 17: a connection gets one key, on its first ask, never again; another connection gets its own', async () => {
   await serve();
   const one = await lead();
@@ -155,6 +157,7 @@ test('claim 17: a connection gets one key, on its first ask, never again; anothe
   assert.equal(await member.call('status', { engine: { config: config(), pane: { key: true } } }), refused(SEAT_REFUSALS.client));
 });
 
+// Holds brigade-service C81.
 test("GRIM-443: the snapshot the pane's key opens has nothing of what waits, and a report's signature opens none", async () => {
   await serve();
   const one = await lead();
@@ -203,6 +206,7 @@ test("GRIM-691: the mod's snapshot has what the service read of its lead's pull 
 /** Claude Code 2.1.358 saves a tool answer of more characters than this to a file. Past 100,000, a mod's call gets words about that file in its place. */
 const CLAUDE_CODE_SAVES = 50_000;
 
+// Holds brigade-service C81.
 test("GRIM-756: a mod's snapshot is one that Claude Code hands on whole and saves to no file, however long its lead's log, and one that did not change is not sent again", async t => {
   await serveWith(t, Array.from({ length: 21 }, (_, n) => pull('owner/repo', 100 + n, { mergeStateStatus: 'CLEAN' })));
   const one = await lead();
@@ -251,6 +255,7 @@ test("brigade-panel C99: a report of another session gives the mod's snapshot an
   assert.notEqual(await numberNow(), first);
 });
 
+// Holds brigade-service C29.
 test("GRIM-678: a press, a Show input, a send, an open or a terminal act that a mod from before this one signs is refused, and the list holds no request", async () => {
   await serve();
   const one = await lead();
@@ -297,6 +302,7 @@ test('claim 17: a report or an ask for the snapshot counts only under the key of
   assert.equal((await one.pane({ waiting: true })).reported, sha(state));
 });
 
+// Holds brigade-service C30.
 test("S5.2: after the service started again, a lead's own connection gets no key by a plain ask", async () => {
   await serve();
   // The shim's reconnect: the mod asked the service before, and asks this one for nothing.

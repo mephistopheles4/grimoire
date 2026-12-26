@@ -139,6 +139,9 @@ fixed first turn. A worktree that cannot be made, or an agent that does not
 open, ends the start in fixed words and leaves no lock. A failed fetch or
 install is told in the answer, and the start goes on.
 
+The pact may name a model whose id holds its effort. It is set as a model and an
+effort where the agent offers them apart, and else by that id.
+
 What an agent offers is known only once its session is open in the worktree,
 so a model or an effort can be refused only after the worktree is made. When a
 start fails there, after its worktree was made and before the service sent any
@@ -298,6 +301,21 @@ keeps its worktree, its messages and its pause, its record on disk says
   session. The member gets one line that says so, then what waited for it. Its
   lead gets one note. A member that was stopped before the press is stopped
   again.
+- **Which pick counts.** The session's last answer since the window opened says
+  the model and the effort: in Codex its adapter says them, in Claude Code the
+  session's file does, and in Antigravity the transcript its own hook named. An
+  effort counts only after a message with no skill or `ultrathink` that sets one.
+  An effort that an environment variable forces, and a model that Claude Code
+  itself moved to, read as picks. For a member that started on `default`, an
+  answer on the model that `default` stands for is a pick of that model.
+- **No pick is kept** where a file is missing or unreadable, where Antigravity
+  runs without the plugin or the service restarted after its hook named the
+  transcript, where the last answer is on a model the adapter does not offer by
+  a plain name (Claude Code's long-context `[1m]` ones) or is over 32 MiB from
+  the file's end, where a stopped member's service restarted before its next
+  resume, or where Codex's adapter sets a model or an effort itself. A second
+  window, opened before a stopped member is resumed, opens on what was kept, and
+  a message in it decides.
 - **When no window opens** within 20 seconds, the member works on, and the owner
   who pressed gets the holder's command to paste into a terminal. A phone never gets it.
 

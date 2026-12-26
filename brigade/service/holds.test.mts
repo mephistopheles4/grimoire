@@ -34,6 +34,7 @@ function opened(t: TestContext) {
 }
 const settled = () => new Promise(done => setImmediate(done));
 
+// Holds brigade-service C61.
 test('C61: a question is answered at once unless it names what there is now, for a page that names itself', async t => {
   const { holds, state, ask } = opened(t);
   for (const args of [{ epoch: 'e0' }, { version: 2 }, { epoch: undefined, version: undefined }, { page: undefined }, { page: '' }, { page: 1 }]) {
@@ -47,6 +48,7 @@ test('C61: a question is answered at once unless it names what there is now, for
   assert.deepEqual([refused.came, holds.count('app')], [{ refused: 'no' }, 0]);
 });
 
+// Holds brigade-service C61.
 test('C61: a held one is answered within a second of a change, and after 20 seconds with none', async t => {
   const { holds, state, ask, pass } = opened(t);
   const first = ask();
@@ -68,6 +70,7 @@ test('C61: a held one is answered within a second of a change, and after 20 seco
   assert.equal(state.looks, looks, 'nobody looks once nobody waits');
 });
 
+// Holds brigade-service C61.
 test('C61: a page has one held at a time, and another page or connection has its own', async t => {
   const { holds, ask } = opened(t);
   const [first, other, elsewhere] = [ask(), ask({ page: 'p2' }), ask({}, { kind: 'browser', owner: {} })];
@@ -80,6 +83,7 @@ test('C61: a page has one held at a time, and another page or connection has its
   assert.deepEqual([next.came, holds.count('app')], [UNCHANGED, 1], 'one that is answered at once ends it too');
 });
 
+// Holds brigade-service C61.
 test('C61: what ends a wait leaves nothing behind: its caller going, all being let go, and a look that fails', async t => {
   const { holds, state, ask, pass } = opened(t);
   const gone = new AbortController();

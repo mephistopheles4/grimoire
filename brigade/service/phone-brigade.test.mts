@@ -30,6 +30,7 @@ function roomThat(answers: (asked: Asked) => ReturnType<BrigadeRoomOptions['answ
   return { room, asked, failures, call }
 }
 
+// Holds brigade-service C176.
 test('GRIM-680: every call of the local page is on the list for a phone or named as left out, and one left out reaches nobody', async () => {
   const local = [...BROWSER_TOOLS, ...BROWSER_ALONE, ROOM_TOOL]
   assert.deepEqual([...PHONE_TOOLS, ...NOT_ON_A_PHONE].sort(), local.sort())
@@ -40,6 +41,7 @@ test('GRIM-680: every call of the local page is on the list for a phone or named
   for (const tool of PHONE_TOOLS) assert.deepEqual(await call(maya, tool), { data: {} })
 })
 
+// Holds brigade-service C174, brigade-service C177.
 test('GRIM-680: a phone calls under the name of its person, whatever it sends', async () => {
   const { room, asked, call } = roomThat(async () => ({ data: {} }))
   await room.calls.get('/brigade/call')!(maya, { tool: 'panel_dismiss', inputs: {}, presser: 'owner', from: { presser: 'owner' } }, () => {})

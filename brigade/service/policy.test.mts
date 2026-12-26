@@ -89,6 +89,7 @@ function asks(name: string, fields: Partial<Parameters<Events['asks']>[0]> = {})
 /** The lead's status, by member name. */
 const seen = async (lead: Client) => Object.fromEntries((await lead.call('status', {})).split('\n').slice(1).map((line: string) => JSON.parse(line)).map((member: any) => [member.name, member]));
 
+// Holds brigade-service C26.
 test('claim 4: no tool call allows; the request stays held; the in-app panel\'s press still does', async () => {
   await serve();
   const lead = await app();
@@ -131,6 +132,7 @@ test('claim 4: the lead\'s reason is one paragraph of 1 to 500 characters, and i
   assert.deepEqual(given, [false]);
 });
 
+// Holds brigade-service C27.
 test('claim 6: a request passed to the owner is denied at once with the reason of S4.4, and is on the owner\'s list with the note', async () => {
   await serve();
   const lead = await app();
@@ -221,6 +223,7 @@ test('GRIM-224: at the start, the entries of a member whose record has ended go,
   assert.deepEqual(JSON.parse(readFileSync(listFile(), 'utf8')).map(({ id }: any) => id), ['of-live']);
 });
 
+// Holds brigade-service C28.
 test('claim 9: the owner\'s Allow on an entry sends the message of S5.3, and passes the same member, tool and input once', async () => {
   await serve();
   const lead = await app();
@@ -253,6 +256,7 @@ test('claim 9: the owner\'s Allow on an entry sends the message of S5.3, and pas
   assert.match(logOf('service.log'), /"what":"pass","surface":"app panel","member":"[0-9a-f]{32}"/);
 });
 
+// Holds brigade-service C28.
 test('claim 9: a pass covers only the input the owner saw; a cut input, one with no raw input, other locations and Leave pass nothing', async () => {
   await serve();
   const lead = await app();
@@ -301,6 +305,7 @@ test('claim 9: an entry written from outside passes only the input shown, and a 
   assert.deepEqual(asks('worker').given, [true], 'what the service held is what passes');
 });
 
+// Holds brigade-service C28.
 test('claim 9: a pass lasts its 24 hours and no longer', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   await serve();
@@ -316,6 +321,7 @@ test('claim 9: a pass lasts its 24 hours and no longer', async t => {
   assert.equal(recordOf('worker').request.id, late.id, 'the lead sees it');
 });
 
+// Holds brigade-service C28.
 test('claim 9: no pass outlives a restart of the service', async () => {
   const first = await serve();
   let lead = await app();
@@ -339,6 +345,7 @@ test('claim 9: no pass outlives a restart of the service', async () => {
   assert.equal(refusal(await lead.press('panel_answer_entry', { entry: second, decision: 'allow' })), `Refused: ${REFUSALS.entry}.`);
 });
 
+// Holds brigade-service C32.
 test('claim 12: the record keeps no reason text, and the logs no input, title, reason or note, a failed call\'s included', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   await serve();

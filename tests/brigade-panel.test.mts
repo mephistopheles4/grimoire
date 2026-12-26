@@ -1828,6 +1828,7 @@ const full = (): Partial<Snapshot> => ({
   decisions: { toReview: { entry: LOGGED, place: 1 }, flagged: [LOGGED], history: [LOGGED], hasMoreHistory: false, counts: { toReview: 1, toReviewInAll: 1, history: 1 }, markAllDigest: 'd1', markAllCount: 1 },
   autonomy: { level: 2, setAt: 0, goal: 'HAR-33 in acme/harbour' },
 });
+// Holds brigade-service C65.
 test('GRIM-437 C65: history cut for room says so in the place of Show 50 more', async () => {
   const given = full();
   const decisions = { ...given.decisions!, hasMoreHistory: true };
@@ -1842,6 +1843,7 @@ test('GRIM-437 C65: history cut for room says so in the place of Show 50 more', 
   assert.doesNotMatch(cut.seen(), /Show 50 more/);
 });
 
+// Holds brigade-service C65.
 test('C65: flagged decisions cut for room are counted whole, and a line says that the older ones are left out', async () => {
   const given = full();
   const decisions = { ...given.decisions!, counts: { ...given.decisions!.counts, flagged: 399 } };
@@ -2028,6 +2030,7 @@ const inClaude = (displayMode: string, counted: object = { counts: ['2 live memb
   return opened;
 };
 
+// Holds brigade-panel C177.
 test("GRIM-767: in Claude's chat the page asks once, says who waits on the owner and when it asked, and leaves the move to the app's own sign", async () => {
   const { seen, root, passed, callsOf } = await inClaude('inline');
   await passed(60_000);
@@ -2038,6 +2041,7 @@ test("GRIM-767: in Claude's chat the page asks once, says who waits on the owner
   assert.match((await inClaude('inline', { counts: [], waiting: [] })).seen(), /^This chat leads no brigade yet\./);
 });
 
+// Holds brigade-panel C177.
 test("GRIM-767: a page that Claude's chat refuses says why and what to do instead, small and beside the chat, and asks again after 5 seconds", async () => {
   const refused = () => ({ refused: `Refused: ${PANEL_REFUSALS.pageOnly}.\nNEXT: Type /brigade browser and use the panel there.` });
   for (const displayMode of ['inline', 'fullscreen']) {
@@ -2053,6 +2057,7 @@ test("GRIM-767: a page that Claude's chat refuses says why and what to do instea
   }
 });
 
+// Holds brigade-panel C177.
 test("GRIM-767: a page in Claude's chat that no service answers says how to get one that works, and one beside it goes on by itself once it answers", async () => {
   const LOST = /does not answer\..*Type \/brigade browser for a panel that works\.$/;
   const small = await openPage({}, { host: 'claude-code', context: { displayMode: 'inline' }, isSilent: true });
@@ -2074,6 +2079,7 @@ test("GRIM-767: a page in Claude's chat that no service answers says how to get 
   assert.match(seen(), /tide-tables asks for permission/);
 });
 
+// Holds brigade-panel C177.
 test("GRIM-767: beside Claude's chat the page is whole, asks at most every 5 seconds, tells the chat nothing and has no phone room", async () => {
   const { app, seen, find, passed, asked, callsOf } = await inClaude('fullscreen');
   assert.match(seen(), /tide-tables asks for permission/);
@@ -2088,6 +2094,7 @@ test("GRIM-767: beside Claude's chat the page is whole, asks at most every 5 sec
   assert.deepEqual([app.messages, callsOf('panel_next_wake')], [[], []]);
 });
 
+// Holds brigade-panel C179.
 test("GRIM-767: a press beside Claude's chat goes to the service, a line for the lead too, and the app is sent no message", async () => {
   const { app, press, callsOf } = await openPage({ ...full(), autonomy: { level: 2, setAt: 1 } }, { host: 'claude-code', context: { displayMode: 'fullscreen' }, isText: true });
   app.tools.panel_set_autonomy = () => ({ level: 1, previousLevel: 2, setAt: 3 });
@@ -2101,6 +2108,7 @@ test("GRIM-767: a press beside Claude's chat goes to the service, a line for the
   assert.equal(failed.callsOf('panel_dismiss')[0].lead, LEAD);
 });
 
+// Holds brigade-panel C177.
 test("GRIM-767: beside Claude's chat a member's messages that could not be read are asked for again after 5 seconds, and no sooner", async () => {
   const opened = await openPage({ cards: [writes('tide-tables', writer([]).kept)] }, { host: 'claude-code', context: { displayMode: 'fullscreen' }, isText: true, tools: { panel_member_messages: () => 'no' } });
   await chatWith(opened, 'tide-tables');
@@ -2112,6 +2120,7 @@ test("GRIM-767: beside Claude's chat a member's messages that could not be read 
   assert.equal(reads(), 2);
 });
 
+// Holds brigade-panel C177.
 test("GRIM-767: a page that Claude moves beside the chat and back becomes whole, and small again", async () => {
   const { app, seen, callsOf } = await openPage(full(), { host: 'claude-code', context: { displayMode: 'inline' }, isText: true });
   const turn = async (displayMode: string) => { app.say('ui/notifications/host-context-changed', { displayMode }); await settle(); };
@@ -2122,6 +2131,7 @@ test("GRIM-767: a page that Claude moves beside the chat and back becomes whole,
   assert.deepEqual(callsOf('panel_snapshot').map(({ countsOnly }: { countsOnly?: boolean }) => countsOnly === true), [true, false, true]);
 });
 
+// Holds brigade-panel C177.
 test("GRIM-767: the owner's list of rules names each tool that the app is offered, and no other", () => {
   const [, section] = readFileSync(new URL('../docs/security/brigade.md', import.meta.url), 'utf8').split("#### The panel in Claude's chat");
   const rules = [...section.split('\n### ')[0].matchAll(/^ *\| `([^`]+)` \|/gm)].map(([, rule]) => rule);
@@ -2189,6 +2199,7 @@ test("C120: in a browser a member's chat has the same box, and a send names the 
   assert.equal(opened.page.getElementById('chat-box').value, '');
 });
 
+// Holds brigade-panel C129, brigade-panel C178.
 test('GRIM-566: in a browser a quick action goes to the lead on the second press, and Copy stands only where the send failed, with why', async () => {
   const line = 'Merge PR #7 in o/r.';
   const opened = await openInBrowser({ cards: [merges('tide-tables')] });
@@ -2211,6 +2222,7 @@ test('GRIM-566: in a browser a quick action goes to the lead on the second press
   assert.deepEqual(callsOf('panel_send_line').at(-1), { tool: 'panel_send_line', lead: LEAD, line });
 });
 
+// Holds brigade-panel C129, brigade-panel C178.
 test('GRIM-566: Ask lead goes to the lead on one press, in an app and in a browser, and a failed one leaves its line to copy', async () => {
   const line = 'What does "tide-tables" need from me?';
   const inApp = await openPage({ cards: [asks('tide-tables')] });
@@ -2242,6 +2254,7 @@ test('GRIM-566: Ask lead goes to the lead on one press, in an app and in a brows
   assert.ok(opened.seen().includes(line) && opened.find('Copy'));
 });
 
+// Holds brigade-panel C129.
 test('GRIM-566: in Codex the page sends a line once the owner has sent its sentence, under the code that the sentence names', async () => {
   const opened = await openPage({ cards: [asks('tide-tables')], canWake: true, sentence: 'Take [brigade k3x9q2] lines.', linePrefix: '[brigade k3x9q2] Pressed: ' }, { ...DOCKED, tools: { panel_next_wake: () => ({}), panel_wake_sent: () => ({}) } });
   await opened.press('tide-tables');
@@ -2264,6 +2277,7 @@ test('S4.2: a lead that has gone brings the list back, also when it is the one t
   assert.match(opened.seen(), /^No lead is open/);
 });
 
+// Holds brigade-panel C129.
 test('claim 9: in a browser the level goes up and down, with a goal, and a lower one is told to the lead, with its line to copy when that fails', async () => {
   const opened = await openInBrowser({ autonomy: { level: 2, setAt: 0 } });
   levels(opened, 2);
@@ -2597,6 +2611,7 @@ test('GRIM-712: a phone whose computer is silent or out of reach says so, keeps 
   assert.equal(phone.kept.get('key'), 'the-key');
 });
 
+// Holds brigade-service C178.
 test('GRIM-724: a phone\'s Brigade page has the computer\'s popup, whose off ends this phone\'s page too', async () => {
   const room = { isOn: true, steers: true, controls: true, link: `${ORIGIN}/`, code: 'WXYZ-2345', joined: [{ person: 'Maya', phone: 'Pixel', ref: '0123456789abcdef', mark: 'a1b2' }] };
   const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: (_, { tool, inputs }) => (tool !== 'panel_room' ? undefined : { body: { data: inputs.isOn === false ? { isOn: false, steers: true, controls: true, joined: [] } : room } }) });
@@ -3099,6 +3114,7 @@ test('F5a: in Chrome a to-do\'s ring stands on the middle of its first line, one
   assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { rows: 4, onTheLine: true }])));
 });
 
+// Holds brigade-panel C177.
 test("GRIM-767: in Chrome the page beside Claude's chat fills its pane, clear of what the app lays over it, with its foot at the bottom and one bar at most", NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [420, 1440];

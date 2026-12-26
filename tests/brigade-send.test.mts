@@ -145,6 +145,7 @@ const MIN = 60 * 1000;
 const row = (status: any, minutesAgo: number|undefined, name = 'build-1') => ({ name, status, sessionId: 'x', ...(minutesAgo === undefined ? {} : { updatedAt: NOW - minutesAgo * MIN }) });
 const say = { to: 'build-1', message: 'go on' };
 
+// Holds brigade-service C19.
 test('C1: a message to an idle member whose last turn ended 61 minutes ago is refused', () => {
   assert.equal(COLD_MS, 60 * MIN);
   assert.equal(coldRefusal(say, [row('idle', 61)], NOW), REFUSE_COLD);
@@ -154,6 +155,7 @@ test('C1: a message to an idle member whose last turn ended 61 minutes ago is re
 const cold = [row('idle', 500)];
 const send = (message: any) => coldRefusal({ to: 'build-1', message }, cold, NOW);
 
+// Holds brigade-service C19.
 test('GRIM-87: a message whose first line is the wake line with a reason passes to a cold member', () => {
   assert.equal(send('COLD WAKE: only it holds the uncommitted fix'), undefined);
   assert.equal(send('COLD WAKE: only it holds the uncommitted fix\nCommit and push it.'), undefined);
@@ -161,6 +163,7 @@ test('GRIM-87: a message whose first line is the wake line with a reason passes 
   assert.equal(coldRefusal({ to: 'build-1 [aaa111]', message: 'COLD WAKE: the owner asked' }, cold, NOW), undefined);
 });
 
+// Holds brigade-service C19.
 test('GRIM-87: anything short of the wake line and a reason is refused', () => {
   for (const message of [
     'go on\nCOLD WAKE: later line',
@@ -186,6 +189,7 @@ test('GRIM-87: a name in another letter case is checked, and a row spelled as se
   assert.equal(coldRefusal(say, [row('idle', 500, 'Build-1'), row('idle', 500, 'BUILD-1')], NOW), undefined);
 });
 
+// Holds brigade-service C19.
 test('C2: 59 minutes, exactly 60, or a busy row at any time passes on', () => {
   assert.equal(coldRefusal(say, [row('idle', 59)], NOW), undefined);
   assert.equal(coldRefusal(say, [row('idle', 60)], NOW), undefined);
@@ -216,6 +220,7 @@ test('C4: no usable time passes the send on', () => {
   assert.equal(coldRefusal(undefined, [row('idle', 500)], NOW), undefined);
 });
 
+// Holds brigade-service C19.
 test('GRIM-464: a peer member (isMember=true) cannot bypass the cold check with COLD WAKE', () => {
   assert.equal(coldRefusal({ to: 'build-1', message: 'COLD WAKE: urgent' }, cold, NOW, true), REFUSE_COLD);
   assert.equal(coldRefusal({ to: 'build-1', message: 'COLD WAKE: urgent' }, [row('idle', 59)], NOW, true), undefined);

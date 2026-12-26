@@ -23,6 +23,7 @@ test('a lead key is its connection, and its conversation when it names one, the 
   assert.ok(isOnConnection('c-1', 'c-1') && isOnConnection(`c-1:${A}`, 'c-1') && !isOnConnection('c-11', 'c-1'));
 });
 
+// Holds brigade-service C63.
 test('C63: a conversation has its own members on this connection and those it left on any, its id in any case', () => {
   const records = [
     record('own', `c-1:${A}`),
@@ -39,6 +40,7 @@ test('C63: a conversation has its own members on this connection and those it le
   assert.deepEqual(names(records, { connection: 'c-1', conversation: A.toUpperCase() }), mine);
 });
 
+// Holds brigade-service C63.
 test('C63: a lead with no conversation has its connection\'s members, and one left behind only when a card is about it', () => {
   const records = [record('own', 'c-1'), record('in-a-chat', `c-1:${A}`), record('left', 'c-0', { leadGone: true }), record('left-too', 'c-0', { leadGone: true })];
   assert.deepEqual(names(records, { connection: 'c-1' }), ['own']);

@@ -213,6 +213,7 @@ test("claim 21: a code tool takes a file of any checkout from a member and from 
   assert.equal(await (await connect(at, { folder: outside })).call('code_diagnostics', { file: 'x.js' }), `Refused: ${CODE_REFUSALS.fullPath}.`);
 });
 
+// Holds brigade-service C45.
 test('claim 22: with no marker file, or with the setting off, the code tools are off', async () => {
   await serve();
   // A marker above the worktree is not in it, and each language has its own.
@@ -242,6 +243,7 @@ function plant(folder: string, name: string) {
   chmodSync(join(folder, name), 0o755);
 }
 
+// Holds brigade-service C43.
 test("claim 24: no code and no interpreter of the worktree's runs", async () => {
   const path = process.env.PATH;
   // The worst case: the first `python` there is.
@@ -403,6 +405,7 @@ test('claim 26: a seventh server stops the one idle longest', async () => {
   await waitFor(() => !started().some(({ pid }) => runs(pid)));
 });
 
+// Holds brigade-service C45.
 test('claim 29: a language server stops after its idle limit, counted from its last call', async t => {
   // Before the service starts: a mocked clearTimeout leaves a real timer set, and the idle one would keep this program for ten minutes.
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -596,6 +599,7 @@ async function openNpm(t: TestContext) {
 const npmRan = () => existsSync(join(at.folder, 'npm-cache'));
 const version = (name: string) => JSON.parse(readFileSync(join(tools, 'node_modules', name, 'package.json'), 'utf8')).version;
 
+// Holds brigade-service C44.
 test('claim 23: with no server installed, a code tool names the missing language and starts no download', async t => {
   const registry = await openNpm(t);
   await serve();
@@ -610,6 +614,7 @@ test('claim 23: with no server installed, a code tool names the missing language
   assert.deepEqual([registry.asked, npmRan(), existsSync(tools)], [[], false, false]);
 });
 
+// Holds brigade-service C44.
 test('claim 25: install_language_server takes a listed language and nothing else', async t => {
   const registry = await openNpm(t);
   const harness = await serve();
@@ -668,6 +673,7 @@ test('claim 25: an install runs npm in the tools folder, and a repeat call takes
   assert.deepEqual([join(tools, MARK), join(work, 'elsewhere'), join(at.folder, 'node_modules')].filter(path => existsSync(path)), []);
 });
 
+// Holds brigade-service C44.
 test('S3.9: an install that fails says so in fixed words, the service log has the words of npm, and what was installed goes on working', async t => {
   await openNpm(t);
   installFakes(tools);

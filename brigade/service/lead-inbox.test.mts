@@ -170,6 +170,7 @@ test('a routine message waits the rest of its 15 minutes after a merge and a tak
   }
 });
 
+// Holds brigade-service C134.
 test("an oracle's message that rides wakes the new lead after a merge and a take-over when it was to wake the old one, still at most once a minute", t => {
   for (const [how, isJustWoken] of [['merge', false], ['move', false], ['merge', true], ['move', true]] as const) {
     const { inboxes, fromOracle, taken } = open(t);
@@ -196,6 +197,7 @@ test("an oracle's message that rides wakes the new lead after a merge and a take
   }
 });
 
+// Holds brigade-service C134.
 test("an oracle's message the old lead had not taken wakes the new one at the hand-over, unless the oracle woke it within the minute", t => {
   for (const how of ['merge', 'move'] as const) {
     const { inboxes, fromOracle, taken } = open(t);

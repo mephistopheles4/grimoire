@@ -107,6 +107,7 @@ async function edit(file: string, text: string, more?: HookArgs) {
 const bad = (file: string, line: number, column = 13) => `${file}:${line}:${column} error: This is BAD. (1)`;
 const said = (...lines: string[]) => [HEAD, ...lines].join('\n');
 
+// Holds brigade-service C46.
 test('claims 1 and 2: an edit that brings an error answers that one and no other, and one that brings none answers nothing', async () => {
   write({ 'a.ts': OLD });
   assert.equal(await edit('a.ts', `${OLD}const two = BAD\n`), said(bad('a.ts', 2)));
@@ -184,6 +185,7 @@ test('claim 5: after a check, and after one that was late or failed with the old
   assert.ok(!log().some(line => line.openedTwice));
 }, { errorsAfterEditMs: LATE_MS });
 
+// Holds brigade-service C79.
 test('claim 6: what is not checked in time comes with the next edit of the chat, of that file or of another, and only once', async () => {
   write({ 'a.ts': OLD, 'b.ts': OLD, 'c.ts': 'const ok = 1\n' });
   await claude.call('code_diagnostics', { file: 'a.ts' });
@@ -482,6 +484,7 @@ const STILL = `
     void until(() => existsSync('up'), 'the limit is up').then(() => ((isUp = true), limit()));
   };`;
 
+// Holds brigade-service C79.
 nodeTest('claim 12: a service that does not answer is left after 2.5 seconds, and an older one is not asked to restart', async () => {
   const address = WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-mute-${process.pid}` : join(work, 'mute');
   const lines: any[] = [];

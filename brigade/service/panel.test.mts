@@ -284,6 +284,7 @@ test('S3.4: the words both leads get for a decision and a level are the mod\'s o
 
 // --- who may press ---
 
+// Holds brigade-panel C22.
 test("claim 4: a tool of the panel is hidden from the model; the model's call is refused only for an allow, an entry or the level, and a helper's always", async () => {
   await serve();
   const lead = await app();
@@ -397,6 +398,7 @@ test('claim 6: a lead sees and steers its own members alone, and takes back thos
   assert.equal(harness.members.get('ofa')!.stops, 1);
 });
 
+// Holds brigade-service C63.
 test('C63: a snapshot has the members the one query finds, and the lead id in another case finds the same', async () => {
   await serve();
   const [lead, next] = [await app(), await app()];
@@ -426,6 +428,7 @@ async function viewed(who: App, args: Args = {}, params = ofModel(A)) {
   return { text: content[0].text, first, view: JSON.parse(json) };
 }
 
+// Holds brigade-service C66.
 test("C66: view answers the caller's own lead alone, and no input or connection reaches another's", async () => {
   await serve(noGh);
   const [lead, other] = [await app(), await app()];
@@ -453,6 +456,7 @@ test("C66: view answers the caller's own lead alone, and no input or connection 
   for (const args of [{ lead: B }, { lead: ids.get('lead-two') }, { id: ids.get('lead-two') }, { member: recordOf('lead-two').id }, { section: B }, { section: 'cards', lead: B }]) isRefused(await lead.tool('view', args, ofModel(A)), REFUSALS.view);
 });
 
+// Holds brigade-service C66.
 test('C66: a pull request title from GitHub is not in it and is listed as left out, nor is any input of a request', async t => {
   // The service looks for a program `gh` before it runs one. `runs` below answers in its place, so this one is never run.
   const [bin, path] = [join(work, 'bin'), process.env.PATH];
@@ -479,6 +483,7 @@ test('C66: a pull request title from GitHub is not in it and is listed as left o
   assert.deepEqual([view.requests[0].title, Object.keys(view).sort()], ['Run', ['autonomy', 'header', 'requests']]);
 });
 
+// Holds brigade-service C66.
 test('C66: a member, a stranger, a helper agent, a caller that leads nothing and an unknown section are refused in fixed words', async () => {
   await serve();
   const lead = await app();
@@ -494,6 +499,7 @@ test('C66: a member, a stranger, a helper agent, a caller that leads nothing and
   assert.equal(await stranger.call('view'), `Refused: ${REFUSALS.stranger}.`);
 });
 
+// Holds brigade-service C66.
 test('C66: a lead whose roster, log and level the service does not hold gets its members, and is told what is not there', async () => {
   await serve();
   const lead = await connect(at, { folder });
@@ -520,6 +526,7 @@ test('C66: a lead whose roster, log and level the service does not hold gets its
   assert.equal(`Brigade lead ${view.header.lead}`, /Brigade lead [0-9a-f]{32}/.exec(await lead.call('status'))![0]);
 });
 
+// Holds brigade-service C66.
 test('C66: the whole answer is at most 24 KiB, line and all, and so is each section of it', async () => {
   await serve(noGh);
   const lead = await app();
@@ -610,6 +617,7 @@ async function areHeld(web: Web, lead: App, looks: ReturnType<typeof looksOf>, p
 type Drawn = { header?: { epoch: string; version: number }; epoch?: string; version?: number };
 const held = ({ header, epoch, version }: Drawn, more: Pick<Args, 'epoch'> = {}) => ({ page: 'p1', epoch: header?.epoch ?? epoch, version: header?.version ?? version, ...more });
 
+// Holds brigade-service C61.
 test("C61: the page's question is held until its lead's view changes, whoever changes it, and the messages it reads count", async t => {
   const web = await serveWeb(t);
   const lead = await app();
@@ -658,6 +666,7 @@ test("C61: the page's question is held until its lead's view changes, whoever ch
   await Promise.all(calls);
 });
 
+// Holds brigade-service C61.
 test('C61: a page with no lead is told when one comes, and a held question holds up no restart', async t => {
   const web = await serveWeb(t);
   const lead = await app();
@@ -729,6 +738,7 @@ test('claim 9: a connection that took a member over allows its request without l
   assert.deepEqual(given, [true]);
 });
 
+// Holds brigade-panel C22.
 test("the model's press in the panel is the lead's: its Deny is recorded as the lead's, with the panel's reason, and its Allow and level are refused", async () => {
   await serve();
   const lead = await app();
@@ -1714,6 +1724,7 @@ test("GRIM-566: the owner's send from a browser page reaches the member as the o
   assert.equal(sent.at(-1), text);
 });
 
+// Holds brigade-panel C129.
 test("GRIM-566: a line pressed in a browser goes into an Antigravity lead's chat bare, by its own page, whose word on it is the answer", async t => {
   const web = await serveWeb(t);
   const lead = await app();
@@ -1754,6 +1765,7 @@ test("GRIM-566: a line pressed in a browser goes into an Antigravity lead's chat
   assert.deepEqual(await pressed, { data: { how: 'taken' } });
 });
 
+// Holds brigade-panel C178.
 test('GRIM-566: a line that no page beside the chat takes is withdrawn, and one that is no single line, or for no live lead, is refused', async t => {
   const web = await serveWeb(t);
   const lead = await app();
@@ -1787,6 +1799,7 @@ test('GRIM-538 claim 16: a member the panel does not show, an empty or long text
   assert.deepEqual([sent, await writtenOf(lead, member)], [[], []]);
 });
 
+// Holds brigade-service C19.
 test('GRIM-538 claims 10 and 11: a working member holds the owner\'s message, which is kept as held until it goes, and a member idle for hours still gets it', async t => {
   await serve();
   const lead = await app();

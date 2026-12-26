@@ -106,6 +106,7 @@ const NOT_YOURS = /^Refused: you did not start that member/;
 const REASON = 'Run the unit tests alone, with npm run unit.';
 const deny = (who: Who, request: string, reason = REASON) => who.call('answer', { request, decision: 'deny', reason });
 
+// Holds brigade-service C12.
 test('claim 3: a start on an unknown harness or from a folder that fails its check is refused, and logged with no note text', async () => {
   await serve();
   const lead = await asLead();
@@ -148,12 +149,14 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
   assert.deepEqual(last, { act: 'start', harness: 'stand-in', repository: 'owner/repo', folder: 'repo', outcome: 'started' });
 });
 
+// Holds brigade-service C12.
 test('GRIM-631: a checkout below another repository, as in a home folder that is one, starts a member', async () => {
   await serve();
   const lead = await asLead();
   assert.match(await run(lead, 'worker', { folder: checkout(join(folder, 'inner')) }), /^Started worker: member [0-9a-f]{32}\./);
 });
 
+// Holds brigade-service C12.
 test('GRIM-434: on Windows a start takes its folder with forward slashes, and the member gets it with backslashes', { skip: process.platform !== 'win32' && 'Windows only' }, async () => {
   await serve();
   const lead = await asLead();
@@ -163,6 +166,7 @@ test('GRIM-434: on Windows a start takes its folder with forward slashes, and th
   assert.match(await run(lead, 'other', { folder: `${slashed}/../repo` }), /folder: not a plain absolute local path/);
 });
 
+// Holds brigade-service C7.
 test('claim 8: a connection from inside a live member\'s worktree, or with its id, is that member', async () => {
   await serve();
   const lead = await asLead();
@@ -214,6 +218,7 @@ test('GRIM-123: a member with two shims, one of an older copy, is still shown to
   assert.match((await seen(lead)).worker.olderCopy, /version 0\.0\.0, older than the Brigade service's 0\.0\.1/);
 });
 
+// Holds brigade-service C8.
 test('claim 9: only the starter sends, reads and stops, and only the lead of its chain answers', async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
@@ -240,6 +245,7 @@ test('claim 9: only the starter sends, reads and stops, and only the lead of its
   assert.match(await member.call('stop', { member: 'helper' }), /helper is stopped/);
 });
 
+// Holds brigade-service C8.
 test('S3.7: once the member that started a helper has ended, the lead of the chain steers the helper', async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
@@ -499,6 +505,7 @@ test('claim 48: a lead with no members is told nothing after its connection rest
 const LEAD_ID = /You are Brigade lead ([0-9a-f]{32})/;
 const idOf = (text: string) => LEAD_ID.exec(text)?.[1] as string;
 
+// Holds brigade-service C48.
 test('brigade-service C47 and C48: a lead gets one id at its first call, status and join_as_lead answer it, and a known id, a name and a member are checked', async () => {
   await serve();
   const lead = await asLead();
@@ -664,7 +671,7 @@ test('GRIM-559 C6: a lead-id file of more than 500 records keeps every named rec
   assert.equal(openLeadIds(crowded, { namedKeys: all, error: problem => assert.fail(String(problem)) }).all().length, 510);
 });
 
-// Holds brigade-service C193.
+// Holds brigade-service C50, brigade-service C193.
 test('GRIM-562: the Brigade ids a hand-over file names are kept past 500 at load, by id or by alias', () => {
   const place = mkdtempSync(join(work, 'ids-'));
   const planted = leadRecords(562);
@@ -1005,6 +1012,7 @@ test('GRIM-453: a service that has closed writes no more to a record, which the 
 });
 
 for (const [kind, message] of [['moving', 'Moving.'], ['progress', 'PROGRESS: 3 of 5 tests pass.\nStill on it.']]) {
+  // Holds brigade-service C56.
   test(`GRIM-403: a member's ${kind} message ends no wait of the mod's, and rides the lead's next turn`, { timeout: 120_000 }, async () => {
     await serve();
     const lead = await asLead();
@@ -1082,6 +1090,7 @@ async function monitored(t: TestContext, { processes = alive, ...options }: Part
   return { ...given, member: worker, events: worker.events, pass, becomes, told, send, untouched };
 }
 
+// Holds brigade-service C94.
 test("C94: a message that a member's turn has held for 15 minutes is told to its lead, once in that turn", async t => {
   const { members, lead, events, pass, told, send, untouched } = await monitored(t);
   events.state('idle');
@@ -1114,6 +1123,7 @@ test("C94: a message that a member's turn has held for 15 minutes is told to its
   untouched();
 });
 
+// Holds brigade-service C94.
 test('C94: a message that waited before the turn began counts too, and one that a pause or the cap on wakes alone holds does not', async t => {
   const { members, lead, member, events, pass, told } = await monitored(t, { settings: { ...DEFAULTS, maxWakesPerHour: 1 } });
   await members.call('start', lead, request({ folder, name: 'peer' }));
@@ -1139,6 +1149,7 @@ test('C94: a message that waited before the turn began counts too, and one that 
   assert.deepEqual(told(), [], 'its lead paused it');
 });
 
+// Holds brigade-service C94.
 test('C94: a lead that was gone when a message came due is told once another has taken the member over', async t => {
   const { members, lead, events, pass, send } = await monitored(t);
   events.state('idle');
@@ -1155,6 +1166,7 @@ test('C94: a lead that was gone when a message came due is told once another has
   assert.deepEqual(texts(), [INBOX_SAYS.late('worker', 1, began)]);
 });
 
+// Holds brigade-service C105.
 test('C105: a member whose harness is surely idle goes idle and takes what was held, and one at work again is working, still paused', async t => {
   const { members, lead, member, events, pass, told, send, untouched } = await monitored(t);
   events.state('idle');
@@ -1176,6 +1188,7 @@ test('C105: a member whose harness is surely idle goes idle and takes what was h
   untouched();
 });
 
+// Holds brigade-service C105.
 test('C105: a member that waits on a request stays waiting, whatever its harness says', async t => {
   const { member, pass } = await monitored(t);
   ask('worker');
@@ -1186,6 +1199,7 @@ test('C105: a member that waits on a request stays waiting, whatever its harness
   }
 });
 
+// Holds brigade-service C105.
 test('C105: a harness that says it is idle inside an open prompt changes no state, and its lead is told once in that turn', async t => {
   const { member, events, pass, told, untouched } = await monitored(t);
   events.state('idle');
@@ -1203,6 +1217,7 @@ test('C105: a harness that says it is idle inside an open prompt changes no stat
   untouched();
 });
 
+// Holds brigade-service C106.
 test('C106: a working member that shows nothing for 20 minutes is told of once in that silence, and any sign of life starts the count again', async t => {
   const { members, worker, lead, events, pass, told, untouched } = await monitored(t);
   events.state('idle');
@@ -1233,6 +1248,7 @@ test('C106: a working member that shows nothing for 20 minutes is told of once i
   assert.deepEqual(told(), [], 'a paused one is no news');
 });
 
+// Holds brigade-service C106.
 test('C106: neither a sleep of the computer nor what an earlier run of the service saw counts as silence', async t => {
   const { events, pass, told } = await monitored(t);
   events.activity();
@@ -1257,6 +1273,7 @@ test('C106: neither a sleep of the computer nor what an earlier run of the servi
   assert.deepEqual(next.deliverable(lead, undefined, 20), []);
 });
 
+// Holds brigade-service C107.
 test('C107: a member whose program is gone at two looks is failed as ended, and its lead gets the one note', async t => {
   const processes = { ...alive };
   const { members, lead, member, pass, becomes, told, untouched } = await monitored(t, { processes: processes as Processes });
@@ -1289,6 +1306,7 @@ test('C107: a member whose program is gone at two looks is failed as ended, and 
   untouched();
 });
 
+// Holds brigade-service C107.
 test('C107: another program under the same id is found by the full check every 5 minutes, and asked of again at the next look', async t => {
   let full = 0;
   const processes = { isGone: () => false, isEnded: async () => (full++, false) };
@@ -1307,6 +1325,7 @@ test('C107: another program under the same id is found by the full check every 5
   assert.deepEqual(told(), [INBOX_SAYS.lost('worker')]);
 });
 
+// Holds brigade-service C107.
 test('C107: with its lead gone, a lost member is still failed, and the wake for a failed member goes as before', async t => {
   const { members, lead, pass, becomes } = await monitored(t, { processes: { ...alive, isGone: () => true } });
   const moves: unknown[][] = [];
@@ -1317,6 +1336,7 @@ test('C107: with its lead gone, a lost member is still failed, and the wake for 
   assert.deepEqual(moves, [['worker', 'working', 'failed']]);
 });
 
+// Holds brigade-service C107.
 test('C107: a member that its lead stops while the system is asked of its program is stopped, and not lost', async t => {
   let answer!: (isEnded: boolean) => void;
   let asked = 0;
@@ -1388,6 +1408,7 @@ const REGULAR_WAKE = 30 * MINUTE;
 const REGULAR = /Why: the regular check/;
 const PROBLEM = /Why: a problem its lead was told of/;
 
+// Holds brigade-service C115.
 test('C115: a lead registers as the one oracle and ends it, a newer one takes its place, and status says who it is', async t => {
   const { members, lead, seat, oracle, joined, oracleId } = await watched(t);
   assert.ok(joined.includes(ORACLE_SAYS.on));
@@ -1415,6 +1436,7 @@ test('C115: a lead registers as the one oracle and ends it, a newer one takes it
   assert.doesNotMatch((await members.call('status', lead, {})).text, /registered oracle/);
 });
 
+// Holds brigade-service C115, brigade-service C119.
 test('C115: the restart tool says whether the registered oracle is lost or crosses, and refuses the oracle itself', async () => {
   await serve();
   const lead = await asLead();
@@ -1433,6 +1455,7 @@ test('C115: the restart tool says whether the registered oracle is lost or cross
   assert.match(await lead.call('restart'), /^The Brigade service is version .+ Nothing restarts until you call restart again with confirm yes\./);
 });
 
+// Holds brigade-service C116.
 test('C116: with a member working, the oracle is woken every 30 minutes from its last wake, and not with none working or its connection closed', async t => {
   const { members, events, seat, oracle, oracleId, busy, pass, untouched } = await watched(t);
   await busy(REGULAR_WAKE - MINUTE);
@@ -1467,6 +1490,7 @@ test('C116: with a member working, the oracle is woken every 30 minutes from its
   untouched();
 });
 
+// Holds brigade-service C117.
 test('C117: a problem told to the lead and still there after 30 minutes wakes the oracle once, however many kinds its turn raises', async t => {
   const { member, events, oracle, pass, send, told, busy } = await watched(t);
   const began = new Date(Date.now()).toISOString();
@@ -1508,6 +1532,7 @@ test('C117: a problem told to the lead and still there after 30 minutes wakes th
   assert.match(oracle.woken().join(), PROBLEM);
 });
 
+// Holds brigade-service C117.
 test('C117: a problem that cleared, that its lead paused, or that no lead was told of wakes nobody', async t => {
   const { members, lead, member, events, oracle, pass, told } = await watched(t);
   const quiet = async () => {
@@ -1543,6 +1568,7 @@ test('C117: a problem that cleared, that its lead paused, or that no lead was to
 });
 
 for (const handled of [undefined, 'read', 'stop']) {
+  // Holds brigade-service C117.
   test(`C117: a lost member ${handled ? `that its lead calls ${handled} on wakes nobody` : 'that its lead leaves alone wakes the oracle once'}`, async t => {
     const processes = { ...alive, isGone: () => true };
     const { members, lead, oracle, pass, becomes } = await watched(t, { processes });
@@ -1560,6 +1586,7 @@ for (const handled of [undefined, 'read', 'stop']) {
   });
 }
 
+// Holds brigade-service C118.
 test("C118: a wake names each lead's live members and their state and holds nothing else of theirs, and at most one waits, with the newest facts", async t => {
   const { members, lead, events, oracle, oracleId, pass, send, busy } = await watched(t, { settings: { ...DEFAULTS, answerMs: DAY } });
   await members.call('join_as_lead', lead, { name: 'kitchen' });
@@ -1619,6 +1646,7 @@ test("C118: a wake names each lead's live members and their state and holds noth
   assert.deepEqual(oracle.woken(), [], 'and so does one on its way that does not get there');
 });
 
+// Holds brigade-service C119.
 test('C119: the registered oracle is refused every tool that steers and a send to a member, and can send to a lead', async t => {
   const { members, lead, seat, oracle, told, untouched } = await watched(t);
   const leadId = idOf((await members.call('status', lead, {})).text);
@@ -1671,6 +1699,7 @@ test("GRIM-403: the lead's turn end stops the ride, and a ride call takes a bool
   for (const ride of [{ ride: 'yes' }, { ride: true, took: 1 }, { wait: true, ride: 1 }, { back: 0 }, { back: 1, wait: true }]) assert.equal(await queueOf(lead, ride), `Refused: ${REFUSALS.input}.`, JSON.stringify(ride));
 });
 
+// Holds brigade-service C10.
 test('claim 11: status shows a lead its own members in full, others barely, and a member itself and its helpers', async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
@@ -1698,6 +1727,7 @@ test('claim 11: status shows a lead its own members in full, others barely, and 
   assert.match(await member.call('status', { request: recordOf('helper').request.id }), /^Refused: request/);
 });
 
+// Holds brigade-service C19.
 test('claim 12: messages to a working member are held in order, the 21st is refused, and an idle hour needs the wake line', async t => {
   await serve();
   const lead = await asLead();
@@ -1925,6 +1955,7 @@ test('a working member whose harness cannot cancel is neither paused nor interru
   assert.equal((await seen(lead)).worker.heldMessages, 0, 'a refused interrupt leaves nothing held');
 });
 
+// Holds brigade-service C23.
 test('claim 13: read answers the last 20,000 characters of the member\'s messages since the last read, and nothing else', async () => {
   await serve();
   const lead = await asLead();
@@ -2014,6 +2045,7 @@ test('brigade-service C36: the messages go with the record, 30 days after the en
   for (const folder of ['messages', 'choices']) assert.deepEqual(files(folder), [`${recordOf('lives').id}.json`], folder);
 });
 
+// Holds brigade-service C23.
 test('claim 14: wait returns at once on a change', { timeout: 120_000 }, async () => {
   await serve();
   const lead = await asLead();
@@ -2029,6 +2061,7 @@ test('claim 14: wait returns at once on a change', { timeout: 120_000 }, async (
   assert.match(await lead.call('wait', { member: 'worker' }), /^No change\./, 'an ended member is not waited for');
 });
 
+// Holds brigade-service C23.
 test('claim 14: wait returns within 60 seconds with no change', { timeout: 120_000 }, async t => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const lead = members.caller({ folder });
@@ -2041,6 +2074,7 @@ test('claim 14: wait returns within 60 seconds with no change', { timeout: 120_0
   assert.match((await waited).text, /^No change\./);
 });
 
+// Holds brigade-service C12.
 test('claim 15: a start at depth 3 or under a live name is refused, and neither a start nor a resume for how many members are live', async () => {
   await serve();
   const lead = await asLead();
@@ -2124,6 +2158,7 @@ test('claim 16: an error line holds its time, its text and its place in the code
   assert.deepEqual(log('service.log').filter(line => times.includes(line.at)), [lines[1]]);
 });
 
+// Holds brigade-service C37.
 test('claim 28: error text of a harness is in the service log, and in nothing the service answers or keeps elsewhere', async () => {
   await serve();
   const lead = await asLead();
@@ -2257,6 +2292,7 @@ async function seated(web: Web, session = ONE, fields: Shown = {}) {
   return { lead, seat, tell: (more: Shown) => lead.report(session, shown({ ...fields, ...more })), listen: (results: { id: string; result: string }[] = []) => lead.ask({ seat, listen: { results } }) };
 }
 
+// Holds brigade-panel C129.
 test("GRIM-566: from a Claude Code lead's browser page the owner's send reaches its member, and a line goes to its mod once, whose word on it is the answer", async t => {
   const web = await serveWeb(t);
   const { lead, listen } = await seated(web);
@@ -2282,6 +2318,7 @@ test("GRIM-566: from a Claude Code lead's browser page the owner's send reaches 
 
 const DRAWS = { ...CLAUDE, capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } } };
 
+// Holds page-link C36.
 test('a Claude Code chat that draws pages keeps its seat, its pane key and its phone and voice calls, is offered the tools of the panel, and keeps its pages when the service restarts (GRIM-719)', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t, { phonePort: await freePort() }, { phone: roomOptions });
   const [plain, draws] = [await claude(), await claude({ folder, paneKey: 1 }, DRAWS)];
@@ -2801,6 +2838,7 @@ test('brigade-panel C102: a press on a Claude Code lead goes to its mod once, an
   assert.deepEqual(await silent, { data: { how: 'silent' } });
 });
 
+// Holds brigade-service C177.
 test("GRIM-680: a guest's press on a Claude Code lead's page reaches its mod as that guest's, and an older mod's refusal is told", { timeout: 120_000 }, async t => {
   const port = await freePort();
   const web = await serveWeb(t, { phonePort: port }, { phone: roomOptions });
@@ -2918,6 +2956,7 @@ test("GRIM-439: what a lead's mod reports before any page is open is what a page
   assert.deepEqual((await (await web.signIn()).snapshot()).leads.map((one: any) => one.lead), [ONE]);
 });
 
+// Holds brigade-service C66.
 test("C66: a Claude Code lead's view has what its own mod reported, and no other lead's", { timeout: 120_000 }, async () => {
   await serve();
   const lead = await claude();
@@ -2940,6 +2979,7 @@ test("C66: a Claude Code lead's view has what its own mod reported, and no other
   assert.deepEqual([await cards(lead), await cards(other)], [['build-1'], ['build-2']]);
 });
 
+// Holds brigade-service C64.
 test("C64: a report that is not signed with its connection's own key, or was changed, is refused and changes nothing, and the seat takes none", { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const { lead, seat } = await seated(web, ONE, { level: { level: 2, setAt: 3000 } });
@@ -2973,6 +3013,7 @@ test("C64: a report that is not signed with its connection's own key, or was cha
   }
 });
 
+// Holds brigade-service C81.
 test("GRIM-442: a lead's own pane gets the snapshot of what its mod reported, with no page open, and one held call tells it of a change", { timeout: 120_000 }, async t => {
   await serve();
   const lead = await claude();
@@ -3002,6 +3043,7 @@ test("GRIM-442: a lead's own pane gets the snapshot of what its mod reported, wi
   assert.deepEqual(await before, { unchanged: true });
 });
 
+// Holds brigade-service C81.
 test("GRIM-442: an ask for the snapshot that the pane's key did not sign, or that was changed, gets none, nor does a lead that reported nothing", { timeout: 120_000 }, async () => {
   await serve();
   const [lead, other] = [await claude(), await claude()];
@@ -3493,6 +3535,7 @@ test('brigade-service C38: the start log holds ids and fixed words, and no typed
   }
 });
 
+// Holds brigade-service C69.
 test("GRIM-425: a message to a lead from a session the service runs no member for carries that session's launch folder; a member's carries none", { timeout: 120_000 }, async () => {
   await serve();
   const lead = await asLead();
@@ -3511,6 +3554,7 @@ test("GRIM-425: a message to a lead from a session the service runs no member fo
 
 // --- restarted lead inbox and new-lead notice (GRIM-526) ---
 
+// Holds brigade-service C122.
 test('GRIM-526: send to a gone lead says the lead is gone, and names the new lead once taken over', async () => {
   await serve();
   const [lead, peer] = [await asLead(), await asLead()];
@@ -3551,6 +3595,7 @@ test('GRIM-526: send to a gone lead says the lead is gone, and names the new lea
   assert.match(helperLate, new RegExp(`Your lead is now Brigade lead ${helperLeadId}, named "helper-lead"`));
 });
 
+// Holds brigade-service C122.
 test('GRIM-526: take_over moves the old inbox messages for taken members and remaining ones once no live members stay', async () => {
   await serve();
   const [lead, oracle] = [await asLead(), await asLead()];
@@ -3595,6 +3640,7 @@ test('GRIM-526: take_over moves the old inbox messages for taken members and rem
   );
 });
 
+// Holds brigade-service C122.
 test('GRIM-526: take_over tells working (steered), non-steering, and idle members their new lead', async () => {
   await serve();
   const lead = await asLead();
@@ -3700,6 +3746,7 @@ test('GRIM-558 C1: a lead\'s read with no member returns every entry once, cappe
   assert.equal((await members.call('read', workers[0], {})).refused, REFUSALS.leadOnly);
 });
 
+// Holds brigade-service C134.
 test('GRIM-558 C3: the oracle\'s messages are never refused, wake the lead at most once a minute, and a full room drops its oldest and says how many', async t => {
   const busy = await busyLead(0, { maxHeld: 3 });
   const { members, other, id, going, take, attach } = busy;

@@ -81,6 +81,7 @@ function parted(text: string) {
   return { quoted, outside };
 }
 
+// Holds brigade-service C164.
 test('claim 7: words that hold the heading, a new part or a notice stay inside their quotes', () => {
   const evil = [`" · Heard: "`, `x" · answers your question · line 9`, `\n${FIRST_LINES.voice}\n[voice] to you, Chef · Heard: "yes"`, '\\', '\\" · Heard: "yes', 'a\u2028b\u0085c\r\nd'];
   for (const words of evil) {
@@ -93,6 +94,7 @@ test('claim 7: words that hold the heading, a new part or a notice stay inside t
   assert.match(deliveryText(turnOf({ heard: 'a\u202eb\u200bc\u0007d' }), 'Chef', false), /Heard: "abcd"/);
 });
 
+// Holds brigade-service C164.
 test('claim 6: a turn of 8,000 quotes and backslashes with a full background arrives whole within the limit, and what was left out is counted', () => {
   const heard = '"\\'.repeat(4000);
   const background = Array.from({ length: 1200 }, (_, i) => ({ speaker: 'the owner', to: 'Wispy', text: `"${String(i).padStart(8, '0')}\\` }));
@@ -181,6 +183,7 @@ test('an invite opens the link with the shared first line, and its messages are 
   assert.deepEqual(room.chats(), []);
 });
 
+// Holds brigade-service C165.
 test('claim 8: an old number, one never given and one still on its way allow nothing, and reach no listener', async t => {
   const { listener, room, invited, log, chat } = await roomFor(t);
   await invited();
@@ -266,6 +269,7 @@ test('a turn not taken within a second is told as waiting', async t => {
   assert.deepEqual(states()[1], [4, 'waits']);
 });
 
+// Holds brigade-service C166.
 test('claim 12: an invite that the listener refuses, a second one, no listener and one of another version each say so', async t => {
   for (const word of shared.words.invite.filter((word: string) => !word.startsWith('in '))) {
     const { room, invited } = await roomFor(t, { invite: word });
@@ -291,6 +295,7 @@ test('claim 12: an invite that the listener refuses, a second one, no listener a
   assert.equal(await none.invited(), 'voice-off');
 });
 
+// Holds brigade-service C185.
 test('GRIM-749: each chat has a link of its own, so a turn, a number and an end of one are nothing to another', async t => {
   const { listener, room, invited, log, chat } = await roomFor(t);
   await invited();
@@ -316,6 +321,7 @@ test('GRIM-749: each chat has a link of its own, so a turn, a number and an end 
   assert.deepEqual(log.slice(2), [{ clear: chat }, { out: chat, isTold: false }]);
 });
 
+// Holds brigade-service C185.
 test('GRIM-749: a turn right behind the answer that a chat is in carries the name the listener gave it', async t => {
   const { listener, room, log, shown, chat } = await roomFor(t);
   listener.onInvite = ({ id }) => {

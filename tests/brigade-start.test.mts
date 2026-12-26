@@ -155,6 +155,7 @@ test('GRIM-434: on Windows forward slashes are turned round before the check, an
   assert.equal(S.turnedSlashes('/home/o/a\\b', 'posix'), '/home/o/a\\b');
 });
 
+// Holds brigade-service C12.
 test('C6 step 1: POSIX spelling', () => {
   for (const good of ['/home/o/r', '/r', '/a/~b', '/Users/o/Library/Mobile Documents/com~apple~CloudDocs/r']) ok(S.folderSpelling(good, 'posix'));
   for (const bad of ['//host/r', '/home/o/r/', '/home/./r', '/home/../r', '/home//r', '~/r', 'r', '/r\0', '/r\n', 'C:\\r']) refused(S.folderSpelling(bad, 'posix'));

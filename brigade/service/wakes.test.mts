@@ -719,6 +719,7 @@ function wakesOn(t: TestContext, github: Github, options: Parameters<typeof open
   return { leads, pulls, wakes, asked, polled, tickMs: ticking(t) };
 }
 
+// Holds brigade-service C95.
 test('GRIM-455: one run a minute serves every attached lead, and each is told of its own pull requests, once while it stands', async t => {
   const failing = (repo: string, number: number) => pull(repo, number, { checks: [{ name: 'test', conclusion: 'FAILURE' }] });
   const { wakes, asked, polled, tickMs } = wakesOn(t, { 'owner/r1': [failing('owner/r1', 1)], 'owner/r2': [failing('owner/r2', 2)] });
@@ -756,6 +757,7 @@ test('GRIM-455: a lead at work is told, at the first read after it is done, of w
   assert.match(it.text ?? '', /pr-a PR 1 is ready to merge/);
 });
 
+// Holds brigade-service C95.
 test('GRIM-455: a lead is told of its own pull requests that can\'t be read, and not of another lead\'s in the same repository', async t => {
   const { wakes, polled, tickMs } = wakesOn(t, { 'owner/r1': [pull('owner/r1', 1), pull('owner/r1', 2, { faults: { statusCheckRollup: 'FORBIDDEN' } })] }, { nextMs: 50_000 });
   plant(A, 'roster', { cards: [card({ title: 'pr-a', repo: 'owner/r1', pr: '1' })], todos: [] });
@@ -1073,6 +1075,7 @@ test('GRIM-659: in Codex a lowered level starts the idle timer again, and a rais
   assert.match((await nextWake())?.text ?? '', /lowered .*finished/);
 });
 
+// Holds brigade-service C70.
 test("GRIM-425: an app lead's routine pull request note waits for a member's note or a waking inbox line, or its time", async t => {
   const L = '0a1b2c3d-0000-4000-8000-0000000000f1';
   plant(L, 'roster', { cards: [card({ title: 'pr-l', repo: 'owner/r1', pr: '1' })], todos: [] });
