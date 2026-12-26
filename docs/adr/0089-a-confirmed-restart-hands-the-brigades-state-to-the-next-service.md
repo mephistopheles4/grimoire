@@ -24,6 +24,8 @@ before any member resumes.
   The owner's held messages and a member's unread output cross as marks into
   the member's own messages record: an entry's number and a SHA-256, never the
   text. No key, secret, nonce or token, and no owner's-list entry.
+  A message that a member's earlier lead sent, before another took the member
+  over, names that lead by its id, so that it hears of a loss (GRIM-772).
   From GRIM-768, news of lost messages that a lead has not taken yet: the ids of
   the members and a count. Another lead's held message names that lead by its id.
 - **Only toward a copy that reads it.** When the next copy is older than this

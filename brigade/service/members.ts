@@ -1279,6 +1279,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       if (held.owner) markDelivery(member, held.owner, 'delivered')
     }
     move(member, 'working')
+    // The news it has now is lost no more, should a crash come.
+    if (notice?.lost) noteHolding()
     const sent = held ? running.send(withOutNotice(member, held.text), held.firstLine) : running.send(withOutNotice(member, (notice as Notice).text), FIRST_LINES.service)
     sent.catch(problem => {
       files.error('send', problem, record.id)
@@ -3039,15 +3041,19 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
 
   function carriedMember(member: Member, { held, isPaused }: { held: Held[]; isPaused: boolean }): CarriedMember {
     const unread = unreadMark(member)
-    return { id: member.record.id, lead: member.record.lead, held: held.flatMap(carriedHeld), ...(unread ? { unread } : {}), ...(isPaused ? { paused: true as const } : {}) }
+    return { id: member.record.id, lead: member.record.lead, held: held.flatMap(one => carriedHeld(member, one)), ...(unread ? { unread } : {}), ...(isPaused ? { paused: true as const } : {}) }
   }
 
   /** A message held for a member, by its sender's kind. The owner's goes as a mark into the member's messages record, never as text. A service notice is not carried. */
-  function carriedHeld(held: Held): CarriedHeld[] {
+  function carriedHeld(member: Member, held: Held): CarriedHeld[] {
     const urgent = held.isUrgent ? { urgent: true as const } : {}
     if (held.owner) return [{ kind: 'owner', entry: held.owner.n, digest: pageDigest(held.owner), ...urgent }]
     if (held.text.length > MAX_CARRIED_TEXT) return []
-    if (held.firstLine === FIRST_LINES.lead) return [{ kind: 'lead', text: held.text, ...urgent }]
+    if (held.firstLine === FIRST_LINES.lead) {
+      // One that led it before a take-over is named, so that it hears of a loss and not the lead of now.
+      const isPast = held.fromLead !== undefined && leadIds.byId(held.fromLead)?.id !== leadOfKey(member.record.lead)?.id
+      return [{ kind: 'lead', ...(isPast ? { from: held.fromLead } : {}), text: held.text, ...urgent }]
+    }
     if (held.firstLine === FIRST_LINES.otherLead) return [{ kind: 'otherLead', ...(held.fromLead === undefined ? {} : { from: held.fromLead }), text: held.text, ...urgent }]
     if (held.fromMember !== undefined) return [{ kind: 'peer', from: held.fromMember, text: held.text, ...urgent }]
     return []
@@ -3151,7 +3157,9 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       if (!from || from === member) return undefined
       return { text: markForged(carried.text), firstLine: FIRST_LINES.member(from.record.name, from.record.harness), isPeer: true, fromMember: from.record.id, ...urgent }
     }
-    return { text: markForged(carried.text), firstLine: carried.kind === 'lead' ? FIRST_LINES.lead : FIRST_LINES.otherLead, isPeer: false, ...urgent, ...(carried.kind === 'otherLead' && carried.from !== undefined && leadIds.byId(carried.from) ? { fromLead: carried.from } : {}) }
+    // A message of the lead's own is that lead's still when another takes the member over.
+    const from = carried.from === undefined && carried.kind === 'lead' ? leadOfKey(member.record.lead)?.id : carried.from
+    return { text: markForged(carried.text), firstLine: carried.kind === 'lead' ? FIRST_LINES.lead : FIRST_LINES.otherLead, isPeer: false, ...urgent, ...(from !== undefined && leadIds.byId(from) ? { fromLead: from } : {}) }
   }
 
   function takeOnLead(carried: CarriedLead): void {
@@ -3769,7 +3777,12 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (taken.merged !== undefined) {
       // The room knows a chat by its id, so a lead whose id changes is out, and is told.
       room.gone(taken.merged, false)
+      const crashed = inboxes.takeCrashes(taken.merged, lead.id)
       inboxes.merge(taken.merged, lead.id)
+      if (crashed) {
+        putNews(lead.id, { kind: 'crash', members: crashed })
+        noteHolding()
+      }
     }
     if (name !== undefined) {
       const isTaken = typeof name === 'string' && ([...members.values()].some(m => m.record.name === name && isLive(m.record)) || leadIds.all().some(other => other !== lead && other.name === name && isLiveLead(other)))

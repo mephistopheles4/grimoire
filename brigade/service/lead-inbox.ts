@@ -669,6 +669,17 @@ export function openLeadInboxes({ settings, isOpen, onLosable }: LeadInboxesOpti
   const hasNote = (box: Box) => box.held.some(held => held.kind === 'note')
   const mayMove = (held: Held) => !held.isDropped && held.kind !== 'note'
 
+  /**
+   * Takes the news of a crash out of both inboxes when each has some, and answers the members it names: two leads that
+   * become one hear of a crash once (GRIM-762).
+   */
+  function takeCrashes(oneId: string, otherId: string): string[] | undefined {
+    const found = [oneId, otherId].map(id => boxes.get(id)?.held.filter(held => held.news?.kind === 'crash' && !isHandedOut(held)) ?? [])
+    if (found.some(crashes => crashes.length === 0)) return undefined
+    for (const [n, id] of [oneId, otherId].entries()) takeOut(boxOf(id), found[n]!)
+    return [...new Set(found.flat().flatMap(({ news }) => (news?.kind === 'crash' ? news.members : [])))]
+  }
+
   /** Moves every waiting message of an id merged into another into that one's inbox, oldest first, and ends the merged inbox (GRIM-539). */
   function merge(fromId: string, toId: string): void {
     const from = boxes.get(fromId)
@@ -779,6 +790,6 @@ export function openLeadInboxes({ settings, isOpen, onLosable }: LeadInboxesOpti
     speak, hush, hasDeliverer, holdsMessages,
     take, onQueue, setWorking, takeDropped, hasDropped, settle,
     pull, readAll, written, watch, counts,
-    merge, move, news, carried, takeOn,
+    takeCrashes, merge, move, news, carried, takeOn,
   }
 }
