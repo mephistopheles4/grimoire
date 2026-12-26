@@ -283,6 +283,8 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
     const timer = setTimeout(() => {
       dropWait(known.waits, timer)
       if (!who.isOpen) return
+      // Its card's calls came over another connection of the chat: the app draws all the same.
+      if (pages.hasCard(pageId)) return noteDrawn(who)
       known.isUndrawn = true
       void pages.leftUndrawn(pageId)
     }, options.undrawnMs ?? UNDRAWN_MS)

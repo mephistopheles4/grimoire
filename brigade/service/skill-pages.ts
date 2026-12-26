@@ -800,14 +800,16 @@ export function openSkillPages(options: SkillPagesOptions) {
       }
     },
 
+    /** A page that has a card is drawn, whichever connection of the chat its calls come over. */
+    hasCard: (pageId: string): boolean => sessions.get(pageId)?.view !== undefined,
+
     /**
      * The app asked for no page, so it draws none (page-link C41). The self-check ends, and any other page moves to the
      * browser and its chat hears of that.
      */
     async leftUndrawn(pageId: string): Promise<void> {
       const session = sessions.get(pageId)
-      // A page that has a card is drawn, also when that card's calls come over another connection of the chat.
-      if (!session || session.view !== undefined) return
+      if (!session) return
       if (session.skill === SELF_CHECK) {
         selfChecks.endUndrawn(pageId)
         for (const wake of [...session.waiters]) wake(null)

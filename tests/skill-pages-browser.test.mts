@@ -1637,6 +1637,20 @@ test('a page in a Claude chat is as tall as what it shows, up to 640 px, also af
     await holds(900);
     await waitFor(async () => (await given()) === 640, `${what}: it grows to the most a page can have`);
     await fits('with much in it');
+    // The app enlarges the page by its own button, and puts it back: the page only hears of it.
+    const enlarge = (displayMode: string, px: number) =>
+      pane.js(`(() => { const app = document.getElementById('app'); app.style.height = '${px}px'; window.__heights = []; app.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { displayMode: '${displayMode}' } }, '*'); })()`);
+    await holds(120);
+    await waitFor(async () => (await given()) < 300, `${what}: it shrinks again`);
+    await enlarge('fullscreen', 1000);
+    await waitFor(async () => (await shown()) >= 1000, `${what}: in the full view the page fills the window`);
+    await holds(1500);
+    await drawn(30);
+    assert.equal(await given(), 1000, `${what}: the page asks for no height in the full view: ${await pane.js('window.__heights.join()')}`);
+    assert.ok((await shown()) >= 1500, `${what}: and shows more than 640 px of it`);
+    await enlarge('inline', 1000);
+    await waitFor(async () => (await given()) === 640, `${what}: back in the chat it has its limit again`);
+    await fits('back in the chat');
   }
 });
 

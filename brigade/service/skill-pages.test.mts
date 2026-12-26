@@ -1314,10 +1314,12 @@ test('a page stays in the chat when Claude asks for it, before the answer or wit
       const back = await ext.callTool('skill_page_open', { ...who, connection: 'c4' }, { skill: 'eagle-eye', data: { title: 'Two' }, pageId }, NO_SIGNAL(), {});
       assert.equal(back.structuredContent!.surface, 'mcp-app');
     }],
-    ['drew it, and its card calls over another connection', async ({ open, ext, who }) => {
+    ['drew it, and its card calls over another connection', async ({ open, pass, ext, who }) => {
       await open('toolu_1');
       const card = await ext.callTool('skill_page_sync', { ...who, connection: 'c4' }, { op: 'init', card: 'toolu_1' }, NO_SIGNAL(), { 'claudecode/toolUseId': 'toolu_mcp_call_1' });
       assert.ok(card.structuredContent!.view);
+      pass();
+      assert.equal((await open('toolu_2')).surface, 'mcp-app', 'and so do the next pages');
     }],
     ['closed the chat', async ({ open, who }) => (await open('toolu_1'), void (who.isOpen = false))],
     ['closed the page as it moves', async ({ open, call, pass }) => {
