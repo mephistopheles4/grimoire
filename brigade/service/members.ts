@@ -1086,7 +1086,13 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   function saveHolding(holders: readonly Member[]): void {
     // News on its way to a member that works waits for its turn to end, in memory alone.
     const onTheWay = [...members.values()].flatMap(({ notices }) => notices.flatMap(({ lost }) => lost?.member ?? []))
-    const notResumed = [...members.values()].flatMap(({ record, notResumed: why, untold }): NotResumed[] => (why === undefined || isLive(record) ? [] : [{ id: record.id, why, ...(untold ? { untold } : {}) }]))
+    const notResumed = [...members.values()].flatMap((member): NotResumed[] => {
+      const { record, notResumed: why, untold } = member
+      if (isLive(record)) return []
+      // One that waits its turn to resume does not come back if the service ends now, unless it is handed over again.
+      if (member.resuming) return isClosing && handingOver?.has(member) ? [] : [{ id: record.id, why: 'handOver', untold: 'notResumed' }]
+      return why === undefined ? [] : [{ id: record.id, why, ...(untold ? { untold } : {}) }]
+    })
     const holding: Holding = { members: [...new Set([...holders.map(({ record }) => record.id), ...onTheWay])], leads: inboxes.news(), ...(notResumed.length > 0 ? { notResumed: notResumed.slice(-MAX_ITEMS) } : {}) }
     const now = JSON.stringify(holding)
     if (now === holdingNow) return
@@ -1096,6 +1102,17 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     } catch (problem) {
       files.error('holding', problem)
     }
+  }
+
+  /** What it wrote and was sent. One that a lead resumes after a restart has it on disk alone, and a new entry goes after that (GRIM-770). */
+  function keptOf(member: Member): Kept {
+    if (member.kept) return member.kept
+    try {
+      member.kept = files.messages(member.record.id)
+    } catch (problem) {
+      files.error('messages', problem, member.record.id)
+    }
+    return (member.kept ??= { messages: [], isCut: false })
   }
 
   function keep(member: Member): void {
@@ -1538,11 +1555,11 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     },
     text: (piece, isNew = false) => {
       member.activityAt = Date.now()
-      member.kept ??= { messages: [], isCut: false }
-      keepPiece(member.kept, piece, isNew, Date.now())
+      const kept = keptOf(member)
+      keepPiece(kept, piece, isNew, Date.now())
       member.keeping ??= setTimeout(keep, KEEP_MS, member).unref()
       if (piece.includes('\n') || isNew) {
-        const nextStage = stageFromMessages(member.kept.messages, { includeOpenLine: false })
+        const nextStage = stageFromMessages(kept.messages, { includeOpenLine: false })
         if (nextStage !== member.stage) {
           member.stage = nextStage
           member.stageLoaded = true
@@ -1865,7 +1882,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (isLead) member.paused = false
     held.at = Date.now()
     if (owner) {
-      held.owner = keepOwner(member.kept ??= { messages: [], isCut: false }, message, held.at, RUN, owner.surface, owner.guest)
+      held.owner = keepOwner(keptOf(member), message, held.at, RUN, owner.surface, owner.guest)
       if (owner.copyTo) copyToLead(owner.copyTo, member, held.owner, owner.surface)
       else held.owner.noLead = true
       files.noted({ what: 'owner send', surface: owner.surface, ...(owner.guest === undefined ? {} : { by: 'guest' }), member: record.id })
@@ -2969,6 +2986,9 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     }
     member.resuming = false
     member.notResumed = undefined
+    // It is back, so what an earlier restart could not do is no news.
+    member.untold = undefined
+    member.resumeNote = undefined
     return { text: [`Resumed ${record.name}: member ${record.id}. It is idle: send it a message to go on.`, running.said].filter(Boolean).join(' ') }
   }
 

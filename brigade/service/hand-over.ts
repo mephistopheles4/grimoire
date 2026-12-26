@@ -37,7 +37,8 @@ export type CarriedLead = { id: string; entries: CarriedLeadEntry[]; refused: nu
  * the file never speaks as the service. `lost`: how many messages held for that member never arrived. `crash`: the
  * members that were live, or held messages, at a crash.
  */
-export type CarriedNews = { kind: 'lost'; member: string; count: number } | { kind: 'crash'; members: string[] }
+/** `copied`: a lead that took over has a copy of it already (GRIM-770). */
+export type CarriedNews = { kind: 'lost'; member: string; count: number; copied?: true } | { kind: 'crash'; members: string[] }
 /** A message held for a member, in order. The owner's is a mark: its entry's number in the member's messages record, and its text's SHA-256. */
 export type CarriedHeld =
   | { kind: 'lead'; text: string; urgent?: true }
@@ -65,7 +66,7 @@ const either = (...rules: Rule[]): Rule => v => rules.some(rule => rule(v))
 const kind = (...kinds: string[]): Rule => v => kinds.includes(v as string)
 
 const isEntry = shape({ n: v => positive(v) && (v as number) <= MAX_CARRIED_N, kind: kind('member', 'lead'), from: v => v === '' || id(v), text })
-const isNews = either(shape({ kind: kind('lost'), member: id, count: positive }), shape({ kind: kind('crash'), members: few(id) }))
+const isNews = either(shape({ kind: kind('lost'), member: id, count: positive, 'copied?': v => v === true }), shape({ kind: kind('crash'), members: few(id) }))
 const isLead = shape({ id, entries: few(isEntry), refused: count, oracleDropped: count, 'news?': few(isNews) })
 const isHeld = either(
   shape({ kind: kind('lead'), text, 'urgent?': urgent }),
