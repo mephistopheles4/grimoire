@@ -6,6 +6,7 @@ import { openDismissed } from './dismissed.ts'
 
 const card = (title: string, word: string, { member, since = 1 }: { member?: string; since?: number } = {}) => ({ title, word, since, ...(member ? { member: { id: member } } : {}) })
 
+// Holds brigade-panel C170.
 test('C170: a dismissed card stays hidden for its lead alone, and comes back when it works again', () => {
   const dismissed = openDismissed()
   const idle = [card('tide', 'idle', { member: 'm1' }), card('dock', 'done')]
@@ -24,6 +25,7 @@ test('C170: an idle card that waits again from a new time comes back', () => {
   assert.deepEqual(dismissed.of('a', [card('tide', 'idle', { since: 2 })]), [])
 })
 
+// Holds brigade-panel C170.
 test('C170: a finished card that worked and ended again while no page looked comes back, and one whose end the lead only wrote down does not', () => {
   const dismissed = openDismissed()
   const at = (status: string, since: number) => [{ ...card('tide', 'done', { since }), status }]

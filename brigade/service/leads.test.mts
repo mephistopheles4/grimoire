@@ -245,6 +245,7 @@ test('claim 5: at level 3 a new to-do needs an open waiting entry', async () => 
 const stamped = (i: number, over: EntryFields = {}) => ({ ...entry(), id: `${i + 1}`, at: i + 1, level: 1, waiting: false, revisit: '', answers: '', ...over });
 const plantFull = (lead: string, over?: (i: number) => Parameters<typeof stamped>[1]) => plant(lead, 'decisions', { kind: 'decisions', v: 1, next: MAX_ENTRIES + 1, project: null, entries: Array.from({ length: MAX_ENTRIES }, (_, i) => stamped(i, over?.(i))) });
 
+// Holds brigade-panel C9.
 test('claim 5: a full log drops what the owner has read, moves the rest to the archive, and refuses only when nothing can go', () => {
   const leads = leadsIn();
   plantFull(A);
@@ -362,7 +363,7 @@ const fullLog = () => {
   return log;
 };
 
-// Holds brigade-panel C101.
+// Holds brigade-panel C4.
 test('claim 7: a level lasts through restarts of the service, with its goal, its time and its guest, and one the log does not bear out goes to 1', async () => {
   const leads = leadsIn();
   const C = B.replace(/b$/, 'c');
@@ -574,7 +575,7 @@ const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } }
 const raise = (lead: string) => plant(lead, 'autonomy', { kind: 'autonomy', v: 1, level: 3, setAt: 1, goal: 'GRIM-1', source: 'owner' });
 const levelOf = (lead: string) => stored(lead, 'autonomy').level;
 
-// Holds brigade-panel C101.
+// Holds brigade-panel C4.
 test('claim 7: a connection that ends or starts over leaves every level as it is', async () => {
   await serve();
   const [one, two] = [await connect(at, { folder }), await connect(at, { folder })];

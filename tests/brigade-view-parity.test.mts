@@ -1,5 +1,5 @@
 // What the mod holds of a Claude Code lead, beside what the view snapshot says of the same lead
-// (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md; docs/spec/brigade-panel/04-claims.md, C70).
+// (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md; docs/spec/brigade-panel/04-claims.md, C64).
 //
 // Each state is given to both the way it reaches them: the members as the service's records on disk,
 // and the rest as the mod holds it, which the service gets through `stateOf` and the mod's report.
@@ -161,6 +161,7 @@ async function snapshotOf(state: State, { search, pages }: { search?: string; pa
 const plain = <Value,>(value: Value): Value => JSON.parse(JSON.stringify(value));
 
 for (const [name, given] of Object.entries(STATES)) {
+  // Holds brigade-panel C99.
   test(`C70: the snapshot has the level and goal that the mod keeps: ${name}`, async () => {
     const state = whole(given);
     const { autonomy, header } = await snapshotOf(state);
@@ -168,6 +169,7 @@ for (const [name, given] of Object.entries(STATES)) {
   });
 }
 
+// Holds brigade-panel C99.
 test("C99: the snapshot has the decisions of the mod's report: the archive with the log, the owner's marks on both, a wait's answer and each count", async () => {
   const archive: DecisionLog = { kind: 'decisions', v: 1, next: 6, project: 'a'.repeat(64), entries: [entry(1), entry(2, { waiting: true, pick: '' }), entry(3)] };
   const state: State = { ...whole({}), entries: [entry(6, { source: 'relayed', answers: '2', pick: 'West' }), entry(7, { flag: 'It costs a day.' }), entry(8, { source: 'owner', level: 1 })], archive, marks: [{ log: LEAD, id: '1', entryAt: entry(1).at, state: 'flagged', at: NOW }, { log: LEAD, id: '6', entryAt: entry(6).at, state: 'read', at: NOW }] };
@@ -212,6 +214,7 @@ const FAILING = {
 };
 // The mod keeps its own roster, and finds what is said of each card's session, and the members with no card, in the snapshot (GRIM-442).
 for (const [name, given] of Object.entries({ ...STATES, 'members that failed or do not answer': FAILING })) {
+  // Holds brigade-panel C64.
   test(`C64: the mod finds each card and member in the snapshot with its word and group: ${name}`, async () => {
     const state = whole(given);
     const view = checkView(plain(await snapshotOf(state))).view;
@@ -223,12 +226,14 @@ for (const [name, given] of Object.entries({ ...STATES, 'members that failed or 
   });
 }
 
+// Holds brigade-panel C64.
 test('C64: a status that the head chef wrote after the snapshot was made holds over what the snapshot says of that card', async () => {
   const view = checkView(plain(await snapshotOf(whole(FAILING)))).view;
   const { moves } = sessionsSaidBy(view, [card(1, { status: 'done' }), card(2)]);
   assert.deepEqual([moves.get('session-1'), moves.get('session-2')], [undefined, 'not answering']);
 });
 
+// Holds brigade-panel C100.
 test("C100: the caps of a report's roster, log, marks and archive leave room in it for the 50 reports drawn", () => {
   // The room left is for the reports drawn on the Sessions tab: 50 of them, each a line of at most 300 characters.
   const room = MAX_STATE_BYTES - MAX_ROSTER_BYTES - MAX_LOG_BYTES - MAX_MARKS_BYTES - MAX_REPORTED_ARCHIVE_BYTES;

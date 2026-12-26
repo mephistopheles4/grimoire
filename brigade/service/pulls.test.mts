@@ -279,6 +279,7 @@ test('GRIM-455: after an outage in which one repository answered, the next pass 
   assert.deepEqual([(await next()).read.length, (await next()).count], [19, 1]);
 });
 
+// Holds brigade-panel C163.
 test('GRIM-287: a card on another host is named, and never brings that host or the pinned repository to gh', async t => {
   const far = 'gitlab.com/group/sub/app';
   plant(A, [
@@ -485,6 +486,7 @@ test("GRIM-443, GRIM-509 C5: a Claude Code lead's card takes its member's reposi
 
 // GRIM-646: what the pane finds in the snapshot for a card that names no repository, whose member works in another one.
 for (const [elsewhere, age] of [['owner/other', 48 * 60 * MINUTE], ['gitlab.com/g/a', 0]] as const) {
+  // Holds brigade-panel C164.
   test(`GRIM-646: a card whose member worked in ${elsewhere}, and ended ${age / MINUTE} minutes ago, never takes the lead's pull request of its number`, async t => {
     const own = [record({ name: 'near' }), record({ id: '2'.repeat(32), name: 'far', repository: elsewhere, state: 'done', stateAt: 1_800_000_000_000 - age })];
     const { pulls } = opened(t, { 'owner/repo': [pull('owner/repo', 7), pull('owner/repo', 8)], 'owner/other': [] }, () => own);
@@ -638,6 +640,7 @@ test('GRIM-455: checks and reviews are read for an attached panel alone, in the 
   assert.deepEqual([asked.at(-1)?.pulls, readings.length], [['owner/repo#2'], 2]);
 });
 
+// Holds brigade-panel C15.
 test("GRIM-691: a Claude Code lead's watch gets what the one pass read of its own pull requests, and no other lead's", async t => {
   const { pulls, asked } = opened(t, { 'owner/repo': [pull('owner/repo', 1, green), pull('owner/repo', 2, green), pull('owner/repo', 3, { ...green, checks: Array.from({ length: 700 }, () => ({ name: 'a', conclusion: 'SUCCESS' })) })], 'owner/other': [pull('owner/other', 4, green)] });
   const reports = reportsOf(pulls, async () => 'Owner/Repo');

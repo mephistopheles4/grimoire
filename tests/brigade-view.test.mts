@@ -523,6 +523,7 @@ test('a path that is not a regular file is not read', async () => {
   assert.equal(reads.length, 0);
 });
 
+// Holds brigade-panel C38.
 test('a transcript over 4 MiB is not read: a passing summary file feeds the card, else it records "too large"', async () => {
   // Changed in #312 (spec revision 5 on #304, S4 "The reader"): a member whose
   // summary file passes its checks is drawn from it at any size, so only a
@@ -545,6 +546,7 @@ test('a transcript over 4 MiB is not read: a passing summary file feeds the card
   assert.deepEqual(reads, [`${usage}\\${SID[2]}.json`, pathOf(1)], 'no transcript over 4 MiB is read');
 });
 
+// Holds brigade-panel C38.
 test('a name on two rows is reported as shared, and neither transcript is read', async () => {
   const files: Files = { [pathOf(0)]: { text: file(row()) }, [pathOf(1)]: { text: file(row()) } };
   const { io, reads, stats } = fakeFs(files);
@@ -2490,6 +2492,7 @@ test('GRIM-415: a card\'s pull requests are its prs list, else its one pr, each 
   assert.deepEqual(cardPrs({ title: 'a', prs: 'nope' }), []);
 });
 
+// Holds brigade-panel C54.
 test('GRIM-415: the PR rows hold one row for each pull request a card carries, each in its own state\'s group, with its place on the card', () => {
   const card = { ...cardOf('relaunch', 'working'), prs: [{ pr: '994' }, { pr: '999', prState: 'draft' }, { pr: '993' }] };
   const rows = prRows([card], new Map([[993, ghAnswer(993, { state: 'merged' })]]), NOW);
@@ -2499,6 +2502,7 @@ test('GRIM-415: the PR rows hold one row for each pull request a card carries, e
   assert.equal(rows.open[0].detail.cardTitle, 'relaunch');
 });
 
+// Holds brigade-panel C59.
 test('GRIM-415 C59: open and draft pull requests that stack on one another are one entry, the top layer\'s, holding them bottom first', () => {
   const card = (title: string, prs: string[]) => ({ ...cardOf(title, 'working'), prs: prs.map(pr => ({ pr })) });
   const answers = new Map([
@@ -2870,6 +2874,7 @@ test("GRIM-287: a member's repository on another host is never taken as the lead
   assert.equal(seen(far), undefined);
 });
 
+// Holds brigade-panel C164.
 test('GRIM-646: a pull request put on a card since the snapshot takes the repository of the card\'s member, and none when the snapshot shows no member', () => {
   const member = { id: '1', name: 'far', harness: 'codex', repository: 'o/other', state: 'idle', isLive: true, acts: [] };
   const seen = { cards: [{ title: 'near', pulls: [{ number: '8', state: 'open' }] }, { title: 'far', member }, { title: 'old' }, { title: 'far', member: { ...member, id: '2', repository: 'o/third' } }], pullRequests: { open: [], draft: [], merged: [], closed: [] } };

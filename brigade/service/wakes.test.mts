@@ -143,6 +143,7 @@ const run = (who: Pick<Who, 'call'>, name: string, params: object = ofModel(A), 
 const noteMarkOf = (text: string) => /· note ([1-9][0-9]*-[a-z0-9]{4})$/.exec(text)?.[1];
 const serviceLog = () => (existsSync(join(at.folder, 'service.log')) ? readFileSync(join(at.folder, 'service.log'), 'utf8') : '');
 
+// Holds brigade-panel C17.
 test('C1 & C2: armed Antigravity member and helper transitions emit safe wakes (done, failed) and none for going idle; pre-existing ended, waitsOnLead, read suppression, cross-lead isolation, and leadGone hold', async () => {
   plant(A, 'roster', { cards: [card({ title: 'paused-card', status: 'idle', waitsOnLead: true })], todos: [] });
   await serve();
@@ -261,6 +262,7 @@ test('C3: a panel in a hidden tab gets the notes of its pull requests, none for 
   assert.equal(asked.length, beforeClose, 'nothing is read once the panel is gone');
 });
 
+// Holds brigade-panel C170.
 test('GRIM-737: a dismissed card\'s pull request gives no note, by its card or as one with no session, until the card shows again', async t => {
   withGhPath(t);
   // Two spaces, which the page draws as one, and which a note calls "a member".
@@ -303,6 +305,7 @@ test('GRIM-737: a dismissed card\'s pull request gives no note, by its card or a
   await lead.close();
 });
 
+// Holds brigade-panel C54.
 test('GRIM-415 C2: a card with several pull requests gets a note for each of them, in each of their repositories', async t => {
   withGhPath(t);
   plant(A, 'roster', {
@@ -1118,6 +1121,7 @@ test("GRIM-425: an app lead's routine pull request note waits for a member's not
   assert.match(third.text ?? '', MOVED, 'goes with the inbox line');
 });
 
+// Holds brigade-panel C170.
 test('GRIM-737: a note that already waits when its card is dismissed never goes out, and what it said of another card still does', async t => {
   const L = '0a1b2c3d-0000-4000-8000-0000000000f2';
   plant(L, 'roster', { cards: [card({ title: 'gone', repo: 'owner/r1', pr: '1' }), card({ title: 'kept', repo: 'owner/r2', pr: '2' })], todos: [] });
@@ -1211,6 +1215,7 @@ test('GRIM-737: a line that wakes the lead for a note let go since lets no later
   assert.doesNotMatch(only.text ?? '', /gone/);
 });
 
+// Holds brigade-panel C126.
 test('GRIM-556 C127: a member that sits idle past the wait, with no send from the lead, wakes an app lead once each spell', async () => {
   // It is the only note for a member that goes idle (GRIM-645). Also on a waitsOnLead card and with no pull request cards; a refused wake offers it again; a send, a move or a stop ends the spell.
   plant(A, 'roster', { cards: [card({ title: 'waiter', status: 'idle', waitsOnLead: true })], todos: [] });
@@ -1272,6 +1277,7 @@ test('GRIM-556 C127: a member that sits idle past the wait, with no send from th
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
 });
 
+// Holds brigade-panel C135.
 test('581 C3: a service lead with no cards gets a note for each event on a pull request with no session', async t => {
   withGhPath(t);
   plant(A, 'roster', { cards: [], todos: [], prs: [1, 2, 3, 4, 5].map(n => ({ repo: 'owner/loose', pr: String(n) })) });
@@ -1297,6 +1303,7 @@ test('581 C3: a service lead with no cards gets a note for each event on a pull 
   await lead.close();
 });
 
+// Holds brigade-panel C138.
 test('581 C6: with no panel open, an entry that ended before the service saw it open is looked up once, and then read no more', async t => {
   withGhPath(t);
   plant(A, 'roster', { cards: [], todos: [], prs: [{ repo: 'owner/loose', pr: '9' }] });
@@ -1308,6 +1315,7 @@ test('581 C6: with no panel open, an entry that ended before the service saw it 
   await lead.close();
 });
 
+// Holds brigade-panel C140.
 test("581 C8: the lead's view lists a pull request with no session, a merged one included", async t => {
   withGhPath(t);
   await serve({ runs: fakeGithub({ 'owner/loose': [pull('owner/loose', 1), pull('owner/loose', 2, { state: 'MERGED' })] }).runs });

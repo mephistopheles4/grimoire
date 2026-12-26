@@ -65,6 +65,7 @@ test('claim 2: an append stamps id from next, at from the clock and the level, a
   assert.equal(again.value.log.next, 3);
 });
 
+// Holds brigade-panel C6.
 test('claim 2: an input carrying id, at or level, or a source other than lead or relayed, is refused by name', () => {
   for (const [over, rule] of [
     [{ id: '7' }, /id is stamped by the mod/],
@@ -143,6 +144,7 @@ test('claim 14: the lengths S5.2 sets hold', () => {
   assert.ok('error' in checkInput(input({ undo: '' })));
 });
 
+// Holds brigade-panel C68.
 test('claim 10: answers pairs with a waiting entry in the same log that no entry answered, any other is written unpaired, and only a relayed entry may carry it', () => {
   const asked = appendEntry(emptyLog(null), input({ waiting: true, pick: '' }), { at: NOW, level: 1, read: new Map() }).value.log;
   const answer = input({ source: 'relayed', answers: '1' });
@@ -160,6 +162,7 @@ test('claim 10: answers pairs with a waiting entry in the same log that no entry
 
 // --- claim 4: the caps and the drop rule ----------------------------------------------
 
+// Holds brigade-panel C9.
 test('claim 4: a full log drops read, unflagged entries oldest first, and ids are never reused', () => {
   const log = logOf(MAX_ENTRIES);
   // Every entry read but the first, which is unread.
@@ -198,6 +201,7 @@ test('claim 4: a read Relayed answer never drops while the waiting entry it answ
   assert.deepEqual(both.value.log.entries.slice(0, 1).map(e => e.id), ['2']);
 });
 
+// Holds brigade-panel C9.
 test('claim 4: an unread, flagged or unanswered waiting entry never drops; a flagged one moves to the archive instead (brigade-panel C10)', () => {
   const log = logOf(MAX_ENTRIES, i => (i % 3 === 0 ? { waiting: true, pick: '' } : {}));
   // Every entry is read, but each is flagged or an unanswered waiting one.
@@ -227,6 +231,7 @@ test('claim 4: a read waiting entry drops only once a later entry answers it', (
   assert.ok('value' in checkLog(serializeLog(r.value.log).value));
 });
 
+// Holds brigade-panel C9.
 test('claim 4: Owner, Pane and alarm entries never drop, even as the oldest and read', () => {
   let log = emptyLog(null);
   for (const source of ['owner', 'pane', 'alarm']) log = appendEntry(log, { ...input(), source }, { at: NOW, level: 1, read: new Map(), fixed: true }).value.log;
@@ -392,6 +397,7 @@ const logs = (): ReadLog[] => {
   ];
 };
 
+// Holds brigade-panel C11.
 test('claim 6: reviewQueue puts the oldest unread entry of the logs it is given first, with n of N; Owner and Pane never show there', () => {
   const ls = logs();
   ls[0].log.entries.push({ ...ls[0].log.entries[0], id: '9', at: NOW - 100, source: 'owner' }, { ...ls[0].log.entries[0], id: '10', at: NOW - 99, source: 'pane' });
@@ -425,6 +431,7 @@ test('claim 6: the writer is the session name for that id, or an ended session',
 
 // --- the autonomy level (ticket 4) ------------------------------------------------
 
+// Holds brigade-panel C3.
 test('claim 11: a stored level other than the number 1, 2 or 3 reads as 1, and only this session\'s own counts', () => {
   for (const [v, want] of [[1, 1], [2, 2], [3, 3], [0, 1], [4, 1], ['3', 1], [2.5, 1], [null, 1], [undefined, 1], [[3], 1], [{ level: 3 }, 1]]) {
     assert.equal(levelFrom(v), want, String(v));
@@ -434,6 +441,7 @@ test('claim 11: a stored level other than the number 1, 2 or 3 reads as 1, and o
   for (const planted of [undefined, null, 'x', {}, { [SID]: 3 }, [null], [{ session: SID }]]) assert.equal(storedLevel(planted, SID), 1);
 });
 
+// Holds brigade-panel C3.
 test('issue 504: the level in force is the last level set, 1 while a Pane entry waits or for a 3 with no press time', () => {
   assert.equal(levelInForce({ pressed: 2, pressAt: undefined, waiting: false }), 2);
   assert.equal(levelInForce({ pressed: 3, pressAt: NOW, waiting: false }), 3);
@@ -557,6 +565,7 @@ test('claim 8: the search keeps an entry only when every word typed appears in i
 
 // --- claim 19: history ------------------------------------------------------------------------
 
+// Holds brigade-panel C11.
 test('claim 19: History holds every entry newest first, at most 50 a page until Show more', () => {
   const ls = [{ sid: SID, writer: 'lead-a', log: logOf(120) }];
   const one = historyRows(ls, [], 1);
@@ -617,6 +626,7 @@ const tabLogsFor = () => {
 const keyOf = (sid: string, e: DecisionEntry) => markKey(sid, e.id, e.at);
 
 // Issue 509 (ADR 0017, S5.2): the tab draws this session's log and nothing from another.
+// Holds brigade-panel C8.
 test("issue 509 C5: the tab draws this session's log alone: no entry of another log, of any kind, flag or answer, is drawn or counted, whatever its marks say", () => {
   const ls = tabLogsFor();
   const other = ls[1].log.entries;
@@ -819,6 +829,7 @@ test('spec 448 claim 2: a pair counts as skipped when its waiting entry is, and 
   assert.equal(reviewCards(ls, SID, new Map(), all, []).n, 1);
 });
 
+// Holds brigade-panel C12.
 test('issue 466, issue 509: Mark all as read takes everything under To review, of every kind of this session\'s log, with a hash that moves when the set does', () => {
   const ls = tabLogsFor();
   ls[0].log.entries.push({ ...ls[0].log.entries[0], id: '4', at: NOW + 10, waiting: true, pick: '', work: 'mine waits' });
@@ -914,6 +925,7 @@ test('issue 459 claim 2: the strict log check takes an entry with or without a f
   }
 });
 
+// Holds brigade-panel C11.
 test('issue 459 claim 3: this lead\'s flagged entry sits in Flagged and never in To review until the owner marks it; another log\'s flag is not drawn', () => {
   const add = (log: DecisionLog, over: Fields, at: number) => appendEntry(log, input(over), { at, level: 3, read: new Map() }).value.log;
   const own = add(add(emptyLog(null), { work: 'plain' }, NOW), { work: 'mine flagged', flag: 'Unsure.' }, NOW + 1);
@@ -1238,6 +1250,7 @@ const notesOf = (v: unknown) => {
   return notes;
 };
 
+// Holds brigade-panel C69.
 test('GRIM-25 claim 1: a clean call gets no note, the engine\'s fields beside it included, and values converted or read as true are not notes', () => {
   for (const v of [
     input(),
@@ -1265,6 +1278,7 @@ test('GRIM-25 claim 1: a clean call gets no note, the engine\'s fields beside it
   }
 });
 
+// Holds brigade-panel C7.
 test('GRIM-25 claim 2: a missing pick on an entry that does not wait is "not given", never the first option', () => {
   for (const over of [{ pick: undefined }, { pick: '' }, { pick: '\u{200B}' }, { pick: {} }]) {
     const notes: string[] = [];
@@ -1277,6 +1291,7 @@ test('GRIM-25 claim 2: a missing pick on an entry that does not wait is "not giv
   assert.match(mapped({ options: six, pick: undefined }).error, /^options is not a list of 1 to 6 items/);
 });
 
+// Holds brigade-panel C69.
 test('GRIM-25 claim 4: each note is appended for its own case alone, once', () => {
   const cases = [
     [input({ colour: 'red' }), [TEXT.unused1]],
@@ -1333,6 +1348,7 @@ test('GRIM-25 claim 9: mapInput with no notes list returns what it returns with 
 
 const BASE = 'Logged decision 2 at 2027-01-15T08:00:00.000Z, at Manual.';
 
+// Holds brigade-panel C7.
 test('GRIM-25 claim 3: a call sending decision, id, source owner and no pick logs lead and "not given", and the answer says so', () => {
   const sent = input({ decision: 'merge', id: '7', source: 'owner' });
   delete sent.pick;

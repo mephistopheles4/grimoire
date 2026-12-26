@@ -223,6 +223,7 @@ test('C1: a read that ends an event while its note lands is not lost, and one pu
 });
 
 const DOWN = 'Brigade (plugin note): pull requests can\'t be read for build-9. Keep a timer, as head-chef\'s "Pull request notes" says.';
+// Holds brigade-panel C15.
 test('C5: three failed reads in a row are told once, and again only after a good read and three more', () => {
   const w = newPrWatch();
   const who = new Map([['o/r', ['build-9']]]);
@@ -278,6 +279,7 @@ test('GRIM-455: GitHub\'s own answer gives the entry the rules read', () => {
 const MOVED = { tip: '2'.repeat(40) };
 const moved = (what: string) => `Brigade (plugin note): the target branch moved for ${what}. A reminder, as head-chef's "Pull request notes" says.`;
 
+// Holds brigade-panel C14.
 test('C9: one move gives one reminder, with what each pull request is now, and its conflicts and waiting branches start no other note', () => {
   const w = newPrWatch();
   const members = cards([71, 'build-9'], [72, 'build-10'], [73, 'build-11'], [74, 'build-12'], [75, 'build-13']);
@@ -338,6 +340,7 @@ test('C9: a failed check found while a move is untold is noted on its own, and r
   assert.equal(read(w, { ...MOVED, ...READY }), `${moved('build-9 PR 71 (behind)')}\n${says('is ready to merge')}`);
 });
 
+// Holds brigade-panel C53.
 test('GRIM-403: a reminder of moves alone, none in conflict, is routine; one with a conflict, a ready line or a failed read wakes', () => {
   const kinds: [lines: number, isRoutine: boolean][] = [];
   const note = (w: PrWatch, over: PrFields) => {
@@ -394,6 +397,7 @@ const HELD_DRAFT = 'is approved and green, but still a draft';
 const HELD_BLOCKED = 'is approved and green, but GitHub blocks its merge';
 const OWNER_APPROVED = "has an approval by the repository's owner";
 
+// Holds brigade-panel C125.
 test('GRIM-555 C1: an approved, green draft is noted once, last in its line, and the note wakes the lead', () => {
   const w = newPrWatch();
   const n = found(w, DRAFT);
@@ -409,6 +413,7 @@ test('GRIM-555 C1: an approved, green draft is noted once, last in its line, and
   assert.match(read(newPrWatch(), { ...DRAFT, reviews: [approval('PRR_A'), approval('PRR_B', { state: 'COMMENTED' })] })!, /but still a draft/);
 });
 
+// Holds brigade-panel C125.
 test('GRIM-555 C2: an approved, green, blocked pull request is noted with its own words; clean or behind keep theirs; hooks or unstable get neither', () => {
   assert.equal(read(newPrWatch(), APPROVED), says(`${OWNER_APPROVED} and ${HELD_BLOCKED}`));
   assert.equal(read(newPrWatch(), { ...APPROVED, ...READY }), says(`${OWNER_APPROVED} and is ready to merge`));
@@ -431,12 +436,14 @@ for (const [label, over] of [
   ['GitHub says it conflicts', { mergeable: 'CONFLICTING' }],
   ['GitHub has not worked out a conflict', { mergeable: 'UNKNOWN' }],
 ] satisfies [string, PrRow][]) {
+  // Holds brigade-panel C125.
   test(`GRIM-555 C3: no held note when ${label}`, () => {
     const text = read(newPrWatch(), { ...DRAFT, ...over }) ?? '';
     assert.doesNotMatch(text, /is approved and green/);
   });
 }
 
+// Holds brigade-panel C125.
 test('GRIM-555 C7: an approval on an older head counts while GitHub still says the pull request is approved', () => {
   const stale = { ...DRAFT, reviews: [approval('PRR_A', { oid: 'c'.repeat(40) })] };
   assert.equal(read(newPrWatch(), { ...stale, reviewDecision: 'APPROVED' }), says(`${OWNER_APPROVED} and ${HELD_DRAFT}`));
@@ -445,12 +452,14 @@ test('GRIM-555 C7: an approval on an older head counts while GitHub still says t
   assert.doesNotMatch(read(newPrWatch(), { ...DRAFT, reviews: [], reviewDecision: 'APPROVED' }) ?? '', /is approved and green/);
 });
 
+// Holds brigade-panel C125.
 test('GRIM-555 C8: no held note when GitHub says a review is still required, or changes are asked for', () => {
   for (const reviewDecision of ['REVIEW_REQUIRED', 'CHANGES_REQUESTED']) {
     assert.equal(read(newPrWatch(), { ...DRAFT, reviewDecision }), says(OWNER_APPROVED), reviewDecision);
   }
 });
 
+// Holds brigade-panel C125.
 test('GRIM-555 C4: a new head re-arms it, a held state that ends and comes back is noted again, and a target-branch move gives no held note while its reminder waits', () => {
   const w = newPrWatch();
   assert.ok(read(w, DRAFT));
@@ -475,6 +484,7 @@ test('GRIM-555 C4: a new head re-arms it, a held state that ends and comes back 
 
 // --- a lead that is not idle (C10) -------------------------------------------------
 
+// Holds brigade-panel C14.
 test('C10: while the lead works nothing is told, and after it only what still stands', () => {
   const w = newPrWatch();
   const busy = (over: PrFields) => assert.equal(found(w, over, ONE, false), undefined);
@@ -524,6 +534,7 @@ const HAS_RUN = { ...MERGED, checks: [check(null, RUN)] };
 const reads = (w: PrWatch, over: PrFields, n: number) => Array.from({ length: n }, () => read(w, over));
 const NOTHING = Array(6).fill(undefined);
 
+// Holds brigade-panel C128.
 test('GRIM-565 C1: a head with no CI run is noted at its seventh read and not before, once, a draft too, and the note wakes the lead', () => {
   for (const over of [NONE, { ...NONE, isDraft: true }]) {
     const w = newPrWatch();
@@ -542,6 +553,7 @@ test('GRIM-565 C1: a head with no CI run is noted at its seventh read and not be
   assert.deepEqual(reads(busy, NONE, 2), [undefined, says(NO_RUN)]);
 });
 
+// Holds brigade-panel C128.
 test('GRIM-565 C2: the note names the conflict only when GitHub says so, and a cause that changes on the same head gives no second note', () => {
   const w = newPrWatch();
   assert.deepEqual(reads(w, PR_933, 7), [says('has a conflict'), ...Array(5).fill(undefined), says(IN_CONFLICT)]);
@@ -567,11 +579,13 @@ for (const [label, over] of [
   ['the run was cancelled', { ...MERGED, checks: [check('CANCELLED', RUN)] }],
   ['the run was started by hand', { ...MERGED, checks: [check(null, { ...RUN, e: 'workflow_dispatch' })] }],
 ] satisfies [string, PrRow][]) {
+  // Holds brigade-panel C128.
   test(`GRIM-565 C3: no note of a missing run when ${label}`, () => {
     for (const text of reads(newPrWatch(), over, 9)) assert.doesNotMatch(text ?? '', /no CI run/);
   });
 }
 
+// Holds brigade-panel C128.
 test('GRIM-565 C4: a new head, or a read that finds a run, starts the count over and re-arms the note; a target-branch move does neither', () => {
   for (const between of [undefined, HAS_RUN]) {
     const next = between ? NONE : { ...NONE, headRefOid: 'b'.repeat(40) };
@@ -589,6 +603,7 @@ test('GRIM-565 C4: a new head, or a read that finds a run, starts the count over
   assert.deepEqual(reads(w, { ...NONE, ...MOVED }, 8), Array(8).fill(undefined));
 });
 
+// Holds brigade-panel C128.
 test('GRIM-565 C5: only a pull request run counts where merged pull requests show one, and elsewhere any CI check does', () => {
   const last = (merged: unknown, ...on: object[]) => reads(newPrWatch(), { merged, checks: on.map((c, i) => check('SUCCESS', { ...c, n: `c${i}` })) }, 7).at(-1);
   assert.equal(reads(newPrWatch(), PR_1153, 7).at(-1), says(NO_RUN), "PR 1153's shape");
@@ -600,6 +615,7 @@ test('GRIM-565 C5: only a pull request run counts where merged pull requests sho
   assert.equal(last([DEPLOY], ...CODEQL), says(NO_RUN));
 });
 
+// Holds brigade-panel C128.
 test('GRIM-565 C6: a head with no CI run is not called green, and is still ready to merge when GitHub says so', () => {
   assert.equal(read(newPrWatch(), { ...PR_1153, ...BEHIND }), undefined);
   for (const over of [DRAFT, APPROVED]) assert.equal(read(newPrWatch(), { ...PR_1153, ...over }), says(OWNER_APPROVED));

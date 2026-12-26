@@ -44,6 +44,7 @@ async function begin($: any, w: World) {
 const usageWrites = (w: World) => w.log.filter(l => l.toLowerCase().startsWith(`write ${USAGE_DIR.toLowerCase()}`))
 const writerToasts = (w: World) => w.toasts.filter(t => t.includes('usage summary'))
 
+// Holds brigade-panel C39.
 test('every session writes its usage summary at the turn end, numbers only', async ($, on) => {
   const w = world(on)
   await begin($, w)
@@ -78,6 +79,7 @@ const planReading = (percentUsed: number) => ({
   cost: { usd: 7 },
 })
 
+// Holds brigade-panel C39.
 test('a main-loop turn end writes the account\'s two limits, and only after a new call of the model (GRIM-126)', async ($, on) => {
   const w = world(on)
   await begin($, w)
@@ -575,6 +577,7 @@ test('no gh call runs when no card carries a pr', async ($, on) => {
 })
 
 const DOWN = `Brigade (plugin note): pull requests can't be read for alpha, beta. Keep a timer, ${PR_SAYS}`
+// Holds brigade-panel C63.
 test('GRIM-691: a mod with no key asks for no snapshot and runs no gh, and the lead is told once that its pull requests cannot be read', async ($, on) => {
   const seen = submits(on)
   const w = await namedPane(on, $, [ALPHA, BETA], w => {
@@ -595,6 +598,7 @@ for (const [what, isGone] of [
   ['is of another version', (w: World) => { w.lookSays = JSON.stringify({ header: { schema: 'brigade.view/2' } }) }],
   ['is an older one that gives no reading', (w: World) => { w.isWatchless = true }],
 ] as const) {
+  // Holds brigade-panel C63.
   test(`C63, GRIM-691: with a service that ${what} the lead is told once, and a new outage is told again`, async ($, on) => {
     const { w, seen } = await watchWorld(on, $, isGone)
     await w.clock.advance(120000)
@@ -613,6 +617,7 @@ for (const [what, isGone] of [
   })
 }
 
+// Holds brigade-panel C15.
 test('GRIM-691: an outage is told once, also with a card added while it lasts', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, () => {})
   w.lookSays = UNREACHED
@@ -732,6 +737,7 @@ for (const [what, isUnread] of [
   })
 }
 
+// Holds brigade-panel C60.
 test('C60: one ask is out at a time: while the service holds it no other goes, it holds up neither the load nor the tool, and a second load adds none', async ($, on) => {
   const w = await namedPane(on, $, [ALPHA], w => { w.holdLook = true })
   // The reply came, or `namedPane` would not be back.

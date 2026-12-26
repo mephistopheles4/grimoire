@@ -510,10 +510,10 @@ for (const [a, b] of caseTwinPaths(files.map(relRaw).filter(isSkillPath))) {
 // 7c. An explicit citation must name a claim its part defines, and a part
 // defines each ID once: a citation of one defined twice has two meanings.
 //
-// SHORT_CLAIMS are the parts whose claims stay short (GRIM-762): the tests name
+// SHORT_CLAIMS are the parts whose claims stay short (GRIM-762, GRIM-781): the tests name
 // the claims, so the claims document needs no list of tests that grows with
 // each fix. A test names a claim in its title, or in a "// Holds" line above.
-const SHORT_CLAIMS = ['brigade-service'];
+const SHORT_CLAIMS = ['brigade-service', 'brigade-panel'];
 const CLAIM_LIMIT = 800;
 const partSet = new Set(trackedParts);
 if (trackedFiles.has('docs/spec/README.md')) {

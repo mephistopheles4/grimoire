@@ -21,6 +21,7 @@ const engine = ({ isConnected = true, call }: How) => {
 const said = (text: string, isError = false) => () => ({ isError, content: [{ type: 'text', text }] });
 const ask = (how: How) => askStatus(engine(how) as unknown as Engine, { copy: true });
 
+// Holds brigade-panel C63.
 test('C63: a service that is not there, a refusal and an answer that does not parse are three outcomes, and anything else is data', async () => {
   const given = engine({ call: said('{"said":"x"}') });
   assert.deepEqual(await askStatus(given as unknown as Engine, { copy: true }), { data: { said: 'x' }, text: '{"said":"x"}' });

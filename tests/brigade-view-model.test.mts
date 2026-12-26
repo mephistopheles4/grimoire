@@ -14,6 +14,7 @@ const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 
 // --- C1: one file, three places ------------------------------------------------
 
+// Holds brigade-panel C40.
 test('C1: the shared file imports nothing, and the page gets the same rules as Node', () => {
   // A page's script that held an import would not run.
   const page = runInNewContext(`${viewModelScript()}; viewModel`);
@@ -77,6 +78,7 @@ test("C3: a member's state gives a card its word and group (S3.3, 3)", () => {
   assert.deepEqual(look('needs-you'), [undefined, undefined]);
 });
 
+// Holds brigade-panel C41.
 test('C3: the Sessions groups keep their titles and order (S3.3, 1)', () => {
   assert.deepEqual([...vm.SESSION_GROUPS.values()], ['Waiting on you', 'Working and idle', 'Done and stopped']);
 });
@@ -103,6 +105,7 @@ test('C3: a dismissed card shows again when it works or waits again (S3.3, 5)', 
   }
 });
 
+// Holds brigade-panel C41.
 test("C3: the levels' names, and one line each in the panel's words (S3.3, 6)", () => {
   assert.deepEqual(vm.LEVEL_NAMES, { 1: 'Manual', 2: 'Auto', 3: 'Turbo' });
   assert.deepEqual(vm.LEVEL_LINES, {

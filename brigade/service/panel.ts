@@ -429,7 +429,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   function browserAsker(lead: string, asked: Asked, presser: Presser): Asker | undefined {
     const who = leads.callerOf(lead)
     const seat = who ? undefined : seats.of(lead)
-    // A page in a browser allows by the owner's word (GRIM-369; brigade-panel C24).
+    // A page in a browser allows by the owner's word (GRIM-369; brigade-panel C23).
     return who
       ? { lead, who, meta: metaFor(who.host, lead), asked, sources, presser, isBrowser: true }
       : // Its calls name no conversation, so its members have the connection alone as their lead.

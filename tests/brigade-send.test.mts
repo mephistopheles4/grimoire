@@ -10,6 +10,7 @@ const resolve = (rows: object[], more = true) => resolveSend('build-1', [page(ro
 
 // GRIM-298: the hook never rewrites a send. Auto mode judges the input the
 // lead wrote, so a readdressed `to` had it block every message.
+// Holds brigade-panel C19.
 test('a twin is refused, naming the local row by its ref, in either order and for each local kind', () => {
   for (const type of ['interactive', 'bg', 'daemon', 'daemon-worker']) {
     assert.deepEqual(resolve([remote(), local('aaa111', type)]), { deny: refuseTwin('build-1', 'aaa111') });
@@ -145,7 +146,7 @@ const MIN = 60 * 1000;
 const row = (status: any, minutesAgo: number|undefined, name = 'build-1') => ({ name, status, sessionId: 'x', ...(minutesAgo === undefined ? {} : { updatedAt: NOW - minutesAgo * MIN }) });
 const say = { to: 'build-1', message: 'go on' };
 
-// Holds brigade-service C19.
+// Holds brigade-service C19, brigade-panel C18.
 test('C1: a message to an idle member whose last turn ended 61 minutes ago is refused', () => {
   assert.equal(COLD_MS, 60 * MIN);
   assert.equal(coldRefusal(say, [row('idle', 61)], NOW), REFUSE_COLD);
@@ -155,7 +156,7 @@ test('C1: a message to an idle member whose last turn ended 61 minutes ago is re
 const cold = [row('idle', 500)];
 const send = (message: any) => coldRefusal({ to: 'build-1', message }, cold, NOW);
 
-// Holds brigade-service C19.
+// Holds brigade-service C19, brigade-panel C18.
 test('GRIM-87: a message whose first line is the wake line with a reason passes to a cold member', () => {
   assert.equal(send('COLD WAKE: only it holds the uncommitted fix'), undefined);
   assert.equal(send('COLD WAKE: only it holds the uncommitted fix\nCommit and push it.'), undefined);
@@ -189,7 +190,7 @@ test('GRIM-87: a name in another letter case is checked, and a row spelled as se
   assert.equal(coldRefusal(say, [row('idle', 500, 'Build-1'), row('idle', 500, 'BUILD-1')], NOW), undefined);
 });
 
-// Holds brigade-service C19.
+// Holds brigade-service C19, brigade-panel C18.
 test('C2: 59 minutes, exactly 60, or a busy row at any time passes on', () => {
   assert.equal(coldRefusal(say, [row('idle', 59)], NOW), undefined);
   assert.equal(coldRefusal(say, [row('idle', 60)], NOW), undefined);

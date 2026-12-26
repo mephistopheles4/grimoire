@@ -20,6 +20,7 @@ const check = (s: ReturnType<typeof newSitting>, seats: Seat[], now: number, ms 
   return f.text;
 };
 
+// Holds brigade-panel C126.
 test('C126: a member idle 20 minutes with no send since gives one waking note, and only once a spell', () => {
   const s = newSitting();
   const seats = [seat('build-1')];
@@ -31,6 +32,7 @@ test('C126: a member idle 20 minutes with no send since gives one waking note, a
   assert.equal(check(s, seats, 1000 + SITTING_MS * 5), undefined, 'not twice in one spell');
 });
 
+// Holds brigade-panel C126.
 test('C126: the member working again, or a send, ends the spell; a new spell is noted after its own wait', () => {
   const s = newSitting();
   assert.ok(check(s, [seat('build-1')], 1000 + SITTING_MS));
@@ -44,6 +46,7 @@ test('C126: the member working again, or a send, ends the spell; a new spell is 
   assert.ok(check(t, [seat('build-3', { sent: 999 })], 1000 + SITTING_MS), 'a send before the spell does not end it');
 });
 
+// Holds brigade-panel C126.
 test('C126: a row with no time starts its spell at the first check that saw it idle, and again after it works', () => {
   const s = newSitting();
   const seats = [seat('build-1', { at: undefined })];
@@ -57,6 +60,7 @@ test('C126: a row with no time starts its spell at the first check that saw it i
   assert.ok(check(s, seats, 4000000 + SITTING_MS));
 });
 
+// Holds brigade-panel C126.
 test('C126: a dropped note is released and found again; notes keep their gap; a pending one is not named twice', () => {
   const s = newSitting();
   const now = 1000 + SITTING_MS;
@@ -68,6 +72,7 @@ test('C126: a dropped note is released and found again; notes keep their gap; a 
   assert.ok(sittingCheck(s, [seat('build-1')], now + GAP, SITTING_MS, GAP), 'found again after the gap');
 });
 
+// Holds brigade-panel C126.
 test('C126: the note names checked titles, member ids in their shape, at most ten, and counts the rest', () => {
   const s = newSitting();
   const id = 'a'.repeat(32);
@@ -87,6 +92,7 @@ test('C126: the note names checked titles, member ids in their shape, at most te
 
 const card = (title: string, extra: Partial<Record<keyof Card, unknown>> = {}) => ({ title, work: 'w', settings: 's', status: 'working', ...extra });
 
+// Holds brigade-panel C126.
 test('C126: the mod reads a service member\'s own state: a done or failed record is not idle, an unreached one and a stopped card are left out', () => {
   const w = newWatch();
   const id1 = '1'.repeat(32);

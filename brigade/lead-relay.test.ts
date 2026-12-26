@@ -104,6 +104,7 @@ async function finish($: any, w: World) {
 }
 
 describe('lead relay', () => {
+  // Holds brigade-panel C45.
   test('between turns an entry goes in as one prompt, not in the owner\'s role, and the service is told it was taken', async ($, on) => {
     const w = world(on)
     await begin($, w)
@@ -124,6 +125,7 @@ describe('lead relay', () => {
     await finish($, w)
   })
 
+  // Holds brigade-panel C45.
   test('while the lead works an entry rides the next tool result as context, never a call that carries engine, and is taken', async ($, on) => {
     const w = world(on)
     await begin($, w)
@@ -143,6 +145,7 @@ describe('lead relay', () => {
     await finish($, w)
   })
 
+  // Holds brigade-panel C45.
   test("GRIM-723: a page's own call takes nothing that waits: the lead's next call does, and with none the turn's end", async ($, on) => {
     const w = world(on)
     await begin($, w)
@@ -328,6 +331,7 @@ describe('lead relay', () => {
     await finish($, w)
   })
 
+  // Holds brigade-panel C46.
   test("the mod's own note goes the same way, and a dropped one is told so", async ($, on) => {
     const w = world(on)
     await begin($, w)
@@ -347,6 +351,7 @@ describe('lead relay', () => {
     await finish($, w)
   })
 
+  // Holds brigade-panel C46.
   test("with voice on too, a heard line and a Brigade entry both reach the chat, one prompt after the other, and neither is lost", async ($, on) => {
     const w = world(on)
     await begin($, w)
@@ -385,6 +390,7 @@ describe('lead relay', () => {
   })
   // --- GRIM-403: routine traffic waits for a turn of the lead's, and a wake draws as one dim line ---
 
+  // Holds brigade-panel C52.
   test("the lead's turn start and end tell the service whether routine messages may ride", async ($, on) => {
     const w = world(on)
     await begin($, w)
@@ -410,6 +416,7 @@ describe('lead relay', () => {
     await finish($, w)
   })
 
+  // Holds brigade-panel C51.
   test("a wake's row draws as one dim Brigade line on every surface; expanded too (GRIM-425); the owner's prompt and another plugin's keep theirs", async $ => {
     const row = (surface: string, text: string, origin: object, isExpanded = false) =>
       ({ plugin: 'grimoire', surface, component: 'UserMessage', props: { text, origin, isExpanded } }) as never
@@ -431,6 +438,7 @@ describe('lead relay', () => {
     }
   })
 
+  // Holds brigade-panel C51.
   test('GRIM-425: a wake line names what woke the lead in a few words, and shows no member text', () => {
     const quiet = 'Brigade (plugin note): quiet-probe-2 (member abababababababababababababababab) stopped with no report since your last message. Find out why.'
     expect(wakeLine(`${WAKE_HEAD}\n\n${quiet}`)).toBe(`Brigade: quiet-probe-2 (member ${'ab'.repeat(16)}) stopped`)
@@ -443,6 +451,7 @@ describe('lead relay', () => {
     expect(long.endsWith('…')).toBe(true)
   })
 
+  // Holds brigade-panel C67.
   test("GRIM-425: an entry's sender folder is told to the watch once per entry, an entry with none tells nothing, and a throw stops none", () => {
     const heard: string[] = []
     const told = new Set<number>()

@@ -1,7 +1,7 @@
 // The Brigade panel's side of the service (docs/spec/brigade-panel/03-modules.md),
 // through the service's pipe: who gets it, its page, the lead's own tools and the
 // page's. The claim numbers are spec 0020's, which Git keeps (docs/spec/README.md). The last part is a page in a browser, over its
-// own connections (brigade-panel C5, C24 and C31), whose claim numbers are spec 0021's.
+// own connections (brigade-panel C5, C23 and C31), whose claim numbers are spec 0021's.
 
 import { after, beforeEach, test } from 'node:test';
 import type { AddressInfo } from 'node:net';
@@ -130,6 +130,7 @@ const entry = (fields?: EntryFields) => ({ source: 'lead', work: 'GRIM-1', quest
 
 // --- who gets the panel ---
 
+// Holds brigade-panel C30.
 test('claim 1: a client that cannot show the panel gets what it got before, and so do a member and a stranger', async () => {
   await serve();
   const lead = await connect(at, { folder });
@@ -159,6 +160,7 @@ test('claim 1: an app is told of the panel and its tools, and server/discover is
 
 // --- the page ---
 
+// Holds brigade-panel C27.
 test('claim 2: the page is one document whose policy names its own script and style', async () => {
   process.env.BRIGADE_PANEL_HTML = join(work, 'other.html');
   writeFileSync(process.env.BRIGADE_PANEL_HTML, '<p>another page</p>');
@@ -360,6 +362,7 @@ test('claim 6: a panel with no conversation chooses among the leads there are, a
   assert.equal((await (await app()).snapshot({ lead: B }, null)).autonomy.level, 2);
 });
 
+// Holds brigade-panel C30.
 test('claim 6: a lead sees and steers its own members alone, and takes back those of a connection that has gone', async () => {
   await serve();
   const lead = await app();
@@ -552,6 +555,7 @@ test('C66: the whole answer is at most 24 KiB, line and all, and so is each sect
 
 // --- what the owner presses ---
 
+// Holds brigade-panel C23.
 test('claim 9: the owner answers a request once, and allows a long one with no load first', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   await serve();
@@ -725,6 +729,7 @@ test("the page gets its own lead's members' messages, from the one it names on, 
   assert.ok((await next.press('panel_member_messages', { member })).isError);
 });
 
+// Holds brigade-panel C23.
 test('claim 9: a connection that took a member over allows its request without loading it', async () => {
   await serve();
   const [first, second] = [await app(), await app()];
@@ -780,6 +785,7 @@ test("brigade-panel C155: the owner's press admits or refuses a request to rejoi
   assert.match((await page.call('panel_answer_rejoin', { lead: A, request: third, decision: 'refuse' })).data.said, /^Refused the request/);
 });
 
+// Holds brigade-panel C5.
 test('claim 7: the owner sets the level with a goal, and is told the one before', async () => {
   await serve();
   const lead = await app();
@@ -917,6 +923,7 @@ test('S6.3: a card has its member\'s state, its pull request and the one line of
   assert.equal(pullRequests.draft[0].url, 'https://github.com/owner/repo/pull/7');
 });
 
+// Holds brigade-panel C56, brigade-panel C58.
 test('GRIM-415 C56 and C58: a card with several pull requests has each in pulls, in its order, and each row of Pull requests carries its mark', async () => {
   const service = await serve();
   const lead = await app();
@@ -932,6 +939,7 @@ test('GRIM-415 C56 and C58: a card with several pull requests has each in pulls,
   assert.ok(pullRequests.open.every(({ number, url }: any) => url === `https://github.com/owner/repo/pull/${number}`));
 });
 
+// Holds brigade-panel C59.
 test('GRIM-415 C59: a stack reaches the panel as one entry holding its layers, and each card keeps its own pull requests', async () => {
   const service = await serve();
   const lead = await app();
@@ -978,6 +986,7 @@ test("GRIM-531: a member's cache stays warm an hour from its last state, whateve
   }
 });
 
+// Holds brigade-panel C33.
 test('S3.1: a damaged file is told of in its own tab, and the rest is still there', async () => {
   await serve();
   const lead = await app();
@@ -1237,6 +1246,7 @@ test('GRIM-615: Codex and Antigravity are read every 30 minutes, and every 5 pas
   }
 });
 
+// Holds brigade-panel C132.
 test('GRIM-126: the snapshot has the plans of a lead\'s usage, and the service remembers what is open', () => withConfig(async config => {
   const now = Date.now();
   ofMod(config, 'grimoire-inline', 'plan.json', { version: 1, at: now, seven_day: { percent: 32, resetsAt: now + 9000 * MINUTE } });
@@ -1265,6 +1275,7 @@ test('GRIM-126: the snapshot has the plans of a lead\'s usage, and the service r
 
 // --- a page in a browser (brigade-panel C31) ---
 
+// Holds brigade-panel C132.
 test('C132: the service keeps whether the Autonomy part is closed, for a page in an app and in a browser, beside which plan is open', async t => {
   const web = await serveWeb(t);
   const lead = await app();
@@ -1282,6 +1293,7 @@ test('C132: the service keeps whether the Autonomy part is closed, for a page in
   assert.deepEqual(await shut(), [undefined, undefined]);
 });
 
+// Holds brigade-panel C170.
 test('C170: a card dismissed on one page is hidden on every page of its lead, and the lead\'s own view says nothing of it', async t => {
   const web = await serveWeb(t);
   const lead = await app();
@@ -1352,6 +1364,7 @@ test('claim 7: everyone gets the same page, whose policy is a header that names 
   assert.doesNotMatch(html.replace(markdownLibrary(deps.dir), ''), /\{\{|\ssrc=|@import|url\(/);
 });
 
+// Holds brigade-panel C31.
 test('claim 8: a page in a browser lists the live leads, and a call for any other is refused', async t => {
   const web = await serveWeb(t);
   plant(B.replace(/b$/, 'c'), 'roster', { cards: [card()], todos: [] });
@@ -1392,6 +1405,7 @@ test('claim 8: a page in a browser has the seventeen tools and the room\'s switc
   assert.equal(web.links.length, 1);
 });
 
+// Holds brigade-panel C31.
 test('claim 8: what is pressed in a browser is done as the owner, for the chosen lead\'s members alone', async t => {
   const web = await serveWeb(t);
   const [older, newer] = [await app(), await app()];
@@ -1434,6 +1448,7 @@ async function twoPages(web: Web, lead: App) {
   return [first, second];
 }
 
+// Holds brigade-panel C111.
 test('GRIM-479: two pages on one lead each have their call held, and an Allow on one settles the request once and is drawn by the other', async t => {
   const web = await serveWeb(t);
   const lead = await app();
@@ -1451,6 +1466,7 @@ test('GRIM-479: two pages on one lead each have their call held, and an Allow on
   assert.deepEqual([given, recordOf('worker').answered.length], [[true], 1]);
 });
 
+// Holds brigade-panel C170.
 test('C170: a card dismissed on one page leaves another whose call is held', async t => {
   const web = await serveWeb(t);
   const lead = await app();
@@ -1467,6 +1483,7 @@ test('C170: a card dismissed on one page leaves another whose call is held', asy
   assert.deepEqual((await call).dismissed, cards);
 });
 
+// Holds brigade-panel C170.
 test('C170: a look or a press while the cards cannot be read forgets no dismissed one, and a restart of the service shows them again', async () => {
   const service = await serve();
   const lead = await app();
@@ -1491,6 +1508,7 @@ test('C170: a look or a press while the cards cannot be read forgets no dismisse
   assert.deepEqual([after.cards.map(({ title }: any) => title), after.dismissed], [['worker'], []]);
 });
 
+// Holds brigade-panel C111.
 test('GRIM-567: a tick pressed on two pages counts once, and so does undoing it', async t => {
   const web = await serveWeb(t);
   const lead = await app();
@@ -1503,6 +1521,7 @@ test('GRIM-567: a tick pressed on two pages counts once, and so does undoing it'
   }
 });
 
+// Holds brigade-panel C111.
 test('GRIM-479: of an Allow and a Deny sent together from two pages one is done and one is refused', async t => {
   const web = await serveWeb(t);
   const [first, second] = await twoPages(web, await app());
@@ -1539,6 +1558,7 @@ async function runCodex(who: Pick<Client, 'call'>, name: string, session: string
   return recordOf(name).id;
 }
 
+// Holds brigade-panel C32.
 test("GRIM-159 claim 1: the panel can open the chat of a Codex member, live or ended, and is never told the chat's id", async t => {
   await serveOpener(t);
   const lead = await app();
@@ -1631,6 +1651,7 @@ test('S8: a Codex chat is a live lead in a browser too, where the owner acts for
   assert.deepEqual((await page.call('panel_stop_member', { lead: B, member: recordOf('ofb').id })).data, { said: 'ofb is stopped.' });
 });
 
+// Holds brigade-panel C5.
 test('claim 9: a browser sets the level and the goal as the panel in the app does, and a page that opens or closes changes none', async t => {
   const web = await serveWeb(t);
   const lead = await app();
@@ -1652,7 +1673,8 @@ test('claim 9: a browser sets the level and the goal as the panel in the app doe
   assert.equal((await (await app()).snapshot({ lead: A })).autonomy.level, 2);
 });
 
-test('claim 10, and brigade-panel C24 as GRIM-369 changed it: a page in a browser allows a request or a list entry, and allows a long input it has not loaded', async t => {
+// Holds brigade-panel C23.
+test('claim 10, and brigade-panel C23 as GRIM-369 changed it: a page in a browser allows a request or a list entry, and allows a long input it has not loaded', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
@@ -1700,6 +1722,7 @@ test("GRIM-538 claims 1 to 4: the owner's send reaches the member under the owne
   await waitFor(async () => (await writtenOf(lead, member))[0].leadSaw === true);
 });
 
+// Holds brigade-panel C31.
 test("GRIM-566: the owner's send from a browser page reaches the member as the owner's, and its record, the log and the lead's copy name the page", async t => {
   const web = await serveWeb(t);
   const [lead, other] = [await app(), await app()];
@@ -1949,6 +1972,7 @@ test('GRIM-585 C5: held panel_snapshot wakes on now and stage changes, and ignor
   looks.end();
 });
 
+// Holds brigade-panel C133.
 test('581 C1, C2: a service lead\'s set_roster keeps pull requests with no session, and leaves an empty list out', async () => {
   await serve();
   const lead = await app();

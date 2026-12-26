@@ -2328,6 +2328,7 @@ async function serveWeb(t: TestContext, settings: Partial<Settings> = {}, option
   t.after(() => service.close());
   return { links, signIn, service, opener };
 }
+// Holds brigade-panel C167.
 test("GRIM-678 line 12: Open on a Claude Code lead's card opens the link that the service makes of that card's own id, for that lead's cards alone", async t => {
   const web = await serveWeb(t);
   const local = 'local_0a1b2c3d-0000-4000-8000-000000000001';
@@ -2476,6 +2477,7 @@ async function pageFrom(web: Web, session: string) {
   return web.signIn();
 }
 
+// Holds brigade-panel C109.
 test('GRIM-479: after a seat moves to a new session id, an open from it ends the page opened under the old id and the one the new id had', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const lead = await claude();
@@ -2498,6 +2500,7 @@ async function paneOf(web: Web, lead: Mod) {
   return web.signIn();
 }
 
+// Holds brigade-panel C112.
 test('GRIM-567: only the page in the pane may pop out, it stays, and popping out again replaces the page popped out before and no other', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const lead = await claude();
@@ -2543,6 +2546,7 @@ test('GRIM-567: only the page in the pane may pop out, it stays, and popping out
   for (const page of [newer, beside]) assert.ok(await page.snapshot());
 });
 
+// Holds brigade-panel C31, brigade-panel C105.
 test('GRIM-566: with the page in the pane and the one popped out of it open at once, each writes to a member and to the lead, and shows what the other wrote', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const { lead, seat, listen } = await seated(web);
@@ -2587,6 +2591,7 @@ test('GRIM-566: with the page in the pane and the one popped out of it open at o
   assert.deepEqual(await Promise.all(pressed), [{ data: { how: 'taken' } }, { data: { how: 'taken' } }]);
 });
 
+// Holds brigade-panel C112.
 test('GRIM-567: a pop-out opens nothing when its page ends before the link is made, and says so when the browser does not start', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const lead = await claude();
@@ -2611,6 +2616,7 @@ test('GRIM-567: a pop-out opens nothing when its page ends before the link is ma
   assert.ok(await again.snapshot());
 });
 
+// Holds brigade-panel C106.
 test('GRIM-479: signing out of one of two pages leaves the other and the seats, and signing out of the last drops the seats and every port', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const one = await seated(web, ONE);
@@ -2628,6 +2634,7 @@ test('GRIM-479: signing out of one of two pages leaves the other and the seats, 
   assert.equal(web.service.web.isOpen(), false);
 });
 
+// Holds brigade-panel C105.
 test("GRIM-482: the page in the Browser pane opens the service's own copy of a link it was shown, and no other address", { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const lead = await claude();
@@ -2684,6 +2691,7 @@ test('GRIM-173: a chat whose copy is older than the service reads so from /briga
   assert.deepEqual(await copy(await claude()), {});
 });
 
+// Holds brigade-panel C72.
 test('GRIM-316: an open chat reads that a newer copy is installed only when it is where Claude loads from', { timeout: 120_000 }, async t => {
   const kept = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME'].map(name => [name, process.env[name]] as const);
   for (const [name] of kept) delete process.env[name];
@@ -2790,7 +2798,7 @@ test('from the page a member\'s request is answered, and one taken over there is
   const given = ask('worker');
   const { requests } = await page.snapshot({ lead: ONE });
   assert.deepEqual(requests.map(({ name }: any) => name), ['worker']);
-  // A page in a browser denies, and allows as the pane does (GRIM-369; brigade-panel C24).
+  // A page in a browser denies, and allows as the pane does (GRIM-369; brigade-panel C23).
   assert.match((await page.call('panel_answer_request', { lead: ONE, request: requests[0].id, decision: 'deny' })).data.said, /^Denied request/);
   assert.deepEqual([given, recordOf('worker').answered[0].who], [[false], 'owner']);
 
@@ -2823,6 +2831,7 @@ test("GRIM-159 claims 2 and 3: from the page of a Claude Code lead a Codex membe
   assert.deepEqual(web.links.slice(before).map(String), [`codex://threads/${TWO}`]);
 });
 
+// Holds brigade-panel C111.
 test('GRIM-567: a tick from a second page, sent after the mod reported the first, asks the mod for a tick again and not to undo it', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const mod = await seated(web, ONE, { roster: { cards: [], todos: [{ id: 't1', text: 'Do it' }] }, ticks: { ticking: [{ name: 't1', value: '4000' }], done: [] } });
@@ -3006,6 +3015,7 @@ test('a session has one seat, which the last to ask has, and it goes with its co
   await refused(lead.ask({ seat: again.seat, move: { session: ONE } }), SEAT_REFUSALS.seat);
 });
 
+// Holds brigade-panel C73.
 test("GRIM-439: what a lead's mod reports before any page is open is what a page shows when one opens", { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const lead = await claude();
@@ -3124,6 +3134,7 @@ test("GRIM-442: an ask for the snapshot that the pane's key did not sign, or tha
   assert.equal((await lead.pane({ look: good })).header.schema, 'brigade.view/1');
 });
 
+// Holds brigade-panel C170.
 test("GRIM-733: the mod's snapshot names the cards its lead's page dismissed, until they show again", { timeout: 120_000 }, async t => {
   const web = await serveWeb(t);
   const mod = await seated(web, ONE, { roster: { cards: [{ ...card({ title: 'worker' }), status: 'done' }, card({ title: 'other' })], todos: [] } });

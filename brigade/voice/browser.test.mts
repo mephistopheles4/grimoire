@@ -312,6 +312,7 @@ test('on Windows a false SystemRoot does not change which explorer.exe runs, nor
   assert.equal(options.env.PATH, `${win32.join(real, 'System32')};${real}`);
 });
 
+// Holds brigade-panel C105.
 test('GRIM-482: explorer.exe gets a link with a comma or an equals sign in quotes, as it else cuts or drops it, and any other as it is', async () => {
   const openedOn = async (platform: string, link: string) => {
     const { started, start } = noted();
