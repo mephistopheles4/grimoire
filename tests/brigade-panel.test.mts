@@ -313,6 +313,21 @@ test('claim 12: the app\'s variables pass only with a plain name, and its colour
   assert.equal(page.body.style.get('--text'), 'var(--color-text-primary)');
 });
 
+test('GRIM-799: in Claude the ground is the app\'s third background when it sent one, and in another app the first', async () => {
+  const kinds = ['background', 'text', 'border'].flatMap(part => ['primary', 'secondary', 'info', 'warning', 'danger'].map(kind => `--color-${part}-${kind}`));
+  const set = Object.fromEntries([...kinds, '--color-background-inverse', '--color-text-inverse'].map(name => [name, '#303030']));
+  const third = { '--color-background-tertiary': '#151515' };
+  const grounds = async (host: string, variables: Record<string, string>) => {
+    const { page } = await openPage({}, { host, context: { displayMode: 'fullscreen', styles: { variables } } });
+    return ['--ground', '--raised'].map(name => page.body.style.get(name));
+  };
+  const [first, raised] = ['var(--color-background-primary)', 'var(--color-background-secondary)'];
+  assert.deepEqual(await grounds('claude-code', { ...set, ...third }), ['var(--color-background-tertiary)', raised]);
+  assert.deepEqual(await grounds('claude-code', set), [first, raised]);
+  assert.deepEqual(await grounds('claude-code', third), [undefined, undefined], 'the third alone is no full set');
+  for (const host of ['codex', 'antigravity']) assert.deepEqual(await grounds(host, { ...set, ...third }), [first, raised]);
+});
+
 test('claim 12, brigade-panel C29: a link opens only on a press, through the app, and only to an https address with no userinfo, port or IP host', async () => {
   const pull = (number: string, url: string) => ({ number, state: 'open', title: `PR ${number}`, cardTitle: 'x', url });
   const urls = ['https://github.com/acme/harbour/pull/1', 'https://linear.app/acme/issue/HAR-1', 'https://github.com.evil.example/1', 'https://example.atlassian.net/browse/ABC-12', 'http://github.com/1', 'javascript:alert(1)', 'https://u@jira.example/x', 'https://jira.example:8443/x', 'https://1.2.3.4/x', 'https://jira.example/a/../b', 'https://localhost/x'];

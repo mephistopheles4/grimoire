@@ -59,13 +59,15 @@ K4. **The panel uses the app's colours as a full set or not at all.** The app ma
 
 | Panel | App variable |
 | --- | --- |
-| `ground`, `raised` | `--color-background-primary`, `--color-background-secondary` |
+| `ground`, `raised` | `--color-background-primary`, `--color-background-secondary`. In Claude, `ground` is `--color-background-tertiary` when the app sent it (K4a) |
 | `text`, `soft` | `--color-text-primary`, `--color-text-secondary` |
 | `edge`, `line` | `--color-border-primary`, `--color-border-secondary` |
 | `solid`, `on-solid` | `--color-background-inverse`, `--color-text-inverse` |
 | `you`, `you-bg`, `you-line` | `--color-text-info`, `--color-background-info`, `--color-border-info` |
 | `warn`, `warn-bg`, `warn-line` | `--color-text-warning`, `--color-background-warning`, `--color-border-warning` |
 | `bad`, `bad-bg`, `bad-line` | `--color-text-danger`, `--color-background-danger`, `--color-border-danger` |
+
+K4a. **In Claude the ground is the app's third background** (GRIM-799). In its dark theme the first one, `#303030`, is the colour of raised parts such as the message box, and brighter than `raised`. The third, `#151515`, is next to the app's own page, `#181818`, and `raised` stands out from it. The standard gives none of these names a meaning, so this holds for Claude alone, and without the third the ground is the first.
 
 K5. The panel's own colour names are declared on `body`, and the app's variables are set on the root element. So an app variable cannot replace a panel colour by having the same name. When the app's set is whole, `bridge.js` points each panel colour on `body` at the app's variable, and checks the set again when the app's values change.
 
