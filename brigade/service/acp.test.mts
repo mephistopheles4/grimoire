@@ -133,7 +133,7 @@ after(async () => {
 const command = () => [process.execPath, AGENT, seat, SECRET];
 /** What the fake agent does, as `fake-agent.mts` reads it from plan.json. */
 type Offers = { efforts?: Record<string, string[]>; grouped?: boolean; bare?: boolean; ids?: Record<string, string>; fails?: { model?: string; thought_level?: string } };
-type Plan = { offers?: Offers } & { [Name in 'agentInfo' | 'ask' | 'asks' | 'cancels' | 'capabilities' | 'errors' | 'first' | 'hangs' | 'helper' | 'holdsCancel' | 'holdsClose' | 'holdsResume' | 'leaves' | 'messages' | 'modes' | 'peerMessage' | 'peerResults' | 'promptSteers' | 'remoteOff' | 'replay' | 'replayAsks' | 'results' | 'resumeModes' | 'server' | 'stays' | 'stderr' | 'steering' | 'swaps' | 'updates' | 'usage']?: unknown } & { remote?: { [Name in 'hangs' | 'error' | 'tool' | 'usage' | 'mode' | 'text' | 'late' | 'exits']?: unknown } };
+type Plan = { offers?: Offers } & { [Name in 'agentInfo' | 'ask' | 'asks' | 'cancels' | 'capabilities' | 'errors' | 'first' | 'hangs' | 'helper' | 'holdsCancel' | 'holdsClose' | 'holdsResume' | 'leaves' | 'messages' | 'modes' | 'peerMessage' | 'peerResults' | 'promptSteers' | 'refuses' | 'remoteOff' | 'replay' | 'replayAsks' | 'results' | 'resumeModes' | 'server' | 'stays' | 'stderr' | 'steering' | 'swaps' | 'updates' | 'usage']?: unknown } & { remote?: { [Name in 'hangs' | 'error' | 'tool' | 'usage' | 'mode' | 'text' | 'late' | 'exits']?: unknown } };
 const plan = (value: Plan) => writeFileSync(join(seat, 'plan.json'), JSON.stringify(value));
 const trust = (value: string | string[]) => writeFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), typeof value === 'string' ? value : JSON.stringify({ trustedWorkspaces: value }));
 
@@ -1082,6 +1082,27 @@ test('claim 28: an agent\'s error text is in the service log, and in no answer, 
     if (name !== 'dies') assert.equal(line.message, SECRET);
   }
   assert.deepEqual(lines.filter(line => line.what === 'unlock'), [], 'every unlock left its worktree unlocked');
+});
+
+// Holds brigade-service C192.
+test('GRIM-773: a prompt that the agent refuses fails the member\'s turn, and the news of a loss in it goes to the lead', LIMIT, async () => {
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead, { name: 'busy' });
+  await becomes('idle', 'busy');
+  plan({ refuses: 'busy has ended' });
+  await run(lead, { name: 'sender' });
+  await becomes('idle', 'sender');
+  await lead.call('send', { member: 'busy', message: 'hang' });
+  const sender = await connect(at, { folder: recordOf('sender').worktree });
+  assert.match(await sender.call('send', { member: 'busy', message: 'say hello' }), /held/);
+  const told = [await lead.call('stop', { member: 'busy' })];
+  await becomes('failed', 'sender');
+  assert.equal(recordOf('sender').reason, 'turn');
+  await waitFor('the lead hears of the loss', async () => {
+    told.push(...(await textsOf(lead, 'status')));
+    return told.some(text => text.includes(INBOX_SAYS.lostHeld('busy', 1)));
+  });
 });
 
 // Holds brigade-service C121.

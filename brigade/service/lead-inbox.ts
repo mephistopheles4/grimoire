@@ -56,6 +56,8 @@ type Held = {
   rides?: boolean
   /** What a line of the service's own tells of lost messages, for a hand-over to carry it (brigade-service C192). */
   news?: CarriedNews
+  /** It is for this lead alone, so a take-over leaves it here (GRIM-773). */
+  stays?: boolean
   /** An oracle message's own text, before a count of dropped ones was put ahead of it. */
   base?: string
 }
@@ -302,9 +304,9 @@ export function openLeadInboxes({ settings, isOpen, onLosable, crashSays }: Lead
   }
 
   /** Puts a line of the service's own in a lead's inbox. One that rides wakes nobody. */
-  function put(id: string, { text, firstLine = FIRST_LINES.serviceToLead, folder, isRiding = false, news }: { text: string; firstLine?: string; folder?: string; isRiding?: boolean; news?: CarriedNews }): ServiceLine {
+  function put(id: string, { text, firstLine = FIRST_LINES.serviceToLead, folder, isRiding = false, news, stays }: { text: string; firstLine?: string; folder?: string; isRiding?: boolean; news?: CarriedNews; stays?: boolean }): ServiceLine {
     const box = boxOf(id)
-    const held = add(box, { kind: 'service', text, firstLine, ...(folder === undefined ? {} : { folder }), ...(isRiding ? { rides: true } : {}), ...(news ? { news } : {}) })
+    const held = add(box, { kind: 'service', text, firstLine, ...(folder === undefined ? {} : { folder }), ...(isRiding ? { rides: true } : {}), ...(news ? { news } : {}), ...(stays ? { stays } : {}) })
     if (!isRiding) wakeAll(box)
     return held
   }
@@ -722,7 +724,7 @@ export function openLeadInboxes({ settings, isOpen, onLosable, crashSays }: Lead
   /**
    * Moves a gone lead's waiting messages to the lead that takes over, while its room lasts: those of `members` alone,
    * when given (GRIM-526). News of lost messages stays, for the lead that sent them may come back (GRIM-770): the other
-   * gets a copy, once, but none of a crash's, which every lead was told of.
+   * gets a copy, once, but none of a crash's, which every lead was told of. What is for the gone lead alone stays too.
    */
   function move(fromId: string, toId: string, members?: ReadonlySet<string>): void {
     const from = boxes.get(fromId)
@@ -734,7 +736,7 @@ export function openLeadInboxes({ settings, isOpen, onLosable, crashSays }: Lead
         put(toId, { text: held.text, news: held.news })
         held.news = { ...held.news, copied: true }
       }
-    const eligible = from.held.filter(held => mayMove(held) && !held.news && (!members || (held.from !== undefined && members.has(held.from))))
+    const eligible = from.held.filter(held => mayMove(held) && !held.news && !held.stays && (!members || (held.from !== undefined && members.has(held.from))))
     const moving = eligible.slice(0, Math.max(0, settings.maxHeld - roomOf(to)))
     if (moving.length === 0) return
     for (const held of moving) handOn(held, to)
