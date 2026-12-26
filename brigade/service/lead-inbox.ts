@@ -56,8 +56,6 @@ type Held = {
   rides?: boolean
   /** What a line of the service's own tells of lost messages, for a hand-over to carry it (brigade-service C189). */
   news?: CarriedNews
-  /** A lead that took over has a copy of that news already. */
-  isCopied?: boolean
   /** An oracle message's own text, before a count of dropped ones was put ahead of it. */
   base?: string
 }
@@ -705,9 +703,9 @@ export function openLeadInboxes({ settings, isOpen, onNewsTaken }: LeadInboxesOp
     const to = boxOf(toId)
     if (!members)
       for (const held of from.held) {
-        if (held.news?.kind !== 'lost' || held.isCopied) continue
-        held.isCopied = true
+        if (held.news?.kind !== 'lost' || held.news.copied) continue
         put(toId, { text: held.text, news: held.news })
+        held.news = { ...held.news, copied: true }
       }
     const eligible = from.held.filter(held => mayMove(held) && !held.news && (!members || (held.from !== undefined && members.has(held.from))))
     const moving = eligible.slice(0, Math.max(0, settings.maxHeld - roomOf(to)))

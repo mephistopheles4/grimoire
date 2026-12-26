@@ -37,7 +37,8 @@ before any member resumes.
   writes the file anew from its own state. From GRIM-770 the file also names the
   members that news still on its way to a sender is about, and keeps why a
   restart did not bring a member back, as one of a fixed list of words, with
-  whether its lead was told. The next service takes that last part on after a
+  whether its lead was told, also for one that still waited its turn to resume.
+  The next service takes that last part on after a
   restart too. An older copy does not know the file,
   so one it left can later name a member falsely.
 - **Read as outside input.** The next service takes the file by rename, reads it
