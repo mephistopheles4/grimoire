@@ -378,7 +378,8 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
 .refused li { font-size: var(--vl-t-annot); }
 /* The note and its button are one row at one height. The answer follows the
    button, and takes its own line where the row is narrow. */
-.gt-send-wrap { display: flex; align-items: center; min-width: 0; }
+.gt-send-wrap { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; width: 27rem; }
+.gt-send-wrap .gt-storage { flex: 1 1 100%; margin-top: var(--vl-s1); }
 .gt-send-note { flex: 0 1 auto; width: 14rem; min-width: 0; height: 30px; margin-right: var(--vl-s1); font-size: var(--vl-t-micro);
   text-overflow: ellipsis; }
 .gt-send-wrap .vl-tool-chip { flex: none; }
@@ -403,7 +404,7 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
   .head .vl-tool-chip--scheme { width: var(--vl-control-h); }
   .head-end--send { flex: 1 1 100%; min-width: 0; }
   .gt-send-wrap { flex: 1 1 0; flex-wrap: wrap; }
-  .gt-send-note { flex: 1 1 0; height: var(--vl-control-h); }
+  .gt-send-note { flex: 1 1 120px; height: var(--vl-control-h); }
   .gt-send-wrap .vl-field-note { flex: 1 1 100%; }
   .gt-send-wrap .vl-field-note:not(:empty) { margin-left: 0; }
   .side-head .grp-k { line-height: var(--vl-control-h); }
@@ -1892,10 +1893,9 @@ function start() {
   function getHostState() {
     const maxMove = Math.max(0, S.states.length - 1);
     const runObj = SHEET.presets[S.run];
-    /* In a Claude chat the note is kept too: it would go when the card loads again. */
-    const note = window.pageLink?.isQuiet && document.querySelector('[data-send-note]')?.value;
+    const note = document.querySelector('[data-send-note]')?.value;
     return {
-      ...(note ? { note } : {}),
+      ...(note !== undefined ? { note } : {}),
       graphId: SHEET.id,
       runIndex: S.run,
       runName: runObj ? runObj.name : '',
@@ -2031,20 +2031,29 @@ function start() {
     if (!headEnd || headEnd.querySelector('[data-send]')) return;
     const wrap = document.createElement('div');
     wrap.className = 'gt-send-wrap';
-    const noteEl = document.createElement('input');
-    noteEl.type = 'text';
-    noteEl.className = 'vl-input gt-send-note';
+    function add(tag, className, text) {
+      const el = document.createElement(tag);
+      el.className = className;
+      if (tag === 'button') el.type = 'button';
+      if (text) el.textContent = text;
+      wrap.appendChild(el);
+      return el;
+    }
+    const noteEl = add('input', 'vl-input gt-send-note');
     noteEl.placeholder = 'Note for agent (optional)';
     noteEl.setAttribute('aria-label', 'Note for agent');
     noteEl.setAttribute('data-send-note', '');
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'vl-tool-chip vl-tool-chip--on';
+    noteEl.setAttribute('aria-describedby', 'gt-storage');
+    noteEl.addEventListener('input', () => { window.pageLink.saveState(getHostState()); });
+    const btn = add('button', 'vl-tool-chip vl-tool-chip--on', 'Send view to agent');
     btn.setAttribute('data-send', '');
-    btn.textContent = 'Send view to agent';
-    const statusEl = document.createElement('span');
-    statusEl.className = 'vl-field-note';
+    const resetEl = add('button', 'vl-tool-chip vl-tool-chip--ghost reset', 'Reset');
+    const statusEl = add('span', 'vl-field-note');
     statusEl.setAttribute('aria-live', 'polite');
+    const storage = add('span', 'vl-field-note gt-storage', window.pageLink.isQuiet
+      ? 'This card keeps your note until you press Reset.'
+      : 'Brigade saves your note on this computer until you press Reset.');
+    storage.id = 'gt-storage';
     btn.addEventListener('click', async function () {
       const st = getHostState();
       const activeNodeId = S?.open ?? null;
@@ -2055,26 +2064,16 @@ function start() {
       const res = await window.pageLink.send(summary, payload);
       if (res === true || (res && typeof res === 'object' && res.ok)) {
         statusEl.textContent = 'Sent.';
-      } else {
+      } else if (!window.pageLink.wasKept) {
         statusEl.textContent = 'Could not send right now.';
       }
     });
-    wrap.appendChild(noteEl);
-    wrap.appendChild(btn);
-    if (window.pageLink.isQuiet) {
-      noteEl.addEventListener('input', () => { window.pageLink.saveState(getHostState()); });
-      const start = getHostState();
-      const resetEl = document.createElement('button');
-      resetEl.type = 'button';
-      resetEl.className = 'vl-tool-chip vl-tool-chip--ghost reset';
-      resetEl.textContent = 'Reset';
-      resetEl.addEventListener('click', () => {
-        setHostState({ ...start, note: '' });
-        window.pageLink.saveState(null, { reset: true });
-      });
-      wrap.appendChild(resetEl);
-    }
-    wrap.appendChild(statusEl);
+    const start = getHostState();
+    resetEl.addEventListener('click', () => {
+      setHostState({ ...start, note: '' });
+      statusEl.textContent = '';
+      window.pageLink.saveState(null, { reset: true });
+    });
     headEnd.classList.add('head-end--send');
     headEnd.insertBefore(wrap, tourBtn || $('schemeToggle'));
   }

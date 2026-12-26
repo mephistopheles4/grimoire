@@ -95,3 +95,5 @@ container image has Chromium.
 **C42.** A page in a Claude chat asks for the height of what it shows, at most 640 px, and asks again when that changes. Over 640 px it scrolls in its card. In the app's full view and in a pane a page fills what it is given, with no empty band and no scroll bar it doesn't need.
 
 **C46.** In Codex and Antigravity, if the chat changes a page while **Open in browser** is on its way, the browser gets the answers saved for the new data. If there are none, the page carries over the answers that still fit. This holds even when the pane finishes reloading before the press reaches the service.
+
+**C47.** Hosted groundtrack tells the person where it saves the note. The note follows the view through a reload and **Open in browser**. **Reset** restores the starting view and clears the saved note.
