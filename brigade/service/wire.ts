@@ -117,6 +117,12 @@ export function clientName(params: unknown): string | undefined {
   return typeof name === 'string' ? name : undefined
 }
 
+/** The version a client gives itself in its `initialize`. */
+export function clientVersion(params: unknown): string | undefined {
+  const version = ((params as Message | undefined)?.clientInfo as Message | undefined)?.version
+  return typeof version === 'string' ? version : undefined
+}
+
 export function send(socket: Socket, message: Control | Message): void {
   socket.write(`${JSON.stringify(message)}\n`)
 }

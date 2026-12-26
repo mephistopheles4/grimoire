@@ -27,7 +27,7 @@ import type { Seats } from './seats.ts'
 import type { VoiceBrowser } from '../voice/browser.ts'
 import type { PhoneCalls } from './phone-calls.ts'
 import type { Wakes } from './wakes.ts'
-import { BrigadeTransport, clientName, hostOf, offersRoots, protocolOf, showsPages } from './wire.ts'
+import { BrigadeTransport, clientName, clientVersion, hostOf, offersRoots, protocolOf, showsPages } from './wire.ts'
 import type { Host, Message } from './wire.ts'
 import { leftToTakeBack, refusalText, REFUSALS, RESTART_SAYS } from './words.ts'
 
@@ -250,6 +250,7 @@ function handleInitialize(params: Message, service: McpService, who: Caller): Re
   who.host = hostOf(params, who.host)
   who.hasPage = showsPages(params)
   who.client = clientName(params)
+  who.clientVersion = clientVersion(params)
   who.offersRoots = offersRoots(params)
   who.isGreeted = true
   const notes = [

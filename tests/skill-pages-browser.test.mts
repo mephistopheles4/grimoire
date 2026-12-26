@@ -350,6 +350,7 @@ async function openServiceAndClient({ opener, greeting = { capabilities: { exten
       ackTimeoutMs: 10 * HANG_MS,
       waitTimeoutMs: 10 * HANG_MS,
       authTimeoutMs: 10 * HANG_MS,
+      selfCheckHoldMs: 5_000,
     },
   });
   cleanups.push(() => service!.close());
@@ -604,11 +605,11 @@ const PICKS_JOB = `(() => {
 })()`;
 
 /** The app with the skill pages in it, whose long timers a test runs itself. The test fails at its end when a page broke one of the app's rules. */
-async function openPaneHost(client: Client, openings: Opening[], hostContext: object = {}, callMeta?: object) {
+async function openPaneHost(client: Client, openings: Opening[], hostContext: object = {}, callMeta?: object, hostVersion?: string) {
   const page = (await client.ask('resources/read', { uri: SKILL_PAGE_URI })).contents[0].text;
   const html = page.replace('<head>', () => `<head><script>${watched(true)}</script>`);
   assert.notEqual(html, page, 'the page has a head to put the timers in');
-  const host = await openAppHost({ ask: client.ask, html, openings, hostContext, callMeta });
+  const host = await openAppHost({ ask: client.ask, html, openings, hostContext, callMeta, hostVersion });
   cleanups.push(() => host.close());
   lastHost = host;
   return host;
@@ -1526,6 +1527,81 @@ test('in a Claude chat a page whose first call the app held opens in the browser
   await pane.iframeJs(pressing('Open in browser'));
   await isNow(pane, 'Popped out', 'the card goes on, and says where the page is');
   assert.equal(openedUrls.length, 1);
+});
+
+const LOOKS = { displayMode: 'inline', theme: 'dark', safeAreaInsets: { top: 0, right: 0, bottom: 8, left: 0 } };
+/** The self-check in an app where one thing is broken, and the step that then fails. */
+const SELF_CHECKS: { what: string; fails?: string; mount?: Mount; looks?: object; hostVersion?: string; breaks?: (host: AppHost) => void; isSlow?: boolean }[] = [
+  { what: 'nothing is broken' },
+  { what: 'the opening and the answers come as text', mount: { opening: 'text', strip: true } },
+  { what: 'the opening never comes', mount: { opening: 'never' } },
+  { what: 'the app tells no version', fails: 'versions', hostVersion: '' },
+  { what: 'the app cuts a long answer', fails: 'answer', breaks: host => { host.passes = (args, answer) => (args.payload?.step === 'big' ? { content: [], structuredContent: { ok: true, big: 'x'.repeat(1000) } } : answer); } },
+  { what: 'the app gives up on a long call', fails: 'waits', breaks: host => { host.passes = (args, answer) => (args.payload?.step === 'hold' ? { isError: true, content: [{ type: 'text', text: 'Timed out.' }] } : answer); } },
+  {
+    what: 'the app makes one call at a time',
+    fails: 'waits',
+    breaks: host => {
+      const long = Promise.withResolvers<void>();
+      host.holds = args => (args.payload?.step === 'beside' ? long.promise : undefined);
+      host.passes = (args, answer) => (args.payload?.step === 'hold' && long.resolve(), answer);
+    },
+  },
+  { what: 'the app tells no theme', fails: 'look', looks: { ...LOOKS, theme: undefined } },
+  { what: 'a call waits for somebody', fails: 'times', isSlow: true },
+];
+
+test('the self-check passes in an app where all works, and fails the one step that is broken', IN_CHROME, async () => {
+  const { client, dir } = await openServiceAndClient({ greeting: { ...CLAUDE_DRAWS, clientInfo: { name: 'claude-code', version: '9.8.7' } } });
+  const openTab = await getBrowser();
+  const checked = await Promise.all(SELF_CHECKS.map(async ({ what, mount, looks = LOOKS, hostVersion, breaks, isSlow }, at) => {
+    const card = `toolu_check_${at}`;
+    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'self-check', surface: 'mcp-app', title: 'Mine', path: EXAMPLE_BOX, data: { title: 'Mine' } }, ...inClaude(card) });
+    const { pageId, title } = opened.structuredContent;
+    assert.equal(title, 'Self-check', 'it takes nothing but its name');
+    const host = await openPaneHost(client, [opened], looks, OF_CLAUDE_PAGE, hostVersion);
+    breaks?.(host);
+    // The page's clock stands still, so a slow runner fails no step. By that clock the slow call takes 2 s.
+    const [started, clocked, asked, slow] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const { holds } = host;
+    host.holds = args => {
+      if (args.op === 'init') return (started.resolve(), clocked.promise);
+      return isSlow && args.payload?.step === 'versions' ? (asked.resolve(), slow.promise) : holds(args);
+    };
+    const pane = await openTab(host.urlOf(0, { card, ...mount }));
+    cleanups.push(() => pane.close());
+    if (mount?.opening === 'never') await waitFor(async () => (await pane.iframeJs(RUN_DUE), opsOf(host).includes('init')), `${what}: the page asks for itself`);
+    await comes(started.promise, `${what}: the page starts`);
+    await pane.iframeJs('window.__clock = 0; performance.now = () => window.__clock');
+    clocked.resolve();
+    if (isSlow) {
+      await comes(asked.promise, `${what}: the slow call`);
+      await pane.iframeJs('window.__clock = 2000');
+      slow.resolve();
+    }
+    const { content, structuredContent } = await client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
+    await waitFor(async () => (await pane.iframeJs("document.querySelector('#self-check-says').textContent")) === content[0].text, `${what}: the card shows the result`);
+    return { what, card, host, pane, text: content[0].text, result: structuredContent, isSlow };
+  }));
+  for (const [at, { what, text, result }] of checked.entries()) {
+    const { fails } = SELF_CHECKS[at]!;
+    assert.deepEqual(result.steps.filter((one: any) => one.result !== 'pass').map((one: any) => one.step), fails ? [fails] : [], `${what}: ${text}`);
+    assert.equal(result.isPassed, !fails, what);
+  }
+  assert.match(checked[0]!.text, /^Self-check: pass, 6 of 6 steps passed\.\n1\. Versions: pass \(grimoire: 1\.0\.0, Claude Code: 9\.8\.7, app: 1\.0\)\n2\. .*: pass \(by: card and data\)/);
+
+  assert.deepEqual(checked.slice(0, 2).map(({ result }) => result.steps[2].facts), ['data', 'text'].map(as => ({ bytes: 1_048_576, as })));
+
+  const { card, host } = checked[0]!;
+  const before = host.hostCalls.length;
+  const again = await openTab(host.urlOf(0, { card }));
+  cleanups.push(() => again.close());
+  await waitFor(async () => (await again.iframeJs("document.querySelector('#self-check-says')?.textContent ?? ''")).endsWith('\nmounted again: 1'), 'the card that comes back says so');
+  assert.deepEqual(host.hostCalls.slice(before).map(call => call.arguments.payload?.step ?? call.arguments.op), ['init', 'again'], 'and repeats nothing');
+
+  const log = readFileSync(join(dir, 'page-check.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(log.map(line => line.result ?? line.note).sort(), [...SELF_CHECKS.map(one => (one.fails ? 'fail' : 'pass')), 'mounted again'].sort());
+  assert.doesNotMatch(JSON.stringify(log), /Mine|Timed out|Refused|toolu|test-host/);
 });
 
 const BLOCKED = { isError: true, content: [{ type: 'text', text: 'Refused: Blocked in test.' }] };

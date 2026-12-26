@@ -23,7 +23,7 @@ export type AppHost = Awaited<ReturnType<typeof openAppHost>>;
 const inScript = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
 
 /** Plays the app for the page `html`, opened by each of `openings`. */
-export async function openAppHost({ ask, html, openings, hostContext = {}, callMeta }: { ask: Ask; html: string; openings: Opening[]; hostContext?: object; /** What the app says of each call of the page. */ callMeta?: object }) {
+export async function openAppHost({ ask, html, openings, hostContext = {}, callMeta, hostVersion = '1.0' }: { ask: Ask; html: string; openings: Opening[]; hostContext?: object; hostVersion?: string; /** What the app says of each call of the page. */ callMeta?: object }) {
   const forPage = new Set<string>((await ask('tools/list')).tools.filter((tool: any) => tool._meta?.ui?.visibility?.includes('app')).map((tool: any) => tool.name));
   const problems: string[] = [];
   const hostCalls: any[] = [];
@@ -36,6 +36,8 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
     trail: [] as string[],
     /** Which calls of the page wait before they go to the service, and for what: a call that is slow on its way. */
     holds: (_args: any): Promise<unknown> | undefined => undefined,
+    /** What the app makes of the service's answer to a call before the page gets it. */
+    passes: (_args: any, answer: any): any => answer,
     /** Until a test says that the person acted, the page is only loading, and may send nothing. */
     personActed: false,
     /** Where the page of an opening is mounted: its `pageId`, or the opening's place in the list. */
@@ -79,7 +81,7 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
           if (msg.jsonrpc !== '2.0') broke('a message that is not JSON-RPC 2.0');
           if (!isReady && /^(tools|resources)\\/|^ui\\/(message|open-link|request-display-mode)$/.test(msg.method ?? '')) broke(msg.method + ' before ui/notifications/initialized');
           if (msg.method === 'ui/initialize') {
-            tell({ id: msg.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'test-host', version: '1.0' }, hostCapabilities: {}, hostContext: ${inScript(context)} } });
+            tell({ id: msg.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'test-host', version: ${inScript(hostVersion)} }, hostCapabilities: {}, hostContext: ${inScript(context)} } });
           } else if (msg.method === 'ui/notifications/initialized') {
             isReady = true;
             if (opened) tell({ method: 'ui/notifications/tool-result', params: opened });
@@ -87,6 +89,9 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
             const call = () => fetch('/call?strip=${query.get('strip')}', { method: 'POST', body: JSON.stringify(msg.params) }).then(answer => answer.json());
             const answer = msg.params.arguments?.op === 'state' ? (lastSave = lastSave.then(call, call)) : call();
             tell({ id: msg.id, ...(await answer) });
+          } else if (msg.method === 'ui/request-display-mode') {
+            // As Claude does for a page that asks with no press of the person.
+            tell({ id: msg.id, error: { code: -32000, message: 'Refused: no press.' } });
           } else if (msg.method === 'ui/message' && window.__messageAnswer) {
             tell({ id: msg.id, ...window.__messageAnswer });
           }
@@ -112,7 +117,7 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
     const { structuredContent, ...text } = await ask('tools/call', { name: call.name, arguments: call.arguments, ...(callMeta ? { _meta: callMeta } : {}) });
     const { ok, elsewhere, view: given } = structuredContent ?? {};
     host.trail.push(`< ${named} ${JSON.stringify({ ok, elsewhere, given: given?.slice(0, 4) })}`);
-    return { result: strip || !structuredContent ? text : { ...text, structuredContent } };
+    return { result: host.passes(call.arguments ?? {}, strip || !structuredContent ? text : { ...text, structuredContent }) };
   };
 
   const server = http.createServer(async (request, response) => {

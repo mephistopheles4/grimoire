@@ -32,6 +32,8 @@
     hasSaved: false,
     lost: '',
     saveNotice: '',
+    /* How the opening's result told the page's id: 'data', 'text', or not at all. */
+    openedBy: '',
     /* The next connection takes the page from another copy: a load or the person's press does, a reconnect never. */
     takes: true,
     paused: false,
@@ -267,7 +269,7 @@
       refs.openBtn.setAttribute('aria-disabled', String(!state.connected || state.opening));
     }
     if (refs.popoutBtn) {
-      refs.popoutBtn.hidden = !state.pageId || state.closed || state.elsewhere;
+      refs.popoutBtn.hidden = !state.pageId || state.skill === 'self-check' || state.closed || state.elsewhere;
       refs.popoutLabel.textContent = state.poppedOut ? 'Reopen in browser' : 'Open in browser';
     }
     if (refs.detachedBanner) {
@@ -1216,6 +1218,21 @@
     sayInPlace(isShown ? 'This page is open in your browser.' : 'No browser shows this page now. NEXT: Ask in the chat for its link.');
   }
 
+  /* What the self-check's page measures with (brigade/pages/self-check.html). */
+  function linkCheck() {
+    window.pageLink.check = {
+      app: appNow(),
+      openedBy: function () { return state.openedBy; },
+      call: function (payload) {
+        var args = { op: 'check', pageId: state.pageId, payload: payload };
+        if (state.view) args.view = state.view;
+        return appNow().callServerTool({ name: 'skill_page_sync', arguments: args }, NO_TIMEOUT).then(function (res) {
+          return { answer: answerOf(res), as: res && res.structuredContent ? 'data' : 'text' };
+        });
+      }
+    };
+  }
+
   function start(res) {
     /* `connected` goes back to false when the app holds a call. Asking again then would bring older answers over the person's. */
     state.hasStarted = true;
@@ -1230,6 +1247,7 @@
     state.sentMark = String(res.sentMark || '');
     state.relays = res.relays !== false;
     state.starting = true;
+    if (res.skill === 'self-check') linkCheck();
     if (state.activeSkill) {
       /* Back from another card, whose answers and draft are the newer ones. */
       applyReload(res);
@@ -1247,7 +1265,8 @@
     setPaused(false);
     updateBar();
     showSent();
-    pollLoop();
+    /* No command goes to the self-check, and an app may ask the person about each call. */
+    if (res.skill !== 'self-check') pollLoop();
   }
 
   /* The page's id, from the opening's data or from the line of its own in its text. */
@@ -1270,6 +1289,7 @@
     app.addEventListener('toolresult', function (result) {
       var opening = openingOf(result);
       if (opening) {
+        state.openedBy = result.structuredContent && result.structuredContent.pageId ? 'data' : 'text';
         if (opening.inBrowser && !state.connected) {
           endAsInBrowser(opening.isShown);
           return;
