@@ -10,9 +10,9 @@ There are two ways, and you need one:
 - **[With Cloudflare's `cf`](#with-cloudflares-cf-without-a-token),** if you already use it: no token to make or guard.
 - **With a token,** for everybody else: [Windows](#with-a-token-on-windows), [macOS and Linux](#with-a-token-on-macos-and-linux).
 
-What was tried: the way with `cf`, on Windows 11 with lego 5.10.3 and `cf` 1.2.0. The script below runs the same `cf`
-commands, but in this form it ran only against a stand-in for `cf`. The rest, `cf` on macOS and Linux and all of the token way, follows the
-tools' own pages, and nobody has reported a try of it yet.
+What was tried: the way with `cf`, on Windows 11 with lego 5.10.3 and `cf` 1.2.0. The script and the two `.cmd` files below
+got a certificate from the authority's test server. Still untried in this form: the lines for the scheduled task, `cf` on macOS and
+Linux, and the token way. They follow the tools' own pages.
 
 ## With Cloudflare's cf, without a token
 
