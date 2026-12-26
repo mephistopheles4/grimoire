@@ -196,11 +196,6 @@ function cardOf(meta: unknown): string | undefined {
   return typeof id === 'string' && id ? id : undefined
 }
 
-/** An opening's answer without what is on the page: Claude keeps a call's answer in the transcript and with the card. The page asks for the rest itself. */
-function withoutData({ data: _data, extra: _extra, savedState: _savedState, ...rest }: Record<string, unknown>): Record<string, unknown> {
-  return rest
-}
-
 function errorResult(refused: string): ExtraToolCallResult {
   return {
     content: [{ type: 'text', text: refusalText({ refused }) }],
@@ -454,7 +449,8 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         return {
           content: [{ type: 'text', text: lines.join('\n') }],
           structuredContent: {
-            ...(isClaudeThatDraws(who) ? withoutData(res.structuredContent) : res.structuredContent),
+            // Nothing of what is on the page: the app gives this to its model. The page asks for its data itself.
+            ...res.structuredContent,
             surface: res.surface,
             ...(isElsewhere ? { inBrowser: true, isShown: res.isShown } : {}),
             ...(url ? { url } : {}),
@@ -469,7 +465,6 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if ('refused' in res) return errorResult(res.refused)
         return {
           content: [{ type: 'text', text: res.envelope }],
-          structuredContent: { status: 'answered', pageId: args.pageId },
           includeInbox: true,
         }
       }
@@ -496,7 +491,6 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if ('refused' in res) return errorResult(res.refused)
         return {
           content: [{ type: 'text', text: res.envelope }],
-          structuredContent: { status: 'answered', pageId: args.pageId },
           includeInbox: true,
         }
       }
@@ -508,7 +502,6 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if (res.status === 'submitted') {
           return {
             content: [{ type: 'text', text: `${res.submission.firstLine}\n${res.submission.envelope}` }],
-            structuredContent: { status: 'submitted', pageId: args.pageId },
             includeInbox: true,
           }
         }
@@ -518,7 +511,6 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         }
         return {
           content: [{ type: 'text', text: `Skill page ${res.status} (pageId=${String(args.pageId)}).` }],
-          structuredContent: { status: res.status, pageId: args.pageId },
           includeInbox: true,
         }
       }
@@ -528,7 +520,6 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if ('refused' in res) return errorResult(res.refused)
         return {
           content: [{ type: 'text', text: `Skill page closed (pageId=${res.pageId}).` }],
-          structuredContent: { closed: true, pageId: res.pageId },
           includeInbox: true,
         }
       }

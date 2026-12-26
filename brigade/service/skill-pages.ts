@@ -712,9 +712,6 @@ export function openSkillPages(options: SkillPagesOptions) {
             kind: existing.skill,
             title: existing.title,
             summary: existing.summary,
-            data: existing.data,
-            extra: existing.extra,
-            savedState: existing.savedState,
             poppedOut: existing.poppedOut,
           },
         }
@@ -792,9 +789,6 @@ export function openSkillPages(options: SkillPagesOptions) {
           kind: session.skill,
           title: session.title,
           summary: session.summary,
-          data: session.data,
-          extra: session.extra,
-          savedState: session.savedState,
           poppedOut: session.poppedOut,
         },
       }
