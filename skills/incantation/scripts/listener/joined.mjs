@@ -191,7 +191,7 @@ export function makeJoined(voice, parts) {
     const text = cleanText(raw, knobs.maxSayChars);
     const line = { by: from.key, name, text, ask: isAsk, after, voice, reply: answer };
     if (!text || (!state.voiceMuted && !parts.speak.player.available) || lanes[from.key].inSay >= 1 + knobs.sayQueueMax) return answer('say-failed');
-    const counts = state.voiceMuted ? () => (parts.speak.lineCounts(line), parts.show.showLine(text, name), answer('muted')) : undefined;
+    const counts = () => (parts.speak.lineCounts(line), parts.show.showLine(text, name), answer('muted'));
     parts.speak.queueLine({ ...line, counts, started: () => (answer('speaking'), () => {}) });
   };
   // May a joined chat act? Words that nobody has placed yet can be for it, a "no, wait" included, so its answer waits for them.

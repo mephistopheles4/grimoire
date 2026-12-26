@@ -1268,3 +1268,49 @@ for (const by of ['Wisp', 'Chef']) {
     assert.equal(s.of('turn').length, by === 'Chef' ? 1 : 0);
   });
 }
+
+/** Holds the audio of the next line: `asked` once the engine is asked for it, and `made` gives it. */
+function holdAudio(r: any) {
+  const make = r.engine.synthesize;
+  let made!: () => void;
+  const asked = new Promise<void>(ask => {
+    r.engine.synthesize = async (text: string, voice?: string) => {
+      r.engine.synthesize = make;
+      ask();
+      await new Promise<void>(done => (made = done));
+      return make(text, voice);
+    };
+  });
+  return { asked, made: () => made() };
+}
+
+test("GRIM-779: a joined chat's line counts as said, with no sound, when the voice is muted while its audio is made", async t => {
+  const r = await roomRig(t);
+  const s = await r.join();
+  await r.says('Chef, count the files.');
+  await s.turn(1);
+  const before = r.played();
+  const audio = holdAudio(r);
+  const line = s.say('Two folders.', 1);
+  await audio.asked;
+  await cli(r.home, 'mute-voice');
+  audio.made();
+  assert.equal(await line, 'muted');
+  assert.deepEqual(r.played(), before);
+});
+
+test("GRIM-779: a line of the listener's own is dropped when the voice is muted while its audio is made", async t => {
+  const r = await roomRig(t, { settings: { cues: [] } });
+  const s = await r.join();
+  await r.says('Chef, one.');
+  s.send({ type: 'state', turn: (await s.turn(1)).n, is: 'waits' });
+  await s.read();
+  const before = r.played();
+  const audio = holdAudio(r);
+  r.push(1000, 135);
+  await audio.asked;
+  await cli(r.home, 'mute-voice');
+  audio.made();
+  assert.equal(await s.say('Done.', 1), 'muted', 'a later line has its turn');
+  assert.deepEqual(r.played(), before);
+});

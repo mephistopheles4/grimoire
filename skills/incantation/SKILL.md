@@ -126,7 +126,7 @@ steps for each line:
 2. Run `node <skill base>/scripts/listen.mjs say <8 hex>` with the same 8 digits.
    It reads that one file, deletes it, plays the line in the person's voice and
    prints one line: `speaking` once the audio starts (with your voice muted,
-   at once, and no audio is made), or `say-refused` (empty, or
+   once its turn comes, and no audio is made), or `say-refused` (empty, or
    longer than 800 characters: say the first fact and put the rest in chat),
    `say-busy` (too many lines waiting), `say-failed` (the line was not turned into
    audio, or was cut with the line before it), `say-held` (the person spoke, and

@@ -1068,3 +1068,34 @@ test('GRIM-57: a recorder that ignores the stop signal is killed once the grace 
   assert.deepEqual(child.signals, ['SIGTERM', 'SIGKILL']);
   assert.equal(gone, true, 'stop returns once the recorder has exited');
 });
+
+for (const [when, hold] of [['its audio is made', true], ['it waits for the person to finish', false]] as [string, boolean][]) {
+  test(`GRIM-779: a line makes no sound when the voice is muted while ${when}`, async t => {
+    let made!: (wav: Buffer) => void;
+    const r = await live(t, { engineOptions: { text: () => 'you', ...(hold && { synth: () => new Promise(done => (made = done)) }) } });
+    r.push(1000, 34);
+    if (!hold) r.push(3163, 5);
+    const line = spoken(r, 'A line.');
+    await until(() => r.engine.synthesized.includes('A line.'), 'the audio of the line is asked for');
+    if (!hold) assert.ok(await heldBack(r, 'A line.'));
+    assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
+    if (hold) made(Buffer.from('RIFF-late'));
+    else r.push(1000, 15);
+    assert.equal(await line, 'speaking\n', 'it counts as played, as on a voice that was muted before');
+    assert.equal(r.player.plays.length, 0);
+  });
+}
+
+test('GRIM-779: on a muted voice too, a line that comes while the person is speaking is held', async t => {
+  const r = await live(t, { engineOptions: { text: 'Yes.' } });
+  assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
+  r.push(1000, 34);
+  r.push(3163, 10);
+  const line = spoken(r, 'Shall I tidy the list?');
+  await cli(r.home, 'ping');
+  r.push(3163, 5);
+  r.push(1000, 15);
+  await written(r, 1);
+  assert.match(await wait(r.home), /"Yes\."\n(?:.*\n)*plays 0\n/, 'the words began before the line, so no line came before them');
+  assert.equal(await line, 'say-held\n');
+});
