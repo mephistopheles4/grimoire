@@ -403,3 +403,53 @@ for (const isResumed of [false, true])
     assert.equal(count(told, 'holds back'), isResumed ? 0 : 1);
     assert.equal(count(told, RESUME_SAYS.heldBack('a', 3)), isResumed ? 0 : 1);
   });
+
+for (const how of ['a stop', 'a stop that ends first', 'a restart', 'a program that cannot be ended'] as const)
+  test(`brigade-service C192 (GRIM-773): news of a loss that a harness refused is told to the lead once, also when ${how} meets it`, async t => {
+    const at = await threeHeld(t);
+    await at.call(at.lead, 'stop', { member: 'a' });
+    at.forget();
+    // The adapter tells of the refusal once the program has ended, which the service's own stop waits for too: either may be first.
+    at.b.onStop = () => at.b.events.failed('turn');
+    let lead = at.lead;
+    if (how === 'a stop') await at.call(lead, 'stop', { member: 'b' });
+    else if (how === 'a stop that ends first') {
+      at.b.onStop = () => {};
+      await at.call(lead, 'stop', { member: 'b' });
+      at.b.events.failed('turn');
+      await settle();
+    } else if (how === 'a restart') {
+      await at.restart();
+      lead = await at.back(at.ids[0]);
+    } else {
+      at.b.onStop = () => {};
+      at.b.events.failed('stop');
+      await settle();
+      await at.call(lead, 'stop', { member: 'b' });
+    }
+    assert.equal(count(at.inbox(lead), INBOX_SAYS.lostHeld('a', 1)), 1);
+  });
+
+for (const [how, end] of [
+  ['resumed at the second try', async at => {
+    assert.match(await at.call(at.lead, 'resume', { member: 'a' }), /^Refused/);
+    at.harness.failsResume = false;
+    assert.match(await at.call(at.lead, 'resume', { member: 'a' }), /^Resumed a/);
+  }],
+  ['stopped during a resume', async at => {
+    Object.assign(at.harness, { failsResume: false, holdsResume: true });
+    const resumes = at.call(at.lead, 'resume', { member: 'a' });
+    await settle();
+    await at.call(at.lead, 'stop', { member: 'a' });
+    await resumes;
+  }],
+] satisfies [string, (at: Awaited<ReturnType<typeof threeHeld>>) => Promise<void>][])
+  test(`brigade-service C193 (GRIM-773): no lead reads that a member holds messages back once it was ${how}`, async t => {
+    const at = await threeHeld(t);
+    at.forget();
+    at.harness.failsResume = true;
+    await at.restart();
+    const lead = await at.back(at.ids[0]);
+    await end({ ...at, lead });
+    for (const who of [lead, await at.back(at.ids[1])]) assert.equal(count(at.inbox(who), 'holds back'), 0);
+  });

@@ -1615,11 +1615,21 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     },
     failed: (reason, problem) => {
       if (reason !== 'stop') member.running = undefined
-      if (member.stopping) return files.error(reason, problem, member.record.id)
+      // It may never have read that news, so its lead hears it as the member ends (brigade-service C192). 'stop': the
+      // program that refused it could not be ended.
       const { turnNews } = member
-      // It may never have read that news, so its lead hears it (brigade-service C192).
-      if (reason === 'turn' && turnNews && !member.newsOut.includes(turnNews)) member.newsOut.push(turnNews)
-      fail(member, reason, problem)
+      member.turnNews = undefined
+      if (reason !== 'ended' && turnNews) {
+        const id = leadOfKey(member.record.lead)?.id
+        if (isLive(member.record)) member.newsOut = [...new Set([...member.newsOut, turnNews])]
+        // A stop that met the refusal has ended it already.
+        else if (id !== undefined) {
+          putNews(id, turnNews)
+          noteHolding()
+        }
+      }
+      if (member.stopping) files.error(reason, problem, member.record.id)
+      else fail(member, reason, problem)
     },
   })
 
@@ -3011,8 +3021,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     // It is back, so what an earlier restart could not do is no news.
     member.untold = undefined
     member.resumeNote = undefined
-    for (const { id, line } of member.heldNotes ?? []) inboxes.withdraw(leadIds.byId(id)?.id ?? id, line)
-    member.heldNotes = undefined
+    dropHeldNotes(member)
     return { text: [`Resumed ${record.name}: member ${record.id}. It is idle: send it a message to go on.`, running.said].filter(Boolean).join(' ') }
   }
 
@@ -3270,8 +3279,15 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   /** Why a member that cannot be resumed at all was not, in one of the fixed reasons (GRIM-559 C7). */
   const whyNot = (member: Member) => (harnesses.get(member.record.harness)?.resume ? 'program' : 'load')
 
+  /** Takes back what those leads have not read of it: the member is back, or what it held is lost, or it is told anew. */
+  function dropHeldNotes(member: Member): void {
+    for (const { id, line } of member.heldNotes ?? []) inboxes.withdraw(leadIds.byId(id)?.id ?? id, line)
+    member.heldNotes = undefined
+  }
+
   /** Tells each sender's lead how many messages a member that did not resume holds back (GRIM-559 C8). */
   function tellHeld(member: Member): void {
+    dropHeldNotes(member)
     member.heldNotes = [...leadsOf(member, member.held)].map(([id, count]) => ({ id, line: inboxes.put(id, { text: RESUME_SAYS.heldBack(member.record.name, count), firstLine: FIRST_LINES.service, stays: true }) }))
   }
 
@@ -3282,6 +3298,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
    */
   function tellLost(member: Member, lost: readonly Held[]): void {
     if (isClosing && (!handingOver || handingOver.has(member))) return
+    dropHeldNotes(member)
     const { name, id: ended } = member.record
     const peers = new Map<Member, number>()
     const rest = lost.filter(held => {
