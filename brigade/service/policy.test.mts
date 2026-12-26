@@ -140,6 +140,7 @@ test('claim 6: a request passed to the owner is denied at once with the reason o
   const { events, sent } = harness.members.get('worker')!;
   events.state('idle');
   const { id, given } = asks('worker');
+  assert.equal(await (await app()).call('send', { member: 'worker', message: 'Later.' }), 'held');
   assert.match(await lead.call('answer', { request: id, decision: 'owner', note: 'It needs  the\nnetwork.' }), /^Passed request [0-9a-f]+ of worker to the owner\./);
   assert.deepEqual([given, recordOf('worker').state], [[false], 'working']);
   assert.deepEqual(sent, [`Run npm test was denied. ${POLICY_SAYS.passed}`]);
@@ -170,6 +171,7 @@ test('claim 5: a request nobody answers is denied at its deadline with the reaso
   const asked = asks('worker');
   const shown = (await seen(lead)).worker.request;
   assert.equal(Date.parse(shown.deadline), Date.now() + DEFAULTS.answerMs);
+  assert.equal(await (await app()).call('send', { member: 'worker', message: 'Later.' }), 'held');
   assert.deepEqual([shown.kind, shown.title, shown.lines, shown.inputLength, shown.input], ['execute', 'Run npm test', 1, JSON.stringify({ rawInput: { command: 'npm test' } }).length, undefined]);
   t.mock.timers.tick(DEFAULTS.answerMs - 1);
   assert.deepEqual(asked.given, []);

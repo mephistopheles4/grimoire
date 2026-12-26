@@ -2480,13 +2480,20 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
 
   /**
    * Gives the member's oldest request its answer. False when it offers no option for that, and then nothing was answered.
-   * `next` is the service's message on it: queued before the member can go idle, so it goes ahead of any held one.
+   * `next` is the service's message on it: queued before the answer, which may end the turn at once, so it goes ahead of any held one.
    */
   function settle(member: Member, asked: Member['asks'][number], allow: boolean, entry: Omit<Answered, 'id' | 'at'>, says?: string, next?: string): boolean {
-    if (!asked.answer(allow, says)) return false
+    const notice: Notice | undefined = next !== undefined && member.running?.send ? { text: next } : undefined
+    if (notice) member.notices.push(notice)
+    let isAnswered = false
+    try {
+      isAnswered = asked.answer(allow, says)
+    } finally {
+      if (!isAnswered) member.notices = member.notices.filter(one => one !== notice)
+    }
+    if (!isAnswered) return false
     keepAnswer(member, { id: asked.request.id, at: Date.now(), ...entry })
     member.asks = member.asks.filter(a => a !== asked)
-    if (next !== undefined && member.running?.send) member.notices.push({ text: next })
     showAsk(member)
     save(member)
     return true
