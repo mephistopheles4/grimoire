@@ -1266,6 +1266,70 @@ test('a Claude chat opens a page in the chat only when the call asks for that by
   }
 });
 
+test('a page in a Claude chat is held to the data it shows, and a draft it gives after its end goes only over an older one (GRIM-719)', async () => {
+  const { dir, call, page } = claudeTools();
+  const at = Date.now() - 60_000;
+  const asked = { skill: 'eagle-eye', surface: 'mcp-app' };
+  const open = async (card: string, title: string, pageId?: string) =>
+    (await call('skill_page_open', { ...asked, data: { title }, ...(pageId ? { pageId } : {}) }, card)).structuredContent!.pageId as string;
+  const init = async (pageId: string) => (await page({ op: 'init', pageId, quiet: true })).structuredContent!;
+  const pageId = await open('toolu_1', 'Box');
+  const { rev, key, quiet, savedState } = await init(pageId);
+  assert.deepEqual([rev, quiet, savedState], [1, true, null]);
+  const send = async (state: unknown, withRev = rev) => (await page({ op: 'submit', pageId, rev: withRev, key, text: 'mine', state })).structuredContent;
+
+  await open('toolu_2', 'Box', pageId);
+  assert.deepEqual(await send({ pick: 1 }), { ok: true }, 'a reload of the same data stops no card');
+  await open('toolu_3', 'Another box', pageId);
+  assert.deepEqual(await send({ pick: 2 }), { elsewhere: true }, 'a card with older data');
+  assert.equal((await init(pageId)).savedState, null, 'nothing is kept for the new data');
+  assert.deepEqual(await send({ pick: 'x'.repeat(SKILL_PAGE_MAX_PAYLOAD) }, 2), { ok: true }, 'the send counts, also when its state is too large to keep');
+  assert.equal((await init(pageId)).savedState, null);
+
+  await call('skill_page_close', { pageId }, 'toolu_4');
+  const gives = async (args: Args) => (await page({ pageId, key, ...args })).structuredContent;
+  const later = Date.now() + 60_000;
+  for (const [args, isKept] of [
+    [{ op: 'init', at, state: { pick: 'old' } }, false],
+    [{ op: 'init', state: { pick: 'no time' } }, false],
+    [{ op: 'init', at: later }, false],
+    [{ op: 'init', at: later, key: '../out', state: { pick: 'out' } }, false],
+    [{ op: 'submit', state: { pick: 'x'.repeat(SKILL_PAGE_MAX_PAYLOAD) } }, false],
+    [{ op: 'init', at: later, state: { pick: 'newer' } }, true],
+    [{ op: 'submit', state: { pick: 'sent' } }, true],
+  ] as const) {
+    const what = JSON.stringify(args).slice(0, 80);
+    const before = (await init(await open('toolu_before', 'Box'))).savedState;
+    const { isOld, ...said } = (await gives(args))!;
+    assert.deepEqual(said, { closed: true, isKept }, what);
+    assert.equal(isOld, (args as Args).state && !(args as Args).key && args.op === 'init' && !isKept ? true : undefined, what);
+    const now = (await init(await open('toolu_after', 'Box'))).savedState;
+    assert.deepEqual(now, isKept ? (args as Args).state : before, what);
+  }
+  assert.deepEqual(await gives({ op: 'state', reset: true }), { ok: true });
+  assert.deepEqual(await gives({ op: 'init', at, state: { pick: 'from before the reset' } }), { closed: true, isKept: false, isOld: true });
+  const { savedState: none, clearedAt } = await init(await open('toolu_cleared', 'Box'));
+  assert.deepEqual([none, typeof clearedAt], [null, 'number']);
+  // Nowhere to write.
+  rmSync(join(dir, 'skill-pages'), { recursive: true });
+  writeFileSync(join(dir, 'skill-pages'), '');
+  assert.deepEqual(await gives({ op: 'submit', state: { pick: 'lost' } }), { closed: true, isKept: false });
+  assert.deepEqual(await gives({ op: 'state', reset: true }), { ok: false });
+});
+
+test('a Reset in the browser holds for an older card of a page that was in a Claude chat, also when the page is gone (GRIM-719)', async () => {
+  const { call, page, openedUrls } = claudeTools();
+  const at = Date.now() - 60_000;
+  const { pageId } = (await call('skill_page_open', { skill: 'contract', data: { title: 'Box' }, surface: 'mcp-app' }, 'toolu_1')).structuredContent!;
+  const { view, key } = (await page({ op: 'init', pageId, quiet: true })).structuredContent!;
+  await page({ op: 'popout', pageId, view, rev: 1, state: { pick: 'mine' } });
+  const { ws } = await signIn(openedUrls[0]!);
+  ws.send(JSON.stringify({ type: 'state', state: null, reset: true }));
+  await until(async () => (await page({ op: 'init', pageId, quiet: true })).structuredContent!.clearedAt > at, 'the service remembers the reset');
+  await call('skill_page_close', { pageId }, 'toolu_2');
+  assert.deepEqual((await page({ op: 'init', pageId, key, at, state: { pick: 'mine' } })).structuredContent, { closed: true, isKept: false, isOld: true });
+});
+
 test('in Claude the card of a page in the browser leaves the browser copy the live one, and Open in browser gives the link only when nothing opened (GRIM-719)', async () => {
   let opens: () => unknown = () => undefined;
   const { call, page, openedUrls } = claudeTools({ opener: () => opens() });

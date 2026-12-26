@@ -233,7 +233,9 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
 
 **What a page in a Claude chat passes through.** Each call between the page and the
 service goes through Claude Desktop, Claude Code and the hooks of the owner's own programs, which
-see it and may keep it: the page's draft and its folder's path, the answers, and words not yet sent. The answers to an opening and
+see it and may keep it: the page's draft and its folder's path, and the answers that the person sends.
+What is not sent goes to the app alone, which keeps it with the card and, by its code, may store it in the
+person's Claude account; each page says so, and its Reset empties it (page-link C39). No link, code or path goes into it. Only the call that loads a card again carries it to the service. The answers to an opening and
 a reload hold none of that, since Claude keeps those in the transcript and with the card
 (page-link C38). Such a page has no port, link or secret until the person presses
 **Open in browser**, or Claude doesn't show it and the service opens it in the browser (page-link C41).

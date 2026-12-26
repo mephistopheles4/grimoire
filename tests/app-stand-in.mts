@@ -23,13 +23,15 @@ export type AppHost = Awaited<ReturnType<typeof openAppHost>>;
 const inScript = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
 
 /** Plays the app for the page `html`, opened by each of `openings`. */
-export async function openAppHost({ ask, html, openings, hostContext = {}, callMeta, hostVersion = '1.0', isSized = false }: { /** Gives the page's frame the height the page asks for, in a chat of 1244 px. */ isSized?: boolean; ask: Ask; html: string; openings: Opening[]; hostContext?: object; hostVersion?: string; /** What the app says of each call of the page. */ callMeta?: object }) {
+export async function openAppHost({ ask, html, openings, hostContext = {}, callMeta, hostVersion = '1.0', isSized = false, keepsDrafts = true }: { /** The app keeps a draft for each card, as Claude does. */ keepsDrafts?: boolean; /** Gives the page's frame the height the page asks for, in a chat of 1244 px. */ isSized?: boolean; ask: Ask; html: string; openings: Opening[]; hostContext?: object; hostVersion?: string; /** What the app says of each call of the page. */ callMeta?: object }) {
   const forPage = new Set<string>((await ask('tools/list')).tools.filter((tool: any) => tool._meta?.ui?.visibility?.includes('app')).map((tool: any) => tool.name));
   const problems: string[] = [];
   const hostCalls: any[] = [];
   const host = {
     hostCalls,
     problems,
+    /** What the app keeps for each card: the draft of the page in it. */
+    drafts: new Map<string, any>(),
     /** By its `op`, what a call of the page gets in place of the service's answer. */
     answers: {} as Record<string, object | undefined>,
     /** Each call of the page and each answer, in their order, as one short line, for a failed wait to tell. */
@@ -57,6 +59,8 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
     const text = { content, ...(isError ? { isError } : {}) };
     const card = query.get('card');
     const context = { ...hostContext, ...(card ? { toolInfo: { id: card, tool: { name: 'skill_page_open', inputSchema: { type: 'object' } } } } : {}) };
+    const draft = host.drafts.get(card ?? '');
+    if (draft) Object.assign(context, { viewState: draft });
     const opened = { data: { ...text, structuredContent }, text, never: undefined }[query.get('opening') as 'data' | 'text' | 'never'];
     return `<!doctype html><html><body>
       <iframe id="app" sandbox="allow-scripts"${isSized ? ' style="width:1244px;height:150px;border:0"' : ''}></iframe>
@@ -81,6 +85,8 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
           Object.assign(frame.style, { width: width + 'px', ...(height ? { height: height + 'px' } : {}) });
           tell({ method: 'ui/notifications/host-context-changed', params: { displayMode } });
         };
+        /** The app takes the card away, and gives the page its moment for that. */
+        window.__end = () => tell({ id: 'end', method: 'ui/resource-teardown', params: {} });
         window.__messageAnswer = { result: {} };
         window.addEventListener('message', async ({ data: msg, source }) => {
           if (source !== frame.contentWindow || !msg || typeof msg !== 'object') return;
@@ -101,6 +107,12 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
             // As Claude does: in the chat the frame gets the height its page asks for, up to 5000 px. In a pane it has the pane's.
             window.__heights = [...(window.__heights ?? []), msg.params.height];
             if (mode !== 'fullscreen') frame.style.height = Math.min(msg.params.height, 5000) + 'px';
+          } else if (msg.method === 'ui/set-view-state' && ${inScript(keepsDrafts)}) {
+            // As Claude does: one draft for a card, which comes back when the card loads again.
+            await fetch('/draft?card=${encodeURIComponent(card ?? '')}', { method: 'POST', body: JSON.stringify(msg.params.state) });
+            tell({ id: msg.id, result: {} });
+          } else if (msg.method === 'ui/set-view-state') {
+            tell({ id: msg.id, error: { code: -32601, message: 'Method not found' } });
           } else if (msg.method === 'ui/request-display-mode') {
             // As Claude does for a page that asks with no press of the person.
             tell({ id: msg.id, error: { code: -32000, message: 'Refused: no press.' } });
@@ -138,12 +150,13 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
     for await (const part of request) parts.push(part);
     const body = Buffer.concat(parts).toString('utf8');
     if (url.pathname === '/host') return void response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(pageOf(url.searchParams));
+    if (url.pathname === '/draft') host.drafts.set(url.searchParams.get('card')!, JSON.parse(body));
     if (url.pathname === '/broke') problems.push(body);
     else if (url.pathname === '/call') {
       const answer = await callOf(JSON.parse(body), url.searchParams.get('strip') === 'true').catch(error => ({ error: { code: -32000, message: String(error.message) } }));
       return void response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(answer));
     }
-    response.writeHead(url.pathname === '/broke' ? 204 : 404).end();
+    response.writeHead(url.pathname === '/broke' || url.pathname === '/draft' ? 204 : 404).end();
   });
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
   return host;

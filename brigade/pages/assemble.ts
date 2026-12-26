@@ -51,6 +51,7 @@ html.sp-hosted body,html.sp-hosted .vl-tool{min-height:calc(100vh - var(--sp-doc
 html.sp-in-chat body,html.sp-in-chat .vl-tool{height:auto;min-height:0;overflow:visible}
 .sp-hosted-dock{position:fixed;left:0;right:0;bottom:0;z-index:10;padding:0 var(--sp-safe-right,0px) var(--sp-safe-bottom,0px) var(--sp-safe-left,0px);background:var(--vl-paper,#fffdf7)}
 .sp-hosted-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 14px;background:var(--vl-surface,#f6f4ee);border-top:1px solid var(--vl-ink-30,#c8c3b8);font-family:var(--vl-font-sans,system-ui,sans-serif);font-size:12px;color:var(--vl-ink,#1c1b18)}
+.sp-draft-line{padding:4px 14px 0;font-size:12px;color:var(--vl-ink-70,#57534a);background:var(--vl-surface,#f6f4ee)}
 .sp-hosted-left,.sp-hosted-right{display:flex;align-items:center;gap:8px;min-width:0}
 .sp-hosted-badge{text-transform:uppercase;letter-spacing:.06em;font-weight:600;font-size:11px;padding:2px 6px;border:1px solid var(--vl-ink-30,#c8c3b8);border-radius:3px}
 .sp-hosted-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44vw}

@@ -706,6 +706,8 @@ $('reset').addEventListener('click', () => {
   // with no way back. Arm the undo for the preset too.
   const hadPreset = preset >= 0;
   resetAll(); clearPreset(); update();       // resetAll disarms, so arm after it
+  // In a Claude chat the app and Brigade keep the picks, and Reset empties both. Undo saves them again.
+  if (window.pageLink?.isQuiet) window.pageLink.saveState(null, { reset: true });
   if (hadOverrides || hadPreset) { undoSnap = before; paintReset(); }
 });
 const setCoach = on => { coach = on; pending = null; $('coachToggle').textContent = `Coach: ${on ? 'on' : 'off'}`; $('coachToggle').classList.toggle('vl-tool-chip--on', on); $('coachToggle').classList.toggle('vl-tool-chip--ghost', !on); };
