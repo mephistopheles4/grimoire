@@ -176,7 +176,7 @@ export const UNDRAWN_SAYS = {
   notShown: "Claude didn't show the page in this chat, and no browser could be started on the computer this chat runs on.",
 } as const
 
-/** What a sender is told of a message that waits past the cap on wakes, besides `held` and `delivered` (brigade-service C20). */
+/** What a sender is told of a message that waits past the cap on wakes, besides `held` and `delivered` (brigade-service C19). */
 export const INBOX_SAYS = {
   cappedHeld: (name: string) => `held: ${name} has had as many wakes from other members this hour as the cap allows. It gets the message once a wake leaves the hour.`,
   // A message to a working member (brigade-service C21 and C22).
@@ -618,10 +618,10 @@ export const RESTART_SAYS = {
       ...(midTurn.length > 0 ? [`These are mid-turn or starting, and a restart now cuts that short: ${midTurn.join(', ')}.`] : []),
       // The service sees no work that a member left running in the background (GRIM-741).
       ...(ending.length > 0 ? ['Work a member left running in the background, such as a test run, ends too, even after a wait.'] : []),
-      // brigade-service C98.
+      // brigade-service C193.
       ...(resumed.length > 0 ? [`The new service resumes these from their sessions, each idle ${handsOver ? 'and still under its lead until a message comes' : 'until its lead takes it over and sends it a message'}: ${resumed.join(', ')}.`] : []),
       ...(unread.length > 0 ? [`What these wrote that no lead has read is lost: ${unread.join(', ')}.`] : []),
-      // brigade-service C153. The hand-over file carries none of these.
+      // brigade-service C5. The hand-over file carries none of these.
       ...(rejoining.open > 0 ? [rejoining.open === 1 ? 'A request to rejoin is open; it is lost, and its session has to ask again.' : `${rejoining.open} requests to rejoin are open; each is lost, and its session has to ask again.`] : []),
       ...(rejoining.tied.length > 0 ? [`These have a rejoined session, whose tie ends: ${rejoining.tied.join(', ')}.`] : []),
       ...(rejoining.unread.length > 0 ? [`What a rejoined session reported that no lead has read is lost: ${rejoining.unread.join(', ')}.`] : []),
@@ -692,7 +692,7 @@ export class ResumeFailed extends Error {
   }
 }
 
-/** What a lead is told of a member that a confirmed restart resumed, or could not (brigade-service C98). */
+/** What a lead is told of a member that a confirmed restart resumed, or could not (brigade-service C193). */
 /** Why a restart did not resume a member, one of a fixed list (GRIM-559 C7). */
 export const NOT_RESUMED = {
   load: 'its agent offers no session load',

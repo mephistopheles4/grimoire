@@ -404,7 +404,7 @@ async function callToolFor(
     // A lead is told of a session that asks to rejoin as a member it steers, by the record's name, once in 10 minutes (brigade-service C34).
     if (!isCode && !args.engine && !who.member && !who.isStranger && !('refused' in from)) {
       for (const text of service.members.rejoinNotes(who, from.lead)) given.content.push({ type: 'text', text })
-      // And of each member it steers that a confirmed restart resumed, or could not, once (brigade-service C98).
+      // And of each member it steers that a confirmed restart resumed, or could not, once (brigade-service C193).
       for (const text of service.members.resumeNotes(who, from.lead)) given.content.push({ type: 'text', text })
     }
     // A lead's inbox goes beside its next answer of any tool, the code tools' too. A call that carries engine is the
@@ -626,7 +626,7 @@ function restart(who: Caller, from: { lead?: string } | { refused: string }, { c
   // Said as it is now: `restart.now` changes what waits.
   const text = restart.waits ? RESTART_SAYS.now(restart.newer, ends) : restart.otherBuild ? RESTART_SAYS.nowBuild(ends) : RESTART_SAYS.nowSame(version, ends)
   const go = () => {
-    // The next service resumes the members this one ends now (brigade-service C98).
+    // The next service resumes the members this one ends now (brigade-service C193).
     // Toward a copy older than this one, which does not read the hand-over file, only today's list is written (GRIM-559 D4).
     members.forRestart(handsOver)
     restart.now()

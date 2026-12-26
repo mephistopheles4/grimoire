@@ -402,6 +402,7 @@ test('claim 7: a long input is shown cut with its full length, and whole by its 
   assert.deepEqual(given, [false]);
 });
 
+// Holds brigade-service C194.
 test('claim 10: a member is taken over only once its lead has gone, by a logged call, and then steered and answered', async () => {
   await serve();
   const [lead, next, third] = [await asLead(), await asLead(), await asLead()];
@@ -449,6 +450,7 @@ test('claim 10: a member is taken over only once its lead has gone, by a logged 
   assert.match(await third.call('stop', { member: 'side-helper' }), /side-helper is stopped/);
 });
 
+// Holds brigade-service C194.
 test('claim 48: a lead whose connection restarted is told once, by name, which members it can take back', async () => {
   await serve();
   const lead = await asLead();
@@ -532,7 +534,7 @@ test('brigade-service C47 and C48: a lead gets one id at its first call, status 
   assert.notEqual(idOf(await lead.call('status')), otherId);
 });
 
-test('brigade-service C49: a lead with no conversation takes its id back with join_as_lead, and its members come back with no take_over', async () => {
+test('brigade-service C194: a lead with no conversation takes its id back with join_as_lead, and its members come back with no take_over', async () => {
   await serve();
   const lead = await asLead();
   await run(lead, 'worker');
@@ -551,6 +553,7 @@ test('brigade-service C49: a lead with no conversation takes its id back with jo
   assert.equal(idOf(await next.call('status')), id);
 });
 
+// Holds brigade-service C48.
 test('GRIM-539: join_as_lead with an earlier id merges the caller\'s newer id into it, so members of both reach the lead and the newer id is an alias', async () => {
   await serve();
   const lead = await asLead();
@@ -577,7 +580,7 @@ test('GRIM-539: join_as_lead with an earlier id merges the caller\'s newer id in
   assert.deepEqual(entries(await texts(next, 'status')).map(([, , text]) => text), ['a1']);
 });
 
-test('brigade-service C49: a lead whose conversation comes back on a new connection or a restart keeps its id, and join_as_lead brings its members back', async () => {
+test('brigade-service C194: a lead whose conversation comes back on a new connection or a restart keeps its id, and join_as_lead brings its members back', async () => {
   const service = await serve();
   const CHAT = { _meta: metaOf('0a1b2c3d-0000-4000-8000-000000000001') };
   const chat = await asLead();
@@ -599,6 +602,7 @@ test('brigade-service C49: a lead whose conversation comes back on a new connect
   assert.equal(idOf(await (await asLead()).call('status', {}, CHAT)), id, 'and across a service restart');
 });
 
+// Holds brigade-service C48.
 test('brigade-service C50: a lead-id file that cannot be read is set aside, and the service starts with no lead records', () => {
   for (const broken of ['{"not": "a list"', '{"not": "a list"}', '[{"id": "x"}]']) {
     const place = mkdtempSync(join(work, 'ids-'));
@@ -616,6 +620,7 @@ test('brigade-service C50: a lead-id file that cannot be read is set aside, and 
   assert.equal(openLeadIds(place).byId(minted.id)?.keys.at(-1), 'c-1', 'the next start reads it back');
 });
 
+// Holds brigade-service C48.
 test('GRIM-539: a merged id stays an alias across a restart, and its earlier keys come along', () => {
   const place = mkdtempSync(join(work, 'ids-'));
   const ids = openLeadIds(place, { now: () => 5, error: () => {} });
@@ -639,6 +644,7 @@ const leadRecords = (count: number, from = 1000): LeadRecord[] =>
   Array.from({ length: count }, (_, n) => ({ id: n.toString(16).padStart(32, '0'), position: 'lead', keys: [`k-${n}`], createdAt: from + (count - n) * 1000, seenAt: from + n * 1000 }));
 const SET_ASIDE = /^lead-ids\.json\.\d+\.bad$/;
 
+// Holds brigade-service C50.
 test('GRIM-559 C6: a lead-id file of more than 500 records keeps every named record and the newest of the rest, 500 in all, and is not set aside', () => {
   const place = mkdtempSync(join(work, 'ids-'));
   const planted = leadRecords(562);
@@ -660,6 +666,7 @@ test('GRIM-559 C6: a lead-id file of more than 500 records keeps every named rec
   assert.equal(openLeadIds(crowded, { namedKeys: all, error: problem => assert.fail(String(problem)) }).all().length, 510);
 });
 
+// Holds brigade-service C193.
 test('GRIM-562: the Brigade ids a hand-over file names are kept past 500 at load, by id or by alias', () => {
   const place = mkdtempSync(join(work, 'ids-'));
   const planted = leadRecords(562);
@@ -672,6 +679,7 @@ test('GRIM-562: the Brigade ids a hand-over file names are kept past 500 at load
   assert.equal(ids.byId(planted[2].id), undefined, 'the oldest unnamed one goes');
 });
 
+// Holds brigade-service C50.
 test('GRIM-559 C6: a lead-id file over the byte limit is still read while it parses and is under the ceiling; past the ceiling it is set aside unread, with a fixed word logged', () => {
   const place = mkdtempSync(join(work, 'ids-'));
   const planted = leadRecords(3);
@@ -690,6 +698,7 @@ test('GRIM-559 C6: a lead-id file over the byte limit is still read while it par
   assert.deepEqual(errors.map(({ message }) => message), [LEAD_IDS_SET_ASIDE]);
 });
 
+// Holds brigade-service C50.
 test('GRIM-559 C6: the running file passes 500 only by named records', () => {
   const place = mkdtempSync(join(work, 'ids-'));
   writeFileSync(join(place, 'lead-ids.json'), JSON.stringify(leadRecords(500)));
@@ -707,6 +716,7 @@ test('GRIM-559 C6: the running file passes 500 only by named records', () => {
   assert.equal(ids.all().length, 501, 'with every record named, the file passes 500');
 });
 
+// Holds brigade-service C50.
 test("GRIM-559 C6: the registered oracle's record is named, and a new lead past 500 does not push it out", async () => {
   mkdirSync(at.folder, { recursive: true });
   const path = join(at.folder, 'lead-ids.json');
@@ -723,6 +733,7 @@ test("GRIM-559 C6: the registered oracle's record is named, and a new lead past 
   assert.ok(after.some((record: any) => record.id === id), "the oracle's record stays");
 });
 
+// Holds brigade-service C50.
 test('GRIM-559 C6: a set-aside lead-id file is deleted after 30 days', () => {
   const place = mkdtempSync(join(work, 'ids-'));
   const now = 40 * DAY;
@@ -733,6 +744,7 @@ test('GRIM-559 C6: a set-aside lead-id file is deleted after 30 days', () => {
   assert.deepEqual(readdirSync(place).sort(), [young, 'lead-ids.json.notatime.bad'].sort());
 });
 
+// Holds brigade-service C50.
 test('GRIM-559 C6: after a restart over a lead-id file of more than 500 records, a lead with a live member keeps its id and join_as_lead with it is taken', async () => {
   const service = await serve();
   const lead = await asLead();
@@ -949,7 +961,7 @@ test("brigade-service C54: an entry the mod never acknowledges is offered again 
   assert.equal(members.inbox(lead, undefined).length, 1, 'the third failure sends it to the pull');
 });
 
-test('brigade-service C55: an entry handed out by pull leaves only once the answer that carries it is written, and one whose write failed goes again', async () => {
+test('brigade-service C51: an entry handed out by pull leaves only once the answer that carries it is written, and one whose write failed goes again', async () => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const [lead, other] = [members.caller({ folder }), members.caller({ folder })];
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)![1]!;
@@ -983,6 +995,7 @@ async function leadAndWorker(options: Partial<MembersOptions> = {}) {
   return { members, lead, id, worker, say, going };
 }
 
+// Holds brigade-service C194.
 test('GRIM-453: a service that has closed writes no more to a record, which the next service may have written', async () => {
   const { members, lead } = await leadAndWorker();
   await members.close();
@@ -1011,6 +1024,7 @@ for (const [kind, message] of [['moving', 'Moving.'], ['progress', 'PROGRESS: 3 
   });
 }
 
+// Holds brigade-service C56.
 test("GRIM-403: a member's message of another kind, or another lead's, wakes the lead, and the routine ones waiting go with it", { timeout: 120_000 }, async () => {
   await serve();
   const [lead, other] = [await asLead(), await asLead()];
@@ -1032,7 +1046,7 @@ test("GRIM-403: a member's message of another kind, or another lead's, wakes the
   }
 });
 
-// --- the monitor (brigade-service C94 and C105 to C108) ---
+// --- the monitor (brigade-service C94 and C105 to C107) ---
 
 const MINUTE = 60 * 1000;
 const QUARTER = 15 * MINUTE;
@@ -1327,7 +1341,7 @@ test('C107: a member that its lead stops while the system is asked of its progra
   assert.deepEqual(told(), []);
 });
 
-test('C108: one look ends before the next begins', async t => {
+test('brigade-service C105: one look ends before the next begins', async t => {
   let asked = 0;
   let answer!: (isEnded: boolean) => void;
   const processes = { isGone: () => (asked++, false), isEnded: () => (asked++, new Promise<boolean>(done => (answer = done))) };
@@ -1342,7 +1356,7 @@ test('C108: one look ends before the next begins', async t => {
   assert.equal(asked, 7);
 });
 
-// --- the registered oracle (brigade-service C115 to C120) ---
+// --- the registered oracle (brigade-service C115 to C119) ---
 
 const HALF = 30 * MINUTE;
 /** A monitored lead and member, and a second lead that has registered as the oracle. */
@@ -1628,7 +1642,7 @@ test('C119: the registered oracle is refused every tool that steers and a send t
   assert.ok(!('refused' in (await seat().call('send', { member: 'worker', message: 'On.' }))));
 });
 
-test('C120: with no oracle registered, the monitor wakes no lead but the one that it told of a problem', async t => {
+test('brigade-service C117: with no oracle registered, the monitor wakes no lead but the one that it told of a problem', async t => {
   const { members, oracle, pass, told } = await watched(t);
   await oracle.call('join_as_lead', { oracle: 'off' });
   await pass(3 * HOUR);
@@ -1637,6 +1651,7 @@ test('C120: with no oracle registered, the monitor wakes no lead but the one tha
   assert.equal(members.oracleTo(oracle.who), undefined);
 });
 
+// Holds brigade-service C56.
 test("GRIM-403: the lead's turn end stops the ride, and a ride call takes a boolean alone", { timeout: 120_000 }, async () => {
   await serve();
   const lead = await asLead();
@@ -1756,7 +1771,7 @@ test('brigade-service C18: any session sends to any live member, whose first lin
   assert.equal(await peer.call('send', { member: 'worker', message: 'Late.' }), `Refused: ${REFUSALS.ended}.`);
 });
 
-test('brigade-service C20: past the cap another member\'s message waits and its sender is told, a lead\'s goes at once, and it goes once a wake leaves the hour', async t => {
+test('brigade-service C19: past the cap another member\'s message waits and its sender is told, a lead\'s goes at once, and it goes once a wake leaves the hour', async t => {
   await serve({ maxWakesPerHour: 2 });
   const lead = await asLead();
   await run(lead, 'worker');
@@ -3293,7 +3308,7 @@ test("brigade-service C152: the owner's press admits where the lead may not, ref
   assert.match((await call(lead, 'admit', { request: own, decision: 'allow' }, 'owner')).text, /^Admitted the session/);
 });
 
-test('brigade-service C153: the restart preview counts open requests and names tied members and those with unread report text, with no text or fact of an asker', async () => {
+test('brigade-service C5: the restart preview counts open requests and names tied members and those with unread report text, with no text or fact of an asker', async () => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const call = (who: Caller, tool: string, args: Args) => members.call(tool, who, args, new AbortController().signal);
   const lead = members.caller({ folder });
@@ -3671,6 +3686,7 @@ async function busyLead(n: number, settings: Partial<Settings> = {}) {
 
 const bodiesOf = (text: string) => [...text.matchAll(/Brigade inbox, message \d+\.[^\n]*\n\n([^\n]*)/g)].map(([, body]) => body);
 
+// Holds brigade-service C51.
 test('GRIM-558 C1: a lead\'s read with no member returns every entry once, capped and routine ones too, with a deliverer attached, and leaves them only once written', async () => {
   const { members, lead, workers, say, attach, readAll, pull } = await busyLead(1, { maxWakesPerHour: 1 });
   await attach();
@@ -3716,6 +3732,7 @@ test('GRIM-558 C3: the oracle\'s messages are never refused, wake the lead at mo
   assert.ok(oracles[0].includes(INBOX_SAYS.oracleDropped(3)) && oracles[0].endsWith('o6'), 'the oldest went, and the next one the lead gets says how many');
 });
 
+// Holds brigade-service C56.
 test("GRIM-683: a member's message that holds a line like the owner's is marked, and the same again within the hour is a repeat", async () => {
   const { workers, say, going, take, attach } = await busyLead(1);
   await attach();
@@ -3730,6 +3747,7 @@ test("GRIM-683: a member's message that holds a line like the owner's is marked,
   assert.deepEqual(going().map(({ body }) => body), ['News.', FIRST_LINES.notOwner + forged], 'and goes with the next that wakes');
 });
 
+// Holds brigade-service C52.
 test('GRIM-558 C4 and C5: at three quarters of the room, and on each refusal, one note names the count, the refused senders and read, wakes at most once in 5 minutes, and the sender hears the lead was told', async t => {
   const { members, other, id, workers, say, going, take, attach } = await busyLead(1, { maxHeld: 4, maxWakesPerHour: 1 });
   await members.call('join_as_lead', other, { name: 'next-kitchen' });
@@ -3751,6 +3769,7 @@ test('GRIM-558 C4 and C5: at three quarters of the room, and on each refusal, on
   assert.equal(notes.length, 1, 'one note, and it wakes after 5 minutes');
   assert.equal(notes[0].body, INBOX_SAYS.note(4, [{ name: 'next-kitchen', count: 2 }]));});
 
+// Holds brigade-service C52.
 test('GRIM-558 C6: a lead\'s status says how many entries wait and how many sends were refused, with no message text, and the count resets once read', async () => {
   const { members, lead, other, id, readAll } = await busyLead(0, { maxHeld: 2 });
   for (const m of ['secret one', 'secret two', 'secret three']) await members.call('send', other, { member: id, message: m });
