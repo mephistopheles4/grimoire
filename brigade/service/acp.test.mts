@@ -158,6 +158,11 @@ const seen = () => {
 };
 const got = (method: string) => seen().filter(message => message.method === method);
 const prompts = () => got('session/prompt').map(message => message.params.prompt[0].text);
+/** What the agent was answered to its request `p1` before it read its last prompt: one may refuse a prompt while it waits. */
+const answerBeforeLastPrompt = () => {
+  const messages = seen();
+  return messages.slice(0, messages.findLastIndex(({ method }) => method === 'session/prompt')).find(message => message.id === 'p1' && message.result)?.result.outcome;
+};
 // A service in another process may be in the middle of writing one.
 const records = () =>
   readdirSync(join(at.folder, 'records')).flatMap(file => {
@@ -4745,7 +4750,8 @@ test('GRIM-778: a request of background work that waits as the turn ends stays h
   await readUntil(lead, 'The turn is over.');
   assert.equal(recordOf().state, 'waiting');
   assert.match(await lead.call('answer', { request: recordOf().request.id, decision: 'deny', reason: 'Not now.' }), /^Denied request/);
-  await waitFor('the agent has its answer', () => seen().some(message => message.id === 'p1' && message.result?.outcome?.optionId === 'no'));
+  await waitFor('the reason is its next message', () => prompts().at(-1)?.includes('Not now.'));
+  assert.equal(answerBeforeLastPrompt()?.optionId, 'no');
 });
 
 // Holds brigade-service C22.
@@ -4777,7 +4783,7 @@ test('GRIM-778: an interrupt of a member whose turn ended behind a request cance
   await readUntil(lead, 'The turn is over.');
   await lead.call('interrupt', { member: 'worker', message: 'say Now.' });
   await readUntil(lead, 'Now.');
-  assert.deepEqual(seen().filter(message => message.id === 'p1' && message.result).map(({ result }) => result), [{ outcome: { outcome: 'cancelled' } }]);
+  assert.deepEqual(answerBeforeLastPrompt(), { outcome: 'cancelled' });
 });
 
 // Holds brigade-service C24.
