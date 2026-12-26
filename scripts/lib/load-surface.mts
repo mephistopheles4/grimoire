@@ -50,7 +50,8 @@ const PLUGIN_KEYS = new Set(['$schema', 'name', 'version', 'description', 'autho
 const MARKET_KEYS = new Set(['$schema', 'name', 'owner', 'description', 'plugins']);
 
 // version stays on the entry's list so rule 4's message to drop it still fires.
-const MARKET_ENTRY_KEYS = new Set(['name', 'source', 'description', 'category', 'keywords', 'version']);
+// author is a name and a link to show, as in plugin.json, and loads nothing (GRIM-760).
+const MARKET_ENTRY_KEYS = new Set(['name', 'source', 'description', 'author', 'category', 'keywords', 'version']);
 const UNREAD = 'the engine loads components, runs commands or changes what installs from keys like it, and no rule here reads where they point. Remove it, or add it to that list in scripts/lib/load-surface.mts with a reason, and with a rule that reads where it points if it loads or runs anything.';
 
 // The one MCP server (docs/spec/brigade-service/03-modules.md): the Brigade
