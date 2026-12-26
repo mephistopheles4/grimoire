@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -2755,6 +2756,115 @@ const WATCH_SAVES = `(() => {
 const SAVED = 'Promise.all(window.__saves)';
 
 const GROUNDTRACK_PATH = SKILL_PAGES.find(([skill]) => skill === 'groundtrack')![1];
+
+// Holds page-link C46.
+for (const [skill, path] of SKILL_PAGES) {
+  if (skill === 'groundtrack') continue;
+  test(`Open in browser carries matching answers across a title change in ${skill} (GRIM-793)`, IN_CHROME, async () => {
+    const { client, openedUrls } = await openServiceAndClient();
+    const data = JSON.parse(readFileSync(path, 'utf8'));
+    const open = (pageId?: string) => client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, data, pageId } });
+    const opened = await open();
+    const { pageId } = opened.structuredContent;
+    const host = await openPaneHost(client, [opened]);
+    const openTab = await getBrowser();
+    const pane = await openTab(host.urlOf(pageId));
+    cleanups.push(() => pane.close());
+    await isNow(pane, 'Live', 'the pane is ready');
+    host.personActed = true;
+    const [change, selection] = CHANGES[skill];
+    const shows = skill === 'contract' ? "window.__skillPageHost.getState().answers.find(([id]) => id === 'job')?.[1].option" : selection;
+    const before = await pane.iframeJs(shows);
+    await pane.iframeJs(WATCH_SAVES);
+    await pane.iframeJs(change);
+    const picked = await pane.iframeJs(shows);
+    assert.notEqual(picked, before);
+    await pane.iframeJs(SAVED);
+
+    const press = Promise.withResolvers<void>();
+    host.holds = args => (args.op === 'popout' ? press.promise : undefined);
+    // Let the service answer the press before the pane hears of the new data.
+    const answered = Promise.withResolvers<void>();
+    host.passes = async ({ op }, answer) => {
+      if (op === 'popout') answered.resolve();
+      if (op === 'poll') await answered.promise;
+      return answer;
+    };
+    assert.equal(await pane.iframeJs(pressing('Open in browser')), true);
+    await waitFor(() => opsOf(host).includes('popout'), 'the press is on its way');
+    if (skill === 'contract') {
+      const hash = createHash('sha256').update(JSON.stringify(data)).digest('hex');
+      data.previous = { name: data.name, type: data.type, hash };
+    }
+    data.title += ' revised';
+    assert.equal((await open(pageId)).isError, undefined);
+    press.resolve();
+    await waitFor(() => openedUrls.length > 0, 'the browser opens');
+    const tab = await openTab(openedUrls[0]!, { apart: true });
+    cleanups.push(() => tab.close());
+    await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the browser has the page');
+    assert.equal(await tab.js("document.querySelector('.sp-hosted-title').textContent"), data.title);
+    assert.equal(await tab.js(shows), picked);
+    assert.equal(openedUrls.length, 1);
+  });
+}
+
+// Holds page-link C46.
+test('a press delayed past the reload acknowledgement keeps the destination picks (GRIM-793)', IN_CHROME, async () => {
+  const { client, openedUrls } = await openServiceAndClient();
+  const data = JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8'));
+  const open = (title: string, pageId?: string) => client.ask('tools/call', {
+    name: 'skill_page_open', arguments: { skill: 'eagle-eye', data: { ...data, title }, pageId },
+  });
+  const second = await open('Second');
+  const first = await open('First');
+  const host = await openPaneHost(client, [second, first]);
+  const openTab = await getBrowser();
+  const mount = async (index: number) => {
+    const tab = await openTab(host.urlOf(index));
+    cleanups.push(() => tab.close());
+    await isNow(tab, 'Live', 'the pane is live');
+    return tab;
+  };
+  const [change, shows] = CHANGES['eagle-eye'];
+  const saved = await mount(0);
+  await saved.iframeJs(WATCH_SAVES);
+  await saved.iframeJs(change);
+  await saved.iframeJs(SAVED);
+  const picks = await saved.iframeJs(shows);
+  const pane = await mount(1);
+  assert.notEqual(await pane.iframeJs(shows), picks);
+  const press = Promise.withResolvers<void>();
+  const save = Promise.withResolvers<void>();
+  const pageId = first.structuredContent.pageId;
+  let reloaded = false;
+  host.passes = (args, answer) => {
+    if (args.pageId === pageId && args.op === 'ack' && args.requestId.startsWith('reload-') && answer.structuredContent?.ok) reloaded = true;
+    return answer;
+  };
+  host.holds = args => args.op === 'popout' ? press.promise : args.op === 'state' ? save.promise : undefined;
+  await pane.iframeJs(WATCH_SAVES);
+  await pane.iframeJs("document.querySelector('#viewSheet').click()");
+  await waitFor(() => host.hostCalls.some(({ arguments: a }) => a.pageId === pageId && a.op === 'state'), 'the old save is on its way');
+  await pane.iframeJs(pressing('Open in browser'));
+  await waitFor(() => opsOf(host).includes('popout'), 'the press is on its way');
+  assert.equal((await open('Second', pageId)).isError, undefined);
+  await waitFor(() => reloaded, 'the service has accepted the reload acknowledgement');
+  save.resolve();
+  await pane.iframeJs(SAVED);
+  press.resolve();
+  await waitFor(() => openedUrls.length > 0, 'the browser opens');
+  const copy = await openTab(openedUrls[0]!, { apart: true });
+  cleanups.push(() => copy.close());
+  await waitFor(async () => (await statusOf(copy)) === 'Popped out', 'the browser is connected');
+  assert.equal(await copy.js(shows), picks);
+  const again = await open('Second');
+  const fresh = await openPaneHost(client, [again]);
+  const reopened = await openTab(fresh.urlOf(0));
+  cleanups.push(() => reopened.close());
+  await isNow(reopened, 'Live', 'the destination opens again');
+  assert.equal(await reopened.iframeJs(shows), picks);
+});
 
 /** Two cards of one page, of which the second has it. */
 async function twoCards(skill: keyof typeof CHANGES, path: string, holds?: AppHost['holds']) {
