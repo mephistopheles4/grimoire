@@ -703,7 +703,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   /** The callers by the lead key they last called under, to tell a live lead (brigade-service C47). */
   const keyCallers = new Map<string, Caller>()
   /** Each lead's inbox, by its Brigade id. What it holds and when it wakes is ./lead-inbox.ts's. */
-  const inboxes = openLeadInboxes({ settings, isOpen: connection => [...keyCallers.values()].some(caller => caller.connection === connection && caller.isOpen), onNewsTaken: () => noteHolding() })
+  const inboxes = openLeadInboxes({ settings, isOpen: connection => [...keyCallers.values()].some(caller => caller.connection === connection && caller.isOpen), onLosable: () => noteHolding() })
   const room = openRoom({ home, put: putVoice, clear: clearVoice, out: outOfVoice, ...voicePage })
   let oracle: Oracle | undefined
   const members = new Map<string, Member>()
@@ -1077,7 +1077,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
 
   /**
    * Keeps on disk, by ids and counts alone, what a crash now would lose with no live record to show it (brigade-service
-   * C190): the ended members that hold messages, as they wait to resume or did not resume, and news no lead has taken.
+   * C190): the ended members that hold messages, as they wait to resume or did not resume, news no lead has taken, and
+   * whether a message waits in a lead's inbox (GRIM-771).
    */
   function noteHolding(): void {
     if (!isClosing) saveHolding([...members.values()].filter(member => !isLive(member.record) && member.held.length > 0 && !isWithOwner(member)))
@@ -1093,7 +1094,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       if (member.resuming) return isClosing && handingOver?.has(member) ? [] : [{ id: record.id, why: 'handOver', untold: 'notResumed' }]
       return why === undefined ? [] : [{ id: record.id, why, ...(untold ? { untold } : {}) }]
     })
-    const holding: Holding = { members: [...new Set([...holders.map(({ record }) => record.id), ...onTheWay])], leads: inboxes.news(), ...(notResumed.length > 0 ? { notResumed: notResumed.slice(-MAX_ITEMS) } : {}) }
+    const holding: Holding = { members: [...new Set([...holders.map(({ record }) => record.id), ...onTheWay])], ...(inboxes.holdsMessages() ? { messages: true } : {}), leads: inboxes.news(), ...(notResumed.length > 0 ? { notResumed: notResumed.slice(-MAX_ITEMS) } : {}) }
     const now = JSON.stringify(holding)
     if (now === holdingNow) return
     try {
@@ -2605,9 +2606,10 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
         save(m)
         taken.push(m)
       }
-      // Move waiting messages from the gone lead's inbox, only the taken members' while it still has live ones, and tell each live member its new lead (GRIM-526).
+      // Move waiting messages from the gone lead's inbox, only the taken members' while it still has live ones or ones that wait to resume, and tell each live member its new lead (GRIM-526).
       if (who.leadId !== undefined && oldLead?.id !== who.leadId) {
-        if (oldLead && !isLiveLead(oldLead)) inboxes.move(oldLead.id, who.leadId, membersOf(oldLead) > 0 ? new Set(taken.map(m => m.record.id)) : undefined)
+        const isLeading = [...members.values()].some(m => (isLive(m.record) || m.resuming) && oldLead?.keys.includes(m.record.lead))
+        if (oldLead && !isLiveLead(oldLead)) inboxes.move(oldLead.id, who.leadId, isLeading ? new Set(taken.map(m => m.record.id)) : undefined)
         const nextLead = leadIds.byId(who.leadId)
         if (nextLead) {
           const notice = INBOX_SAYS.newLead(nextLead.id, nextLead.name)
@@ -3174,7 +3176,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   /** Puts news of lost messages in a lead's inbox, in words made here from ids and a count. News of a crash wakes nobody. */
   function putNews(lead: string, news: CarriedNews): void {
     const names = (news.kind === 'lost' ? [news.member] : news.members).flatMap(id => members.get(id)?.record.name ?? [])
-    if (names.length === 0) return
+    if (names.length === 0 && (news.kind === 'lost' || news.members.length > 0)) return
     inboxes.put(lead, news.kind === 'lost' ? { text: INBOX_SAYS.lostHeld(names[0], news.count), news } : { text: INBOX_SAYS.lostInCrash(names), isRiding: true, news })
   }
 
@@ -3271,7 +3273,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
    * rides beside a lead's next answer and wakes none. News that a lead had not taken then is put back (C190).
    */
   function tellCrashed(): void {
-    const left = readHolding(folder) ?? { members: [], leads: [] }
+    const left: Holding = readHolding(folder) ?? { members: [], leads: [] }
     takeOnNotResumed(left.notResumed ?? [])
     if (carried) return
     // A restart came before this service: one still marked live is what an earlier crash left, and was told of then.
@@ -3281,8 +3283,9 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       const news = left.leads.filter(({ id }) => leadIds.byId(id)?.id === lead.id).flatMap(one => one.news)
       for (const one of news) if (one.kind === 'lost') putNews(lead.id, one)
       // One line for every crash it has not heard of.
-      const all = new Set([...news.flatMap(one => (one.kind === 'crash' ? one.members : [])), ...names])
-      if (all.size > 0) putNews(lead.id, { kind: 'crash', members: [...all] })
+      const all = new Set([...news.flatMap(one => (one.kind === 'crash' ? one.members.filter(id => members.has(id)) : [])), ...names])
+      // With no member to name, it is told for a message to a lead alone.
+      if (all.size > 0 || left.messages || news.some(one => one.kind === 'crash' && one.members.length === 0)) putNews(lead.id, { kind: 'crash', members: [...all] })
     }
   }
 

@@ -136,8 +136,8 @@ export type LeadInboxesOptions = {
   settings: Pick<Settings, 'maxHeld' | 'maxWakesPerHour'>
   /** Whether a connection that has called is still open. */
   isOpen: (connection: string) => boolean
-  /** Called once a lead took news of lost messages. */
-  onNewsTaken?: () => void
+  /** Called when a session's message came or left, and once a lead took news of lost messages. */
+  onLosable?: () => void
 }
 
 export type LeadInboxes = ReturnType<typeof openLeadInboxes>
@@ -146,6 +146,8 @@ const digestOf = (text: string) => createHash('sha256').update(text).digest('hex
 const wakeAll = (box: Box) => {
   for (const wake of [...box.waits]) wake()
 }
+/** Whether a session sent it: the service's own lines and the copies of the owner's messages are not lost with it. */
+const isMessage = ({ kind }: Held) => kind === 'member' || kind === 'lead' || kind === 'oracle'
 const isHandedOut = (held: Held) => held.out !== undefined || held.pulledBy !== undefined
 const entryOf = (held: Held) => INBOX_SAYS.entry(held.n, held.firstLine, held.text)
 /** The entries that take room of the 20: not the owner's copies, the oracle's or the note (GRIM-538, GRIM-558). */
@@ -154,7 +156,7 @@ const roomOf = (box: Box) => box.held.filter(inRoom).length
 const waitingOf = (box: Box) => box.held.filter(held => held.kind !== 'note').length
 const refusedOf = (box: Box) => [...box.refused.values()].reduce((all, n) => all + n, box.refusedCarried)
 
-export function openLeadInboxes({ settings, isOpen, onNewsTaken }: LeadInboxesOptions) {
+export function openLeadInboxes({ settings, isOpen, onLosable }: LeadInboxesOptions) {
   const boxes = new Map<string, Box>()
 
   function boxOf(id: string): Box {
@@ -229,6 +231,7 @@ export function openLeadInboxes({ settings, isOpen, onNewsTaken }: LeadInboxesOp
   function add(box: Box, entry: Omit<Held, 'n' | 'tries'>): Held {
     const held: Held = { ...entry, n: box.next++, tries: 0 }
     box.held.push(held)
+    if (isMessage(held)) onLosable?.()
     return held
   }
 
@@ -556,7 +559,7 @@ export function openLeadInboxes({ settings, isOpen, onNewsTaken }: LeadInboxesOp
       if (held.kind === 'member' && free.has(held)) box.handed.push(Date.now())
     }
     box.held = box.held.filter(held => !going.includes(held))
-    if (going.some(held => held.news)) onNewsTaken?.()
+    if (going.some(held => held.news || isMessage(held))) onLosable?.()
     if (roomOf(box) < settings.maxHeld / 2) box.noteArmed = true
     armHour(box)
   }
@@ -725,6 +728,9 @@ export function openLeadInboxes({ settings, isOpen, onNewsTaken }: LeadInboxesOp
 
   const newsIn = (box: Box): CarriedNews[] => box.held.flatMap(held => held.news ?? []).slice(-MAX_ITEMS)
 
+  /** Whether a message that a session sent waits in any inbox. */
+  const holdsMessages = (): boolean => [...boxes.values()].some(box => box.held.some(isMessage))
+
   /** The news of lost messages that each lead has not taken. */
   const news = (): { id: string; news: CarriedNews[] }[] =>
     [...boxes].flatMap(([id, box]) => {
@@ -770,7 +776,7 @@ export function openLeadInboxes({ settings, isOpen, onNewsTaken }: LeadInboxesOp
   return {
     put, send, copy,
     stateOf, replace, withdraw, forget, nameOracle,
-    speak, hush, hasDeliverer,
+    speak, hush, hasDeliverer, holdsMessages,
     take, onQueue, setWorking, takeDropped, hasDropped, settle,
     pull, readAll, written, watch, counts,
     merge, move, news, carried, takeOn,
