@@ -1778,14 +1778,14 @@ test('in a Claude chat a page whose first answer was slow on its way back dates 
   const opened = await open('toolu_1', { skill: 'eagle-eye', path: EXAMPLE_BOX });
   const { host, pane } = await show('toolu_1', opened);
   await isNow(pane, 'Ready', 'the page is drawn');
-  const comes = Promise.withResolvers<void>();
+  const isBack = Promise.withResolvers<void>();
   const asked = opsOf(host).length;
-  host.passes = async ({ op }, answer) => (op === 'init' && (await comes.promise), answer);
+  host.passes = async ({ op }, answer) => (op === 'init' && (await isBack.promise), answer);
   const { pane: slow } = await show('toolu_1', opened, host);
   await waitFor(() => opsOf(host).slice(asked).includes('init'), 'the page has asked');
   // Nine seconds go by for the page.
   await slow.iframeJs('(real => { Date.now = () => real() + 9_000; })(Date.now.bind(Date))');
-  comes.resolve();
+  isBack.resolve();
   await isNow(slow, 'Ready', 'the page is drawn');
   const from = Date.now();
   await slow.iframeJs(pressing('Reset'));
