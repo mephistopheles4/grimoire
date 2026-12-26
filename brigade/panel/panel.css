@@ -54,27 +54,16 @@ a:hover { text-decoration-color: currentColor; }
 .button.main:not([aria-disabled]):hover { background: color-mix(in srgb, var(--solid) 85%, var(--ground)); }
 .button.stop { border-color: var(--bad-line); color: var(--bad); }
 .button[aria-disabled] { border: 1px dashed var(--edge); background: none; color: var(--soft); cursor: default; }
-/* GRIM-744: an opened card's acts are icons on one row. The words are the tooltip, as on the voice page. A finger has no hover, so there they stand under the icon. */
-.card-acts { display: flex; gap: 6px; }
-.button.act { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-width: 32px; padding: 4px 7px; }
-.act :is(.tip, .doing) { position: absolute; z-index: 2; bottom: calc(100% + 7px); left: -1px; padding: 4px 8px; border-radius: 4px; background: var(--solid); color: var(--on-solid); font-size: 12px; line-height: 1.45; }
-.act .tip { visibility: hidden; }
-/* From the fourth on they reach back over the row, so none leaves a narrow page. */
-.act:nth-child(n + 4) :is(.tip, .doing) { left: auto; right: -1px; }
-/* The gap between the button and its words belongs to them, so the pointer can cross it. */
-.act .tip::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 8px; }
-.act:hover .tip, .act:focus-visible .tip { visibility: visible; }
-/* One at a time on the whole page: the pointer comes before the focus. Not on a touch screen, where a tapped button keeps :hover. */
-.quiet .act .tip, .card-acts:has(.doing) .tip, body:not(.touch):has(.act:hover) .act:not(:hover) .tip { visibility: hidden; }
-/* One quiet bar over the card's whole width, the sign's 44 px too. Chat alone keeps its box. */
-body.touch .card-acts { flex-wrap: wrap; gap: 0; margin: 10px 0 0 -44px; padding-top: 6px; border-top: 1px solid var(--line); }
-body.touch .act { flex: 1 1 0; flex-direction: column; gap: 3px; min-width: max-content; min-height: 48px; padding: 5px 2px 4px; border-color: transparent; }
-body.touch .act:not(.main, .stop) { color: var(--soft); }
-body.touch .act[aria-disabled] { border-color: var(--edge); }
-body.touch .act :is(.tip, .doing) { position: static; padding: 0; background: none; color: inherit; font-size: 11px; font-weight: 500; line-height: 14px; visibility: visible; }
-body.touch .act .tip::after { content: none; }
+/* GRIM-744, GRIM-758: an opened card's acts are icons with a short word under each, one quiet bar over the card's whole width, the sign's 44 px too. Chat alone has a box. */
+.card-acts { display: flex; flex-wrap: wrap; margin: 10px 0 0 -44px; padding-top: 6px; border-top: 1px solid var(--line); }
+.button.act { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: max-content; min-height: 48px; padding: 5px 2px 4px; border-color: transparent; font-size: 11px; line-height: 14px; }
+.act:not(.main, .stop) { color: var(--soft); }
+/* The word of a press on its way may be wider than the button's own, and moves no other. */
+.button.act[aria-disabled] { min-width: 0; border-color: var(--edge); }
+/* On a wide card they stay as near to one another as on a phone. */
+@container (min-width: 400px) { .button.act { max-width: 88px; } }
 /* Six on a page under 340 px stand three and three, as a wide font would push the last one down alone. */
-@container (max-width: 262px) { body.touch .card-acts:has(> :nth-child(6)) > .act { flex-basis: 33%; } }
+@container (max-width: 262px) { .card-acts:has(> :nth-child(6)) > .act { flex-basis: 33%; } }
 .text-button { min-height: var(--low); padding: 2px 6px; border: 0; border-radius: var(--r); background: none; color: var(--soft); font-size: 12px; font-weight: 500; white-space: nowrap; }
 .text-button:hover { background: var(--raised); color: var(--text); }
 .text-button.inline { padding: 0 2px; color: inherit; text-decoration: underline; text-underline-offset: 3px; }

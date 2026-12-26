@@ -835,12 +835,12 @@
     }, label);
   /** What a card's act looks like. */
   const ACT_ICONS = { chat: 'commented', ask: 'ask', merge: 'merged', cleanup: 'clean', open: 'popout', terminal: IN_TERMINAL, take_back: 'back', take_over: 'flag', stop: 'stopped', dismiss: 'cross' };
-  /** The one or two words under an act's icon on a touch screen. Each stands in the act's full words. */
+  /** The one or two words under an act's icon. Each stands in the act's full words. */
   const underIcon = words => ({ 'Ask lead': 'Ask', 'Open in terminal': 'Terminal' })[words] ?? words.replace(/^Open in .*/, 'Open');
-  /** An act of an opened card: its icon, and its words as the tooltip. Where nothing hovers, its short words stand under the icon (panel.css, .act). While the press is on its way, `doing` says so in the same place, so the row stays as it is. */
+  /** An act of an opened card: its icon with its short words under it, and a tooltip where the full words say more. While the press is on its way, `doing` stands in the words' place. */
   const actButton = (sign, words, act, { doing, look = 'button', key = sign, ...props }) =>
-    button([icon(ACT_ICONS[sign]), h('span', { key: 'tip', class: doing ? 'doing' : 'tip' }, doing ?? (document.body.classList.contains('touch') ? underIcon(words) : words))], act,
-      { key, 'aria-label': doing ?? words, ...props, look: `${look} act` });
+    button([icon(ACT_ICONS[sign]), h('span', { key: 'word' }, doing ?? underIcon(words))], act,
+      { key, 'aria-label': doing ?? words, title: underIcon(words) === words ? undefined : words, ...props, look: `${look} act` });
   const noteAt = place => {
     const one = ui.notes.get(place);
     return one && h('p', { key: `note ${place}`, class: `note small any ${one.tone}` }, one.text);
@@ -1168,13 +1168,16 @@
   const rowOf = (rows, title, { number, repo }) =>
     rows.find(row => row.cardTitle === title && row.number === number && (repo === undefined || row.repo?.toLowerCase() === repo.toLowerCase()));
 
-  /** GRIM-415 (design B): one chip for a card's pull requests, their count and a count of each review
-   *  mark. A press opens the row, which lists each of them. */
+  /** GRIM-415 (design B): one chip for a card's pull requests: the state of the set, their count and a
+   *  count of each review mark. The set is open while any of them is, else a draft, merged or closed
+   *  (GRIM-758), and its name counts each state. A press opens the row, which lists each of them. */
   function pullChip(pulls, isOpen, open, title, id) {
     const counts = REVIEWS.map(review => [review, pulls.filter(pull => pull.review === review).length]).filter(([, n]) => n > 0);
-    const said = [`${pulls.length} pull requests`, ...counts.map(([review, n]) => `${n} ${REVIEW_WORDS[review]}`)].join(', ');
+    const states = ['open', 'draft', 'merged', 'closed'].map(state => [state, pulls.filter(pull => pull.state === state).length]).filter(([, n]) => n > 0);
+    const state = states[0]?.[0] ?? 'open';
+    const said = [`${pulls.length} pull requests`, ...states.map(([word, n]) => `${n} ${word}`), ...counts.map(([review, n]) => `${n} ${REVIEW_WORDS[review]}`)].join(', ');
     return h('button', { key: 'chip', type: 'button', id, class: 'pull-chip side', 'aria-expanded': String(isOpen), 'aria-label': `${said}: ${isOpen ? 'hide' : 'show'} them for ${title}`, onclick: open },
-      icon('open', 'pr-open'), `${pulls.length} PRs`,
+      icon(state, `pr-${state}`), `${pulls.length} PRs`,
       counts.map(([review, n]) => h('span', { key: review, class: `verdict r-${review}` }, icon(review), String(n))),
       icon(isOpen ? 'down' : 'right', 'turn'));
   }
@@ -2207,7 +2210,6 @@
     // A key held down would press again what it has just opened.
     if (event.repeat && event.key === 'Enter' && event.target.tagName === 'BUTTON') return event.preventDefault();
     if (event.key !== 'Escape') return;
-    document.body.classList.add('quiet');
     const asked = ui.question;
     if (ui.chatStop) {
       if (!isBusy(`chat ${ui.chat}`)) {
@@ -2230,8 +2232,6 @@
       render();
     }
   });
-  // Esc hides a tooltip until the pointer or the focus moves on.
-  for (const moves of ['pointerover', 'focusin']) document.addEventListener(moves, () => document.body.classList.remove('quiet'));
   window.addEventListener('resize', render);
   render();
   (async () => {

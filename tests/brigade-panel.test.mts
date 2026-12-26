@@ -241,7 +241,7 @@ test('C62: a section of another form is told of in its tab, and the rest still d
 
 test('each button of a card\'s member is one of its acts, beside Chat, and no look at the snapshot takes one', async () => {
   const buttonsOf = ({ root }: Page) => root.querySelectorAll('.card')[0].querySelectorAll('button').map(({ textContent }: any) => textContent);
-  for (const [acts, wanted] of [[[], []], [['stop'], ['Stop']], [['take_over'], ['Take over']], [['open', 'stop'], ['Open in Codex', 'Stop']], [['later'], []]] satisfies [string[], string[]][]) {
+  for (const [acts, wanted] of [[[], []], [['stop'], ['Stop']], [['take_over'], ['Take over']], [['open', 'stop'], ['Open', 'Stop']], [['later'], []]] satisfies [string[], string[]][]) {
     const opened = await openPage({ cards: [card('crane-hours', { member: member('crane-hours', { acts: acts as MemberAct[] }) })] });
     await opened.press('crane-hours');
     assert.deepEqual(buttonsOf(opened), ['crane-hours', 'Chat', ...wanted, 'Dismiss']);
@@ -795,16 +795,16 @@ test('GRIM-159 claim 4: a member with a chat in Codex has Open in Codex on its l
   const ended = /In Codex you can write in this chat again\. It then works in the same folder, and Brigade does not see it\./;
   const one = { word: 'done', group: 'finished' };
   for (const [more, member_, buttons, says] of [
-    [{}, { canOpen: true }, ['crane-hours', 'Chat', 'Open in Codex', 'Stop', 'Dismiss'], live],
-    [{}, { canOpen: true, leadGone: true }, ['crane-hours', 'Chat', 'Open in Codex', 'Take over', 'Dismiss'], live],
-    [one, { canOpen: true, isLive: false, state: 'done' }, ['crane-hours', 'Chat', 'Open in Codex', 'Dismiss'], ended],
+    [{}, { canOpen: true }, ['crane-hours', 'Chat', 'Open', 'Stop', 'Dismiss'], live],
+    [{}, { canOpen: true, leadGone: true }, ['crane-hours', 'Chat', 'Open', 'Take over', 'Dismiss'], live],
+    [one, { canOpen: true, isLive: false, state: 'done' }, ['crane-hours', 'Chat', 'Open', 'Dismiss'], ended],
     [{}, {}, ['crane-hours', 'Chat', 'Stop', 'Dismiss'], undefined],
   ] satisfies [Partial<ViewCard>, Partial<ViewMember> & { canOpen?: boolean }, string[], RegExp | undefined][]) {
     const opened = await openPage({ cards: [card('crane-hours', { ...more, member: member('crane-hours', member_) })] });
     if (more === one) await opened.press('Done and stopped1');
     await opened.press('crane-hours');
     assert.deepEqual(buttonsOf(opened), buttons);
-    const before = opened.root.querySelectorAll('.card')[0].textContent.split('Open in Codex')[0];
+    const before = opened.root.querySelectorAll('.card')[0].textContent.split('ChatOpen')[0];
     for (const words of [live, ended]) assert.equal(words.test(before), words === says);
   }
 });
@@ -838,10 +838,10 @@ test('GRIM-678 lines 10 to 12: a Claude Code card with no member shows its figur
 });
 
 test('GRIM-678 line 12: a member that opens in Codex has that Open alone, and a card with no link has none', async () => {
-  const { press, seen } = await openPage({ cards: [card('crane-hours', { canOpen: true, member: member('crane-hours', { canOpen: true }) }), card('tide-tables')] });
+  const { press, find } = await openPage({ cards: [card('crane-hours', { canOpen: true, member: member('crane-hours', { canOpen: true }) }), card('tide-tables')] });
   for (const name of ['crane-hours', 'tide-tables']) await press(name);
-  assert.match(seen(), /Open in Codex/);
-  assert.doesNotMatch(seen(), /Open in Claude/);
+  assert.ok(find('Open in Codex'));
+  assert.equal(find('Open in Claude'), undefined);
 });
 
 test('C9: one line stands where a card was, and goes after 10 seconds', async () => {
@@ -1564,7 +1564,7 @@ test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press
   const { root, press } = await openPage({ cards: [many, one], pullRequests: { open: [row('994', 'relaunch', 'owner'), row('999', 'relaunch', 'changes'), row('7', 'tide', 'commented'), row('8', 'tide', 'other')], draft: [row('1000', 'relaunch', undefined, 'draft')], merged: [], closed: [] } });
   const chip = root.querySelector('.pull-chip');
   assert.equal(chip.getAttribute('aria-expanded'), 'false');
-  assert.equal(chip.getAttribute('aria-label'), '3 pull requests, 1 approved by you, 1 changes asked: show them for relaunch');
+  assert.equal(chip.getAttribute('aria-label'), '3 pull requests, 2 open, 1 draft, 1 approved by you, 1 changes asked: show them for relaunch');
   assert.match(chip.textContent, /^3 PRs/, 'GRIM-417: the chip says its count short, its label in full');
   assert.equal(root.querySelectorAll('.card-pull').length, 0);
   assert.equal(root.querySelectorAll('.pill').length, 1, 'before the press, only the card with one pull request has a pill');
@@ -1577,6 +1577,20 @@ test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press
   await press('tab-pulls');
   const marks = root.querySelectorAll('.verdict').map(({ textContent }: any) => textContent);
   assert.deepEqual(marks, ['approved by you', 'changes asked', 'commented', 'approved']);
+});
+
+test('GRIM-758 C56: the chip of several pull requests draws the state of the set, and its name counts each state', async () => {
+  const cases: [string[], string, string][] = [
+    [['merged', 'merged'], 'merged', '2 pull requests, 2 merged'],
+    [['closed', 'closed'], 'closed', '2 pull requests, 2 closed'],
+    [['merged', 'draft', 'open'], 'open', '3 pull requests, 1 open, 1 draft, 1 merged'],
+    [['merged', 'draft'], 'draft', '2 pull requests, 1 draft, 1 merged'],
+    [['closed', 'merged'], 'merged', '2 pull requests, 1 merged, 1 closed'],
+  ];
+  const { root } = await openPage({ cards: cases.map(([states], n) => card(`s${n}`, { pulls: states.map((state, k) => ({ number: String(10 * n + k + 1), state })) })) });
+  const chips = root.querySelectorAll('.pull-chip');
+  assert.deepEqual(chips.map((chip: any) => ['open', 'draft', 'merged', 'closed'].filter(state => chip.querySelectorAll(`.pr-${state}`).length > 0)), cases.map(([, state]) => [state]));
+  assert.deepEqual(chips.map((chip: any) => chip.getAttribute('aria-label')), cases.map(([,, said], n) => `${said}: show them for s${n}`));
 });
 
 test('GRIM-417: a card keeps its title above, its work and facts at the left, and its pill or chip beside them', async () => {
@@ -2085,8 +2099,8 @@ test('GRIM-566: Ask lead goes to the lead on one press, in an app and in a brows
   const inApp = await openPage({ cards: [asks('tide-tables')] });
   await inApp.press('tide-tables');
   inApp.app.holds.add('ui/message');
-  await inApp.press('Ask lead');
-  assert.ok(!inApp.find('Ask lead'), 'no second press while it goes');
+  await inApp.press('Ask');
+  assert.ok(!inApp.find('Ask'), 'no second press while it goes');
   await inApp.press('Stop', { detail: 2 });
   assert.ok(!inApp.find('Stop it'), 'the second half of a double click does nothing to the button that slid into its place');
   inApp.app.holds.clear();
@@ -2098,28 +2112,28 @@ test('GRIM-566: Ask lead goes to the lead on one press, in an app and in a brows
   const opened = await openInBrowser({ cards: [asks('tide-tables')] });
   opened.app.tools.panel_send_line = () => ({ how: 'taken' });
   await opened.press('tide-tables');
-  await opened.press('Ask lead');
+  await opened.press('Ask');
   assert.deepEqual(opened.callsOf('panel_send_line'), [{ tool: 'panel_send_line', lead: LEAD, line }]);
   assert.match(opened.seen(), /Sent to the lead\./);
   // A busy lead still gets it, so there is nothing to copy.
   opened.app.tools.panel_send_line = () => ({ how: 'waiting' });
-  await opened.press('Ask lead');
+  await opened.press('Ask');
   assert.match(opened.seen(), /This goes into its chat when the step ends, so do not send it again\./);
   assert.ok(!opened.find('Copy'));
   opened.app.tools.panel_send_line = () => ({ how: 'unheard' });
-  await opened.press('Ask lead');
+  await opened.press('Ask');
   assert.ok(opened.seen().includes(line) && opened.find('Copy'));
 });
 
 test('GRIM-566: in Codex the page sends a line once the owner has sent its sentence, under the code that the sentence names', async () => {
   const opened = await openPage({ cards: [asks('tide-tables')], canWake: true, sentence: 'Take [brigade k3x9q2] lines.', linePrefix: '[brigade k3x9q2] Pressed: ' }, { ...DOCKED, tools: { panel_next_wake: () => ({}), panel_wake_sent: () => ({}) } });
   await opened.press('tide-tables');
-  await opened.press('Ask lead');
+  await opened.press('Ask');
   assert.deepEqual(opened.app.messages, []);
   assert.ok(opened.find('Copy'));
   await opened.press('Close');
   await opened.press('I sent it');
-  await opened.press('Ask lead');
+  await opened.press('Ask');
   assert.deepEqual(opened.app.messages, ['[brigade k3x9q2] Pressed: What does "tide-tables" need from me?']);
 });
 
@@ -3879,94 +3893,36 @@ const FIVE_ACTS = card('tide-tables', { member: member('tide-tables', { acts: ['
 // The widest set: a member whose lead is gone has Take over in place of Stop.
 const SIX_ACTS = card('tide-tables', { member: member('tide-tables', { acts: ['open', 'terminal', 'take_over'] }), quickAction: { action: 'cleanup', label: 'Clean up', line: 'Show me what cleaning up "tide-tables" would remove.', quickDigest: 'q1' } });
 
-test('GRIM-744: in Chrome a card\'s acts are icons on one row from 300 px up, each says its words on the keyboard focus, one at a time, Esc hides them, and a press on its way moves none', NEEDS_CHROME, async t => {
-  const widths = [300, 420, 900];
-  const measured = await measure(t, snapshotOf({ cards: [SIX_ACTS] }), widths, '.card .name', async () => {
-    document.querySelector<HTMLElement>('.card .name')!.click();
-    await rest();
-    const acts = [...document.querySelectorAll<HTMLElement>('.card-acts button')];
-    const shown = () => acts.flatMap(act => [...act.querySelectorAll('span')]).filter(words => getComputedStyle(words).visibility === 'visible').map(words => {
-      const { left, right } = words.getBoundingClientRect();
-      return left >= 0 && right <= document.documentElement.clientWidth ? words.textContent : `${words.textContent}, cut off`;
-    });
-    const places = () => acts.map(act => act.getBoundingClientRect()).map(({ left, right, top }) => [left, right, top].join());
-    const [before, atFirst] = [places(), shown()];
-    const names = acts.map(act => act.getAttribute('aria-label'));
-    const focused = acts.map(act => {
-      act.focus({ focusVisible: true } as FocusOptions);
-      return shown();
-    });
-    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    const afterEscape = shown();
-    acts[0].focus({ focusVisible: true } as FocusOptions);
-    const afterMove = shown();
-    acts[4].click();
-    return {
-      names, atFirst, focused, afterEscape, afterMove, onTheWay: shown(), isStill: places().join(' ') === before.join(' '),
-      icons: acts.filter(act => act.querySelector('svg path')?.getAttribute('d')?.startsWith('M')).length,
-      rows: new Set(acts.map(act => act.getBoundingClientRect().top)).size,
-      isOver: acts.some(act => act.getBoundingClientRect().right > document.querySelector('.card')!.getBoundingClientRect().right),
-    };
-  });
-  const wanted = {
-    names: ['Chat with tide-tables', 'Clean up: tide-tables', 'Open in Codex', 'Open in terminal', 'Take over', 'Dismiss'], icons: 6, rows: 1, isOver: false, isStill: true,
-    atFirst: [], focused: [['Chat'], ['Clean up'], ['Open in Codex'], ['Open in terminal'], ['Take over'], ['Dismiss']], afterEscape: [], afterMove: ['Chat'], onTheWay: ['Taking over'],
-  };
-  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, wanted])));
-});
-
-test('GRIM-744: in Chrome on a touch screen each act has a short word under its icon, Chat as wide as the others, on one row from 300 px up, and the widest six stand three and three under 340 px', NEEDS_CHROME, async t => {
-  for (const [one, words, names, rows] of [
-    [FIVE_ACTS, ['Chat', 'Ask', 'Terminal', 'Stop', 'Dismiss'], ['Chat with tide-tables', 'Ask lead: tide-tables', 'Open in terminal', 'Stop', 'Dismiss'], { 300: [5], 390: [5] }],
-    [SIX_ACTS, ['Chat', 'Clean up', 'Open', 'Terminal', 'Take over', 'Dismiss'], ['Chat with tide-tables', 'Clean up: tide-tables', 'Open in Codex', 'Open in terminal', 'Take over', 'Dismiss'], { 300: [3, 3], 325: [3, 3], 390: [6] }],
+test('GRIM-744 and GRIM-758: in Chrome, with a mouse and on a touch screen, a card\'s acts are icons with a short word under each, on one row from 340 px up and never stretched over a wide card, and a press on its way moves none', NEEDS_CHROME, async t => {
+  for (const [one, words, names, titles, rows] of [
+    [FIVE_ACTS, ['Chat', 'Ask', 'Terminal', 'Stop', 'Dismiss'], ['Chat with tide-tables', 'Ask lead: tide-tables', 'Open in terminal', 'Stop', 'Dismiss'], [null, 'Ask lead', 'Open in terminal', null, null], { 300: [5], 390: [5], 690: [5], 900: [5] }],
+    [SIX_ACTS, ['Chat', 'Clean up', 'Open', 'Terminal', 'Take over', 'Dismiss'], ['Chat with tide-tables', 'Clean up: tide-tables', 'Open in Codex', 'Open in terminal', 'Take over', 'Dismiss'], [null, null, 'Open in Codex', 'Open in terminal', null, null], { 300: [3, 3], 325: [3, 3], 390: [6], 690: [6], 900: [6] }],
   ] as const) {
-    const widths = Object.keys(rows).map(Number);
-    const measured = await measure(t, snapshotOf({ cards: [one] }), widths, 'body.touch .card .name', async () => {
-      document.querySelector<HTMLElement>('.card .name')!.click();
-      await rest();
-      const acts = [...document.querySelectorAll<HTMLElement>('.card-acts button')];
-      const boxes = acts.map(act => act.getBoundingClientRect());
-      const isUnder = (word: Element) => getComputedStyle(word).visibility === 'visible' && word.getBoundingClientRect().top >= word.parentElement!.querySelector('svg')!.getBoundingClientRect().bottom;
-      return {
-        words: acts.map(act => act.querySelector('span')!).filter(isUnder).map(word => word.textContent),
-        names: acts.map(act => act.getAttribute('aria-label')),
-        rows: [...Map.groupBy(boxes, ({ top }) => top).values()].map(row => row.length),
-        isLow: boxes.some(({ height }) => height < 44),
-        isChatWider: boxes[0].width > Math.max(...boxes.slice(1).map(({ width }) => width)) + 1,
-        isOver: acts.some((act, at) => act.scrollWidth > act.clientWidth || boxes[at].right > document.querySelector('.card')!.getBoundingClientRect().right),
-      };
-    }, [], { deviceCapabilities: { touch: true } });
-    assert.deepEqual(measured, Object.fromEntries(Object.entries(rows).map(([width, row]) => [width, { words, names, rows: row, isLow: false, isChatWider: false, isOver: false }])));
-  }
-});
-
-test('GRIM-744: in Chrome the button under the pointer is the only one on the page to show its tooltip, and on a touch screen a tapped button leaves the others their words and one that is off keeps its dashed line', NEEDS_CHROME, async t => {
-  const cards = [FIVE_ACTS, card('quay-lights', { member: member('quay-lights', { acts: ['open', 'stop'] }) })];
-  const probe = async () => {
-    // No pointer moves here, so a class stands in for :hover in the page's own rules.
-    for (const sheet of document.styleSheets) {
-      [...sheet.cssRules].forEach((rule, at) => {
-        if (!rule.cssText.includes('.act:hover')) return;
-        sheet.deleteRule(at);
-        sheet.insertRule(rule.cssText.replaceAll(':hover', '.pointed'), at);
-      });
+    for (const touch of [false, true]) {
+      const measured = await measure(t, snapshotOf({ cards: [one] }), Object.keys(rows).map(Number), `${touch ? 'body.touch' : 'body:not(.touch)'} .card .name`, async () => {
+        document.querySelector<HTMLElement>('.card .name')!.click();
+        await rest();
+        const acts = [...document.querySelectorAll<HTMLElement>('.card-acts button')];
+        const boxes = acts.map(act => act.getBoundingClientRect());
+        const wordsNow = () => acts.map(act => act.querySelector('span')!).filter(word => word.getBoundingClientRect().top >= word.parentElement!.querySelector('svg')!.getBoundingClientRect().bottom).map(word => word.textContent);
+        const places = () => acts.map(act => act.getBoundingClientRect()).map(({ left, right, top }) => [left, right, top].join()).join(' ');
+        const [words, before] = [wordsNow(), places()];
+        const seen = {
+          words,
+          names: acts.map(act => act.getAttribute('aria-label')),
+          titles: acts.map(act => act.getAttribute('title')),
+          rows: [...Map.groupBy(boxes, ({ top }) => top).values()].map(row => row.length),
+          isLow: boxes.some(({ height }) => height < 44),
+          isStretched: innerWidth > 600 && boxes.some(({ width }) => width > 88.5),
+          isChatWider: boxes[0].width > Math.max(...boxes.slice(1).map(({ width }) => width)) + 1,
+          isOver: acts.some((act, at) => act.scrollWidth > act.clientWidth || boxes[at].right > document.querySelector('.card')!.getBoundingClientRect().right),
+        };
+        const over = acts.find(act => act.getAttribute('aria-label') === 'Take over');
+        over?.click();
+        const line = over && getComputedStyle(over);
+        return { ...seen, onTheWay: line ? [wordsNow()[4], line.borderTopStyle, line.borderTopColor !== 'rgba(0, 0, 0, 0)'] : [], isStill: places() === before };
+      }, [], { deviceCapabilities: { touch } });
+      assert.deepEqual(measured, Object.fromEntries(Object.entries(rows).map(([width, row]) => [width, { words, names, titles, rows: row, isLow: false, isStretched: false, isChatWider: false, isOver: false, onTheWay: one === SIX_ACTS ? ['Taking over', 'dashed', true] : [], isStill: true }])), touch ? 'touch' : 'mouse');
     }
-    for (const name of document.querySelectorAll<HTMLElement>('.card .name')) name.click();
-    await rest();
-    const rows = [...document.querySelectorAll('.card-acts')].map(row => [...row.querySelectorAll<HTMLElement>('button')]);
-    const shown = () => rows.map(row => row.flatMap(act => [...act.querySelectorAll('span')]).filter(words => getComputedStyle(words).visibility === 'visible').map(words => words.textContent));
-    rows[0][0].focus({ focusVisible: true } as FocusOptions);
-    const focused = shown();
-    rows[1][1].classList.add('pointed');
-    const pointed = shown();
-    rows[1][1].click();
-    const off = rows[1].filter(act => act.hasAttribute('aria-disabled')).map(act => getComputedStyle(act));
-    return { focused, pointed, hasOff: off.length > 0, isOffPlain: off.some(({ borderTopStyle, borderTopColor }) => borderTopStyle !== 'dashed' || borderTopColor === 'rgba(0, 0, 0, 0)') };
-  };
-  const off = { hasOff: true, isOffPlain: false };
-  const mouse = await measure(t, snapshotOf({ cards }), [420], '.card .name', probe);
-  assert.deepEqual(mouse, { 420: { focused: [['Chat'], []], pointed: [[], ['Open in Codex']], ...off } });
-  const words = [['Chat', 'Ask', 'Terminal', 'Stop', 'Dismiss'], ['Chat', 'Open', 'Stop', 'Dismiss']];
-  const touch = await measure(t, snapshotOf({ cards }), [390], 'body.touch .card .name', probe, [], { deviceCapabilities: { touch: true } });
-  assert.deepEqual(touch, { 390: { focused: words, pointed: words, ...off } });
+  }
 });

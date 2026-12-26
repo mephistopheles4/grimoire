@@ -79,7 +79,7 @@ K8. Selected text, the typing caret, the scroll bar and the focus ring take pane
 
 K9. **Each app has one colour**: violet for Claude, teal for Codex, pink for Antigravity. It is on the app's usage alone, which is its rings, its sessions' dials and an opened session's burn bars, and on no word, button or ground. The 5 hours' ring and its sign mix it with `ground`. The cache's disc is neutral (C13). Amber takes its place from 90%.
 
-K10. **The icon of a pull request has the colour of its state**: `pr-open` green, `pr-merged` purple, `soft` grey for a draft, `bad` red for a closed one. Each state also has its own shape, and the link's name says the state to a screen reader. An app sends no colours for K9 and K10, so the panel keeps its own, also beside a full set of the app's.
+K10. **The icon of a pull request has the colour of its state**: `pr-open` green, `pr-merged` purple, `soft` grey for a draft, `bad` red for a closed one. Each state also has its own shape, and the link's name says the state to a screen reader. The chip of several has the state of the set: open while any of them is, else a draft, merged or closed (GRIM-758). An app sends no colours for K9 and K10, so the panel keeps its own, also beside a full set of the app's.
 
 ## Typography
 
@@ -491,9 +491,9 @@ X7. After any press that calls the service or the app, the pressed button and th
 
 C17. **An opened row ends with its buttons.** Its **Chat** button, the first of them, opens the member's chat, which [A member's chat](#a-members-chat) describes. It is not on the card whose chat is open beside the list. It comes back when the chat closes, and takes the focus.
 
-C17a. **The buttons are icons on one row**, from 300 px up (GRIM-744). Each has its words as a tooltip over it, under the pointer or the keyboard's focus, one at a time on the whole page, and **Esc** hides it until either moves. While a press is on its way, its word stands in the tooltip's place, such as `Opening`, and no button moves. The accessible name has the full words, and during a press its word.
+C17a. **The buttons are icons with a short word under each**, on every screen (GRIM-744, GRIM-758): `Ask` for **Ask lead**, `Terminal` for **Open in terminal**, `Open` for the app's button, and the others whole. They are one quiet bar over the card's whole width, under a thin line. **Chat** alone has a box, as wide as the others, **Stop** is red, and each is 48 px high. They share the width evenly, each at most 88 px on a wide card, so they stay together at the left. The accessible name has the full words, which are also the tooltip where they say more than the short one. While a press is on its way, its word stands under the icon, such as `Opening`, and no button moves.
 
-C17b. **On a touch screen nothing hovers, so a short word stands under each icon**: `Ask` for **Ask lead**, `Terminal` for **Open in terminal**, `Open` for the app's button, and the others whole. It is one quiet bar over the card's whole width, under a thin line. **Chat** alone has a box, as wide as the others, **Stop** is red, and each is 48 px high. The most that show at once is six, as a member has **Stop** or **Take over**, and **Open in terminal** or **Take back**. On a page under about 340 px those six stand three and three, as a phone's wide font would push the last one down alone.
+C17b. **They stand on one row from 340 px up.** The most that show at once is six, as a member has **Stop** or **Take over**, and **Open in terminal** or **Take back**. On a page under about 340 px those six stand three and three, as a phone's wide font would push the last one down alone.
 
 ### A member's chat
 
