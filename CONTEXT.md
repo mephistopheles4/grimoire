@@ -80,7 +80,7 @@ _Avoid_: overflow, backlog
 
 **Decision source**:
 Who a decision log entry says decided: Owner (a press on the Brigade page, by the owner or by someone who joined by phone, whom the entry then names, or the
-owner's `/brigade manual`, `/brigade auto` or `/brigade turbo` command), Pane (a level reset at a reload of the mod that could not keep it), Not from a press (a level change no press made; the mod reads
+owner's `/brigade manual`, `/brigade auto` or `/brigade turbo` command), Pane (a level set back to Manual because a reload, a reopening of the chat or a start of the Brigade service could not confirm it), Not from a press (a level change no press made; the mod reads
 it in an old log and writes none), Lead (the lead's own pick) or Relayed (the
 owner's answer as the lead passed it on).
 _Avoid_: author, origin

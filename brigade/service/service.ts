@@ -245,7 +245,6 @@ export async function startService({ place, version, settings, harnesses = new M
         seats.release(who)
         paneKeys.release(who)
       }
-      // The next service puts every level back, so one that is ending leaves the files to it.
       if (who && !ending && isReady) {
         leads.release(who)
         wakes.release(who)

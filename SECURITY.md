@@ -413,8 +413,8 @@ the decision files, whose planting by a branch's code, a steered session or a to
 outside input is still an open issue of the threat model. A Turbo it sets, or an Auto with a goal, carries its goal, which is
 cleaned, held to 300 characters and not screened for
 secrets; both sit in the module's memory and, since 0.282.0 ([brigade-panel C4](docs/spec/brigade-panel/04-claims.md)), in the
-level's plugin state record, so a compaction and a reload of the plugin keep them. Any
-press on the page, another mode command, a clear or a resume the engine reports, or a
+level's plugin state record and in the plugin's store on disk, so a compaction, a reload of the plugin and a
+reopening of the chat keep them. Any press on the page, another mode command, a clear the engine reports, or a
 read under another session id ends it. The
 mod offers a fifth tool, `read_autonomy`, wherever it offers `set_roster`:
 it takes no input, answers the level in force, a Turbo with the time of its press,
@@ -422,7 +422,7 @@ skips the permission prompt, refuses a subagent's call and every verdict
 `set_roster` refuses, and answers 1 until the mod has offered it to this
 session since its last reload, and otherwise the level in force; a deny rule for `mcp__grimoire__read_autonomy` removes it.
 **The level is the last one a press or a command set, kept in plugin state** as
-`autonomy`, this session's id and its level, never in a file; a value that is not
+`autonomy`, this session's id and its level, and, while it is above Manual, in the plugin's store on disk (GRIM-766); a value that is not
 1, 2 or 3 reads as Manual. Since 0.282.0 the record also holds how the level was set,
 a Turbo's press time or a command's time, and a command's goal; a reload of the mod
 puts them back when each passes the check a press or a command applies, and a
@@ -433,9 +433,12 @@ old log's alarm still reads and draws. The level in force is Manual while a rese
 waits to be logged, and for a Turbo with no press time. A press that raises the
 level first logs what waits, then an Owner entry in the session's own log, and
 the raise does not happen if either cannot be written; a lowering always
-happens. Each new lead session starts at Manual; a clear and a resume reset a level
-above Manual to Manual, the same session id included. A reload of the mod keeps the level (since 0.282.0); one that cannot put it
-back writes a `pane` entry, and a clear or a resume writes none. Since 0.116.0 a compaction of the lead's main conversation keeps
+happens, and the owner is told when it could not be saved. Each new chat starts at Manual; a clear resets a level
+above Manual to Manual, the same session id included, and writes no entry. A reload of the mod (since 0.282.0) and a
+reopening of the same chat (GRIM-766), by whoever or whatever opens it, keep the level, one that somebody who joined the phone room set
+included. After a reopening it counts only while the decision log's last entry for the level is the one that set it;
+one that cannot be put back writes a `pane` entry. The stored record, its goal and that person's name with it, stays on disk until the level is
+lowered or the chat is cleared, so the record of a chat that is never opened again stays. Since 0.116.0 a compaction of the lead's main conversation keeps
 the level, whether a press or a command set it, with no `pane` entry (before 0.116.0 it
 reset a pressed level; old logs hold that entry). The compaction hook reads
 only who is compacting, the compaction's trigger and whether it was skipped,
@@ -444,12 +447,13 @@ read the session id, or one of whose steps throws, waits, reading 1, until it
 lands. A press on the page reaches the mod through the Brigade service, and the mod takes it only while a page is
 signed in and the call carries the session's key. A `pane` entry that cannot be written keeps the
 level at Manual and is tried again at the next poll; an entry
-written late carries the time it was written. A clear or a resume
-forgets every other session's level and press time too. Since 0.88.0 the
+written late carries the time it was written. A start under another session id
+forgets every other session's level and press time in memory too. Since 0.88.0 the
 level's own 5-second poll is its alone: it runs
-while the level is above Manual or a `pane` entry or a reset waits, and starts at a
+while the level is above Manual or a `pane` entry, a reset or a write to the store waits, and starts at a
 press, a reset, a session start, a call of the mod's tools, or a draw of the
-band above the prompt; it reads no usage and keeps no report.
+band above the prompt; it reads this session's own decision log, to notice a level changed where the same chat is also
+open; it reads no usage and keeps no report.
 The page shows the level in force in every view, Turbo in amber,
 and since 0.88.0 the band above the lead's prompt draws a Turbo in force, with its
 press time and a Dismiss, on the terminal and Desktop only. What follows from it:

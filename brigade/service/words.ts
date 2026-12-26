@@ -374,7 +374,9 @@ export const LEAD_REFUSALS = {
   changed: 'what is to review has changed since',
   marksFull: 'no more marks fit without losing one that still counts',
   level: 'level: 1, 2 or 3',
+  levelUnsaved: 'The level is changed, but it could not be saved, so the one before it can come back when the chat is opened again.',
   levelUnwritten: 'the level could not be written, so it is Manual, whatever the decision log says',
+  levelUnkept: 'the level could not be written or logged, so it is Manual now, but the one before it can come back when the service starts again',
 } as const
 
 /** What starts the line of a refusal's next step. */
@@ -932,6 +934,8 @@ export const LEAD_REFUSAL_NEXTS = {
   changed: 'Look again, then mark what you see.',
   marksFull: 'Unmark an entry that no longer counts, then mark again.',
   level: 'Set the level to 1, 2 or 3.',
+  levelUnsaved: 'Set it again before you close the chat.',
+  levelUnkept: 'Set it again before the service or the app restarts.',
   levelUnwritten: 'Set it again.',
 } as const satisfies Nexts<typeof LEAD_REFUSALS>
 

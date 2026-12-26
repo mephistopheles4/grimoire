@@ -2017,7 +2017,7 @@
       ? h('button', { id: 'autonomy', type: 'button', class: 'fold', 'aria-expanded': String(!isShut), 'aria-disabled': isWaiting('fold') ? 'true' : undefined, onclick: turnOver },
         icon(isShut ? 'right' : 'down'), h('span', {}, isShut ? 'Autonomy: ' : 'Autonomy', isShut && LEVEL_NAMES[level]), (isShut || level === 3) && since,
         isShut && level === 3 && !goal && h('span', { class: 'small no-goal' }, 'No goal set'),
-        isShut && wasReset && h('span', { class: 'small soft' }, 'Set back when the app or the service restarted'))
+        isShut && wasReset && h('span', { class: 'small soft' }, 'Set back: the level kept here could not be confirmed'))
       : ['Autonomy', level === 3 && since]);
     const look = level === 3 ? 'autonomy turbo' : 'autonomy';
     if (isShut) return h('section', { key: 'autonomy', class: `${look} shut`, 'aria-label': 'Autonomy' }, top, noteAt('fold'), noteAt('level'), noteAt('raised'));
@@ -2029,7 +2029,7 @@
       })),
       ui.goal === undefined
         ? h('div', { key: 'says', class: 'says small' },
-          h('p', { class: 'explains' }, wasReset && 'Set back to Manual when the app or the service restarted. ', LEVEL_LINES[level]),
+          h('p', { class: 'explains' }, wasReset && 'Set back to Manual: the level kept here could not be confirmed. ', LEVEL_LINES[level]),
           guest !== undefined && h('p', { class: 'any' }, `Set by someone who joined the phone room, ${guest}.`),
           (level === 3 || goal) && h('p', { class: 'goal any' }, goal ? `Goal: ${goal}` : 'No goal set here, so the lead asks you for one in its chat.', ' ',
             level === 3 && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))

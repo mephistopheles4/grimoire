@@ -1026,11 +1026,11 @@ test('C132: a warning stands under the closed line, and an open goal box keeps t
   assert.ok(opened.root.querySelector('.autonomy').textContent.includes(PANEL_REFUSALS.unkept), 'a choice that is not kept says so');
 });
 
-test('C132: a page opens with the part closed as it was left, and says when a restart set the level back to Manual', async () => {
+test('C132: a page opens with the part closed as it was left, and says when the level was set back to Manual', async () => {
   const history = [{ ...LOGGED, source: 'pane' }];
   const opened = await openInBrowser({ isAutonomyShut: true, autonomy: { level: 1, setAt: 1 }, decisions: { ...snapshotOf().decisions!, history } });
   keepsFold(opened);
-  assert.match(opened.root.querySelector('.autonomy').textContent, /^Autonomy: Manual.*Set back when the app or the service restarted$/);
+  assert.match(opened.root.querySelector('.autonomy').textContent, /^Autonomy: Manual.*Set back: the level kept here could not be confirmed$/);
   await opened.press('autonomy');
   assert.equal(opened.find('autonomy').getAttribute('aria-expanded'), 'true');
   assert.deepEqual(opened.callsOf('panel_open_plan'), [{ tool: 'panel_open_plan', harness: 'autonomy', isOpen: true }], 'a page in a browser asks the service too');

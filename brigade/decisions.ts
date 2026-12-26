@@ -1080,7 +1080,32 @@ export function storedLevel(stored: unknown, sid: string): Level {
   return isRecord(own) ? levelFrom(own.level) : 1
 }
 
-/** What a reload puts back from this session's stored record (brigade-panel C4):
+/** This session's own record in the plugin state's list, whatever it holds, or none. */
+export const ownLevelRecord = (stored: unknown, sid: string): Record<string, unknown> | undefined =>
+  Array.isArray(stored) ? stored.find(s => isRecord(s) && s.session === sid) : undefined
+
+/** The Owner entry that set a level, by its id and time. */
+export type SetBy = { id: string; at: number }
+export const setByFrom = (v: unknown): SetBy | undefined =>
+  isRecord(v) && typeof v.id === 'string' && clockTime(v.at) ? { id: v.id, at: v.at } : undefined
+
+/** The last entry the mod wrote for the level. It goes by source alone, since a Lead entry can hold the same words.
+ *  These entries never drop or move to the archive (`appendEntry`), so the live log always has it. */
+export const lastLevelEntry = (log: DecisionLog): DecisionEntry | undefined => log.entries.findLast(e => !TOOL_SOURCES.includes(e.source))
+
+/** Whether a kept level still stands by its session's own log: the entry that set it is the last one for the level. */
+export function standsInLog(log: DecisionLog, level: Level, setBy: SetBy | undefined): boolean {
+  const last = lastLevelEntry(log)
+  return last !== undefined && setBy !== undefined && last.id === setBy.id && last.at === setBy.at && last.source === 'owner' && last.pick === levelOption(level) && inFixedShape(last)
+}
+
+/** Whether the log's last word on the level is Manual already, so a reset has nothing to add to it. */
+export const endsAtManual = (log: DecisionLog): boolean => {
+  const last = lastLevelEntry(log)
+  return last === undefined || last.pick === levelOption(1)
+}
+
+/** What a reload or a reopened chat puts back from this session's stored record (brigade-panel C4):
  *  the level, a 3's press time and a command's time and goal. A record
  *  of `{ session, level, by, at, goal }` whose level is above 1 counts only
  *  when every field passes the check a press or a command applies on the way
@@ -1132,16 +1157,17 @@ const OWNER_WHY = 'Set on the Brigade page'
 const OWNER_UNDO = 'Set the level back'
 const PANE_UNDO = 'Set the level on the Brigade page'
 // "Shown again" is no longer written since 0.88.0 (spec 402 rev 6.2), nor a compaction's since 0.116.0 (issue 504), but both stay readable in older logs.
-const PANE_WHYS = { shown: 'The pane was shown again', reload: 'The Brigade mod was reloaded', compact: "The lead's context was compacted" } as const
+const PANE_WHYS = { shown: 'The pane was shown again', reload: 'The level kept from before could not be confirmed', compact: "The lead's context was compacted" } as const
 type PaneWhy = keyof typeof PANE_WHYS
 const ALARM_WHY = 'Changed, not from a press'
 const COMMAND_WHY = "Set by the owner's command"
 const COMMAND_UNDO = 'Type /brigade manual, or set it on the Brigade page'
 // The same words as an older log holds them, read and never written: from while Claude Code drew a pane with
-// a slider (GRIM-678), and from before the mode names (GRIM-54).
+// a slider (GRIM-678), from before the mode names (GRIM-54), and from while only a reload reset a level (GRIM-766).
 const OLD_WORDS: ReadonlyMap<string, string> = new Map([
   ['Autonomy slider', LEVEL_WORK],
   ['Moved in the pane', OWNER_WHY],
+  ['The Brigade mod was reloaded', PANE_WHYS.reload],
   ['Move the slider back', OWNER_UNDO],
   ['Move the slider in the pane', PANE_UNDO],
   ['Type /brigade manual, or move the slider', COMMAND_UNDO],
@@ -1164,7 +1190,8 @@ export const guestOfEntry = ({ source, why }: Pick<DecisionEntry, 'source' | 'wh
 }
 /** A level command's Owner entry (issue 464), with the new level as pick. It holds no goal. */
 export const commandEntry = (l: Level) => fixedEntry('owner', levelOption(l), COMMAND_WHY, COMMAND_UNDO)
-/** A reset's Pane entry: at a module reload or, in a log written before
+/** A reset's Pane entry: at a module reload, a reopening of the chat or a start of
+ *  the service whose kept level fails its check or, in a log written before
  *  0.116.0 (issue 504), a compaction of the lead, or, in a log written before
  *  0.88.0 (spec 402 rev 6.2), at a new showing of the pane. */
 export const paneEntry = (why: PaneWhy) => fixedEntry('pane', levelOption(1), PANE_WHYS[why], PANE_UNDO)
@@ -1189,7 +1216,7 @@ export function inFixedShape(e: DecisionEntry): boolean {
       : e.source === 'owner'
       ? (e.why === COMMAND_WHY && (old?.command ?? true) ? commandEntry : ownerEntry)(picked)
       : e.source === 'pane'
-        ? paneEntry((Object.keys(PANE_WHYS) as PaneWhy[]).find(k => PANE_WHYS[k] === e.why) ?? 'shown')
+        ? paneEntry((Object.keys(PANE_WHYS) as PaneWhy[]).find(k => PANE_WHYS[k] === wordsNow(e.why)) ?? 'shown')
         : alarmEntry(picked)
   const want = { ...built, options, pick: options[levelFrom(LEVEL_OPTIONS.indexOf(built.pick) + 1) - 1] }
   return (
@@ -1229,6 +1256,7 @@ export const LEVEL_REPLIES = {
   notLogged: 'Not set: the decision log could not be written',
   overtaken: 'Not set: the level changed while the command was logged',
   failed: 'Not set: the mode command failed',
+  unsaved: ' It could not be saved: set it again before you quit, or the level before it can come back.',
   notOffered: ' The lead cannot read it until its tools are offered: type /brigade.',
 } as const
 

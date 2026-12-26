@@ -65,15 +65,16 @@ type Seat = {
 }
 
 const object = (v: unknown) => (typeof v === 'object' && v !== null ? v : {}) as Args
-const isResult = ({ id, result }: Args) => typeof id === 'string' && ['done', 'waiting', 'changed', 'no room', 'unwritten', 'refused'].includes(result as string)
+const isResult = ({ id, result }: Args) => typeof id === 'string' && ['done', 'waiting', 'changed', 'no room', 'unwritten', 'unsaved', 'refused'].includes(result as string)
 
-/** Why a press changed nothing, as the panel says it of any lead. */
+/** What the panel says of a press that changed nothing, or of a level that is set but not saved, as it says it of any lead. */
 function wordsFor(asked: PressAct | GuestAct, result: Exclude<Came, 'done' | 'waiting'>): string {
   // A mod from before guests refuses each of their presses.
   if (asked.act === 'guest') return result === 'refused' ? SEAT_REFUSALS.guest : wordsFor(asked.press, result)
   const { act } = asked
   if (result === 'unheard') return SEAT_REFUSALS.unheard
   if (result === 'unwritten') return LEAD_REFUSALS.unwritten
+  if (result === 'unsaved') return LEAD_REFUSALS.levelUnsaved
   if (result === 'no room') return LEAD_REFUSALS.marksFull
   if (result === 'refused') return SEAT_REFUSALS.refused
   return { level: SEAT_REFUSALS.level, mark: LEAD_REFUSALS.entry, mark_all: LEAD_REFUSALS.changed, tick: LEAD_REFUSALS.todo, say: SEAT_REFUSALS.refused }[act]

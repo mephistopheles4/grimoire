@@ -4,12 +4,12 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Timer } from 'claude-code'
 import {
-  LEVEL_NAMES, LEVEL_REPLIES, anyStoredAbove1, clockTime, commandEntry, commandHolds, keptLevel, levelInForce,
-  guestEntry, levelOriginAllowed, ownerEntry, paneEntry, parseLevelCommand, storedLevel,
+  LEVEL_NAMES, LEVEL_REPLIES, anyStoredAbove1, clockTime, commandEntry, commandHolds, endsAtManual, keptLevel, levelInForce,
+  guestEntry, levelOriginAllowed, ownLevelRecord, ownerEntry, paneEntry, parseLevelCommand, setByFrom, standsInLog, storedLevel,
 // @ts-ignore TS5097: Node needs the extension.
 } from '../decisions.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import type { DecisionEntry, EntryInput, Level } from '../decisions.ts'
+import type { DecisionEntry, EntryInput, KeptLevel, Level, SetBy } from '../decisions.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { SESSION_ID } from '../roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -19,7 +19,12 @@ import { where } from './host.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { appendToLog } from './log-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { logTurn } from './log.ts'
+import { levelLog, logTurn } from './log.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { takeCleared } from '../voice-relay.ts'
+
+/** A session's level as plugin state and the plugin's store hold it, with the log entry that set it. */
+export type StoredLevel = { session: string; level: Level; by: 'guest' | 'command' | 'press'; guest?: string; at?: number; goal?: string; entry?: SetBy }
 
 const autonomy = atom({ plugin: 'grimoire', key: 'autonomy' } as const, [])
 
@@ -41,15 +46,16 @@ export const LEVEL_NOT_WOKEN = 'The lead was not woken: send it a message.'
 // this session's checked id, and a stored value of any other shape reads as 1.
 // A 3's press time and a command's goal live in `shared`, and are written
 // beside the level so a module reload puts them back (brigade-panel C4): a record
-// that fails its check resets to 1 with a Pane entry. Every
+// that fails its check resets to 1 with a Pane entry. A copy in the plugin's store
+// puts them back when the same chat is opened again. Every
 // change to the level takes turns behind one lock, so no read finds one half
-// set; the log writes they cause go through the log's queue outside the lock,
-// so a write that never returns holds no lowering.
+// set; the log's and the store's reads and writes go through queues of their own
+// outside the lock, so one that never returns holds no lowering.
 
 // A reset's Pane entry waiting to be logged: why the level was reset, and whether
 // its write is under way. One stands for
 // every reset made while it waits. A compaction resets nothing, so only a
-// reload waits; logs written before issue 504 may hold a compaction's entry.
+// reload or a reopened chat waits; logs written before issue 504 may hold a compaction's entry.
 export type PaneWait = { why: ResetWhy; writing: boolean }
 export type ResetWhy = 'reload'
 export async function offered($: EngineInterface) {
@@ -105,12 +111,142 @@ export async function levelNow($: EngineInterface, sid: string): Promise<Level> 
   return inForceOf(sid, await storedLevelOf($, sid))
 }
 
+// --- the level a reopened chat gets back (brigade-panel C4) ---
+//
+// The plugin's store holds a session's record under its own key while its level
+// is above 1. It counts only while the entry that set it is the last one for the level in that session's decision log.
+const keptKey = (sid: string) => `level:${sid}`
+let isKeeping = false
+export function keepLevel($: EngineInterface, sid: string, record: StoredLevel | null) {
+  shared.toKeep.set(sid, record)
+  void writeKept($)
+}
+function forgetCleared($: EngineInterface) {
+  for (const sid of takeCleared()) keepLevel($, sid, null)
+}
+// Writes what waits, one at a time; what came in during a write goes next. One that fails waits for the level poll.
+async function writeKept($: EngineInterface) {
+  if (isKeeping) return
+  isKeeping = true
+  let isNewer = true
+  while (isNewer) {
+    isNewer = false
+    for (const [sid, record] of [...shared.toKeep]) {
+      try {
+        await (record === null ? $.store.delete(keptKey(sid)) : $.store.set(keptKey(sid), record))
+      } catch {
+        continue
+      }
+      if (shared.toKeep.get(sid) === record) shared.toKeep.delete(sid)
+      else isNewer = true
+    }
+  }
+  isKeeping = false
+  if (shared.toKeep.size > 0) await ensureLevelPoll($)
+}
+
+// The record of a level, from what `shared` holds for the session. Inside the lock.
+function recordOf(sid: string, level: Level, entry: SetBy | undefined): StoredLevel {
+  const guest = shared.levelGuests.get(sid)
+  const command = shared.commanded.get(sid)
+  const at = command?.at ?? (level === 3 ? shared.pressedAt.get(sid) : undefined)
+  return {
+    session: sid, level, by: guest !== undefined ? 'guest' : command !== undefined ? 'command' : 'press',
+    ...(guest !== undefined ? { guest } : {}), ...(at !== undefined ? { at } : {}), ...(command !== undefined ? { goal: command.goal } : {}), ...(entry !== undefined ? { entry } : {}),
+  }
+}
+const setBy = ({ id, at }: DecisionEntry): SetBy => ({ id, at })
+
+// A checked record back into `shared`. A restored 3 owes the level-3 note's ended form once it ends. Inside the lock.
+function putBack(sid: string, k: KeptLevel) {
+  if (k.pressAt !== undefined) shared.pressedAt.set(sid, k.pressAt)
+  if (k.command !== undefined) shared.commanded.set(sid, k.command)
+  if (k.guest !== undefined) shared.levelGuests.set(sid, k.guest)
+  if (k.level === 3) shared.levelNoted = true
+}
+
+// A lowering to Auto lands before its entry is written, so its record takes the entry after, unless the level moved on.
+async function nameEntry($: EngineInterface, sid: string, turn: number, entry: SetBy) {
+  await levelTurn(async () => {
+    if (levelTurns !== turn) return
+    const record = recordOf(sid, 2, entry)
+    await update($, autonomy, () => [record])
+    keepLevel($, sid, record)
+  })
+}
+
+// Gives a chat that was opened again its level back. Plugin state's own record wins, Manual included, and so does
+// anything that sets a level meanwhile. With a log that cannot be read nothing is written or deleted, so the
+// next start can still put it back. A record that fails its check goes, with a Pane entry unless the log ends at Manual.
+// The two start events share one restore, so together they wait `RESTORE_MS` at most. An answer after that changes nothing, so no
+// level rises in the middle of a session.
+const RESTORE_MS = 5000
+const restoring = new Set<string>()
+export async function restoreKept($: EngineInterface) {
+  const sid = await levelSid($)
+  if (sid === undefined || restoring.has(sid)) return
+  restoring.add(sid)
+  let timer: Timer | undefined
+  const wait = { isOver: false }
+  const late = new Promise<void>(res => (timer = $.clock.after(RESTORE_MS, () => ((wait.isOver = true), res()))))
+  await Promise.race([takeKept($, sid, wait).catch(() => undefined).finally(() => restoring.delete(sid)), late])
+  timer?.cancel()
+}
+async function takeKept($: EngineInterface, sid: string, wait: { isOver: boolean }) {
+  // Its level ended, and the store is still to drop it.
+  if (shared.toKeep.get(sid) === null) return
+  const before = await levelTurn(async () => (shared.raising.has(sid) || ownLevelRecord(await read($, autonomy), sid) !== undefined ? undefined : levelTurns))
+  if (before === undefined) return
+  const found: unknown = await $.store.get(keptKey(sid))
+  if (found === undefined) return
+  const log = await logTurn(() => levelLog($))
+  if (log === undefined) return
+  const k = keptLevel([found], sid)
+  const entry = setByFrom(ownLevelRecord([found], sid)?.entry)
+  const stands = k !== undefined && k.level > 1 && standsInLog(log, k.level, entry)
+  await levelTurn(async () => {
+    if (wait.isOver || levelTurns !== before || (await $.session.id()) !== sid) return
+    levelTurns++
+    if (stands) {
+      putBack(sid, k)
+      const record = recordOf(sid, k.level, entry)
+      await update($, autonomy, () => [record])
+    } else {
+      keepLevel($, sid, null)
+      if (!endsAtManual(log)) shared.paneWaits.set(sid, { why: 'reload', writing: false })
+    }
+  })
+  void flushPane($, sid).catch(() => undefined)
+  await ensureLevelPoll($)
+  await redraw($)
+}
+
+// The same chat can be open in two processes. Once the log's last entry for the level is no longer the one this
+// level came from, it changed elsewhere, and here it goes to Manual. The store's record is the other process's.
+async function followLog($: EngineInterface, sid: string) {
+  const seen = await levelTurn(async () => {
+    const own = ownLevelRecord(await read($, autonomy), sid)
+    const level = storedLevel([own], sid)
+    const entry = setByFrom(own?.entry)
+    return level > 1 && entry !== undefined && !shared.raising.has(sid) ? { turn: levelTurns, level, entry } : undefined
+  })
+  if (seen === undefined) return
+  const log = await logTurn(() => levelLog($))
+  if (log === undefined || standsInLog(log, seen.level, seen.entry)) return
+  await levelTurn(async () => {
+    if (levelTurns === seen.turn && (await $.session.id()) === sid) await setLevel($, sid, 1, { isElsewhere: true })
+  })
+  await redraw($)
+}
+
 // Stores the level, keeping only this session's; any level but 3 clears the
 // press time, and any level ends a command, which `set` gives again for a
 // landing one, with a 3's new press time. The whole record is written, with
 // what `shared` now holds for the session, so a reload can put it back
-// (brigade-panel C4). Inside the lock.
-async function setLevel($: EngineInterface, sid: string, l: Level, set: { pressAt?: number; command?: { at: number; goal: string }; guest?: string } = {}) {
+// (brigade-panel C4). The store gets it once its entry is known, and until then
+// holds none. Inside the lock.
+type Setting = { pressAt?: number; command?: { at: number; goal: string }; guest?: string; entry?: SetBy; isElsewhere?: boolean }
+async function setLevel($: EngineInterface, sid: string, l: Level, set: Setting = {}) {
   levelTurns++
   shared.commanded.delete(sid)
   shared.levelGuests.delete(sid)
@@ -121,11 +257,9 @@ async function setLevel($: EngineInterface, sid: string, l: Level, set: { pressA
     shared.pressedAt.set(sid, set.pressAt)
   }
   if (set.command !== undefined) shared.commanded.set(sid, set.command)
-  const command = shared.commanded.get(sid)
-  const at = command?.at ?? (l === 3 ? shared.pressedAt.get(sid) : undefined)
-  await update($, autonomy, () => [
-    { session: sid, level: l, by: set.guest !== undefined ? 'guest' : command !== undefined ? 'command' : 'press', ...(set.guest !== undefined ? { guest: set.guest } : {}), ...(at !== undefined ? { at } : {}), ...(command !== undefined ? { goal: command.goal } : {}) },
-  ])
+  const record = recordOf(sid, l, set.entry)
+  if (set.isElsewhere !== true) keepLevel($, sid, l > 1 && set.entry !== undefined ? record : null)
+  await update($, autonomy, () => [record])
 }
 
 // One of the mod's own entries, in this session's own log through the log's
@@ -157,7 +291,8 @@ async function flushPane($: EngineInterface, sid: string) {
 }
 
 // At each tick of the level poll: a reset still waiting lands first, a
-// dismissal drawn under another session id goes, and a pending Pane entry is logged.
+// dismissal drawn under another session id goes, a pending Pane entry is logged,
+// what the store is still to hold is tried again, and a level changed in another process is followed.
 async function levelTick($: EngineInterface) {
   try {
     await landWaitingReset($)
@@ -167,17 +302,20 @@ async function levelTick($: EngineInterface) {
       shared.bandDismissed = undefined
       await redraw($)
     }
+    forgetCleared($)
+    void writeKept($)
     await flushPane($, sid)
+    await followLog($, sid)
   } catch {
     // The next tick looks again.
   }
 }
 
-// Whether the level poll has anything to look at: a reset waiting, or for
+// Whether the level poll has anything to look at: a reset or a write to the store waiting, or for
 // this session a level above 1 (so a change of session id is noticed) or a
 // Pane entry waiting.
 async function levelPollNeeded($: EngineInterface): Promise<boolean> {
-  if (shared.resetWaits !== undefined) return true
+  if (shared.resetWaits !== undefined || shared.toKeep.size > 0) return true
   const sid = await levelSid($)
   return sid !== undefined && (shared.paneWaits.has(sid) || (await storedLevelOf($, sid)) > 1)
 }
@@ -219,15 +357,15 @@ export function stopLevelPoll() {
 // raise logs what waits first, happens only once its Owner entry is written,
 // and only when no press or change came in between. A press on the level a raise still being logged
 // goes to, with nothing in between, does nothing. The owner's press on a level a guest set is logged and makes it the
-// owner's. A 3 keeps its press time.
-export async function pressLevel($: EngineInterface, l: Level, guest?: string) {
+// owner's. A 3 keeps its press time. Answers false when a lowering landed that the next opening may not find.
+export async function pressLevel($: EngineInterface, l: Level, guest?: string): Promise<boolean> {
   const ofGuest = guest === undefined ? {} : { guest }
   const entry = guest === undefined ? ownerEntry(l) : guestEntry(l, guest)
   // A reset still waiting lands before the press, so it never undoes one.
   await landWaitingReset($)
-  if (shared.resetWaits !== undefined) return
+  if (shared.resetWaits !== undefined) return true
   const sid = await levelSid($)
-  if (sid === undefined) return
+  if (sid === undefined) return true
   const now = await $.clock.now()
   const step = await levelTurn(async () => {
     const live = shared.raising.get(sid)
@@ -239,18 +377,19 @@ export async function pressLevel($: EngineInterface, l: Level, guest?: string) {
     if (l === inForce && l === pressed && !shared.raising.has(sid) && !isTakenOver) {
       // A press of the 3 in force brings back the band's level-3 line it dismissed.
       if (l === 3 && shared.bandDismissed?.sid === sid) shared.bandDismissed = undefined
+      if (l === 1) return endKept($, sid)
       return { kind: 'none' as const }
     }
     const turn = ++levelTurns
     if (l <= inForce || l < pressed) {
       await setLevel($, sid, l, ofGuest)
-      return { kind: 'lower' as const }
+      return { kind: 'lower' as const, turn: levelTurns }
     }
     shared.raising.set(sid, { turn, to: l })
     return { kind: 'raise' as const, turn, from: inForce }
   })
   shared.raiseFailed = false
-  if (step.kind === 'lower') await appendFixed($, sid, entry, l)
+  const isSaved = step.kind === 'lower' ? await logLowering($, sid, entry, l, step.turn) : step.kind !== 'still' || (await keepManual($, sid, entry, step.turn))
   if (step.kind === 'raise') {
     // What waits to be logged goes first, so the log never ends on a reset made
     // before this raise. One that could not be written fails the raise; one
@@ -263,7 +402,7 @@ export async function pressLevel($: EngineInterface, l: Level, guest?: string) {
       if (written === undefined) shared.raiseFailed = true
       else if (levelTurns === step.turn) {
         const pressed = l === 3 && clockTime(now)
-        await setLevel($, sid, l, { ...(pressed ? { pressAt: now } : {}), ...ofGuest })
+        await setLevel($, sid, l, { ...(pressed ? { pressAt: now } : {}), ...ofGuest, entry: setBy(written) })
         // A new 3 shows its band line, even at a dismissed 3's time.
         if (pressed && shared.bandDismissed?.sid === sid) shared.bandDismissed = undefined
       }
@@ -271,6 +410,27 @@ export async function pressLevel($: EngineInterface, l: Level, guest?: string) {
   }
   await ensureLevelPoll($)
   await redraw($)
+  return isSaved
+}
+
+// Manual set while it is Manual already: a level the store still holds goes, and one on its way back never lands. Inside the lock.
+function endKept($: EngineInterface, sid: string) {
+  levelTurns++
+  keepLevel($, sid, null)
+  return { kind: 'still' as const, turn: levelTurns }
+}
+// That Manual is logged only where the log's last word is another level, so every opening and every other process finds it. Answers as logLowering.
+async function keepManual($: EngineInterface, sid: string, entry: EntryInput, turn: number): Promise<boolean> {
+  const log = await logTurn(() => levelLog($))
+  return log !== undefined && endsAtManual(log) ? true : logLowering($, sid, entry, 1, turn)
+}
+
+// Logs a lowering that landed. Answers whether the next opening is sure to find it: by its entry, or by the store's record gone.
+async function logLowering($: EngineInterface, sid: string, entry: EntryInput, l: Level, turn: number): Promise<boolean> {
+  const logged = await appendFixed($, sid, entry, l)
+  if (logged === undefined) return !shared.toKeep.has(sid)
+  if (l === 2) await nameEntry($, sid, turn, setBy(logged))
+  return true
 }
 
 // The owner's mode command (issue 464, spec v5 S4.2), past the origin gate:
@@ -306,12 +466,15 @@ export async function commandLevel($: EngineInterface, l: Level, goal: string | 
     const inForce = inForceOf(sid, pressed)
     // The owner's command at a level that a guest set makes it the owner's, as a press does, and ends the guest's goal.
     const isTakenOver = guest === undefined && shared.levelGuests.has(sid)
-    if (l !== 3 && goal === undefined && l === inForce && l === pressed && !shared.raising.has(sid) && !isTakenOver) return { kind: 'none' as const }
+    if (l !== 3 && goal === undefined && l === inForce && l === pressed && !shared.raising.has(sid) && !isTakenOver) {
+      if (l === 1) return endKept($, sid)
+      return { kind: 'none' as const }
+    }
     const turn = ++levelTurns
     if (l !== 3 && (l <= inForce || l < pressed)) {
       // An Auto's goal lands with its lowering, in the same turn as the level.
       await setLevel($, sid, l, { ...(l === 2 && goal !== undefined ? { command: { at: now, goal } } : {}), ...ofGuest })
-      return { kind: 'lower' as const }
+      return { kind: 'lower' as const, turn: levelTurns }
     }
     shared.raising.set(sid, { turn, to: l })
     return { kind: 'raise' as const, turn, from: inForce }
@@ -319,7 +482,7 @@ export async function commandLevel($: EngineInterface, l: Level, goal: string | 
   // A 3's goal comes last, after a fixed fence, as in read_autonomy's answer.
   // A raise to 3 never wakes the lead, so its reply says so before the sentence
   // that ends with the goal: nothing follows the goal (issue 513, S14).
-  const ENDS = `It lasts through compactions and reloads of the plugin; a press on the page, another mode command, a clear or a resume ends it.`
+  const ENDS = `It lasts through compactions, reloads of the plugin and reopening this chat; a press on the page, another mode command or a clear ends it.`
   const set =
     l === 3
       ? `Autonomy set to ${LEVEL_NAMES[3]}. ${ENDS} ${LEVEL_NOT_WOKEN} The goal, as it landed, is everything after this colon: ${goal ?? ''}`
@@ -327,10 +490,16 @@ export async function commandLevel($: EngineInterface, l: Level, goal: string | 
         ? `Autonomy set to ${LEVEL_NAMES[2]}. ${ENDS}${REPLY_GOAL}${goal}`
         : `Autonomy set to ${LEVEL_NAMES[l]}.`
   if (step.kind === 'none') return { line: `Autonomy is already ${LEVEL_NAMES[l]}.`, landed: false }
+  if (step.kind === 'still') {
+    const isSure = await keepManual($, sid, entryOf(l), step.turn)
+    await ensureLevelPoll($)
+    return { line: `Autonomy is already ${LEVEL_NAMES[l]}.${isSure ? '' : LEVEL_REPLIES.unsaved}`, landed: false }
+  }
   if (step.kind === 'lower') {
-    await appendFixed($, sid, entryOf(l), l)
+    const isSure = await logLowering($, sid, entryOf(l), l, step.turn)
+    await ensureLevelPoll($)
     await redraw($)
-    return { line: set, landed: true }
+    return { line: isSure ? set : beforeGoal(set, LEVEL_REPLIES.unsaved), landed: true }
   }
   // What waits to be logged goes first, as for a raise from the page.
   await flushPane($, sid)
@@ -341,11 +510,11 @@ export async function commandLevel($: EngineInterface, l: Level, goal: string | 
     if (shared.raising.get(sid)?.turn === step.turn) shared.raising.delete(sid)
     if (entry === undefined || levelTurns !== step.turn || shared.commandsVoided !== voided || (l === 3 && !clockTime(now))) return
     if (l === 3 && goal !== undefined) {
-      await setLevel($, sid, l, { pressAt: now, command: { at: now, goal }, ...ofGuest })
+      await setLevel($, sid, l, { pressAt: now, command: { at: now, goal }, ...ofGuest, entry: setBy(entry) })
       // A landing command 3 shows its band line again.
       if (shared.bandDismissed?.sid === sid) shared.bandDismissed = undefined
     } else {
-      await setLevel($, sid, l, { ...(l === 2 && goal !== undefined ? { command: { at: now, goal } } : {}), ...ofGuest })
+      await setLevel($, sid, l, { ...(l === 2 && goal !== undefined ? { command: { at: now, goal } } : {}), ...ofGuest, entry: setBy(entry) })
     }
     landed = true
   })
@@ -376,12 +545,23 @@ export async function levelCommand($: EngineInterface, origin: unknown, args: st
   }
 }
 
-// A clear or a resume resets the level to 1, a press's or a command's, the same
-// id included (issue 504, S1): the level, its press time, any command 3 and the
-// stored level go, and a raise still being logged never applies. No entry is
-// written: a reload is the only reason a Pane entry is still written; the
-// page shows the reset.
-export async function resetPressed($: EngineInterface) {
+// A swap of the conversation voids a raise still being logged, and shows the band's line again.
+export async function voidRaises() {
+  await levelTurn(async () => {
+    shared.raising.clear()
+    shared.commandsVoided++
+    levelTurns++
+    shared.bandDismissed = undefined
+  })
+}
+
+// A clear resets the level to 1, a press's or a command's, the same
+// id included (issue 504, S1): the level, its press time, any command 3, the
+// stored level and the store's record go, and a raise still being logged never applies. No entry is
+// written; the page shows the reset. `sid` is the id after the clear: plugin state then says Manual for it,
+// so a reload never asks the store.
+export async function resetPressed($: EngineInterface, sid: string) {
+  forgetCleared($)
   await levelTurn(async () => {
     shared.pressedAt.clear()
     shared.commanded.clear()
@@ -391,7 +571,9 @@ export async function resetPressed($: EngineInterface) {
     levelTurns++
     shared.bandDismissed = undefined
     const stored: unknown = await read($, autonomy)
-    if (Array.isArray(stored) && stored.length > 0) await update($, autonomy, () => [])
+    if (!Array.isArray(stored) || stored.length === 0) return
+    for (const { session } of stored) if (SESSION_ID.test(session)) keepLevel($, session, null)
+    await update($, autonomy, () => [recordOf(sid, 1, undefined)])
   })
   await redraw($)
 }
@@ -435,24 +617,28 @@ export async function forgetOtherLevels($: EngineInterface, sid: string) {
 // A module reload keeps the level (brigade-panel C4): the session id is read
 // first (`levelSid` sets `lastLevelSid`), so no later read drops the command put
 // back, then the record for this
-// id is checked, and its press time and command go back into `shared`. A
-// restored 3 owes the level-3 note's ended form once it ends. A record that
+// id is checked, and its press time and command go back into `shared`. A record that
 // fails its check, a raise still being logged, no session id or a step that
 // throws takes the reset below instead. Nothing is logged when the level is kept.
+// With no record for this id, as in a new process, the store is asked.
 export async function restoreLevel($: EngineInterface) {
   try {
     const sid = await levelSid($).catch(() => undefined)
     if (sid !== undefined) {
       const kept = await levelTurn(async () => {
         if (shared.raising.has(sid)) return undefined
-        const k = keptLevel(await read($, autonomy), sid)
+        const stored = await read($, autonomy)
+        const own = ownLevelRecord(stored, sid)
+        if (own === undefined) return 'none' as const
+        const k = keptLevel(stored, sid)
         if (k === undefined) return undefined
-        if (k.pressAt !== undefined) shared.pressedAt.set(sid, k.pressAt)
-        if (k.command !== undefined) shared.commanded.set(sid, k.command)
-        if (k.guest !== undefined) shared.levelGuests.set(sid, k.guest)
-        if (k.level === 3) shared.levelNoted = true
+        putBack(sid, k)
+        // A write to the store that the reload cut off is made again. At Manual the store's record may be another process's.
+        const entry = setByFrom(own.entry)
+        if (k.level > 1) keepLevel($, sid, entry !== undefined ? recordOf(sid, k.level, entry) : null)
         return k
       })
+      if (kept === 'none') return await restoreKept($)
       if (kept !== undefined) {
         await ensureLevelPoll($)
         await redraw($).catch(() => undefined)

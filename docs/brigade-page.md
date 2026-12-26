@@ -157,10 +157,12 @@ Only you move the level, or whoever joined the phone room: with a press on the p
 the new level at once (a Turbo does not: tell the lead yourself). Each move is logged as your own decision ("Owner"), and a joined person's under their name. A move up
 that can't be logged does not happen. The lead reads its level with the `read_autonomy` tool, with a page open or not.
 
-In Claude Code a compaction keeps the level, and so does a reload of the mod, as a plugin update or `/reload-plugins` brings,
-with how and when it was set and its goal. A reload that finds a stored record it cannot put back resets to Manual, and the page
-logs it as "The level, reset". A new lead session, a clear and a resume start at Manual. While Turbo is in force, a line above the lead's prompt says
-so, with the time of its press and a Dismiss, which hides it until the next press of Turbo, or the next compaction or reload. The
+The level lasts until you change it or clear the chat. Quit Claude and open the same chat again, and the level is back, with how
+and when it was set and its goal; a compaction, a plugin update and `/reload-plugins` keep it too. Where the plugin can't be sure of
+the level it kept, the level is Manual, and the log says "The level, reset", unless it already ends at Manual. When the log itself can't be read, nothing is logged,
+and the level can come back at a later opening. A new chat and a cleared one start at Manual.
+When the same chat is open in two places, a change of level in one sets the other to Manual within seconds. While Turbo is in force, a line above the lead's prompt says
+so, with the time of its press, the date too when that was another day, and a Dismiss, which hides it until the next press of Turbo, or the next compaction or reload. The
 line shows on the terminal and Desktop only: the mobile app, claude.ai and VS Code draw nothing above the prompt.
 
 ### A Claude Code lead on an old copy or with no key
@@ -179,13 +181,13 @@ The Antigravity app has the page beside the chat, as the Brigade panel. Open it 
 **Plugins**. The lead opens it too when it starts a brigade. The panel belongs to the conversation it was opened in. When you
 look at another conversation it goes out of sight but keeps asking the service, and it is as it was when you come back.
 
-- At Turbo you can write a goal on the panel. A restart of the app or of the Brigade service puts the level back to Manual.
+- At Turbo you can write a goal on the panel. The level and its goal last through a restart of the app or of the Brigade service.
 - While Incantation listens, in whichever app, one line says `The mic is open` or `The mic is muted`, with **Mute** or
   **Unmute** and **Stop**. **Stop** ends voice. While voice is off the line is not there.
 
 While the Antigravity panel stays open in the side pane (including while you look at another conversation), it pushes `[brigade]` wake notes into the lead's chat when an armed session or its helper finishes, fails or has sat idle for 20 minutes, and when a pull request on the lead's roster (`PR #<n>`) changes checks, reviews, conflicts or merge state (`· note <n>-<mark>`). A card marked `waitsOnLead` sends only the 20-minute one. If a wake note misses the app's answer (`silent`), a warning notice stays at the top of the panel until a later wake reaches the chat.
 
-After a restart of the Brigade service the panel goes on by itself. Your decisions are kept, the level is Manual, and sessions
+After a restart of the Brigade service the panel goes on by itself. Your decisions and the level are kept, and sessions
 other than Claude Code's have ended. How it looks and why:
 [`brigade/panel/DESIGN.md`](../brigade/panel/DESIGN.md). What it can reach:
 [the Brigade panel](security/brigade.md#the-brigade-panel).

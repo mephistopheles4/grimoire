@@ -211,10 +211,13 @@ async function applyPress($: EngineInterface, sid: string, asked: PressAct | Gue
   if (press.act === 'level') {
     const { level, goal } = press
     if (goal === undefined) {
-      await pressLevel($, level, guest)
+      const isSaved = await pressLevel($, level, guest)
       if (shared.raiseFailed) return 'unwritten'
-    } else if ((await commandLevel($, level, goal, guest === undefined ? ownerEntry : l => guestEntry(l, guest), guest)).line === LEVEL_REPLIES.notLogged) {
-      return 'unwritten'
+      if (!isSaved) return 'unsaved'
+    } else {
+      const { line } = await commandLevel($, level, goal, guest === undefined ? ownerEntry : l => guestEntry(l, guest), guest)
+      if (line === LEVEL_REPLIES.notLogged) return 'unwritten'
+      if (line.includes(LEVEL_REPLIES.unsaved)) return 'unsaved'
     }
     const sid = await levelSid($)
     const now = sid === undefined ? undefined : await levelTurn(() => levelState($, sid))
