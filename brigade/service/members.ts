@@ -283,8 +283,8 @@ type Member = {
   newsOut: NonNullable<Notice['lost']>[]
   /** The news that its turn under way began with: a harness that refuses a prompt says so by failing the turn (./acp.ts). */
   turnNews?: Notice['lost']
-  /** The message that it began with, in the same way. */
-  turnMessage?: Held
+  /** The messages that went into it: the one it began with, and those put into it since (GRIM-783). */
+  turnMessages?: Held[]
   /** What senders' leads were told that it holds back, by their Brigade ids, to take back once it is resumed. */
   heldNotes?: { id: string; line: ServiceLine }[]
   /** Its lead paused it: no message is handed to it until its lead's next send (brigade-service C22). In memory alone. */
@@ -976,7 +976,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     }
     const prevState = record.state
     record.state = state
-    if (state === 'idle') member.turnNews = member.turnMessage = undefined
+    if (state === 'idle') member.turnNews = member.turnMessages = undefined
     record.stateAt = Date.now()
     // A request in the middle of a turn begins no other.
     if (state === 'working' && prevState !== 'waiting') member.turnAt = record.stateAt
@@ -1293,7 +1293,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     const news = notice?.lost
     if (news) member.newsOut.push(news)
     member.turnNews = news
-    member.turnMessage = held
+    member.turnMessages = held && [held]
     move(member, 'working')
     const sent = held ? running.send(withOutNotice(member, held.text), held.firstLine) : running.send(withOutNotice(member, (notice as Notice).text), FIRST_LINES.service)
     const taken = () => {
@@ -1303,7 +1303,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     }
     sent.then(taken, problem => {
       files.error('send', problem, record.id)
-      member.turnNews = member.turnMessage = undefined
+      member.turnNews = member.turnMessages = undefined
       // Its program did not take it, so its sender is told with the rest as the member ends (brigade-service C192).
       if (held) member.held.unshift(held)
       // News stays out until then.
@@ -1372,6 +1372,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     const isTold = tellLead(member, INBOX_SAYS.lost(record.name))
     if (isTold) member.tellings.lost = { since: Date.now(), at: Date.now() }
     member.running = undefined
+    tellTurn(member)
     files.error('monitor lost', undefined, record.id)
     move(member, 'failed', 'ended', false, isTold)
   }
@@ -1579,7 +1580,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       if (member.asks.length === 0 || state === 'done') return move(member, state, undefined, isCompaction)
       // A turn can end, or begin, while a request waits. The request stays, and the member takes the new state once it is answered.
       member.goesIdle = state === 'idle'
-      if (state === 'idle') member.turnNews = member.turnMessage = member.pausedNow = undefined
+      if (state === 'idle') member.turnNews = member.turnMessages = member.pausedNow = undefined
     },
     text: (piece, isNew = false) => {
       member.activityAt = Date.now()
@@ -1625,20 +1626,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     },
     failed: (reason, problem) => {
       if (reason !== 'stop') member.running = undefined
-      // It may never have read what the turn began with, so news goes to its lead as it ends, and a message's sender is
-      // told (brigade-service C192). 'stop': the program that refused it could not be ended.
-      const { turnNews, turnMessage } = member
-      member.turnNews = member.turnMessage = undefined
-      const isTold = reason !== 'ended' && turnMessage !== undefined && tellUnsure(member, turnMessage)
-      if (reason !== 'ended' && turnNews) {
-        const id = leadOfKey(member.record.lead)?.id
-        if (isLive(member.record)) member.newsOut = [...new Set([...member.newsOut, turnNews])]
-        // A stop that met the refusal has ended it already.
-        else if (id !== undefined) {
-          putNews(id, turnNews)
-          noteHolding()
-        }
-      }
+      const isTold = tellTurn(member)
       if (member.stopping) files.error(reason, problem, member.record.id)
       else fail(member, reason, problem, isTold)
     },
@@ -1885,7 +1873,9 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
         member.owesOutNotice = false
         // A message taken mid-work wakes nothing, so the cap on wakes leaves it alone (brigade-service C19).
         member.held = member.held.filter(h => h !== next)
-        if (next.owner) markDelivery(member, next.owner, 'mid-work')
+        // Its turn can have ended well behind a request, or its member have ended, with the message told as lost.
+        if (isInTurn(member) && !(member.record.state === 'waiting' && member.goesIdle)) (member.turnMessages ??= []).push(next)
+        if (next.owner && !next.isLost) markDelivery(member, next.owner, 'mid-work')
         changed()
       }
       // A member that went idle while a steer was under way gets what is left, the oldest first.
@@ -3242,7 +3232,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   function putNews(lead: string, news: CarriedNews): void {
     const names = namesOf(news.kind === 'lost' ? [news.member] : news.members)
     if (names.length === 0 && (news.kind === 'lost' || news.members.length > 0)) return
-    inboxes.put(lead, news.kind === 'lost' ? { text: news.unsure ? INBOX_SAYS.unsureHeld(names[0]) : INBOX_SAYS.lostHeld(names[0], news.count), news } : { text: INBOX_SAYS.lostInCrash(names), isRiding: true, news })
+    inboxes.put(lead, news.kind === 'lost' ? { text: news.unsure ? INBOX_SAYS.unsureHeld(names[0], news.count) : INBOX_SAYS.lostHeld(names[0], news.count), news } : { text: INBOX_SAYS.lostInCrash(names), isRiding: true, news })
   }
 
   function resumeNotes(caller: Caller, lead: string | undefined): string[] {
@@ -3325,45 +3315,47 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (isClosing && (!handingOver || handingOver.has(member))) return
     dropHeldNotes(member)
     for (const held of lost) held.isLost = true
+    for (const { owner } of lost) if (owner) markDelivery(member, owner, 'lost')
+    tellSenders(member, lost, {})
+  }
+
+  /** Tells the senders of these messages, but for the owner, how many of theirs a member that has ended did not take, or with `unsure` may not have read. Answers the leads it told. */
+  function tellSenders(member: Member, messages: readonly Held[], how: { unsure?: true }): string[] {
     const { name, id: ended } = member.record
     const peers = new Map<Member, number>()
-    const rest = lost.filter(held => {
-      if (held.owner) {
-        markDelivery(member, held.owner, 'lost')
-        return false
-      }
+    const rest = messages.filter(held => {
+      if (held.owner) return false
       const from = held.fromMember === undefined ? undefined : members.get(held.fromMember)
       if (isClosing || !from?.running?.send || !isLive(from.record) || from.stopping) return true
       peers.set(from, (peers.get(from) ?? 0) + 1)
       return false
     })
-    for (const [peer, count] of peers) tell(peer, INBOX_SAYS.lostYours(name, count), { kind: 'lost', member: ended, count })
-    for (const [id, count] of leadsOf(member, rest)) putNews(id, { kind: 'lost', member: ended, count })
+    for (const [peer, count] of peers) tell(peer, (how.unsure ? INBOX_SAYS.unsureYours : INBOX_SAYS.lostYours)(name, count), { kind: 'lost', member: ended, count, ...how })
+    const leads = leadsOf(member, rest)
+    for (const [id, count] of leads) putNews(id, { kind: 'lost', member: ended, count, ...how })
+    return [...leads.keys()]
   }
 
   /**
-   * Tells who sent a message that it may not have arrived, as a turn that began with it broke off: the owner at the message
-   * on the page, a live member itself, else the lead (brigade-service C192). Answers whether the member's own lead was
-   * told: that line also says that the member ended.
+   * Tells of what went into the turn under way of a member that ends in it by an error, or as its program ends: nobody
+   * knows whether it had read that (brigade-service C192). Each message's sender hears, the owner at the message on the
+   * page, and news of a loss goes to the member's lead. Answers whether that lead was told of a message: the line also
+   * says that the member ended.
    */
-  function tellUnsure(member: Member, held: Held): boolean {
-    if (held.owner) {
-      held.owner.unsure = true
-      keep(member)
-      return false
-    }
-    const { name, id: ended } = member.record
-    const news = { kind: 'lost', member: ended, count: 1, unsure: true } as const
-    const from = held.fromMember === undefined ? undefined : members.get(held.fromMember)
-    if (!isClosing && from?.running?.send && isLive(from.record) && !from.stopping) {
-      tell(from, INBOX_SAYS.unsureYours(name), news)
-      noteHolding()
-      return false
-    }
-    const told = [...leadsOf(member, [held]).keys()]
-    for (const id of told) putNews(id, news)
-    noteHolding()
+  function tellTurn(member: Member): boolean {
+    const { turnNews, turnMessages = [] } = member
+    member.turnNews = member.turnMessages = undefined
+    if (!turnNews && turnMessages.length === 0) return false
+    const owners = turnMessages.flatMap(({ owner }) => owner ?? [])
+    for (const owner of owners) owner.unsure = true
+    if (owners.length > 0) keep(member)
+    const told = tellSenders(member, turnMessages, { unsure: true })
     const own = ownerLeadKey(member)
+    const id = leadOfKey(member.record.lead)?.id
+    if (turnNews && isLive(member.record)) member.newsOut = [...new Set([...member.newsOut, turnNews])]
+    // A stop that met the refusal has ended it already.
+    else if (turnNews && id !== undefined) putNews(id, turnNews)
+    noteHolding()
     return own !== undefined && told.includes(leadOfKey(own)?.id ?? '')
   }
 

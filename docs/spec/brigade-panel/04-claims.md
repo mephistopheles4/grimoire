@@ -221,7 +221,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C120.** In an app's panel and in a browser the box says `Your lead sees it too`, takes at most 20,000 characters, and lends no spelling or writing service its text. Enter sends through `panel_send_member`, Shift+Enter makes a new line, the box and Send are off while the call runs, and a refused send keeps its text with the reason under the box.
 
-**C121.** Each of the owner's messages says its delivery and `lead saw it` or `lead has not seen it`, and the page asks again while one can still change. One whose turn broke off with an error says that it may not have arrived. What someone who joined wrote carries their name and their phone's, and is not drawn as yours. A member that has ended keeps its conversation, and the box's place says why it takes no message. A permission it waits on stands between the conversation and the box, with Allow and Deny.
+**C121.** Each of the owner's messages says its delivery and `lead saw it` or `lead has not seen it`, and the page asks again while one can still change. One whose turn broke off says that it may not have been read. What someone who joined wrote carries their name and their phone's, and is not drawn as yours. A member that has ended keeps its conversation, and the box's place says why it takes no message. A permission it waits on stands between the conversation and the box, with Allow and Deny.
 
 ## A press for the lead (GRIM-566)
 
