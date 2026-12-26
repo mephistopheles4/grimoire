@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { appLibrary } from './app-library.ts'
 import { markdownLibrary } from './markdown-library.ts'
+import { MARK } from './mark.ts'
 import { PHONE_APP } from './phone-app.ts'
 
 /** Where the page gets the name of the app it is for. */
@@ -91,7 +92,7 @@ export const browserScript = () => read('browser.js') + read('browser-link.js') 
 
 /**
  * A page for a browser, and the policy that goes with it as a header, which alone can forbid another page to frame it.
- * `app` is what a phone's page has besides (./phone-app.ts): this computer's page has none.
+ * `app` is what the page has besides: a phone's its icons and manifest (./phone-app.ts), the panel's here its icon.
  */
 export function assembleBrowserPage(style: string, script: string, template = read('browser.html'), app = { head: '', policy: '' }): { html: string; policy: string } {
   return {
@@ -112,6 +113,8 @@ export const browserPanelPage = (depsDir: string) =>
     panelStyle() + roomStyle(),
     markdownLibrary(depsDir) + `${qrPackage(depsDir)}\n` +
       panelScript(browserScript() + popoverScript() + voicePart('qr.js') + voicePart('multiplayer.js')),
+    read('browser.html'),
+    { head: `<link rel="icon" type="image/svg+xml" href="${MARK}">`, policy: '; img-src data:' },
   )
 
 /** The same for a phone that joined the room: it joins in place of the sign-in of a link. */

@@ -1340,6 +1340,24 @@ test('S3.2 and S3.5: Open in browser opens a page on the conversation that asks,
   assert.equal(elsewhere.links.length, 0);
 });
 
+// Holds brigade-panel C183.
+test('C183: the page in a browser has the head chef mark as its icon, and the server names it to an app whose protocol version has icons', async () => {
+  const mark = readFileSync(join(import.meta.dirname, '..', '..', 'docs', 'brand', 'head-chef', 'favicon.svg'), 'utf8').replaceAll('\r\n', '\n');
+  const drawn = (src: string) => {
+    const [, data] = /^data:image\/svg\+xml;base64,([\w+/=]+)$/.exec(src)!;
+    return Buffer.from(data, 'base64').toString('utf8');
+  };
+  const { html } = browserPanelPage(deps.dir);
+  assert.equal(drawn(/<link rel="icon" type="image\/svg\+xml" href="([^"]+)">/.exec(html)![1]), mark);
+
+  await serve();
+  const client = await connect(at, { folder });
+  const infoOf = async (protocolVersion: string) => (await client.ask('initialize', { ...UI, protocolVersion })).serverInfo;
+  const { icons } = await infoOf('2025-11-25');
+  assert.deepEqual(icons.map(({ src, ...rest }: { src: string }) => [drawn(src), rest]), [[mark, { mimeType: 'image/svg+xml', sizes: ['any'] }]]);
+  for (const older of ['2025-06-18', '2024-11-05']) assert.deepEqual(Object.keys(await infoOf(older)), ['name', 'version'], older);
+});
+
 test('claim 7: everyone gets the same page, whose policy is a header that names its own script and style', async t => {
   const web = await serveWeb(t);
   const lead = await app();
@@ -1353,7 +1371,7 @@ test('claim 7: everyone gets the same page, whose policy is a header that names 
   assert.equal(html, browserPanelPage(deps.dir).html, 'nothing of its link is in it');
   assert.deepEqual(await read({ Authorization: 'Bearer x', Origin: 'https://elsewhere.example' }), [html, policy]);
   const hashOf = (element: string) => createHash('sha256').update(new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(html)![1]).digest('base64');
-  assert.equal(policy, `default-src 'none'; script-src 'sha256-${hashOf('script')}'; style-src 'sha256-${hashOf('style')}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'`);
+  assert.equal(policy, `default-src 'none'; script-src 'sha256-${hashOf('script')}'; style-src 'sha256-${hashOf('style')}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; img-src data:`);
   assert.match(html, /<html lang="en" translate="no" spellcheck="false"/);
   assert.doesNotMatch(html.replace(markdownLibrary(deps.dir), ''), /\{\{|\ssrc=|@import|url\(/);
 });

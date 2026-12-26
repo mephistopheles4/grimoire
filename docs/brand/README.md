@@ -105,6 +105,9 @@ transparency, and its drawing stands at 92% on the plain icons, 88% on iOS's and
 
 ![The icon as it is, in Android's circle and in iOS's rounded square](head-chef/home-screen-icons.png)
 
+`favicon.svg` there is a copy of [`head-chef/favicon.svg`](head-chef/favicon.svg), for the tab of the Brigade
+page in this computer's browser. A test holds the two alike.
+
 ## The cards
 
 `grimoire-card.svg`, `eagle-eye-card.svg`, `groundtrack-card.svg`,
