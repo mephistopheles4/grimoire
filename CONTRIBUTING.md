@@ -430,20 +430,22 @@ GRIMOIRE_LINT_DIR="$D" node lint/check.mts
 
 **The random orders of events.** `tests/brigade-orders.test.mts` holds the Brigade service to its rules on messages and
 restarts ([C191 to C195](docs/spec/brigade-service/04-claims.md#the-rules-on-messages-and-restarts)). fast-check makes
-900 random orders of sends, turns, stops, take-overs, restarts and crashes, the service's real code runs them on a mocked
-clock, and a small model says what each sender should have heard. In a pull request and in athanor the seed is fixed, so
-a red comes from your change. A push to `main` takes a new seed and 1,800 orders, so a red there can be an older bug. The
-test prints the seed and the shortest order that breaks a rule, and a seed plays the same orders each time. Run that
-seed again, or more orders, with:
+900 random orders of sends, turns, stops, take-overs, restarts and crashes, the service's real code runs them on a
+mocked clock, and a small model says what each sender should have heard. In a pull request and in athanor the seed is
+fixed, so a red comes from your change. A push to `main` takes a new seed and 1,800 orders (fewer on Node 24, which is
+slower), so a red there can be an older bug. The test prints the seed and the shortest order that breaks a rule, and a
+seed plays the same orders each time. Run that seed again, or more orders, with:
 
 ```bash
 athanor run -- sh -c 'GRIMOIRE_ORDERS_SEED=<seed> GRIMOIRE_ORDERS=2000 node --test tests/brigade-orders.test.mts'
 ```
 
 A rule that breaks is a bug in the service, or an event the model has wrong: fix that, and never soften a rule to pass.
-When you change what the service promises, change the model with it, then break the code on purpose and see the test
-fail. fast-check is pinned in `tests/container/orders/` and installed as the lint's packages are, and
-`GRIMOIRE_ORDERS_DIR` names where it is. A host run with neither that nor `CI` set skips the test.
+When you fix a bug in these rules, add its shortest order to `KNOWN` in place of a test and a claim of its own: that
+list needs no fast-check, and CI plays it on Linux, macOS and Windows. When you change what the service promises, change
+the model with it, then break the code on purpose and see the test fail. fast-check is pinned in
+`tests/container/orders/` and installed as the lint's packages are, and `GRIMOIRE_ORDERS_DIR` names where it is. A host
+run with neither that nor `CI` set skips the random orders.
 
 **Test at the seam a reader uses.** The renderer's seam is its command line, and
 the check's seam is its exit code and its output. A test that reaches inside
