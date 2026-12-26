@@ -99,7 +99,7 @@ export const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_m
 /** What the mod of a Claude Code lead does. The service does the rest, as for any lead. */
 const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo']
 
-/** What the page in a browser calls beside those, which no app is offered as a tool. */
+/** What the page in a browser calls beside those. Of these an app is offered `panel_send_line` alone, and only Claude. */
 export const BROWSER_ALONE = ['panel_send_line', 'panel_popout', 'panel_open_link']
 
 /** What someone who joined presses that leaves no name in a record or a message. */
@@ -163,7 +163,7 @@ export type Asker = {
   isBrowser?: true
 }
 
-type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }> }
+type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }> }
 
 /** The act as the mod gets it: a guest's under their name. */
 const byGuest = (act: PressAct, guest: string | undefined): PressAct | GuestAct => (guest === undefined ? act : { act: 'guest', guest, press: act })
@@ -357,18 +357,19 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     if (tool === 'panel_open_browser') {
       // A lead that the page only chose has not asked for it.
       if (from.lead === undefined) return { refused: PANEL_REFUSALS.noConversation }
-      const opened = await web.open(from.lead)
-      return done({ isOpen: opened === 'opened', said: WEB_SAYS[opened] })
+      return openBrowser(from.lead)
     }
     return asker ? act(tool, asker, args, signal) : { refused: PANEL_REFUSALS.lead }
   }
 
   // --- who asks, for a Claude Code chat that draws pages (GRIM-767) ---
 
-  /** Of the lead that the chat's own mod reports: its calls name no conversation. */
+  /** Of the lead that the chat's own mod reports: its calls name no conversation. It takes presses once that mod has a seat. */
   function claudeAsker(who: Caller, asked: Asked): Asker | undefined {
     const report = reports.of(who)
-    return report && { lead: report.session, who, meta: undefined, asked, sources: { usage, ...report.sources }, presser: 'owner' }
+    if (!report) return undefined
+    const seat = seats.of(report.session)
+    return { lead: report.session, who, meta: undefined, asked, sources: { usage, ...report.sources }, press: seat?.who === who ? seat.press : undefined, presser: 'owner' }
   }
 
   async function callInClaude(tool: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<PanelAnswer> {
@@ -383,9 +384,14 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     // Claude hides these tools from its model, and the service checks as well. Claude documents no mark, so a call without one is refused.
     if (madeBy(meta) !== 'page') return { refused: PANEL_REFUSALS.pageOnly }
     if (args.lead !== undefined && args.lead !== askerNow()?.lead) return { refused: PANEL_REFUSALS.lead }
+    if (tool === 'panel_open_plan') return turnOver(args, [...PLAN_KEYS, AUTONOMY])
     if (tool !== 'panel_snapshot') {
       const asker = askerNow()
-      return asker ? act(tool, asker, args, signal) : { refused: PANEL_REFUSALS.lead }
+      if (!asker) return { refused: PANEL_REFUSALS.lead }
+      // The mod does these, and only a lead with a seat has a page in a browser.
+      if (!asker.press && [...PRESSED, 'panel_send_line', 'panel_open_browser'].includes(tool)) return { refused: PANEL_REFUSALS.noSeat }
+      if (tool === 'panel_send_line') return sendLine({ ...args, lead: asker.lead }, 'owner', signal)
+      return tool === 'panel_open_browser' ? openBrowser(asker.lead) : act(tool, asker, args, signal)
     }
     if (args.countsOnly === true) {
       const asker = askerNow()
@@ -394,7 +400,20 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     }
     // So that its first snapshot already says which repository a card that names none means.
     await reports.settled(who)
-    return holds.ask('app', who, args, signal, () => snapshot(askerNow(), args, { fallbackMode: false, leads: [] }))
+    const answered = seats.pageAsks(who)
+    try {
+      return await holds.ask('app', who, args, signal, () => {
+        const asker = askerNow()
+        return snapshot(asker, args, { fallbackMode: false, leads: [], ...(asker?.press && web.canOpen() ? { canOpenBrowser: true } : {}) })
+      })
+    } finally {
+      answered()
+    }
+  }
+
+  async function openBrowser(lead: string): Promise<PanelAnswer> {
+    const opened = await web.open(lead)
+    return done({ isOpen: opened === 'opened', said: WEB_SAYS[opened] })
   }
 
   /** Keeps whether a part of the page is open, for every page and every lead. */
@@ -483,8 +502,8 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   }
 
   /**
-   * A press that is for the lead: its line goes into the lead's own chat as the owner's words (brigade-panel C129). No
-   * app is offered this as a tool, so no model can call it.
+   * A press that is for the lead: its line goes into the lead's own chat as the owner's words (brigade-panel C129). Claude
+   * alone is offered this as a tool, and `callInClaude` takes it from a page alone, so no model can call it.
    */
   async function sendLine(args: Args, presser: Presser, signal: AbortSignal): Promise<PanelAnswer> {
     const guest = guestOf(presser)

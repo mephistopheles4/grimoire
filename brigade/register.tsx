@@ -55,6 +55,8 @@ import {
 } from './mod/seat.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { messageSent, serviceSent } from './mod/sends.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { panelAsked } from './mod/browser.ts'
 
 export const register: Register = on => {
   // Incantation's relay and permission nudge, bound to the session that ran its listener
@@ -163,6 +165,9 @@ export const register: Register = on => {
 
   // The Brigade service's `send`, as this plugin's MCP server names it to the lead.
   on('tool.call', { tool: 'mcp__plugin_grimoire_brigade__send' }, async ($, e, next) => serviceSent($, e, next))
+
+  // The Brigade panel in this chat, noticed as it asks for what it shows.
+  on('tool.call', { tool: 'mcp__plugin_grimoire_brigade__panel_snapshot' }, async ($, e, next) => panelAsked($, e, next))
 
   on('session.receive', async ($, e, next) => reportHeard($, e, next))
 }

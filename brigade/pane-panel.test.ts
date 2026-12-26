@@ -1494,3 +1494,47 @@ test('GRIM-76: a mark on a card that is not idle is refused', async ($, on) => {
   expect(r.text).toContain('waitsOnLead')
   expect((await call($, roster(card('plan-a', { status: 'idle', waitsOnLead: 'yes' })))).ok).toBe(false)
 })
+
+// --- GRIM-767: the Brigade panel in Claude's chat -----------------------------------------------
+const SNAPSHOT = 'mcp__plugin_grimoire_brigade__panel_snapshot'
+const PAGE_CALL = { tool: SNAPSHOT, tool_use_id: 'toolu_mcp_call_1' }
+
+test("GRIM-767: when the panel in this chat asks for what it shows, the lead takes one seat, and what is pressed there comes to it", async ($, on) => {
+  const w = world(on)
+  const s = browserService(w, $)
+  w.verdict = { decision: 'allow' }
+  const answer = { result: { shows: 'the snapshot' } }
+  on('tool.call', { tool: SNAPSHOT }, () => answer as any)
+  await start($)
+  expect(((await $.tool.call(PAGE_CALL as any)) as any).result).toEqual(answer.result)
+  await $.tool.call({ ...PAGE_CALL, tool_use_id: 'toolu_mcp_call_2' } as any)
+  s.presses.push({ id: pressIdOf(1), act: 'level', level: 2 })
+  for (let i = 0; i < 20 && s.results.length === 0; i++) await w.clock.advance(1000)
+  expect(s.results).toEqual([{ id: pressIdOf(1), result: 'done' }])
+  await $.tool.call({ ...PAGE_CALL, tool_use_id: 'toolu_mcp_call_3' } as any)
+  await w.clock.advance(1000)
+  expect(s.sits).toEqual([{ sit: { session: SID } }])
+  expect([w.open, s.opens]).toEqual([false, []])
+  // The page went away and came back: the seat is over, and the next question takes a new one.
+  s.isOver = true
+  await w.clock.advance(3000)
+  s.isOver = false
+  await $.tool.call({ ...PAGE_CALL, tool_use_id: 'toolu_mcp_call_4' } as any)
+  await w.clock.advance(1000)
+  expect(s.sits.length).toBe(2)
+})
+
+test("GRIM-767: a call that is not the page's, one for counts alone and one that was refused take no seat, and each answer comes back as it is", async ($, on) => {
+  const w = world(on)
+  const s = browserService(w, $)
+  on('tool.call', { tool: SNAPSHOT }, () => ({ result: { shows: 'as it is' } }) as any)
+  w.verdict = { decision: 'allow' }
+  await start($)
+  for (const tool_use_id of ['toolu_01AbC', 'toolu_plugin_1', undefined]) expect(((await $.tool.call({ tool: SNAPSHOT, tool_use_id } as any)) as any).result).toEqual({ shows: 'as it is' })
+  expect(((await $.tool.call({ ...PAGE_CALL, countsOnly: true } as any)) as any).result).toEqual({ shows: 'as it is' })
+  // The owner said no to Claude's question.
+  w.verdict = { decision: 'deny' }
+  expect(((await $.tool.call(PAGE_CALL as any)) as any).result?.shows).toBe(undefined)
+  await w.clock.advance(3000)
+  expect(s.sits).toEqual([])
+})

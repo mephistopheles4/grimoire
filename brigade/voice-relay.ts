@@ -181,7 +181,7 @@ type Call = { agentId?: string; tool?: string; tool_use_id?: unknown; engine?: u
  * Whether a page open in the chat made this call, any plugin's page: its answer goes to the page alone. The engine tells
  * such a call by nothing but its id, and does not document that form: scripts/claude-page-check.mts holds it.
  */
-const isPageCall = (e: Call): boolean => typeof e.tool_use_id === 'string' && e.tool_use_id.startsWith('toolu_mcp_call_')
+export const isPageCall = (e: { tool_use_id?: unknown }): boolean => typeof e.tool_use_id === 'string' && e.tool_use_id.startsWith('toolu_mcp_call_')
 
 /** The refusal of a hand-over to a joined chat while a heard turn is unread (GRIM-624). */
 export const PASS_HELD =

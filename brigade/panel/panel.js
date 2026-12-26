@@ -452,11 +452,6 @@
    */
   async function press(place, word, tool, inputs, taken) {
     if (isWaiting(place)) return {};
-    if (host.words?.looks && tool !== 'panel_request_detail') {
-      note(place, host.words.looks, { stays: true, tone: 'warn' });
-      render();
-      return {};
-    }
     const of = ui;
     const old = ui.notes.get(place);
     if (old) old.until = old.at + SHOWN_FOR;
@@ -2209,7 +2204,6 @@
       h('header', { key: 'header' },
         snap.fallbackMode && leadBar(),
         noteAt('popout'),
-        host.words?.looks && h('div', { key: 'looks', class: 'notice' }, h('p', { class: 'soft' }, host.words.looks)),
         isStale() && h('div', { key: 'stale', class: 'notice warn' }, icon('warning'), h('p', {}, staleWords())),
         untold.has(snap.activeLead) && notTold(),
         snap.sentence && !snap.fallbackMode && !isVouched() && vouch(),
