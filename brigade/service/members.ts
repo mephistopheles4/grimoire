@@ -2505,7 +2505,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
 
   /** The service's own message to a member, ahead of any held one. A member that takes no message gets its reason another way. */
   function tell(member: Member, message: string, lost?: Notice['lost']): void {
-    if (!member.running?.send || !isLive(member.record)) return
+    // One whose session is being opened has no program yet: the message waits until it is idle.
+    if ((!member.running?.send && !member.isStarting) || !isLive(member.record)) return
     member.notices.push({ text: message, ...(lost ? { lost } : {}) })
     deliver(member)
   }

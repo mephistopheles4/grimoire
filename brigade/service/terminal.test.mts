@@ -939,14 +939,21 @@ async function passed(lead: App) {
 
 // Holds brigade-service C28.
 test("GRIM-778: the owner's Allow on an entry reaches a member that is on its way back from a terminal", LIMIT, async () => {
-  const { lead } = await withWorker({}, { ask: ASK });
+  const adapters = harness();
+  const fake = adapters.get('fake')!;
+  const resume = fake.resume!;
+  // The service hears of the new program only when the test says so, as on a system that is slow to look it up.
+  let runs: (() => void) | undefined;
+  adapters.set('fake', { ...fake, resume: (given, events) => resume(given, { ...events, runs: running => (runs = () => events.runs(running)) }) });
+  const { lead } = await withWorker({ harnesses: adapters }, { ask: ASK });
   const entry = await passed(lead);
   await opened(lead);
   writeFileSync(join(seat, 'plan.json'), JSON.stringify({ capabilities: RESUMES, holdsResume: true }));
   close();
-  await until(() => linesOf('seen.jsonl').some(({ method }) => method === 'session/resume' || method === 'session/load'), 'its session is being opened');
+  await until(() => linesOf('seen.jsonl').some(({ method }) => method === 'session/resume' || method === 'session/load') && runs !== undefined, 'its session is being opened');
   const answer = await lead.tool('panel_answer_entry', { entry, decision: 'allow' }, OF_PAGE);
   assert.equal(answer.isError, undefined, JSON.stringify(answer));
+  runs!();
   writeFileSync(join(seat, 'release'), 'go');
   await until(() => recordOf().state === 'idle' && readTerminals(at.folder).length === 0 && prompts().some(text => text.endsWith(TERMINAL_SAYS.goOn())), 'it is back');
   await lead.call('send', { member: 'worker', message: 'say after' });
