@@ -5,13 +5,16 @@
 //
 // fast-check is the pinned one in tests/container/orders/, in the folder GRIMOIRE_ORDERS_DIR names, as athanor's image
 // and CI set it. A host with neither that nor CI set skips the test. A failure prints its seed and the shortest order;
-// GRIMOIRE_ORDERS_SEED and GRIMOIRE_ORDERS run that seed, or more orders. Members' ids are random, so a rare order needs a
-// second run of its seed. What the model leaves out stands above C191 in the claims.
+// GRIMOIRE_ORDERS_SEED and GRIMOIRE_ORDERS run that seed, or more orders. With neither, the seed is always SEED, so that a
+// change goes red for what it changed; CI sets a new one on main. A seed plays the same orders in the same way each time:
+// the service's random ids and the order in which it lists its files come from the test. What the model leaves out stands
+// above C191 in the claims.
 
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import crypto, { createHash } from 'node:crypto';
+import fs, { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -20,6 +23,9 @@ import type { Adapter, Caller, Events, Members } from '../brigade/service/member
 import { DEFAULTS } from '../brigade/service/names.ts';
 import { request, standIn } from '../brigade/service/stand-in.mts';
 
+/** The seed of a pull request's run, and how many orders it plays: of eight seeds, the one that caught most of the service broken on purpose. */
+const SEED = 8, ORDERS = 900;
+
 const NAMES = ['a', 'b'] as const;
 type Name = (typeof NAMES)[number];
 type Lead = 0 | 1;
@@ -27,8 +33,10 @@ type Event =
   | { do: 'send'; to: Name; from: Lead | 'owner' | 'peer' }
   | { do: 'interrupt' | 'pause' | 'resume' | 'stop' | 'take over'; member: Name; by: Lead }
   | { do: 'turn begins' | 'turn ends' | 'program ends' | 'prompt fails'; member: Name }
+  | { do: 'tell'; to: Lead; from: Name | 'other lead' }
   | { do: 'read' | 'leave' | 'return'; lead: Lead }
-  | { do: 'restart' | 'crash'; back: [boolean, boolean]; resumes: 'at once' | 'later' | 'never' }
+  | { do: 'restart'; back: [boolean, boolean]; resumes: 'at once' | 'later' | 'never' }
+  | { do: 'crash'; back: [boolean, boolean] }
   | { do: 'resumes go on' }
   | { do: 'time'; minutes: number };
 
@@ -36,11 +44,27 @@ const said = (event: Event) => JSON.stringify(event);
 const turn = () => new Promise(done => setImmediate(done));
 const NEVER = new AbortController().signal;
 
+/** Until it is called back: the service's random ids come from `salt`, and it lists a folder in the order of the names. */
+function sameEachTime(salt: number): () => void {
+  let count = 0;
+  const { readdirSync } = fs;
+  const mocks = [
+    mock.method(crypto, 'randomBytes', (size: number) => createHash('sha256').update(`${salt} ${count++}`).digest().subarray(0, size)),
+    mock.method(fs, 'readdirSync', (...given: Parameters<typeof readdirSync>) => (readdirSync(...given) as unknown[]).sort()),
+  ];
+  syncBuiltinESMExports();
+  return () => {
+    for (const one of mocks) one.mock.restore();
+    syncBuiltinESMExports();
+  };
+}
+
 type Sent = { text: string; from: string; isFirst: boolean };
-type Seen = { state: string; heldMessages: number; paused?: true; leadGone: boolean };
+type Seen = { state: string; heldMessages: number; paused?: true; leadGone: boolean; notResumed?: string };
 
 /** One service after another on one folder, driven by the events, with the model of what was said and given. */
-async function world(isSteering: boolean) {
+async function world(isSteering: boolean, salt: number) {
+  const restore = sameEachTime(salt);
   const home = mkdtempSync(join(tmpdir(), 'gbo-'));
   const checkout = join(home, 'repo');
   mkdirSync(checkout);
@@ -118,18 +142,21 @@ async function world(isSteering: boolean) {
   let sends = 0;
   /** Told as held or delivered, and not given yet. */
   const pending: Record<Name, Sent[]> = { a: [], b: [] };
-  /** How many messages were lost as the member ended, and how many of them each lead sent itself. */
+  /** What waits in each lead's inbox, by its sender. */
+  const waiting: { text: string; from: string }[][] = [[], []];
+  /** The leads that have to hear of a crash, for a message to a lead was lost in it. */
+  const unheard = new Set<Lead>();
+  /** How many messages were lost as the member ended, and of how many each lead has to hear: its own, and those of `b` once that has ended. */
   const lost: Record<Name, number> = { a: 0, b: 0 };
   const lostOf: Record<Name, number>[] = [{ a: 0, b: 0 }, { a: 0, b: 0 }];
   /** How many of them each lead was told of, and `b`, the one member that sends any. */
   const heard: Record<Name, number>[] = [{ a: 0, b: 0 }, { a: 0, b: 0 }, { a: 0, b: 0 }];
   const PEER = 2;
   const heardOf = (name: Name) => heard.reduce((sum, one) => sum + one[name], 0);
-  /** A lead that takes over hears of what the gone lead lost, too. */
-  let isTakenOver = false;
-  /** The members whose lost messages were not heard of yet as a crash came: its news may name them in place of the count. */
-  const unsure = new Set<Name>();
-  const named = new Set<Name>();
+  /** Of how many of its lost messages `b` has still to hear. */
+  const owedPeer: Record<Name, number> = { a: 0, b: 0 };
+  /** How much of the news a lead that took over may have a copy of. */
+  const copies: Record<Name, number> = { a: 0, b: 0 };
   /** The members that a crash took messages from, until each lead heard their names. */
   const crashed: Set<Name>[] = [new Set(), new Set()];
   const isLive: Record<Name, boolean> = { a: true, b: true };
@@ -137,9 +164,15 @@ async function world(isSteering: boolean) {
   const isPaused: Record<Name, boolean> = { a: false, b: false };
   /** From when a member counts as having no lead: at once when its lead leaves, and after 10 minutes when a restart cut it off. */
   const goneFrom: Record<Name, number | undefined> = { a: undefined, b: undefined };
-  /** The members that a restart could not bring back, until a lead heard of each. */
+  /** The members that a restart could not bring back, until resumed, and those of them whose lead has not heard. */
+  const left = new Set<Name>();
   const untold = new Set<Name>();
+  /** The members that waited to resume as a crash came: its news names them, or their lead is told that they did not come back. */
+  const queued = new Set<Name>();
+  const isNamed = new Set<Name>();
   const lostOwner: Record<Name, string[]> = { a: [], b: [] };
+  /** The same for a crash. The page tells those by the service that held them, which is one and the same process here (C187). */
+  const cutOwner: Record<Name, string[]> = { a: [], b: [] };
 
   /** What the service says of the members, asked by the lead of each, or by another when that one is gone. */
   const look = async (): Promise<Record<Name, Seen>> => {
@@ -165,11 +198,15 @@ async function world(isSteering: boolean) {
   };
 
   const hear = (text: string, by?: Lead) => {
-    for (const [, name, count] of text.matchAll(/\b([ab]) has ended, and (\d+) messages? /g)) heard[by ?? PEER]![name as Name] += Number(count);
+    for (const [, name, count] of text.matchAll(/\b([ab]) has ended, and (\d+) messages? /g)) {
+      heard[by ?? PEER]![name as Name] += Number(count);
+      if (by === undefined) owedPeer[name as Name] -= Number(count);
+    }
     if (by === undefined) return;
+    if (text.includes('a message to a lead')) unheard.delete(by);
     for (const [, names] of text.matchAll(/had messages held for them: ([ab, ]+)\./g)) for (const name of names!.split(', ')) {
       crashed[by]!.delete(name as Name);
-      if (unsure.delete(name as Name)) named.add(name as Name);
+      isNamed.add(name as Name);
     }
   };
   const read = (lead: Lead) => {
@@ -177,8 +214,20 @@ async function world(isSteering: boolean) {
     if (!who) return;
     const { signal } = new AbortController();
     const notes = members.resumeNotes(who, undefined).join('\n');
-    for (const [, name] of notes.matchAll(/\b([ab]) could not be resumed/g)) untold.delete(name as Name);
-    hear(members.inbox(who, undefined, signal).join('\n'), lead);
+    for (const [, name] of notes.matchAll(/\b([ab]) could not be resumed/g)) {
+      assert.equal(leadOf[name as Name], lead, `C193: lead ${lead} was told that ${name} did not come back, and does not lead it`);
+      assert.ok(untold.delete(name as Name) || queued.delete(name as Name), `C193: lead ${lead} was told again that ${name} did not come back, or it had`);
+    }
+    const told = members.inbox(who, undefined, signal).join('\n');
+    hear(told, lead);
+    for (const [text] of told.matchAll(/\bnote \d+\b/g)) {
+      const at = waiting[lead]!.findIndex(one => one.text === text);
+      assert.notEqual(at, -1, `C191: lead ${lead} was given "${text}" again, or it was not for that lead`);
+      const [taken] = waiting[lead]!.splice(at, 1);
+      const before = waiting[lead]!.slice(0, at).find(one => one.from === taken!.from);
+      assert.equal(before, undefined, `C191: lead ${lead} was given "${text}" before "${before?.text}" of the same sender`);
+    }
+    assert.deepEqual(waiting[lead], [], `C192: what lead ${lead} was sent and its inbox did not give it`);
     members.written(signal, true);
   };
   const back = async (lead: Lead) => {
@@ -207,12 +256,23 @@ async function world(isSteering: boolean) {
       }
     }
   }
+  /** `b` can hear no more, so its lead does. */
+  function peerEnded(): void {
+    for (const name of NAMES) {
+      lostOf[leadOf.b]![name] += owedPeer[name];
+      owedPeer[name] = 0;
+    }
+  }
   /** The member has ended: what it was not given is lost. */
   function ended(name: Name): void {
     takeGiven();
+    if (name === 'b') peerEnded();
     isLive[name] = isPaused[name] = false;
     lost[name] += pending[name].filter(({ from }) => from !== 'owner').length;
     for (const lead of [0, 1] as const) lostOf[lead]![name] += pending[name].filter(({ from }) => from === String(lead)).length;
+    const ofPeer = pending[name].filter(({ from }) => from === 'peer').length;
+    if (isLive.b && resumes !== 'later') owedPeer[name] += ofPeer;
+    else lostOf[leadOf.b]![name] += ofPeer;
     lostOwner[name].push(...pending[name].filter(({ from }) => from === 'owner').map(({ text }) => text));
     pending[name] = [];
   }
@@ -230,7 +290,9 @@ async function world(isSteering: boolean) {
       assert.equal(!isOver, isLive[name], `C193 and C195: ${name} is ${one.state}, and should be ${isLive[name] ? 'live' : 'ended'}`);
       const from = goneFrom[name];
       if (isLive[name]) assert.equal(one.leadGone, from !== undefined && now >= from, `C194: whether ${name} has no lead`);
-      if (one.heldMessages !== undefined) {
+      if (leads[leadOf[name]]) {
+        assert.notEqual(one.heldMessages, undefined, `C194: the lead of ${name} sees it as another's`);
+        if (left.has(name)) assert.ok(one.notResumed, `C193: ${name} is listed with no reason why it did not come back`);
         assert.equal(one.heldMessages, pending[name].length, `C192: ${name} holds ${one.heldMessages} messages, and senders were told of ${pending[name].length}`);
         if (isLive[name] && one.state !== 'resuming') assert.equal(one.paused === true, isPaused[name], `C193: whether ${name} is paused`);
       }
@@ -238,7 +300,7 @@ async function world(isSteering: boolean) {
     }
   }
 
-  async function reopen(event: Extract<Event, { do: 'restart' | 'crash' }>) {
+  async function reopen(event: { back: [boolean, boolean]; resumes: typeof resumes }) {
     now += 1000;
     mock.timers.reset();
     resumes = event.resumes;
@@ -251,6 +313,16 @@ async function world(isSteering: boolean) {
   }
 
   async function run(event: Event): Promise<void> {
+    if (event.do === 'tell') {
+      const { to, from } = event;
+      const who = from === 'other lead' ? leads[1 - to] : isLive[from] && resumes !== 'later' ? connect(worktrees[from]) : undefined;
+      if (!who) return;
+      const text = `note ${++sends}`;
+      const answer = await call(who, 'send', { member: ids[to], message: text });
+      assert.equal(answer.refused, undefined, `C192: the message of ${from} to lead ${to}`);
+      waiting[to]!.push({ text, from });
+      return;
+    }
     if (event.do === 'send' || event.do === 'interrupt') {
       const to = event.do === 'send' ? event.to : event.member;
       const from = event.do === 'send' ? event.from : event.by;
@@ -267,6 +339,7 @@ async function world(isSteering: boolean) {
       const answer = await call(who, event.do, { member: isOwner ? memberIds[to] : to, message: text, ...(isOwner ? { surface: 'browser' } : {}) }, isOwner ? 'owner' : undefined);
       if (event.do === 'interrupt' && !isLeads) assert.ok(answer.refused, `C194: lead ${from} interrupted ${to}, which it does not lead`);
       if (event.do === 'send' && isLive[to]) assert.match(answer.refused ?? 'taken', /^taken$|has been idle for over an hour/, `C192: ${from}'s message to ${to}, which is live`);
+      if (!isLive[to]) assert.ok(answer.refused, `C195: ${to} has ended, and took a message of ${from}`);
       if (answer.refused !== undefined) pending[to] = pending[to].filter(other => other !== one);
       else if (isLeads) isPaused[to] = false;
       return;
@@ -278,6 +351,8 @@ async function world(isSteering: boolean) {
       if (!who || (event.do === 'resume' && resumes === 'later')) return;
       const isDone = (await call(who, event.do, { member })).refused === undefined;
       if (leadOf[member] !== by) return assert.ok(!isDone, `C194: lead ${by} could ${event.do} ${member}, which it does not lead`);
+      if (event.do === 'stop') assert.equal(isDone, isLive[member], `C195: whether ${member} could be stopped`);
+      if (event.do === 'resume') assert.equal(isDone, !isLive[member] && resumes === 'at once', `C195: whether ${member} could be resumed`);
       if (!isDone) return;
       if (event.do === 'pause') isPaused[member] = true;
       if (event.do === 'stop') ended(member);
@@ -285,6 +360,8 @@ async function world(isSteering: boolean) {
         isLive[member] = true;
         // That lead knows that it had not come back.
         untold.delete(member);
+        queued.delete(member);
+        left.delete(member);
       }
     } else if (event.do === 'take over') {
       const { member, by } = event;
@@ -293,8 +370,15 @@ async function world(isSteering: boolean) {
       const isTaken = (await call(who, 'take_over', { member })).refused === undefined;
       assert.equal(isTaken, leadOf[member] === by || leads[leadOf[member]] === undefined, `C194: whether lead ${by} could take over ${member}, which lead ${leadOf[member]} leads`);
       if (!isTaken) return;
-      if (leadOf[member] !== by) isTakenOver = true;
+      const before = leadOf[member];
       leadOf[member] = by;
+      if (before !== by) {
+        // A gone lead's inbox goes with its members: theirs with each, and the rest with the last live one (C122).
+        const isLast = !NAMES.some(name => isLive[name] && leadOf[name] === before);
+        if (isLast) for (const name of NAMES) copies[name] += Math.max(0, lostOf[before]![name] - heard[before]![name]);
+        waiting[by]!.push(...waiting[before]!.filter(({ from }) => isLast || from === member));
+        waiting[before] = waiting[before]!.filter(({ from }) => !isLast && from !== member);
+      }
       goneFrom[member] = undefined;
     } else if (event.do === 'turn begins' || event.do === 'turn ends' || event.do === 'program ends' || event.do === 'prompt fails') {
       const { member } = event;
@@ -337,22 +421,38 @@ async function world(isSteering: boolean) {
       for (const name of NAMES) if (!isLive[name]) ended(name);
       members.forRestart(true);
       await members.close();
+      takeGiven();
+      peerEnded();
       await reopen(event);
       if (event.resumes === 'never') for (const name of wasLive) {
         // It holds its messages back, and its pause, until a lead resumes it (C141).
         isLive[name] = false;
         untold.add(name);
+        left.add(name);
       }
     } else if (event.do === 'crash') {
       for (let n = 2 ** 30; n <= pid; n++) gone.add(n);
+      // GRIM-771: with no member live, and none that messages were held for or lost, nobody is told. That is a bug, and this excuse goes with it.
+      const isTold = NAMES.some(name => isLive[name] || pending[name].some(({ from }) => from !== 'owner'));
+      if (isTold && waiting.some(one => one.length > 0)) for (const lead of [0, 1] as const) unheard.add(lead);
+      waiting[0] = [];
+      waiting[1] = [];
       for (const name of NAMES) {
-        // The news of an earlier loss may have been on its way to the member that sent the message.
-        if (heardOf(name) < lost[name]) unsure.add(name);
-        if (pending[name].some(({ from }) => from !== 'owner')) for (const names of crashed) names.add(name);
+        // News on its way to `b` is cut off, and the crash's names the member in its place.
+        const isCut = owedPeer[name] > 0;
+        lost[name] -= owedPeer[name];
+        owedPeer[name] = 0;
+        if (isLive[name] && resumes === 'later') {
+          queued.add(name);
+          isNamed.delete(name);
+        }
+        if (isCut || (isLive[name] && resumes !== 'later') || pending[name].some(({ from }) => from !== 'owner')) for (const names of crashed) names.add(name);
+        cutOwner[name].push(...pending[name].filter(({ from }) => from === 'owner').map(({ text }) => text));
         pending[name] = [];
         isLive[name] = isPaused[name] = false;
       }
-      await reopen(event);
+      // The service resumes nobody after a crash.
+      await reopen({ back: event.back, resumes: 'at once' });
     }
   }
 
@@ -374,14 +474,18 @@ async function world(isSteering: boolean) {
     for (const lead of [0, 1] as const) read(lead);
     assert.deepEqual(pending, { a: [], b: [] }, 'C192: these were held to the end, and nobody was told');
     for (const name of NAMES) {
-      for (const lead of [0, 1] as const) assert.ok(heard[lead]![name] >= lostOf[lead]![name], `C192: lead ${lead} was told that ${heard[lead]![name]} messages for ${name} were lost, and it sent ${lostOf[lead]![name]} of the lost ones`);
-      // News that a crash cut off on its way to `b` names the member alone.
-      if (named.has(name)) continue;
-      assert.ok(isTakenOver ? heardOf(name) >= lost[name] : heardOf(name) === lost[name], `C192: ${heardOf(name)} messages for ${name} were told as lost, and ${lost[name]} were`);
+      for (const lead of [0, 1] as const) assert.ok(heard[lead]![name] >= lostOf[lead]![name], `C192: lead ${lead} was told that ${heard[lead]![name]} messages for ${name} were lost, and it had to hear of ${lostOf[lead]![name]}`);
+      assert.ok(heardOf(name) >= lost[name] && heardOf(name) <= lost[name] + copies[name], `C192: ${heardOf(name)} messages for ${name} were told as lost, and ${lost[name]} were`);
     }
-    for (const [lead, names] of crashed.entries()) assert.deepEqual([...names], [], `C192: lead ${lead} never heard that a crash took what was held for these`);
+    for (const [lead, names] of crashed.entries()) assert.deepEqual([...names], [], `C192: lead ${lead} never heard that a crash ended these, or took what was held for them`);
+    assert.deepEqual([...queued].filter(name => !isNamed.has(name)), [], 'C193: a crash came while these waited to resume, and no lead was told');
+    assert.deepEqual([...unheard], [], 'C192: these leads never heard that a crash took messages to a lead');
     assert.deepEqual([...untold], [], 'C193: no lead was told that these could not be resumed');
-    for (const name of NAMES) for (const text of lostOwner[name]) assert.equal(members.messages(memberIds[name]).messages.find(one => one.text === text)?.delivery, 'lost', `C192: the owner's "${text}" to ${name}`);
+    for (const name of NAMES) {
+      const delivery = (text: string) => members.messages(memberIds[name]).messages.find(one => one.text === text)?.delivery;
+      for (const text of lostOwner[name]) assert.equal(delivery(text), 'lost', `C192: the owner's "${text}" to ${name}`);
+      for (const text of cutOwner[name]) assert.match(delivery(text) ?? 'gone', /^(held|paused|lost)$/, `C192: the owner's "${text}" to ${name}, which a crash took`);
+    }
   }
 
   async function close(): Promise<void> {
@@ -389,13 +493,14 @@ async function world(isSteering: boolean) {
     resumes = 'at once';
     await members.close();
     mock.timers.reset();
+    restore();
     rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
   return { run, settle, check, finish, close };
 }
 
 /** What fast-check says after its runs. */
-type Run = { failed: boolean; numRuns: number; numShrinks: number; counterexample: [boolean, Event[]]; errorInstance: unknown };
+type Run = { failed: boolean; numRuns: number; numShrinks: number; counterexample: [boolean, number, Event[]]; errorInstance: unknown };
 
 const dir = process.env.GRIMOIRE_ORDERS_DIR?.trim();
 test('brigade-service C191 to C195 (GRIM-762): no random order of events breaks a rule on messages and restarts', { skip: !dir && !process.env.CI && 'GRIMOIRE_ORDERS_DIR is not set: athanor run check has fast-check' }, async t => {
@@ -404,28 +509,29 @@ test('brigade-service C191 to C195 (GRIM-762): no random order of events breaks 
   const fc = await import(pathToFileURL(from.resolve('fast-check')).href);
   // Lead 0 starts both members, and `b` sends to `a` alone: most events are ones that can do something.
   const lead = fc.constantFrom(0, 1), steering = fc.constantFrom(0, 0, 0, 1), member = fc.constantFrom('a', 'a', 'b'), isBack = fc.constantFrom(true, true, false);
-  const ends = (what: string, weight: number) => ({ weight, arbitrary: fc.record({ do: fc.constant(what), back: fc.tuple(isBack, isBack), resumes: fc.constantFrom('at once', 'later', 'never') }) });
   const event = fc.oneof(
     { weight: 8, arbitrary: fc.record({ do: fc.constant('send'), to: member, from: fc.constantFrom(0, 1, 'owner', 'peer') }) },
     { weight: 5, arbitrary: fc.record({ do: fc.constantFrom('interrupt', 'pause', 'resume', 'stop', 'stop', 'take over'), member, by: steering }) },
     { weight: 6, arbitrary: fc.record({ do: fc.constantFrom('turn begins', 'turn begins', 'turn begins', 'turn ends', 'program ends', 'prompt fails'), member }) },
+    { weight: 3, arbitrary: fc.record({ do: fc.constant('tell'), to: lead, from: fc.constantFrom('a', 'b', 'other lead') }) },
     { weight: 4, arbitrary: fc.record({ do: fc.constantFrom('read', 'leave', 'return', 'return'), lead }) },
-    ends('restart', 2), ends('crash', 1),
+    { weight: 2, arbitrary: fc.record({ do: fc.constant('restart'), back: fc.tuple(isBack, isBack), resumes: fc.constantFrom('at once', 'later', 'never') }) },
+    { weight: 1, arbitrary: fc.record({ do: fc.constant('crash'), back: fc.tuple(isBack, isBack) }) },
     { weight: 2, arbitrary: fc.constant({ do: 'resumes go on' }) },
     { weight: 1, arbitrary: fc.record({ do: fc.constant('time'), minutes: fc.constantFrom(1, 11, 61) }) },
   );
-  const seed = Number(process.env.GRIMOIRE_ORDERS_SEED?.trim() || Date.now() % 2 ** 31);
-  const numRuns = Number(process.env.GRIMOIRE_ORDERS?.trim() || 300);
+  const seed = Number(process.env.GRIMOIRE_ORDERS_SEED?.trim() || SEED) % 2 ** 31;
+  const numRuns = Number(process.env.GRIMOIRE_ORDERS?.trim() || ORDERS);
   t.diagnostic(`${numRuns} orders from seed ${seed}`);
   /** Tells a failure with its seed, its shortest order and the rule that broke, in place of fast-check's own report. */
   const report = () => ({ onAllRunsComplete(run: Run) {
     if (!run.failed) return;
-    const [isSteering, events] = run.counterexample;
+    const [isSteering, salt, events] = run.counterexample;
     const why = run.errorInstance as Error | null;
-    assert.fail(`${why?.stack ?? why}\n\nThe shortest order, on a harness that ${isSteering ? 'steers' : 'does not steer'} (seed ${seed}, order ${run.numRuns}, shortened ${run.numShrinks} times):\n${events.map(said).join('\n') || 'no event at all'}\nNEXT: Run it again with GRIMOIRE_ORDERS_SEED=${seed}. A rule that breaks is a bug in the service, or an event this model has wrong: fix that, never the rule.`);
+    assert.fail(`${why?.stack ?? why}\n\nThe shortest order, on a harness that ${isSteering ? 'steers' : 'does not steer'} (seed ${seed}, ids ${salt}, order ${run.numRuns}, shortened ${run.numShrinks} times):\n${events.map(said).join('\n') || 'no event at all'}\nNEXT: Run it again with GRIMOIRE_ORDERS_SEED=${seed}. A rule that breaks is a bug in the service, or an event this model has wrong: fix that, never the rule.`);
   } });
-  await fc.assert(fc.asyncProperty(fc.boolean(), fc.array(event, { maxLength: 25, size: 'max' }), async (isSteering: boolean, events: Event[]) => {
-    const at = await world(isSteering);
+  await fc.assert(fc.asyncProperty(fc.boolean(), fc.nat({ max: 3 }), fc.array(event, { maxLength: 25, size: 'max' }), async (isSteering: boolean, salt: number, events: Event[]) => {
+    const at = await world(isSteering, salt);
     try {
       for (const one of events) {
         await at.run(one);
