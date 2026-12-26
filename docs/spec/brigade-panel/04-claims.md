@@ -295,7 +295,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C165.** A bare `/brigade` typed at the computer opens the page as `/brigade browser` does, offers the lead's tools and gives the lead one turn to send its roster, at most once a minute, also when no page could open. Over Remote Control it opens nothing on the computer and answers with the link that joins on the page, or with the way to turn the phone room on, and offers the tools and gives the turn too. From any other origin it does nothing.
 
-**C166.** A head-chef load opens no view, makes the session a lead, offers its tools and says in one fixed line that `set_roster` is ready and that `/brigade` opens the page, or that the tool could not be offered. After a plugin reload the reads of a lead start again with no view, and a session that never led starts none.
+**C166.** A head-chef load opens no view, makes the session a lead, offers its tools and says in one fixed line that `set_roster` is ready and that `/brigade` opens the page, or that the tool could not be offered. After a plugin reload the reads of a lead start again with no view, and a session that never led starts none. Known gap: where the security default skips `skill.prompt`, the confirmed typed load has no test, since the test kit cannot give such a load.
 
 **C167.** On the page, **Open in Claude** on a Claude Code lead's card names the card by its title. The service makes the link of that card's own id or Remote Control link, in one of two fixed forms and for that lead's roster alone. A card with neither, or with one that holds anything more, has no such button. The page never has the link.
 
@@ -307,7 +307,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C173.** On a phone the page takes the join code off its address, asks nothing before the phone has joined, and sends its key with each call. When the computer refuses the key, the page forgets it and shows Join in place of the brigade, asks nothing until the phone has joined, and then goes on with no reload. When another tab of the phone has joined since, the page takes that key instead. When the room is off, it ends, says so and keeps the key. When the computer does not answer, it says so, keeps trying however long that takes, and goes on.
 
-**C175.** The panel in the chat has one button, **Expand**, only while the app says that it can put the page beside the chat. It asks the app for that, and when the app keeps the page in the chat, the panel says so and what to press (GRIM-718).
+**C175.** The panel in the chat has one button, **Expand**, only while the app says that it can put the page beside the chat. It asks the app for that, and when the app keeps the page in the chat, the panel says so and what to press (GRIM-718). Whether the real Codex app says it was not tried.
 
 **C177.** In a Claude Code chat whose app says that it draws pages, `open_brigade` shows the panel of the lead that the chat's own mod reported, and of no other (GRIM-767). The service takes a call of the panel's tools there only with the mark that Claude puts on a page's call. In the chat the page asks once, for the counts and the names of who waits on the owner, and says when it asked. Beside the chat it is the whole panel, fills its pane, holds one question at a time and starts them at least 5 s apart. It has no **Expand**, phone room or microphone, and puts no line of the lead's queue into the chat.
 
