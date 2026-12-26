@@ -430,6 +430,8 @@ can still change every record of that domain. To narrow it, add a `CNAME` from `
 name in a small zone that serves nothing else, and give the token that zone alone; lego follows it. Let only the
 daily job read the token, and only your own account the certificate's key beside it.
 
+If you use Cloudflare's `cf` tool, [lego can prove the name through it](../../docs/phone-room-name.md#with-cloudflares-cf-without-a-token), with no token.
+
 [A daily job for lego](../../docs/phone-room-name.md) has the commands for each system.
 
 **If you lose a phone,** press **Remove** in its row and in any row you don't know, since whoever holds it can let other
