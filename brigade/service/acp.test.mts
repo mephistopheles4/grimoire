@@ -1723,6 +1723,25 @@ test('brigade-service C192 (GRIM-783): when agy ends in a turn, the lead whose m
   for (const who of [lead, other]) await waitFor('it hears of its message', async () => (await textsOf(who, 'status')).some(text => text.includes(INBOX_SAYS.unsureHeld('worker', 1))));
 });
 
+for (const [what, method, planned] of [
+  ['agy', 'session/prompt', { agentInfo: { name: 'Antigravity ACP Server', version: '1.6.3' }, promptSteers: 'late' }],
+  ['an agent that offers steering', '_session/steering', { steering: 'never' }],
+] as const)
+  test(`brigade-service C192 (GRIM-783): when ${what} ends with a message that it has and did not confirm, the sender hears that it may not have been read`, LIMIT, async () => {
+    const lead = await ready({ modes: OFFERED, ...planned });
+    await run(lead, what === 'agy' ? { harness: 'antigravity' } : {});
+    await becomes('idle');
+    await lead.call('send', { member: 'worker', message: 'calls' });
+    await readUntil(lead, 'Calls are open.');
+    const other = await connect(at, { folder });
+    const sent = other.call('send', { member: 'worker', message: 'Leave the icons.' });
+    await waitFor('the agent has the message', () => got(method).some(({ params }) => params.prompt[0].text.endsWith('Leave the icons.')));
+    process.kill(recordOf().child.pid, 'SIGKILL');
+    assert.equal(await sent, INBOX_SAYS.midWork('worker'));
+    await becomes('failed');
+    await waitFor('it hears of its message', async () => (await textsOf(other, 'status')).some(text => text.includes(INBOX_SAYS.unsureHeld('worker', 1))));
+  });
+
 test('brigade-service C22: a pause and an interrupt end the turn of an Antigravity member that took a message mid-work', LIMIT, async () => {
   const lead = await agyIdle('1.6.3');
   await lead.call('send', { member: 'worker', message: 'hang' });

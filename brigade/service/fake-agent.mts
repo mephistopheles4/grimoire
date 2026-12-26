@@ -18,7 +18,8 @@
 // `leaves` is what it does to its worktree before it opens: an untracked `file`, a `change`, a `link` in an ignored
 // folder, a `commit`, a `detach` of its head, a `lock` that is not the service's, or a `program` that outlives it there.
 // `steering` offers the steering extension: `true` takes a message at once, `'next'` and `'now'` as Claude Code's adapter does
-// from 0.117.0 on and before it (ADR 0084), seen in a turn of `calls`. `cancels` ends a turn under way at `session/cancel`.
+// from 0.117.0 on and before it (ADR 0084), seen in a turn of `calls`;
+// `'never'` leaves it unanswered. `cancels` ends a turn under way at `session/cancel`.
 // `promptSteers` takes a second prompt as Antigravity does (ADR 0047): it answers the one before at once and works on under
 // the new one, or refuses the new one while a permission request waits.
 // `'late'` does so only once the test makes `calls-end`, in a turn of `calls`.
@@ -382,6 +383,7 @@ function onLine(line: string) {
   if (method === '_session/steering') {
     if (!plan.steering) return write({ id, error: { code: -32601, message: `Method not found: ${method}` } });
     if (!isInTurn) return write({ id, result: { outcome: 'promptRequired', reason: 'noRunningTurn' } });
+    if (plan.steering === 'never') return;
     const steered = () => say(`steered ${params.prompt[0].text.split('\n').at(-1)}`);
     // At `next` the message waits for the calls under way; at `now` the waiting one is refused in the user's name.
     if (plan.steering === 'next' && areCallsOpen) afterCalls.push(steered);

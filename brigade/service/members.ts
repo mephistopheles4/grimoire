@@ -1873,8 +1873,9 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
         member.owesOutNotice = false
         // A message taken mid-work wakes nothing, so the cap on wakes leaves it alone (brigade-service C19).
         member.held = member.held.filter(h => h !== next)
-        if (isInTurn(member)) (member.turnMessages ??= []).push(next)
-        if (next.owner) markDelivery(member, next.owner, 'mid-work')
+        // Its turn can have ended well behind a request, or its member have ended, with the message told as lost.
+        if (isInTurn(member) && !(member.record.state === 'waiting' && member.goesIdle)) (member.turnMessages ??= []).push(next)
+        if (next.owner && !next.isLost) markDelivery(member, next.owner, 'mid-work')
         changed()
       }
       // A member that went idle while a steer was under way gets what is left, the oldest first.

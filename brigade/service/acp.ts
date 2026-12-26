@@ -842,7 +842,10 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
     if (!steers && !steersByPrompt) return 'none'
     if (!isInTurn()) return 'idle'
     if (!steers) return steerByPrompt(underLine(message, firstLine))
-    const asked = agent.ask(STEER, { sessionId: agent.session, prompt: [{ type: 'text', text: underLine(message, firstLine) }], _meta: { steering: { idleBehavior: 'promptRequired' } } })
+    const asked = agent.ask(STEER, { sessionId: agent.session, prompt: [{ type: 'text', text: underLine(message, firstLine) }], _meta: { steering: { idleBehavior: 'promptRequired' } } }).catch(problem => {
+      if (mayHaveIt(problem)) return { outcome: 'injected' }
+      throw problem
+    })
     // An agent that never answers holds no message back: the message waits for the next idle.
     const answer = await Promise.race([asked, sleep(STEER_MS, undefined, { ref: false })])
     return object(answer).outcome === 'injected' ? 'injected' : 'idle'
@@ -853,7 +856,7 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
    */
   function steerByPrompt(text: string): Promise<Steered> {
     const taken = new Promise<Steered>(done => (takenOver = () => done('injected')))
-    const answered = openPrompt(text).then(isAnswered => (isAnswered ? 'injected' : 'idle'))
+    const answered = openPrompt(text).then(isTaken => (isTaken ? 'injected' : 'idle'))
     return Promise.race([taken, answered, sleep(STEER_MS, 'injected' as const, { ref: false })])
   }
   /** What the harness is known to be doing, for the service's monitor (brigade-service C105). */
@@ -903,7 +906,10 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
     void openPrompt(text)
   }
 
-  /** Sends a prompt, and answers whether the agent answered it with no error, once what that means for the turn is told. */
+  /** Whether a message may have reached a program that ended by itself before it answered: nobody knows, so it counts as taken, and its sender hears of it with the turn (brigade-service C192). */
+  const mayHaveIt = (problem: unknown) => !isStopped && problem instanceof AgentEnded
+
+  /** Sends a prompt, and answers whether the agent took it, or may have, once what that means for the turn is told. */
   function openPrompt(text: string): Promise<boolean> {
     openPrompts++
     return agent.ask('session/prompt', { sessionId: agent.session, prompt: [{ type: 'text', text }] }).then(
@@ -936,7 +942,7 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
         agent.clearNow()
         toIdle()
         // When the program itself ended, that is the news, below.
-        if (isStopped || problem instanceof AgentEnded) return false
+        if (isStopped || problem instanceof AgentEnded) return mayHaveIt(problem)
         await stop().then(() => events.failed('turn', withErrors(problem)), still => events.failed('stop', withErrors(still)))
         return false
       },
