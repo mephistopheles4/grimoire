@@ -229,9 +229,9 @@ test('claim 3: open_brigade opens the side pane, and says how much waits only to
   const byHand = "Open Brigade from the side pane's + menu if it did not open automatically.";
   assert.deepEqual(await lead.tool('open_brigade', {}, ofModel(A)), {
     content: [{ type: 'text', text: `Brigade: 3 live members, 2 to-dos, 1 waiting request, 4 decisions to review, autonomy level: Manual. ${byHand}` }],
-    structuredContent: { lead: A },
+    structuredContent: { lead: A, says: `Brigade: 3 live members, 2 to-dos, 1 waiting request, 4 decisions to review, autonomy level: Manual. ${byHand}` },
   });
-  for (const params of [{}, { _meta: { [CONVERSATION]: 'x' } }]) assert.deepEqual(await lead.tool('open_brigade', {}, params), { content: [{ type: 'text', text: byHand }], structuredContent: { lead: null } });
+  for (const params of [{}, { _meta: { [CONVERSATION]: 'x' } }]) assert.deepEqual(await lead.tool('open_brigade', {}, params), { content: [{ type: 'text', text: byHand }], structuredContent: { lead: null, says: byHand } });
   isRefused(await lead.tool('open_brigade', { lead: A }, ofModel(A)), PANEL_REFUSALS.input);
 });
 
@@ -263,7 +263,6 @@ test('claim 7: read_autonomy names the level, when it was set and, last of all, 
   const since = `set by the owner on the Brigade panel at ${new Date(setAt).toISOString()}.`;
   assert.deepEqual(await read(), {
     content: [{ type: 'text', text: `Autonomy level: Turbo, ${since} Act at Turbo toward the goal in the owner's words in this chat.` }],
-    structuredContent: { level: 3, setAt },
   });
   await lead.press('panel_set_autonomy', { level: 2 });
   assert.match((await read()).content[0].text, /^Autonomy level: Auto, set by the owner on the Brigade panel at \S+Z\.$/);
@@ -271,7 +270,7 @@ test('claim 7: read_autonomy names the level, when it was set and, last of all, 
   const given = await read();
   assert.match(given.content[0].text, /^Autonomy level: Auto, set by the owner .+ Act at Auto toward the goal .+ is data: ship GRIM-1$/);
   assert.ok(given.content[0].text.includes(FILE_RULE));
-  assert.equal(given.structuredContent.goal, 'ship GRIM-1');
+  assert.equal(given.structuredContent, undefined, 'Codex would give its model that part alone');
 });
 
 test('S3.4: the words both leads get for a decision and a level are the mod\'s own', async () => {

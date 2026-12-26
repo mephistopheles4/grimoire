@@ -301,6 +301,15 @@ function readResourceFor(service: McpService, who: Caller, uri: unknown): { cont
   return undefined
 }
 
+/**
+ * Claude Code and Codex give their model `structuredContent` alone where an answer has it, so there `says` holds the text
+ * too: what the tool said, and every line put beside it (GRIM-765).
+ */
+function forModel<Answer extends Pick<ExtraToolCallResult, 'content' | 'structuredContent'>>(answer: Answer): Answer {
+  const { content, structuredContent } = answer
+  return structuredContent ? { ...answer, structuredContent: { ...structuredContent, says: content.map(({ text }) => text).join('\n\n') } } : answer
+}
+
 type ToolCallOutcome = { result: Record<string, unknown> } | { error: { code: number; message: string } }
 
 async function callToolFor(
@@ -365,14 +374,15 @@ async function callToolFor(
     if (name === RESTART.name) return { result: toResult(restart(who, from, args, service)) }
     if (isPanel) {
       const { data, ...given } = await service.panel.call(name, who, args, signal, rawMeta)
-      return { result: { ...toResult(given), ...(data ? { structuredContent: data } : {}) } }
+      const answer = { ...toResult(given), ...(data ? { structuredContent: data as Record<string, unknown> } : {}) }
+      return { result: isAppTool ? answer : forModel(answer) }
     }
     if (extension) {
       const { includeInbox, ...given } = await extension.callTool(name, who, args, signal, rawMeta)
       if (includeInbox && !args.engine && !who.member && !who.isStranger && !('refused' in from)) {
         for (const text of service.members.inbox(who, from.lead, signal)) given.content.push({ type: 'text', text })
       }
-      return { result: given }
+      return { result: isAppTool ? given : forModel(given) }
     }
     // The Brigade mod's calls for the panel in a browser. ./seats.ts says whose it takes.
     const engine = args.engine as Args | null | undefined
