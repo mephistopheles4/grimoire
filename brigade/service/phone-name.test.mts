@@ -684,7 +684,11 @@ test("C144: the service's page and its typed on and link name the owner's name; 
     assert.deepEqual([data.hasName, data.certificate, data.notices.length], [true, 'name', 1]);
     assert.equal(data.notices[0].text, ends(NAME));
     // The Brigade page says it with the popup closed, in a browser and in the app.
-    for (const page of [await pc.snapshot(), await inChat('panel_snapshot', false)]) assert.ok(JSON.stringify(page).includes(`"roomNotices":${JSON.stringify([{ text: ends("the phone room's own name"), next: data.notices[0].next }])}`) && !JSON.stringify(page).includes(NAME));
+    for (const page of [await pc.snapshot(), await inChat('panel_snapshot', false)]) {
+      const drawn = JSON.stringify(page);
+      assert.ok(drawn.includes(`"roomNotices":${JSON.stringify([{ text: ends("the phone room's own name"), next: data.notices[0].next }])}`));
+      assert.equal(drawn.split(NAME).length, 1, 'the page leaves the name out');
+    }
     const seen = JSON.stringify([...(await Promise.all(['panel_room', 'panel_snapshot', 'view', 'status', 'read_autonomy'].map(name => inChat(name, true))))]);
     for (const own of [NAME, 'own.crt', 'was not renewed']) assert.ok(!seen.includes(own), own);
     const erased = await mod({ erase: {} });
