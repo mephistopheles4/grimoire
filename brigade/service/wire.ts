@@ -5,9 +5,10 @@
 //   shim     hello    { version, folder, member?,    once, first. `build` is a print of the shim's own copy (GRIM-300)
 //                      build? }
 //   service  welcome  { version, hosts }             the answer to hello. `hosts` names the apps it has rules for, beside Antigravity
-//   shim     client   { ui, name?, host?, page? }    which app its client is, said at each connection: `ui` true for Antigravity's with
-//                                                    the panel, or `host` codex, with whether that one can show a `page`. Any other
-//                                                    than Codex gives its `name`
+//   shim     client   { ui, name?, host?, page?,     which app its client is, said at each connection: `ui` true for Antigravity's with
+//                       clientVersion?, roots? }     the panel, or `host` codex, with whether that one can show a `page`. Any other
+//                                                    than Codex gives its `name`. Each gives its version, and `roots` when it
+//                                                    can name its folders (GRIM-761)
 //   shim     restart  {}                             the shim is newer
 //   service  waits    {}                             a member lives; the restart waits
 //   service  bye      { start? }                     to every shim, when it ends for a restart. `start`: to the lead whose own
@@ -52,6 +53,8 @@ export type Control = {
   name?: string
   host?: Host
   page?: boolean
+  clientVersion?: string
+  roots?: boolean
   /** In a `welcome`. Only shims before 0.309.0 read it. Keep it: without it, such a shim takes this service for an older one. */
   hosts?: Host[]
   build?: string

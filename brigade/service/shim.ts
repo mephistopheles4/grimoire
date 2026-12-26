@@ -15,7 +15,7 @@ import { copyPrint, isNewer, newerCopy } from './copies.ts'
 import { DEPS_INSTALL_MS } from './deps.ts'
 import { isTestCopy, MEMBER_VARIABLE, ownPlace, VERSION, versionAt } from './names.ts'
 import type { Place } from './names.ts'
-import { clientName, hostOf, onLines, parse, send, showsPages } from './wire.ts'
+import { clientName, clientVersion, hostOf, offersRoots, onLines, parse, send, showsPages } from './wire.ts'
 import type { Host } from './wire.ts'
 
 export type ShimOptions = {
@@ -131,9 +131,11 @@ export function runShim({
   let was: string | undefined
   /** Whether a service answered this shim before. */
   let hadService = false
-  /** Whether the harness can show pages, and its name, as it said once. Each service this shim reaches has to hear them, and the host. */
+  /** Whether the harness can show pages, its name, its version and whether it can name its folders, as it said once. Each service this shim reaches has to hear them, and the host. */
   let page = false
   let name: string | undefined
+  let clientsVersion: string | undefined
+  let roots = false
   /** The pane key's renewal secret, in this process's memory only, never written anywhere (brigade-service C30). */
   let secret: string | undefined
 
@@ -150,6 +152,8 @@ export function runShim({
       host = hostOf(message.params, host)
       page = showsPages(message.params)
       name = clientName(message.params)
+      clientsVersion = clientVersion(message.params)
+      roots = offersRoots(message.params)
     }
     queue.push(line)
     void pass()
@@ -258,9 +262,10 @@ export function runShim({
           const why = typeof message.message === 'string' && message.message ? message.message : NO_SERVICE
           reject(new ServiceRefused(why))
         } else if (message?.brigade === 'welcome') {
+          const more = { ...(clientsVersion ? { clientVersion: clientsVersion } : {}), ...(roots ? { roots } : {}) }
           // An older service goes by `ui` alone, and would offer Codex Antigravity's panel.
-          if (host === 'codex') send(socket, { brigade: 'client', ui: false, host, page })
-          else if (host || name !== undefined) send(socket, { brigade: 'client', ui: host === 'antigravity', ...(page ? { page } : {}), name })
+          if (host === 'codex') send(socket, { brigade: 'client', ui: false, host, page, ...more })
+          else if (host || name !== undefined) send(socket, { brigade: 'client', ui: host === 'antigravity', ...(page ? { page } : {}), name, ...more })
           restartAsked = isNewer(version, message.version)
           if (restartAsked) send(socket, { brigade: 'restart', version })
           else settle(true)

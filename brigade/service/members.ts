@@ -198,9 +198,9 @@ export type Caller = {
   host?: Host
   /** The name of its client, in the same way. */
   client?: string
-  /** The version of its client, as its `initialize` says. */
+  /** The version of its client, in the same way. */
   clientVersion?: string
-  /** Its client said in `initialize` that it can name the folders it works in, its MCP roots. */
+  /** Its client said, in the same way, that it can name the folders it works in, its MCP roots. */
   offersRoots?: boolean
   /** Asks its client one request, and answers its result, or undefined when it errs or gives no answer within `ms`. */
   askClient?: (method: string, ms: number) => Promise<unknown>
