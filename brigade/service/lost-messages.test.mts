@@ -484,3 +484,33 @@ test('brigade-service C192 (GRIM-774): the member\'s own lead gets one line, tha
   await at.restart();
   assert.equal(count(at.inbox(await at.back(at.ids[0])), 'broke off'), 0, 'told once over a restart');
 });
+
+test('brigade-service C192 (GRIM-774): a wait on the member that failed says that it changed, beside the news', async t => {
+  const at = await threeHeld(t);
+  at.b.events.state('idle');
+  assert.equal(await at.call(at.lead, 'send', { member: 'b', message: 'Look at the sun.' }), 'delivered');
+  at.forget();
+  const waited = at.call(at.lead, 'wait', { member: 'b' });
+  await settle();
+  at.b.events.failed('turn');
+  assert.match(await waited, /^Changed\. /);
+});
+
+test('brigade-service C192 (GRIM-774): a refusal told after the stop, for a peer in its turn, is not lost in a crash', async t => {
+  const at = await threeHeld(t);
+  at.a.events.state('idle');
+  for (let turn = 0; turn < 4; turn++) {
+    await settle();
+    at.a.events.state('idle');
+  }
+  await settle();
+  assert.equal(await at.call(at.connectTo(at.b.worktree), 'send', { member: 'a', message: 'Look at the sun.' }), 'delivered');
+  at.b.events.state('working');
+  at.forget();
+  await at.call(at.lead, 'stop', { member: 'a' });
+  at.a.events.failed('turn');
+  await settle();
+  at.b.onStop = () => new Promise(() => {});
+  await at.crash();
+  assert.match(at.inbox(await at.back(at.ids[0])), NAMES_A);
+});

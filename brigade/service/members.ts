@@ -1986,6 +1986,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   }
 
   async function wait(who: Acting, member: Member): Promise<Answer> {
+    const before = member.record.state
     // A lead's wait returns early too when a message comes to its inbox (brigade-service C53).
     const inbox = who.member || who.leadId === undefined ? undefined : inboxes.watch(who.leadId)
     const isWaiting = member.resuming || isWithOwner(member) || isLive(member.record) || member.tie !== undefined || openRejoins(member).length > 0
@@ -2008,7 +2009,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (!who.member && !who.isStranger && who.leadUuid) {
       wakes?.onMemberAck('wait', who.leadUuid, member.record.id, member.record.state, member.record.stateAt)
     }
-    const head = woke === 'member' ? 'Changed.' : woke === 'inbox' ? `No change. ${INBOX_SAYS.came}` : 'No change.'
+    // What comes to the inbox as the member fails is there before its state is (brigade-service C192).
+    const head = `${woke === 'member' || (woke === 'inbox' && member.record.state !== before) ? 'Changed.' : 'No change.'}${woke === 'inbox' ? ` ${INBOX_SAYS.came}` : ''}`
     return { text: `${head}\n${JSON.stringify(view(who, member))}` }
   }
 
@@ -3336,6 +3338,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     const from = held.fromMember === undefined ? undefined : members.get(held.fromMember)
     if (!isClosing && from?.running?.send && isLive(from.record) && !from.stopping) {
       tell(from, INBOX_SAYS.unsureYours(name), news)
+      noteHolding()
       return false
     }
     const told = [...leadsOf(member, [held]).keys()]
