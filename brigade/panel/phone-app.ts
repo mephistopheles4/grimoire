@@ -36,6 +36,6 @@ export function phoneAppFiles(): Map<string, { body: string | Buffer; type: stri
 
 /** What a phone's page has in its head, and in its policy, beside what the computer's has. iOS takes its icon and name from lines of its own. */
 export const PHONE_APP = {
-  head: `<link rel="manifest" href="${MANIFEST}"><link rel="apple-touch-icon" href="${TOUCH_ICON}"><meta name="apple-mobile-web-app-title" content="${manifest.short_name}">`,
+  head: `<link rel="icon" type="image/png" href="${manifest.icons[0]!.src}"><link rel="manifest" href="${MANIFEST}"><link rel="apple-touch-icon" href="${TOUCH_ICON}"><meta name="apple-mobile-web-app-title" content="${manifest.short_name}">`,
   policy: "; manifest-src 'self'; img-src 'self'",
 }

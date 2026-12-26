@@ -524,7 +524,7 @@ test('C133: each page of the room links one manifest, which anyone gets with its
   const voice = await get('/');
   const brigade = phonePanelPage(DEPS);
   for (const [html, policy] of [[voice.text, voice.headers['content-security-policy'] as string], [voiceOnly.text, voiceOnly.headers['content-security-policy'] as string], [brigade.html, brigade.policy]]) {
-    assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest"><link rel="apple-touch-icon" href="\/apple-touch-icon\.png"><meta name="apple-mobile-web-app-title" content="Brigade">/);
+    assert.match(html, /<link rel="icon" type="image\/png" href="\/icon-192\.png"><link rel="manifest" href="\/manifest\.webmanifest"><link rel="apple-touch-icon" href="\/apple-touch-icon\.png"><meta name="apple-mobile-web-app-title" content="Brigade">/);
     assert.match(policy, /; manifest-src 'self'; img-src 'self'$/);
   }
   for (const { html, policy } of [browserPanelPage(DEPS), browserVoicePage(DEPS)]) assert.doesNotMatch(html + policy, /rel="manifest"|manifest-src|\{\{app\}\}/, "this computer's page has none");

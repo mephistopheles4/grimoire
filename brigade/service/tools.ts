@@ -9,6 +9,7 @@ import { pageOf } from '../apps.mjs'
 import { SESSION_ID } from '../roster.ts'
 import { CODE_TOOLS } from './code.ts'
 import type { Code } from './code.ts'
+import { MARK } from '../panel/mark.ts'
 import { chatCopyIsOld, isNewer, ownCopyIsOld } from './copies.ts'
 import { isCodexLead, isOfModel, madeBy, senderOf } from './hosts.ts'
 import type { EditsCheck } from './edits-check.ts'
@@ -257,10 +258,12 @@ function handleInitialize(params: Message, service: McpService, who: Caller): Re
     ...(who.olderCopy ? [ownCopyIsOld(who.olderCopy, who.host === 'codex' ? who.host : who.client)] : []),
   ]
   const hasAnyResource = panelResources(who).length > 0 || (service.extensions?.some(ext => (ext.resources?.(who).length ?? 0) > 0) ?? false)
+  const protocolVersion = protocolOf(params)
   return {
-    protocolVersion: protocolOf(params),
+    protocolVersion,
     capabilities: { tools: { listChanged: true }, ...(hasAnyResource ? { resources: {} } : {}) },
-    serverInfo: { name: SERVER_NAME, version: service.version },
+    // The versions before this one have no icons in it.
+    serverInfo: { name: SERVER_NAME, version: service.version, ...(protocolVersion === '2025-11-25' ? { icons: [{ src: MARK, mimeType: 'image/svg+xml', sizes: ['any'] }] } : {}) },
     ...(notes.length > 0 ? { instructions: notes.join(' ') } : {}),
   }
 }
