@@ -206,7 +206,7 @@ the app to have them in the chat.
 
 <!-- x-release-please-start-version -->
 ```text
-agy plugin install https://github.com/mephistopheles4/grimoire/tree/v0.335.0
+agy plugin install https://github.com/mephistopheles4/grimoire/tree/v0.336.0
 ```
 <!-- x-release-please-end -->
 
