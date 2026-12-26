@@ -1026,7 +1026,8 @@
       var popCard = document.getElementById('sp-popout-card');
       if (popCard) popCard.hidden = true;
       document.documentElement.setAttribute('data-vl-theme', 'sheet');
-      mount.className = skill === 'groundtrack' ? 'sp-skill-mount vl-paper' : 'sp-skill-mount';
+      /* On the body, as in the page of its own: its height rule is for the body. */
+      document.body.classList.toggle('vl-paper', skill === 'groundtrack');
       mount.appendChild(document.importNode(tpl.content, true));
     }
 
