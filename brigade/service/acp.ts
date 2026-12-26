@@ -817,10 +817,10 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
   /** Cancels the turn under way, when there is one, and waits a limited time for its end. */
   async function endTurn(sessionId: string): Promise<void> {
     if (!isPrompted && !isOwnTurn) return
-    const idle = new Promise<void>(done => idled.push(done))
+    const over = turnOver()
     void agent.notify('session/cancel', { sessionId })
-    agent.cancelAsks()
-    await Promise.race([idle, ended, sleep(CANCEL_MS, undefined, { ref: false })])
+    agent.cancelAsks(over)
+    await over
   }
   /** Ends the turn, and closes the session, each for a limited time. */
   async function close(sessionId: string): Promise<void> {
@@ -864,6 +864,9 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
   }
   /** Resolved each time the member goes idle: what a cancel waits for. */
   let idled: (() => void)[] = []
+  /** Settles once the turn under way has ended, or after `CANCEL_MS`. */
+  const turnOver = () => Promise.race([new Promise<void>(done => idled.push(done)), ended, sleep(CANCEL_MS, undefined, { ref: false })])
+  agent.turnOver = () => (isPrompted || isOwnTurn ? turnOver() : undefined)
   const toIdle = () => {
     const waiting = idled
     idled = []
@@ -871,12 +874,14 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
   }
   /** Ends the turn under way and keeps the session: settles once the member is idle, or after `CANCEL_MS`. */
   async function cancel(): Promise<void> {
-    if (!isInTurn() || !agent.session) return
-    const idle = new Promise<void>(done => idled.push(done))
+    if (!agent.session) return
+    // Its turn may have ended behind a request, which then is all that it waits on.
+    if (!isInTurn()) return agent.cancelAsks()
+    const over = turnOver()
     void agent.notify('session/cancel', { sessionId: agent.session })
-    agent.cancelAsks()
+    agent.cancelAsks(over)
     agent.clearNow()
-    await Promise.race([idle, ended, sleep(CANCEL_MS, undefined, { ref: false })])
+    await over
   }
 
   // Told before the agent has opened, so that a service that crashes meanwhile
@@ -1352,8 +1357,13 @@ type Agent = {
   notify(method: string, params: object): Promise<void>
   /** What the agent writes next is a message of its own. */
   newParagraph(): void
-  /** Answers each permission request still open as cancelled, as ACP's cancel asks of a client, and withdraws it from the lead (brigade-service C22). */
-  cancelAsks(): void
+  /**
+   * Answers each permission request still open as cancelled, as ACP's cancel asks of a client, and withdraws it from the
+   * lead (brigade-service C22). Until `over` settles, a new one is answered so too: the agent may have sent it before it read the cancel.
+   */
+  cancelAsks(over?: Promise<unknown>): void
+  /** Settles once the turn under way has ended, or after a limited time. Undefined while there is none. */
+  turnOver?(): Promise<unknown> | undefined
   /** Clears the session's live activity tracking and tells the service (GRIM-585). */
   clearNow(): void
   /** Settles once everything the agent wrote has been read. */
@@ -1528,6 +1538,8 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
   }
   /** The permission requests not answered yet, each with what settles its answer. */
   const held = new Map<Ask, (answer: RequestPermissionResponse) => void>()
+  /** The cancels under way: while there is one, no request is held. */
+  let cancels = 0
   const burned = messageBurn(events)
   let isGap = false
   let hasSaid = false
@@ -1574,7 +1586,11 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
       }),
     notify: (method, params) => connection.agent.notify(method, params).catch(() => {}),
     newParagraph: () => (isGap = hasSaid),
-    cancelAsks() {
+    cancelAsks(over) {
+      if (over) {
+        cancels++
+        void over.finally(() => cancels--)
+      }
       for (const [ask, settle] of [...held]) {
         held.delete(ask)
         settle(CANCELLED)
@@ -1695,10 +1711,12 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
     const option = ['reject_once', 'reject_always'].map(kind => options.find(option => option.kind === kind)).find(Boolean)
     if (option) return selected(option.optionId)
     if (agent.session) void agent.notify('session/cancel', { sessionId: agent.session })
+    agent.cancelAsks(agent.turnOver?.())
     return CANCELLED
   }
 
   function permission(params: Message, signal: AbortSignal): RequestPermissionResponse | Promise<RequestPermissionResponse> {
+    if (cancels > 0) return CANCELLED
     const given = object(params.toolCall)
     const call: Message = { ...calls.get(given.toolCallId), ...given }
     const { kind, title, rawInput, locations, content } = call
@@ -1722,8 +1740,9 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
           // The agent cancelled it: nothing waits on an answer.
           if (!held.has(ask)) return false
           if (allow && !once) return false
-          settle(allow ? selected(once?.optionId) : denied(options))
+          // No longer held, so that a deny which cancels the turn does not withdraw the request it answers.
           held.delete(ask)
+          settle(allow ? selected(once?.optionId) : denied(options))
           return true
         },
       }

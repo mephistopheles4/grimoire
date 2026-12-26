@@ -352,10 +352,13 @@ test('claim 6, the service\'s part: a request is answered once, by its own id, a
   assert.deepEqual([state, left], ['working', undefined]);
   assert.deepEqual(answered.map((a: { answer: string; who: string }) => [a.answer, a.who]), [['deny', 'lead'], ['deny', 'lead']]);
 
-  ask('worker', { answer: () => false });
+  let canAnswer = false;
+  ask('worker', { answer: () => canAnswer });
   assert.match(await deny(lead, recordOf('worker').request.id), /^Refused: the request offers no option/);
   assert.equal(recordOf('worker').state, 'waiting');
   assert.equal(recordOf('worker').answered.length, 2);
+  canAnswer = true;
+  await deny(lead, recordOf('worker').request.id);
 
   // The answer may end the member's turn before it is written down.
   const { events } = harness.members.get('worker')!;
@@ -363,7 +366,7 @@ test('claim 6, the service\'s part: a request is answered once, by its own id, a
   ask('worker', { answer: () => (events.state('idle'), true) });
   await deny(lead, recordOf('worker').request.id);
   // Idle again, it is handed the reason at once, and works on that.
-  assert.deepEqual([recordOf('worker').state, recordOf('worker').answered.length], ['working', 3]);
+  assert.deepEqual([recordOf('worker').state, recordOf('worker').answered.length], ['working', 4]);
   assert.match(harness.members.get('worker')!.sent.at(-1)!, /^Your lead denied .+\. Its reason, in its own words: /);
 });
 
@@ -398,7 +401,7 @@ test('claim 7: a long input is shown cut with its full length, and whole by its 
   assert.ok(whole.endsWith(`\n\n${input}`));
   assert.match(await other.call('status', { request: shown.id }), /^Refused: request/);
 
-  harness.members.get('worker')!.events.state('idle');
+  await deny(lead, shown.id);
   const given = ask('worker', { input: 'c'.repeat(100001) });
   assert.equal(recordOf('worker').request.input.length, 100000);
   assert.match(await lead.call('status', { request: recordOf('worker').request.id }), /first 100000 of 100001 characters/);
@@ -2050,8 +2053,10 @@ test("brigade-service C36: a member's messages are kept by themselves, and read 
   const begun = Date.now();
   events.text('Hel');
   events.text('lo.');
-  ask('worker', { title: 'Tool title', input: 'tool content' });
+  const asked: Asks = { kind: 'execute', title: 'Tool title', input: 'tool content', options: ['Allow once', 'Reject'], answer: () => true };
+  events.asks(asked);
   events.text('Ready.', true);
+  events.withdrawn(asked);
   // A change of state writes them at once.
   events.state('idle');
   const ended = Date.now();

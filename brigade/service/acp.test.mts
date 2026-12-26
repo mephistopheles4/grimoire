@@ -133,7 +133,7 @@ after(async () => {
 const command = () => [process.execPath, AGENT, seat, SECRET];
 /** What the fake agent does, as `fake-agent.mts` reads it from plan.json. */
 type Offers = { efforts?: Record<string, string[]>; grouped?: boolean; bare?: boolean; ids?: Record<string, string>; fails?: { model?: string; thought_level?: string } };
-type Plan = { offers?: Offers } & { [Name in 'agentInfo' | 'ask' | 'asks' | 'cancels' | 'capabilities' | 'errors' | 'first' | 'hangs' | 'helper' | 'holdsCancel' | 'holdsClose' | 'holdsResume' | 'leaves' | 'messages' | 'modes' | 'peerMessage' | 'peerResults' | 'promptSteers' | 'refuses' | 'remoteOff' | 'replay' | 'replayAsks' | 'results' | 'resumeModes' | 'server' | 'stays' | 'stderr' | 'steering' | 'swaps' | 'updates' | 'usage']?: unknown } & { remote?: { [Name in 'hangs' | 'error' | 'tool' | 'usage' | 'mode' | 'text' | 'late' | 'exits']?: unknown } };
+type Plan = { offers?: Offers } & { [Name in 'agentInfo' | 'ask' | 'asks' | 'asksAtCancel' | 'cancels' | 'capabilities' | 'errors' | 'first' | 'hangs' | 'helper' | 'holdsCancel' | 'holdsClose' | 'holdsResume' | 'leaves' | 'messages' | 'modes' | 'peerMessage' | 'peerResults' | 'promptSteers' | 'refuses' | 'remoteOff' | 'replay' | 'replayAsks' | 'results' | 'resumeModes' | 'server' | 'stays' | 'stderr' | 'steering' | 'swaps' | 'updates' | 'usage']?: unknown } & { remote?: { [Name in 'hangs' | 'error' | 'tool' | 'usage' | 'mode' | 'text' | 'late' | 'exits']?: unknown } };
 const plan = (value: Plan) => writeFileSync(join(seat, 'plan.json'), JSON.stringify(value));
 const trust = (value: string | string[]) => writeFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), typeof value === 'string' ? value : JSON.stringify({ trustedWorkspaces: value }));
 
@@ -4701,4 +4701,91 @@ test('GRIM-585 C1 and C4: own tool calls, helper isolation, late update after co
   await lead.call('stop', { member: 'worker' }, { _meta: { ...meta, [root]: leadId } });
   await becomes('stopped');
   assert.equal((await snap())?.now, undefined, 'cleared on exit');
+});
+
+// Holds brigade-service C26.
+test('GRIM-778: a request of background work that waits as the turn ends stays held, and its answer reaches the agent', LIMIT, async () => {
+  plan({ ask: { call: { title: 'Run', rawInput: 'npm test' }, options: OPTIONS } });
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'askBehind' });
+  await readUntil(lead, 'The turn is over.');
+  assert.equal(recordOf().state, 'waiting');
+  assert.match(await lead.call('answer', { request: recordOf().request.id, decision: 'deny', reason: 'Not now.' }), /^Denied request/);
+  await waitFor('the agent has its answer', () => seen().some(message => message.id === 'p1' && message.result?.outcome?.optionId === 'no'));
+});
+
+// Holds brigade-service C22.
+test('GRIM-778: a request that the agent sent before it read a pause is answered as cancelled, and the turn ends', LIMIT, async () => {
+  plan({ asksAtCancel: true, ask: { call: { title: 'Run', rawInput: 'npm test' }, options: OPTIONS } });
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'hang' });
+  await becomes('working');
+  assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.paused('worker'));
+  assert.deepEqual(seen().filter(message => message.id === 'p9').map(({ result }) => result), [{ outcome: { outcome: 'cancelled' } }]);
+  assert.equal(recordOf().state, 'idle');
+  // The next turn's request is held as any other.
+  await lead.call('send', { member: 'worker', message: 'ask' });
+  await becomes('waiting');
+  assert.equal(recordOf().request.title, 'Run');
+});
+
+// Holds brigade-service C22.
+test('GRIM-778: an interrupt of a member whose turn ended behind a request cancels the request and goes out', LIMIT, async () => {
+  plan({ ask: { call: { title: 'Run', rawInput: 'npm test' }, options: OPTIONS } });
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'askBehind' });
+  await readUntil(lead, 'The turn is over.');
+  await lead.call('interrupt', { member: 'worker', message: 'say Now.' });
+  await readUntil(lead, 'Now.');
+  assert.deepEqual(seen().filter(message => message.id === 'p1' && message.result).map(({ result }) => result), [{ outcome: { outcome: 'cancelled' } }]);
+});
+
+// Holds brigade-service C24.
+test('GRIM-778: a request that the agent sent before it read a stop is answered as cancelled, so the stop does not wait on it', LIMIT, async t => {
+  const { lead } = await claudeReady(t, { asksAtCancel: true, ask: { call: { title: 'Run', rawInput: 'npm test' }, options: OPTIONS } });
+  await runClaude(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'hang' });
+  await becomes('working');
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  assert.deepEqual(seen().filter(message => message.id === 'p9').map(({ result }) => result), [{ outcome: { outcome: 'cancelled' } }]);
+});
+
+// Holds brigade-service C26.
+test('GRIM-778: a deny that cancels the turn answers the turn\'s other requests as cancelled', LIMIT, async () => {
+  plan({ cancels: true, ask: { call: { title: 'Run', rawInput: 'npm test' }, options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }] } });
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'askTwo' });
+  await readUntil(lead, 'Both are asked.');
+  await lead.call('answer', { request: recordOf().request.id, decision: 'deny', reason: 'Not now.' });
+  await waitFor('the reason is its next message', () => prompts().at(-1)?.includes('Not now.'));
+  const outcome = (id: string) => seen().filter(message => message.id === id && message.result).map(({ result }) => result.outcome.outcome);
+  assert.deepEqual([outcome('p1'), outcome('p2')], [['cancelled'], ['cancelled']]);
+  assert.deepEqual(recordOf().answered.map(({ answer, who }: any) => [answer, who]).sort(), [['deny', 'elsewhere'], ['deny', 'lead']], 'each is recorded once');
+});
+
+// Holds brigade-service C26.
+test('GRIM-778: a request that the agent sent before it read a cancelling deny is answered as cancelled, and the reason goes out', LIMIT, async () => {
+  plan({ cancels: true, asksAtCancel: true, ask: { call: { title: 'Run', rawInput: 'npm test' }, options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }] } });
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'ask' });
+  await becomes('waiting');
+  await lead.call('answer', { request: recordOf().request.id, decision: 'deny', reason: 'Not now.' });
+  await waitFor('the reason is its next message', () => prompts().at(-1)?.includes('Not now.'));
+  assert.deepEqual(seen().filter(message => message.id === 'p9').map(({ result }) => result), [{ outcome: { outcome: 'cancelled' } }]);
 });

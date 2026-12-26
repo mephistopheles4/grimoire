@@ -238,6 +238,13 @@ const acts = {
     endTurn();
     whenMade('ask-idle', () => acts.ask());
   },
+  // Its background work asks, and the turn ends while that request waits.
+  askBehind() {
+    isAskingIdle = true;
+    acts.ask();
+    endTurn();
+    say('The turn is over.');
+  },
   // A turn that the agent starts by itself, with no prompt open, once the test makes `peer`, as Claude Code does for a
   // peer's message. Once the test makes `peer-mid`, a usage of the turn's middle comes, with no cost, then more text; its last usage, with the
   // cost and its origin, once the test makes `peer-end`.
@@ -314,6 +321,7 @@ const acts = {
       update({ sessionUpdate: 'tool_call', toolCallId: `c${n}`, status: 'pending', ...call });
       write({ id: `p${n}`, method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: `c${n}`, rawInput: call.rawInput }, options } });
     }
+    say('Both are asked.');
     whenMade('cancel-first', () => write({ method: '$/cancel_request', params: { requestId: 'p1' } }));
   },
   mode: (id: string) => (update({ sessionUpdate: 'current_mode_update', currentModeId: id }), endTurn()),
@@ -386,6 +394,9 @@ function onLine(line: string) {
   // `plan.holdsCancel` answers a cancelled turn only once a test has made `<folder>/cancel-end`, and notes when.
   if (method === 'session/cancel' && lateOff) return lateOff();
   if (method === 'session/cancel' && plan.holdsCancel && isInTurn) return whenMade('cancel-end', () => (note({ method: 'cancel/answered' }), endTurn()));
+  // `plan.asksAtCancel` asks as the cancel is on its way, as `p9`, and its turn ends with the answer.
+  if (method === 'session/cancel' && plan.asksAtCancel && isInTurn) return write({ id: 'p9', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c9', ...plan.ask.call }, options: plan.ask.options } });
+  if (method === undefined && id === 'p9') return endTurn();
   // `plan.holdsClose` answers only once a test has made `<folder>/close-end`, and notes when the answer and the input's end came.
   if (method === 'session/close' && plan.holdsClose) return whenMade('close-end', () => (note({ method: 'close/answered' }), write({ id, result: {} })));
   if (method === 'session/close') return write({ id, result: {} });
