@@ -1346,7 +1346,7 @@ test('a Reset in the browser holds for an older card of a page that was in a Cla
 
 // Holds page-link C44.
 test('in a Claude chat the later press wins, whichever call comes first (GRIM-782)', async () => {
-  const { call, page } = claudeTools();
+  const { call, page, notices } = claudeTools();
   const start = Date.now() - 60_000;
   const open = async (card: string) => (await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app' }, card)).structuredContent!.pageId as string;
   const pageId = await open('toolu_1');
@@ -1354,23 +1354,39 @@ test('in a Claude chat the later press wins, whichever call comes first (GRIM-78
   const init = async (id = pageId) => (await page({ op: 'init', pageId: id, quiet: true })).structuredContent!;
   const { key, rev } = await init();
   const does = async (op: 'reset' | 'submit', at: number, state: unknown = null, id = pageId) =>
-    (await page(op === 'reset' ? { op: 'state', reset: true, pageId: id, key, at, state } : { op, pageId: id, rev, key, at, text: 'mine', state, mark: 'mark' })).structuredContent;
+    (await page(op === 'reset' ? { op: 'state', reset: true, pageId: id, key, at, state } : { op, pageId: id, rev, key, at, text: `sent at ${at - start}`, state, mark: `mark-${at - start}` })).structuredContent;
   const held = async (id = pageId) => (({ savedState, sentMark, clearedAt }) => [savedState, sentMark, clearedAt])(await init(id));
 
   await does('submit', start + 20, { pick: 2 });
   assert.deepEqual(await does('reset', start + 10), { ok: true });
-  assert.deepEqual(await held(), [{ pick: 2 }, 'mark', start + 10], 'a send after the Reset stays');
+  assert.deepEqual(await held(), [{ pick: 2 }, 'mark-20', start + 10], 'a send after the Reset stays');
   await does('submit', start + 15, { pick: 1 });
-  assert.deepEqual((await held())[0], { pick: 2 }, 'an older send does not go over a newer one');
+  assert.deepEqual((await held()).slice(0, 2), [{ pick: 2 }, 'mark-20'], 'an older send does not go over a newer one');
 
   await does('reset', start + 40);
-  await does('submit', start + 30, { pick: 3 });
+  assert.deepEqual(await does('submit', start + 30, { pick: 3 }), { ok: true });
+  assert.match(notices.at(-1)!.text, /sent at 30/, 'it is in the chat all the same');
   assert.deepEqual(await held(), [null, undefined, start + 40], 'a send before the Reset brings nothing back');
   await does('reset', start + 35);
   assert.deepEqual(await held(), [null, undefined, start + 40], 'the later of two Resets counts');
-  // Another opening of the same page.
-  assert.deepEqual(await held(other), [null, undefined, start + 40]);
 
+  // Two openings of the same page: the Reset comes after a newer send of the other one.
+  await does('submit', start + 45, { pick: 'of the other' }, other);
+  await does('submit', start + 55, { pick: 5 });
+  await does('reset', start + 50, null, other);
+  assert.deepEqual(await held(other), [null, undefined, start + 50], 'its own older send is cleared');
+  assert.deepEqual(await held(), [{ pick: 5 }, 'mark-55', start + 50], 'and the newer one stays');
+  await does('reset', start + 60, null, other);
+  assert.deepEqual(await held(), [null, undefined, start + 60], 'a Reset clears each opening');
+  await does('submit', start + 63, { pick: 6 });
+  await does('submit', start + 62, { pick: 'older' }, other);
+  assert.deepEqual((await init(await open('toolu_next'))).savedState, { pick: 6 }, 'the next opening has the newer send');
+
+  await does('submit', Date.now() + 600_000, { pick: 'to come' });
+  const { now: then } = await init();
+  await until(() => Date.now() > then, 'a later moment');
+  await does('submit', Date.now(), { pick: 'now' });
+  assert.deepEqual((await held())[0], { pick: 'now' }, 'a send counts from now at the latest');
   await does('reset', Date.now() + 600_000);
   const { clearedAt, now } = await init();
   assert.ok(clearedAt <= now, 'a Reset counts from now at the latest');
@@ -1378,6 +1394,36 @@ test('in a Claude chat the later press wins, whichever call comes first (GRIM-78
   await call('skill_page_close', { pageId }, 'toolu_3');
   assert.deepEqual(await does('submit', start + 50, { pick: 4 }), { closed: true, isKept: false, isOld: true }, 'nor on a page that is gone');
   assert.equal((await init(await open('toolu_4'))).savedState, null);
+});
+
+// Holds page-link C44.
+test('in a Claude chat a draft that a page that is gone gave stays when an older Reset comes after it, and a clock that was set back stops no send (GRIM-782)', async () => {
+  const { call, page } = claudeTools();
+  const start = Date.now() - 60_000;
+  const open = async (card: string) => (await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app' }, card)).structuredContent!.pageId as string;
+  const init = async (pageId: string) => (await page({ op: 'init', pageId, quiet: true })).structuredContent!;
+  const gone = await open('toolu_1');
+  const { key } = await init(gone);
+  await call('skill_page_close', { pageId: gone }, 'toolu_2');
+  assert.deepEqual((await page({ op: 'init', pageId: gone, key, at: start + 11, state: { pick: 1 } })).structuredContent, { closed: true, isKept: true });
+  assert.deepEqual((await page({ op: 'state', reset: true, pageId: gone, key, at: start + 10 })).structuredContent, { ok: true });
+  const pageId = await open('toolu_3');
+  const { savedState, rev } = await init(pageId);
+  assert.deepEqual(savedState, { pick: 1 });
+
+  const send = (state: unknown) => page({ op: 'submit', pageId, rev, key, at: Date.now(), text: 'mine', state });
+  const real = Date.now;
+  await send({ pick: 2 });
+  try {
+    Date.now = () => real() - 600_000;
+    await send({ pick: 3 });
+    assert.deepEqual((await init(pageId)).savedState, { pick: 3 });
+    assert.deepEqual((await init(await open('toolu_4'))).savedState, { pick: 3 });
+    await page({ op: 'state', reset: true, pageId, key, at: Date.now() });
+    assert.equal((await init(await open('toolu_5'))).savedState, null);
+  } finally {
+    Date.now = real;
+  }
 });
 
 // Holds page-link C45.

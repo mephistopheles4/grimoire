@@ -1720,6 +1720,8 @@ for (const [press, isGone] of [['Reset', false], ['Reset', true], ['Send', true]
     const arrives = Promise.withResolvers<void>();
     host.holds = args => (args.op === op ? arrives.promise : undefined);
     host.personActed = true;
+    // The press and the change come within one millisecond.
+    await pane.iframeJs('(now => { Date.now = () => now; })(Date.now())');
     await pane.iframeJs(press === 'Reset' ? pressing('Reset') : SEND);
     await waitFor(() => opsOf(host).at(-1) === op, 'the call is on its way');
     const before = await pane.iframeJs(shows);
@@ -1771,7 +1773,52 @@ test('in a Claude chat a page on a device with another clock dates what the pers
 });
 
 // Holds page-link C44.
-test('in a Claude chat what the person changes while a send to a page that is gone is on its way goes to the next opening too', IN_CHROME, async () => {
+test('in a Claude chat a page whose first answer was slow on its way back dates what the person does by the time it is', IN_CHROME, async () => {
+  const { open, show } = await claudeCards();
+  const opened = await open('toolu_1', { skill: 'eagle-eye', path: EXAMPLE_BOX });
+  const { host, pane } = await show('toolu_1', opened);
+  await isNow(pane, 'Ready', 'the page is drawn');
+  const comes = Promise.withResolvers<void>();
+  const asked = opsOf(host).length;
+  host.passes = async ({ op }, answer) => (op === 'init' && (await comes.promise), answer);
+  const { pane: slow } = await show('toolu_1', opened, host);
+  await waitFor(() => opsOf(host).slice(asked).includes('init'), 'the page has asked');
+  // Nine seconds go by for the page.
+  await slow.iframeJs('(real => { Date.now = () => real() + 9_000; })(Date.now.bind(Date))');
+  comes.resolve();
+  await isNow(slow, 'Ready', 'the page is drawn');
+  const from = Date.now();
+  await slow.iframeJs(pressing('Reset'));
+  await waitFor(() => opsOf(host).at(-1) === 'state', 'the reset goes to the service');
+  const { at } = host.hostCalls.at(-1).arguments;
+  assert.ok(at >= from + 8_900, `the Reset is ${from + 9_000 - at} ms early`);
+});
+
+// Holds page-link C44.
+test('in a Claude chat what the person does after a Reset stays when the page that loads again takes the time to be earlier', IN_CHROME, async () => {
+  const { open, show } = await claudeCards();
+  const [change, shows] = CHANGES['eagle-eye'];
+  const opened = await open('toolu_1', { skill: 'eagle-eye', path: EXAMPLE_BOX });
+  const { host, pane } = await show('toolu_1', opened);
+  await isNow(pane, 'Ready', 'the page is drawn');
+  host.personActed = true;
+  await pane.iframeJs(pressing('Reset'));
+  await waitFor(() => pane.js("window.__told === 'state'"), 'the reset is answered');
+  await pane.close();
+  host.passes = ({ op }, answer) => (op === 'init' ? { ...answer, structuredContent: { ...answer.structuredContent, now: answer.structuredContent.now - 60_000 } } : answer);
+  const { pane: again } = await show('toolu_1', opened, host);
+  await isNow(again, 'Ready', 'the card has loaded again');
+  await again.iframeJs(change);
+  const changed = await again.iframeJs(shows);
+  await isKept(host, 'toolu_1', again);
+  await again.close();
+  const { pane: last } = await show('toolu_1', opened, host);
+  await isNow(last, 'Ready', 'the card has loaded once more');
+  assert.equal(await last.iframeJs(shows), changed);
+});
+
+// Holds page-link C44.
+for (const isHeld of [false, true]) test(`in a Claude chat what the person changes while a send to a page that is gone is on its way ${isHeld ? 'stays with the card when the app holds the call for it' : 'goes to the next opening too'}`, IN_CHROME, async () => {
   const { ask, open, show } = await claudeCards();
   const [change, shows] = CHANGES['eagle-eye'];
   const input = { skill: 'eagle-eye', path: EXAMPLE_BOX };
@@ -1788,8 +1835,14 @@ test('in a Claude chat what the person changes while a send to a page that is go
   await pane.iframeJs(change);
   const changed = await pane.iframeJs(shows);
   assert.notEqual(changed, before);
+  if (isHeld) host.answers.init = BY_APP;
   arrives.resolve();
   await noticeIs(pane, `${CLOSED}; your answers are kept.`);
+  if (isHeld) {
+    await waitFor(() => opsOf(host).at(-1) === 'init', 'the page offers it to the service');
+    await isKept(host, 'toolu_1', pane);
+    return;
+  }
   await waitFor(async () => (await pane.iframeJs(RUN_DUE), await pane.iframeJs(DRAFT_LINE)) === '', 'the service has all of it, and the app nothing');
   const { pane: next } = await show('toolu_2', await open('toolu_2', input));
   await isNow(next, 'Ready', 'the next opening is drawn');

@@ -950,7 +950,7 @@
   function endAsGone(isKept, isOld) {
     /* The service has this card's draft now, or something newer, and nobody can press Reset here any more. */
     if (isKept || isOld) {
-      if (!state.keptDraft) state.keptDraft = draftNow();
+      if (!state.keptDraft && !state.hasStarted) state.keptDraft = draftNow();
       keepDraft(null);
     }
     state.closed = true;
@@ -1296,7 +1296,9 @@
       var draft = draftNow();
       if (draft && !state.hasStarted) Object.assign(ask, draft);
     }
+    var askedAt = Date.now();
     callSync(ask).then(function (res) {
+      state.clockGap = gapOf(res.now, askedAt);
       if (res.refused && !IS_GONE.test(res.refused)) throw new Error(res.refused);
       state.asking = false;
       if (state.closed) return;
@@ -1362,6 +1364,13 @@
     return kept && typeof kept.key === 'string' && typeof kept.at === 'number' && kept.state ? { key: kept.key, at: kept.at, state: kept.state } : null;
   }
 
+  /* How far the service's clock is ahead of this device's. The answer to a call can take seconds, so the service read its clock at some
+     moment since `askedAt`: where both clocks can be the same they are, and else the gap is the smallest there can be. */
+  function gapOf(now, askedAt) {
+    if (!now) return 0;
+    return Math.max(now - Date.now(), Math.min(0, now - askedAt));
+  }
+
   /* When the person did what they do now, by the service's clock, for cards on two devices are compared. Each time is after the one before, also within a millisecond. */
   function actedAt() {
     state.actedAt = Math.max(Date.now() + (state.clockGap || 0), (state.actedAt || 0) + 1);
@@ -1419,7 +1428,6 @@
     state.holdMs = Number(res.holdMs) || 0;
     if (state.quiet) {
       state.rev = res.rev;
-      state.clockGap = res.now ? res.now - Date.now() : 0;
       state.key = String(res.key);
       state.draft = draftNow();
       /* The app has this one already, and Reset must take it away there also when the page doesn't use it. */
@@ -1429,6 +1437,8 @@
         if (state.draft.at <= res.clearedAt) keepDraft(null);
         else if (state.draft.key !== state.key) state.draft = null;
       }
+      /* What the person does from here on comes after what this answer tells of. */
+      state.actedAt = Math.max(state.actedAt || 0, res.clearedAt || 0, state.draft ? Math.min(state.draft.at, res.now || 0) : 0);
       if (state.draft) res.savedState = state.draft.state;
     }
     if (state.activeSkill) {
