@@ -325,6 +325,8 @@ export async function startService({ place, version, settings, harnesses = new M
         who.host = message.host === 'codex' ? 'codex' : message.ui === true ? 'antigravity' : undefined
         who.hasPage = message.page === true
         who.client = typeof message.name === 'string' ? message.name : undefined
+        who.clientVersion = typeof message.clientVersion === 'string' ? message.clientVersion : undefined
+        who.offersRoots = message.roots === true
       } else if (message?.brigade === 'checked') {
         paneKeys.checked(who, message.ok === true)
       } else if (message?.brigade === 'burn_path') {

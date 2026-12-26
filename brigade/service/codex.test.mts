@@ -542,11 +542,11 @@ test('claim 3: a shim for Codex offers an older service no client that shows pag
   // With `ui` true an older service would offer a panel.
   assert.deepEqual(seen.filter(({ brigade }) => brigade === 'client'), [
     { brigade: 'client', ui: false, host: 'codex', page: true },
-    { brigade: 'client', ui: false, host: 'codex', page: false },
-    { brigade: 'client', ui: false, host: 'codex', page: false },
+    { brigade: 'client', ui: false, host: 'codex', page: false, clientVersion: '0.173.0' },
+    { brigade: 'client', ui: false, host: 'codex', page: false, clientVersion: '0.173.0' },
     { brigade: 'client', ui: true },
     { brigade: 'client', ui: false, page: true, name: 'claude-code' },
-    { brigade: 'client', ui: false, host: 'codex', page: false },
+    { brigade: 'client', ui: false, host: 'codex', page: false, clientVersion: '0.173.0' },
   ]);
   for (const client of [flagged, named, empty, other, claude, member]) assert.equal(await client.call('status'), 'tools/call');
 });

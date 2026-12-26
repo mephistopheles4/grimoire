@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs, { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
+import { createInterface } from 'node:readline';
+import { PassThrough } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, parse, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,7 +18,8 @@ import { realPath } from './checkout.ts';
 import { installFakes } from './fake-language-server.mts';
 import { DEFAULTS, type Place } from './names.ts';
 import { startService, type Service } from './service.ts';
-import { checkout, connect, ofChat, ofHelper, request, standIn } from './stand-in.mts';
+import { runShim } from './shim.ts';
+import { checkout, connect, ofChat, ofHelper, request, standIn, whyOf } from './stand-in.mts';
 import { until } from './wait.mts';
 import { CODE_REFUSALS, REFUSALS } from './words.ts';
 
@@ -173,6 +176,69 @@ test('claim 32: a chat whose client names its folders gets a short path from the
   t.mock.timers.tick(2000);
   assert.equal(await said, `Refused: ${CODE_REFUSALS.fullPath}.`);
   t.mock.timers.reset();
+});
+
+/** A chat behind a real shim, whose client answers `roots/list` with `roots`. The shim starts no service. */
+function shimChat(roots: string[]) {
+  const [input, output] = [new PassThrough(), new PassThrough()];
+  const ended = runShim({ place: at, version: '0.0.1', input: input as any, output: output as any, launch: () => {} });
+  const waiting = new Map<number, (answer: any) => void>();
+  const write = (message: object) => input.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+  createInterface({ input: output }).on('line', line => {
+    const message = JSON.parse(line);
+    if (message.method === 'roots/list') write({ id: message.id, result: { roots: roots.map(folder => ({ uri: pathToFileURL(folder).href })) } });
+    else waiting.get(message.id)?.(message);
+  });
+  let id = 0;
+  const ask = (method: string, params: object = {}) => new Promise<any>(done => {
+    waiting.set(++id, done);
+    write({ id, method, params });
+  });
+  return {
+    ask,
+    call: async (name: string, args: object, params: object = {}): Promise<string> => whyOf((await ask('tools/call', { ...params, name, arguments: args })).result.content[0].text as string),
+    close: () => (input.end(), ended),
+  };
+}
+
+test("GRIM-761: a service that replaces a chat's own still knows the client's version and that it names its folders, for every app", async () => {
+  await serve();
+  const PAGES = { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } };
+  const hellos = {
+    'claude-code': { capabilities: { roots: {}, extensions: PAGES }, clientInfo: { name: 'claude-code', version: '9.8.7' } },
+    codex: { capabilities: { roots: {} }, clientInfo: CODEX.clientInfo },
+    antigravity: { capabilities: { ...ANTIGRAVITY.capabilities, roots: {} }, clientInfo: ANTIGRAVITY.clientInfo },
+  };
+  const chats = Object.entries(hellos).map(([name, hello]) => ({ name, hello, params: APPS[name]!.params, chat: shimChat([repo]) }));
+  const knows = async (when: string) => {
+    for (const { name, params, chat } of chats) assert.match(await chat.call('code_diagnostics', { file: 'a.ts' }, params), /\na\.ts has 1 problem\./, `${name}, ${when}: a short path`);
+    const { chat } = chats[0]!;
+    const card = { _meta: { 'claudecode/toolUseId': `toolu_${when}` } };
+    const { pageId } = (await chat.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'self-check' }, ...card })).result.structuredContent;
+    const page = async (args: object) => (await chat.ask('tools/call', { name: 'skill_page_sync', arguments: { pageId, ...args }, _meta: { 'claudecode/toolUseId': 'toolu_mcp_call_1' } })).result.structuredContent;
+    const { view } = await page({ op: 'init' });
+    await page({ op: 'check', view, payload: { step: 'versions', app: '1.0' } });
+    assert.match(await chat.call('skill_page_wait', { pageId, timeoutMs: 1 }), /Claude Code: 9\.8\.7/, when);
+  };
+  // The shim says the folder that it runs in, and a short path in a checkout would be from there.
+  const before = process.cwd();
+  process.chdir(work);
+  try {
+    for (const { hello, chat } of chats) await chat.ask('initialize', hello);
+    await knows('first');
+    await open.pop()!.close();
+    await serve();
+    // A first message can still go to the service that ended, and gets an error then.
+    for (const { name, chat } of chats) {
+      let isThere = false;
+      for (let turn = 0; turn < 5 && !isThere; turn++) isThere = !(await chat.ask('ping')).error;
+      assert.ok(isThere, `${name}: the shim reaches the next service`);
+    }
+    await knows('after');
+  } finally {
+    process.chdir(before);
+    await Promise.all(chats.map(({ chat }) => chat.close()));
+  }
 });
 
 test('claim 33: two folders of a chat that each hold a different file by one short path get a refusal that asks for the full one', async () => {
