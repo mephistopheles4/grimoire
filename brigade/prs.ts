@@ -44,7 +44,7 @@ const NO_RUN_READS = 7
 export const HEAD_FIELDS = 'headRefOid mergeable mergeStateStatus reviewDecision author{login} baseRefName baseRef{target{oid}}'
 export const REVIEW_FIELDS = 'id state authorAssociation author{login} commit{oid}'
 export const CHECK_FIELDS =
-  '...on CheckRun{name conclusion startedAt checkSuite{app{slug} workflowRun{event workflow{name}}}} ' +
+  '...on CheckRun{name conclusion startedAt checkSuite{app{slug} workflowRun{event runNumber workflow{name}}}} ' +
   '...on StatusContext{context state createdAt}'
 // What the checks of the 5 most recently updated merged pull requests came from, which says whether this
 // repository runs CI on pull requests (GRIM-565).
@@ -112,11 +112,17 @@ function isApproved(reviews: readonly unknown[], author: string, head: string, d
 
 // The checks' state. A superseded run stays in GitHub's answer, so a check is
 // its run that started last; a run still going holds its check whatever its
-// start, since a queued one has none yet.
+// start, since a queued one has none yet. GitHub cancels a run when a newer one
+// of its workflow replaces it, maybe before a job's name is filled in, so no later
+// check has that name: a cancelled check of a replaced run counts for nothing
+// (GRIM-769). The run's number says which is newer, as two can start in one second.
 function checksState(checks: readonly unknown[]): 'none' | 'running' | 'failed' | 'passed' {
   const last = new Map<string, { at: string; s: unknown }>()
+  const newest = new Map<unknown, number>()
+  for (const c of checks) if (isRecord(c) && typeof c.r === 'number') newest.set(c.w, Math.max(c.r, newest.get(c.w) ?? 0))
   for (const c of checks) {
     if (!isRecord(c) || !(PASSED.has(c.s) || FAILED.has(c.s))) return 'running'
+    if (c.s === 'CANCELLED' && typeof c.r === 'number' && c.r < (newest.get(c.w) ?? 0)) continue
     const key = JSON.stringify([c.w, c.n])
     const at = typeof c.at === 'string' ? c.at : ''
     const was = last.get(key)
@@ -157,7 +163,7 @@ export const entryOf = (pr: Record<string, unknown>, merged: readonly unknown[])
   author: at(pr, 'author', 'login') ?? '', base: pr.baseRefName, tip: at(pr, 'baseRef', 'target', 'oid'),
   checks: nodesOf(at(pr, 'statusCheckRollup', 'contexts')).map(c => ({
     n: at(c, 'name') ?? at(c, 'context'), w: at(c, 'checkSuite', 'workflowRun', 'workflow', 'name'), e: at(c, 'checkSuite', 'workflowRun', 'event'),
-    a: at(c, 'checkSuite', 'app', 'slug'), at: at(c, 'startedAt') ?? at(c, 'createdAt'), s: at(c, 'conclusion') ?? at(c, 'state'),
+    r: at(c, 'checkSuite', 'workflowRun', 'runNumber'), a: at(c, 'checkSuite', 'app', 'slug'), at: at(c, 'startedAt') ?? at(c, 'createdAt'), s: at(c, 'conclusion') ?? at(c, 'state'),
   })),
   // GitHub also gives the owner their own review before they submit it.
   reviews: nodesOf(pr.reviews).filter(r => at(r, 'state') !== 'PENDING').map(r => ({
