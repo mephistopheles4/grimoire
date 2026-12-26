@@ -165,7 +165,7 @@ function saidOver(ms: number, callsAt: (now: number) => any[]) {
   return said;
 }
 
-// Holds incantation C131.
+// Holds incantation C20, incantation C131.
 test('claim 6: one long step is said at 12 seconds, a minute later and every two minutes after, with how long it has run', () => {
   const said = saidOver(6 * MIN, () => [call('Bash', { description: 'Run the tests' })]);
   assert.deepEqual(said.map(([at, text]) => [at, text]), [

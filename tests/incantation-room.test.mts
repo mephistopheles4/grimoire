@@ -721,7 +721,7 @@ test('GRIM-749: every other chat reads of a turn and of a line, and the one it w
   assert.deepEqual(parts(room.takeBackground().parts), ['Chef, one.', 'One is done.', 'Pippa, two.', 'Trevor, three.', 'Chef, four.']);
 });
 
-// Holds incantation C105.
+// Holds incantation C105, incantation C109.
 test('GRIM-749: what began before a chat joined never reaches it, by its name, as background, by a "wait" or by a hand-over', () => {
   const { room, says, plays } = makeRoom();
   room.join({ id: 'c2', name: 'Pippa', app: 'codex' }, 0);

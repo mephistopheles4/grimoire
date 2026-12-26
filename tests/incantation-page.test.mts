@@ -2873,7 +2873,7 @@ const chatsOf = (page: any) => popOf(page).querySelector('.chats');
 const buttonIn = (page: any, label: string) => popOf(page).all().find((node: any) => node.tag === 'button' && node.getAttribute('aria-label') === label);
 const HEARS = "What is said here goes to each chat's AI provider, and may also reach devices and browsers signed in to that account.";
 
-// Holds incantation C129.
+// Holds incantation C124, incantation C129.
 test('GRIM-749 claims 12 and 17: the popup lists who is in and who can join, as text, whether the phone room is on or off, and asks only while it is open', async () => {
   const { server, page, press, passed, callsOf } = await openInBrowser(listening(), { hasIntervals: true });
   server.chats = { data: { chats: [WISPY, CHEF, { name: 'Pippa', app: 'claude-code', is: 'gone' }], canJoin: [WORKER] } };
@@ -2930,7 +2930,7 @@ test('GRIM-749: Add and Remove send the id and the name, one press at a time, th
   assert.ok(callsOf('voice_chats').length > 0);
 });
 
-// Holds incantation C124.
+// Holds incantation C124, incantation C130.
 test('GRIM-749: with three chats in, or no service that can add one, the list says why and what to do, and Add sends nothing', async () => {
   const { server, page, press, passed, callsOf } = await openInBrowser(listening(), { hasIntervals: true });
   const three = ['Chef', 'Pippa', 'Trevor'].map(name => ({ name, app: 'codex', what: name.toLowerCase() }));
@@ -2964,6 +2964,7 @@ test('GRIM-749: with three chats in, or no service that can add one, the list sa
   assert.ok(!chatsOf(page), 'claim 16: no list while another app runs voice');
 });
 
+// Holds incantation C124.
 test('GRIM-749 claims 12 and 13: a phone and the page in an app have the same list, with Add and Remove', async () => {
   const list = { chats: [WISPY, CHEF], canJoin: [WORKER] };
   const phone = await openOnPhone('#join=ABCD-EFGH', { ...on({ heard: '', mic: mic('listening') }), host: 'the owner' }, { voice_multiplayer: { data: { isOn: true, joined: [] } }, voice_chats: { data: list } });

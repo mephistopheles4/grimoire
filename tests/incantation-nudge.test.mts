@@ -40,7 +40,7 @@ test('with a fresh status file a nudge writes its fixed line to a say file and s
   assert.equal(LINE, 'I need your OK on screen.');
 });
 
-// Holds incantation C18.
+// Holds incantation C132.
 test('GRIM-602: drop deletes the say files it is given, and nothing that is not 8 hex digits', t => {
   const h = home(t);
   for (const hex of ['0123abcd', 'deadbeef', '89abcdef']) writeFileSync(sayFile(h, hex), 'A held line.');

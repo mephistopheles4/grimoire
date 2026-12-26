@@ -177,7 +177,7 @@ test('incantation C62: hear records one line into the named mic and answers its 
   assert.deepEqual([missing.code, missing.lines], [1, [WIZARD_LINES.hearing]]);
 });
 
-test('incantation C65 and C66: play says Wisp\'s hello in the named voice and tells when it sounds, fetches a voice not on disk first, and refuses a voice that is not offered', async t => {
+test('incantation C65 and incantation C66: play says Wisp\'s hello in the named voice and tells when it sounds, fetches a voice not on disk first, and refuses a voice that is not offered', async t => {
   const said: any[] = [];
   // A WAV of one second at 24 kHz: the 44-byte header, its rate at byte 24, and 48,000 bytes of samples.
   const wav = Buffer.alloc(44 + 48_000);

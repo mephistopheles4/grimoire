@@ -174,6 +174,7 @@ test('GRIM-599 claim 2: a finished-sounding turn goes 1200 ms after its last voi
   }
 });
 
+// Holds incantation C126.
 test('GRIM-599 claim 3: the early text of a turn that is then joined is dropped, its failure too', async t => {
   const r = await room(t, { texts: [null, null, null, 'All of it.'], settings: { debugTrace: true } });
   for (let i = 0; i < 3; i++) {
@@ -370,7 +371,7 @@ test('GRIM-599 claim 6: words said before a mute are delivered, open, held or be
   }
 });
 
-// Holds incantation C8.
+// Holds incantation C8, incantation C128.
 test('GRIM-599 claim 6: a mute in the middle of a sentence delivers the part before the click and nothing after it', async t => {
   const r = await room(t, { texts: ['The first half', 'the second half.', 'Said after.'], settings: { debugTrace: true } });
   await r.say(1800);
@@ -906,7 +907,7 @@ test('GRIM-703: the first sound after an unmute click is dropped also when the v
   assert.ok(line.voiceMs <= 900 - 90 && line.voiceMs >= 600, `the sound after the unmute: ${line.voiceMs}`);
 });
 
-// Holds incantation C125.
+// Holds incantation C126.
 test('GRIM-703: the end of voice throws away the held part of a long talk, also with a mute click not read yet', async t => {
   const r = await room(t, { held: true, texts: ['The long part.'], knobs: { softTurnMs: 3000, commandPollMs: HANG_MS, commandFreshMs: HANG_MS } });
   const next = r.ask('wait');

@@ -1119,7 +1119,7 @@ test('the holder gets each delivery and gives each line and word over the pipe; 
   assert.deepEqual(r.lines.at(-1), { ended: 'stopped' });
 });
 
-// Holds incantation C18.
+// Holds incantation C132.
 test('GRIM-515: a holder\'s say sent before it had the last heard turn is held, and one sent after it plays', async t => {
   const r = await held(t);
   const first = r.ask('wait');
@@ -1570,7 +1570,7 @@ async function phoneRoom(t: TestContext, r: Rig) {
   return room;
 }
 
-// Holds incantation C39.
+// Holds incantation C39, incantation C80.
 test('GRIM-429 claims 1 and 2: each turn the PC mic opens writes one trace line with the S3.1 fields; with debug mode off it holds no words', async t => {
   const r = rig({ engineOptions: { text: 'Run the tests now.' } });
   t.after(r.cleanup);
@@ -1616,7 +1616,7 @@ test('GRIM-429 claim 1: a phone\'s turn is traced as `phone <n>`, never by its p
   for (const name of ['Ana', 'Kitchen', 'voice from']) assert.ok(!file.includes(name), name);
 });
 
-// Holds incantation C39.
+// Holds incantation C39, incantation C128.
 test('GRIM-429 claim 3: debug mode adds the words; turning it off deletes both trace files, and a start with it off deletes a trace that holds words', async t => {
   const r = rig({ settings: { debugTrace: true }, engineOptions: { text: 'Keep these words.' } });
   t.after(r.cleanup);
@@ -1665,7 +1665,7 @@ test('GRIM-429 claim 3: a listener that missed the reload after debug mode went 
   await l.stop();
 });
 
-// Holds incantation C128.
+// Holds incantation C39.
 test('GRIM-429 claim 3: Debug mode turned off in the settings deletes the trace even with no listener running', t => {
   const home = makeHome({ debugTrace: true });
   t.after(() => rmSync(home, { recursive: true, force: true }));
@@ -1694,7 +1694,7 @@ test('GRIM-429 claim 4: the trace rolls over at its size, and two files at most 
   assert.equal(KNOBS.traceBytes, 2_000_000);
 });
 
-// Holds incantation C80.
+// Holds incantation C80, incantation C128.
 test('GRIM-429 claim 5: a turn dropped as short or as a fragment writes that reason; with debug mode on a near-miss writes gate unopened', async t => {
   const r = rig({ settings: { debugTrace: true }, speech: (f: any) => Math.abs(f.readInt16LE(2)) > 1100, engineOptions: { text: texts('um', 'hello there') } });
   t.after(r.cleanup);

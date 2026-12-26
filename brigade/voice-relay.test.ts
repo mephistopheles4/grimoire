@@ -720,7 +720,7 @@ describe('permission nudge and progress', () => {
     for await (const _ of $.turn.step({ turnId: 't1', index: 1, model: 'claude-opus-5-5' } as any)) void _
   }
 
-  // Holds incantation C18.
+  // Holds incantation C132.
   test('GRIM-510 claim 8: a say that runs while a heard turn waits to ride a result is held, unplayed, and the turn rides the next result', async ($, on) => {
     const w = world(on)
     await bind($, w)
@@ -780,7 +780,7 @@ describe('permission nudge and progress', () => {
     }
   })
 
-  // Holds incantation C18.
+  // Holds incantation C132.
   test('GRIM-510 claim 8: a say in the same model step as the result a heard turn rode is held; one in a later step plays', async ($, on) => {
     const w = world(on)
     await bind($, w)

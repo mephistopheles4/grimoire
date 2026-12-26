@@ -587,7 +587,7 @@ test('claim 14, GRIM-749 claim 13: Remove asks the listener, from a phone too (G
   assert.deepEqual(await page.call('voice_mute', { act: 'remove' }), { refused: VOICE_PAGE_SAYS.unmuted }, 'the mute tool, which a phone has, removes nobody');
 });
 
-// Holds incantation C130.
+// Holds incantation C124.
 test('GRIM-749 claims 13 and 16: the list is for the page of the chat that holds voice, and not while another app or another chat runs it', async () => {
   const { mod, signIn, on, run, who, place } = await serve();
   const opened = await mod({ open: { session: CHAT } });

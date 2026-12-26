@@ -613,7 +613,7 @@ const dueIn = async (r: any, frames: number) => {
   return { isDue: socket.writableEnded, pending };
 };
 
-// Holds incantation C131.
+// Holds incantation C20, incantation C131.
 test('GRIM-317 claim 2: a progress line leaves the session working, the next check comes 12 seconds after its end, and it goes on no list', async t => {
   const r = await live(t);
   await quietWork(r);
@@ -687,7 +687,7 @@ test('GRIM-317 claim 3: the permission nudge ends the working state, and work-on
   assert.equal(await wait(r.home), 'progress-due\n');
 });
 
-// Holds incantation C20.
+// Holds incantation C131.
 test('GRIM-317 claim 7: a progress line plays nothing when the session does not work, someone speaks or has spoken, or the voice is muted', async t => {
   const r = await live(t);
   r.push(1000, 434);
@@ -1120,7 +1120,7 @@ test('GRIM-779: on a muted voice too, a line that comes while the person is spea
   assert.equal(await line, 'say-held\n');
 });
 
-// Holds incantation C15.
+// Holds incantation C14.
 test('GRIM-779: a voice muted during a spinner word leaves no later turn counted as said over sound', async t => {
   const r = await live(t, { player: fakePlayer({ spins: 'held' }), engineOptions: { text: texts('Run the tests.', 'First line.') } });
   await wordsMade(r);
