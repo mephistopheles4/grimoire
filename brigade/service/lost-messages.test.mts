@@ -12,7 +12,7 @@ import type { Adapter, Caller, Events } from './members.ts';
 import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import { request, standIn } from './stand-in.mts';
-import { INBOX_SAYS } from './words.ts';
+import { INBOX_SAYS, NOT_RESUMED, RESUME_SAYS } from './words.ts';
 
 const OWNERS = 'Look at the moon.';
 
@@ -38,6 +38,8 @@ async function threeHeld(t: TestContext, { hasProgram = true } = {}) {
     refusal: async () => undefined,
     /** Set to leave each resume open until its member is stopped. */
     holdsResume: false,
+    /** The member whose resume is held open. */
+    resuming: undefined as string | undefined,
     /** Set to fail each resume. */
     failsResume: false,
     /** Set to let the next service's harness resume nobody. */
@@ -47,6 +49,7 @@ async function threeHeld(t: TestContext, { hasProgram = true } = {}) {
     async resume({ id, name, worktree, signal }: Parameters<NonNullable<Adapter['resume']>>[0], events: Events) {
       if (harness.failsResume) throw new Error('no session');
       if (harness.holdsResume) {
+        harness.resuming = name;
         await new Promise<void>(stopped => signal.addEventListener('abort', () => stopped()));
         await harness.resumeEnds;
         throw new Error('stopped');
@@ -86,8 +89,13 @@ async function threeHeld(t: TestContext, { hasProgram = true } = {}) {
   const peer = connect(b.worktree);
   a.events.state('working');
   for (const who of [lead, peer, other]) assert.equal(await call(who, 'send', { member: 'a', message: 'Look at the tides.' }), 'held');
-  const ownerSends = await members.call('send', lead, { member: a!.id, message: OWNERS, surface: 'browser' } as never, never, undefined, 'owner');
-  assert.equal('refused' in ownerSends ? ownerSends.refused : ownerSends.text, 'held');
+  /** The owner's own message to `a`, from the page that goes through this lead. */
+  const ownerSends = async (who: Caller, message: string) => {
+    const answer = await members.call('send', who, { member: a!.id, message, surface: 'browser' } as never, never, undefined, 'owner');
+    return 'refused' in answer ? answer.refused : answer.text;
+  };
+  assert.equal(await ownerSends(lead, OWNERS), 'held');
+  const owners = () => members.messages(a!.id).messages.filter(({ from }) => from === 'owner').map(({ text }) => text);
   const ofOwner = () => members.messages(a!.id).messages.find(({ from }) => from === 'owner')?.delivery;
   /** What waits in a lead's inbox, taken out: the answer that carries it is written. */
   const inbox = (who: Caller) => {
@@ -96,6 +104,8 @@ async function threeHeld(t: TestContext, { hasProgram = true } = {}) {
     members.written(signal, true);
     return told;
   };
+  /** What a lead's next answer says of the members that a restart resumed, or could not. */
+  const notes = (who: Caller) => members.resumeNotes(who, undefined).join('\n');
   /** Ends the service as a signal does, with no restart. */
   const end = () => members.close();
   /** `change` runs while no service does. */
@@ -119,7 +129,7 @@ async function threeHeld(t: TestContext, { hasProgram = true } = {}) {
   };
   /** Empties both leads' inboxes. */
   const forget = () => { for (const who of [lead, other]) inbox(who); };
-  return { bothResumed: bothResumed.promise, call, crash, end, connect: () => connect(home), file: (name: string) => join(home, 'data', name), restart, back, inbox, forget, ofOwner, ids: [lead, other].map(who => members.leadIdOf(who)) as [string, string], harness, lead, other, a: a!, b: b! };
+  return { bothResumed: bothResumed.promise, call, crash, end, connect: () => connect(home), file: (name: string) => join(home, 'data', name), restart, back, inbox, notes, ownerSends, owners, forget, ofOwner, ids: [lead, other].map(who => members.leadIdOf(who)) as [string, string], harness, lead, other, a: a!, b: b! };
 }
 
 /** News of a crash that names `a`: the members come in the order of their ids, which are random. */
@@ -423,4 +433,117 @@ test('brigade-service C190 (GRIM-768): a service killed while it still ends its 
   await settle();
   await at.crash();
   for (const id of at.ids) assert.match(at.inbox(await at.back(id)), NAMES_A);
+});
+
+for (const how of ['restart', 'crash'] as const)
+  test(`brigade-service C193 (GRIM-770): a member that did not come back is told of after a second ${how} too, once, and listed with why`, async t => {
+    const at = await threeHeld(t);
+    at.harness.failsResume = true;
+    await at.restart();
+    await at[how]();
+    const lead = await at.back(at.ids[0]);
+    const told = at.notes(lead);
+    for (const name of ['a', 'b']) assert.equal(count(told, RESUME_SAYS.notResumed(name, NOT_RESUMED.program)), 1);
+    assert.equal(at.notes(lead), '');
+    await at[how]();
+    const again = await at.back(at.ids[0]);
+    assert.equal(at.notes(again), '', 'a lead that has heard is told no more');
+    assert.equal(count(await at.call(again, 'status'), NOT_RESUMED.program), 2);
+    at.harness.failsResume = false;
+    assert.match(await at.call(again, 'resume', { member: 'a' }), /^Resumed a/);
+    await at.call(again, 'stop', { member: 'a' });
+    await at[how]();
+    assert.equal(count(await at.call(await at.back(at.ids[0]), 'status'), NOT_RESUMED.program), 1, 'one that was resumed since is listed with no reason');
+  });
+
+test('brigade-service C193 (GRIM-770): what a carried member that cannot be resumed at all lost is still told after a second restart', async t => {
+  const at = await threeHeld(t);
+  at.harness.hasNoResume = true;
+  await at.restart();
+  await at.restart();
+  assert.equal(count(at.notes(await at.back(at.ids[0])), RESUME_SAYS.notCarried('a')), 1);
+});
+
+test('brigade-service C190 (GRIM-770): a crash before a sender that works has heard of its loss names the member that its message was for', async t => {
+  const at = await threeHeld(t);
+  at.b.events.state('working');
+  at.a.events.failed('ended');
+  await settle();
+  at.forget();
+  await at.crash();
+  for (const id of at.ids) assert.match(at.inbox(await at.back(id)), NAMES_A);
+});
+
+test('brigade-service C192 (GRIM-770): a lead that comes back after another took its members over still hears what it lost, and the other hears it once', async t => {
+  const at = await threeHeld(t);
+  at.forget();
+  await at.call(at.lead, 'stop', { member: 'a' });
+  await at.restart();
+  const other = await at.back(at.ids[1]);
+  at.inbox(other);
+  for (const member of ['b', 'a']) await at.call(other, 'take_over', { member });
+  await at.call(other, 'stop', { member: 'b' });
+  await at.call(other, 'take_over', { member: 'a' });
+  const lost = INBOX_SAYS.lostHeld('a', 1);
+  assert.equal(count(at.inbox(other), lost), 1);
+  assert.equal(count(at.inbox(await at.back(at.ids[0])), lost), 1);
+});
+
+test('brigade-service C192 (GRIM-770): news of a crash stays with the lead that is away, when another takes its member over', async t => {
+  const at = await threeHeld(t);
+  await at.crash();
+  const other = await at.back(at.ids[1]);
+  await at.call(other, 'take_over', { member: 'a' });
+  assert.equal(count(at.inbox(other), 'had messages held for them'), 1);
+  assert.match(at.inbox(await at.back(at.ids[0])), NAMES_A);
+});
+
+test('brigade-service C192 (GRIM-770): a lead that took over gets no second copy of the news after a restart', async t => {
+  const at = await threeHeld(t);
+  at.forget();
+  await at.call(at.lead, 'stop', { member: 'a' });
+  await at.restart();
+  let other = await at.back(at.ids[1]);
+  at.inbox(other);
+  await at.call(other, 'take_over', { member: 'b' });
+  const lost = INBOX_SAYS.lostHeld('a', 1);
+  assert.equal(count(at.inbox(other), lost), 1);
+  await at.restart();
+  other = await at.back(at.ids[1]);
+  await at.call(other, 'take_over', { member: 'a' });
+  assert.equal(count(at.inbox(other), lost), 0);
+  assert.equal(count(at.inbox(await at.back(at.ids[0])), lost), 1);
+});
+
+test('brigade-service C190 (GRIM-770): a holding.json with a reason that no copy writes tells nobody', async t => {
+  const at = await threeHeld(t);
+  at.harness.failsResume = true;
+  await at.restart();
+  const file = at.file('holding.json');
+  await at.crash(() => writeFileSync(file, readFileSync(file, 'utf8').replaceAll('"why":"program"', '"why":"a word"')));
+  const lead = await at.back(at.ids[0]);
+  assert.equal(at.notes(lead), '');
+  assert.equal(count(await at.call(lead, 'status'), 'notResumed'), 0);
+});
+
+test('brigade-service C193 (GRIM-770): a member that waited its turn to resume as the service crashed is listed with why, and its lead is told', async t => {
+  const at = await threeHeld(t);
+  at.harness.holdsResume = true;
+  await at.restart();
+  // The one before it in the queue is starting, so the news of the crash names that one.
+  const waits = at.harness.resuming === 'a' ? 'b' : 'a';
+  await at.crash();
+  const lead = await at.back(at.ids[0]);
+  assert.equal(at.notes(lead), RESUME_SAYS.notResumed(waits, NOT_RESUMED.handOver));
+  assert.equal(count(await at.call(lead, 'status'), NOT_RESUMED.handOver), 1);
+});
+
+test('brigade-service C192 (GRIM-770): what a member was sent before a restart stays in its messages once a lead has resumed it', async t => {
+  const at = await threeHeld(t);
+  await at.call(at.lead, 'stop', { member: 'a' });
+  await at.restart();
+  const lead = await at.back(at.ids[0]);
+  await at.call(lead, 'resume', { member: 'a' });
+  await at.ownerSends(lead, 'Look at the sun.');
+  assert.deepEqual(at.owners(), [OWNERS, 'Look at the sun.']);
 });

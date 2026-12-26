@@ -34,7 +34,12 @@ before any member resumes.
   did not resume, and as the service ends. Beside them stands the news of lost
   messages each lead has not taken, as ids and a count. The next service reads
   the file when it has no hand-over file that it can use, tells the leads, and
-  writes the file anew from its own state. An older copy does not know the file,
+  writes the file anew from its own state. From GRIM-770 the file also names the
+  members that news still on its way to a sender is about, and keeps why a
+  restart did not bring a member back, as one of a fixed list of words, with
+  whether its lead was told, also for one that still waited its turn to resume.
+  The next service takes that last part on after a
+  restart too. An older copy does not know the file,
   so one it left can later name a member falsely.
 - **Read as outside input.** The next service takes the file by rename, reads it
   once and deletes it. Its shape is strict and capped. Every first line is
@@ -77,4 +82,5 @@ before any member resumes.
 - **GRIM-559, GRIM-562.** The hand-over file (decision D4).
 - **GRIM-558.** The two counts per lead.
 - **GRIM-768.** News of lost messages, and `holding.json` (picked by the session that led the work, not by the owner).
+- **GRIM-770.** Why a member did not come back, in `holding.json` (picked by the session that did the work, not by the owner).
 - **2026-12-23.** GRIM-613 moved what it changes in ADRs 0052 and 0085 into those pages.
