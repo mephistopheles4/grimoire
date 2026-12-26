@@ -148,7 +148,7 @@ async function socketOf(port: number, { cookie, key }: Keys) {
   return upgrade(port, { ticket: json.ticket, cookie });
 }
 
-/** Waits until the listener has this many connections left open, as it allows two from one address. */
+/** Waits until the listener has this many connections left open, as it allows five from one address. */
 const settled = (port: number, open = 0) => wait(() => sidesAt(port).length === open, `the listener has ${open} connections open`);
 
 const closed = (socket: net.Socket) => (socket.destroyed || socket.readyState === 'closed' ? Promise.resolve() : new Promise<unknown>(done => socket.once('close', done)));
@@ -524,13 +524,14 @@ test('C133: each page of the room links one manifest, which anyone gets with its
   const voice = await get('/');
   const brigade = phonePanelPage(DEPS);
   for (const [html, policy] of [[voice.text, voice.headers['content-security-policy'] as string], [voiceOnly.text, voiceOnly.headers['content-security-policy'] as string], [brigade.html, brigade.policy]]) {
-    assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest"><link rel="apple-touch-icon" href="\/apple-touch-icon\.png">/);
+    assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest"><link rel="apple-touch-icon" href="\/apple-touch-icon\.png"><meta name="apple-mobile-web-app-title" content="Brigade">/);
     assert.match(policy, /; manifest-src 'self'; img-src 'self'$/);
   }
   for (const { html, policy } of [browserPanelPage(DEPS), browserVoicePage(DEPS)]) assert.doesNotMatch(html + policy, /rel="manifest"|manifest-src|\{\{app\}\}/, "this computer's page has none");
 
   const { status, headers, text, json } = await get('/manifest.webmanifest');
   assert.deepEqual([status, headers['content-type']], [200, 'application/manifest+json']);
+  assert.deepEqual([json.name, json.short_name], ['Brigade', 'Brigade']);
   assert.deepEqual([json.id, json.start_url, json.scope, json.display], ['/brigade', '/brigade', '/', 'standalone']);
   for (const own of [CODE, NAME, ADDRESS, String(port)]) assert.ok(!text.includes(own), own);
   assert.deepEqual(json.icons.map(({ sizes, purpose }: { sizes: string; purpose?: string }) => [sizes, purpose]), [['192x192', undefined], ['512x512', undefined], ['512x512', 'maskable']]);

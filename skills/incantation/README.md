@@ -363,8 +363,9 @@ address and the link.
 Home screen** in the browser's menu. The icon opens the Brigade page. It holds no join code, so
 nobody joins with it alone.
 
-- **Android** opens it in a browser tab, and the certificate warning comes as often as in the table above.
-- **iPhone** has not been tried. Safari may open the icon as an app that keeps its own sign-in: **Join
+- **Android** has not been tried with this certificate. The icon should open in a browser tab, with the certificate
+  warning as often as in the table above.
+- **iPhone** has not been tried either. Safari may open the icon as an app that keeps its own sign-in: **Join
   on this phone** then comes up there once, and takes the code that the computer shows. If the app shows an empty page, add
   the icon again with **Open as Web App** turned off.
 - **If the browser says that it can't reach the page,** the room is off, the computer is off or asleep, or
