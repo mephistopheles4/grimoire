@@ -916,6 +916,7 @@
   /* A call that is on its way is no lost connection: Claude's own look at a page's call took up to 9.5 s (2026-12-26). */
   var WAITING = 'Still waiting for the app to let this page reach grimoire. This can take some seconds. NEXT: Allow it if the app asks, or ask in the chat to open the page in the browser.';
   var HELD = 'The app did not let this page reach grimoire. NEXT: Press Try again and allow it, or ask in the chat to open the page in the browser.';
+  var LEAVING = 'Opening in your browser. This page takes no changes until then. NEXT: Allow it if the app asks.';
   var NOT_OPENED = 'Could not open in browser. NEXT: Ask in the chat to open the page there.';
   var ANSWER_WAIT_MS = 5000;
   /* Between the messages of a chat: as tall as what the page shows, up to a height that leaves the chat in sight. */
@@ -1082,7 +1083,8 @@
   /* Does what the agent asks, and gives the call that says how it went. */
   function answerTo(cmd) {
     var said;
-    if (cmd.kind === 'act') said = performAct(cmd.action);
+    /* On its way to the browser the page takes no change, the agent's neither. */
+    if (cmd.kind === 'act') said = state.leaving ? { ok: false, code: 'pageDisconnected' } : performAct(cmd.action);
     else {
       try {
         said = { ok: true, result: readControls() };
@@ -1457,7 +1459,7 @@
       pauseHere();
       return;
     }
-    setPaused(false);
+    setPaused(Boolean(state.leaving));
     updateBar();
     showSent();
     /* No command goes to the self-check, and an app may ask the person about each call. */
@@ -1686,9 +1688,17 @@
 
   function requestPopout() {
     if (surface !== 'mcp-app' || !state.pageId) return;
-    /* What the browser copy starts with is what stands here now, so a change that comes from another card after this is too late. */
+    /* What the browser copy starts with is what stands here now, so a change that comes from another card after this is too late,
+       and the person can make none here until the answer comes. A second press asks again, for a call may be lost. */
     state.hasSaved = true;
-    callSync({ op: 'popout', pageId: state.pageId, state: getHostState() }).then(function (res) {
+    var press = state.leaving = {};
+    setPaused(true);
+    setBarNotice(LEAVING);
+    var args = { op: 'popout', pageId: state.pageId };
+    /* Once it is there, that copy has the newer answers. */
+    if (!state.poppedOut) args.state = getHostState();
+    callSync(args).then(function (res) {
+      stays(press);
       if (res && res.ok) {
         /* The browser's copy has the answers now, and what stands here only gets older. */
         if (state.quiet) keepDraft(null);
@@ -1705,8 +1715,17 @@
         else sayRefused(res.refused || res.error);
       }
     }, function () {
+      stays(press);
       setBarNotice(NOT_OPENED);
     });
+  }
+
+  /* The answer to the last press lets the page take input again, unless another copy has it. */
+  function stays(press) {
+    if (state.leaving !== press) return;
+    state.leaving = null;
+    setPaused(state.elsewhere === true);
+    if (ensureHostedBar().noticeEl.textContent === LEAVING) setBarNotice('');
   }
 
   window.pageLink = {

@@ -1742,6 +1742,73 @@ for (const [press, isGone] of [['Reset', false], ['Reset', true], ['Send', true]
   });
 }
 
+/** Presses as a person does: whatever lies there, and nothing where the page takes no input. */
+const byHand = (selector: string, nth = 0) => `(one => {
+  one.scrollIntoView({ block: 'center', behavior: 'instant' });
+  const box = one.getBoundingClientRect();
+  const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+  if (one.contains(hit)) one.click();
+  return one.contains(hit);
+})(document.querySelectorAll('${selector}')[${nth}])`;
+
+for (const [what, greeting] of [['in a Claude chat', CLAUDE_DRAWS], ['in the app', undefined]] as const) {
+  // Holds page-link C43.
+  test(`${what} nothing that the person does while Open in browser is on its way is lost`, IN_CHROME, async () => {
+    const { client, openedUrls } = await openServiceAndClient(greeting && { greeting });
+    const openTab = await getBrowser();
+    const [, shows] = CHANGES['eagle-eye'];
+    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...(greeting && inClaude('toolu_1')) });
+    const host = await openPaneHost(client, [opened], LOOKS, greeting && OF_CLAUDE_PAGE, undefined, true);
+    const pane = await openTab(host.urlOf(0, { card: 'toolu_1' }));
+    cleanups.push(() => pane.close());
+    await isNow(pane, greeting ? 'Ready' : 'Live', 'the page is drawn');
+    assert.equal(await pane.iframeJs(byHand('#viewSheet')), true);
+    const pick = (nth: number) => pane.iframeJs(byHand('[data-cell]', nth));
+    assert.equal(await pick(1), true);
+
+    // The app says no: the page takes input again, with all that it had.
+    const arrives = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    let asked = 0;
+    host.holds = args => (args.op === 'popout' ? arrives[asked++]?.promise : undefined);
+    host.answers.popout = BY_APP;
+    await pane.iframeJs(pressing('Open in browser'));
+    await waitFor(() => asked === 1, 'the call is on its way');
+    await pick(2);
+    arrives[0].resolve();
+    await waitFor(async () => (await pane.iframeJs(NOTICE)).startsWith('Could not open in browser.'), 'the page says that it did not open');
+    host.answers.popout = undefined;
+    await waitFor(() => pick(2), 'the page takes input again');
+
+    await pane.iframeJs(pressing('Open in browser'));
+    await waitFor(() => asked === 2, 'the call is on its way again');
+    await pick(3);
+    if (!greeting) {
+      const act = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId: opened.structuredContent.pageId, op: 'press', label: 'x' } });
+      assert.ok(act.content[0].text.startsWith(`Refused: ${SKILL_PAGE_REFUSALS.pageDisconnected}`), act.content[0].text);
+    }
+    const last = await pane.iframeJs(shows);
+    arrives[1].resolve();
+    await isNow(pane, 'Popped out', 'the page is in the browser');
+    const tab = await openTab(openedUrls.at(-1)!);
+    cleanups.push(() => tab.close());
+    await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the copy in the browser is live');
+    assert.equal(await tab.js(shows), last);
+
+    // What was done there since stays when the card opens it again.
+    await tab.js(byHand('#viewSheet'));
+    assert.equal(await tab.js(byHand('[data-cell]', 4)), true);
+    const newest = await tab.js(shows);
+    assert.notEqual(newest, last);
+    await tab.close();
+    await pane.iframeJs(pressing('Open in browser again'));
+    await waitFor(() => openedUrls.length === 2, 'it opens again');
+    const next = await openTab(openedUrls.at(-1)!);
+    cleanups.push(() => next.close());
+    await waitFor(async () => (await statusOf(next)) === 'Popped out', 'the next copy is live');
+    assert.equal(await next.js(shows), newest);
+  });
+}
+
 // Holds page-link C44.
 test('in a Claude chat a page on a device with another clock dates what the person does by the clock of the service', IN_CHROME, async () => {
   const { open, show } = await claudeCards();
