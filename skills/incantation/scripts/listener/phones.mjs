@@ -30,6 +30,16 @@ export function makePhones(voice, parts) {
     if (n !== 0 && state.micFrom === 'pc') stream?.voice?.(n, frame);
   };
 
+  // Each gate counts its own chains: a phone's are kept apart from the PC's, from each other's and, as a number can
+  // be used again, from those of the phone that had it before.
+  const chainOf = (phone, chain) => `${phone.n}.${phone.opening}.${chain}`;
+  // No more comes of a talk that the gate cut for length.
+  const endTalk = (phone, given) => {
+    const chain = chainOf(phone, given);
+    if (!lostChains.delete(chain) && !isNameGated()) parts.cues.armChainCue(chain, phone);
+    parts.deliver.endChain(chain, phone);
+  };
+
   // One frame of a phone's: its own gate, no canceller (its browser has its own, S8.4), and it paces nothing.
   const onPhoneFrame = (phone, frame) => {
     if (state.finished) return;
@@ -38,6 +48,8 @@ export function makePhones(voice, parts) {
     if (!phone.gate.hearing && frame.every(b => b === 0)) {
       phone.gate.roll = [];
       phone.voiceHang = 0;
+      const over = phone.gate.cutOver(clock());
+      if (over !== null) endTalk(phone, over);
       return void parts.hear.liftTwice();
     }
     const isSpeech = phone.speech ? phone.speech(frame) : null;
@@ -47,9 +59,11 @@ export function makePhones(voice, parts) {
     if (isSounded) parts.hear.noteSound(phone);
     voiceOut(phone, phone.n, frame, isSounded);
     for (const e of events) {
-      // Each gate counts its own chains: a phone's are kept apart from the PC's, from each other's and, as a number can
-      // be used again, from those of the phone that had it before.
-      if (e.chain !== undefined) e.chain = `${phone.n}.${phone.opening}.${e.chain}`;
+      if (e.type === 'cut-over') {
+        endTalk(phone, e.chain);
+        continue;
+      }
+      if (e.chain !== undefined) e.chain = chainOf(phone, e.chain);
       if (e.type === 'turn') {
         e.tag = phone.tag;
         e.phone = phone;
@@ -60,10 +74,6 @@ export function makePhones(voice, parts) {
       } else if (e.type === 'short' || e.type === 'unopened') parts.hear.traceGate(e, `phone ${phone.n}`);
       else if (e.type === 'barge') parts.speak.lower(true);
       else if (e.type === 'stop-over') parts.speak.stopOver(true);
-      else if (e.type === 'cut-over') {
-        if (!lostChains.delete(e.chain) && !isNameGated()) parts.cues.armChainCue(e.chain, phone);
-        parts.deliver.endChain(e.chain, phone);
-      }
     }
     parts.mic.beat();
     parts.show.writeSpeakers();
@@ -122,6 +132,9 @@ export function makePhones(voice, parts) {
     phones.delete(n);
     if (phone.hold.holding) leftHolds.add(phone.hold);
     for (const k of chainNamed) if (typeof k === 'string' && k.startsWith(`${n}.`)) chainNamed.delete(k);
+    // The parts of a long talk that were heard go to the chat: no more of it comes.
+    const cut = phone.gate.turn?.continued ? phone.gate.turn.chain : phone.gate.endCut();
+    if (cut !== null) parts.deliver.endChain(chainOf(phone, cut), phone);
     if (why === 'quiet') state.phonePipe?.dropped(n);
     parts.hear.liftTwice();
     parts.deliver.armIdle();

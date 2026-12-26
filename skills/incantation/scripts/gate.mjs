@@ -347,6 +347,11 @@ export class Gate {
     return chain;
   }
 
+  // The same once no voice came back within the silence that ends a turn: it was not cut mid-speech, and its chain is over.
+  cutOver(t) {
+    return this.cutAt !== null && t - this.cutAt > this.silenceMs ? this.endCut() : null;
+  }
+
   // One frame; returns the events it caused: { type: 'turn', ... }, { type: 'barge' }, { type: 'stop-over' },
   // { type: 'cut-over' }, { type: 'short' } for a turn dropped under minVoiceMs, and,
   // with `nearMiss` on, { type: 'unopened' }.
@@ -371,11 +376,8 @@ export class Gate {
         this.floorStart.settle(f);
         this.roll.push(buf);
         if (this.roll.length > k.preRollFrames) this.roll.shift();
-        // No voice came back after a cut: the turn was not cut mid-speech, and its chain is over.
-        if (this.cutAt !== null && t - this.cutAt > this.silenceMs) {
-          events.push({ type: 'cut-over', chain: this.cutChain });
-          this.cutAt = null;
-        }
+        const over = this.cutOver(t);
+        if (over !== null) events.push({ type: 'cut-over', chain: over });
         return events;
       }
       // A turn is a reply to the session once any playback began after the last delivery.

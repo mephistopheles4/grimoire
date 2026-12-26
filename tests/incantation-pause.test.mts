@@ -1290,3 +1290,45 @@ test('GRIM-231 claim 4: the quiet carried into the next turn never crosses a mut
     assert.ok(levels[1].has(VOICE) && !levels[1].has(LEFT) && !levels[1].has(0), `${name}: none of it, nor of the silence that ended it, is in the next turn`);
   }
 });
+
+for (const [what, then] of [
+  ['leaves', async (r: PauseRig) => {
+    r.pipe.socket.write(messageOf('c', numberOf(1)));
+    await r.pipe.heard();
+  }],
+  ['leaves in the middle of the next part', async (r: PauseRig) => {
+    await r.both(ROOM, VOICE, 300);
+    r.pipe.socket.write(messageOf('c', numberOf(1)));
+    await r.pipe.heard();
+  }],
+  ['mutes itself', (r: PauseRig) => r.both(ROOM, 0, 3000)],
+] as [string, (r: PauseRig) => Promise<void>][]) {
+  test(`GRIM-779: a long talk goes to the chat when the phone ${what} after a part of it, and holds no line`, async t => {
+    const r = await room(t, { phones: true, knobs: LONG, texts: [TALK[0]] });
+    await r.opens();
+    await r.both(ROOM, VOICE, 900);
+    await r.both(ROOM, ROOM, 120);
+    assert.deepEqual(gates(r), ['cut'], 'the first part was cut in a lull');
+    await then(r);
+    const next = wait(r.home);
+    await cli(r.home, 'status');
+    assert.deepEqual(heardIn(String(await byNow(next))), [TALK[0]]);
+  });
+}
+
+test("GRIM-779: a long talk goes to the chat when the PC's page sends silence after a part of it", async t => {
+  const r = await room(t, { phones: true, knobs: LONG, texts: [TALK[0]] });
+  r.pipe.socket.write(messageOf('g'));
+  await r.pipe.heard();
+  await r.both(ROOM, ROOM, 1020, 0);
+  await r.both(ROOM, VOICE, 900, 0);
+  await r.both(ROOM, ROOM, 120, 0);
+  assert.deepEqual(gates(r), ['cut'], 'the first part was cut in a lull');
+  const next = wait(r.home);
+  await r.both(ROOM, 0, 300, 0);
+  await cli(r.home, 'status');
+  assert.equal(await byNow(next), 'pending', 'a short mute is no end of the talk');
+  await r.both(ROOM, 0, 2700, 0);
+  await cli(r.home, 'status');
+  assert.deepEqual(heardIn(String(await byNow(next))), [TALK[0]]);
+});
