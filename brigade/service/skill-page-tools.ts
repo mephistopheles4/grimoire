@@ -161,6 +161,8 @@ const SYNC_TOOL: Tool = {
       rev: { type: 'integer', minimum: 1 },
       key: textProp,
       at: { type: 'number', minimum: 0 },
+      hold: { type: 'boolean' },
+      isLast: { type: 'boolean' },
     },
     required: ['op'],
     additionalProperties: false,
@@ -398,6 +400,8 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
           rev: args.rev,
           key: args.key,
           at: args.at,
+          hold: args.hold,
+          isLast: args.isLast,
           signal,
         })
         if ('refused' in res && typeof res.refused === 'string') return appErrorResult(res.refused)

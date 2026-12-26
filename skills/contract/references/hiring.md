@@ -265,6 +265,24 @@ Three controls work differently:
 On a static `--out` file you cannot open a question or fill one in. Name the
 question for the person, and let them answer it on the page.
 
+### In a Claude chat
+
+A page in a card of the chat is filled in the same way, until the person presses
+**Send to your agent**. Each read or change there can take some seconds. Two
+refusals need another way:
+
+- **The page is paused,** because nobody used it for five minutes. Go on in the
+  chat. Once the person touches the page, you can read and fill it in again.
+- **The page can be neither read nor worked live.** The app asked the person about
+  the page's calls, or it was sent. The person answers on the page from here:
+  1. Say so once, in one sentence, and that you can fill it in with them in their
+     browser: **Open in browser** on the card takes their answers along.
+  2. Lead in chat: name the question they come to next, and help them with it. When
+     they answer in chat, ask them to put it on the page.
+  3. When the block comes and an answer they gave in chat is not in it, add that
+     answer to what you play back, and say that it came from the chat. When the
+     page's answer and the chat's differ, ask which one holds.
+
 ## The answer block
 
 On a hosted page, the person presses **Send to your agent**: Brigade's server
