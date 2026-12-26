@@ -13,6 +13,8 @@ missing.
 - `page`, for every adapter that draws, capped at 256 KiB serialized;
 - `lead`, for the lead's `view` tool, capped at 24 KiB, about 6,000 tokens.
 
+A Claude Code lead's mod gets a third form, named below.
+
 Over its cap, the service cuts in a fixed order: history entries oldest first,
 then closed and then merged pull requests, then done cards' member figures, then
 the inputs of what waits past 200 characters, which the page reads whole before it
@@ -57,9 +59,21 @@ drawing needs: the burn of each session, all figures of a card's session that is
 model, cache, meter, report and whether it can open, and its member's current
 step and stage. How many archived decisions a report left out goes from the
 lead's snapshot with no entry, since only the page draws it. A request's
-whole input and a member's messages stay reads of their own. A Claude Code
-lead's mod gets the page's snapshot, less the input of what waits, listed the
-same way.
+whole input and a member's messages stay reads of their own.
+
+**The mod.** A Claude Code lead's mod gets a snapshot of its own, with only what
+the mod reads: the cards with their members and pull requests, each member's last
+context figure, the watch's reading and the level. Like a section asked for alone,
+it does not list the rest as left out. It is capped at 48 KiB with all that stands
+in its answer, because Claude Code, where the settings have a tool hook that
+matches the call, saves an answer of over 50,000 characters to a file, and past
+100,000 hands the mod an error in its place (measured on 2.1.358). Over that cap
+go, in order: reviews past the newest five, finished cards' figures, closed and
+merged pull requests, the other figures, draft and open pull requests, and
+finished cards with nothing open. Then watched pull requests are counted as unread,
+so that the lead is told to look itself, and cards go last. Its header says `page`,
+as a mod's check takes no third audience. A new reader in the mod adds its field
+here.
 
 **By section.** The lead may ask for one section. It gets the header, the level
 and that section, with the whole cap for it, and `omitted` tells of it and the
@@ -85,5 +99,8 @@ not cover.
 - **2026-12-23.** GRIM-613 added the member's step and stage to the cuts, the
   card's fields that the lead's snapshot leaves out, and the two lists that stop
   at 50.
+- **2026-12-25.** GRIM-756 gave the mod its own snapshot. It had the page's, whose
+  decision log no mod read any more, and a long log took it past what Claude Code
+  hands on: the lead got no pull request note, and each ask left a file.
 - **2026-12-25.** GRIM-678 added the figures of a session that is no member, and the count of
   archived decisions, to what the lead's snapshot leaves out.

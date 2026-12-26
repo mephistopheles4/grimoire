@@ -4,6 +4,7 @@
 // The mod's part is tested in brigade/pane-watches.test.ts.
 
 import { after, beforeEach, test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
@@ -154,21 +155,19 @@ test('claim 17: a connection gets one key, on its first ask, never again; anothe
   assert.equal(await member.call('status', { engine: { config: config(), pane: { key: true } } }), refused(SEAT_REFUSALS.client));
 });
 
-test("GRIM-443: the snapshot the pane's key opens has what waits without its input, and a report's signature opens none", async () => {
+test("GRIM-443: the snapshot the pane's key opens has nothing of what waits, and a report's signature opens none", async () => {
   await serve();
   const one = await lead();
   const { key } = await one.pane({ key: true });
   await one.call('start', request({ folder, name: 'worker' }));
   const first = asks('worker', { input: 'the passed input' });
   await one.call('answer', { request: first.id, decision: 'owner' });
-  const second = asks('worker', { input: 'the held input' });
+  asks('worker', { input: 'the held input' });
   const state = stateOf();
   assert.deepEqual(await one.pane({ report: { state, mac: signed(key, 'report', state) } }), {});
   const asked = JSON.stringify({ page: 'pane' });
   const view = await one.pane({ look: { asked, mac: signed(key, 'look', asked) } });
-  assert.deepEqual([view.requests, view.ownerList].map(list => list.map(({ title, fullLength, input }: { title: string; fullLength: number; input?: string }) => [title, fullLength, input])), [[['Run npm test', 14, undefined]], [['Run npm test', 16, undefined]]]);
-  assert.equal(view.requests[0].id, second.id);
-  assert.deepEqual(view.header.omitted.map(({ at: where, why }: { at: string; why: string }) => [where, why]), [['requests.input', 'audience'], ['ownerList.input', 'audience']]);
+  assert.deepEqual([view.requests, view.ownerList, view.header.omitted], [[], [], []]);
   assert.ok(!/the (held|passed) input/.test(JSON.stringify(view)));
   // The watch's reading is for the mod alone (GRIM-691): the lead's own view has none.
   assert.deepEqual(view.watch, { at: 0, repos: [] });
@@ -177,14 +176,19 @@ test("GRIM-443: the snapshot the pane's key opens has what waits without its inp
   assert.equal(await one.pane({ look: { asked: state, mac: signed(key, 'report', state) } }), refused(PANE_KEY_REFUSALS.look));
 });
 
-test("GRIM-691: the mod's snapshot has what the service read of its lead's pull requests", async t => {
+/** A service that reads these pull requests of `owner/repo`. */
+async function serveWith(t: TestContext, pulls: ReturnType<typeof pull>[]) {
   // The service looks for a program `gh` before it runs one. `runs` answers in its place, so this one is never run.
   const [bin, path] = [join(work, 'bin'), process.env.PATH];
   mkdirSync(bin, { recursive: true });
   copyFileSync(process.execPath, join(bin, process.platform === 'win32' ? 'gh.exe' : 'gh'));
   process.env.PATH = `${bin}${delimiter}${path}`;
   t.after(() => void (process.env.PATH = path));
-  await serve({ runs: fakeGithub({ 'owner/repo': [7, 8].map(n => pull('owner/repo', n, { mergeStateStatus: 'CLEAN' })) }).runs });
+  await serve({ runs: fakeGithub({ 'owner/repo': pulls }).runs });
+}
+
+test("GRIM-691: the mod's snapshot has what the service read of its lead's pull requests", async t => {
+  await serveWith(t, [7, 8].map(n => pull('owner/repo', n, { mergeStateStatus: 'CLEAN' })));
   const one = await lead();
   const { key } = await one.pane({ key: true });
   const state = JSON.stringify({ ...JSON.parse(stateOf()), roster: { cards: [{ title: 'worker', work: 'x', settings: 'x', status: 'working', pr: '7', repo: 'owner/repo' }], todos: [] } });
@@ -194,6 +198,35 @@ test("GRIM-691: the mod's snapshot has what the service read of its lead's pull 
   await until(async () => (await look()).watch.at > 0, 'a pass was read');
   const { watch: { repos } } = await look();
   assert.deepEqual(repos.map(({ repo, prs, unread }: { repo: string; prs: { number: number; stands: string[] }[]; unread: number[] }) => [repo, prs.map(({ number, stands }) => [number, stands]), unread]), [['owner/repo', [[7, ['is ready to merge']]], []]]);
+});
+
+/** Claude Code 2.1.358 saves a tool answer of more characters than this to a file. Past 100,000, a mod's call gets words about that file in its place. */
+const CLAUDE_CODE_SAVES = 50_000;
+
+test("GRIM-756: a mod's snapshot is one that Claude Code hands on whole and saves to no file, however long its lead's log, and one that did not change is not sent again", async t => {
+  await serveWith(t, Array.from({ length: 21 }, (_, n) => pull('owner/repo', 100 + n, { mergeStateStatus: 'CLEAN' })));
+  const one = await lead();
+  const { key } = await one.pane({ key: true });
+  const long = (n: number, length: number) => `${n} ${'the crane books the berth and waits for the tide '.repeat(20)}`.slice(0, length);
+  const cards = Array.from({ length: 18 }, (_, n) => ({ title: `worker-${n}`, work: long(n, 110), settings: long(n, 60), status: n < 7 ? 'working' : 'done', repo: 'owner/repo', prs: [0, 1, 2].map(k => ({ pr: String(100 + n * 3 + k), prState: n < 7 ? 'open' : 'merged' })) }));
+  const entries = Array.from({ length: 280 }, (_, n) => ({ id: String(n + 1), at: 1000 + n, level: 2, source: 'lead', waiting: false, work: 'GRIM-1', question: long(n, 200), options: ['a', 'b'], pick: 'a', why: long(n, 400), undo: 'Pick b.', revisit: '', answers: '', flag: 'look here' }));
+  const report = async (more: object) => {
+    const state = JSON.stringify({ ...JSON.parse(stateOf()), roster: { cards, todos: [] }, log: { kind: 'decisions', v: 1, next: entries.length + 1, project: null, entries }, ...more });
+    assert.deepEqual(await one.pane({ report: { state, mac: signed(key, 'report', state) } }), {});
+  };
+  const look = (args: object) => {
+    const asked = JSON.stringify({ page: 'pane', ...args });
+    return one.call('status', { engine: { config: config(), pane: { look: { asked, mac: signed(key, 'look', asked) } } } });
+  };
+  await report({});
+  await until(async () => JSON.parse(await look({})).watch.at > 0, 'a pass was read');
+  const text = await look({});
+  assert.ok(text.length <= CLAUDE_CODE_SAVES, `${text.length} characters`);
+  const { cards: drawn, pullRequests, watch, header: { epoch, version } } = JSON.parse(text);
+  assert.deepEqual([drawn.length, Object.values<unknown[]>(pullRequests).flat().length, watch.repos[0].prs.length], [18, 54, 21]);
+  // The mod reads no decision, so a change of the log is none for it: its ask is held to the end and gets no snapshot.
+  await report({ log: null });
+  assert.equal(await look({ epoch, version }), '{"unchanged":true}');
 });
 
 test("brigade-panel C99: a report of another session gives the mod's snapshot another number, also when both draw the same", async () => {

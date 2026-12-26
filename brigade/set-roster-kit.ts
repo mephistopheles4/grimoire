@@ -856,6 +856,21 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
     made = newSnapshot(wanted)
     return made
   }
+  /** What the service leaves in a mod's snapshot (`forMod` in brigade/service/snapshot.ts). */
+  const forMod = ({ header, autonomy, cards, pullRequests, watch }: any): any => {
+    const row = ({ title: _, url, review, age, below, stack, ...kept }: any): any => ({ ...kept, ...(stack ? { stack: stack.map(row) } : {}) })
+    return {
+      header: { ...header, errors: {} }, autonomy, todos: [], requests: [], ownerList: [], usage: [],
+      cards: cards.map(({ title, status, word, group, since, pulls, member, meter }: any) => ({
+        title, work: '', status, word, group, since, pulls,
+        ...(member ? { member: { id: member.id, name: member.name, harness: member.harness, repository: member.repository, state: member.state, isLive: member.isLive, acts: [] } } : {}),
+        ...(meter ? { meter: { at: meter.at, window: meter.window, context: meter.context?.slice(-1) } } : {}),
+      })),
+      pullRequests: Object.fromEntries(Object.entries(pullRequests).map(([state, rows]) => [state, Array.isArray(rows) ? rows.map(row) : rows])),
+      decisions: null,
+      ...(watch ? { watch } : {}),
+    }
+  }
   const newSnapshot = (wanted: any) => {
     const sections = sectionsOf(w.clock.now(), wanted)
     // As the service numbers it: another session's report is another snapshot, also when it draws the same.
@@ -885,7 +900,7 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
     if (w.lookSays !== undefined) return w.lookSays
     w.lastView = view
     // The service holds this one until something changes. A held call slows the mock clock's every step, so it is answered here.
-    return wanted.epoch === 'e1' && wanted.version === version ? { unchanged: true } : view
+    return wanted.epoch === 'e1' && wanted.version === version ? { unchanged: true } : forMod(view)
   }
 }
 
