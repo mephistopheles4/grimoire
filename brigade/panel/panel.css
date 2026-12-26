@@ -305,7 +305,6 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .linked { white-space: normal; }
 .linked, .linked > * { unicode-bidi: isolate; }
 .by { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
-.theirs { max-width: 68ch; }
 .mine { position: relative; display: flex; flex-direction: column; align-self: flex-end; align-items: flex-end; max-width: 84%; }
 .bubble { max-width: 100%; padding: 8px 12px; border-radius: 12px 12px 4px; background: var(--said); }
 .mine > .small { margin-top: 4px; text-align: right; }
