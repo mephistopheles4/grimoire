@@ -111,6 +111,11 @@ const KNOWN: Event[][] = [
   // Two leads that heard of one crash become one, which hears of it once, also after the next crash.
   [crash(), at('join', 0)],
   [crash(), at('join', 0), crash()],
+  // One had heard of the crash before the next, so each line names other members, and the one that is left names all.
+  [crash(), at('read', 0), { do: 'resume', member: 'b', by: 0 }, crash(), at('join', 1)],
+  // News that was copied as a lead took over, and then the two leads become one.
+  [...HELD, stop('a'), at('leave', 0), takeOver('b', 1), takeOver('a', 1), at('join', 1)],
+  [...HELD, stop('a'), at('leave', 0), takeOver('b', 1), takeOver('a', 1), at('return', 0), at('join', 0)],
   // A message of the lead's own is lost after another took the member over: the one that sent it hears.
   [begins('a'), { do: 'send', to: 'a', from: 0 }, restart('later', [false, true]), takeOver('a', 1), stop('a', 1)],
   [begins('a'), { do: 'send', to: 'a', from: 0 }, at('leave', 0), takeOver('a', 1), restart('later'), stop('a', 1)],
@@ -239,6 +244,9 @@ async function world(isSteering: boolean, salt: number) {
   /** How much of the news was copied to a lead that took over, which has to hear it too, and how much of each lead's was: that is copied once. */
   const copies: Record<Name, number> = { a: 0, b: 0 };
   const copied: Record<Name, number>[] = [{ a: 0, b: 0 }, { a: 0, b: 0 }];
+  /** How much of the news both leads were owed, and, once they are one, how much of that lead's news is there twice: it has to hear that once. */
+  const shared: Record<Name, number> = { a: 0, b: 0 };
+  const twice: Record<Name, number>[] = [{ a: 0, b: 0 }, { a: 0, b: 0 }];
   /** The members that a crash took messages from, until each lead heard their names. */
   const crashed: Set<Name>[] = [new Set(), new Set()];
   /** Those that its news may name: one that waited to resume, when its turn had come, and one that held the owner's messages alone. */
@@ -336,7 +344,8 @@ async function world(isSteering: boolean, salt: number) {
       copied[to]![name] = Math.max(copied[to]![name], heard[to]![name]) + Math.max(copied[by]![name], heard[by]![name]);
       heard[to]![name] += heard[by]![name];
       lostOf[to]![name] += lostOf[by]![name];
-      copied[by]![name] = heard[by]![name] = lostOf[by]![name] = 0;
+      twice[to]![name] += twice[by]![name] + shared[name];
+      copied[by]![name] = heard[by]![name] = lostOf[by]![name] = twice[by]![name] = shared[name] = 0;
     }
     waiting[to]!.push(...waiting[by]!);
     waiting[by] = [];
@@ -504,6 +513,8 @@ async function world(isSteering: boolean, salt: number) {
           if (owed > 0) {
             copies[name] += owed;
             lostOf[by]![name] += owed;
+            shared[name] += owed;
+            twice[by]![name] += Math.min(owed, twice[before]![name]);
           }
           copied[before]![name] = Math.max(copied[before]![name], lostOf[before]![name]);
         }
@@ -584,6 +595,8 @@ async function world(isSteering: boolean, salt: number) {
       if (waiting.some(one => one.length > 0)) for (const lead of [0, 1] as const) if (ids[lead] !== undefined) unheard.add(lead);
       waiting[0] = [];
       waiting[1] = [];
+      // A lead that has made no call yet has no id, and is told of nothing.
+      const known = (all: Set<Name>[]) => all.filter((_, lead) => ids[lead] !== undefined);
       for (const name of NAMES) {
         // News on its way to `b` is cut off, and the crash's names the member in its place.
         const isCut = owedPeer[name] > 0;
@@ -592,10 +605,10 @@ async function world(isSteering: boolean, salt: number) {
         if (isLive[name] && resumes === 'later') {
           queued.add(name);
           isNamed.delete(name);
-          for (const names of mayName) names.add(name);
+          for (const names of known(mayName)) names.add(name);
         }
-        if (isCut || (isLive[name] && resumes !== 'later') || pending[name].some(({ from }) => from !== 'owner')) for (const names of crashed.filter((_, lead) => ids[lead] !== undefined)) names.add(name);
-        else if (pending[name].length > 0) for (const names of mayName) names.add(name);
+        if (isCut || (isLive[name] && resumes !== 'later') || pending[name].some(({ from }) => from !== 'owner')) for (const names of known(crashed)) names.add(name);
+        else if (pending[name].length > 0) for (const names of known(mayName)) names.add(name);
         cutOwner[name].push(...pending[name].filter(({ from }) => from === 'owner').map(({ text }) => text));
         pending[name] = [];
         isLive[name] = isPaused[name] = false;
@@ -623,7 +636,7 @@ async function world(isSteering: boolean, salt: number) {
     for (const lead of [0, 1] as const) read(lead);
     assert.deepEqual(pending, { a: [], b: [] }, 'C192: these were held to the end, and nobody was told');
     for (const name of NAMES) {
-      for (const lead of [0, 1] as const) assert.ok(heard[lead]![name] >= lostOf[lead]![name], `C192: lead ${lead} was told that ${heard[lead]![name]} messages for ${name} were lost, and it had to hear of ${lostOf[lead]![name]}`);
+      for (const lead of [0, 1] as const) assert.ok(heard[lead]![name] >= lostOf[lead]![name] - twice[lead]![name], `C192: lead ${lead} was told that ${heard[lead]![name]} messages for ${name} were lost, and it had to hear of ${lostOf[lead]![name] - twice[lead]![name]}`);
       assert.ok(heardOf(name) >= lost[name] && heardOf(name) <= lost[name] + copies[name], `C192: ${heardOf(name)} messages for ${name} were told as lost, and ${lost[name]} were`);
     }
     for (const [lead, names] of crashed.entries()) assert.deepEqual([...names], [], `C192: lead ${lead} never heard that a crash ended these, or took what was held for them`);

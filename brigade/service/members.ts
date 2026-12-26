@@ -279,6 +279,8 @@ type Member = {
   waking?: NodeJS.Timeout
   /** The service's own messages for it, which go ahead of any held one (brigade-service C26). `lost`: news for its lead, should it end first (C192). */
   notices: Notice[]
+  /** News of lost messages that its program was sent and has not taken yet: a crash, or its end, still loses it. */
+  newsOut?: Notice['lost']
   /** Its lead paused it: no message is handed to it until its lead's next send (brigade-service C22). In memory alone. */
   paused?: boolean
   /** When its turn under way began. */
@@ -703,7 +705,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   /** The callers by the lead key they last called under, to tell a live lead (brigade-service C47). */
   const keyCallers = new Map<string, Caller>()
   /** Each lead's inbox, by its Brigade id. What it holds and when it wakes is ./lead-inbox.ts's. */
-  const inboxes = openLeadInboxes({ settings, isOpen: connection => [...keyCallers.values()].some(caller => caller.connection === connection && caller.isOpen), onLosable: () => noteHolding() })
+  const inboxes = openLeadInboxes({ settings, isOpen: connection => [...keyCallers.values()].some(caller => caller.connection === connection && caller.isOpen), onLosable: () => noteHolding(), crashSays: ids => INBOX_SAYS.lostInCrash(namesOf(ids)) })
   const room = openRoom({ home, put: putVoice, clear: clearVoice, out: outOfVoice, ...voicePage })
   let oracle: Oracle | undefined
   const members = new Map<string, Member>()
@@ -1003,11 +1005,12 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (reason) record.reason = reason
     else delete record.reason
     const lost = isLive(record) ? [] : member.held
-    const unread = isLive(record) ? [] : member.notices
+    const unread = isLive(record) ? [] : [...(member.newsOut ? [{ lost: member.newsOut }] : []), ...member.notices]
     if (!isLive(record)) {
       room.gone(record.id)
       member.held = []
       member.notices = []
+      member.newsOut = undefined
       member.goOn = undefined
       member.paused = false
       clearTimeout(member.waking)
@@ -1085,8 +1088,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   }
 
   function saveHolding(holders: readonly Member[]): void {
-    // News on its way to a member that works waits for its turn to end, in memory alone.
-    const onTheWay = [...members.values()].flatMap(({ notices }) => notices.flatMap(({ lost }) => lost?.member ?? []))
+    // News for a member that works waits for its turn to end, in memory alone.
+    const onTheWay = [...members.values()].flatMap(({ notices, newsOut }) => [newsOut, ...notices.map(({ lost }) => lost)].flatMap(lost => lost?.member ?? []))
     const notResumed = [...members.values()].flatMap((member): NotResumed[] => {
       const { record, notResumed: why, untold } = member
       if (isLive(record)) return []
@@ -1278,15 +1281,21 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       if (held.isPeer) member.wakes.push(Date.now())
       if (held.owner) markDelivery(member, held.owner, 'delivered')
     }
+    const news = notice?.lost
+    member.newsOut = news
     move(member, 'working')
-    // The news it has now is lost no more, should a crash come.
-    if (notice?.lost) noteHolding()
     const sent = held ? running.send(withOutNotice(member, held.text), held.firstLine) : running.send(withOutNotice(member, (notice as Notice).text), FIRST_LINES.service)
-    sent.catch(problem => {
+    const taken = () => {
+      if (!news || member.newsOut !== news) return
+      member.newsOut = undefined
+      noteHolding()
+    }
+    sent.then(taken, problem => {
       files.error('send', problem, record.id)
       // Its program did not take it, so its sender is told with the rest as the member ends (brigade-service C192).
       if (held) member.held.unshift(held)
-      else if (notice) member.notices.unshift(notice)
+      // News stays out until then.
+      else if (notice && !news) member.notices.unshift(notice)
       return end(member, 'send')
     })
   }
@@ -3050,9 +3059,10 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (held.owner) return [{ kind: 'owner', entry: held.owner.n, digest: pageDigest(held.owner), ...urgent }]
     if (held.text.length > MAX_CARRIED_TEXT) return []
     if (held.firstLine === FIRST_LINES.lead) {
-      // One that led it before a take-over is named, so that it hears of a loss and not the lead of now.
-      const isPast = held.fromLead !== undefined && leadIds.byId(held.fromLead)?.id !== leadOfKey(member.record.lead)?.id
-      return [{ kind: 'lead', ...(isPast ? { from: held.fromLead } : {}), text: held.text, ...urgent }]
+      // One that led it before a take-over is named, so that it hears of a loss and not the lead of now. So is any lead that
+      // sent it to a helper, whose other messages of this kind come from the member that started it.
+      const isNamed = held.fromLead !== undefined && (member.record.depth > 1 || leadIds.byId(held.fromLead)?.id !== leadOfKey(member.record.lead)?.id)
+      return [{ kind: 'lead', ...(isNamed ? { from: held.fromLead } : {}), text: held.text, ...urgent }]
     }
     if (held.firstLine === FIRST_LINES.otherLead) return [{ kind: 'otherLead', ...(held.fromLead === undefined ? {} : { from: held.fromLead }), text: held.text, ...urgent }]
     if (held.fromMember !== undefined) return [{ kind: 'peer', from: held.fromMember, text: held.text, ...urgent }]
@@ -3157,8 +3167,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       if (!from || from === member) return undefined
       return { text: markForged(carried.text), firstLine: FIRST_LINES.member(from.record.name, from.record.harness), isPeer: true, fromMember: from.record.id, ...urgent }
     }
-    // A message of the lead's own is that lead's still when another takes the member over.
-    const from = carried.from === undefined && carried.kind === 'lead' ? leadOfKey(member.record.lead)?.id : carried.from
+    // A message of the lead's own is that lead's still when another takes the member over. A helper's may be of the member that started it.
+    const from = carried.from === undefined && carried.kind === 'lead' && member.record.depth === 1 ? leadOfKey(member.record.lead)?.id : carried.from
     return { text: markForged(carried.text), firstLine: carried.kind === 'lead' ? FIRST_LINES.lead : FIRST_LINES.otherLead, isPeer: false, ...urgent, ...(from !== undefined && leadIds.byId(from) ? { fromLead: from } : {}) }
   }
 
@@ -3181,9 +3191,11 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     for (const news of carried.news ?? []) putNews(id, news)
   }
 
+  const namesOf = (ids: readonly string[]) => ids.flatMap(id => members.get(id)?.record.name ?? [])
+
   /** Puts news of lost messages in a lead's inbox, in words made here from ids and a count. News of a crash wakes nobody. */
   function putNews(lead: string, news: CarriedNews): void {
-    const names = (news.kind === 'lost' ? [news.member] : news.members).flatMap(id => members.get(id)?.record.name ?? [])
+    const names = namesOf(news.kind === 'lost' ? [news.member] : news.members)
     if (names.length === 0 && (news.kind === 'lost' || news.members.length > 0)) return
     inboxes.put(lead, news.kind === 'lost' ? { text: INBOX_SAYS.lostHeld(names[0], news.count), news } : { text: INBOX_SAYS.lostInCrash(names), isRiding: true, news })
   }
@@ -3330,8 +3342,9 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       if (terminal?.phase !== 'held' && terminal?.phase !== 'back') return []
       const { openedAt, was, guest, holder, child } = terminal
       const carried = carriedMember(member, { held: member.held, isPaused: member.paused === true })
-      // Any copy may read this file, and an older one drops all of it for a key it does not know: another lead stays unnamed.
-      carried.held = carried.held.map(one => (one.kind === 'otherLead' ? { ...one, from: undefined } : one))
+      // Any copy may read this file, and an older one drops all of it for a key it does not know: no lead is named, and
+      // the lead of now stands for one that led the member before.
+      carried.held = carried.held.map(one => (one.kind === 'otherLead' || one.kind === 'lead' ? { ...one, from: undefined } : one))
       return [{ member: carried, openedAt, was, ...(guest === undefined ? {} : { guest }), ...(holder ? { holder } : {}), ...(child ? { child } : {}) }]
     })
     const isKept = writeTerminals(folder, kept)
@@ -3777,12 +3790,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (taken.merged !== undefined) {
       // The room knows a chat by its id, so a lead whose id changes is out, and is told.
       room.gone(taken.merged, false)
-      const crashed = inboxes.takeCrashes(taken.merged, lead.id)
       inboxes.merge(taken.merged, lead.id)
-      if (crashed) {
-        putNews(lead.id, { kind: 'crash', members: crashed })
-        noteHolding()
-      }
     }
     if (name !== undefined) {
       const isTaken = typeof name === 'string' && ([...members.values()].some(m => m.record.name === name && isLive(m.record)) || leadIds.all().some(other => other !== lead && other.name === name && isLiveLead(other)))

@@ -118,7 +118,7 @@ async function threeHeld(t: TestContext, { hasProgram = true } = {}) {
   };
   /** Empties both leads' inboxes. */
   const forget = () => { for (const who of [lead, other]) inbox(who); };
-  return { call, crash, end, connect: () => connect(home), file: (name: string) => join(home, 'data', name), restart, back, inbox, notes, forget, ofOwner, ids: [lead, other].map(who => members.leadIdOf(who)) as [string, string], harness, lead, other, a: a!, b: b! };
+  return { call, crash, end, connect: () => connect(home), connectTo: connect, file: (name: string) => join(home, 'data', name), restart, back, inbox, notes, forget, ofOwner, ids: [lead, other].map(who => members.leadIdOf(who)) as [string, string], harness, lead, other, a: a!, b: b! };
 }
 
 /** News of a crash that names `a`: the members come in the order of their ids, which are random. */
@@ -296,4 +296,56 @@ test('brigade-service C190 (GRIM-770): a holding.json with a reason that no copy
   const lead = await at.back(at.ids[0]);
   assert.equal(at.notes(lead), '');
   assert.equal(count(await at.call(lead, 'status'), 'notResumed'), 0);
+});
+
+// Holds brigade-service C190.
+for (const isRefused of [false, true])
+  test(`brigade-service C192 (GRIM-772): news that a member's program ${isRefused ? 'refused' : 'has not taken yet'} is not lost in a crash`, async t => {
+    const at = await threeHeld(t);
+    at.b.events.state('working');
+    await at.call(at.lead, 'stop', { member: 'a' });
+    at.forget();
+    // The program neither takes the news nor ends before the crash.
+    at.b.problem = isRefused ? new Error('refused') : new Promise(() => {});
+    at.b.onStop = () => new Promise(() => {});
+    at.b.events.state('idle');
+    await settle();
+    await at.crash();
+    for (const id of at.ids) assert.match(at.inbox(await at.back(id)), NAMES_A);
+  });
+
+test('brigade-service C192 (GRIM-772): a member that ends before it took news of a loss has its lead told, once', async t => {
+  const at = await threeHeld(t);
+  at.b.events.state('working');
+  await at.call(at.lead, 'stop', { member: 'a' });
+  at.forget();
+  const { promise, reject } = Promise.withResolvers<void>();
+  at.b.problem = promise;
+  at.b.events.state('idle');
+  await settle();
+  at.b.events.failed('ended');
+  reject(new Error('it has ended'));
+  await settle();
+  assert.equal(count(at.inbox(at.lead), INBOX_SAYS.lostHeld('a', 1)), 1);
+});
+
+test('brigade-service C192 (GRIM-772): what a member sent its helper is told to that member\'s lead of now, after a restart and a take-over', async t => {
+  const at = await threeHeld(t);
+  at.harness.members.get('b')!.events.state('working');
+  assert.match(await at.call(at.connectTo(at.b.worktree), 'start', request({ folder: at.b.worktree, name: 'c' })), /^Started/);
+  const c = at.harness.members.get('c')!;
+  c.events.session('session-c');
+  c.events.state('idle');
+  c.events.state('working');
+  assert.equal(await at.call(at.connectTo(at.b.worktree), 'send', { member: 'c', message: 'Look at the tides.' }), 'held');
+  at.forget();
+  at.harness.holdsResume = true;
+  await at.restart();
+  const next = await at.back(at.ids[1]);
+  mock.timers.tick(11 * 60_000);
+  assert.match(await at.call(next, 'take_over', { member: 'b' }), /^You are now the lead/);
+  for (const member of ['b', 'c']) await at.call(next, 'stop', { member });
+  assert.equal(count(at.inbox(next), INBOX_SAYS.lostHeld('c', 1)), 1);
+  assert.equal(count(at.inbox(await at.back(at.ids[0])), 'c has ended'), 0);
+  await at.call(next, 'stop', { member: 'a' });
 });
