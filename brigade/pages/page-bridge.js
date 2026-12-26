@@ -137,15 +137,16 @@
 
   /* The page ends above the dock, whatever its height: a notice or the detached
    * banner makes it taller while the page is open. */
+  var measureDock = function () {};
   function reserveDockRoom(dock) {
     var root = document.documentElement;
-    function measure() {
+    measureDock = function () {
       /* The room is taken off the window's height, so what the app covers at the top is in it too. */
       root.style.setProperty('--sp-dock-h', 'calc(' + dock.offsetHeight + 'px + var(--sp-safe-top, 0px))');
-    }
+    };
     root.classList.add('sp-hosted');
-    measure();
-    if (typeof ResizeObserver === 'function') new ResizeObserver(measure).observe(dock);
+    measureDock();
+    if (typeof ResizeObserver === 'function') new ResizeObserver(measureDock).observe(dock);
   }
 
   var barRefs = null;
@@ -1293,6 +1294,8 @@
       var isFull = (app.getHostContext() || {}).displayMode === 'fullscreen';
       root.classList.toggle('sp-in-chat', !isFull);
       if (isFull) return;
+      /* The dock's own observer may come a frame later, and the page would ask for a height with the old dock in it. */
+      measureDock();
       var box = root.getBoundingClientRect();
       void app.sendSizeChanged({ width: Math.ceil(box.width), height: Math.min(Math.ceil(box.height), MAX_IN_CHAT_PX) }).catch(function () {});
     }

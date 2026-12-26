@@ -1628,6 +1628,9 @@ test('a page in a Claude chat is as tall as what it shows, up to 640 px, also af
       return height;
     };
     const height = await fits('as it opens');
+    // One height for the line it opens with, and one for the page: any other makes the card jump.
+    const asked = await pane.js('[...new Set(window.__heights)]');
+    assert.ok(asked.length <= 2, `${what}: the heights it asked for as it opened: ${asked}`);
     assert.equal(height < 640, what === 'self-check', `${what}: ${height}`);
     // The same page with little in it, and then with much.
     const holds = (px: number) => pane.iframeJs(`(() => { const block = document.createElement('div'); block.style.height = '${px}px'; document.getElementById('skill-mount').replaceChildren(block); })()`);
