@@ -18,7 +18,7 @@ import type { Report } from './reports.ts';
 import { openSeats } from './seats.ts';
 import type { Service } from './service.ts';
 import { browser as linkCatcher, checkout, connect, request, standIn, whyOf } from './stand-in.mts';
-import { APP_WORDS, PANEL_REFUSALS, SEAT_REFUSALS } from './words.ts';
+import { APP_WORDS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS } from './words.ts';
 
 const LEAD = '0a1b2c3d-0000-4000-8000-00000000000a';
 const OTHER = '0a1b2c3d-0000-4000-8000-00000000000b';
@@ -142,7 +142,8 @@ test("GRIM-767: the page shows the lead that the chat's own mod reported, as tex
 
   assert.equal((await lead.tool('panel_request_detail', { request: id })).structuredContent.input, 'npm run tides');
   assert.deepEqual((await lead.tool('panel_member_messages', { member: cards[0].member.id })).structuredContent.isUntrusted, true);
-  for (const name of READS) assert.equal(refusal(await lead.tool(name, { lead: OTHER, request: id, member: cards[0].member.id })).startsWith('Refused: '), true, name);
+  const inputs = { panel_snapshot: {}, panel_request_detail: { request: id }, panel_member_messages: { member: cards[0].member.id } };
+  for (const [name, args] of Object.entries(inputs)) assert.equal(refusal(await lead.tool(name, { ...args, lead: OTHER })), `Refused: ${PANEL_REFUSALS.lead}.`, name);
   assert.equal(refusal(await lead.tool('panel_snapshot', { lead: OTHER })), `Refused: ${PANEL_REFUSALS.lead}.`);
 
   const beside = await chat();
@@ -226,13 +227,13 @@ test('GRIM-767: a press for a member acts as the owner does, on this lead alone'
 
   const beside = await chat();
   await beside.report({ session: OTHER });
-  for (const name of ['panel_stop_member', 'panel_send_member', 'panel_open_terminal']) assert.match(refusal(await beside.tool(name, { member: member.id, text: 'Stop.' })), /^Refused: /, name);
+  for (const [name, args] of [['panel_stop_member', {}], ['panel_send_member', { text: 'Stop.' }], ['panel_open_terminal', {}]] as [string, object][]) assert.equal(refusal(await beside.tool(name, { member: member.id, ...args })), `Refused: ${REFUSALS.member}.`, name);
   assert.equal(refusal(await beside.tool('panel_stop_member', { lead: LEAD, member: member.id })), `Refused: ${PANEL_REFUSALS.lead}.`);
   assert.equal((await lead.tool('panel_stop_member', { member: member.id })).isError, undefined);
 });
 
 test("GRIM-767: what the chat's mod does reaches it from the page, once it has a seat, and is refused until then", async () => {
-  const { web, links } = linkCatcher();
+  const { web, links, signIn } = linkCatcher();
   await serve({ web });
   const lead = await chat();
   const entry = { id: '1', at: 1000, level: 2, source: 'lead', waiting: false, work: 'GRIM-1', question: 'Which?', options: ['a', 'b'], pick: 'a', why: 'It is.', undo: 'Pick b.', revisit: '', answers: '' };
@@ -248,6 +249,7 @@ test("GRIM-767: what the chat's mod does reaches it from the page, once it has a
   assert.deepEqual((await pressed('panel_mark_decision', flag)).act, { act: 'mark', state: 'flagged', entries: [{ id: '1', at: 1000 }] });
   assert.equal((await lead.tool('panel_open_browser')).structuredContent.isOpen, true);
   assert.equal(links.length, 1);
+  await (await signIn()).leave();
   assert.deepEqual((await pressed('panel_send_line', { line: 'Merge PR #7 in o/r.' })).act, { act: 'say', line: 'Merge PR #7 in o/r.' });
   const { act, given } = await pressed('panel_toggle_todo', { id: 't1', isTicked: true });
   assert.deepEqual([act, given.isError], [{ act: 'tick', todo: 't1', isTicked: true }, undefined]);

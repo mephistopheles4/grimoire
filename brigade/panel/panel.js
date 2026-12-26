@@ -445,6 +445,8 @@
     else mark('over'); // Skipping never leaves the page.
   });
 
+  /** The lead a press names: the chosen one. In Claude's chat a cleared chat leads anew, so there it is the one the page drew. */
+  const leadPressed = () => lead ?? (host.app === 'claude-code' ? snap?.activeLead : undefined);
   const OF_NO_LEAD = ['panel_mic_command', 'panel_open_plan'];
   /**
    * One press that calls the service. Its control stays off until what it did is drawn (X7, D7).
@@ -457,8 +459,7 @@
     if (old) old.until = old.at + SHOWN_FOR;
     ui.busy.set(place, { word, after: Infinity });
     render();
-    // In Claude's chat a cleared chat leads anew, so a press names the lead it was drawn for.
-    const pressedFor = lead ?? (host.app === 'claude-code' ? snap?.activeLead : undefined);
+    const pressedFor = leadPressed();
     const { data, refused, hasEnded: isOver } = await host.call(tool, !pressedFor || OF_NO_LEAD.includes(tool) ? inputs : { ...inputs, lead: pressedFor });
     const answeredAt = turn;
     if (isOver) end();
@@ -1201,7 +1202,8 @@
     const cards = snap.cards.filter(({ uid }) => chosen.includes(uid)).map(({ title, member }) => (member ? { title, member: member.id } : { title }));
     for (const uid of chosen) isDismissed ? dismissed.add(uid) : dismissed.delete(uid);
     dismissing.calls += 1;
-    const { data, refused, hasEnded: isOver } = await host.call('panel_dismiss', { cards, isDismissed, ...(lead === undefined ? {} : { lead }) });
+    const pressedFor = leadPressed();
+    const { data, refused, hasEnded: isOver } = await host.call('panel_dismiss', { cards, isDismissed, ...(pressedFor ? { lead: pressedFor } : {}) });
     dismissing.calls -= 1;
     dismissing.after = turn;
     if (isOver) end();

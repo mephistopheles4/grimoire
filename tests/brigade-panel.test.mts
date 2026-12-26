@@ -2096,6 +2096,20 @@ test("GRIM-767: a press beside Claude's chat goes to the service, a line for the
   assert.deepEqual(callsOf('panel_set_autonomy'), [{ tool: 'panel_set_autonomy', lead: LEAD, level: 1 }]);
   assert.deepEqual(callsOf('panel_send_line'), [{ tool: 'panel_send_line', lead: LEAD, line: 'Autonomy level is now Manual. Call read_autonomy before continuing.' }]);
   assert.deepEqual(app.messages, []);
+  const failed = await openPage({ cards: [failedCard('berth-planner')] }, { host: 'claude-code', context: { displayMode: 'fullscreen' }, isText: true });
+  await failed.press('Dismiss berth-planner');
+  assert.equal(failed.callsOf('panel_dismiss')[0].lead, LEAD);
+});
+
+test("GRIM-767: beside Claude's chat a member's messages that could not be read are asked for again after 5 seconds, and no sooner", async () => {
+  const opened = await openPage({ cards: [writes('tide-tables', writer([]).kept)] }, { host: 'claude-code', context: { displayMode: 'fullscreen' }, isText: true, tools: { panel_member_messages: () => 'no' } });
+  await chatWith(opened, 'tide-tables');
+  const reads = () => opened.callsOf('panel_member_messages').length;
+  assert.equal(reads(), 1);
+  await opened.passed(4900);
+  assert.equal(reads(), 1);
+  await opened.passed(200);
+  assert.equal(reads(), 2);
 });
 
 test("GRIM-767: a page that Claude moves beside the chat and back becomes whole, and small again", async () => {
