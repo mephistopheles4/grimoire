@@ -13,7 +13,7 @@ import { quickAction } from '../quick.ts';
 import type { Card } from '../types';
 import { cardPrs, leadRepoOf, prRows, prRowsOf, pullsSaidBy } from '../view.ts';
 import { fakeGithub, pull } from './fake-github.mts';
-import type { Broken, Github, Pull } from './fake-github.mts';
+import type { Broken, Check, Github, Pull } from './fake-github.mts';
 import type { DispatchRecord } from './files.ts';
 import { openLeads } from './leads.ts';
 import { openMembers } from './members.ts';
@@ -666,6 +666,36 @@ test('GRIM-691: an open pull request that GitHub answers for in another form is 
   pulls.keep(APP, A);
   await settled();
   assert.deepEqual(words(readings[0]), { unread: [2], prs: [[1, 'is ready to merge']] });
+});
+
+test('GRIM-769: a pull request is judged by the newest run of each workflow, where GitHub cancelled its draft run or the twin of one push', async t => {
+  plant(A, [1, 2, 3, 4].map(n => card(`m${n}`, { pr: String(n), repo: 'owner/repo' })));
+  // As GitHub answered for such a pull request on 2026-12-26: the job was cancelled before its name was filled in.
+  const unnamed = "(github.event_name != 'pull_request' || !github.event.pull_request.draft) && 'check' || 'check (fast)'";
+  const draftRun: Check[] = [
+    { name: 'linux', conclusion: 'CANCELLED', at: '2026-12-26T08:38:53Z' }, { name: 'macos', conclusion: 'SKIPPED', at: '2026-12-26T08:38:51Z' },
+    { name: unnamed, conclusion: 'CANCELLED', at: '2026-12-26T08:39:26Z' },
+  ].map(one => ({ ...one, workflow: 'check', run: 4444 }));
+  const fullRun = (conclusion: string): Check[] => [
+    { name: 'linux', conclusion: 'SUCCESS', at: '2026-12-26T08:39:28Z' }, { name: 'macos', conclusion: 'SUCCESS', at: '2026-12-26T08:39:28Z' },
+    { name: 'check', conclusion, at: '2026-12-26T08:50:29Z' },
+  ].map(one => ({ ...one, workflow: 'check', run: 4445 }));
+  const checks = [...draftRun, { name: 'pr-title', conclusion: 'SUCCESS', workflow: 'pr-title', run: 2286 }, ...fullRun('SUCCESS'), { context: 'CodeQL', state: 'SUCCESS' }];
+  // Two runs that one push started in the same second.
+  const at = '2026-12-26T08:41:22Z';
+  const twins: Check[] = [
+    { name: 'list the skills', conclusion: 'SUCCESS', run: 3984 }, { name: 'scan', conclusion: 'SUCCESS', run: 3984 },
+    { name: 'list the skills', conclusion: 'CANCELLED', run: 3982 }, { name: 'scan ${{ matrix.dir }}', conclusion: 'CANCELLED', run: 3982 }, { name: 'scan', conclusion: 'CANCELLED', run: 3982 },
+  ].map(one => ({ ...one, workflow: 'skillspector', at }));
+  const { pulls, readings } = opened(t, { 'owner/repo': [
+    pull('owner/repo', 1, { ...green, checks }),
+    pull('owner/repo', 2, { checks, reviews: [{ id: 'r1', state: 'APPROVED', as: 'OWNER', by: 'carol' }] }),
+    pull('owner/repo', 3, { ...green, checks: [...draftRun, ...fullRun('CANCELLED')] }),
+    pull('owner/repo', 4, { ...green, checks: twins }),
+  ] });
+  pulls.keep(APP, A);
+  await settled();
+  assert.deepEqual(words(readings[0]), { unread: [], prs: [[1, 'is ready to merge'], [2, 'is approved and green, but GitHub blocks its merge'], [3, 'has failed checks'], [4, 'is ready to merge']] });
 });
 
 test('GRIM-455: checks and reviews past the first 100 count, and a failed check on the second page says failed', async t => {
