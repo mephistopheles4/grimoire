@@ -1476,7 +1476,7 @@
   /** One message: the member's in plain type at the left, the owner's or a guest's on a fill at the right with where it went under it (M3, M4). */
   function message({ n, at, text, from, guest, delivery, unsure, leadSaw, noLead }, name, member) {
     if (from !== 'owner') {
-      return h('li', { key: n, class: 'theirs' },
+      return h('li', { key: n },
         h('p', { class: 'by' }, h('span', { class: 'strong any' }, name), h('span', { class: 'small soft' }, when(at))),
         body(member, n, text));
     }

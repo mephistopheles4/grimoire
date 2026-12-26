@@ -3284,6 +3284,9 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
     const state = document.querySelector('.chat-head .grow');
     const isWideInside = [...document.querySelectorAll('.wide')].map(node => node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX === 'auto').join() === 'true,true,true,true';
     const isLinkHeld = [...document.querySelectorAll('.linked, .linked > *')].every(node => getComputedStyle(node).unicodeBidi === 'isolate');
+    // Each of the member's messages is as wide as the box, whatever it holds (GRIM-797).
+    const edgesOf = (node: Element) => { const { left, right } = node.getBoundingClientRect(); return `${Math.round(left)} ${Math.round(right)}`; };
+    const isFull = [...document.querySelectorAll('.conversation > ul > li:not(.mine)')].every(node => edgesOf(node) === edgesOf(document.querySelector('.writer')!));
     let over = isOver() || state!.scrollWidth > state!.clientWidth;
     const isLastSeen = () => document.querySelector('.chat .request')!.getBoundingClientRect().bottom <= document.querySelector('.chat-box')!.getBoundingClientRect().top;
     const isBoxSeen = () => box!.getBoundingClientRect().top > 0 && box!.getBoundingClientRect().bottom < document.querySelector('footer')!.getBoundingClientRect().bottom;
@@ -3299,9 +3302,9 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
     const isUp = up > 0 && scroller!.scrollTop === up && isBoxSeen();
     document.getElementById('chat-stop')!.click();
     over ||= isOver();
-    return { over, isWideInside, isLinkHeld, opened, grown, staysUp: isUp };
+    return { over, isWideInside, isLinkHeld, isFull, opened, grown, staysUp: isUp };
   });
-  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { over: false, isWideInside: true, isLinkHeld: true, opened: true, grown: true, staysUp: true }])));
+  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { over: false, isWideInside: true, isLinkHeld: true, isFull: true, opened: true, grown: true, staysUp: true }])));
 });
 
 // --- the panel's motion and its scroll bar (GRIM-586, X6 and F7a): each needs a real layout ---
