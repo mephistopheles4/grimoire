@@ -10,8 +10,8 @@ import { oneLine } from './roster.ts'
 
 /**
  * What became of a message the owner wrote: `delivered`, the member has it; `mid-work`, it took it inside its turn;
- * `held`, it gets it when its turn ends; `paused`, it waits while the member is paused; `lost`, an earlier run of the
- * service held it when that run stopped.
+ * `held`, it gets it when its turn ends; `paused`, it waits while the member is paused; `lost`, the member ended before it
+ * took it, or an earlier run of the service held it when that run stopped.
  */
 export type Delivery = 'delivered' | 'mid-work' | 'held' | 'paused' | 'lost'
 
