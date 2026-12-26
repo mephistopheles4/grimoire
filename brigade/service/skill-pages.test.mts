@@ -944,7 +944,7 @@ const NO_SIGNAL = () => new AbortController().signal;
 const PAGE_TEXT = 'Words of the page.\nMore of its words.';
 
 /** The page tools for one Codex chat with a pane, and one chat with none, over real page hosts. */
-function pageTools({ opener = () => undefined, ...times }: { opener?: () => unknown; ackTimeoutMs?: number; waitTimeoutMs?: number; undrawnMs?: number | undefined; now?: () => number } = {}) {
+function pageTools({ opener = () => undefined, ...times }: { opener?: () => unknown; holdMs?: number; ackTimeoutMs?: number; ledWaitMs?: number; waitTimeoutMs?: number; undrawnMs?: number | undefined; now?: () => number } = {}) {
   const dir = nextDir();
   const notices: Notice[] = [];
   const openedUrls: string[] = [];
@@ -1328,6 +1328,73 @@ test('a Reset in the browser holds for an older card of a page that was in a Cla
   await until(async () => (await page({ op: 'init', pageId, quiet: true })).structuredContent!.clearedAt > at, 'the service remembers the reset');
   await call('skill_page_close', { pageId }, 'toolu_2');
   assert.deepEqual((await page({ op: 'init', pageId, key, at, state: { pick: 'mine' } })).structuredContent, { closed: true, isKept: false, isOld: true });
+});
+
+test('in a Claude chat the contract page holds a call from its opening to its send, which lets the model read and work it, and no other page does (GRIM-719)', async () => {
+  let time = 1_000_000;
+  const { call, page } = claudeTools({ holdMs: 20, now: () => time });
+  const open = async (skill: string, card: string) => {
+    const { pageId } = (await call('skill_page_open', { skill, data: { title: 'Box' }, surface: 'mcp-app' }, card)).structuredContent!;
+    return { pageId, ...(await page({ op: 'init', pageId, quiet: true })).structuredContent! } as Args;
+  };
+  const says = async (pageId: unknown, tool = 'skill_page_read', more = {}) => (await call(tool, { pageId, ...more }, 'toolu_model')).content[0]!.text;
+  const refused = (key: 'notLive' | 'pagePaused') => `Refused: ${SKILL_PAGE_REFUSALS[key]}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS[key]}`;
+
+  const box = await open('eagle-eye', 'toolu_box');
+  assert.equal(box.isLed, undefined);
+  assert.equal(await says(box.pageId), refused('notLive'));
+  assert.deepEqual((await page({ op: 'poll', pageId: box.pageId, view: box.view, rev: box.rev })).structuredContent, { ok: true, isOver: true });
+
+  const { pageId, view, rev, isLed } = await open('contract', 'toolu_1');
+  assert.equal(isLed, true);
+  const hold = async (more: Args = {}) => (await page({ op: 'poll', pageId, view, rev, hold: true, ...more })).structuredContent!;
+  // The model may ask before the page's first call has come, and between two of them.
+  const read = says(pageId);
+  const { commands, heldMs } = await hold();
+  assert.deepEqual([commands.map((one: Args) => one.kind), heldMs], [['read'], 0]);
+  const next = hold({ op: 'ack', requestId: commands[0].id, ok: true, result: { controls: [], state: 'ON-THE-PAGE' } });
+  assert.match(await read, /ON-THE-PAGE/);
+  time += 7;
+  const { commands: none, heldMs: held } = await next;
+  assert.deepEqual([none, held], [[], 7], 'the answer to a command is held as well, and says how long');
+
+  assert.deepEqual((await hold({ isLast: true })).commands, []);
+  assert.equal(await says(pageId), refused('pagePaused'));
+  await hold();
+  const act = says(pageId, 'skill_page_act', { op: 'press', index: 0 });
+  const [pressed] = (await hold({ isLast: true })).commands;
+  assert.equal(pressed.kind, 'act');
+  await page({ op: 'ack', pageId, view, rev, requestId: pressed.id, ok: true });
+  assert.match(await act, /^<skill_page_data/);
+
+  const older = (await page({ op: 'init', card: 'toolu_1', quiet: true })).structuredContent!;
+  await call('skill_page_open', { skill: 'contract', data: { title: 'Box' }, surface: 'mcp-app', pageId }, 'toolu_2');
+  const newer = (await page({ op: 'init', card: 'toolu_2', quiet: true })).structuredContent!;
+  assert.deepEqual(await hold({ view: older.view }), { ok: true, isOver: true }, 'the newest card has the held call');
+  assert.equal((await page({ op: 'init', card: 'toolu_1', quiet: true })).structuredContent!.isLed, undefined, 'an older card that loads again does not take it');
+  assert.deepEqual((await hold({ view: newer.view })).commands, []);
+  const late = [says(pageId), says(pageId, 'skill_page_act', { op: 'press', index: 0 })];
+  assert.deepEqual((await page({ op: 'submit', pageId, view: newer.view, rev, text: 'mine' })).structuredContent, { ok: true });
+  assert.deepEqual(await Promise.all(late), [refused('notLive'), refused('notLive')], 'what was asked before the send ends with it');
+  assert.deepEqual(await hold({ view: newer.view }), { ok: true, isOver: true });
+  assert.equal(await says(pageId), refused('notLive'), 'the send ended it');
+  assert.equal((await page({ op: 'init', card: 'toolu_2', quiet: true })).structuredContent!.isLed, undefined, 'a card that loads again after the send holds no call');
+  await call('skill_page_open', { skill: 'contract', data: { title: 'Box' }, surface: 'mcp-app', pageId }, 'toolu_3');
+  const reopened = (await page({ op: 'init', card: 'toolu_3', quiet: true })).structuredContent!;
+  assert.equal(reopened.isLed, true, 'the next opening starts it again');
+  assert.deepEqual((await hold({ view: reopened.view })).commands, [], 'and runs nothing that was asked before the send');
+  await page({ op: 'popout', pageId, view: reopened.view, rev });
+  assert.deepEqual(await hold({ view: reopened.view }), { ok: true, isOver: true }, 'the browser has the page');
+});
+
+test('in a Claude chat a contract page whose held call never comes is not live after one wait, and no later card runs what was asked (GRIM-719)', async () => {
+  const { call, page } = claudeTools({ holdMs: 20, ledWaitMs: 30 });
+  const { pageId } = (await call('skill_page_open', { skill: 'contract', data: { title: 'Box' }, surface: 'mcp-app' }, 'toolu_1')).structuredContent!;
+  const first = (await page({ op: 'init', card: 'toolu_1', quiet: true })).structuredContent!;
+  assert.match((await call('skill_page_act', { pageId, op: 'press', index: 0 }, 'toolu_model')).content[0]!.text, new RegExp(`^Refused: ${SKILL_PAGE_REFUSALS.notLive}`));
+  assert.deepEqual((await page({ op: 'poll', pageId, view: first.view, rev: first.rev, hold: true })).structuredContent, { ok: true, isOver: true });
+  const { view, rev } = (await page({ op: 'init', card: 'toolu_1', quiet: true })).structuredContent!;
+  assert.deepEqual((await page({ op: 'poll', pageId, view, rev, hold: true })).structuredContent!.commands, []);
 });
 
 test('in Claude the card of a page in the browser leaves the browser copy the live one, and Open in browser gives the link only when nothing opened (GRIM-719)', async () => {

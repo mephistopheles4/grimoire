@@ -331,7 +331,7 @@ async function getBrowser() {
   return made;
 }
 
-async function openServiceAndClient({ opener, greeting = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } } }: { opener?: (url: string) => unknown; greeting?: object } = {}) {
+async function openServiceAndClient({ opener, holdMs = 5_000, ledWaitMs = 10 * HANG_MS, greeting = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } } }: { opener?: (url: string) => unknown; holdMs?: number; ledWaitMs?: number; greeting?: object } = {}) {
   const dir = nextDir();
   const pipe = process.platform === 'win32'
     ? `\\\\.\\pipe\\grimoire-spb-${process.pid}-${seq}`
@@ -345,9 +345,10 @@ async function openServiceAndClient({ opener, greeting = { capabilities: { exten
     harnesses: new Map([['stand-in', harness]]) as unknown as Parameters<typeof startService>[0]['harnesses'],
     skillPages: {
       opener: (url: string) => { openedUrls.push(url); return opener?.(url) as boolean | undefined; },
-      holdMs: 5_000,
+      holdMs,
       // No test here may meet these: one that ran out would look like an answer.
       ackTimeoutMs: 10 * HANG_MS,
+      ledWaitMs,
       waitTimeoutMs: 10 * HANG_MS,
       authTimeoutMs: 10 * HANG_MS,
       selfCheckHoldMs: 5_000,
@@ -1397,6 +1398,7 @@ for (const [skill, path] of SKILL_PAGES) {
     for (const opening of ['data', 'text', 'never'] as const) {
       const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' }, ...inClaude(`toolu_${opening}`) });
       const host = await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE);
+      host.answers.poll = BY_APP;
       const pane = await openTab(host.urlOf(0, { opening, strip: true, card: `toolu_${opening}` }));
       await waitFor(async () => (opening === 'never' && await pane.iframeJs(RUN_DUE), (await statusIn(pane)) === 'Ready'), `${opening}: the page starts`);
       assert.equal(await pane.iframeJs('Boolean(window.__skillPageHost)'), true, `${opening}: the page is drawn`);
@@ -1406,7 +1408,7 @@ for (const [skill, path] of SKILL_PAGES) {
       host.personActed = true;
       await pane.iframeJs("document.querySelector('[data-send]').click()");
       await waitFor(async () => (await pane.iframeJs(NOTICE)) === 'Sent to chat.', `${opening}: the send is queued`);
-      assert.deepEqual(opsOf(host), ['init', 'submit'], `${opening}: the page called on its own, and an app may ask the person about each call`);
+      assert.deepEqual(opsOf(host), quietOps(skill, 'init', 'submit'), `${opening}: the page called on its own, and an app may ask the person about each call`);
       assert.equal(await pane.js("window.__uiMessages.some(one => one.method === 'ui/message')"), false, 'the page itself put the send into the chat');
       const status = await client.ask('tools/call', { name: 'status', arguments: {} });
       assert.equal(status.content.filter(({ text }: { text: string }) => text.includes(`<skill_page_data untrusted="true" kind="${skill}"`)).length, 1, JSON.stringify(status));
@@ -1559,12 +1561,13 @@ test('in a Claude chat the card of a page that no browser opened says so', IN_CH
 });
 
 /** A page in a card of a Claude chat, and what the test does with it. The app keeps one draft for each card. */
-async function claudeCards(app?: { keepsDrafts?: boolean }) {
-  const { client, openedUrls } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
+async function claudeCards(app?: { keepsDrafts?: boolean; /** The app lets the contract's page hold a call, for so long. Without it that page is as the others are. */ holds?: number }) {
+  const { client, openedUrls } = await openServiceAndClient({ greeting: CLAUDE_DRAWS, ...(app?.holds ? { holdMs: app.holds } : { ledWaitMs: 200 }) });
   const openTab = await getBrowser();
   const open = (card: string, input: object) => client.ask('tools/call', { name: 'skill_page_open', arguments: { surface: 'mcp-app', ...input }, ...inClaude(card) });
   const show = async (card: string, opened: Opening, before?: AppHost) => {
     const host = before ?? (await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE, undefined, false, app?.keepsDrafts));
+    if (!app?.holds) host.answers.poll = BY_APP;
     const pane = await openTab(host.urlOf(0, { card }));
     cleanups.push(() => pane.close());
     return { host, pane };
@@ -1572,6 +1575,8 @@ async function claudeCards(app?: { keepsDrafts?: boolean }) {
   const ask = (name: string, input: object) => client.ask('tools/call', { name, arguments: input });
   return { ask, open, show, openedUrls };
 }
+/** The calls of a page whose app refuses the held call, which the contract's page asks for once at each start. */
+const quietOps = (skill: string, ...ops: string[]) => ops.flatMap(op => (op === 'init' && skill === 'contract' ? [op, 'poll'] : [op]));
 /** The app has what the page shows now as its draft. A page gives it one a second at most, by a timer. */
 const isKept = (host: AppHost, card: string, pane: Tab) =>
   waitFor(async () => {
@@ -1596,7 +1601,7 @@ for (const [skill, path] of SKILL_PAGES) {
     await waitFor(async () => (await pane.iframeJs(shows)) !== before, 'the change shows');
     const changed = await pane.iframeJs(shows);
     await isKept(host, 'toolu_1', pane);
-    assert.deepEqual(opsOf(host), ['init'], 'a change made a call');
+    assert.deepEqual(opsOf(host), quietOps(skill, 'init'), 'a change made a call');
 
     const read = await ask('skill_page_read', { pageId });
     assert.equal(read.content[0].text.split('\n')[0], `Refused: ${SKILL_PAGE_REFUSALS.notLive}`);
@@ -1612,7 +1617,7 @@ for (const [skill, path] of SKILL_PAGES) {
     host.personActed = true;
     await again.pane.iframeJs(SEND);
     await noticeIs(again.pane, 'Sent to chat.');
-    assert.deepEqual(opsOf(host), ['init', 'init', 'submit']);
+    assert.deepEqual(opsOf(host), quietOps(skill, 'init', 'init', 'submit'));
     // The service has all of it now, so another card of the same page starts with it.
     const next = await show('toolu_2', await open('toolu_2', { skill, path }));
     await isNow(next.pane, 'Ready', 'the next card is drawn');
@@ -1872,6 +1877,130 @@ test('in a Claude chat a page that is gone does not say that the answers are kep
   await noticeIs(pane, 'This page has closed. NEXT: Ask in the chat to open it again.');
   await pane.iframeJs(RUN_DUE);
   assert.ok(host.drafts.get('toolu_1'), 'the app still has them');
+});
+
+/** A held call that no test waits out. A page that nobody uses for 300 s pauses. */
+const LONG_HOLD_MS = 200_000;
+const TOUCH = "document.body.dispatchEvent(new Event('input', { bubbles: true }))";
+const heldCalls = (host: AppHost) => host.hostCalls.map(call => call.arguments).filter(one => one?.op === 'poll' || one?.op === 'ack');
+const NOTICES = 'document.body.innerText';
+
+test('in a Claude chat the agent fills the contract in with the person until the send, with one call held at a time', IN_CHROME, async () => {
+  const { ask, open, show } = await claudeCards({ holds: LONG_HOLD_MS });
+  const path = SKILL_PAGES.find(([skill]) => skill === 'contract')![1];
+  const opened = await open('toolu_1', { skill: 'contract', path });
+  const { host, pane } = await show('toolu_1', opened);
+  await isNow(pane, 'Live', 'the page holds a call');
+  await waitFor(() => heldCalls(host).length === 1, 'the call is on its way');
+  assert.match(await pane.iframeJs(NOTICES), /can read and fill in all of the page, also what you have not sent/);
+  const { pageId } = opened.structuredContent;
+  const [change] = CHANGES.contract;
+  const shows = 'JSON.stringify(window.__skillPageHost.getState().answers)';
+  const before = await pane.iframeJs(shows);
+  await pane.iframeJs(change);
+  await waitFor(async () => (await pane.iframeJs(shows)) !== before, 'the change shows');
+  const changed = await pane.iframeJs(shows);
+  for (let touch = 0; touch < 3; touch++) await pane.iframeJs(TOUCH);
+
+  const read = (await ask('skill_page_read', { pageId })).content[0].text;
+  assert.equal(JSON.stringify(JSON.parse(/^state=(.*)$/m.exec(read)![1]!).answers), changed, 'the agent reads what is not sent');
+  const other = /^\[(\d+)\] radio (?!.*\bchecked\b)/m.exec(read);
+  assert.ok(other, read);
+  const act = await ask('skill_page_act', { pageId, op: 'press', index: Number(other[1]) });
+  assert.match(act.content[0].text, /^<skill_page_data untrusted="true"/);
+  assert.notEqual(await pane.iframeJs(shows), changed, 'and changes it');
+  await waitFor(() => heldCalls(host).length >= 3, 'the answer of the change has come');
+  assert.deepEqual(opsOf(host), ['init', 'poll', 'ack', 'ack'], 'no touch makes a call beside the held one');
+
+  host.personActed = true;
+  for (const step of [change, ...BEFORE_SEND.contract]) await waitFor(() => pane.iframeJs(`(${step}) !== false`), 'the page is ready to send');
+  await pane.iframeJs(SEND);
+  await noticeIs(pane, 'Sent to chat.');
+  await isNow(pane, 'Ready', 'the send ends it');
+  await pane.iframeJs(TOUCH);
+  assert.equal(await statusIn(pane), 'Ready', 'and a touch does not start it again');
+  assert.equal((await ask('skill_page_read', { pageId })).content[0].text.split('\n')[0], `Refused: ${SKILL_PAGE_REFUSALS.notLive}`);
+  assert.equal(heldCalls(host).length, 3);
+  await pane.close();
+  const again = await show('toolu_1', opened, host);
+  await isNow(again.pane, 'Ready', 'the card has loaded again');
+  assert.match(await again.pane.iframeJs(NOTICES), /reads what you send and nothing before that/);
+});
+
+/** The contract in a card whose first held call has reached the app, and a clock that the test moves on. */
+async function heldCard(holds: number) {
+  const path = SKILL_PAGES.find(([skill]) => skill === 'contract')![1];
+  const { ask, open, show } = await claudeCards({ holds });
+  const opened = await open('toolu_1', { skill: 'contract', path });
+  const { host, pane } = await show('toolu_1', opened);
+  const { pageId } = opened.structuredContent;
+  await waitFor(() => heldCalls(host).length > 0, 'the page holds a call');
+  return {
+    host,
+    pane,
+    later: (ms: number) => pane.iframeJs(`(real => { Date.now = () => real() + ${ms}; })(Date.now.bind(Date))`),
+    read: async () => (await ask('skill_page_read', { pageId })).content[0].text.split('\n')[0],
+    wakes: () => ask('skill_page_act', { pageId, op: 'scroll', direction: 'top' }),
+  };
+}
+
+test('in a Claude chat the contract pauses when neither the person nor the agent used it for five minutes, and starts at a touch', IN_CHROME, async () => {
+  const { host, pane, later, read, wakes } = await heldCard(50);
+  /** Two more calls: the first may have been asked before, and the second shows that it was answered. */
+  const goesOn = async (what: string) => {
+    const from = heldCalls(host).length;
+    await waitInCard(async () => heldCalls(host).length >= from + 2, what);
+    assert.equal(heldCalls(host).at(-1).isLast, false, what);
+  };
+  await later(200_000);
+  await goesOn('200 s without use');
+  await wakes();
+  await later(200_000);
+  await goesOn('the agent used it 200 s ago');
+  await pane.iframeJs(TOUCH);
+  await later(200_000);
+  await goesOn('the person used it 200 s ago');
+  await later(100_000);
+  await isNow(pane, 'Ready', 'nobody uses the page');
+  assert.equal(await read(), `Refused: ${SKILL_PAGE_REFUSALS.pagePaused}`);
+  await pane.iframeJs(TOUCH);
+  await goesOn('a touch starts it again');
+  assert.match(await read(), /^<skill_page_data/);
+});
+
+test('in a Claude chat the contract stops its held calls for good at one that was refused or not answered, and at two slow ones in a row', IN_CHROME, async () => {
+  const refused = await heldCard(LONG_HOLD_MS);
+  refused.host.answers.ack = refused.host.answers.poll = BY_APP;
+  void refused.wakes();
+  await isNow(refused.pane, 'Ready', 'the app refused a held call');
+  await refused.pane.iframeJs(TOUCH);
+  assert.deepEqual([await statusIn(refused.pane), heldCalls(refused.host).length], ['Ready', 2], 'no touch asks again');
+
+  const slow = await heldCard(LONG_HOLD_MS);
+  let heldMs = 0;
+  slow.host.passes = (_args, answer) => (answer.structuredContent?.commands ? { ...answer, structuredContent: { ...answer.structuredContent, heldMs } } : answer);
+  for (const [what, ms, held, isStopped] of [
+    ['held for 20 s', 20_000, 20_000, false],
+    ['held for 20 s again', 20_000, 20_000, false],
+    ['as slow as the real app was', 5_400, 0, false],
+    ['and again', 5_400, 0, false],
+    ['a slow one', 7_000, 0, false],
+    ['a quick one', 0, 0, false],
+    ['a slow one again', 7_000, 0, false],
+    ['two in a row', 7_000, 0, true],
+  ] as const) {
+    const from = heldCalls(slow.host).length;
+    heldMs = held;
+    await slow.later(ms);
+    void slow.wakes();
+    if (isStopped) await isNow(slow.pane, 'Ready', what);
+    else await waitInCard(async () => heldCalls(slow.host).length > from, what);
+    if (!isStopped) assert.equal(await statusIn(slow.pane), 'Live', what);
+  }
+
+  const silent = await heldCard(LONG_HOLD_MS);
+  await silent.pane.iframeJs(RUN_DUE);
+  await isNow(silent.pane, 'Ready', 'no answer came in time');
 });
 
 test('in a Claude chat whose app keeps no draft the page says so, and a send that the app held can be made again', IN_CHROME, async () => {

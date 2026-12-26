@@ -61,6 +61,12 @@
     quiet: false,
     rev: 0,
     key: '',
+    /* The agent fills the page in with the person, from the opening to the send: one held call at a time lets it reach the page. */
+    isLed: false,
+    /* How long the service holds one. */
+    holdMs: 0,
+    isHolding: false,
+    usedAt: 0,
     /* What the person did here, which the app keeps with the card: { key, at, state }. */
     draft: null,
     keptDraft: null,
@@ -276,7 +282,7 @@
       refs.dot.textContent = 'Open elsewhere';
       refs.dot.className = 'sp-hosted-status';
     } else if (state.connected) {
-      refs.dot.textContent = state.poppedOut ? 'Popped out' : state.quiet ? 'Ready' : 'Live';
+      refs.dot.textContent = state.poppedOut ? 'Popped out' : state.quiet && !state.isHolding ? 'Ready' : 'Live';
       refs.dot.className = 'sp-hosted-status sp-status-live';
     } else {
       refs.dot.textContent = surface === 'browser' ? 'Reconnecting...' : state.again ? 'Not connected' : 'Connecting...';
@@ -1073,21 +1079,23 @@
     }
   }
 
+  /* Does what the agent asks, and gives the call that says how it went. */
+  function answerTo(cmd) {
+    var said;
+    if (cmd.kind === 'act') said = performAct(cmd.action);
+    else {
+      try {
+        said = { ok: true, result: readControls() };
+      } catch (_) {
+        said = { ok: false };
+      }
+    }
+    return Object.assign({ op: 'ack', pageId: state.pageId, requestId: cmd.id }, said);
+  }
+
   function handleSyncCommand(cmd) {
     if (!cmd || !cmd.id) return Promise.resolve();
-    if (cmd.kind === 'read') {
-      var readRes;
-      try {
-        readRes = { ok: true, result: readControls() };
-      } catch (_) {
-        readRes = { ok: false };
-      }
-      return callSync(Object.assign({ op: 'ack', pageId: state.pageId, requestId: cmd.id }, readRes));
-    }
-    if (cmd.kind === 'act') {
-      var actRes = performAct(cmd.action);
-      return callSync(Object.assign({ op: 'ack', pageId: state.pageId, requestId: cmd.id }, actRes));
-    }
+    if (cmd.kind === 'read' || cmd.kind === 'act') return callSync(answerTo(cmd));
     if (cmd.kind === 'reload') {
       applyReload(cmd);
       state.sentMark = cmd.sentMark || '';
@@ -1207,6 +1215,62 @@
       });
     })();
   }
+
+  /* A call that has no answer by then was asked of somebody who has not said, or it is lost. */
+  var UNANSWERED_MS = 45000;
+  /* Claude looks at a call for some seconds when it asks nobody, 5.4 at most in the real app (2026-12-26). Two calls in a row that
+     took this much longer than they were held were asked of the person. */
+  var ASKED_MS = 6000;
+  var UNUSED_MS = 300000;
+
+  function stopHolding() {
+    state.isLed = false;
+    state.isHolding = false;
+    updateBar();
+  }
+
+  /* One call that the service holds until the agent wants something of the page. It is never made again after one that was refused,
+     asked of the person or not answered. With nobody at the page it pauses, and the next touch starts it. */
+  function holdOpen() {
+    if (!state.isLed || state.isHolding || state.closed || state.poppedOut) return;
+    state.isHolding = true;
+    updateBar();
+    var slow = 0;
+    (function ask(answer) {
+      var began = Date.now();
+      var used = state.usedAt;
+      var isLast = began + state.holdMs - used >= UNUSED_MS;
+      var late = setTimeout(stopHolding, UNANSWERED_MS);
+      callSync(Object.assign(answer || { op: 'poll', pageId: state.pageId }, { hold: true, isLast: isLast })).then(function (res) {
+        clearTimeout(late);
+        slow = Date.now() - began - res.heldMs > ASKED_MS ? slow + 1 : 0;
+        if (res.refused || res.isOver || res.elsewhere || res.closed || slow > 1) stopHolding();
+        var answers = (Array.isArray(res.commands) ? res.commands : []).map(answerTo);
+        if (answers.length) state.usedAt = Date.now();
+        /* The last answer goes with the next held call, which saves one. */
+        var next = state.isHolding ? answers.pop() : undefined;
+        return answers.reduce(function (before, one) {
+          return before.then(function () { return callSync(one); });
+        }, Promise.resolve()).then(function () {
+          if (!state.isHolding) return;
+          if (!next && isLast && state.usedAt === used) {
+            state.isHolding = false;
+            updateBar();
+          } else ask(next);
+        });
+      }).catch(function () {
+        clearTimeout(late);
+        stopHolding();
+      });
+    })();
+  }
+
+  ['click', 'keydown', 'input'].forEach(function (kind) {
+    document.addEventListener(kind, function () {
+      state.usedAt = Date.now();
+      holdOpen();
+    }, true);
+  });
 
   /* The app's id of this card, where it gives one. */
   function cardNow() {
@@ -1345,6 +1409,8 @@
     if (res.skill === 'self-check') linkCheck();
     state.quiet = res.quiet === true;
     window.pageLink.isQuiet = state.quiet;
+    window.pageLink.isLed = state.isLed = res.isLed === true;
+    state.holdMs = Number(res.holdMs) || 0;
     if (state.quiet) {
       state.rev = res.rev;
       state.key = String(res.key);
@@ -1379,6 +1445,8 @@
     showSent();
     /* No command goes to the self-check, and an app may ask the person about each call. */
     if (res.skill !== 'self-check' && !state.quiet) pollLoop();
+    state.usedAt = Date.now();
+    holdOpen();
   }
 
   /* The page's id, from the opening's data or from the line of its own in its text. */
@@ -1522,6 +1590,7 @@
           }, function () { return mark; }).then(saySent);
         });
       }
+      if (state.isLed) stopHolding();
       return saySent(mark);
     }, function () {
       setBarNotice('Failed to send.');
@@ -1622,6 +1691,8 @@
     wasKept: false,
     /* The chat gets what the person sends and can read nothing before that. */
     isQuiet: false,
+    /* But for a page that the agent fills in with the person: until the send it can read all of that one. */
+    isLed: false,
     /* The edges, in px, that the app's own controls cover. A page that places a box against the window keeps it inside them. */
     safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
     saveState: saveState,

@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { pageOf, viewOf } from '../apps.mjs'
+import { HOLD_MS } from './holds.ts'
 import type { Members } from './members.ts'
 import { openSelfChecks, SELF_CHECK } from './self-check.ts'
 import type { SelfCheckResult } from './self-check.ts'
@@ -122,6 +123,10 @@ export type SkillPageSession = {
   version: number
   /** Which data the page has: one more at each reload that changes it. */
   rev: number
+  /** A page in a Claude chat that the lead fills in with the person, from its opening to its send: whose card holds the call. */
+  led?: { view: string; isPaused: boolean }
+  /** Sent from a Claude chat. A card that only loads again after it holds no call. */
+  isSent?: boolean
   /** The app's id of the newest card that shows the page; undefined where the app gives none. */
   newestCard?: string
   /** The copy in the app that has the page: its calls carry this, and the calls of any other change nothing. */
@@ -166,6 +171,7 @@ export type SkillPagesOptions = {
   now?: () => number
   holdMs?: number
   ackTimeoutMs?: number
+  ledWaitMs?: number
   waitTimeoutMs?: number
   /** grimoire's version, and the times of the self-check. */
   version?: string
@@ -247,10 +253,14 @@ const SELF_CHECK_PAGE: SkillBuilderModule = {
 }
 
 /** Brigade writes no answers down for these. */
+/** The page that the lead fills in together with the person, so it holds a call also in a Claude chat. */
+const LED: SkillKind = 'contract'
+/** Claude may look at each call of a page for some seconds, so there a command has longer to come back. */
+const LED_WAIT_MS = 30_000
 const KEEPS_NOTHING: readonly SkillKind[] = ['page', SELF_CHECK]
 
 /** The refusals a page may name by their code. Only the code is the page's. */
-const PAGE_CODES = ['sendProtected', 'resetProtected', 'controlNotFound', 'controlDisabled', 'optionNotFound', 'notTextInput', 'readOnlyInput', 'unknownAct', 'pageDisconnected', 'actTimeout', 'cutOff', 'closed'] as const
+const PAGE_CODES = ['sendProtected', 'resetProtected', 'controlNotFound', 'controlDisabled', 'optionNotFound', 'notTextInput', 'readOnlyInput', 'unknownAct', 'pageDisconnected', 'actTimeout', 'notLive', 'cutOff', 'closed'] as const
 
 const markOf = (mark: unknown): string | undefined => (typeof mark === 'string' && mark && mark.length <= 64 ? mark : undefined)
 
@@ -267,6 +277,8 @@ export type SkillPages = ReturnType<typeof openSkillPages>
 export function openSkillPages(options: SkillPagesOptions) {
   const now = options.now ?? (() => Date.now())
   const holdMs = options.holdMs ?? SKILL_PAGE_DEFAULT_HOLD_MS
+  const ledHoldMs = options.holdMs ?? HOLD_MS
+  const ledWaitMs = options.ledWaitMs ?? LED_WAIT_MS
   const ackTimeoutMs = options.ackTimeoutMs ?? SKILL_PAGE_DEFAULT_ACK_MS
   const waitTimeoutMs = options.waitTimeoutMs ?? SKILL_PAGE_DEFAULT_WAIT_MS
   const storageDir = join(options.dataDir, 'skill-pages')
@@ -298,6 +310,26 @@ export function openSkillPages(options: SkillPagesOptions) {
   const isQuiet = (session: SkillPageSession) => !pageOf(session.host) && session.skill !== SELF_CHECK && session.surface === 'mcp-app' && !session.appAttached
 
   const isKey = (key: unknown): key is string => typeof key === 'string' && key !== '' && sanitizeStateKey(key) === key
+
+  /** Why the lead can't read or work the page now. */
+  function whyNotLive(session: SkillPageSession): string | undefined {
+    if (!isQuiet(session) || session.poppedOut) return undefined
+    if (session.led?.isPaused) return SKILL_PAGE_REFUSALS.pagePaused
+    return session.led ? undefined : SKILL_PAGE_REFUSALS.notLive
+  }
+
+  /** Ends the held call, and what the lead asked for with it: a later card must not run that. */
+  function endLed(session: SkillPageSession): void {
+    if (!session.led) return
+    session.led = undefined
+    session.appCommands = []
+    for (const ack of session.pendingAcks.values()) {
+      clearTimeout(ack.timer)
+      ack.resolve({ ok: false, code: 'notLive', error: SKILL_PAGE_REFUSALS.notLive, next: SKILL_PAGE_REFUSAL_NEXTS.notLive })
+    }
+    session.pendingAcks.clear()
+    wakePolls(session.pageId)
+  }
 
   /** Keeps the draft of a page that is gone, as after a restart of the service, for its next opening. `at`: only over an older one. */
   function keepDraftOf(pageId: string, key: unknown, draft: unknown, at?: number): { isKept: boolean; isOld?: true } {
@@ -448,7 +480,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         next: SKILL_PAGE_REFUSAL_NEXTS.closed,
       })
     }
-    if (!session.appAttached) {
+    if (!session.appAttached && !session.led) {
       return Promise.resolve({
         ok: false,
         code: 'pageDisconnected',
@@ -459,6 +491,8 @@ export function openSkillPages(options: SkillPagesOptions) {
     const id = `cmd-${cmdSeq++}`
     return new Promise(resolve => {
       const timer = setTimeout(() => {
+        // The app held the page's call, or the card is gone.
+        if (session.led) return endLed(session)
         session.pendingAcks.delete(id)
         resolve({
           ok: false,
@@ -710,6 +744,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         const existing = check.session
         const isInBrowser = existing.surface === 'browser' || existing.poppedOut
         noteCard(existing, args.card)
+        existing.isSent = false
         if (JSON.stringify(existing.data) !== JSON.stringify(loaded.data)) {
           forgetSent(existing)
           existing.rev++
@@ -879,12 +914,13 @@ export function openSkillPages(options: SkillPagesOptions) {
       const check = ownSession(args.leadId, args.pageId)
       if ('refused' in check) return check
       const { session } = check
-      if (isQuiet(session) && !session.poppedOut) return { refused: SKILL_PAGE_REFUSALS.notLive }
+      const whyNot = whyNotLive(session)
+      if (whyNot) return { refused: whyNot }
 
       const res: AckResult =
         session.surface === 'browser' || session.poppedOut
           ? await webOf(session).requestRead(session.pageId, ackTimeoutMs)
-          : await sendAppCommandRpc(session, id => ({ id, kind: 'read' }), ackTimeoutMs)
+          : await sendAppCommandRpc(session, id => ({ id, kind: 'read' }), session.led ? ledWaitMs : ackTimeoutMs)
 
       if (!res.ok) return { refused: refusalOf(res.code) }
       return { ok: true as const, envelope: formatReadResult(session, res.result) }
@@ -895,12 +931,13 @@ export function openSkillPages(options: SkillPagesOptions) {
       const check = ownSession(args.leadId, args.pageId)
       if ('refused' in check) return check
       const { session } = check
-      if (isQuiet(session) && !session.poppedOut) return { refused: SKILL_PAGE_REFUSALS.notLive }
+      const whyNot = whyNotLive(session)
+      if (whyNot) return { refused: whyNot }
 
       const res: AckResult =
         session.surface === 'browser' || session.poppedOut
           ? await webOf(session).requestAct(session.pageId, args.action, ackTimeoutMs)
-          : await sendAppCommandRpc(session, id => ({ id, kind: 'act', action: args.action }), ackTimeoutMs)
+          : await sendAppCommandRpc(session, id => ({ id, kind: 'act', action: args.action }), session.led ? ledWaitMs : ackTimeoutMs)
 
       if (!res.ok) return { refused: refusalOf(res.code) }
       const summary = formatSkillPageData({
@@ -1010,6 +1047,9 @@ export function openSkillPages(options: SkillPagesOptions) {
       rev?: unknown
       key?: unknown
       at?: unknown
+      /** From a page that the lead fills in: this answer to a command is held as a poll is, and nobody has used the page for a while. */
+      hold?: unknown
+      isLast?: unknown
       signal: AbortSignal
     }) {
       const op = args.op
@@ -1045,6 +1085,10 @@ export function openSkillPages(options: SkillPagesOptions) {
           session.paneDetached = false
           webOf(session).updatePage(session.pageId, { paneDetached: false })
         }
+        const view = takes ? giveView(session) : undefined
+        // An older card leaves the held call with the newest one.
+        const isLed = quiet && session.skill === LED && !session.poppedOut && !session.isSent && (card === undefined || card === session.newestCard)
+        if (isLed) session.led = { view: view!, isPaused: false }
         return {
           ok: true,
           pageId: session.pageId,
@@ -1061,8 +1105,9 @@ export function openSkillPages(options: SkillPagesOptions) {
           sentMark: session.sentMark,
           // Whether what is sent from the browser copy goes into the chat through this card.
           relays: viewOf(session.host)?.delivers === true,
-          ...(takes ? { view: giveView(session) } : { elsewhere: true }),
+          ...(takes ? { view } : { elsewhere: true }),
           ...(quiet ? { quiet: true, rev: session.rev, key: sanitizeStateKey(session.stateKey), clearedAt: clearedAt(session) } : {}),
+          ...(isLed ? { isLed, holdMs: ledHoldMs } : {}),
         }
       }
 
@@ -1094,8 +1139,33 @@ export function openSkillPages(options: SkillPagesOptions) {
         return answer
       }
 
-      if (op === 'poll') {
-        session.appAttached = true
+      if (op === 'ack') {
+        const reqId = typeof args.requestId === 'string' ? args.requestId : ''
+        if (reqId.startsWith('reload-')) session.viewKey = session.stateKey
+        const pending = session.pendingAcks.get(reqId)
+        if (pending) {
+          clearTimeout(pending.timer)
+          session.pendingAcks.delete(reqId)
+          pending.resolve({
+            ok: args.ok !== false,
+            ...(args.result !== undefined ? { result: args.result } : {}),
+            ...(args.control !== undefined ? { control: args.control } : {}),
+            ...(args.state !== undefined ? { state: args.state } : {}),
+            ...(typeof args.error === 'string' ? { error: args.error } : {}),
+            ...(typeof args.code === 'string' ? { code: args.code } : {}),
+            ...(typeof args.next === 'string' ? { next: args.next } : {}),
+          })
+        }
+        if (args.hold !== true) return { ok: true }
+      }
+
+      if (op === 'poll' || op === 'ack') {
+        /** Another card has the page, it was sent, or the service restarts: this one goes on without a held call. */
+        const isOver = () => isDraft && (session.led?.view !== args.view || options.isRestarting?.() === true)
+        if (isOver()) return { ok: true, isOver: true }
+        if (session.led) session.led.isPaused = false
+        else session.appAttached = true
+        const began = now()
         if (!session.closed && !options.isRestarting?.() && session.appCommands.length === 0 && !args.signal.aborted) {
           await new Promise<void>(resolve => {
             let set = heldPolls.get(session.pageId)
@@ -1121,13 +1191,16 @@ export function openSkillPages(options: SkillPagesOptions) {
               }
               wake()
             }
-            const timer = setTimeout(wake, holdMs)
+            const timer = setTimeout(wake, isDraft ? ledHoldMs : holdMs)
             timer.unref?.()
             args.signal.addEventListener('abort', onAbort, { once: true })
             set.add(wake)
           })
         }
-        if (args.view !== session.view) return { elsewhere: true }
+        if (isOver()) return { ok: true, isOver: true }
+        if (!isDraft && args.view !== session.view) return { elsewhere: true }
+        if (isDraft && args.signal.aborted) endLed(session)
+        if (session.led) session.led.isPaused = args.isLast === true && session.appCommands.length === 0
         const commands = session.appCommands.splice(0)
         return {
           ok: true,
@@ -1136,27 +1209,8 @@ export function openSkillPages(options: SkillPagesOptions) {
           closed: session.closed,
           poppedOut: session.poppedOut,
           commands,
+          ...(isDraft ? { heldMs: now() - began } : {}),
         }
-      }
-
-      if (op === 'ack') {
-        const reqId = typeof args.requestId === 'string' ? args.requestId : ''
-        if (reqId.startsWith('reload-')) session.viewKey = session.stateKey
-        const pending = session.pendingAcks.get(reqId)
-        if (pending) {
-          clearTimeout(pending.timer)
-          session.pendingAcks.delete(reqId)
-          pending.resolve({
-            ok: args.ok !== false,
-            ...(args.result !== undefined ? { result: args.result } : {}),
-            ...(args.control !== undefined ? { control: args.control } : {}),
-            ...(args.state !== undefined ? { state: args.state } : {}),
-            ...(typeof args.error === 'string' ? { error: args.error } : {}),
-            ...(typeof args.code === 'string' ? { code: args.code } : {}),
-            ...(typeof args.next === 'string' ? { next: args.next } : {}),
-          })
-        }
-        return { ok: true }
       }
 
       if (op === 'state') {
@@ -1192,6 +1246,10 @@ export function openSkillPages(options: SkillPagesOptions) {
         const mark = markOf(args.mark)
         const answer = await handleSubmission(session, submitText, args.payload, mark)
         // The page saves nothing before its send. The browser's copy, where there is one, holds the newer answers.
+        if (isDraft && answer.ok) {
+          session.isSent = true
+          endLed(session)
+        }
         if (isDraft && answer.ok && args.state !== undefined && !session.poppedOut && !isTooLarge(args.state)) keepState(session, args.state, false)
         // With a `wakeText` the app may still refuse the send: the page says `sent` once it took it.
         if (answer.ok && answer.wakeText === undefined) session.sentMark = mark
@@ -1205,6 +1263,7 @@ export function openSkillPages(options: SkillPagesOptions) {
           keepState(session, args.state, false)
         }
         session.poppedOut = true
+        endLed(session)
         const opened = session.browserUrl ? { url: session.browserUrl, port: webOf(session).port() ?? 0 } : await registerBrowserSurface(session)
         const { url } = opened
         let openedByHost = isInBrowser && webOf(session).isConnected(session.pageId)
