@@ -1362,9 +1362,9 @@
     return kept && typeof kept.key === 'string' && typeof kept.at === 'number' && kept.state ? { key: kept.key, at: kept.at, state: kept.state } : null;
   }
 
-  /* When the person did what they do now: each time after the one before, also within a millisecond. */
+  /* When the person did what they do now, by the service's clock, for cards on two devices are compared. Each time is after the one before, also within a millisecond. */
   function actedAt() {
-    state.actedAt = Math.max(Date.now(), (state.actedAt || 0) + 1);
+    state.actedAt = Math.max(Date.now() + (state.clockGap || 0), (state.actedAt || 0) + 1);
     return state.actedAt;
   }
 
@@ -1419,6 +1419,7 @@
     state.holdMs = Number(res.holdMs) || 0;
     if (state.quiet) {
       state.rev = res.rev;
+      state.clockGap = res.now ? res.now - Date.now() : 0;
       state.key = String(res.key);
       state.draft = draftNow();
       /* The app has this one already, and Reset must take it away there also when the page doesn't use it. */

@@ -1741,6 +1741,36 @@ for (const [press, isGone] of [['Reset', false], ['Reset', true], ['Send', true]
 }
 
 // Holds page-link C44.
+test('in a Claude chat a page on a device with another clock dates what the person does by the clock of the service', IN_CHROME, async () => {
+  const { open, show } = await claudeCards();
+  const [change] = CHANGES['eagle-eye'];
+  for (const gap of [-600_000, 600_000]) {
+    const card = `toolu_${gap}`;
+    const opened = await open(card, { skill: 'eagle-eye', path: EXAMPLE_BOX });
+    const { host, pane } = await show('none', opened);
+    // As if the page's clock were off by so much the other way.
+    host.passes = ({ op }, answer) => (op === 'init' ? { ...answer, structuredContent: { ...answer.structuredContent, now: answer.structuredContent.now + gap } } : answer);
+    await pane.close();
+    const from = Date.now() + gap;
+    const { pane: off } = await show(card, opened, host);
+    await isNow(off, 'Ready', 'the page is drawn');
+    host.personActed = true;
+    await off.iframeJs(change);
+    await isKept(host, card, off);
+    const drafted = host.drafts.get(card).at;
+    await off.iframeJs(SEND);
+    await noticeIs(off, 'Sent to chat.');
+    await off.iframeJs(pressing('Reset'));
+    await waitFor(() => opsOf(host).at(-1) === 'state', 'the reset goes to the service');
+    const calls = host.hostCalls.map(one => one.arguments).filter(({ op }) => op === 'submit' || op === 'state');
+    const dates = [drafted, ...calls.map(({ at }) => at)];
+    assert.equal(dates.length, 3);
+    for (const at of dates) assert.ok(at > from - 60_000 && at < Date.now() + gap + 60_000, `${gap}: ${at - from}`);
+    assert.ok(dates[1] < dates[2], 'the Reset is after the send');
+  }
+});
+
+// Holds page-link C44.
 test('in a Claude chat what the person changes while a send to a page that is gone is on its way goes to the next opening too', IN_CHROME, async () => {
   const { ask, open, show } = await claudeCards();
   const [change, shows] = CHANGES['eagle-eye'];

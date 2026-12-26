@@ -1344,6 +1344,42 @@ test('a Reset in the browser holds for an older card of a page that was in a Cla
   assert.deepEqual((await page({ op: 'init', pageId, key, at, state: { pick: 'mine' } })).structuredContent, { closed: true, isKept: false, isOld: true });
 });
 
+// Holds page-link C44.
+test('in a Claude chat the later press wins, whichever call comes first (GRIM-782)', async () => {
+  const { call, page } = claudeTools();
+  const start = Date.now() - 60_000;
+  const open = async (card: string) => (await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app' }, card)).structuredContent!.pageId as string;
+  const pageId = await open('toolu_1');
+  const other = await open('toolu_2');
+  const init = async (id = pageId) => (await page({ op: 'init', pageId: id, quiet: true })).structuredContent!;
+  const { key, rev } = await init();
+  const does = async (op: 'reset' | 'submit', at: number, state: unknown = null, id = pageId) =>
+    (await page(op === 'reset' ? { op: 'state', reset: true, pageId: id, key, at, state } : { op, pageId: id, rev, key, at, text: 'mine', state, mark: 'mark' })).structuredContent;
+  const held = async (id = pageId) => (({ savedState, sentMark, clearedAt }) => [savedState, sentMark, clearedAt])(await init(id));
+
+  await does('submit', start + 20, { pick: 2 });
+  assert.deepEqual(await does('reset', start + 10), { ok: true });
+  assert.deepEqual(await held(), [{ pick: 2 }, 'mark', start + 10], 'a send after the Reset stays');
+  await does('submit', start + 15, { pick: 1 });
+  assert.deepEqual((await held())[0], { pick: 2 }, 'an older send does not go over a newer one');
+
+  await does('reset', start + 40);
+  await does('submit', start + 30, { pick: 3 });
+  assert.deepEqual(await held(), [null, undefined, start + 40], 'a send before the Reset brings nothing back');
+  await does('reset', start + 35);
+  assert.deepEqual(await held(), [null, undefined, start + 40], 'the later of two Resets counts');
+  // Another opening of the same page.
+  assert.deepEqual(await held(other), [null, undefined, start + 40]);
+
+  await does('reset', Date.now() + 600_000);
+  const { clearedAt, now } = await init();
+  assert.ok(clearedAt <= now, 'a Reset counts from now at the latest');
+
+  await call('skill_page_close', { pageId }, 'toolu_3');
+  assert.deepEqual(await does('submit', start + 50, { pick: 4 }), { closed: true, isKept: false, isOld: true }, 'nor on a page that is gone');
+  assert.equal((await init(await open('toolu_4'))).savedState, null);
+});
+
 // Holds page-link C45.
 test('in a Claude chat the contract page holds a call from its opening to its send, which lets the model read and work it, and no other page does (GRIM-719)', async () => {
   let time = 1_000_000;
