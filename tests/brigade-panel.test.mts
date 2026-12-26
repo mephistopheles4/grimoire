@@ -2093,7 +2093,7 @@ test("GRIM-767: a press beside Claude's chat goes to the service, a line for the
   app.tools.panel_set_autonomy = () => ({ level: 1, previousLevel: 2, setAt: 3 });
   app.tools.panel_send_line = () => ({ how: 'taken' });
   await press('level-1');
-  assert.deepEqual(callsOf('panel_set_autonomy'), [{ tool: 'panel_set_autonomy', level: 1 }]);
+  assert.deepEqual(callsOf('panel_set_autonomy'), [{ tool: 'panel_set_autonomy', lead: LEAD, level: 1 }]);
   assert.deepEqual(callsOf('panel_send_line'), [{ tool: 'panel_send_line', lead: LEAD, line: 'Autonomy level is now Manual. Call read_autonomy before continuing.' }]);
   assert.deepEqual(app.messages, []);
 });
