@@ -23,7 +23,7 @@ export type AppHost = Awaited<ReturnType<typeof openAppHost>>;
 const inScript = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
 
 /** Plays the app for the page `html`, opened by each of `openings`. */
-export async function openAppHost({ ask, html, openings, hostContext = {}, callMeta, hostVersion = '1.0' }: { ask: Ask; html: string; openings: Opening[]; hostContext?: object; hostVersion?: string; /** What the app says of each call of the page. */ callMeta?: object }) {
+export async function openAppHost({ ask, html, openings, hostContext = {}, callMeta, hostVersion = '1.0', isSized = false }: { /** Gives the page's frame the height the page asks for, in a chat of 1244 px. */ isSized?: boolean; ask: Ask; html: string; openings: Opening[]; hostContext?: object; hostVersion?: string; /** What the app says of each call of the page. */ callMeta?: object }) {
   const forPage = new Set<string>((await ask('tools/list')).tools.filter((tool: any) => tool._meta?.ui?.visibility?.includes('app')).map((tool: any) => tool.name));
   const problems: string[] = [];
   const hostCalls: any[] = [];
@@ -59,7 +59,7 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
     const context = { ...hostContext, ...(card ? { toolInfo: { id: card, tool: { name: 'skill_page_open', inputSchema: { type: 'object' } } } } : {}) };
     const opened = { data: { ...text, structuredContent }, text, never: undefined }[query.get('opening') as 'data' | 'text' | 'never'];
     return `<!doctype html><html><body>
-      <iframe id="app" sandbox="allow-scripts"></iframe>
+      <iframe id="app" sandbox="allow-scripts"${isSized ? ' style="width:1244px;height:150px;border:0"' : ''}></iframe>
       <script>
         const opened = ${inScript(opened ?? null)};
         const frame = document.getElementById('app');
@@ -89,6 +89,10 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
             const call = () => fetch('/call?strip=${query.get('strip')}', { method: 'POST', body: JSON.stringify(msg.params) }).then(answer => answer.json());
             const answer = msg.params.arguments?.op === 'state' ? (lastSave = lastSave.then(call, call)) : call();
             tell({ id: msg.id, ...(await answer) });
+          } else if (msg.method === 'ui/notifications/size-changed' && ${inScript(isSized)}) {
+            // As Claude does: the frame gets the height its page asks for, up to 5000 px.
+            window.__heights = [...(window.__heights ?? []), msg.params.height];
+            frame.style.height = Math.min(msg.params.height, 5000) + 'px';
           } else if (msg.method === 'ui/request-display-mode') {
             // As Claude does for a page that asks with no press of the person.
             tell({ id: msg.id, error: { code: -32000, message: 'Refused: no press.' } });

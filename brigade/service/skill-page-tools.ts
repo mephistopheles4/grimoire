@@ -357,7 +357,8 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         {
           uri: SKILL_PAGE_URI,
           mimeType: RESOURCE_MIME_TYPE,
-          text: html,
+          // The page can't tell this from what the app says of itself.
+          text: isClaudeThatDraws(who) && viewOf('claude-code').inChat ? html.replace('<html ', '<html data-sp-in-chat ') : html,
           _meta: resourceMetaFor(who),
         },
       ]

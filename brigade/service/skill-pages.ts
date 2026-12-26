@@ -766,7 +766,8 @@ export function openSkillPages(options: SkillPagesOptions) {
             isShown = (await options.opener(url)) !== false
             session.isShown = isShown
           } catch {
-            return {
+            // A call that asked for the chat gets the page's link instead, as from a computer with no browser.
+            if (!args.isUndrawn) return {
               refused: 'Could not open the skill page in a browser.\nNEXT: Open the link manually or try skill_page_open again.',
               url,
               pageId: session.pageId,
@@ -805,7 +806,8 @@ export function openSkillPages(options: SkillPagesOptions) {
      */
     async leftUndrawn(pageId: string): Promise<void> {
       const session = sessions.get(pageId)
-      if (!session || session.closed || session.surface !== 'mcp-app') return
+      // A page that has a card is drawn, also when that card's calls come over another connection of the chat.
+      if (!session || session.view !== undefined) return
       if (session.skill === SELF_CHECK) {
         selfChecks.endUndrawn(pageId)
         for (const wake of [...session.waiters]) wake(null)
@@ -965,7 +967,7 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       if (op === 'init') {
         // The card says whether a browser shows the page, which is known once one was started.
-        await session.moving
+        if (session.moving) await session.moving
         if (session.closed) return { closed: true, pageId: session.pageId }
         // Its copy in the browser stays the live one, and the card says where the page is. The other apps' card relays what is sent there.
         if (session.surface === 'browser' && !pageOf(session.host)) return { ok: true, pageId: session.pageId, inBrowser: true, isShown: session.isShown || webOf(session).isConnected(session.pageId) }
@@ -1006,6 +1008,12 @@ export function openSkillPages(options: SkillPagesOptions) {
         }
         return { ok: true, sentMark: session.sentMark }
       }
+
+      // The copy in the browser is the live one, so its card can only open it: what the card holds is older. Such a card has no
+      // `view` when the app held its first call.
+      const isInBrowser = session.surface === 'browser' && !pageOf(session.host)
+      if (isInBrowser && op !== 'popout') return { elsewhere: true }
+      if (session.moving) await session.moving
 
       // The person changed an answer and the page moved before the save came here. The card that has the page now hears of it.
       const isLateSave = op === 'state' && args.view !== undefined && args.view === session.formerView && session.formerKey === session.stateKey && !session.hasSaved && !session.poppedOut
@@ -1123,15 +1131,15 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       if (op === 'popout') {
         // The pane shows only a card for a page of the kind `page`, so the state it names is none of the page's.
-        if (args.state !== undefined && session.skill !== 'page') {
+        if (args.state !== undefined && session.skill !== 'page' && !isInBrowser) {
           session.hasSaved = true
           keepState(session, args.state, false)
         }
         session.poppedOut = true
         const opened = session.browserUrl ? { url: session.browserUrl, port: webOf(session).port() ?? 0 } : await registerBrowserSurface(session)
         const { url } = opened
-        let openedByHost = false
-        if (options.opener) {
+        let openedByHost = isInBrowser && webOf(session).isConnected(session.pageId)
+        if (options.opener && !openedByHost) {
           try {
             openedByHost = (await options.opener(url)) !== false
           } catch {

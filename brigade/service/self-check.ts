@@ -10,10 +10,11 @@ export const SELF_CHECK_HOLD_MS = 25_000
 /** A step that has not come by then fails. A person may be asked about each call meanwhile. */
 export const SELF_CHECK_LIMIT_MS = 5 * 60_000
 /**
- * Over this, a short call was held up on its way, as by a question to the person. In auto mode Claude checks each call
- * itself first: three calls took 2.3 to 3.1 s in the real app (2026-12-25), and that is no failure.
+ * As long as a page in the chat waits for its first answer before it tells the person that it can't reach grimoire
+ * (START_WAIT_MS in page-bridge.js). In auto mode Claude looks at each call itself first: that took 2.3 to 5.3 s in the
+ * real app (2026-12-25), and is no failure.
  */
-export const SELF_CHECK_SLOW_MS = 5000
+export const SELF_CHECK_SLOW_MS = 10_000
 export const SELF_CHECK_BYTES = 1024 * 1024
 export const SELF_CHECK_LOG = 'page-check.jsonl'
 const LOG_BYTES = 1024 * 1024
@@ -26,7 +27,7 @@ const TITLES: Record<Step, string> = {
   answer: 'An answer of 1 MiB came whole',
   waits: 'A long call was answered, and another one meanwhile',
   look: 'Mode, size, theme and safe area',
-  times: 'No short call took over 5 s',
+  times: 'No short call took over 10 s',
 }
 
 type Fact = string | number | boolean
@@ -176,7 +177,7 @@ export function openSelfChecks({ folder, version, now = Date.now, holdMs = SELF_
     /** Ends a run whose page the app never asked for: no step of it can come. */
     endUndrawn(pageId: string): void {
       const run = runs.get(pageId)
-      if (!run || run.hasBegun || run.isEnded) return
+      if (!run) return
       run.isUndrawn = true
       end(run)
     },
