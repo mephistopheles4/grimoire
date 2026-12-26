@@ -4,7 +4,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import {
-  BROWSER_SAYS, askPage, checkPress, hasPane, isTypedAway, isTypedHere, noKeySays, pressId, showInPane, stateOf,
+  BROWSER_SAYS, askPage, checkPress, drawsPages, hasPane, isTypedAway, isTypedHere, noKeySays, pressId, showInPane, stateOf,
 // @ts-ignore TS5097: Node needs the extension.
 } from '../browser-panel.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -248,7 +248,7 @@ async function applyPress($: EngineInterface, sid: string, asked: PressAct | Gue
   return result
 }
 
-/** `/brigade browser`, and `/brigade` alone: the answer to the owner. */
+/** `/brigade browser`, and `/brigade` alone where the chat draws no page: the answer to the owner. */
 export async function browserCommand($: EngineInterface, origin: unknown): Promise<string> {
   if (!isTypedHere(origin) && !isTypedAway(origin)) return BROWSER_SAYS.elsewhere
   const said = await openedFor($, origin)
@@ -276,6 +276,17 @@ async function linkToPhone($: EngineInterface): Promise<string> {
   const { text, isLinked } = await pageLink($, await phoneSigner($), 'brigade')
   if (!isLinked) return text
   return (await sit($, at)) ? text : `${text}\n\n${BROWSER_SAYS.unseated}`
+}
+
+/** Whether the page can come into this chat with this lead on it, which is reported for it first (GRIM-767). */
+export async function readyForChat($: EngineInterface): Promise<boolean> {
+  if (!(await drawsPages($))) return false
+  try {
+    await armQuietly($)
+    return !('error' in (await where($))) && (await reportForPage($)) === undefined
+  } catch {
+    return false
+  }
 }
 
 /** Takes a seat for this lead with no page opened from here. Whether it got one. */

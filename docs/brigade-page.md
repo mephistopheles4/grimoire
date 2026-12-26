@@ -205,7 +205,7 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
 
 ### In Claude's chat
 
-In a Claude Code chat in Claude's app, ask the lead to show the Brigade page. In the chat it is small: counts, and who waits
+In a Claude Code chat in Claude's app, type `/brigade`, or ask the lead to show the Brigade page. In the chat it is small: counts, and who waits
 on you, as of the time it names. The app's own **Show in another pane** puts all of it beside the chat, with its buttons. Claude may ask you before what the page does.
 The settings that end each question, one by one, are in
 [the security notes](security/brigade.md#the-panel-in-claudes-chat). The phone room's switch and the microphone are not there.
@@ -214,7 +214,7 @@ The settings that end each question, one by one, are in
 
 On Windows, macOS and Linux you can have the Brigade panel in your ordinary browser, as wide as you like, for the Antigravity app, the
 Codex app and Claude Code. In the Antigravity or the Codex app press **Open in browser** at the end of **Sessions**. In a Claude Code
-lead type `/brigade` or `/brigade browser` at the prompt, on that computer. Plain `/brigade` also gives the lead a turn to send its roster, once a minute
+lead type `/brigade browser` at the prompt, on that computer, or plain `/brigade` where the chat draws no page. Plain `/brigade` also gives the lead a turn to send its roster, once a minute
 at most; `/brigade browser` wakes nobody. Typed from your phone, both open nothing on the computer and answer with a link for the phone ([below](#on-a-phone)). The
 page starts on the lead that opened it, and **Change** lists the others.
 
