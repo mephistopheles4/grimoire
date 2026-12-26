@@ -46,7 +46,8 @@ panes.
   goes away, pages in Claude's chat stop working, and pages still open in the browser. The mark says
   that a page the app drew made the call, not that the page is ours or that a person pressed.
   Claude also hides the tool from the model. Claude may ask the person at each call of a page, so
-  one that the app held is made again only at a press.
+  one that the app held is made again only at a press. When Claude never asks for a page that opened
+  in the chat, the page opens in the browser (page-link C41).
 - **Shared non-CLI skill builders (`page.mjs`):** Each skill's `render.mjs`
   remains an unconditional CLI entrypoint (`--check`, `--out`, `--text`,
   `--answers`, `--clean`), while `skills/eagle-eye/lib/page.mjs`,

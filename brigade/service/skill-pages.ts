@@ -11,7 +11,7 @@ import { openSelfChecks, SELF_CHECK } from './self-check.ts'
 import type { SelfCheckResult } from './self-check.ts'
 import type { SkillWeb } from './skill-web.ts'
 import type { Host } from './wire.ts'
-import { SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from './words.ts'
+import { SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS, UNDRAWN_SAYS } from './words.ts'
 
 /** `page` is any self-contained .html file; the others are grimoire's own pages. */
 export const SKILL_KINDS = ['eagle-eye', 'contract', 'groundtrack', 'page'] as const
@@ -110,8 +110,10 @@ export type SkillPageSession = {
   surface: 'browser' | 'mcp-app'
   browserUrl?: string
   poppedOut: boolean
-  /** The opener started a browser for it as it opened. */
+  /** The opener started a browser for it, as it opened or as it moved there. */
   isShown?: boolean
+  /** It moves to the browser because the app did not draw it, until the browser was started. */
+  moving?: Promise<void>
   paneDetached: boolean
   appAttached: boolean
   closed: boolean
@@ -534,6 +536,17 @@ export function openSkillPages(options: SkillPagesOptions) {
     return { url: opened.url, port: opened.port }
   }
 
+  /** From here on the copy in the browser is the live one, so a card that starts late asks for nothing more. */
+  async function startInBrowser(session: SkillPageSession): Promise<void> {
+    try {
+      const { url } = await registerBrowserSurface(session)
+      if (session.closed) return void (await webOf(session).closePage(session.pageId))
+      session.isShown = options.opener !== undefined && (await options.opener(url)) !== false
+    } catch {
+      session.isShown = false
+    }
+  }
+
   function ownSession(leadId: string, pageId: string): { session: SkillPageSession } | { refused: string } {
     const session = sessions.get(pageId)
     if (!session) return { refused: SKILL_PAGE_REFUSALS.noPage }
@@ -573,6 +586,8 @@ export function openSkillPages(options: SkillPagesOptions) {
       hasPanel: boolean
       /** A Claude Code chat that draws pages: a page opens there only when the call asks for `mcp-app` by name, or is the self-check. */
       isClaudeThatDraws?: boolean
+      /** The app of this chat has left a page undrawn and has asked for none since. */
+      isUndrawn?: boolean
       skill: unknown
       sourcePath?: unknown
       data?: unknown
@@ -707,7 +722,7 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       // A pane runs no script that was not built into it, so there a page of the kind `page` opens popped out.
       const poppedOut = args.skill === 'page' && args.hasPanel
-      const isInApp = poppedOut || (args.isClaudeThatDraws ? isSelfCheck || (args.surface === 'mcp-app' && args.skill !== 'page') : args.hasPanel && args.surface !== 'browser')
+      const isInApp = poppedOut || (args.isClaudeThatDraws ? isSelfCheck || (args.surface === 'mcp-app' && args.skill !== 'page' && !args.isUndrawn) : args.hasPanel && args.surface !== 'browser')
       const surface: 'browser' | 'mcp-app' = isInApp ? 'mcp-app' : 'browser'
       const pageId = randomUUID()
       const savedState = KEEPS_NOTHING.includes(args.skill) ? null : loadPersistedState(loaded.stateKey)
@@ -782,6 +797,30 @@ export function openSkillPages(options: SkillPagesOptions) {
           poppedOut: session.poppedOut,
         },
       }
+    },
+
+    /**
+     * The app asked for no page, so it draws none (page-link C41). The self-check ends, and any other page moves to the
+     * browser and its chat hears of that.
+     */
+    async leftUndrawn(pageId: string): Promise<void> {
+      const session = sessions.get(pageId)
+      if (!session || session.closed || session.surface !== 'mcp-app') return
+      if (session.skill === SELF_CHECK) {
+        selfChecks.endUndrawn(pageId)
+        for (const wake of [...session.waiters]) wake(null)
+        return
+      }
+      session.surface = 'browser'
+      session.moving = startInBrowser(session)
+      await session.moving
+      session.moving = undefined
+      if (session.closed) return
+      const page = `The page is ${JSON.stringify(escapeControlSingleLine(session.title))}, pageId=${session.pageId}.`
+      options.members.enqueueLeadNotice(session.leadId, {
+        firstLine: session.isShown ? UNDRAWN_SAYS.shown : UNDRAWN_SAYS.notShown,
+        text: session.isShown ? `${page} What the person sends there comes to this chat.` : `${page} NEXT: Call skill_page_open again with this pageId and the same input, and give the person the link in its answer.`,
+      })
     },
 
     async read(args: { leadId: string; pageId: unknown }) {
@@ -925,6 +964,8 @@ export function openSkillPages(options: SkillPagesOptions) {
       if (session.leadId !== args.leadId) return { refused: SKILL_PAGE_REFUSALS.notForLead }
 
       if (op === 'init') {
+        // The card says whether a browser shows the page, which is known once one was started.
+        await session.moving
         if (session.closed) return { closed: true, pageId: session.pageId }
         // Its copy in the browser stays the live one, and the card says where the page is. The other apps' card relays what is sent there.
         if (session.surface === 'browser' && !pageOf(session.host)) return { ok: true, pageId: session.pageId, inBrowser: true, isShown: session.isShown || webOf(session).isConnected(session.pageId) }

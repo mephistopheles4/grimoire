@@ -19,9 +19,15 @@ import {
 import { SELF_CHECK } from './self-check.ts'
 import type { ExtraResource, ExtraResourceContent, ExtraToolCallResult, Tool, ToolRegistryExtension } from './tools.ts'
 import type { Host } from './wire.ts'
-import { refusalText, sentenceOf, SKILL_PAGE_REFUSALS } from './words.ts'
+import { refusalText, sentenceOf, SKILL_PAGE_REFUSALS, UNDRAWN_SAYS } from './words.ts'
 
 export const SKILL_PAGE_URI = 'ui://brigade/pages/skill-page.html'
+
+/**
+ * As long as a Claude chat's app may take to ask for the page, from the answer to the opening. It asked about 0.1 s after
+ * the call in the real app (2026-12-25), and no permission mode holds that request back, as it can a page's first call.
+ */
+export const UNDRAWN_MS = 5_000
 
 export const MODEL_TOOL_NAMES = [
   'skill_page_open',
@@ -175,7 +181,7 @@ const CODEX_TOOL_META: Record<string, Partial<Tool>> = {
 const ANTIGRAVITY_OPEN_META = entryOf('antigravity', SKILL_PAGE_URI, 'Skill Page')
 
 /** Claude may refuse the calls of a page in the chat, or ask about each, so nobody lands on one unasked. */
-const CLAUDE_OPEN_ADDS = ' In this chat the page opens in the browser. Pass `surface` `mcp-app` only when the person asks for the page in the chat. `skill` `self-check` takes nothing else: it checks in the chat what a page there can do, and `skill_page_wait` gives its result.'
+const CLAUDE_OPEN_ADDS = ' In this chat the page opens in the browser. Pass `surface` `mcp-app` only when the person asks for the page in the chat. `skill` `self-check` takes nothing else: it checks in the chat what a page there can do, and `skill_page_wait` gives its result. When Claude does not show a page in the chat, it opens in the browser and a message says so.'
 
 /** The tool's input with one more value to choose for `name`. */
 function withChoice({ inputSchema }: Tool, name: string, value: string): Tool['inputSchema'] {
@@ -220,6 +226,7 @@ export type SkillPageToolsExtension = ToolRegistryExtension & {
 
 export type OpenSkillPageToolsOptions = Omit<SkillPagesOptions, 'members' | 'vouchOf'> & {
   members: Pick<Members, 'enqueueLeadNotice' | 'leadIdOfCall'>
+  undrawnMs?: number
   /** Brigade's deps folder: the page carries ext-apps' App class from it. */
   depsDir: string
 }
@@ -243,6 +250,46 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
     ...options,
     vouchOf: leadId => codexTags.get(leadId),
   })
+
+  /** What is known of the app of each Claude chat that says it draws pages. `waits` are the openings it may still ask for. */
+  const drawing = new WeakMap<Caller, { hasAsked: boolean; isUndrawn: boolean; waits: Set<ReturnType<typeof setTimeout>> }>()
+  const allWaits = new Set<ReturnType<typeof setTimeout>>()
+
+  function drawingOf(who: Caller) {
+    let known = drawing.get(who)
+    if (!known) drawing.set(who, (known = { hasAsked: false, isUndrawn: false, waits: new Set() }))
+    return known
+  }
+
+  function dropWait(waits: Set<ReturnType<typeof setTimeout>>, timer: ReturnType<typeof setTimeout>): void {
+    clearTimeout(timer)
+    waits.delete(timer)
+    allWaits.delete(timer)
+  }
+
+  /** The app asked for the page, or a page that it drew made a call: it keeps a page it has read, so it may ask only once. */
+  function noteDrawn(who: Caller): void {
+    if (!isClaudeThatDraws(who)) return
+    const known = drawingOf(who)
+    known.hasAsked = true
+    known.isUndrawn = false
+    for (const timer of [...known.waits]) dropWait(known.waits, timer)
+  }
+
+  /** Watches for an app that says it draws pages and never asks for this one. */
+  function watchDrawing(who: Caller, pageId: string): void {
+    const known = drawingOf(who)
+    if (known.hasAsked) return
+    const timer = setTimeout(() => {
+      dropWait(known.waits, timer)
+      if (!who.isOpen) return
+      known.isUndrawn = true
+      void pages.leftUndrawn(pageId)
+    }, options.undrawnMs ?? UNDRAWN_MS)
+    timer.unref?.()
+    known.waits.add(timer)
+    allWaits.add(timer)
+  }
 
   function resolveLead(name: string, who: Caller, meta: unknown): { leadId: string } | { refused: string } {
     const from = leadOfCall(who, meta, name)
@@ -304,6 +351,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
 
     readResource(who, uri): ExtraResourceContent[] | undefined {
       if (who.member || who.isStranger || !getsSkillPages(who) || uri !== SKILL_PAGE_URI) return undefined
+      noteDrawn(who)
       const { html } = assembleSkillPageApp(options.depsDir)
       return [
         {
@@ -321,6 +369,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if (isClaudeThatDraws(who) ? madeBy(meta) !== 'page' : isOfModel(meta)) return appErrorResult(SKILL_PAGE_REFUSALS.modelForbidden)
         const resolved = resolveLead(name, who, meta)
         if ('refused' in resolved) return appErrorResult(resolved.refused)
+        noteDrawn(who)
         const res = await pages.syncApp({
           leadId: resolved.leadId,
           op: args.op,
@@ -358,11 +407,13 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
 
       if (name === 'skill_page_open') {
         const sourcePath = args.sourcePath ?? args.path
+        const isUndrawn = isClaudeThatDraws(who) && drawingOf(who).isUndrawn
         const res = await pages.open({
           leadId: resolved.leadId,
           host: who.host,
           hasPanel: hasPanel(who),
           isClaudeThatDraws: isClaudeThatDraws(who),
+          isUndrawn,
           card: cardOf(meta),
           clientVersion: who.clientVersion,
           skill: args.skill,
@@ -392,6 +443,8 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if (vouchSentence) {
           lines.push(`Codex delivery sentence (paste once if not yet vouched): ${vouchSentence}`)
         }
+        if (isUndrawn && !res.reloaded && args.surface === 'mcp-app' && args.skill !== 'page' && res.surface === 'browser') lines.push(res.isShown ? UNDRAWN_SAYS.shown : UNDRAWN_SAYS.notShown)
+        if (isClaudeThatDraws(who) && !res.reloaded && res.surface === 'mcp-app') watchDrawing(who, res.pageId)
         // The page in the chat reads this line where its app passes on the text alone (GRIM-719).
         const isElsewhere = isClaudeThatDraws(who) && res.surface === 'browser'
         if (getsSkillPages(who)) lines.push(`page_id: ${res.pageId}${isElsewhere ? ` surface=browser${res.isShown ? '' : ' not_shown'}` : ''}`)
@@ -481,6 +534,8 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
     },
 
     close() {
+      for (const timer of allWaits) clearTimeout(timer)
+      allWaits.clear()
       void pages.close()
     },
   }

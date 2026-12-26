@@ -9,8 +9,11 @@ export const SELF_CHECK = 'self-check'
 export const SELF_CHECK_HOLD_MS = 25_000
 /** A step that has not come by then fails. A person may be asked about each call meanwhile. */
 export const SELF_CHECK_LIMIT_MS = 5 * 60_000
-/** Over this, a call waited for somebody: nothing had allowed it in advance. */
-export const SELF_CHECK_SLOW_MS = 1000
+/**
+ * Over this, a short call was held up on its way, as by a question to the person. In auto mode Claude checks each call
+ * itself first: three calls took 2.3 to 3.1 s in the real app (2026-12-25), and that is no failure.
+ */
+export const SELF_CHECK_SLOW_MS = 5000
 export const SELF_CHECK_BYTES = 1024 * 1024
 export const SELF_CHECK_LOG = 'page-check.jsonl'
 const LOG_BYTES = 1024 * 1024
@@ -23,7 +26,7 @@ const TITLES: Record<Step, string> = {
   answer: 'An answer of 1 MiB came whole',
   waits: 'A long call was answered, and another one meanwhile',
   look: 'Mode, size, theme and safe area',
-  times: 'No call waited for somebody',
+  times: 'No short call took over 5 s',
 }
 
 type Fact = string | number | boolean
@@ -39,6 +42,8 @@ type Run = {
   verdicts: Map<Step, Verdict>
   hasBegun: boolean
   isEnded: boolean
+  /** The app never asked for the page. */
+  isUndrawn: boolean
   timesMounted: number
   /** The long call: not made, on its way, on its way while another call came, or over with none. */
   hold: 'none' | 'held' | 'met' | 'alone'
@@ -105,7 +110,7 @@ export function openSelfChecks({ folder, version, now = Date.now, holdMs = SELF_
     if (run.isEnded) return
     run.isEnded = true
     const steps = stepsOf(run)
-    log({ result: steps.every(({ result }) => result === 'pass') ? 'pass' : 'fail', steps })
+    log({ result: steps.every(({ result }) => result === 'pass') ? 'pass' : 'fail', ...(run.isUndrawn ? { asked: false } : {}), steps })
   }
 
   function resultOf(pageId: string): SelfCheckResult | undefined {
@@ -126,7 +131,8 @@ export function openSelfChecks({ folder, version, now = Date.now, holdMs = SELF_
       text: [
         run.isEnded ? `Self-check: ${isPassed ? 'pass' : 'fail'}, ${passed} of ${STEPS.length} steps passed.` : 'Self-check: not finished. NEXT: Call skill_page_wait again.',
         ...lines,
-        ...(run.isEnded && run.verdicts.size === 0 ? ['No call of the page came here. NEXT: Run it in a chat whose mode lets the page call its tool, and allow the calls.'] : []),
+        ...(run.isUndrawn ? ['Claude never asked for the page, so it shows none in this chat. NEXT: Open pages with no `surface`, so they open in the browser.'] : []),
+        ...(run.isEnded && !run.isUndrawn && run.verdicts.size === 0 ? ['No call of the page came here. NEXT: Run it in a chat whose mode lets the page call its tool, and allow the calls.'] : []),
         ...(run.timesMounted > 0 ? [`mounted again: ${run.timesMounted}`] : []),
       ].join('\n'),
     }
@@ -157,7 +163,7 @@ export function openSelfChecks({ folder, version, now = Date.now, holdMs = SELF_
 
   return {
     start(pageId: string, client?: string): void {
-      runs.set(pageId, { startedAt: now(), client, isFoundByCard: false, verdicts: new Map(), hasBegun: false, isEnded: false, timesMounted: 0, hold: 'none', isHoldWhole: false, hasSentBig: false })
+      runs.set(pageId, { startedAt: now(), client, isFoundByCard: false, verdicts: new Map(), hasBegun: false, isEnded: false, isUndrawn: false, timesMounted: 0, hold: 'none', isHoldWhole: false, hasSentBig: false })
     },
 
     /** What a copy that starts is told: whether the check ran already. */
@@ -165,6 +171,14 @@ export function openSelfChecks({ folder, version, now = Date.now, holdMs = SELF_
       const run = runs.get(pageId)
       if (run) run.isFoundByCard ||= isFoundByCard
       return { hasRun: run?.hasBegun === true }
+    },
+
+    /** Ends a run whose page the app never asked for: no step of it can come. */
+    endUndrawn(pageId: string): void {
+      const run = runs.get(pageId)
+      if (!run || run.hasBegun || run.isEnded) return
+      run.isUndrawn = true
+      end(run)
     },
 
     async take(pageId: string, payload: unknown, signal: AbortSignal): Promise<Record<string, unknown>> {

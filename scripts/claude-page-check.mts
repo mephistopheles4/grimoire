@@ -82,7 +82,8 @@ const steps: Step[] = [
     },
   },
   {
-    fact: "auto, plan and don't-ask mode refuse a page's press that nothing allowed: no question, and it never reaches the server",
+    // In the real app auto lets such a press through after Claude's own check of it, which the stand-in model can't make.
+    fact: "plan and don't-ask mode, and auto mode where Claude can't check the call, refuse a page's press that nothing allowed: no question, and it never reaches the server",
     async run(bench) {
       for (const mode of ['auto', 'plan', 'dontAsk'] as const) {
         const { answer, questions, reached } = await press(bench, mode);

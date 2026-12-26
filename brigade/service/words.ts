@@ -170,6 +170,12 @@ export const FIRST_LINES = {
 
 const SURFACE_WORDS = { app: "app's Brigade panel", browser: 'Brigade browser page', pane: 'Claude Code Brigade pane' } as const
 
+/** Told to a chat whose app did not draw a page. The person may read it on another device, so it says which computer. */
+export const UNDRAWN_SAYS = {
+  shown: "Claude didn't show the page in this chat, so it is open in the browser on the computer this chat runs on.",
+  notShown: "Claude didn't show the page in this chat, and no browser could be started on the computer this chat runs on.",
+} as const
+
 /** What a sender is told of a message that waits past the cap on wakes, besides `held` and `delivered` (brigade-service C20). */
 export const INBOX_SAYS = {
   cappedHeld: (name: string) => `held: ${name} has had as many wakes from other members this hour as the cap allows. It gets the message once a wake leaves the hour.`,

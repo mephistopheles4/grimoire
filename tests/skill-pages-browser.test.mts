@@ -351,6 +351,7 @@ async function openServiceAndClient({ opener, greeting = { capabilities: { exten
       waitTimeoutMs: 10 * HANG_MS,
       authTimeoutMs: 10 * HANG_MS,
       selfCheckHoldMs: 5_000,
+      undrawnMs: 10 * HANG_MS,
     },
   });
   cleanups.push(() => service!.close());
@@ -1561,7 +1562,7 @@ test('the self-check passes in an app where all works, and fails the one step th
     assert.equal(title, 'Self-check', 'it takes nothing but its name');
     const host = await openPaneHost(client, [opened], looks, OF_CLAUDE_PAGE, hostVersion);
     breaks?.(host);
-    // The page's clock stands still, so a slow runner fails no step. By that clock the slow call takes 2 s.
+    // The page's clock stands still, so a slow runner fails no step. By that clock the slow call takes 6 s.
     const [started, clocked, asked, slow] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     const { holds } = host;
     host.holds = args => {
@@ -1576,7 +1577,7 @@ test('the self-check passes in an app where all works, and fails the one step th
     clocked.resolve();
     if (isSlow) {
       await comes(asked.promise, `${what}: the slow call`);
-      await pane.iframeJs('window.__clock = 2000');
+      await pane.iframeJs('window.__clock = 6000');
       slow.resolve();
     }
     const { content, structuredContent } = await client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });

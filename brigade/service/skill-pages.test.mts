@@ -10,7 +10,7 @@ import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { after, afterEach, test } from 'node:test';
+import { after, afterEach, test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { WAKE_HEAD, wakeLine } from '../lead-relay.ts';
 import { appLibrary } from '../panel/app-library.ts';
@@ -23,7 +23,7 @@ import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { openSelfChecks } from './self-check.ts';
 import { startService } from './service.ts';
-import { openSkillPageTools, SKILL_PAGE_URI } from './skill-page-tools.ts';
+import { openSkillPageTools, SKILL_PAGE_URI, UNDRAWN_MS } from './skill-page-tools.ts';
 import { formatSkillPageData, openSkillPages, SKILL_PAGE_MAX_PAYLOAD } from './skill-pages.ts';
 import { openSkillWeb } from './skill-web.ts';
 import { connect, standIn } from './stand-in.mts';
@@ -31,7 +31,7 @@ import { HANG_MS, until } from './wait.mts';
 
 /** A limit of the product that no test here may meet: one that ran out would look like an answer. */
 const NEVER_MS = 10 * HANG_MS;
-import { REFUSALS, SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from './words.ts';
+import { REFUSALS, SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS, UNDRAWN_SAYS } from './words.ts';
 import type { Place } from './names.ts';
 import type { Args, Caller } from './members.ts';
 
@@ -891,7 +891,7 @@ const NO_SIGNAL = () => new AbortController().signal;
 const PAGE_TEXT = 'Words of the page.\nMore of its words.';
 
 /** The page tools for one Codex chat with a pane, and one chat with none, over real page hosts. */
-function pageTools({ opener = () => undefined, ...times }: { opener?: () => unknown; ackTimeoutMs?: number; waitTimeoutMs?: number; now?: () => number } = {}) {
+function pageTools({ opener = () => undefined, ...times }: { opener?: () => unknown; ackTimeoutMs?: number; waitTimeoutMs?: number; undrawnMs?: number; now?: () => number } = {}) {
   const dir = nextDir();
   const notices: Notice[] = [];
   const openedUrls: string[] = [];
@@ -908,6 +908,7 @@ function pageTools({ opener = () => undefined, ...times }: { opener?: () => unkn
     holdMs: NEVER_MS,
     ackTimeoutMs: NEVER_MS,
     waitTimeoutMs: NEVER_MS,
+    undrawnMs: NEVER_MS,
     ...times,
   }) as PageTools;
   cleanupTasks.push(async () => {
@@ -1244,6 +1245,123 @@ test('in Claude the card of a page in the browser leaves the browser copy the li
   assert.match((await popout()).url, /^http:\/\/127\.0\.0\.1:/);
 });
 
+/** A Claude chat on a clock that stands still, and what the app does with a page. */
+function undrawnTools(t: TestContext, opener?: () => unknown) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const tools = claudeTools({ undrawnMs: UNDRAWN_MS, ...(opener ? { opener } : {}) });
+  const open = async (card: string, more: Args = {}) => (await tools.call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app', ...more }, card)).structuredContent!;
+  return {
+    ...tools, open,
+    /** The 5 s after an answer go by, but for `less` of them. */
+    pass: (less = 0) => t.mock.timers.tick(UNDRAWN_MS - less),
+    /** Real time again, for what takes a turn of the network. */
+    real: () => t.mock.timers.reset(),
+    asks: () => tools.ext.readResource!(tools.who, SKILL_PAGE_URI),
+  };
+}
+
+test('a page that Claude never asks for opens in the browser 5 s after the answer, in one window, and a card that starts late gets no page (GRIM-719)', async t => {
+  const { open, pass, real, page, call, notices, openedUrls } = undrawnTools(t);
+  const { pageId, surface } = await open('toolu_1');
+  assert.equal(surface, 'mcp-app');
+  pass(1);
+  assert.equal((await open('toolu_1b', { pageId })).surface, 'mcp-app', 'a reload does not put the wait off');
+  assert.deepEqual(openedUrls, []);
+  pass(UNDRAWN_MS - 1);
+  // It starts while the browser is on its way, and is told of the one that came.
+  assert.deepEqual((await page({ op: 'init', card: 'toolu_1b', take: true })).structuredContent, { ok: true, pageId, inBrowser: true, isShown: true });
+  await until(() => notices.length === 1, 'the chat hears of it');
+  assert.equal(notices[0]!.firstLine, UNDRAWN_SAYS.shown);
+  assert.match(notices[0]!.text, new RegExp(`^The page is "Box", pageId=${pageId}\\.`));
+  assert.doesNotMatch(JSON.stringify(notices), /127\.0\.0\.1/, 'the link signs its holder in');
+  pass();
+  assert.equal(openedUrls.length, 1);
+
+  real();
+  assert.deepEqual((await page({ op: 'submit', pageId, view: 'late', text: 'from the card' })).structuredContent, { elsewhere: true });
+  assert.equal(notices.length, 1, 'the card sends nothing');
+  const { ws } = await signIn(openedUrls[0]!);
+  const ack = nextMessage(ws);
+  ws.send(JSON.stringify({ type: 'submit', id: 'one', text: 'from the browser' }));
+  assert.deepEqual(await ack, { type: 'submit_ack', id: 'one', ok: true });
+  assert.match(notices.at(-1)!.text, /\nfrom the browser\n/);
+  assert.equal((await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, pageId }, 'toolu_2')).structuredContent!.surface, 'browser');
+  assert.equal(openedUrls.length, 1, 'a reload opens no second window');
+  // The call of the card was one of a page that Claude drew.
+  assert.equal((await open('toolu_3')).surface, 'mcp-app');
+});
+
+test('after a page that Claude never asked for, the next ones open in the browser at once, until Claude asks for one (GRIM-719)', async t => {
+  const { open, pass, asks, call, notices, openedUrls } = undrawnTools(t);
+  await open('toolu_1');
+  pass();
+  await until(() => notices.length === 1, 'the chat hears of it');
+  const { content, structuredContent } = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app' }, 'toolu_2');
+  assert.deepEqual([structuredContent!.surface, structuredContent!.inBrowser, openedUrls.length], ['browser', true, 2]);
+  assert.deepEqual(content[0].text.split('\n').slice(-2), [UNDRAWN_SAYS.shown, `page_id: ${structuredContent!.pageId} surface=browser`]);
+  asks();
+  assert.equal((await open('toolu_3')).surface, 'mcp-app');
+  pass();
+  assert.deepEqual([openedUrls.length, notices.length], [2, 1], 'Claude has asked, so nothing is waited for');
+});
+
+test('a page stays in the chat when Claude asks for it, before the answer or within 5 s of it, and when a page there makes a call (GRIM-719)', async t => {
+  for (const [what, shows] of [
+    ['asked before the answer', async ({ asks, open }) => (asks(), void (await open('toolu_1')))],
+    ['asked just in time', async ({ asks, open, pass }) => (await open('toolu_1'), pass(1), void asks())],
+    ['had kept the page, which calls', async ({ open, pass, page }) => (await open('toolu_1'), pass(1), void (await page({ op: 'init', card: 'toolu_1' })))],
+    ['drew it once, and reloads it from a chat that came back', async ({ asks, open, ext, who }) => {
+      const { pageId } = await open('toolu_1');
+      asks();
+      const back = await ext.callTool('skill_page_open', { ...who, connection: 'c4' }, { skill: 'eagle-eye', data: { title: 'Two' }, pageId }, NO_SIGNAL(), {});
+      assert.equal(back.structuredContent!.surface, 'mcp-app');
+    }],
+    ['closed the chat', async ({ open, who }) => (await open('toolu_1'), void (who.isOpen = false))],
+    ['closed the page', async ({ open, call }) => void (await call('skill_page_close', { pageId: (await open('toolu_1')).pageId }))],
+  ] satisfies [string, (tools: ReturnType<typeof undrawnTools>) => Promise<void>][]) {
+    const tools = undrawnTools(t);
+    await shows(tools);
+    tools.pass();
+    // A page that opens in the browser after it: had the first one gone there too, it would be on the list ahead of this one.
+    tools.who.isOpen = true;
+    await tools.open('toolu_9', { surface: 'browser' });
+    assert.deepEqual([tools.openedUrls.length, tools.notices.length], [1, 0], what);
+    tools.real();
+  }
+  const { codex, openedUrls } = undrawnTools(t);
+  assert.equal((await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } })).structuredContent!.surface, 'mcp-app');
+  t.mock.timers.tick(UNDRAWN_MS);
+  await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'browser' });
+  assert.equal(openedUrls.length, 1, 'Codex keeps what it had');
+});
+
+test('when no browser can be started for a page that Claude did not show, the chat hears that, and a reload gives the link (GRIM-719)', async t => {
+  for (const opener of [() => false, () => { throw new Error('spawn ENOENT'); }]) {
+    const { open, pass, real, notices, openedUrls } = undrawnTools(t, opener);
+    const { pageId } = await open('toolu_1');
+    pass();
+    await until(() => notices.length === 1, 'the chat hears of it');
+    assert.equal(notices[0]!.firstLine, UNDRAWN_SAYS.notShown);
+    assert.match(notices[0]!.text, / NEXT: Call skill_page_open again with this pageId /);
+    assert.equal((await open('toolu_2', { pageId })).url, openedUrls[0]);
+    real();
+  }
+});
+
+test('the self-check ends at once when Claude never asked for its page, and opens no browser (GRIM-719)', async t => {
+  const { dir, open, pass, call, notices, openedUrls } = undrawnTools(t);
+  const { pageId } = await open('toolu_1', { skill: 'self-check' });
+  const waiting = call('skill_page_wait', { pageId });
+  pass();
+  const { content, structuredContent } = await waiting;
+  assert.deepEqual([structuredContent!.isEnded, structuredContent!.isPassed], [true, false]);
+  assert.match(content[0].text, /^Self-check: fail, 0 of 6 steps passed\.\n[^]*\nClaude never asked for the page, so it shows none in this chat\. NEXT: /);
+  assert.deepEqual([notices, openedUrls], [[], []]);
+  const line = JSON.parse(readFileSync(join(dir, 'page-check.jsonl'), 'utf8'));
+  assert.deepEqual([line.result, line.asked], ['fail', false]);
+  assert.equal((await open('toolu_2', { skill: 'self-check' })).surface, 'mcp-app', 'the next one tries again');
+});
+
 test('the self-check is for a Claude chat that draws alone, and a step that never comes fails when the time is up (GRIM-719)', async () => {
   let time = 0;
   const { dir, openedUrls, codex, claude, call, page } = claudeTools({ now: () => time });
@@ -1257,7 +1375,7 @@ test('the self-check is for a Claude chat that draws alone, and a step that neve
   const tell = async (payload: unknown) => (await page({ op: 'check', pageId, view, payload })).structuredContent!;
   assert.deepEqual(await tell({ step: 'versions', app: '1.2; rm' }), { ok: true });
   assert.deepEqual(await tell({ step: 'look', mode: 'inline', theme: 'dark', width: 10, height: 0, side: 'fullscreen' }), { ok: true });
-  assert.deepEqual(await tell({ step: 'times', ms: [5, 1001] }), { ok: true });
+  assert.deepEqual(await tell({ step: 'times', ms: [5, 5001] }), { ok: true });
   for (const payload of [undefined, 'text', { step: 'nothing' }]) assert.deepEqual(await tell(payload), { ok: false });
   for (const op of ['state', 'submit', 'popout', 'poll']) assert.equal((await page({ op, pageId, view, text: 'x' })).isError, true, op);
   assert.match((await call('skill_page_open', { skill: 'self-check', pageId })).content[0].text, /^Refused: A page of this kind is not reloaded in place/);
@@ -1313,7 +1431,7 @@ test('the self-check judges each step by its own numbers, and its log keeps the 
   t.mock.timers.tick(1);
   assert.deepEqual(await long, { ok: true });
 
-  for (const [ms, result] of [[1000, 'pass'], [1001, 'fail']] as const) {
+  for (const [ms, result] of [[5000, 'pass'], [5001, 'fail']] as const) {
     await tell({ step: 'times', ms: [ms] });
     assert.equal(stepOf('one', 'times').result, result, `${ms} ms`);
   }
