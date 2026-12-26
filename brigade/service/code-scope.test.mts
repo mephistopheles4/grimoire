@@ -126,6 +126,7 @@ async function app({ hello }: { hello: object }, folder = work) {
   return lead;
 }
 
+// Holds brigade-service C39.
 test('claim 1: a Codex and an Antigravity chat get the errors and uses of a file by its full path, in a checkout that no list names', async () => {
   await serve();
   const inner = checkout(join(repo, 'inner'));
@@ -142,6 +143,7 @@ test('claim 1: a Codex and an Antigravity chat get the errors and uses of a file
   }
 });
 
+// Holds brigade-service C39.
 test('claim 32: a chat whose client names its folders gets a short path from the one of them that holds it, and none from outside them', async (t: TestContext) => {
   await serve();
   const other = checkout(join(work, `other-${count}`));
@@ -201,6 +203,7 @@ function shimChat(roots: string[]) {
   };
 }
 
+// Holds brigade-service C186.
 test("GRIM-761: a service that replaces a chat's own still knows the client's version and that it names its folders, for every app", async () => {
   await serve();
   const PAGES = { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } };
@@ -241,6 +244,7 @@ test("GRIM-761: a service that replaces a chat's own still knows the client's ve
   }
 });
 
+// Holds brigade-service C39.
 test('claim 33: two folders of a chat that each hold a different file by one short path get a refusal that asks for the full one', async () => {
   await serve();
   const other = checkout(join(work, `other-${count}`));
@@ -309,6 +313,7 @@ test('a list is read in the folder that CLAUDE_CONFIG_DIR or CODEX_HOME names', 
   }
 });
 
+// Holds brigade-service C41.
 test("claim 3: Codex's no for a main checkout or for its worktree wins over its yes for the other", async () => {
   await serve();
   const worktree = worktreeOf(repo, 'wt');
@@ -386,6 +391,7 @@ test("claim 4: a .git file that points at a trusted checkout is believed only wh
   assert.equal(await rename(lead, worktree, ofChat(A)), DONE(worktree));
 });
 
+// Holds brigade-service C40.
 test("claim 5: the service opens only local paths: the caller's, a .git file's, and one that a language server's answer names", async () => {
   await serve();
   const shares = WINDOWS ? ['\\\\other-machine\\share\\a.ts', '//other-machine/share/a.ts', '\\\\?\\UNC\\other-machine\\share\\a.ts', '\\\\.\\UNC\\other-machine\\share\\a.ts'] : ['//other-machine/share/a.ts'];
@@ -447,6 +453,7 @@ test('a project on a drive that the owner connected is worked on by its letter',
   assert.match(realPath(join(drive, 'repo', 'a.ts')), /third-machine/);
 });
 
+// Holds brigade-service C41.
 test('claims 7 and 8: a member and a Claude Code lead change their own worktree though no list names it, and a member and another client change no other', async () => {
   const harness = await serve();
   const other = checkout(join(work, `other-${count}`));
@@ -496,6 +503,7 @@ test("claim 9: any call of a Codex chat gets the code tools, and a helper agent 
   assert.match(await lead.call('status'), /^Refused: /);
 });
 
+// Holds brigade-service C78.
 test('claims 11 and 22: the tools that only read say so, and their descriptions keep to their size', async () => {
   await serve();
   const codeTools = async (one: any) => (await (await app(one)).ask('tools/list')).tools.filter(({ name }: { name: string }) => /^code_|^install_/.test(name));

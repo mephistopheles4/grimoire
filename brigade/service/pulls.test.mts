@@ -142,6 +142,7 @@ test('claim 10: nothing runs before a panel looks, and a repository is asked onc
   assert.deepEqual(minutes(), [0, 1, 2, 3]);
 });
 
+// Holds brigade-service C62.
 test('C62: one run a minute reads every repository, however many leads and connections look, and however often', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '2', repo: 'owner/repo' })]);
   plant(B, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m3', { pr: '4', repo: 'owner/other' }), card('m4', { pr: '5', repo: 'else/third' })]);
@@ -171,6 +172,7 @@ test('claim 10: the polls go on for 2 minutes after the last look, and start aga
   assert.equal(asked.length, 5);
 });
 
+// Holds brigade-service C62.
 test('GRIM-455: a pull request nobody has read is read within 10 seconds, alone, and the full pass keeps its minute', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' })]);
   const { pulls, asked, minutes } = opened(t, { 'owner/repo': [pull('owner/repo', 1), pull('owner/repo', 2)], 'owner/other': [pull('owner/other', 3)] });
@@ -193,6 +195,7 @@ test('GRIM-455: a lead that comes back after its rows were dropped has them with
   assert.equal(pulls.look(APP, B).answers.named?.get('owner/repo')?.size, 1);
 });
 
+// Holds brigade-service C62.
 test('GRIM-455: at most 6 passes start in a minute, however often the rosters change', async t => {
   const { pulls, asked } = opened(t, { 'owner/repo': [] });
   let next = 1;
@@ -219,6 +222,7 @@ test('GRIM-455: more than 50 pull requests take a second run in the same pass, a
   assert.deepEqual([A, B].map(lead => pulls.look(APP, lead).answers.named?.get(long)?.size), [50, 10]);
 });
 
+// Holds brigade-service C62.
 test('GRIM-455: a pass takes at most 20 runs and a small one 2, and slow repositories don\'t keep the others from their turn', async t => {
   const slow = Array.from({ length: 40 }, (_, i) => `slow/r${i}`);
   const { pulls, asked } = opened(t, { ...Object.fromEntries(slow.map(repo => [repo, { broken: 'late' as const }])), 'owner/fine': [pull('owner/fine', 1)] });
@@ -418,6 +422,7 @@ test('claim 10: a lead is told of the pull requests on its own roster alone', as
   assert.equal(pulls.look(APP, B).answers.named?.size, 2);
 });
 
+// Holds brigade-service C62.
 test("GRIM-443: a Claude Code lead's pull requests are those of its reported cards, and a card that names no repository means the origin of the lead's folder", async t => {
   const { pulls, repos } = opened(t, { 'owner/repo': [pull('Owner/Repo', 7)], 'owner/other': [pull('owner/other', 7, { title: 'The other 7' })] });
   const asked: string[] = [];
@@ -456,6 +461,7 @@ test("581 C7, C9: a Claude Code lead's reported entries are drawn, and a card th
   assert.deepEqual(view().pullRequests.open.map(({ cardTitle, number, repo }) => [cardTitle, number, repo]), [['one', '7', 'owner/repo'], ['', '9', 'owner/other']]);
 });
 
+// Holds brigade-service C81.
 test("GRIM-443, GRIM-509 C5: a Claude Code lead's card takes its member's repository, and one with no member has none until the folder's is known", async t => {
   const own = [record({ id: 'a'.repeat(32), name: 'one', repository: 'owner/other', stateAt: 0, heartbeat: 1_800_000_000_000 })];
   const { pulls, repos } = opened(t, { 'owner/repo': [pull('owner/repo', 7)], 'owner/other': [pull('owner/other', 7)] }, () => own);
@@ -551,6 +557,7 @@ async function twoRead(t: TestContext) {
   return { github, asked, look, titles: () => [look()[0].answers.named?.get('owner/repo')?.get(1)?.title, look()[1].answers.named?.get('owner/fine')?.get(1)?.title] };
 }
 
+// Holds brigade-service C95.
 test('claim 10: a repository that fails keeps what was known, says so alone, and is logged once', async t => {
   const { github, asked, look, titles } = await twoRead(t);
   let runs = 0;
@@ -710,6 +717,7 @@ test('GRIM-455: checks and reviews past the first 100 count, and a failed check 
   assert.deepEqual(readings[0]?.get('owner/repo')?.prs[1]?.reviews.map(({ id }) => id), reviews.map(({ id }) => id));
 });
 
+// Holds brigade-service C95.
 test('GRIM-455: one with more checks than a pass reads, pushed to between two pages, or whose further page fails, is not read, and never green', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '2', repo: 'owner/repo' }), card('m3', { pr: '3', repo: 'owner/fine' })]);
   const checks = (count: number) => Array.from({ length: count }, (_, i) => ({ name: `c${i}`, conclusion: 'SUCCESS' }));
@@ -868,6 +876,7 @@ async function signedIn(t: TestContext, good: string, tokens: Record<string, str
   return { isRead: looked().answers.named?.size === 1, as: readFileSync(join(data, 'as'), 'utf8').trim().split(' ') };
 }
 
+// Holds brigade-service C182.
 test('GRIM-721: where GitHub refuses the token of the chat that started the service, the sign-in that gh keeps reads the pull requests', async t => {
   assert.deepEqual(await signedIn(t, 'kept', { GH_TOKEN: 'made-up-refused', GITHUB_TOKEN: 'made-up-refused-too' }), { isRead: true, as: ['made-up-refused', 'kept'] });
 });
@@ -881,6 +890,7 @@ test('GRIM-721: a token that GitHub takes is used alone, and a refused one with 
   assert.doesNotMatch(JSON.stringify(warnings()), /made-up|Bad credentials/);
 });
 
+// Holds brigade-service C182.
 test('GRIM-721: once the token was refused and the kept sign-in answered, the next reads go without the token', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/name' })]);
   withEnv(t, { PATH: bin, GH_TOKEN: 'made-up-refused' });
@@ -901,6 +911,7 @@ test('GRIM-721: once the token was refused and the kept sign-in answered, the ne
   assert.ok(!withToken.slice(1).includes(true));
 });
 
+// Holds brigade-service C182.
 test('GRIM-721: where the token is refused, a slow repository does not keep the others from the kept sign-in', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/fine' }), card('m2', { pr: '1', repo: 'owner/slow' })]);
   withEnv(t, { PATH: bin, GH_TOKEN: 'made-up-refused' });
@@ -915,6 +926,7 @@ test('GRIM-721: where the token is refused, a slow repository does not keep the 
   assert.equal(pulls.look(APP, A).answers.named?.get('owner/fine')?.size, 1);
 });
 
+// Holds brigade-service C182.
 test('GRIM-721: only a refused sign-in is asked again: spent points, a 403, a 404, no network and no answer in time keep the token and the first answer, and so does a kept sign-in that fails too', async t => {
   plant(A, [card('m1', { pr: '1', repo: 'owner/name' })]);
   withoutTokens(t);

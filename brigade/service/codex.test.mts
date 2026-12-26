@@ -184,6 +184,7 @@ const OF_HELPER = {
   'a thread_source nobody knows': ofChat(A, { thread_source: 'other' }),
 };
 
+// Holds brigade-service C11.
 test("claim 4: a call that lacks one mark of the chat's model, or has one of something else, is refused every tool but the code tools", async () => {
   await serve();
   const lead = await codex();
@@ -201,6 +202,7 @@ test("claim 4: a call that lacks one mark of the chat's model, or has one of som
   assert.match(await lead.call('answer', args.answer, ofChat(A.toUpperCase())), /^Denied request/);
 });
 
+// Holds brigade-service C11.
 test('claim 7: two chats on one connection, and two on two, see and steer their own members alone', async () => {
   await serve();
   const [one, two] = [await codex(), await codex()];

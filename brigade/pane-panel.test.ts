@@ -98,6 +98,7 @@ test('GRIM-678 line 3: bare /brigade from any origin but the computer and Remote
   expect([w.open, s.calls, seen, w.registered]).toEqual([false, 0, [], []])
 })
 
+// Holds brigade-service C180.
 test('GRIM-712: /brigade over Remote Control answers with the link that joins on the page and a seat for this lead, gives it its turn, and opens nothing here', async ($, on) => {
   const w = world(on)
   const seen = submits(on)
@@ -401,6 +402,7 @@ test('a level and a goal from the browser are set and logged as a press, and wha
   expect(new Set(entries.map((e: any) => e.why)).size).toBe(1)
 })
 
+// Holds brigade-service C177.
 test("GRIM-680: a level that a guest pressed is logged and read under the guest's name, and one in no shape of the service's is refused", async ($, on) => {
   const w = await decisionsPane(on, $)
   const s = browserService(w, $)

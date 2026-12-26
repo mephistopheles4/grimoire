@@ -37,10 +37,14 @@ These documents say what each part does today and the intent behind it. See the
    holds each claim, or says when no test does. A claim starts at the beginning
    of a line with `**C<n>.**`. Cite it as `<part> C<n>`. Keep a claim's ID for
    its lifetime and leave a gap when it is removed. Link a test by its file, with
-   the test's name beside the link and no line number.
+   the test's name beside the link and no line number. The Brigade service's
+   claims link to no test: there each test names the claims it holds, in its
+   title or in a line above it such as `// Holds brigade-service C5.`
 
 The check fails a citation of a claim that its part does not define, a claim
 number that a part defines twice, and a link in these documents to a line of a file.
+In the Brigade service's claims it also fails a claim that no test names, unless the
+claim ends with "No test holds it.", a claim of over 800 characters, and a link to a test.
 
 A change's spec is a document on its Linear item, never a file here: see
 [the issue tracker doc](../agents/issue-tracker.md#a-changes-spec-is-a-document-on-its-item).

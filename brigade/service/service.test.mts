@@ -201,6 +201,7 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
+// Holds brigade-service C1.
 test('claim 1: a shim with no service running starts one, and a lead lists twenty-one tools', async () => {
   const at = place();
   assert.equal(await answers(at), false);
@@ -220,6 +221,7 @@ test('claim 1: a shim with no service running starts one, and a lead lists twent
   await lead.close();
 });
 
+// Holds brigade-service C1.
 test('claim 2: two shims at once both reach a service, and of services started at once one holds the pipe', async () => {
   const at = place();
   const pair = [shim(at), shim(at)];
@@ -253,6 +255,7 @@ function copyOf(root: string, git?: 'folder' | 'file') {
   return root;
 }
 
+// Holds brigade-service C2.
 test('claim 2: every installed copy starts and shares one service, and each test copy starts its own', LIMIT, async () => {
   const copies = {
     desktop: copyOf(join(home, 'AppData', 'Roaming', 'Claude', 'rpm', 'a', 'b', 'plugin_1')),
@@ -369,6 +372,7 @@ test('S3.3: the shim sends its launch folder and member id once, then each messa
   await new Promise(done => server.close(done));
 });
 
+// Holds brigade-service C3.
 test('S3.12: the service outlives the shim that started it, when the whole process tree is killed', async () => {
   const at = place();
   const lead = shim(at);
@@ -396,6 +400,7 @@ test('claim 29: a service process ends by itself after the idle time that its fo
   assert.equal(code, 0);
 });
 
+// Holds brigade-service C3.
 test('claim 29: the service exits when idle, and a connection or a live member keeps it', LIMIT, async t => {
   const at = place();
   const harness = standIn();
@@ -444,6 +449,7 @@ test('claim 29 and S3.11: each limit has its default unless the settings file gi
   assert.deepEqual(readSettings(folder), defaults);
 });
 
+// Holds brigade-service C4.
 test('claim 30: a newer shim gets a restarted service of its version when no member lives, and an older shim is still served', LIMIT, async () => {
   const at = place();
   const old = await startService({ place: at, version: '0.0.2', settings: DEFAULTS });
@@ -525,7 +531,7 @@ test('GRIM-273: a service whose own copy changed on disk at the same version say
   await beside.close();
 });
 
-// Holds brigade-service C5.
+// Holds brigade-service C5, brigade-service C115.
 test('GRIM-300: a lead whose copy is another build of the running version restarts the service from its copy, on confirm', LIMIT, async () => {
   const at = place();
   const running = 'a'.repeat(64);
@@ -581,6 +587,7 @@ test('an app that can show the Brigade panel still gets it from the service that
   await Promise.all([app.close(), other.close()]);
 });
 
+// Holds brigade-service C4.
 test('claim 30: with a live member the older service stays and says a restart waits, then restarts when the member ends', LIMIT, async () => {
   const at = place();
   const harness = standIn();
@@ -956,6 +963,7 @@ const askedOf = async (gone: boolean[], said: Awaited<ReturnType<typeof askSyste
   return answer;
 };
 
+// Holds brigade-service C96.
 test('C96: a program that ends while the system is asked about it counts as ended, also when another program has its id by then', async () => {
   const runs = { startedAt: 1000, program: 'node' };
   assert.equal(await askedOf([true], runs), 'none');
@@ -968,12 +976,14 @@ test('C96: a program that ends while the system is asked about it counts as ende
   assert.deepEqual(await askedOf([false], runs), { pid: 7, ...runs });
 });
 
+// Holds brigade-service C96.
 test('C96: the system names a program that runs, and Windows says so of an id that no program can have', async () => {
   assert.equal(typeof await runningAs(process.pid), 'object');
   // Windows gives out multiples of 4 alone.
   if (WINDOWS) assert.equal(await askSystem(1_999_999_997), 'none');
 });
 
+// Holds brigade-service C7.
 test('S3.7: a member whose program the service runs cannot pass for the mod', LIMIT, async () => {
   const at = place();
   const harness = standIn();
@@ -1141,6 +1151,7 @@ test('brigade-service C30, a real shim and service: the mod renews its key throu
 // GRIM-561 C10, the reproduction of S2.3 kept as its regression test (it passes on main), with a real service and real shims: a restart, a renewal,
 // then a reload that keeps its shim (the kept key still counts) or starts a new one (a first connection, which gives a key on the first ask).
 for (let round = 1; round <= 3; round++) {
+  // Holds brigade-service C129.
   test(`GRIM-561 C10, run ${round}: after a restart and a renewal, a reload's kept key counts on its shim, and a new shim gives one`, LIMIT, async () => {
     const at = place();
     const serve = () => startService({ place: at, version: VERSION, settings: DEFAULTS });
@@ -1186,6 +1197,7 @@ for (let round = 1; round <= 3; round++) {
 
 // GRIM-561 C13, and why "Restart Claude" is the step while a newer copy waits (decision 603): a newer copy's shim that an
 // older running service serves, as after an app restart, is a first connection, and its pane gets a key on its first ask.
+// Holds brigade-service C131.
 test('GRIM-561 C13: while a newer copy waits on an older service with a live member, a pane opened from either copy gets a key', LIMIT, async () => {
   const at = place();
   const harness = standIn();
@@ -1225,6 +1237,7 @@ function listForClaudeCode(at: string, ...roots: string[]) {
   writeFileSync(join(plugins, 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'grimoire@mephistopheles4': roots.map(installPath => ({ scope: 'user', installPath })) } }));
 }
 
+// Holds brigade-service C71.
 test('GRIM-227: an older copy starts the newest installed copy\'s service, its own when that one does not start, and a test copy always its own', LIMIT, async () => {
   const at = join(home, 'n');
   const cache = join(at, '.claude', 'plugins', 'cache', 'mephistopheles4', 'grimoire');
@@ -1262,6 +1275,7 @@ test('GRIM-227: an older copy starts the newest installed copy\'s service, its o
   assert.deepEqual(JSON.parse(readFileSync(order, 'utf8')).map((started: string) => realpathSync(started)), [main(newest), main(older)], 'the newest copy\'s service first, then its own');
 });
 
+// Holds brigade-service C71.
 test('GRIM-227: the newest installed copy is found in each app\'s own place, and a folder that holds no whole copy counts for none', t => {
   const kept = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME'].map(name => [name, process.env[name]] as const);
   for (const [name] of kept) delete process.env[name];
@@ -1367,6 +1381,7 @@ test('GRIM-460: a service that a shim started inside a job still answers after t
   assert.deepEqual(fellBack(at), []);
 });
 
+// Holds brigade-service C110.
 test('GRIM-460: a service that Windows starts has the environment and folder it was given, value for value', ONLY_WINDOWS, async () => {
   const at = place();
   const main = join(work, 'says env.mjs');
@@ -1396,6 +1411,7 @@ test('GRIM-460: a service that Windows starts has the environment and folder it 
   assert.deepEqual([said.cwd, said.args], [at.folder, ['service', at.folder, at.address]]);
 });
 
+// Holds brigade-service C111.
 test('GRIM-460: when Windows does not start the service, it starts as a plain child and one log line says why', ONLY_WINDOWS, async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const pidFile = join(work, 'hung.pid');
@@ -1481,6 +1497,7 @@ foreach ($log in 'Microsoft-Windows-WMI-Activity/Operational', 'Microsoft-Window
 'read'
 `;
 
+// Holds brigade-service C114.
 test('GRIM-460: no value of the environment reaches a file of the data folder or a Windows event log, however the start goes', ONLY_WINDOWS, async () => {
   const since = Date.now() - 1000;
   // Never whole in a command line or a script, which PowerShell logs.

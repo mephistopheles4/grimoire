@@ -268,6 +268,7 @@ const BY: Record<string, (target: string, meanwhile: object) => Promise<() => Pr
 };
 
 for (const [what, by] of Object.entries(BY)) {
+  // Holds brigade-service C42.
   test(`claim 28: a ${what} changes nothing when one file is outside, linked, changed meanwhile, or one that the server was never given`, async () => {
     const outside = join(work, `outside-${count}`);
     write({ 'x.ts': 'foo', 'hard.ts': 'foo' }, outside);
@@ -297,6 +298,7 @@ for (const [what, by] of Object.entries(BY)) {
     assert.equal(read('real/y.ts'), 'foo');
   });
 
+  // Holds brigade-service C42.
   test(`claim 28: when a step of a ${what} fails, every file is as it was`, async () => {
     write({ 'tsconfig.json': '{}', 'ok.ts': 'foo' });
     const call = await by(join(repo, 'ok.ts'), {});
@@ -400,6 +402,7 @@ test('one answer may name one file twice, in two spellings of its address', asyn
   assert.match(read('a.ts'), /^!ok x /);
 });
 
+// Holds brigade-service C41.
 test("claims 2, 3 and 8 for a fix and a move: outside the caller's own worktree they need an entry of the caller's own app", async () => {
   const other = checkout(join(work, `other-${count}`));
   const FILES = { 'tsconfig.json': '{}', 'a.ts': `BAD //fix ${json([{ title: 'Do', put: 'x' }])}` };
@@ -423,6 +426,7 @@ test("claims 2, 3 and 8 for a fix and a move: outside the caller's own worktree 
   assert.match(await codex.call('code_move', { file: join(other, 'b.ts'), new_path: join(other, 'c.ts') }, chat), /Moved b\.ts to c\.ts\. /);
 });
 
+// Holds brigade-service C39.
 test('claim 34: a chat whose client names its folders moves a file by short paths, the new one from the folder that holds the file', async () => {
   const other = checkout(join(work, `other-${count}`));
   write({ 'tsconfig.json': '{}', 'a.ts': 'export const a = 1\n' }, other);

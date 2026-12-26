@@ -542,6 +542,7 @@ test('claim 6: two conversations on one connection steer their own members alone
   assert.match(await next.call('read', { member: 'ofa' }, from(A)), /written nothing/);
 });
 
+// Holds brigade-service C63.
 test('claim 6: the members a conversation left behind are found by its id', async () => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions);
   const app = members.caller({ folder });

@@ -1828,6 +1828,7 @@ const full = (): Partial<Snapshot> => ({
   decisions: { toReview: { entry: LOGGED, place: 1 }, flagged: [LOGGED], history: [LOGGED], hasMoreHistory: false, counts: { toReview: 1, toReviewInAll: 1, history: 1 }, markAllDigest: 'd1', markAllCount: 1 },
   autonomy: { level: 2, setAt: 0, goal: 'HAR-33 in acme/harbour' },
 });
+// Holds brigade-service C65.
 test('GRIM-437 C65: history cut for room says so in the place of Show 50 more', async () => {
   const given = full();
   const decisions = { ...given.decisions!, hasMoreHistory: true };
@@ -1842,6 +1843,7 @@ test('GRIM-437 C65: history cut for room says so in the place of Show 50 more', 
   assert.doesNotMatch(cut.seen(), /Show 50 more/);
 });
 
+// Holds brigade-service C65.
 test('C65: flagged decisions cut for room are counted whole, and a line says that the older ones are left out', async () => {
   const given = full();
   const decisions = { ...given.decisions!, counts: { ...given.decisions!.counts, flagged: 399 } };
@@ -2597,6 +2599,7 @@ test('GRIM-712: a phone whose computer is silent or out of reach says so, keeps 
   assert.equal(phone.kept.get('key'), 'the-key');
 });
 
+// Holds brigade-service C178.
 test('GRIM-724: a phone\'s Brigade page has the computer\'s popup, whose off ends this phone\'s page too', async () => {
   const room = { isOn: true, steers: true, controls: true, link: `${ORIGIN}/`, code: 'WXYZ-2345', joined: [{ person: 'Maya', phone: 'Pixel', ref: '0123456789abcdef', mark: 'a1b2' }] };
   const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: (_, { tool, inputs }) => (tool !== 'panel_room' ? undefined : { body: { data: inputs.isOn === false ? { isOn: false, steers: true, controls: true, joined: [] } : room } }) });

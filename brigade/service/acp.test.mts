@@ -173,6 +173,7 @@ const isLocked = (name = 'worker') => new RegExp(`/${name}\\n(?:(?!\\n\\n)[^])*\
 const waitFor = (what: string, holds: () => unknown) => wait(holds, what);
 const becomes = (state: string, name?: string) => waitFor(`it is ${state}`, () => recordOf(name)?.state === state);
 
+// Holds brigade-service C13.
 test('claim 4: an Antigravity start passes only in a folder that Antigravity\'s list of trusted folders or a project of its app names exactly', LIMIT, async () => {
   await serve(new Map([['antigravity', antigravity(home, command(), 1)]]));
   const lead = await connect(at, { folder });
@@ -227,6 +228,7 @@ test('claim 4: an Antigravity start passes only in a folder that Antigravity\'s 
   assert.match(await run(lead, { harness: 'antigravity', name: 'second' }), /^Started second/);
 });
 
+// Holds brigade-service C14.
 test('GRIM-631: a member with a name and a note in Arabic starts in an ASCII folder and branch, and reads the note unchanged', LIMIT, async () => {
   await serve();
   const lead = await connect(at, { folder });
@@ -241,6 +243,7 @@ test('GRIM-631: a member with a name and a note in Arabic starts in an ASCII fol
   assert.match(await lead.call('stop', { member: name }), /is stopped/);
 });
 
+// Holds brigade-service C14.
 test('claims 5 and 13: a start goes from the fetched commit to a locked worktree, the install, the fixed first turn and idle', LIMIT, async () => {
   installs();
   await serve();
@@ -329,6 +332,7 @@ test('GRIM-240: ACP settings, context and turn counts reach the owner’s panel 
   assert.deepEqual(otherView.structuredContent.cards, []);
 });
 
+// Holds brigade-service C14.
 test('S4.3: a start that cannot make its worktree, or whose agent does not open, fails in fixed words and leaves no lock', LIMIT, async () => {
   await serve();
   const lead = await connect(at, { folder });
@@ -387,6 +391,7 @@ test('GRIM-524: git work on one repository runs one at a time, and on another do
 
 // --- GRIM-449: an Antigravity member's stop closes its session ---
 
+// Holds brigade-service C149.
 test('GRIM-449: a stop of an Antigravity member cancels the turn, waits for its answer, closes the session and only then its input', LIMIT, async () => {
   const lead = await ready({ modes: OFFERED, holdsCancel: true, holdsClose: true });
   await run(lead, { harness: 'antigravity' });
@@ -405,6 +410,7 @@ test('GRIM-449: a stop of an Antigravity member cancels the turn, waits for its 
   assert.deepEqual(seen().map(line => line.method).filter(m => order.includes(m)), order);
 });
 
+// Holds brigade-service C149.
 test('GRIM-449: a stop of an Antigravity member whose turn never answers closes the session all the same, and ends', LIMIT, async t => {
   const lead = await ready({ modes: OFFERED });
   await run(lead, { harness: 'antigravity' });
@@ -416,6 +422,7 @@ test('GRIM-449: a stop of an Antigravity member whose turn never answers closes 
   assert.equal(got('session/close').length, 1);
 });
 
+// Holds brigade-service C149.
 test('GRIM-449: a stop of an idle Antigravity member closes its session with no cancel, and ends though the close is never answered', LIMIT, async t => {
   const lead = await ready({ modes: OFFERED, hangs: 'session/close' });
   await run(lead, { harness: 'antigravity' });
@@ -449,6 +456,7 @@ async function opened(harness: string, planned: Plan, fields?: Fields, pauseMs?:
 }
 const PLAIN = ['initialize', 'session/new', 'session/prompt'];
 
+// Holds brigade-service C15.
 test('S4.4: an Antigravity member is put in auto mode before its first prompt', LIMIT, async () => {
   const { methods, set } = await opened('antigravity', { modes: OFFERED });
   assert.deepEqual(methods, ['initialize', 'session/new', 'session/set_mode', 'session/prompt']);
@@ -491,6 +499,7 @@ test('GRIM-537: other harnesses do not get Antigravity\'s single-shell-command l
 
 const settings = () => got('session/set_config_option').map(({ params }) => params);
 
+// Holds brigade-service C15.
 test('claim 34: the model is set, then an effort of that model, then the mode, before the first prompt', LIMIT, async () => {
   const offers = { efforts: { first: ['low', 'high'], second: ['high', 'max'] } };
   const { said, methods } = await opened('antigravity', { modes: OFFERED, offers }, { model: 'second', effort: 'max' });
@@ -549,6 +558,7 @@ const left = (name = 'worker') => [existsSync(join(folder, '.claude', 'worktrees
 const FREE = /\nNEXT: .*Its worktree and branch were removed, so its name is free\.$/;
 const TAKEN = /\nNEXT: .*so give it another name\.$/;
 
+// Holds brigade-service C72.
 test('C72: a start refused for its model leaves no worktree and no branch, its name is free, and its member cannot be resumed, even once the name is used again', LIMIT, async () => {
   // What an install left in the worktree goes with it.
   installs();
@@ -575,6 +585,7 @@ test('C72: a start refused for its model leaves no worktree and no branch, its n
   assert.equal(await later.call('resume', { member: id }), refusedAs(REFUSALS_TEXT.resumeWorktree), 'after a restart too');
 });
 
+// Holds brigade-service C72.
 test('C72: a start whose agent nobody is signed in to keeps its own next step, and leaves nothing', LIMIT, async () => {
   const lead = await ready({ errors: { 'session/new': { code: -32000, message: 'Authentication required' } } });
   const refused = await told(lead);
@@ -591,6 +602,7 @@ for (const [what, leaves, why] of [
   ['a head that is off the branch, at the same commit', 'detach', KEPT.changed],
   ["another's lock", 'lock', KEPT.git],
 ]) {
+  // Holds brigade-service C73.
   test(`C73: a refused start whose worktree holds ${what} keeps it and its branch, and asks for another name`, LIMIT, async () => {
     git(folder, 'config', 'status.showUntrackedFiles', 'no');
     const lead = await ready({ ...OFFERS_FIRST, leaves });
@@ -603,6 +615,7 @@ for (const [what, leaves, why] of [
   });
 }
 
+// Holds brigade-service C73.
 test('C73: a refused start keeps its worktree whole while a program still works in it', { ...LIMIT, skip: !WINDOWS && 'only Windows refuses to move a folder in use' }, async () => {
   const lead = await ready({ ...OFFERS_FIRST, leaves: 'program' });
   const refused = await told(lead, { model: 'gone' });
@@ -613,6 +626,7 @@ test('C73: a refused start keeps its worktree whole while a program still works 
   assert.deepEqual(readdirSync(join(folder, '.claude', 'worktrees')), ['worker'], 'nothing is left beside it');
 });
 
+// Holds brigade-service C74.
 test('C74: a start that fails once the Remote Control prompt was sent removes nothing', LIMIT, async t => {
   const { lead } = await claudeReady(t, { remote: { exits: true } });
   const refused = await told(lead, { harness: 'claude-code' });
@@ -621,6 +635,7 @@ test('C74: a start that fails once the Remote Control prompt was sent removes no
   assert.deepEqual(left(), [true, true]);
 });
 
+// Holds brigade-service C74.
 test('C74: a start that a stop or the end of the service cut short removes nothing', LIMIT, async () => {
   const lead = await ready({ hangs: 'session/new' });
   const starting = told(lead);
@@ -670,6 +685,7 @@ const asAPersonWould = (where: string) => {
   } catch {}
 };
 
+// Holds brigade-service C123.
 test('C123: the install reads the status and the base of the git folder the main checkout records, and runs no monitor', LIMIT, async () => {
   setGitHome(at.folder);
   const { marker, base } = pointedElsewhere();
@@ -680,6 +696,7 @@ test('C123: the install reads the status and the base of the git folder the main
   assert.equal(existsSync(marker), true, 'git with nothing named runs it');
 });
 
+// Holds brigade-service C123.
 test('C123: a take-back reads the branch and commit the main checkout records, and runs no monitor', LIMIT, async () => {
   setGitHome(at.folder);
   const { worktree, marker, base } = pointedElsewhere();
@@ -691,6 +708,7 @@ test('C123: a take-back reads the branch and commit the main checkout records, a
   assert.equal(existsSync(marker), true, 'git with nothing named runs it');
 });
 
+// Holds brigade-service C123.
 test("C123: a folder at a worktree's place that the main checkout does not record is kept, and git is not run in it", LIMIT, async () => {
   setGitHome(at.folder);
   const { worktree, marker, base } = pointedElsewhere();
@@ -701,6 +719,7 @@ test("C123: a folder at a worktree's place that the main checkout does not recor
   assert.equal(existsSync(marker), false);
 });
 
+// Holds brigade-service C123.
 test('C123: two records of one worktree are refused, and the service needs its own empty hooks folder', () => {
   const { worktree } = pointedElsewhere();
   const admin = join(folder, '.git', 'worktrees');
@@ -721,6 +740,7 @@ test('C123: two records of one worktree are refused, and the service needs its o
   setGitHome(at.folder);
 });
 
+// Holds brigade-service C123.
 test("C123: a worktree's origin is read from the main checkout's record; a folder of clones, or a repository inside a worktree, has none", LIMIT, async () => {
   setGitHome(at.folder);
   const { worktree, other, marker } = pointedElsewhere();
@@ -743,6 +763,7 @@ test("C123: a worktree's origin is read from the main checkout's record; a folde
 
 // --- GRIM-441: what is left behind, in the snapshot (brigade-service C80) ---
 
+// Holds brigade-service C80.
 test("C80: the snapshot lists a stopped member's worktree and a refused start's, to their own lead alone, until the folder is gone", LIMIT, async () => {
   const lead = await ready({ ...OFFERS_FIRST, leaves: 'file' });
   await lead.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
@@ -834,6 +855,7 @@ const OPTIONS = [
   { optionId: 'no', name: 'Deny', kind: 'reject_once' },
 ];
 
+// Holds brigade-service C26.
 test('claims 6 and 7, and ADR 0036: a request is held whole, denied once with the reason as the next message, and never allowed by the lead', LIMIT, async () => {
   const call = { kind: 'execute', title: 'Run\nit', rawInput: { command: 'x'.repeat(3000) }, locations: [{ path: 'file.txt' }], content: [{ type: 'diff', path: 'file.txt', newText: 'plum' }] };
   plan({ ask: { call, options: OPTIONS } });
@@ -998,6 +1020,7 @@ test('S3.5: a shim the agent starts with no id, outside the worktree, is still t
   assert.deepEqual(seen().filter(({ pid }) => pid).map(({ member }) => member), ['worker', 'orphan', 'helper'].map(name => recordOf(name).id));
 });
 
+// Holds brigade-service C17.
 test('claim 27: an agent the settings file names starts by its name, and its command is nowhere', LIMIT, async () => {
   const agents = { fake: command(), 'claude-code': ['x'], antigravity: ['x'], 'Bad Name': ['x'], empty: [], text: 'x', odd: ['x', 1], missing: ['no-such-program-here'], inside: [join(folder, 'agent.exe')] };
   writeFileSync(join(folder, 'agent.exe'), '');
@@ -1018,6 +1041,7 @@ test('claim 27: an agent the settings file names starts by its name, and its com
   for (const word of [SECRET, 'fake-agent']) assert.ok(!kept.includes(word), word);
 });
 
+// Holds brigade-service C37, brigade-service C121.
 test('claim 28: an agent\'s error text is in the service log, and in no answer, record or start log', LIMIT, async t => {
   const error = { code: -32603, message: SECRET, data: { text: SECRET } };
   await serve();
@@ -1060,6 +1084,7 @@ test('claim 28: an agent\'s error text is in the service log, and in no answer, 
   assert.deepEqual(lines.filter(line => line.what === 'unlock'), [], 'every unlock left its worktree unlocked');
 });
 
+// Holds brigade-service C121.
 test('GRIM-519: an agent that writes a line over the limit, or a message nested too deep, is ended, and the service runs on', LIMIT, async () => {
   await serve(new Map([['fake', acpAdapter(command(), { maxLine: 64 * 1024 })]]));
   const lead = await connect(at, { folder });
@@ -1131,6 +1156,7 @@ function codexSetup(t: TestContext) {
 
 const tempOf = (name?: string) => join(at.folder, 'tmp', recordOf(name).id);
 
+// Holds brigade-service C13.
 test('claims 39 and 40: a Codex start passes only in a folder that Codex\'s settings name exactly and trust', LIMIT, async t => {
   const { command } = codexSetup(t);
   plan({ modes: CODEX_MODES });
@@ -1391,6 +1417,7 @@ async function serveApart(env: NodeJS.ProcessEnv = {}) {
   return { lead: await connect(at, { folder }), gone, end: (signal: NodeJS.Signals) => (child.kill(signal), gone) };
 }
 
+// Holds brigade-service C181.
 test('GRIM-721: a service leaves out what belongs to the program that started it, and its members get the rest', LIMIT, async () => {
   const gone = [
     'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_CHILD_NOTES_DIR',
@@ -1408,6 +1435,7 @@ test('GRIM-721: a service leaves out what belongs to the program that started it
   assert.deepEqual(kept.filter(name => variables.includes(name)), kept);
 });
 
+// Holds brigade-service C181.
 test('GRIM-713: single git settings and the member\'s id leave a service at its start, and the other git settings stay', () => {
   const oneOff = { GIT_CONFIG_PARAMETERS: 'x', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'x', GIT_CONFIG_VALUE_0: 'x', git_config_key_12: 'x', GIT_CONFIG_VALUE_12: 'x', GRIMOIRE_BRIGADE_MEMBER: 'x' };
   const kept = { GIT_CONFIG_GLOBAL: 'x', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_SYSTEM: 'x', GIT_AUTHOR_NAME: 'x' };
@@ -1436,6 +1464,7 @@ const idle = async () => {
   return runningAs(child.pid!) as Promise<Running>;
 };
 
+// Holds brigade-service C24, brigade-service C74.
 test('claim 31: after a crash a stale member is failed and unlocked, and only the very program its record names is ended', LIMIT, async () => {
   plan({ stays: true, ask: { call: { title: 'Run', rawInput: SECRET }, options: OPTIONS } });
   const { lead, end } = await serveApart();
@@ -1772,6 +1801,7 @@ const setsSince = (count: number) => got('session/set_config_option').slice(coun
 const settingsOn = async (lead: Who) => JSON.parse((await lead.call('view')).split('\n').at(-1)!).cards[0].settings;
 
 for (const harness of ['antigravity', 'codex', 'claude-code'])
+  // Holds brigade-service C171.
   test(`GRIM-617: a resumed ${harness} member is put back on the model and effort it started on`, LIMIT, async t => {
     const { lead } = await resumable(t, harness, { offers: TWO });
     const before = got('session/set_config_option').length;
@@ -1788,6 +1818,7 @@ for (const [what, changed, answered, line] of [
   ['answers with an error', { ...TWO, fails: { thought_level: 'error' } }, 'Its harness did not take what was kept for it: effort low.', 'opus, high (started on low)'],
   ['offers no settings any more', undefined, 'Its harness did not take what was kept for it: model opus and effort low.', '(started on opus and low)'],
 ] satisfies [string, Offers | undefined, string, string][])
+  // Holds brigade-service C171.
   test(`GRIM-617: a member whose harness ${what} is resumed all the same, and its answer and its card say so`, LIMIT, async () => {
     const { lead } = await stoppedWorker({ offers: TWO });
     plan({ capabilities: RESUMES, offers: changed });
@@ -1827,6 +1858,7 @@ for (const [harness, what, file, offers, kept] of [
   ['codex', "not the adapter's own setting of a model", undefined, TWO, undefined],
   ['codex', "not the adapter's own setting of an effort", undefined, TWO, undefined],
 ] satisfies [string, string, (string | object)[] | 'folder' | undefined, Offers, { model: string; effort: string } | undefined][])
+  // Holds brigade-service C172.
   test(`GRIM-628: a pick in a ${harness} member's terminal is ${what}`, LIMIT, async t => {
     const setup = harness === 'claude-code' ? claudeSetup(t) : harness === 'codex' ? codexSetup(t) : undefined;
     const before = process.env.CODEX_CONFIG;
@@ -1851,6 +1883,7 @@ for (const [harness, what, file, offers, kept] of [
     assert.deepEqual([saved, logged], [kept ? [kept] : [], []]);
   });
 
+// Holds brigade-service C171.
 test('GRIM-617: a card goes on saying what its member started on when the harness tells its settings again', LIMIT, async () => {
   const { lead } = await stoppedWorker({ offers: TWO });
   plan({ capabilities: RESUMES, offers: { efforts: { sonnet: ['medium'], opus: ['high'] } } });
@@ -1862,6 +1895,7 @@ test('GRIM-617: a card goes on saying what its member started on when the harnes
   assert.equal(await settingsOn(lead), 'opus, high (started on low)');
 });
 
+// Holds brigade-service C171.
 test('GRIM-617: a member from before its settings were kept says so when it is resumed, and an old copy of the service still reads its record', LIMIT, async () => {
   const { lead } = await stoppedWorker({ offers: TWO });
   const { id } = recordOf();
@@ -1878,6 +1912,7 @@ test('GRIM-617: a member from before its settings were kept says so when it is r
   }
 });
 
+// Holds brigade-service C171.
 test('GRIM-617: a member is back on its model and effort after a restart of the service and after a take over', LIMIT, async () => {
   plan({ capabilities: RESUMES, offers: TWO });
   const service = await serve();
@@ -1899,7 +1934,7 @@ test('GRIM-617: a member is back on its model and effort after a restart of the 
   assert.equal(await settingsOn(back), 'opus, low');
 });
 
-// Holds brigade-service C193.
+// Holds brigade-service C171, brigade-service C193.
 test('GRIM-617: after a confirmed restart, members whose resumes fail hold back none of the others', LIMIT, async () => {
   plan({ capabilities: RESUMES, offers: TWO });
   const service = await serve();
@@ -1929,6 +1964,7 @@ test('GRIM-617: after a confirmed restart, members whose resumes fail hold back 
   }
 });
 
+// Holds brigade-service C171.
 test('GRIM-617: after a restart the lead is told of a member whose harness did not take what it started on', LIMIT, async () => {
   plan({ capabilities: RESUMES, offers: TWO });
   const service = await serve();
@@ -2119,6 +2155,7 @@ test('brigade-service C193: a confirmed restart resumes its ACP members in the n
   assert.ok(!(await all('status', {})).some(text => text.includes('was resumed')), 'told once');
 });
 
+// Holds brigade-service C125.
 test('brigade-service C193: a stale or malformed file resumes nothing, and a service that stops by itself writes none', LIMIT, async () => {
   const { service } = await stoppedWorker();
   await service.close();
@@ -3051,6 +3088,7 @@ test('brigade-service C13: a Claude Code start passes only in a folder that .cla
   assert.match(await runClaude(lead, { name: 'second' }), /^Started second/);
 });
 
+// Holds brigade-service C72.
 test("the adapter gets the found claude, the member id and the git settings; no mode is set; Bypass stays off the list unless it is the owner's default", LIMIT, async t => {
   const gits = ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'GIT_TEST_ANY'];
   const planted = [...gits, 'CLAUDE_CODE_EXECUTABLE'];
@@ -3305,6 +3343,7 @@ test('a turn the agent starts by itself goes working at its first update that is
   await becomes('idle');
 });
 
+// Holds brigade-service C93.
 test("GRIM-452: a compaction that the adapter runs in an idle member makes it working, then idle at Claude Code's own word, and what was held goes out", LIMIT, async t => {
   const { lead } = await claudeReady(t);
   await runClaude(lead);
@@ -3349,6 +3388,7 @@ async function heldByTest(t: TestContext, planned: Plan = {}, events: Partial<Ev
   return { lead, seat };
 }
 
+// Holds brigade-service C105.
 test('C105: an ACP member says that it is idle or works, and suspects an idle one only after two silent minutes of an open prompt', LIMIT, async t => {
   const { lead, seat: held } = await heldByTest(t);
   const status = () => held.running.status!();
@@ -3375,6 +3415,7 @@ test('C105: an ACP member says that it is idle or works, and suspects an idle on
   assert.equal(recordOf().state, 'working');
 });
 
+// Holds brigade-service C106.
 test('C106: text, a thought, a plan and a tool call are each a sign of life, and usage is none', LIMIT, async t => {
   const { lead, seat: held } = await heldByTest(t, { updates: [{ update: { sessionUpdate: 'plan', entries: [] } }] });
   // The first turn: a plan, a thought, two pieces of text, a call, its end and a last text.
@@ -3386,6 +3427,7 @@ test('C106: text, a thought, a plan and a tool call are each a sign of life, and
   assert.equal(held.active, 9, 'its two texts, and not its usage or its mode');
 });
 
+// Holds brigade-service C107.
 test('C107: a program that has just ended is neither idle nor at work, so the monitor leaves it to its own end', LIMIT, async t => {
   const { lead, seat: held } = await heldByTest(t);
   await lead.call('send', { member: 'worker', message: 'idleExit' });
@@ -3393,6 +3435,7 @@ test('C107: a program that has just ended is neither idle nor at work, so the mo
   assert.equal(held.running.status!(), 'unknown');
 });
 
+// Holds brigade-service C107.
 test('C107: a member whose program ended with no word of it is failed at the second look by what the system says, and its worktree is unlocked', LIMIT, async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   let ended = 0;
@@ -3416,6 +3459,7 @@ test('C107: a member whose program ended with no word of it is failed at the sec
   assert.equal(content.filter(({ text }: any) => text.endsWith(INBOX_SAYS.lost('worker'))).length, 1);
 });
 
+// Holds brigade-service C93.
 test("GRIM-452: a compaction leaves a paused member paused, and a turn of its own that follows ends the pause", LIMIT, async t => {
   const { lead } = await claudeReady(t);
   await runClaude(lead);
@@ -3519,6 +3563,7 @@ test('brigade-service C31: under an adapter the owner names in agents["claude-co
   assert.equal(seen().filter(message => message.id === 'p1' && message.result).length, 0, 'the service answered nothing itself');
 });
 
+// Holds brigade-service C27.
 test('a cancelled request of any ACP member ends answered elsewhere', LIMIT, async () => {
   plan({ ask: { call: { kind: 'execute', title: 'Run it', rawInput: { command: 'x' } }, options: OPTIONS } });
   await serve();
@@ -3767,6 +3812,7 @@ test("a config folder's .claude.json alone approves, a .mcp.json above the workt
   assert.equal(recordOf('large').state, 'failed');
 });
 
+// Holds brigade-service C151.
 test("a resumed Claude Code member runs the owner's claude again, with the start's settings, and starts Remote Control again", LIMIT, async t => {
   // It starts in Bypass, and its resumed session is in the owner's default mode.
   const planned = { capabilities: RESUMES, modes: claudeModes('bypassPermissions'), resumeModes: claudeModes() };
@@ -3810,6 +3856,7 @@ for (const [what, remote, known] of [
   ['answers with an error', { error: 'no remote' }, 'did not start'],
   ['gets no answer in time', { hangs: true }, undefined],
 ] satisfies [string, Plan['remote'], string | undefined][]) {
+  // Holds brigade-service C151.
   test(`GRIM-333: a member whose Remote Control ${what} at a resume is resumed all the same, and the answer says it did not start`, LIMIT, async t => {
     const { lead } = await claudeReady(t, { capabilities: RESUMES, remote });
     await runClaude(lead);
@@ -3823,6 +3870,7 @@ for (const [what, remote, known] of [
   });
 }
 
+// Holds brigade-service C151.
 test('GRIM-333: a late turn that is not the adapter\'s answer is told as a resumed member\'s, and leaves it idle', LIMIT, async t => {
   const { lead } = await claudeReady(t, { capabilities: RESUMES, remote: { hangs: true } });
   await runClaude(lead);
@@ -3837,6 +3885,7 @@ test('GRIM-333: a late turn that is not the adapter\'s answer is told as a resum
   assert.equal((await statusOf(lead)).state, 'idle');
 });
 
+// Holds brigade-service C151, brigade-service C173.
 test('GRIM-333: a confirmed restart starts Remote Control again before a message sent meanwhile, and a pause leaves it on', LIMIT, async t => {
   const setup = claudeSetup(t);
   claudeTrust([folder]);
@@ -3877,6 +3926,7 @@ const REFUSED_OFF = 'Could not stop Remote Control: no.';
 /** What the agent got and answered of `order`, in the order it came: a prompt by its text. */
 const inOrder = (order: string[]) => seen().map(({ method, params }) => (method === 'session/prompt' ? params.prompt[0].text : method)).filter(what => order.includes(what));
 
+// Holds brigade-service C173.
 test("GRIM-669: a lead's stop turns Remote Control off before the agent's input ends, and keeps its answer nowhere", LIMIT, async t => {
   const { lead } = await claudeReady(t, { holdsClose: true });
   await runClaude(lead);
@@ -3888,6 +3938,7 @@ test("GRIM-669: a lead's stop turns Remote Control off before the agent's input 
   assert.ok(!kept.includes(RC_OFF), kept);
 });
 
+// Holds brigade-service C173.
 test('GRIM-669: a stop in a turn cancels it, and turns Remote Control off only once the turn has ended', LIMIT, async t => {
   const { lead } = await claudeReady(t, { holdsCancel: true });
   await runClaude(lead);
@@ -3902,6 +3953,7 @@ test('GRIM-669: a stop in a turn cancels it, and turns Remote Control off only o
   assert.deepEqual(inOrder(['cancel/answered', OFF]), ['cancel/answered', OFF]);
 });
 
+// Holds brigade-service C173.
 test('GRIM-669: a stop in a turn that the member began by itself waits for the end of that turn too', LIMIT, async t => {
   const { lead } = await claudeReady(t);
   await runClaude(lead);
@@ -3930,6 +3982,7 @@ for (const [what, planned, cut] of [
   ['is answered only after that time', { remoteOff: { isLate: true } }, { ms: 5000, seen: () => prompts().includes(OFF) }],
   ['comes in a turn that never ends', {}, { ms: 10000, seen: () => got('session/cancel').length > 0, isInTurn: true }],
 ] satisfies [string, Off, Cut?][]) {
+  // Holds brigade-service C173.
   test(`GRIM-669: a stop whose Remote Control off ${what} ends the member all the same, and the service log says so`, LIMIT, async t => {
     const { lead } = await claudeReady(t, planned);
     await runClaude(lead);
@@ -3953,6 +4006,7 @@ for (const [what, planned, cut] of [
   });
 }
 
+// Holds brigade-service C173.
 test('GRIM-669: a member whose Remote Control did not start is stopped with no word about it', LIMIT, async t => {
   const { lead } = await claudeReady(t, { remote: { error: 'no remote' } });
   await runClaude(lead);
@@ -4022,6 +4076,7 @@ const installLines = () =>
 const scriptRan = () => readdirSync(at.folder, { recursive: true }).some(path => (path as string).endsWith(MARK));
 const installedVersion = () => JSON.parse(readFileSync(join(installed(), 'node_modules', ADAPTER_PACKAGE, 'package.json'), 'utf8')).version;
 
+// Holds brigade-service C16.
 test("with no agents[\"claude-code\"], the first start installs the plugin's lockfile with npm ci, runs it and says so; a later start installs nothing; a changed lockfile installs again", LIMIT, async t => {
   const npm = await adapterRegistry(t);
   npm.ship(npm.publish('0.117.1'));
@@ -4259,6 +4314,7 @@ async function asksVoice(t: TestContext, lead: Client, harness: string, asks: { 
   for (const file of readdirSync(at.folder, { recursive: true }).map(name => join(at.folder, name as string)).filter(path => statSync(path).isFile())) assert.ok(!readFileSync(file, 'latin1').includes(SPOKEN), file);
 }
 
+// Holds brigade-service C168, brigade-service C169.
 test('GRIM-623 claim 17: an Antigravity member in the voice room speaks with no permission request, and any other such call is denied and never held', LIMIT, async t => {
   trust([folder]);
   const asked = (name: string | undefined, more?: { title: string }) => ({ call: { ...voiceCall, ...more }, options: OPTIONS, request: { name } });
@@ -4268,6 +4324,7 @@ test('GRIM-623 claim 17: an Antigravity member in the voice room speaks with no 
   await asksVoice(t, await connect(at, { folder }), 'antigravity', asks, true);
 });
 
+// Holds brigade-service C168, brigade-service C169.
 test("GRIM-623 claim 17: a Claude Code member in the voice room speaks with no permission request, and any other such call is denied and never held", LIMIT, async t => {
   const asked = (request: ReturnType<typeof codeToolMeta>) => ({ call: voiceCall, options: OPTIONS, request });
   const asks = {
@@ -4280,6 +4337,7 @@ test("GRIM-623 claim 17: a Claude Code member in the voice room speaks with no p
   await asksVoice(t, lead, 'claude-code', asks, true);
 });
 
+// Holds brigade-service C168, brigade-service C169.
 test('GRIM-623 claim 17: a Codex request that names the voice room is denied and never held, since Codex sends none for it', LIMIT, async t => {
   const { command: codexCommand } = codexSetup(t);
   codexTrust(entry(folder));
@@ -4330,6 +4388,7 @@ const codexSays = (state: CodexState) => async (argv: string[]): Promise<FakeRan
 };
 const TOO_OLD = 'Refused: harness: Codex is 0.165.9, and its adapter needs 0.166.0 or newer.';
 
+// Holds brigade-service C163.
 test('GRIM-616: a Codex older than the minimum in the package.json of the adapter the owner named is refused before anything is made, and any other starts', LIMIT, async t => {
   const { codex } = codexSetup(t);
   codexTrust(entry(folder));
@@ -4368,6 +4427,7 @@ test('GRIM-616: a Codex older than the minimum in the package.json of the adapte
   }
 });
 
+// Holds brigade-service C163.
 test("GRIM-616: the plugin's own adapter gives its minimum once it is installed, and an older Codex is refused with nothing started", LIMIT, async t => {
   codexSetup(t);
   codexTrust(entry(folder));
@@ -4507,6 +4567,7 @@ test('GRIM-448 C12: trailing <effort> template picks base model + thought_level 
 
 const lockAsOwn = ({ id, worktree }: { id: string; worktree: string }) => git(folder, 'worktree', 'lock', '--reason', `grimoire-brigade member ${id}`, worktree);
 
+// Holds brigade-service C25.
 test("GRIM-504: a member whose worktree is still under its own lock, as a computer's shutdown leaves it, is resumed", LIMIT, async () => {
   const { lead } = await stoppedWorker();
   lockAsOwn(recordOf());
@@ -4516,6 +4577,7 @@ test("GRIM-504: a member whose worktree is still under its own lock, as a comput
   assert.ok(!isLocked());
 });
 
+// Holds brigade-service C25.
 test('GRIM-504: a member whose program could not be ended is not resumed after the service restarts until that program has ended', LIMIT, async t => {
   const { service } = await stoppedWorker();
   await service.close();

@@ -85,6 +85,7 @@ async function joined(name = 'worker', settings?: Partial<Settings>, options?: S
   return { lead, events, member, chat: await asMember(name), id: recordOf(name).id };
 }
 
+// Holds brigade-service C170.
 test('claims 5 and 20: a turn goes to an idle member at once, by no timer, as its own text with no Brigade line', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const { member } = await joined();
@@ -105,6 +106,7 @@ test('claim 14: a turn for the joined chat is on the voice page of the chat that
   await until(() => service.voice.heardCount() === 1, 'the page has the turn');
 });
 
+// Holds brigade-service C170.
 test('a working member takes a turn at its next tool call, and one whose harness takes none mid-work when it is idle', async () => {
   const { member, events, chat } = await joined();
   events.state('working');
@@ -157,6 +159,7 @@ test('the tool says a line, asks before an act, and leaves, and each word the li
   assert.equal(await chat.call('voice_room', say), refused('out'));
 });
 
+// Holds brigade-service C166.
 test('claim 12: an invite is refused from a member, for itself, for a bad name, and for a chat that is not there or cannot join', async () => {
   const { lead, chat, id } = await joined();
   assert.equal(await invite(chat, 'worker'), refused('inviteMember'));
@@ -179,6 +182,7 @@ test('claim 12: an invite is refused from a member, for itself, for a bad name, 
   assert.deepEqual(listener.got.filter(({ type }: { type: string }) => type === 'invite').map(({ chat, app }: { chat: string; app: string }) => [chat, app]), [[id, 'claude-code']]);
 });
 
+// Holds brigade-service C166.
 test('claim 12: with no listener an invite says that voice does not run, and the word of one that refuses is passed on', async () => {
   const lead = await serve({}, { listens: false });
   await start(lead, 'worker');
@@ -191,6 +195,7 @@ test('claim 12: with no listener an invite says that voice does not run, and the
   assert.equal(await (await asMember('worker')).call('voice_room', { do: 'say', line: 'Hi.', after: 1 }), refused('out'));
 });
 
+// Holds brigade-service C166.
 test('GRIM-749: voices that are not on the computer are named in the refusal, and a word that is not a voice never is', async () => {
   const lead = await serve({}, { invite: 'no-voice Preston Pippa' });
   await start(lead, 'worker');
@@ -200,6 +205,7 @@ test('GRIM-749: voices that are not on the computer are named in the refusal, an
   assert.equal(await invite(lead, 'worker'), refused('version'));
 });
 
+// Holds brigade-service C185.
 test('GRIM-749: a second chat comes in beside the first, status says it of each, and one that leaves leaves the other in', async () => {
   const { lead, chat, id } = await joined();
   await start(lead, 'second');
@@ -393,6 +399,7 @@ test('GRIM-749 claim 15: with no service, one that does not know the call, one t
   assert.equal(await askService(at, A)(), undefined, 'no voice runs');
 });
 
+// Holds brigade-service C170.
 test('a Claude Code lead gets a turn from its queue as its own entry, ahead of a message, and no answer or read carries it', async () => {
   const room = await serve();
   const lead = await connect(at, { folder });
@@ -422,6 +429,7 @@ test('a Claude Code lead gets a turn from its queue as its own entry, ahead of a
   assert.equal(await said, 'speaking');
 });
 
+// Holds brigade-service C167.
 test("claim 16: a lead's turn that its chat holds is dropped there once the chat is out, and the chat learns that it is out", async () => {
   const room = await serve();
   const lead = await connect(at, { folder });
@@ -441,6 +449,7 @@ test("claim 16: a lead's turn that its chat holds is dropped there once the chat
   assert.ok(entries[0].text.endsWith(VOICE_ROOM_SAYS.out));
 });
 
+// Holds brigade-service C167.
 test('claim 15: a turn no lead takes is offered three times and is then lost, while one a working chat holds waits on', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const room = await serve();
@@ -468,6 +477,7 @@ test('claim 15: a turn no lead takes is offered three times and is then lost, wh
   assert.deepEqual((await queueOf(lead, { wait: true })).drop, [n]);
 });
 
+// Holds brigade-service C170.
 test("an Antigravity lead gets a turn from its page, as it is, and takes it there", async () => {
   const room = await serve();
   const lead = await connect(at, { folder });
@@ -485,6 +495,7 @@ test("an Antigravity lead gets a turn from its page, as it is, and takes it ther
   await until(() => states().some(([, is]) => is === 'taken'), 'taken');
 });
 
+// Holds brigade-service C167.
 test('claims 15 and 16: a paused member loses its turn at once, one that ends leaves the room, and its next message says so when the link dropped', async () => {
   const { lead, events, member, id } = await joined();
   harness.members.get('worker')!.steerAs = 'none';
@@ -532,6 +543,7 @@ test('brigade-service C183: while a restart waits, what is said in the voice roo
   assert.deepEqual(member.sent, [deliveryText(turn, 'Chef', true)]);
 });
 
+// Holds brigade-service C168.
 test('claims 13 and 16: turns taken, waiting and lost leave no heard word in any file of the service, the lead\'s inbox or the member\'s messages', async () => {
   const { lead, events, member } = await joined();
   listener.tell(turnOf(4));
@@ -571,6 +583,7 @@ test('claim 5: a turn wakes a member past the hour\'s cap on wakes, and spends n
   await until(() => member.sent.at(-1) === deliveryText(turnOf(7), 'Chef', false), 'past the cap');
 });
 
+// Holds brigade-service C164.
 test("a message of another sender cannot pass for a turn: a line that starts like the heading is marked", async () => {
   const { lead, member } = await joined();
   // Whatever breaks the line, and whatever hides before the heading.
@@ -582,6 +595,7 @@ test("a message of another sender cannot pass for a turn: a line that starts lik
   assert.equal(member.sent[1].split('\n')[1], `${FIRST_LINES.notOwner}${FIRST_LINES.voice}`);
 });
 
+// Holds brigade-service C167.
 test('claim 16: what the program of a member that was given a turn says as it fails is not logged, and one that was given none keeps it', async () => {
   const log = () => readFileSync(join(at.folder, 'service.log'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
   const problem = () => Object.assign(new Error(`it can not take: ${SPOKEN}`), { output: `stderr: ${SPOKEN}`, code: -32603 });
@@ -601,6 +615,7 @@ test('claim 16: what the program of a member that was given a turn says as it fa
   assert.equal(of('send').code, -32603);
 });
 
+// Holds brigade-service C167.
 test('claim 16: a page that holds a turn is told to drop it once the chat is out', async () => {
   const room = await serve();
   const lead = await connect(at, { folder });
@@ -697,6 +712,7 @@ test('claim 6: a turn of 8,000 characters arrives whole by each route, and in Co
   assert.equal((await comes(next, 'the page has it')).structuredContent.wake.text, whole);
 });
 
+// Holds brigade-service C167.
 test('claim 15: a chat invited back is not told that it is out, and one that works is told beside the message it takes', async () => {
   const { lead, events, member } = await joined();
   const dropped = async () => {
@@ -717,6 +733,7 @@ test('claim 15: a chat invited back is not told that it is out, and one that wor
   assert.equal(member.steered[1][0], 'Three.');
 });
 
+// Holds brigade-service C167.
 test('claim 15: a lead whose chat closes leaves the room, and another can come in', async () => {
   const { room, lead, id } = await leadIn();
   await start(room, 'worker');

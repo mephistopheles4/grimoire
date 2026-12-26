@@ -167,6 +167,7 @@ const opened = async (lead: App) => {
   return inWindow().at(-1);
 };
 
+// Holds brigade-service C154, brigade-service C156, brigade-service C157, brigade-service C162.
 test('claims 1, 7, 8, 9 and 14: the member ends before its session runs in the terminal, is held there, and goes on once it has closed', LIMIT, async () => {
   // An agent that stays when it should end, so a harness that did not wait for its end would run beside it.
   const { lead } = await withWorker({}, { stays: true });
@@ -212,6 +213,7 @@ for (const [what, changed, card, told] of [
   ['takes them', undefined, 'opus, low', undefined],
   ['has the effort no more', { efforts: { opus: ['medium'] } }, 'opus, medium (started on low)', 'Its harness did not take what was kept for it: effort low.'],
 ] satisfies [string, Plan['offers'], string, string | undefined][])
+  // Holds brigade-service C157, brigade-service C171.
   test(`GRIM-617: a member back from a terminal is put on the model and effort it started on, and where its harness ${what} its card and its lead's note say how it is`, LIMIT, async () => {
     // A program of the harness starts on its own first model and effort, also when it opens a session again.
     const offers = { efforts: { opus: ['medium', 'low'] } };
@@ -239,6 +241,7 @@ const TWO = { efforts: { sonnet: ['medium', 'high'], opus: ['medium', 'low'] } }
 const choicesOf = (id: string) => JSON.parse(readFileSync(join(at.folder, 'choices', `${id}.json`), 'utf8'));
 const cardOf = async (lead: App) => (await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent.cards[0].settings;
 
+// Holds brigade-service C172.
 test("GRIM-628: the owner's pick in the terminal wins on the way back, its lead is told, and a later resume keeps it", LIMIT, async () => {
   const { harnesses, asked } = picking(() => ({ model: 'sonnet', effort: 'high' }));
   const { lead } = await withWorker({ harnesses }, { offers: TWO });
@@ -272,6 +275,7 @@ test("GRIM-628: the owner's pick in the terminal wins on the way back, its lead 
   assert.equal(asked.length, 1, 'a resume with no terminal before it looks for no pick');
 });
 
+// Holds brigade-service C172.
 test('GRIM-628: a member that was stopped before its terminal gets the pick at its next resume', LIMIT, async () => {
   const { harnesses, asked } = picking(() => ({ model: 'sonnet', effort: 'high' }));
   const { lead } = await withWorker({ harnesses }, { offers: TWO });
@@ -289,6 +293,7 @@ test('GRIM-628: a member that was stopped before its terminal gets the pick at i
   assert.ok(asked[0].openedAt <= firstAt, 'from when the first window opened');
 });
 
+// Holds brigade-service C172.
 test('GRIM-628: a stopped member whose harness must close its session gets the pick at once, and its lead is told', LIMIT, async () => {
   const { harnesses } = picking(() => ({ model: 'sonnet', effort: 'high' }), { closesSession: true });
   const { lead } = await withWorker({ harnesses }, { offers: TWO, capabilities: { loadSession: true, sessionCapabilities: { resume: {}, close: {} } } });
@@ -302,6 +307,7 @@ test('GRIM-628: a stopped member whose harness must close its session gets the p
   assert.ok(note.includes("It is stopped, as it was before. The owner's terminal left it on model sonnet and effort high"), note);
 });
 
+// Holds brigade-service C172.
 test('GRIM-628: a pick in a terminal that closed while no service ran is found at the next resume', LIMIT, async () => {
   const { harnesses } = picking(() => ({ model: 'sonnet', effort: 'high' }));
   const { lead, service } = await withWorker({ harnesses }, { offers: TWO });
@@ -321,6 +327,7 @@ for (const [what, turn, offers, card] of [
   ['the model is not offered', { model: 'other-9', effort: 'high' }, { ...TWO, ids: {} }, 'opus, low'],
   ['the harness refuses it', { model: 'sonnet' }, { ...TWO, fails: { model: 'error' } }, 'sonnet, medium (started on opus and low)'],
 ] satisfies [string, LastTurn, NonNullable<Plan['offers']> & { ids?: Record<string, string>; fails?: { model: string } }, string][])
+  // Holds brigade-service C172.
   test(`GRIM-628: where ${what}, nothing is taken for a pick`, LIMIT, async () => {
     const { harnesses } = picking(() => turn);
     const { lead } = await withWorker({ harnesses }, { offers: TWO });
@@ -334,6 +341,7 @@ for (const [what, turn, offers, card] of [
     assert.ok(!lead.heard.join('\n').includes("The owner's terminal left it on"), 'the lead is told of no pick');
   });
 
+// Holds brigade-service C172.
 test('GRIM-628: a pick of the effort alone keeps the model, and a pick of the model alone keeps the effort where it can', LIMIT, async () => {
   const turns = [{ model: 'opus', effort: 'medium' }, { model: 'sonnet' }];
   const { harnesses } = picking(() => turns.shift());
@@ -347,6 +355,7 @@ test('GRIM-628: a pick of the effort alone keeps the model, and a pick of the mo
   }
 });
 
+// Holds brigade-service C162.
 test('claims 5 and 16: a card offers the terminal only while the service would open one', LIMIT, async () => {
   const { lead } = await withWorker();
   const acts = async () => (await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent.cards[0].member?.acts;
@@ -375,12 +384,14 @@ test('claims 5 and 16: a card offers the terminal only while the service would o
   assert.equal(await lead.press('panel_open_terminal'), refusedAs(REFUSALS.terminalRejoin));
 });
 
+// Holds brigade-service C162.
 test('a system with no known terminal offers none', LIMIT, async () => {
   const { lead } = await withWorker({ web: { platform: 'freebsd' } });
   assert.deepEqual((await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent.cards[0].member.acts, ['stop']);
   assert.equal(await lead.press('panel_open_terminal'), refusedAs(REFUSALS.terminalHarness));
 });
 
+// Holds brigade-service C155.
 test('claim 2: with no holder the member works on, the owner gets the command, and no answer but that one holds the ticket', LIMIT, async t => {
   windows.opens = false;
   const { lead } = await withWorker();
@@ -413,6 +424,7 @@ test('claim 2: with no holder the member works on, the owner gets the command, a
   await until(() => prompts().at(-1).endsWith('say later'), 'it is back, with its message');
 });
 
+// Holds brigade-service C158.
 test('claim 6: only the owner opens a terminal or takes a member back', LIMIT, async () => {
   const { lead } = await withWorker();
   for (const tool of ['panel_open_terminal', 'panel_take_back']) {
@@ -424,6 +436,7 @@ test('claim 6: only the owner opens a terminal or takes a member back', LIMIT, a
   assert.equal(await lead.press('panel_open_terminal', 'nobody'), refusedAs(REFUSALS.member));
 });
 
+// Holds brigade-service C158.
 test("GRIM-680: a member that a guest opens in a terminal is told of under the guest's name, there and back", LIMIT, async () => {
   const port = await freePort();
   const { lead, web, service } = await withWorker({ settings: { ...DEFAULTS, phonePort: port }, phone: roomOptions });
@@ -461,6 +474,7 @@ test("GRIM-680: a member that a guest opens in a terminal is told of under the g
   assert.ok(next.heard.some(text => text.includes(TERMINAL_SAYS.endedMeanwhile('worker', guest))));
 });
 
+// Holds brigade-service C158.
 test('GRIM-724: whoever joined by phone opens an Antigravity member in a terminal too', LIMIT, async () => {
   const port = await freePort();
   writeFileSync(join(seat, 'plan.json'), JSON.stringify({ capabilities: RESUMES }));
@@ -476,6 +490,7 @@ test('GRIM-724: whoever joined by phone opens an Antigravity member in a termina
   await until(() => inWindow().length > 0, 'the harness runs in the window');
 });
 
+// Holds brigade-service C156.
 test('claim 9: Take back ends the program in the terminal, and a paused member comes back paused', LIMIT, async () => {
   const { lead } = await withWorker();
   await lead.call('pause', { member: 'worker' });
@@ -490,6 +505,7 @@ test('claim 9: Take back ends the program in the terminal, and a paused member c
   assert.ok(prompts().at(-2).endsWith(TERMINAL_SAYS.goOn()) && prompts().at(-1).endsWith('say on'));
 });
 
+// Holds brigade-service C157.
 test('claim 10: a member that was stopped is stopped again after the terminal, with no program started', LIMIT, async () => {
   const { lead } = await withWorker();
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
@@ -501,6 +517,7 @@ test('claim 10: a member that was stopped is stopped again after the terminal, w
   assert.deepEqual([recordOf().state, agents().length], ['stopped', 1]);
 });
 
+// Holds brigade-service C157.
 test('claim 10: a stopped member whose harness must close its session is opened, closed and stopped again', LIMIT, async () => {
   const { lead } = await withWorker({ harnesses: harness({ closesSession: true }) }, { capabilities: { loadSession: true, sessionCapabilities: { resume: {}, close: {} } } });
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
@@ -513,6 +530,7 @@ test('claim 10: a stopped member whose harness must close its session is opened,
   await untilEnded(agents()[1].pid);
 });
 
+// Holds brigade-service C173.
 test('claim 1: a window whose holder has gone keeps the member while its harness runs', LIMIT, async () => {
   const { lead } = await withWorker({ harnesses: harness({ remoteMs: 5000 }) });
   const shown = await opened(lead);
@@ -532,6 +550,7 @@ test('claim 1: a window whose holder has gone keeps the member while its harness
   await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
 });
 
+// Holds brigade-service C157.
 test('a harness that cannot be started gives the member back, and the window says why', LIMIT, async () => {
   const { lead } = await withWorker();
   windows.program = join(seat, 'none');
@@ -542,6 +561,7 @@ test('a harness that cannot be started gives the member back, and the window say
   await untilEnded(windows.holder!.pid);
 });
 
+// Holds brigade-service C159.
 for (const isConfirmed of [false, true]) test(`claims 11 and 12: a service that ${isConfirmed ? 'restarts on a yes' : 'ends'} leaves the terminal open, and the next one holds the member with its messages`, LIMIT, async () => {
   const { lead, service } = await withWorker();
   const shown = await opened(lead);
@@ -596,6 +616,7 @@ for (const [way, change] of [
   assert.equal(isRunning(shown.pid), false);
 });
 
+// Holds brigade-service C159.
 test('claim 11: a restart toward an older copy is refused while a terminal is open', LIMIT, async () => {
   const { lead } = await withWorker();
   const shown = await opened(lead);
@@ -608,6 +629,7 @@ test('claim 11: a restart toward an older copy is refused while a terminal is op
   assert.match(await lead.call('restart'), /It ends these members/);
 });
 
+// Holds brigade-service C159.
 for (const isConfirmed of [true, false]) test(`claims 8 and 11: a service that ${isConfirmed ? 'restarts on a yes' : 'just ends'} while a member is on its way back loses no message`, LIMIT, async () => {
   const { lead, service } = await withWorker();
   await opened(lead);
@@ -639,6 +661,7 @@ for (const isConfirmed of [true, false]) test(`claims 8 and 11: a service that $
   assert.deepEqual(readTerminals(at.folder), []);
 });
 
+// Holds brigade-service C159.
 test('claim 11: a terminal that closed while no service ran leaves the member stopped', LIMIT, async () => {
   const { lead, service } = await withWorker();
   const shown = await opened(lead);
@@ -654,6 +677,7 @@ test('claim 11: a terminal that closed while no service ran leaves the member st
   assert.equal(isLocked(), true);
 });
 
+// Holds brigade-service C159.
 test('claim 11: a holder that never names its harness leaves the member held until the owner takes it back', LIMIT, async () => {
   windows.opens = false;
   const { lead } = await withWorker();
@@ -677,6 +701,7 @@ test('claim 11: a holder that never names its harness leaves the member held unt
   await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
 });
 
+// Holds brigade-service C159.
 test('claim 11: a holder that the system does not name, and that stays, keeps the member from coming back', LIMIT, async t => {
   windows.opens = false;
   const { lead } = await withWorker();
@@ -723,6 +748,7 @@ test('GRIM-666: the clean-up after a test ends the program a line names, and no 
   await ended;
 });
 
+// Holds brigade-service C158.
 test('the owner takes a member back whose lead has gone, and nobody takes it over meanwhile', LIMIT, async () => {
   const { lead } = await withWorker();
   await opened(lead);
@@ -757,6 +783,7 @@ async function started(platform: NodeJS.Platform, there: string[] = []) {
   return { isOpened, run: runs[0] };
 }
 
+// Holds brigade-service C161.
 test('claims 4 and 15: each system opens its terminal by full path, with the fixed environment, apart and with no time limit', async () => {
   const { run: windowsRun } = await started('win32');
   assert.deepEqual([windowsRun.program, windowsRun.args], [`${WINDOWS_FOLDER}\\System32\\cmd.exe`, ['/d', '/c', 'start', '""', '"/a b/node"', `"/it's/main.ts"`, '"terminal"', '"abc"']]);
@@ -776,17 +803,20 @@ test('claims 4 and 15: each system opens its terminal by full path, with the fix
   assert.deepEqual(await started('freebsd'), { isOpened: false, run: undefined });
 });
 
+// Holds brigade-service C155.
 test('the pasted command runs as it stands in a shell of this system', () => {
   const command = pasted([process.execPath, '-p', '1 + 1']);
   const shells: [string, string[]][] = WINDOWS ? [['cmd.exe', ['/d', '/s', '/c', `"${command}"`]], ['powershell.exe', ['-NoProfile', '-Command', command]]] : [['/bin/sh', ['-c', command]]];
   for (const [shell, args] of shells) assert.equal(execFileSync(shell, args, { encoding: 'utf8', timeout: HANG_MS, windowsVerbatimArguments: shell === 'cmd.exe' } as ExecFileSyncOptionsWithStringEncoding).trim(), '2', shell);
 });
 
+// Holds brigade-service C160.
 test('claim 3: each harness has a terminal of its own, and one the owner named has none', () => {
   const harnesses = acpHarnesses({ ...DEFAULTS, agents: { other: ['agent'] } }, at.folder, home);
   assert.deepEqual([...harnesses].filter(([, { terminal }]) => terminal).map(([name]) => name).sort(), ['antigravity', 'claude-code', 'codex']);
 });
 
+// Holds brigade-service C160.
 test("claim 3: each harness's own command and variables", LIMIT, async t => {
   const bin = join(seat, 'bin');
   const exe = WINDOWS ? '.exe' : '';
@@ -855,6 +885,7 @@ async function closeWindow() {
   }
 }
 
+// Holds brigade-service C161.
 test('claim 16: a real terminal window opens on this system, and the member comes back once it is closed in the middle of a turn', { ...LIMIT, skip: !process.env.GRIMOIRE_TERMINAL_WINDOW && 'it opens a window on the desktop: set GRIMOIRE_TERMINAL_WINDOW=1' }, async () => {
   windows.areReal = true;
   const { lead } = await withWorker();

@@ -45,6 +45,7 @@ after(() => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
+// Holds brigade-service C101.
 test('brigade/deps and tests/container carry byte-for-byte identical pinned manifests and lockfiles', () => {
   const shipped = join(ROOT, 'brigade', 'deps');
   const container = join(ROOT, 'tests', 'container');
@@ -81,6 +82,7 @@ test('brigade/deps and tests/container carry byte-for-byte identical pinned mani
   }
 });
 
+// Holds brigade-service C101.
 test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT:, and atomic install', async () => {
   const emptyDir = join(work, 'empty');
   mkdirSync(emptyDir, { recursive: true });
@@ -189,6 +191,7 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
   assert.equal(chosen, customDir);
 });
 
+// Holds brigade-service C101.
 test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @agentclientprotocol/sdk, and ws match mcp-types contracts', async () => {
   const deps = await loadBrigadeDeps({ folder: join(work, 'real-deps') });
   assert.equal(hasDepsEntries(deps.dir), true);
@@ -321,7 +324,7 @@ test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @ag
   }
 });
 
-// Holds brigade-service C51.
+// Holds brigade-service C51, brigade-service C102.
 test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, error codes, and extension hooks', async () => {
   const deps = await loadBrigadeDeps({ folder: join(work, 'transport-deps') });
   const writes: any[] = [];
@@ -487,6 +490,7 @@ test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, erro
   await mcp.close();
 });
 
+// Holds brigade-service C102.
 test('startService wires extensions cleanly and closes them on shutdown', async () => {
   const data = join(work, 'service-ext');
   const address = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-brigade-deps-test-${process.pid}` : join(data, 's');

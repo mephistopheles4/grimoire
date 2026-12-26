@@ -573,6 +573,7 @@ test('GRIM-523 C1: after a reload the mod asks for no second key, and the servic
 
 // GRIM-561 C10, the reproduction of S2.3 kept as its regression test (it passes on main): the service starts again, the mod renews its key, then the plugin reloads.
 for (let round = 1; round <= 3; round++) {
+  // Holds brigade-service C129.
   test(`GRIM-561 C10, run ${round}: a reload after a restart of the service and a renewal keeps the key, and the service hears the mod`, async ($, on) => {
     const { w, s } = await keyedLead(on, $)
     // Sequence 1: the service starts again; the mod renews its key on its next poll.
@@ -599,6 +600,7 @@ const UPDATE_STEP = 'Restart Claude for a new key, and if it stays off, update t
 const COPY_OLD = "This chat runs Brigade 0.324.0, older than the service's 0.325.0: restart Claude, and if this stays, update the grimoire plugin and restart Claude again."
 
 for (const isOld of [false, true]) {
+  // Holds brigade-service C130.
   test(`GRIM-561 C11: /brigade browser with no key names the step for ${isOld ? "a chat whose copy is not the service's" : 'one version'}`, async ($, on) => {
     const { w } = seatWorld(on, $)
     w.copy = isOld ? { said: COPY_OLD } : {}
@@ -611,6 +613,7 @@ for (const isOld of [false, true]) {
 }
 
 for (const typed of ['', 'browser']) {
+  // Holds brigade-service C130.
   test(`GRIM-738: /brigade ${typed} ends on the service's words for a chat on an older copy, once`, async ($, on) => {
     const { w, s } = seatWorld(on, $)
     w.copy = { said: COPY_OLD }

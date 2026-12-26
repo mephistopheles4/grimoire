@@ -47,7 +47,8 @@
 //    7a. No two paths under skills/ differ only in case.
 //    7b. The SkillSpector allowance is well formed and names files that exist.
 //    7c. A citation of a part's claim names a defined ID, and a part defines
-//        each ID once.
+//        each ID once. In a part held to short claims, a test names each
+//        claim, and the claims document links to no test.
 //    7d. No link in docs/spec/ names a line of a file.
 // 8. The test suite passes. `node --test` ships with Node, so the tests cost no
 //    dependency and this stays one command.
@@ -508,6 +509,12 @@ for (const [a, b] of caseTwinPaths(files.map(relRaw).filter(isSkillPath))) {
 
 // 7c. An explicit citation must name a claim its part defines, and a part
 // defines each ID once: a citation of one defined twice has two meanings.
+//
+// SHORT_CLAIMS are the parts whose claims stay short (GRIM-762): the tests name
+// the claims, so the claims document needs no list of tests that grows with
+// each fix. A test names a claim in its title, or in a "// Holds" line above.
+const SHORT_CLAIMS = ['brigade-service'];
+const CLAIM_LIMIT = 800;
 const partSet = new Set(trackedParts);
 if (trackedFiles.has('docs/spec/README.md')) {
   let inParts = false;
@@ -540,6 +547,27 @@ if (parts.length && trackedFiles.size) {
     for (const [id, lines] of linesById) {
       if (lines.length === 1) continue;
       fail(`${shown(claimsRel)} defines C${id} more than once, on lines ${lines.slice(0, -1).join(', ')} and ${lines.at(-1)}.\nNEXT: Keep C${id} for the oldest of them. Give each other one a number that no claim has, here or in an open pull request (this file's highest number is C${highest}), and change the citations that mean it.`);
+    }
+  }
+
+  for (const part of SHORT_CLAIMS.filter(name => claimsByPart.get(name)?.size)) {
+    const claimsRel = `docs/spec/${part}/04-claims.md`;
+    const named = new Set();
+    for (const path of trackedFiles) {
+      if (!/\.test\.[cm]?[jt]s$/.test(path)) continue;
+      for (const text of readFileSync(join(root, path), 'utf8').split('\n')) {
+        if (!/^\s*\/\/ Holds |\b(?:test|nodeTest|it)\(/.test(text)) continue;
+        for (const [, id] of text.matchAll(new RegExp(`\\b${RegExp.escape(part)} C(\\d+)\\b`, 'g'))) named.add(id);
+      }
+    }
+    const text = readFileSync(join(root, claimsRel), 'utf8').replaceAll('\r\n', '\n');
+    for (const [index, line] of text.split('\n').entries()) {
+      if (/\]\([^)\s]*\.test\.[cm]?[jt]s\b/.test(line)) fail(`${shown(claimsRel)}:${index + 1} links to a test.\nNEXT: Drop the link, and name the claim in the test: in its title, or in a line above it, "// Holds ${part} C<n>."`);
+    }
+    for (const [claim, id] of text.matchAll(/^\*\*C(\d+)\.\*\*.*(?:\n(?!\n|\*\*C\d|#).+)*/gm)) {
+      const { length } = claim.replace(/\s+/g, ' ');
+      if (length > CLAIM_LIMIT) fail(`${shown(claimsRel)}: C${id} has ${length} characters, over the ${CLAIM_LIMIT} a claim may have.\nNEXT: Say only what someone relies on. Leave a single case to a test that names the claim, and put how it works in the part's 02-design-patterns.md.`);
+      if (!named.has(id) && !claim.includes('No test holds it.')) fail(`${shown(claimsRel)}: no test names C${id}.\nNEXT: Put "// Holds ${part} C${id}." above the test that holds it. When there is none, write one, or end the claim with "No test holds it."`);
     }
   }
 

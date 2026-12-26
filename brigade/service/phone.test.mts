@@ -635,6 +635,7 @@ const asBefore = (folder: string, isMarked: (person: string) => boolean) => {
   writeFileSync(file, JSON.stringify(phones.map(({ isUnmarked, ...phone }) => ({ ...phone, mine: isMarked(phone.person as string) }))));
 };
 
+// Holds brigade-service C179.
 test('GRIM-726: after an update from any older version the room stays on and an unmarked phone stays joined, with its key', async () => {
   for (const kept of ['', 'brigade\n']) {
     const folder = folderNow();
@@ -914,6 +915,7 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
   }
 });
 
+// Holds brigade-service C175, brigade-service C177, brigade-service C178.
 test("GRIM-680: a joined phone's presses reach the lead under its person's name, and end with it", async () => {
   const folder = join(work, `brigade-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
@@ -1131,6 +1133,7 @@ test("S10, revision 18: a joined phone gets the same labeled list of what was sa
   }
 });
 
+// Holds brigade-service C180.
 test('GRIM-712: a Claude Code lead sits with no page opened, for as long as the phone room is on', async () => {
   const folder = join(work, `brigade-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });

@@ -385,6 +385,7 @@ test('skill-web.ts closes a connection that says no hello in its time with 4401'
   assert.equal((await closed).code, 4401);
 });
 
+// Holds brigade-service C103.
 test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pane_detached, escaping, Codex vouching, and isolation', async () => {
   const dir = nextDir();
   const web = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
@@ -572,6 +573,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   assert.equal(web.port(), undefined);
 });
 
+// Holds brigade-service C103.
 test('members.enqueueLeadNotice -> members.queue -> lead-relay wakeLine collapses skill-page submission without body leak', async () => {
   const dir = nextDir();
   const members = openMembers({ folder: dir, version: '0.0.0-test', settings: DEFAULTS, harnesses: new Map(), changed: () => {} });
@@ -603,6 +605,7 @@ test('members.enqueueLeadNotice -> members.queue -> lead-relay wakeLine collapse
   assert.ok(!collapsed.includes('secret body paragraph'));
 });
 
+// Holds brigade-service C103.
 test('service.ts wires skill-page extension end-to-end: resource read, held app poll does not block restart, end() closes skill-web', async () => {
   const dir = nextDir();
   const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-skill-pages-${process.pid}-${seq}` : join(dir, 'service.sock');

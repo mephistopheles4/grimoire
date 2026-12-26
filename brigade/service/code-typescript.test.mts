@@ -97,6 +97,7 @@ const look = (one: Client, folder = repo, params?: { _meta?: object }) => one.ca
 const FOUND = /(?:^|\n)a\.ts has 1 problem\.\na\.ts:2:17 error: This is BAD\. \((\d)\)/;
 const instead = (version: string, more = '') => `\nAnswered by the service's TypeScript 6.0.3. The project has ${version}${more}.`;
 
+// Holds brigade-service C43.
 test("claims 12 and 14: in a checkout that Claude Code's list trusts, the project's own TypeScript answers Claude Code, from version 5 on", async () => {
   await serve();
   trust(repo);
@@ -176,6 +177,7 @@ const OTHERS: Record<string, (member: { worktree: string }) => [Promise<Client>,
   'a client with no name': () => [connect(at, { folder: repo })],
 };
 
+// Holds brigade-service C43.
 test("claims 13 and 19: no TypeScript of the project's runs for another app, and the service's copy answers and says so", async () => {
   const harness = await serve();
   trust(repo);
@@ -209,6 +211,7 @@ test("claim 13: no TypeScript of a checkout that Claude Code's list does not nam
   }
 });
 
+// Holds brigade-service C43.
 test("claim 13: on macOS and Linux, none runs for a caller whose settings turn Claude Code's sandbox on, or can't be read", async () => {
   await serve();
   const git = (...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { timeout: HANG_MS });
@@ -426,6 +429,7 @@ function withPlugin({ there = [], hasTypes = false, file = join(repo, 'a.ts') }:
   return (...names: string[]) => host.resolveModuleNameLiterals(names.map(text => ({ text })), file, undefined, options).map(({ resolvedModule }) => resolvedModule);
 }
 
+// Holds brigade-service C77.
 test("claim 31: an import of Node's that nothing in the project answers leads the service's copy to the service's types of Node", async () => {
   // As a version of the plugin before this one left it.
   write(join(ours().location, 'node_modules', ours().name), { 'index.js': "module.exports = require('./gone')" });
@@ -440,6 +444,7 @@ test("claim 31: an import of Node's that nothing in the project answers leads th
   assert.deepEqual(withPlugin({ file: '/repo/node_modules/dep/index.d.ts' })('events'), [undefined]);
 });
 
+// Holds brigade-service C77.
 test("claim 31: with no types of Node installed the copy answers as before, and an answer with an error about them says what brings them", async () => {
   await serve();
   write(repo, { 'n.ts': 'BAD //code 2591\n', 'm.ts': 'BAD //code 2580\n' });
