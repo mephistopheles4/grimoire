@@ -19,6 +19,7 @@ import type { Pair, Roster } from '../types'
 import { sweepTicks, ticksFrom, toggleTick } from '../view.ts'
 import { originRepository } from './checkout.ts'
 import { count, each, openFiles, shape } from './files.ts'
+import type { App } from '../apps.mjs'
 import type { Args, Caller } from './members.ts'
 import { drawsPage } from './hosts.ts'
 import { setGitHome } from './member-git.ts'
@@ -33,8 +34,11 @@ export const isClaudeThatDraws = ({ host, client, hasPage, member, isStranger }:
 /** Whether a caller gets the skill pages drawn in its chat, whichever of the three apps it is in. */
 export const getsSkillPages = (who: Caller): boolean => hasPanel(who) || isClaudeThatDraws(who)
 
-/** Whether a caller gets the panel: a lead in an app that says it can show it. */
+/** Whether a caller is a lead whose app's page delivers into its chat: one in Codex or Antigravity that can show the panel. */
 export const hasPanel = ({ host, hasPage, member, isStranger }: Caller): boolean => drawsPage(host, hasPage) && !member && !isStranger
+
+/** The app that draws the Brigade panel for a caller, or undefined for one that gets no panel. */
+export const panelAppOf = (who: Caller): App | undefined => (hasPanel(who) ? who.host : isClaudeThatDraws(who) ? 'claude-code' : undefined)
 
 export type Checked<T> = { value: T } | { error: string }
 

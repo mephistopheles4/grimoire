@@ -11,7 +11,6 @@ import { CODE_TOOLS } from './code.ts'
 import type { Code } from './code.ts'
 import { chatCopyIsOld, isNewer, ownCopyIsOld } from './copies.ts'
 import { isCodexLead, isOfModel, senderOf } from './hosts.ts'
-import { hasPanel } from './leads.ts'
 import type { EditsCheck } from './edits-check.ts'
 import type { Leads } from './leads.ts'
 import type { RequestHandlerExtra, SdkModule } from './mcp-types.ts'
@@ -257,7 +256,7 @@ function handleInitialize(params: Message, service: McpService, who: Caller): Re
     ...(service.restart.waits ? [RESTART_SAYS.waits(service.version, service.restart.newer)] : []),
     ...(who.olderCopy ? [ownCopyIsOld(who.olderCopy, who.host === 'codex' ? who.host : who.client)] : []),
   ]
-  const hasAnyResource = hasPanel(who) || (service.extensions?.some(ext => (ext.resources?.(who).length ?? 0) > 0) ?? false)
+  const hasAnyResource = panelResources(who).length > 0 || (service.extensions?.some(ext => (ext.resources?.(who).length ?? 0) > 0) ?? false)
   return {
     protocolVersion: protocolOf(params),
     capabilities: { tools: { listChanged: true }, ...(hasAnyResource ? { resources: {} } : {}) },
@@ -281,17 +280,15 @@ function listToolsFor(service: McpService, who: Caller): { tools: Tool[] } {
 
 function listResourcesFor(service: McpService, who: Caller): { resources: Record<string, unknown>[] } | undefined {
   const extra = service.extensions?.flatMap(ext => ext.resources?.(who) ?? []) ?? []
-  if (!hasPanel(who) && extra.length === 0) return undefined
-  return { resources: [...(hasPanel(who) ? panelResources(who) : []), ...extra] }
+  const resources = [...panelResources(who), ...extra]
+  return resources.length > 0 ? { resources } : undefined
 }
 
 function readResourceFor(service: McpService, who: Caller, uri: unknown): { contents: Record<string, unknown>[] } | 'no-resources' | undefined {
   const hasExtra = service.extensions?.some(ext => (ext.resources?.(who).length ?? 0) > 0) ?? false
-  if (!hasPanel(who) && !hasExtra) return 'no-resources'
-  if (hasPanel(who)) {
-    const contents = service.panel.read(who, uri)
-    if (contents) return { contents: contents as Record<string, unknown>[] }
-  }
+  if (panelResources(who).length === 0 && !hasExtra) return 'no-resources'
+  const ofPanel = service.panel.read(who, uri)
+  if (ofPanel) return { contents: ofPanel as Record<string, unknown>[] }
   if (typeof uri === 'string' && service.extensions) {
     for (const ext of service.extensions) {
       const contents = ext.readResource?.(who, uri)
@@ -446,7 +443,7 @@ export type OpenMcpConnectionOptions = {
 /**
  * Opens one MCP connection backed by `@modelcontextprotocol/sdk` `Server` over
  * `BrigadeTransport`, keeping pre-`initialize`, repeated `initialize`, dynamic
- * `hasPanel(who)`, raw `_meta` forwarding, and C51 write-flush commit intact.
+ * `panelTools(who)`, raw `_meta` forwarding, and C51 write-flush commit intact.
  */
 export function openMcpConnection({ sdk, transport, service, who, onRequestStart, onRequestEnd }: OpenMcpConnectionOptions): McpConnection {
   const server = new sdk.Server(
