@@ -39,6 +39,7 @@ test('C2: the inputs pass and come back unchanged, with the starting lead added'
   assert.deepEqual(ok(check(GOOD, undefined)), GOOD, 'a start with no lead record has no lead');
 });
 
+// Holds brigade-service C83.
 test('brigade-service C75: the inputs are name, repository and folder, then model, effort, stage, tier, issue and note if given; a lead input is refused', () => {
   refused(check({ ...GOOD, extra: 'x' }));
   for (const k of ['name', 'repository', 'folder']) {

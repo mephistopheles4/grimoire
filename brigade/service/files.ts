@@ -197,16 +197,16 @@ export type Files = {
   noted(line: Noted): void
   /** Removes the records and the messages of members that ended over 30 days ago, and log lines as old. Answers the ids removed. */
   prune(): string[]
-  /** Writes the members a confirmed restart ends, for the next service to resume (brigade-service C98). Whether it was written. */
+  /** Writes the members a confirmed restart ends, for the next service to resume (brigade-service C193). Whether it was written. */
   saveResumes(resumes: Resume[]): boolean
   /** Reads and deletes what an earlier service left of them. A file that is malformed or older than 10 minutes answers none. */
   takeResumes(): Resume[]
 }
 
-/** One member a confirmed restart ends, to be resumed by the next service (brigade-service C98). */
+/** One member a confirmed restart ends, to be resumed by the next service (brigade-service C193). */
 export type Resume = { id: string; session: string }
 
-/** How long a list of members to resume counts after a restart wrote it (brigade-service C98). */
+/** How long a list of members to resume counts after a restart wrote it (brigade-service C193). */
 const RESUMES_MS = 10 * 60 * 1000
 const isResumes = shape({
   at: count,

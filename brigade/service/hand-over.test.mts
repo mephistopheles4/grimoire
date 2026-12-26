@@ -1,4 +1,4 @@
-// The hand-over file's own rules (GRIM-559 D4; brigade-service C124, C125, C127 and C128): what it may hold, and how a
+// The hand-over file's own rules (GRIM-559 D4; brigade-service C193, C125, C127 and C128): what it may hold, and how a
 // service takes it once, as outside input, and deletes it whatever it held.
 
 import { test } from 'node:test';
@@ -44,7 +44,7 @@ const state = (at = Date.now()) => ({
 const file = (folder: string) => join(folder, 'hand-over.json');
 const taken = (folder: string) => join(folder, 'hand-over.taken.json');
 
-test('brigade-service C124: what one service writes, the next takes whole, and the file is gone once read', t => {
+test('brigade-service C193: what one service writes, the next takes whole, and the file is gone once read', t => {
   const folder = folderOf(t);
   const written = state();
   assert.equal(writeHandOver(folder, written as HandOver), true);

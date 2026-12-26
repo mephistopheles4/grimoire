@@ -41,6 +41,7 @@ const RULES_TIERS = `# Pact
 <!-- pact:end tiers -->
 `
 
+// Holds brigade-service C83.
 test('C1: absent when neither known.json nor config.json exists', () => {
   withHome((home: string) => {
     const r = resolvePactStart({ harness: 'antigravity', home })
@@ -48,6 +49,7 @@ test('C1: absent when neither known.json nor config.json exists', () => {
   })
 })
 
+// Holds brigade-service C88.
 test('C7: fails closed when config.json exists without known.json', () => {
   withHome((home: string) => {
     writeFile(home, '.pact/config.json', JSON.stringify({ version: 1 }))
@@ -56,6 +58,7 @@ test('C7: fails closed when config.json exists without known.json', () => {
   })
 })
 
+// Holds brigade-service C83.
 test('C2: resolves Antigravity trailing <effort> template to baseModel + alternateModel and maps claude-code -> claude', () => {
   withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
@@ -104,6 +107,7 @@ test('C2: resolves Antigravity trailing <effort> template to baseModel + alterna
   })
 })
 
+// Holds brigade-service C83.
 test('C2: config.json harnesses.own overlay and blocks/<file> tiers replacement (with UTF-8 BOM)', () => {
   withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
@@ -134,6 +138,7 @@ test('C2: config.json harnesses.own overlay and blocks/<file> tiers replacement 
   })
 })
 
+// Holds brigade-service C83.
 test('C3: refuses mismatched model or effort naming expected values', () => {
   withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
@@ -151,6 +156,7 @@ test('C3: refuses mismatched model or effort naming expected values', () => {
   })
 })
 
+// Holds brigade-service C83.
 test('C4: refuses missing stage/tier, unknown tier, and stage=none', () => {
   withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
@@ -176,6 +182,7 @@ test('C4: refuses missing stage/tier, unknown tier, and stage=none', () => {
   })
 })
 
+// Holds brigade-service C83.
 test('C5: enforces allowed models list when no tier table exists', () => {
   withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
@@ -202,6 +209,7 @@ test('C5: enforces allowed models list when no tier table exists', () => {
   })
 })
 
+// Holds brigade-service C83.
 test('C6: unconfigured custom harness returns unconfigured', () => {
   withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', JSON.stringify(KNOWN))
@@ -210,6 +218,7 @@ test('C6: unconfigured custom harness returns unconfigured', () => {
   })
 })
 
+// Holds brigade-service C88.
 test('C7: fails closed on malformed JSON, path traversal block file, oversized file, invalid model', () => {
   withHome((home: string) => {
     writeFile(home, '.pact/builder/harnesses/known.json', '{not json')
@@ -240,6 +249,7 @@ test('C7: fails closed on malformed JSON, path traversal block file, oversized f
   })
 })
 
+// Holds brigade-service C83.
 test('C8: clampEffort clamps max to xhigh on Antigravity', () => {
   assert.equal(clampEffort('max', ['low', 'medium', 'high', 'xhigh']), 'xhigh')
   assert.equal(clampEffort('low', ['medium', 'high']), 'medium')
@@ -272,6 +282,7 @@ function threeTables(home: string, config: unknown, defaultEdits = [TIERS_EDIT])
 
 const standardBuild = (home: string) => resolvePactStart({ harness: 'claude-code', stage: 'build', tier: 'standard', home }) as Answer
 
+// Holds brigade-service C83.
 test('GRIM-472: the tier table is the one the pact renders, for each base and tiers edit', () => {
   const cases = [
     ['base default, no tiers edit', { base: 'default' }, undefined, 'low'],
@@ -290,6 +301,7 @@ test('GRIM-472: the tier table is the one the pact renders, for each base and ti
   }
 })
 
+// Holds brigade-service C83.
 test('GRIM-472: rows a tiers edit adds join the source table, and a removed part leaves no table', () => {
   withHome((home: string) => {
     threeTables(home, { base: 'default', edits: [{ mark: 'tiers', op: 'add-after', file: 'more.md' }] })
@@ -305,6 +317,7 @@ test('GRIM-472: rows a tiers edit adds join the source table, and a removed part
   })
 })
 
+// Holds brigade-service C88.
 test('GRIM-472: fails closed on a base, a tiers edit or a default configuration it cannot follow', () => {
   const none = () => {}
   const write = (rel: string, text: string) => (home: string) => writeFile(home, rel, text)
@@ -349,6 +362,7 @@ function appHome(home: string, build: string) {
   writeFile(home, '.pact/builder/pact/rules.source.md', appTable(build))
 }
 
+// Holds brigade-service C83.
 test('GRIM-590: an app takes the effort a cell names for it, else the shared one, within its efforts list', () => {
   withHome((home: string) => {
     appHome(home, 'executor model, medium (claude: low, antigravity: high)')
@@ -376,6 +390,7 @@ test('GRIM-590: an app takes the effort a cell names for it, else the shared one
   })
 })
 
+// Holds brigade-service C88.
 test('GRIM-590: a cell with an unknown effort, an app named twice or an unclosed bracket is unreadable', () => {
   const cells = [
     'executor model, medium (claude: huge)',
@@ -413,6 +428,7 @@ const TIERS = ['quick', 'standard', 'thorough']
 const PLAIN_LIGHT = ['light model, low', 'light model, low', 'light model, low']
 const lightStart = (home: string, harness: string, tier: string) => resolvePactStart({ harness, stage: 'light', tier, home }) as Answer
 
+// Holds brigade-service C83.
 test('GRIM-594: a light start takes the Light cell, an app its own effort, within its efforts list', () => {
   withHome((home: string) => {
     lightHome(home, ['light model, medium', 'light model, low (claude: high, antigravity: max)', 'executor model, high'])
@@ -429,6 +445,7 @@ test('GRIM-594: a light start takes the Light cell, an app its own effort, withi
   })
 })
 
+// Holds brigade-service C83.
 test('GRIM-594: with no Light column a light start is the light model at low, or the executor where the app names no light model', () => {
   withHome((home: string) => {
     lightHome(home)
@@ -446,6 +463,7 @@ test('GRIM-594: with no Light column a light start is the light model at low, or
   })
 })
 
+// Holds brigade-service C83.
 test('GRIM-594: plan and build starts are the same with no Light column, a plain one and a malformed one', () => {
   const answers = (cells?: (string|undefined)[]|undefined) => {
     let all: Answer[] | undefined
@@ -461,6 +479,7 @@ test('GRIM-594: plan and build starts are the same with no Light column, a plain
   for (const cells of [PLAIN_LIGHT, ['light model, ultra', 'none', undefined]]) assert.deepEqual(answers(cells), today, JSON.stringify(cells))
 })
 
+// Holds brigade-service C88.
 test('GRIM-594: a malformed Light cell refuses a light start at its tier, and no other', () => {
   const bad = ['light model, ultra', 'none', 'light model', '', 'light model, low (codex: low, codex: high)', 'light model, low (claude: low', undefined]
   for (const cell of bad) {

@@ -363,7 +363,7 @@ test('S3.3: the shim sends its launch folder and member id once, then each messa
   assert.deepEqual((await member.ask('ping')).result, {});
   // The next service hears that one served this session before, so it gives no pane's key (brigade-service C29).
   assert.deepEqual(seen.filter(line => line.includes('"hello"')).map(line => JSON.parse(line).again), [undefined, true]);
-  // And it names the connection the service before knew it by (brigade-service C139).
+  // And it names the connection the service before knew it by (brigade-service C194).
   assert.deepEqual(seen.filter(line => line.includes('"hello"')).map(line => JSON.parse(line).was), [undefined, 'c-0123456789abcdef']);
   await member.close();
   await new Promise(done => server.close(done));
@@ -481,6 +481,7 @@ test('GRIM-273: a copy\'s print changes with what a file of it says, and not wit
   assert.notEqual(copyPrint(copy), changed, 'a file moved is a change');
 });
 
+// Holds brigade-service C4.
 test('GRIM-273: a service whose own copy changed on disk at the same version says a restart waits, and ends for it once no member lives', LIMIT, async t => {
   // The looks run on the test's own clock, set before the service starts (GRIM-529).
   t.mock.timers.enable({ apis: ['setInterval'] });
@@ -524,6 +525,7 @@ test('GRIM-273: a service whose own copy changed on disk at the same version say
   await beside.close();
 });
 
+// Holds brigade-service C5.
 test('GRIM-300: a lead whose copy is another build of the running version restarts the service from its copy, on confirm', LIMIT, async () => {
   const at = place();
   const running = 'a'.repeat(64);
@@ -600,6 +602,7 @@ test('claim 30: with a live member the older service stays and says a restart wa
   await newer.close();
 });
 
+// Holds brigade-service C5.
 test('GRIM-222: a lead learns what a restart now would end, and restarts the waiting service on confirm; a member may not', LIMIT, async () => {
   const at = place();
   const harness = standIn();
@@ -615,7 +618,7 @@ test('GRIM-222: a lead learns what a restart now would end, and restarts the wai
   assert.equal(await member.call('restart', { confirm: 'yes' }), `Refused: ${REFUSALS.leadOnly}.`);
   assert.ok(!(await member.tools()).includes('restart'));
 
-  // brigade-service C153: an open request to rejoin is lost too.
+  // brigade-service C5: an open request to rejoin is lost too.
   await lead.call('start', request({ folder: checkout(join(work, 'left')), name: 'gone' }));
   await lead.call('stop', { member: 'gone' });
   assert.match(await (await connect(at, { folder: work })).call('rejoin', { member: 'gone' }), /^Asked to rejoin/);
@@ -713,7 +716,7 @@ async function busyAndIdle(name: string) {
   return { service: service!, lead, busy, idler, at, harness };
 }
 
-test('brigade-service C184 (GRIM-741): past 15 minutes nothing restarts, what was held goes out at once, and each lead that asked is told who is mid-turn', LIMIT, async t => {
+test('brigade-service C183 (GRIM-741): past 15 minutes nothing restarts, what was held goes out at once, and each lead that asked is told who is mid-turn', LIMIT, async t => {
   const { service, lead, busy, idler, at } = await busyAndIdle('limit');
   let isOver = false;
   cutShort(t, TURNS_MS, () => isOver, 'the test ends the wait');
@@ -1302,7 +1305,7 @@ test('GRIM-227: the newest installed copy is found in each app\'s own place, and
   assert.equal(newerCopy('0.0.1', at)!.version, '0.7.0', 'a test copy is no installed one');
 });
 
-// brigade-service C109 to C114, in order: how the service starts outside the app's job on Windows.
+// brigade-service C3, C110, C111, C1 and C114, in order: how the service starts outside the app's job on Windows.
 const ONLY_WINDOWS = { ...LIMIT, skip: !WINDOWS && 'jobs and WMI are on Windows only' };
 const POWERSHELL = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const MAIN = join(HERE, 'main.ts');
@@ -1333,6 +1336,7 @@ if (-not $job::AssignProcessToJobObject($handle, $job::GetCurrentProcess())) { e
 & $env:TEST_NODE $env:TEST_PROGRAM
 `;
 
+// Holds brigade-service C3.
 test('GRIM-460: a service that a shim started inside a job still answers after the job is closed and all in it ended', ONLY_WINDOWS, async () => {
   const at = place();
   const said = join(work, 'job-said.json');
@@ -1425,6 +1429,7 @@ test('GRIM-460: when Windows does not start the service, it starts as a plain ch
   }
 });
 
+// Holds brigade-service C111.
 test('GRIM-460: a shim whose Windows start hangs is answered before it starts a second launcher', ONLY_WINDOWS, async () => {
   const at = place();
   const input = new PassThrough();
@@ -1441,6 +1446,7 @@ test('GRIM-460: a shim whose Windows start hangs is answered before it starts a 
   await served;
 });
 
+// Holds brigade-service C1.
 test('GRIM-460: a service that starts late, while another holds the pipe, exits by itself, changes no file, and the first goes on', LIMIT, async () => {
   const at = place();
   const lead = shim(at);
