@@ -692,12 +692,22 @@ export function openLeadInboxes({ settings, isOpen, onNewsTaken }: LeadInboxesOp
     wakeAll(to)
   }
 
-  /** Moves a gone lead's waiting messages to the lead that takes over, while its room lasts: those of `members` alone, when given (GRIM-526). */
+  /**
+   * Moves a gone lead's waiting messages to the lead that takes over, while its room lasts: those of `members` alone,
+   * when given (GRIM-526). News of lost messages stays, for the lead that sent them may come back (GRIM-770): the other
+   * gets a copy, once, but none of a crash's, which every lead was told of.
+   */
   function move(fromId: string, toId: string, members?: ReadonlySet<string>): void {
     const from = boxes.get(fromId)
     if (!from || from.held.length === 0) return
     const to = boxOf(toId)
-    const eligible = from.held.filter(held => mayMove(held) && (!members || (held.from !== undefined && members.has(held.from))))
+    if (!members)
+      for (const held of from.held) {
+        if (held.news?.kind !== 'lost' || held.news.copied) continue
+        put(toId, { text: held.text, news: held.news })
+        held.news = { ...held.news, copied: true }
+      }
+    const eligible = from.held.filter(held => mayMove(held) && !held.news && (!members || (held.from !== undefined && members.has(held.from))))
     const moving = eligible.slice(0, Math.max(0, settings.maxHeld - roomOf(to)))
     if (moving.length === 0) return
     for (const held of moving) handOn(held, to)
