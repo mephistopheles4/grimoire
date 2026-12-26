@@ -81,6 +81,14 @@ export function makeCues(voice, parts) {
     });
   };
 
+  // Cuts it off, and the gates hear at once that it is over.
+  const endSpinner = () => {
+    if (!state.spinner) return;
+    state.spinner.stop();
+    state.spinner = null;
+    parts.mic.allGates.sound(false, clock());
+  };
+
   // The cue waits until the person has been quiet for cueMs and their turn has gone (GRIM-599),
   // so none plays while they only pause. Speech on any mic, or a line of the session's, comes
   // first and there is none. The text may still be on its way then: `settle`, in hear.mjs, takes the cue back
@@ -99,6 +107,7 @@ export function makeCues(voice, parts) {
     if (parts.hear.pcHold.turns.some(turn => !parts.mutes.isMutedTurn(turn)) || parts.hear.phonesHolding() || clock() - state.cue.lastVoiceAt < knobs.cueMs) return;
     // With a chat in the room the cue is in the voice of the one that answers, so it waits until the turn is placed.
     if (room.isShared && (state.unheard > 0 || state.incoming.length > 0 || joiner.hold)) return;
+    if (state.previewing) return; // it plays once the one that is tried out is over
     state.cue = null;
     const by = room.isShared ? state.cueFor : 'room';
     if (Object.hasOwn(cues, by)) playSpinner(by);
@@ -184,5 +193,5 @@ export function makeCues(voice, parts) {
     }
   };
 
-  return { isRecentCueEcho, isCueEcho, armCue, armChainCue, checkCue, dropCue, noCue, makeCues, makeSpinners, previewCue };
+  return { isRecentCueEcho, isCueEcho, endSpinner, armCue, armChainCue, checkCue, dropCue, noCue, makeCues, makeSpinners, previewCue };
 }

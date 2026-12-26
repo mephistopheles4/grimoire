@@ -3,6 +3,7 @@ import type { On } from 'claude-code'
 
 import { test } from './test-kit.ts'
 import { INBOX_SAYS, UNDRAWN_SAYS } from './service/words.ts'
+import { SAY_HELD } from './voice-relay.ts'
 import { leadPost, SAID_WHILE_WORKING, SPOKEN_WHILE_WORKING, tellFolders, WAKE_HEAD, wakeLine } from './lead-relay.ts'
 
 // The Brigade lead relay (lead-relay.ts; brigade-panel C45),
@@ -194,6 +195,87 @@ describe('lead relay', () => {
     await turnEnd($)
     await w.clock.settle()
     expect(w.submits).toEqual([])
+    await finish($, w)
+  })
+
+  test('GRIM-779: words heard while a Brigade prompt goes first are unread in the turn it begins: they ride a result, and a say before that is held', async ($, on) => {
+    const w = world(on)
+    await begin($, w)
+    const script = `${decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '').replace(/\/$/, '')}/skills/incantation/scripts/listen.mjs`
+    const shell = (command: string) => $.tool.call({ tool: 'Bash', command: `node "${ON_WINDOWS ? script.replaceAll('/', '\\') : script}" ${command}` } as any) as any
+    await turnStart($)
+    await shell('start')
+    await turnEnd($)
+    await w.clock.settle()
+    let answer = () => {}
+    w.hold = new Promise<void>(res => (answer = res))
+    offer(w, { n: 1, text: ENTRY(1, 'Done: PR 12.') })
+    await w.clock.settle()
+    expect(w.submits.length).toBe(1)
+    w.waits.push('Heard: "wait, not that one"\nplays 0\n')
+    w.listen?.()
+    await w.clock.settle()
+    await turnStart($)
+    expect((await shell('say 0a1b2c3d')).deny).toBe(SAY_HELD)
+    answer()
+    w.hold = undefined
+    await w.clock.settle()
+    expect(w.submits.length).toBe(1)
+    const next = (await $.tool.call({ tool: 'Bash', command: 'ls' } as any)) as any
+    expect(next.context).toEqual(['[voice] Heard: "wait, not that one" · plays 0 (heard while you worked)'])
+    await turnEnd($)
+    await finish($, w)
+  })
+
+  test('GRIM-779: a Brigade entry that waits behind a prompt of heard words rides a result of the turn that prompt begins', async ($, on) => {
+    const w = world(on)
+    await begin($, w)
+    const script = `${decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '').replace(/\/$/, '')}/skills/incantation/scripts/listen.mjs`
+    await turnStart($)
+    await $.tool.call({ tool: 'Bash', command: `node "${ON_WINDOWS ? script.replaceAll('/', '\\') : script}" start` } as any)
+    await turnEnd($)
+    await w.clock.settle()
+    let answer = () => {}
+    w.hold = new Promise<void>(res => (answer = res))
+    w.waits.push('Heard: "what is new"\nplays 0\n')
+    w.listen?.()
+    await w.clock.settle()
+    expect(w.submits.length).toBe(1)
+    offer(w, { n: 1, text: ENTRY(1, 'Done: PR 12.') })
+    await w.clock.settle()
+    await turnStart($)
+    answer()
+    w.hold = undefined
+    await w.clock.settle()
+    expect(w.submits.length).toBe(1)
+    const next = (await $.tool.call({ tool: 'Bash', command: 'ls' } as any)) as any
+    expect(next.context).toEqual([`${ENTRY(1, 'Done: PR 12.')} ${SAID_WHILE_WORKING}`])
+    await turnEnd($)
+    await finish($, w)
+  })
+
+  test('GRIM-779: words that wait behind a Brigade prompt go out when voice ends by itself meanwhile', async ($, on) => {
+    const w = world(on)
+    await begin($, w)
+    const script = `${decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '').replace(/\/$/, '')}/skills/incantation/scripts/listen.mjs`
+    await turnStart($)
+    await $.tool.call({ tool: 'Bash', command: `node "${ON_WINDOWS ? script.replaceAll('/', '\\') : script}" start` } as any)
+    await turnEnd($)
+    await w.clock.settle()
+    let answer = () => {}
+    w.hold = new Promise<void>(res => (answer = res))
+    offer(w, { n: 1, text: ENTRY(1, 'Done: PR 12.') })
+    await w.clock.settle()
+    for (const out of ['Heard: "last words"\nplays 0\n', 'listener error ended\n']) {
+      w.waits.push(out)
+      w.listen?.()
+      await w.clock.settle()
+    }
+    answer()
+    w.hold = undefined
+    await w.clock.settle()
+    expect(w.submits.length).toBe(2)
+    expect(JSON.stringify(w.submits[1])).toContain('last words')
     await finish($, w)
   })
 

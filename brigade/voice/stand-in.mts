@@ -81,10 +81,11 @@ export function standInListener(phone?: unknown) {
       (it as { playing?: number }).playing = undefined;
       return settle();
     },
-    end(reason: string) {
+    /** It ends; `lost` is the turns that it had not delivered. */
+    end(reason: string, lost = 0) {
       if (isOver) return settle();
       isOver = true;
-      if (waiter !== undefined) answer(waiter, reason === 'stopped' ? 'stopped\n' : `listener error ${reason}\n`);
+      if (waiter !== undefined) answer(waiter, reason === 'stopped' ? 'stopped\n' : `listener error ${reason}\n${lost > 0 ? `dropped ${lost}\n` : ''}`);
       write({ ended: reason });
       setImmediate(() => program.emit('close', 0));
       return settle();

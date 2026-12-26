@@ -280,6 +280,20 @@ test('a person who starts to speak while the sound goes down is not spoken over'
   assert.deepEqual(dip.log, ['down', 'up', 'down']);
 });
 
+test('GRIM-779: a line makes no sound when the voice is muted while the sound goes down', async t => {
+  let release!: (value?: unknown) => void;
+  const held = new Promise(r => (release = r));
+  const dip = fakeDip({ hold: () => held });
+  const { r } = await started(t, { dip });
+  const answer = spoken(r, 'A line.');
+  await until(() => dip.log.length === 1, 'the sound goes down');
+  await cli(r.home, 'mute-voice');
+  release();
+  assert.equal(await answer, 'speaking\n');
+  assert.deepEqual(dip.log, ['down', 'up']);
+  assert.equal(r.player.plays.length, 0);
+});
+
 test('a spinner word and a muted voice make no dip', async t => {
   const dip = fakeDip();
   const { r } = await started(t, { dip });

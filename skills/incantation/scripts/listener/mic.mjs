@@ -72,10 +72,17 @@ export function makeMic(voice, parts) {
   let anySound = false;
   let micProved = false; // once any recorder has given sound, never reset: S4.1 asks this of the first start only
   let carry = Buffer.alloc(0);
+  // No more comes of a talk that the gate cut for length.
+  const endTalk = chain => {
+    if (!lostChains.delete(chain) && !parts.phones.isNameGated()) parts.cues.armChainCue(chain, null);
+    parts.deliver.endChain(chain, null);
+  };
   // A frame of pure silence from the page. This computer's own mute does not make one: the page goes on sending
   // sound. The player and the reference go on, and the gate is not fed, so the room's level it keeps is not dragged down to nothing.
   const quietFrame = () => {
     if (state.finished) return;
+    const over = gate.cutOver(clock());
+    if (over !== null) endTalk(over);
     beat();
     const lineLevel = state.lineLevels.shift() ?? -Infinity;
     meter.add(state.playing ? lineLevel : -100, clock(), parts.mutes.silenced());
@@ -115,8 +122,7 @@ export function makeMic(voice, parts) {
       else if (e.type === 'barge') parts.speak.lower();
       else if (e.type === 'stop-over') parts.speak.stopOver();
       else if (e.type === 'cut-over') {
-        if (!lostChains.delete(e.chain) && !parts.phones.isNameGated()) parts.cues.armChainCue(e.chain, null);
-        parts.deliver.endChain(e.chain, null);
+        endTalk(e.chain);
       }
     }
     beat();

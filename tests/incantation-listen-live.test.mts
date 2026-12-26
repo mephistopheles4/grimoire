@@ -16,6 +16,7 @@ import { SPINNERS, ask, leadSilence, pickSpinner, readChannel, say, sendProgress
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { LINE as NUDGE } from '../skills/incantation/scripts/nudge.mjs';
 import { FAMILIAR_PRESETS, deviceDigest, ensureKey, observeDir, runDir, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
+import { previewMic } from '../brigade/service/mic.ts';
 import { LISTEN, RECORDER, PARSED, byNow, fakePlayer, makeHome, rig, HANG_MS, asked, heldBack, passing, quiet, wait, until, written, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mts';
 import type { AddressInfo } from 'node:net';
 import type { RigOptions } from './incantation-listen-fixture.mts';
@@ -1067,4 +1068,99 @@ test('GRIM-57: a recorder that ignores the stop signal is killed once the grace 
   await stopped;
   assert.deepEqual(child.signals, ['SIGTERM', 'SIGKILL']);
   assert.equal(gone, true, 'stop returns once the recorder has exited');
+});
+
+for (const [when, hold] of [['its audio is made', true], ['it waits for the person to finish', false]] as [string, boolean][]) {
+  test(`GRIM-779: a line makes no sound when the voice is muted while ${when}`, async t => {
+    let made!: (wav: Buffer) => void;
+    const r = await live(t, { engineOptions: { text: () => 'you', ...(hold && { synth: () => new Promise(done => (made = done)) }) } });
+    r.push(1000, 34);
+    if (!hold) r.push(3163, 5);
+    const line = spoken(r, 'A line.');
+    await until(() => r.engine.synthesized.includes('A line.'), 'the audio of the line is asked for');
+    if (!hold) assert.ok(await heldBack(r, 'A line.'));
+    assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
+    if (hold) made(Buffer.from('RIFF-late'));
+    else r.push(1000, 15);
+    assert.equal(await line, 'speaking\n', 'it counts as played, as on a voice that was muted before');
+    assert.equal(r.player.plays.length, 0);
+  });
+}
+
+test('GRIM-779: on a muted voice too, a line that comes while the person is speaking is held', async t => {
+  const r = await live(t, { engineOptions: { text: 'Yes.' } });
+  assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
+  r.push(1000, 34);
+  r.push(3163, 10);
+  const line = spoken(r, 'Shall I tidy the list?');
+  await cli(r.home, 'ping');
+  r.push(3163, 5);
+  r.push(1000, 15);
+  await written(r, 1);
+  assert.match(await wait(r.home), /"Yes\."\n(?:.*\n)*plays 0\n/, 'the words began before the line, so no line came before them');
+  assert.equal(await line, 'say-held\n');
+});
+
+test('GRIM-779: a voice muted during a spinner word leaves no later turn counted as said over sound', async t => {
+  const r = await live(t, { player: fakePlayer({ spins: 'held' }), engineOptions: { text: texts('Run the tests.', 'First line.') } });
+  await wordsMade(r);
+  assert.equal(await spoken(r, 'First line.'), 'speaking\n');
+  r.player.plays[0].end();
+  await quiet(r);
+  r.t += 1600; // past the echo of the line
+  r.turn();
+  await quietForCue(r);
+  await until(() => r.player.spinners.length === 1, 'the cue plays');
+  assert.match(await wait(r.home), /Run the tests/);
+  assert.equal(await cli(r.home, 'mute-voice'), 'voice-muted\n');
+  assert.equal(r.player.spinners[0].stopped, true);
+  r.t += 5000; // long past the cue's echo
+  const next = wait(r.home);
+  r.turn(); // the person says the words of the last line, in a quiet room
+  await until(() => r.engine.answered >= 2, 'the turn is written out');
+  await cli(r.home, 'status');
+  assert.match(String(await byNow(next)), /^Heard.*"First line\."$/m, 'their own words, and no echo');
+});
+
+test('GRIM-779: a spinner word waits for a cue that is tried out', async t => {
+  const r = await live(t);
+  await wordsMade(r);
+  const preview = previewMic('Nearly there now', r.home);
+  await until(() => r.player.plays.length === 1, 'the cue plays');
+  r.turn();
+  await quietForCue(r);
+  assert.match(await wait(r.home), /^Heard/m);
+  assert.equal(r.player.spinners.length, 0, 'one sound at a time');
+  r.player.plays[0].end();
+  assert.deepEqual(await preview, { ok: true });
+  r.push(1000, 1);
+  await until(() => r.player.spinners.length === 1, 'then the spinner word');
+});
+
+test('GRIM-779: a line waits for a cue that is tried out', async t => {
+  const r = await live(t);
+  await wordsMade(r);
+  const preview = previewMic('Nearly there now', r.home);
+  await until(() => r.player.plays.length === 1, 'the cue plays');
+  const line = spoken(r, 'A line.');
+  await until(() => r.engine.synthesized.includes('A line.'), 'the audio of the line is made');
+  assert.equal(await cli(r.home, 'ping'), 'alive\n');
+  assert.equal(r.player.plays.length, 1, 'one sound at a time');
+  r.player.plays[0].end();
+  assert.deepEqual(await preview, { ok: true });
+  assert.equal(await line, 'speaking\n');
+});
+
+test('GRIM-779: a listener that ends by itself says how many turns it had not delivered', async t => {
+  const list = ['Run the tests.', 'And the lint.'];
+  const r = await live(t, { engineOptions: { text: () => list.shift() ?? null }, knobs: { perMinute: 1, sttFailures: 1 } });
+  r.turn();
+  await written(r, 1);
+  assert.match(await wait(r.home), /Run the tests/);
+  r.turn();
+  await written(r, 2); // held back by the limit of deliveries
+  const next = wait(r.home);
+  await asked(r.home);
+  r.turn();
+  assert.equal(await next, 'listener error stt\ndropped 1\n');
 });

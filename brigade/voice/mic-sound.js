@@ -39,23 +39,27 @@ function micAndSpeaker() {
 
   /**
    * One line from the computer, a 4-byte line number and then its WAV, played in `ctx`. `plays` holds the
-   * lines playing by number; `tell` reports `{ played }` or `{ failed }`; `isCurrent` says whether `ctx` is still the one in use.
+   * lines playing or being decoded, by number; `tell` reports `{ played }` or `{ failed }`; `isCurrent` says whether `ctx` is still the one in use.
    */
   function play(ctx, data, plays, tell, isCurrent) {
     if (!ctx || data.byteLength < 5) return;
     const line = new DataView(data).getUint32(0);
+    // Its place while it is decoded: a stop takes it away, and a level is kept for its start.
+    const place = {};
+    plays.set(line, place);
     ctx.decodeAudioData(data.slice(4)).then(buffer => {
-      if (!isCurrent()) return;
+      if (!isCurrent() || plays.get(line) !== place) return;
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       // Each line through its own gain, so the computer can lower it while someone talks over it (GRIM-429 S6.1).
       source.level = ctx.createGain();
       source.connect(source.level).connect(ctx.destination);
       plays.set(line, source);
+      if (place.asked) levelLine(plays, line, ...place.asked);
       // A line stopped by the computer is not reported: the computer already counts it as cut.
       source.onended = () => plays.delete(line) && tell({ played: line });
       source.start();
-    }, () => tell({ failed: line }));
+    }, () => plays.get(line) === place && plays.delete(line) && tell({ failed: line }));
   }
 
   /** How far ahead of now a speaker's first frame starts, and the most of a speaker's frames held against network jitter (docs/spec/incantation/03-modules.md). */
@@ -99,12 +103,14 @@ function micAndSpeaker() {
   function stopLine(plays, line) {
     const source = plays.get(line);
     plays.delete(line);
-    source?.stop();
+    source?.stop?.();
   }
 
-  /** Brings one line to `db` (0 its own level) over `ms` (GRIM-429 S6.1). A line not playing here is left alone. */
+  /** Brings one line to `db` (0 its own level) over `ms` (GRIM-429 S6.1). A line still being decoded gets it at its start; one that is not here is left alone. */
   function levelLine(plays, line, db, ms) {
-    const node = plays.get(line)?.level;
+    const entry = plays.get(line);
+    const node = entry?.level;
+    if (entry && !node) entry.asked = [db, ms];
     if (!node || !Number.isFinite(db)) return;
     const gain = node.gain;
     const now = node.context.currentTime;

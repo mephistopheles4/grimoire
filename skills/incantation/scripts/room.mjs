@@ -425,6 +425,8 @@ export class Room {
     this.at = now;
     this.playing = { by, hearers: this.#seats };
     seat.owes = null;
+    // The next turn answers what this chat said last, so its question before this line is over.
+    if (this.question?.by === by) this.question = null;
     this.cutAsk = null;
     if (ask) seat.isWaiting = true;
   }

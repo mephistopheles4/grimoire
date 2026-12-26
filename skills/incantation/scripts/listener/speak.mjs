@@ -174,7 +174,8 @@ export function makeSpeak(voice, parts) {
   // the line, so it decides again with the turn in hand. Any other end of a line is `say-failed`,
   // a line that waits past holdSayMs included: that one is failed, not held.
   // A line of a joined chat that may no longer be said is answered with the room's word for why.
-  // `line.counts` makes a line on a muted voice count, in its place in the order, with no sound made if it is still muted then.
+  // `line.counts` makes a line count in its place in the order, with no sound, when the voice is muted by then.
+  // A line of the listener's own has none, and is dropped.
   const speakOne = async line => {
     const { by, reply } = line;
     const lane = laneOf(line);
@@ -191,7 +192,7 @@ export function makeSpeak(voice, parts) {
       }
       line.madeAt = Date.now();
     };
-    if (!line.counts) {
+    if (!state.voiceMuted) {
       await make();
       if (gone()) return dropped();
       if (!wav) return reply('say-failed');
@@ -202,7 +203,7 @@ export function makeSpeak(voice, parts) {
     // past holdSayMs fails the line rather than have it spoken over them.
     const waitedFrom = Date.now();
     // With other chats in the room it waits for another chat's line too, for the answer to another's question, and for an answer that another owes.
-    const held = () => parts.deliver.hearingTurn() || state.spinner || state.current || (next && next !== line) || (by && room.isBlocked(by));
+    const held = () => parts.deliver.hearingTurn() || state.spinner || state.previewing || state.current || (next && next !== line) || (by && room.isBlocked(by));
     let dipped = false;
     let lift = 0;
     for (;;) {
@@ -211,7 +212,7 @@ export function makeSpeak(voice, parts) {
         await new Promise(r => setTimeout(r, knobs.holdPollMs));
       }
       if (gone()) return dropped();
-      if (line.counts && state.voiceMuted) return line.counts(); // with no sound
+      if (state.voiceMuted) return line.counts ? line.counts() : dropped();
       // The voice came on while the line waited: its sound is made now, and it waits on.
       if (!wav) {
         await make();
@@ -227,7 +228,7 @@ export function makeSpeak(voice, parts) {
       }
       // The person may have spoken meanwhile: the sound comes up, and the line waits or is dropped.
       next = null;
-      dipped = !gone() && !held();
+      dipped = !gone() && !held() && !state.voiceMuted;
       if (dipped) break;
       dip.up();
     }
@@ -267,7 +268,7 @@ export function makeSpeak(voice, parts) {
     if (state.voiceMuted || !player.available) return;
     queueLine({ by: null, text, voice, isOver, reply: () => {}, started: () => (starts(), () => {}) });
   };
-  // What a line means once it plays, or at once on a muted voice.
+  // What a line means once it plays, or once its place comes on a muted voice.
   const lineCounts = line => {
     state.plays++;
     state.thinkingUntil = 0;
@@ -407,24 +408,20 @@ export function makeSpeak(voice, parts) {
       socket.last = 'cut\n'; // its answer when the listener ends during the line
       return answer;
     };
-    if (state.voiceMuted) {
-      // A muted voice: the line counts as said (the play count and the reply mark
-      // stay true, so a spoken yes still counts) but nothing is synthesized or played.
-      const counts = () => {
-        lineCounts(line);
-        parts.mic.allGates.playback(1, clock());
-        parts.mic.allGates.playback(0, clock());
-        parts.show.showLine(text);
-        parts.show.writeStatus();
-        answer(untilOver ? 'muted' : 'speaking');
-      };
-      // With a chat in the room it waits its turn as a line with sound does.
-      return room.isShared ? queueLine({ ...line, reply: answer, started, counts }) : counts();
-    }
-    if (!player.available) return answer('say-no-player');
+    // On a muted voice the line counts as said, in its place in the order (the play count and the reply mark
+    // stay true, so a spoken yes still counts), but nothing is synthesized or played.
+    const counts = () => {
+      lineCounts(line);
+      parts.mic.allGates.playback(1, clock());
+      parts.mic.allGates.playback(0, clock());
+      parts.show.showLine(text);
+      parts.show.writeStatus();
+      answer(untilOver ? 'muted' : 'speaking');
+    };
+    if (!state.voiceMuted && !player.available) return answer('say-no-player');
     if (lanes.room.inSay >= 1 + knobs.sayQueueMax) return answer('say-busy');
     says++;
-    queueLine({ ...line, reply: answer, started });
+    queueLine({ ...line, reply: answer, started, counts });
   };
 
   return {
