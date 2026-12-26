@@ -3,8 +3,9 @@
 // mocked clock and a folder of its own, with a stand-in for the agent's program. A small model below says what each
 // sender was told and what a member was given, and the rules compare the two.
 //
-// fast-check is the pinned one in tests/container/orders/, in the folder GRIMOIRE_ORDERS_DIR names, as athanor's image
-// and CI set it. A host with neither that nor CI set skips the test. A failure prints its seed and the shortest order;
+// The known orders are a test of their own with no package, for every system. The random ones need fast-check, the pinned
+// one in tests/container/orders/, in the folder GRIMOIRE_ORDERS_DIR names, as athanor's image and CI on Linux set it.
+// Elsewhere they are skipped. A failure prints its seed and the shortest order;
 // GRIMOIRE_ORDERS_SEED and GRIMOIRE_ORDERS run that seed, or more orders. With neither, the seed is always SEED, so that a
 // change goes red for what it changed; CI sets a new one on main. A seed plays the same orders in the same way each time:
 // the service's random ids and the order in which it lists its files come from the test. What the model leaves out stands
@@ -51,7 +52,7 @@ const READ = [at('read', 0), at('read', 1)];
 const restart = (resumes: 'at once' | 'later' | 'never' = 'at once', back: [boolean, boolean] = [true, true]): Event => ({ do: 'restart', back, resumes });
 const crash = (back: [boolean, boolean] = [true, true]): Event => ({ do: 'crash', back });
 
-/** Orders that once broke a rule, or that chance makes too seldom: each run plays them first. A bug that is fixed adds its order here. */
+/** Orders that once broke a rule, or that chance makes too seldom. They need no fast-check, so every system plays them. A bug that is fixed adds its order here. */
 const KNOWN: Event[][] = [
   // A member ends with messages held for it: its lead stops it, its program ends, or it refuses the first of them.
   [...HELD, stop('a')],
@@ -575,8 +576,28 @@ async function world(isSteering: boolean, salt: number) {
 /** What fast-check says after its runs. */
 type Run = { failed: boolean; numRuns: number; numShrinks: number; counterexample: [boolean, number, Event[]]; errorInstance: unknown };
 
+/** Plays the events one by one, and holds the service to the rules after each and at the end. */
+async function play(isSteering: boolean, salt: number, events: readonly Event[]): Promise<void> {
+  const played = await world(isSteering, salt);
+  try {
+    for (const one of events) {
+      await played.run(one);
+      await played.settle();
+      await played.check();
+    }
+    await played.finish();
+  } finally {
+    await played.close();
+  }
+}
+
+test('brigade-service C191 to C195 (GRIM-762): no known order of events breaks a rule on messages and restarts', async () => {
+  for (const [n, events] of KNOWN.entries()) for (const isSteering of [false, true])
+    await play(isSteering, 0, events).catch(why => assert.fail(`${why?.stack ?? why}\n\nKnown order ${n + 1}, on a harness that ${isSteering ? 'steers' : 'does not steer'}:\n${events.map(said).join('\n')}`));
+});
+
 const dir = process.env.GRIMOIRE_ORDERS_DIR?.trim();
-test('brigade-service C191 to C195 (GRIM-762): no random order of events breaks a rule on messages and restarts', { skip: !dir && !process.env.CI && 'GRIMOIRE_ORDERS_DIR is not set: athanor run check has fast-check' }, async t => {
+test('brigade-service C191 to C195 (GRIM-762): no random order of events breaks a rule on messages and restarts', { skip: !dir && !(process.env.CI && process.platform === 'linux') && 'GRIMOIRE_ORDERS_DIR is not set: athanor run check has fast-check, and CI has it on Linux' }, async t => {
   assert.ok(dir, 'GRIMOIRE_ORDERS_DIR names the folder with the locked fast-check');
   const from = createRequire(join(dir, 'package.json'));
   const fc = await import(pathToFileURL(from.resolve('fast-check')).href);
@@ -594,8 +615,8 @@ test('brigade-service C191 to C195 (GRIM-762): no random order of events breaks 
     { weight: 1, arbitrary: fc.record({ do: fc.constant('time'), minutes: fc.constantFrom(1, 11, 61) }) },
   );
   const seed = Number(process.env.GRIMOIRE_ORDERS_SEED?.trim() || SEED) % 2 ** 31;
-  const count = Number(process.env.GRIMOIRE_ORDERS?.trim() || ORDERS);
-  t.diagnostic(`${KNOWN.length} known orders, then ${count} from seed ${seed}`);
+  const numRuns = Number(process.env.GRIMOIRE_ORDERS?.trim() || ORDERS);
+  t.diagnostic(`${numRuns} orders from seed ${seed}`);
   /** Tells a failure with its seed, its shortest order and the rule that broke, in place of fast-check's own report. */
   const report = () => ({ onAllRunsComplete(run: Run) {
     if (!run.failed) return;
@@ -603,17 +624,5 @@ test('brigade-service C191 to C195 (GRIM-762): no random order of events breaks 
     const why = run.errorInstance as Error | null;
     assert.fail(`${why?.stack ?? why}\n\nThe shortest order, on a harness that ${isSteering ? 'steers' : 'does not steer'} (seed ${seed}, ids ${salt}, order ${run.numRuns}, shortened ${run.numShrinks} times):\n${events.map(said).join('\n') || 'no event at all'}\nNEXT: Run it again with GRIMOIRE_ORDERS_SEED=${seed}. A rule that breaks is a bug in the service, or an event this model has wrong: fix that, never the rule.`);
   } });
-  await fc.assert(fc.asyncProperty(fc.boolean(), fc.nat({ max: 3 }), fc.array(event, { maxLength: 25, size: 'max' }), async (isSteering: boolean, salt: number, events: Event[]) => {
-    const at = await world(isSteering, salt);
-    try {
-      for (const one of events) {
-        await at.run(one);
-        await at.settle();
-        await at.check();
-      }
-      await at.finish();
-    } finally {
-      await at.close();
-    }
-  }), { seed, numRuns: KNOWN.length + count, examples: KNOWN.map(events => [false, 0, events]), plugins: [report], noDefaultPlugins: true });
+  await fc.assert(fc.asyncProperty(fc.boolean(), fc.nat({ max: 3 }), fc.array(event, { maxLength: 25, size: 'max' }), play), { seed, numRuns, plugins: [report], noDefaultPlugins: true });
 });
