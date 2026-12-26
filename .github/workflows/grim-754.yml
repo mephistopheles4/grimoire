@@ -1,0 +1,26 @@
+name: grim-754 throwaway
+on:
+  push:
+    branches: [throwaway/grim-752]
+permissions:
+  contents: read
+jobs:
+  repeat:
+    timeout-minutes: 10
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+        node: ['24', '26']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 01ab9734f3d7612fbaf51259cbc244ac3f3bfdff
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          check-latest: true
+      - shell: bash
+        run: node --version && node --test --test-timeout=300000 --test-reporter=spec tests/repeat-changed-tests.test.mts
