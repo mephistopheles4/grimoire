@@ -610,7 +610,7 @@ test('service.ts wires skill-page extension end-to-end: resource read, held app 
   const dir = nextDir();
   const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-skill-pages-${process.pid}-${seq}` : join(dir, 'service.sock');
   const harness = standIn();
-  const opened = [];
+  const opened: string[] = [];
   // One number in both port files, as after a restart by chance: a page of the kind page must not open on it.
   const port = await freePort();
   for (const name of ['skill-pages-port.json', 'outside-pages-port.json']) writeFileSync(join(dir, name), JSON.stringify({ port }));
@@ -653,7 +653,8 @@ test('service.ts wires skill-page extension end-to-end: resource read, held app 
   assert.ok(pageId);
   assert.equal(openedRes.structuredContent.vouchSentence, undefined, 'Antigravity needs no code');
   const own = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'page', path: writePage(dir) } });
-  assert.notEqual(Number(new URL(own.structuredContent.url).port), port);
+  assert.equal(own.structuredContent.url, undefined);
+  assert.notEqual(Number(new URL(opened.at(-1)!).port), port);
 
   // Start a held app poll; restart must release it immediately rather than hanging
   const heldPoll = client.ask('tools/call', {
@@ -1870,10 +1871,12 @@ test('a page of the kind page opens popped out beside a pane, and a send reaches
   const { dir, notices, openedUrls, codex, pane } = pageTools();
   const opened = await codex('skill_page_open', { skill: 'page', path: writePage(dir), surface: 'mcp-app' });
   const { pageId, url, surface, poppedOut, title } = opened.structuredContent!;
-  assert.deepEqual([surface, poppedOut, title, openedUrls], ['browser', true, 'Page', [url]]);
+  assert.deepEqual([surface, poppedOut, title, url], ['browser', true, 'Page', undefined]);
+  const openedUrl = openedUrls.at(-1)!;
+  assert.match(openedUrl, /^http:\/\/127\.0\.0\.1:/);
   assert.ok(!JSON.stringify(opened).includes('TITLE IN THE FILE'), 'the open answers with text of the file');
 
-  const { ws } = await signIn(url);
+  const { ws } = await signIn(openedUrl);
   const send = async (text: string) => {
     const ack = nextMessage(ws);
     ws.send(JSON.stringify({ type: 'submit', id: text, text }));
@@ -1897,7 +1900,7 @@ test('a page of the kind page opens popped out beside a pane, and a send reaches
   ws.send(JSON.stringify({ type: 'open_in_browser' }));
   ws.send(JSON.stringify({ type: 'ping' }));
   assert.deepEqual(await pong, { type: 'pong' });
-  assert.deepEqual(openedUrls, [url]);
+  assert.deepEqual(openedUrls, [openedUrl]);
 
   const closed = waitClose(ws);
   await codex('skill_page_close', { pageId });
@@ -1913,9 +1916,9 @@ for (const [how, ackTimeoutMs, said] of [
   ['takes, and whose page then loads again,', NEVER_MS, 'chatSilent'],
 ] as const) {
   test(`a send that the app ${how} is not told as sent, says what to do, and is kept for the agent`, async () => {
-    const { dir, codex, pane } = pageTools({ ackTimeoutMs });
-    const { pageId, url } = (await codex('skill_page_open', { skill: 'page', path: writePage(dir), surface: 'mcp-app' })).structuredContent!;
-    const { ws } = await signIn(url);
+    const { dir, openedUrls, codex, pane } = pageTools({ ackTimeoutMs });
+    const { pageId } = (await codex('skill_page_open', { skill: 'page', path: writePage(dir), surface: 'mcp-app' })).structuredContent!;
+    const { ws } = await signIn(openedUrls.at(-1)!);
     await pane({ op: 'init', pageId });
     const ack = nextMessage(ws);
     ws.send(JSON.stringify({ type: 'submit', id: 'one', text: 'kept words' }));
@@ -2115,4 +2118,43 @@ test('a path that is missing, short, unreadable or no .html file is refused with
   const wide = (await claude('skill_page_open', { skill: 'page', path: writePage(dir, 'wide.html', Buffer.from('\uFEFF<!doctype html><p>wide</p>', 'utf16le')) })).structuredContent;
   const { host, pathname, port } = new URL(wide!.url);
   assert.match((await httpGet(Number(port), pathname, { Host: host })).body, /<p>wide<\/p>/);
+});
+
+test('in Antigravity and Codex, open and popout hold the link only when no browser opened', async () => {
+  const CONV = '0a1b2c3d-0000-4000-8000-00000000000a';
+  for (const host of ['antigravity', 'codex'] as const) {
+    let opens = true;
+    const { dir, openedUrls, ext, codex, pane } = pageTools({ opener: () => opens });
+    const agyCaller: Caller = { connection: 'c-agy', host: 'antigravity', hasPage: false, member: undefined, isStranger: false, isOpen: true };
+    const agyMeta = { 'antigravity.google/conversation_id': CONV };
+    const app = (name: string, args: Args) => (host === 'codex' ? codex(name, args) : ext.callTool(name, agyCaller, args, NO_SIGNAL(), agyMeta));
+    const appSync = (args: Args) => (host === 'codex' ? pane(args) : ext.callTool('skill_page_sync', agyCaller, args, NO_SIGNAL(), agyMeta));
+    const path = writePage(dir, `own-${host}.html`);
+
+    opens = true;
+    const shown = await app('skill_page_open', { skill: 'page', path });
+    assert.equal(shown.structuredContent!.url, undefined, `${host} open shown structuredContent`);
+    assert.doesNotMatch(shown.content[0].text, /http:\/\/127\.0\.0\.1:/, `${host} open shown text`);
+    assert.match(openedUrls.at(-1)!, /^http:\/\/127\.0\.0\.1:/);
+
+    const paneOpen = await app('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } });
+    const pageId = paneOpen.structuredContent!.pageId;
+    const init = await appSync({ op: 'init', pageId });
+    const view = init.structuredContent!.view;
+    const popShown = await appSync({ op: 'popout', pageId, view, state: null });
+    assert.deepEqual(popShown.structuredContent, { ok: true, poppedOut: true, openedByHost: true }, `${host} popout shown`);
+
+    opens = false;
+    const hidden = await app('skill_page_open', { skill: 'page', path });
+    assert.match(hidden.structuredContent!.url, /^http:\/\/127\.0\.0\.1:/, `${host} open not shown structuredContent`);
+    assert.match(hidden.content[0].text, /http:\/\/127\.0\.0\.1:/, `${host} open not shown text`);
+
+    const paneOpen2 = await app('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box 2' } });
+    const pageId2 = paneOpen2.structuredContent!.pageId;
+    const init2 = await appSync({ op: 'init', pageId: pageId2 });
+    const view2 = init2.structuredContent!.view;
+    const popHidden = await appSync({ op: 'popout', pageId: pageId2, view: view2, state: null });
+    assert.equal(popHidden.structuredContent!.openedByHost, false, `${host} popout not shown`);
+    assert.match(popHidden.structuredContent!.url, /^http:\/\/127\.0\.0\.1:/, `${host} popout not shown url`);
+  }
 });

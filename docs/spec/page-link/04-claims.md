@@ -80,7 +80,7 @@ container image has Chromium.
 
 **C37.** In Claude Code `skill_page_sync` is refused, and changes nothing, unless the call's id says that a page drawn by the app made it. Test: [`brigade/service/skill-pages.test.mts`](../../../brigade/service/skill-pages.test.mts), "in Claude only a call with the page's own mark reaches skill_page_sync, …".
 
-**C38.** No answer to an opening or a reload holds `data`, `extra` or `savedState`, in any app and on either surface. In a Claude chat that draws, the answer to an opening, a reload or **Open in browser** holds the page's link only when the service could not start a browser, or, at a reload, when no copy in a browser is connected.
+**C38.** No answer to an opening or a reload holds `data`, `extra` or `savedState`, in any app and on either surface. In a chat that draws pages (Claude Code, Codex, or Antigravity), the answer to an opening, a reload or **Open in browser** holds the page's link only when the service could not start a browser, or, at a reload, when no copy in a browser is connected.
 
 **C39.** In a Claude chat the card of a page that opened in the browser says so and makes no call. When no browser could be started, it says that instead. When the opening's result is late, it makes one call. A copy in the browser stays the live one either way. A call that the app itself held, as when the person said no, is made again only at a press of **Try again**, or of **Open in browser** beside it when the app lets that call through; after the service's own refusals the page asks again by itself.
 

@@ -678,11 +678,12 @@ function infoButton() {
     on: { click: () => act(() => { S.info = !S.info; }) } }, glyph('info')), 'Where your answers are kept');
 }
 /** Where the page's answers are kept, in the words of its notes. */
-function keptIn() { return window.pageLink?.isQuiet ? 'this card' : 'this browser'; }
+function keptIn() { return window.pageLink?.isQuiet ? 'this card' : window.pageLink?.surface === 'mcp-app' ? 'Brigade' : 'this browser'; }
 function noticesEl() {
   const box = h('section', { class: 'notices fade-in', id: 'notices', aria: { label: 'Notices' } });
   if (D.site) box.append(h('p', null, 'This example keeps nothing.'));
   else if (window.pageLink?.isQuiet) box.append(h('p', null, 'Your answers are kept with this card, and may be stored in your Claude account. What you send is also kept on this computer. Reset removes both.'));
+  else if (window.pageLink?.surface === 'mcp-app') box.append(h('p', null, 'Your answers are kept on this computer by Brigade until you press Reset. Reset removes them from this page\'s store.'));
   else box.append(h('p', null, 'Your answers are kept in this browser until you press Reset. Reset removes them from this page\'s store; the browser may keep its own copy on disk for a while. Your browser\'s history keeps this page\'s title and location.'));
   if (window.pageLink?.isLed) box.append(h('p', null, 'This page is linked to your agent. Until you send, it can read and fill in all of the page, also what you have not sent, and that goes to its model\'s provider, and to your other devices if Remote Control is on.'));
   else if (window.pageLink?.isQuiet) box.append(h('p', null, 'This page is linked to your agent, which reads what you send and nothing before that. What you send goes to its model\'s provider, and to your other devices if Remote Control is on.'));
@@ -733,7 +734,7 @@ function resetButton() {
       }
       S.answers = new Map(); S.edits = []; S.own = new Set(); S.picked = new Map(); S.open = null; S.step = null; S.modal = null;
       notes.length = 0;
-      S.status = `Reset: every answer is cleared from this page, and from what ${keptIn()} keeps${window.pageLink?.isQuiet ? '' : ' for its address'}.`;
+      S.status = `Reset: every answer is cleared from this page, and from what ${keptIn()} keeps${window.pageLink?.surface === 'mcp-app' ? '' : ' for its address'}.`;
       if (had) armUndo(before);
       render();
     } } }, glyph('reset'), 'Reset'), 'Reset every answer');

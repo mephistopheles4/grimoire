@@ -364,13 +364,15 @@ async function openServiceAndClient({ opener, holdMs = 5_000, ledWaitMs = 10 * H
 }
 
 test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Host/Origin/secret/size rejection', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
+  const { client, openedUrls } = await openServiceAndClient();
   const openRes = await client.ask('tools/call', {
     name: 'skill_page_open',
     arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'browser' },
   });
   assert.equal(openRes.isError, undefined, JSON.stringify(openRes));
-  const { pageId, url: browserUrl } = openRes.structuredContent;
+  const { pageId } = openRes.structuredContent;
+  assert.equal(openRes.structuredContent.url, undefined);
+  const browserUrl = openedUrls.at(-1)!;
   assert.ok(browserUrl && /#[0-9a-f]{16,}/i.test(browserUrl), `browser URL includes #secret hash: ${browserUrl}`);
 
   const u = new URL(browserUrl);
@@ -453,12 +455,13 @@ test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Hos
 
 // Holds page-link C4.
 test('eagle-eye browser flow: real Chrome load, read/act, sendProtected, hot reload preserves valid picks, person send wakes wait', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
+  const { client, openedUrls } = await openServiceAndClient();
   const openRes = await client.ask('tools/call', {
     name: 'skill_page_open',
     arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'browser' },
   });
-  const { pageId, url: browserUrl } = openRes.structuredContent;
+  const { pageId } = openRes.structuredContent;
+  const browserUrl = openedUrls.at(-1)!;
   const openTab = await getBrowser();
   const tab = await openTab(browserUrl);
   cleanups.push(() => tab.close());
@@ -507,12 +510,13 @@ test('eagle-eye browser flow: real Chrome load, read/act, sendProtected, hot rel
 });
 
 test('contract browser flow: high-stakes reveal, Reset/Undo protected, send validates answers, hot reload carries over', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
+  const { client, openedUrls } = await openServiceAndClient();
   const openRes = await client.ask('tools/call', {
     name: 'skill_page_open',
     arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'browser' },
   });
-  const { pageId, url: browserUrl } = openRes.structuredContent;
+  const { pageId } = openRes.structuredContent;
+  const browserUrl = openedUrls.at(-1)!;
   const openTab = await getBrowser();
   const tab = await openTab(browserUrl);
   cleanups.push(() => tab.close());
@@ -541,12 +545,13 @@ test('contract browser flow: high-stakes reveal, Reset/Undo protected, send vali
 
 // Holds page-link C4.
 test('groundtrack browser flow: schema getState/setState, hot reload, hosted-only [data-send] delivers view + note', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
+  const { client, openedUrls } = await openServiceAndClient();
   const openRes = await client.ask('tools/call', {
     name: 'skill_page_open',
     arguments: { skill: 'groundtrack', path: EXAMPLE_FLIGHTPATH, surface: 'browser' },
   });
-  const { pageId, url: browserUrl } = openRes.structuredContent;
+  const { pageId } = openRes.structuredContent;
+  const browserUrl = openedUrls.at(-1)!;
   const openTab = await getBrowser();
   const tab = await openTab(browserUrl);
   cleanups.push(() => tab.close());
@@ -755,17 +760,17 @@ const resizeTo = (tab: Tab, width: number, height: number) =>
   tab.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, tab.sessionId);
 /** A reader's system setting. CI's Windows and macOS machines ask for less motion and the Linux container does not, so a test that cares sets it. */
 const motionIs = (tab: Tab, value: 'reduce' | 'no-preference') => tab.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] }, tab.sessionId);
-const openLive = async (client: Client, skill: string, path: string) => {
+const openLive = async (client: Client, skill: string, path: string, openedUrls: string[]) => {
   const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
-  const tab = await (await getBrowser())(openRes.structuredContent.url);
+  const tab = await (await getBrowser())(openRes.structuredContent.url ?? openedUrls.at(-1)!);
   cleanups.push(() => tab.close());
   await goesLive(tab);
   return tab;
 };
 
 test('in a browser, a page whose send is refused says why and what to do, and not that it was sent', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const tab = await openLive(client, 'contract', EXAMPLE_CONTRACT);
+  const { client, openedUrls } = await openServiceAndClient();
+  const tab = await openLive(client, 'contract', EXAMPLE_CONTRACT, openedUrls);
   assert.equal(await tab.js(`window.pageLink.send('{"bad":"answers"}')`), false);
   assert.match(await tab.js(NOTICE), /^block: [^]+ NEXT: \S/);
 });
@@ -914,8 +919,8 @@ const pressKey = async (tab: Tab, key: string, code = 0) => {
 };
 
 test('groundtrack: a caught error stays in the panel to the end of the run, and the keyboard opens a node', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const tab = await openLive(client, 'groundtrack', EXAMPLE_FLIGHTPATH);
+  const { client, openedUrls } = await openServiceAndClient();
+  const tab = await openLive(client, 'groundtrack', EXAMPLE_FLIGHTPATH, openedUrls);
   const errpath = () => tab.js(`document.getElementById('errpath').innerText`);
   assert.match(await errpath(), /nothing has thrown/);
   // The run whose lookup fails and is caught, at its last step.
@@ -932,8 +937,8 @@ test('groundtrack: a caught error stays in the panel to the end of the run, and 
 });
 
 test('contract: a double-click on Reset clears the answers, and only the person can press Undo reset', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const tab = await openLive(client, 'contract', EXAMPLE_CONTRACT);
+  const { client, openedUrls } = await openServiceAndClient();
+  const tab = await openLive(client, 'contract', EXAMPLE_CONTRACT, openedUrls);
   const pageId = await tab.js(`location.pathname.split('/').filter(Boolean).at(-1)`);
   const button = (key: string) => `[...document.querySelectorAll('button')].find(b => b.pageKey === '${key}')`;
   const answers = () => tab.js(`window.__skillPageHost.getState().answers.length`);
@@ -959,8 +964,8 @@ test('contract: a double-click on Reset clears the answers, and only the person 
 });
 
 test('eagle-eye: Escape closes the code panel, a phone says there is more to the right, and a changed strawman shows its focus', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const tab = await openLive(client, 'eagle-eye', EXAMPLE_BOX);
+  const { client, openedUrls } = await openServiceAndClient();
+  const tab = await openLive(client, 'eagle-eye', EXAMPLE_BOX, openedUrls);
   await tab.js(`(() => { const b = document.getElementById('codeBtn'); b.focus(); b.click(); document.getElementById('loadCode').focus(); })()`);
   assert.equal(await tab.js(`document.getElementById('exportBox').hidden`), false);
   await pressKey(tab, 'Escape', 27);
@@ -1003,10 +1008,10 @@ const countStatus = (tab: Tab) =>
 const answersIn = (tab: Tab) => tab.js(`JSON.stringify(window.__skillPageHost.getState().answers ?? [])`);
 
 test('a page open in two copies: the older one pauses and stays quiet, and Use it here takes the page back with what changed', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
+  const { client, openedUrls } = await openServiceAndClient();
   for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]]) {
-    const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
-    const { url } = openRes.structuredContent;
+    await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
+    const url = openedUrls.at(-1)!;
     const openTab = await getBrowser();
     const first = await openTab(url, { apart: true });
     cleanups.push(() => first.close());
@@ -1031,9 +1036,9 @@ test('a page open in two copies: the older one pauses and stays quiet, and Use i
 });
 
 test('contract answers follow the page from copy to copy, and a Reset in one holds in the other', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'browser' } });
-  const { url } = openRes.structuredContent;
+  const { client, openedUrls } = await openServiceAndClient();
+  await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'browser' } });
+  const url = openedUrls.at(-1)!;
   const openTab = await getBrowser();
   const first = await openTab(url, { apart: true });
   cleanups.push(() => first.close());
@@ -1083,8 +1088,8 @@ test('Open in your browser: the icon moves the page and its answers to the defau
   ] satisfies [string, string, string, (s: string) => unknown][]) {
     opener = () => undefined;
     const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
-    const { url } = openRes.structuredContent;
-    assert.equal(openedUrls.at(-1), url, `${skill}: the opener got another link than the caller`);
+    assert.equal(openRes.structuredContent.url, undefined, `${skill}: the link is omitted when a browser opened`);
+    const url = openedUrls.at(-1)!;
     const pane = await openTab(url, { apart: true });
     cleanups.push(() => pane.close());
     await waitFor(async () => (await icon(pane)) === 'on');
@@ -1172,8 +1177,9 @@ const openOwn = async (client: Client) => {
 test('a self-contained page of 760 KB runs whole in the browser: read, act and a send work, and its storage is apart from the contract page', IN_CHROME, async () => {
   const { client, openedUrls } = await openServiceAndClient();
   const openRes = await openOwn(client);
-  const { pageId, url } = openRes.structuredContent;
-  assert.deepEqual(openedUrls, [url]);
+  const { pageId } = openRes.structuredContent;
+  assert.equal(openRes.structuredContent.url, undefined);
+  const url = openedUrls.at(-1)!;
   const ask = (name: string, args = {}) => client.ask('tools/call', { name, arguments: { pageId, ...args } });
   const tab = await (await getBrowser())(url);
   cleanups.push(() => tab.close());
@@ -1197,14 +1203,16 @@ test('a self-contained page of 760 KB runs whole in the browser: read, act and a
   await reload(tab);
   assert.deepEqual(await tab.js(`[matchMedia('(prefers-color-scheme: dark)').matches, document.documentElement.hasAttribute('data-vl-scheme')]`), [true, false], 'it keeps its own look on a dark system');
 
-  const contract = await openLive(client, 'contract', EXAMPLE_CONTRACT);
+  const contract = await openLive(client, 'contract', EXAMPLE_CONTRACT, openedUrls);
   assert.deepEqual([await tab.js(`localStorage.getItem('own')`), await contract.js(`localStorage.getItem('own')`)], ['kept', null]);
 });
 
 test('beside a pane, a self-contained page stays in the browser: the pane shows the card and puts each send in the chat', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
+  const { client, openedUrls } = await openServiceAndClient();
   const opened = await openOwn(client);
-  const { pageId, url } = opened.structuredContent;
+  const { pageId } = opened.structuredContent;
+  assert.equal(opened.structuredContent.url, undefined);
+  const url = openedUrls.at(-1)!;
   const host = await openPaneHost(client, [opened]);
   const openTab = await getBrowser();
   const pane = await openTab(host.urlOf(pageId));
@@ -2417,6 +2425,7 @@ test('in a Claude chat the app gets one draft for many changes, and the last one
   await pane.js('window.__end()');
   await waitFor(async () => String(host.drafts.get('toolu_1')?.state.move) === last, 'the app has the last change');
   assert.equal(await given(), before + 1);
+  assert.equal(host.hostCalls.some(c => c.arguments?.op === 'detach'), false, 'a quiet card sends no detach on teardown');
 });
 
 test('in a Claude chat a page that is gone does not say that the answers are kept when they are not', IN_CHROME, async () => {
@@ -3442,8 +3451,8 @@ test("in the app a skill page is in the app's theme and follows it, until the pe
 // On every page, since each has a button and a dark look of its own.
 for (const [skill, path] of SKILL_PAGES) {
   test(`in a browser a skill page is in the system's theme and follows it, until the person presses its button: ${skill}`, IN_CHROME, async () => {
-    const { client } = await openServiceAndClient();
-    const tab = await openLive(client, skill, path);
+    const { client, openedUrls } = await openServiceAndClient();
+    const tab = await openLive(client, skill, path, openedUrls);
     const isIn = (scheme: string) => waitFor(async () => (await tab.js(SCHEME)) === scheme, `the page is ${scheme}`);
     await systemIs(tab, 'dark');
     await isIn('dark');
@@ -3457,9 +3466,10 @@ for (const [skill, path] of SKILL_PAGES) {
 }
 
 test('the buttons in the bar are 44 px high for a finger, and stay small for a mouse', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
+  const { client, openedUrls } = await openServiceAndClient();
   // Of two copies the older one also shows Use it here.
-  const { url } = (await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'groundtrack', path: EXAMPLE_FLIGHTPATH, surface: 'browser' } })).structuredContent;
+  await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'groundtrack', path: EXAMPLE_FLIGHTPATH, surface: 'browser' } });
+  const url = openedUrls.at(-1)!;
   const openTab = await getBrowser();
   const tab = await openTab(url, { apart: true });
   cleanups.push(() => tab.close());
@@ -3491,9 +3501,10 @@ async function reload(tab: Tab) {
 
 for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH], ['page', undefined]]) {
   test(`a reloaded page connects again and its sends reach the chat: ${skill}`, IN_CHROME, async () => {
-    const { client } = await openServiceAndClient();
+    const { client, openedUrls } = await openServiceAndClient();
     const opened = path === undefined ? await openOwn(client) : await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
-    const { pageId, url } = opened.structuredContent;
+    const { pageId } = opened.structuredContent;
+    const url = openedUrls.at(-1)!;
     const tab = await (await getBrowser())(url);
     cleanups.push(() => tab.close());
     await waitFor(async () => ['Live', 'Popped out'].includes(await statusOf(tab)), 'the page connects');
@@ -3526,9 +3537,9 @@ for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CO
 const noticeOf = (tab: Tab) => tab.js(`document.querySelector('.sp-hosted-notice').textContent`);
 
 test('a tab that comes back to a page with no reload is refused, says how to open it, and loses its key', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'browser' } });
-  const { url } = opened.structuredContent;
+  const { client, openedUrls } = await openServiceAndClient();
+  await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'browser' } });
+  const url = openedUrls.at(-1)!;
   const tab = await (await getBrowser())(url);
   cleanups.push(() => tab.close());
   await goesLive(tab);
@@ -3547,11 +3558,12 @@ test('a tab that comes back to a page with no reload is refused, says how to ope
 });
 
 test('a page the chat closed says so, drops its key, and says so again when it is reloaded', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
+  const { client, openedUrls } = await openServiceAndClient();
   // The host stops with its last page, so another one stays open.
-  await openLive(client, 'eagle-eye', EXAMPLE_BOX);
+  await openLive(client, 'eagle-eye', EXAMPLE_BOX, openedUrls);
   const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'groundtrack', path: EXAMPLE_FLIGHTPATH, surface: 'browser' } });
-  const { pageId, url } = opened.structuredContent;
+  const { pageId } = opened.structuredContent;
+  const url = openedUrls.at(-1)!;
   const tab = await (await getBrowser())(url);
   cleanups.push(() => tab.close());
   await goesLive(tab);
@@ -3561,4 +3573,55 @@ test('a page the chat closed says so, drops its key, and says so again when it i
   assert.equal(await tab.js('history.state'), null);
   await tab.cdp('Page.reload', {}, tab.sessionId);
   await waitFor(async () => /^This page is closed\.\s+NEXT: /.test(await tab.js('document.body.innerText').catch(() => '')), 'the reloaded page says that it is closed');
+});
+
+test('in an app pane, a closed page says so and pauses, and closing the pane detaches the page', IN_CHROME, async () => {
+  const { client, openedUrls } = await openServiceAndClient();
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'mcp-app' } });
+  const { pageId } = opened.structuredContent;
+  const host = await openPaneHost(client, [opened]);
+  const openTab = await getBrowser();
+  const pane = await openTab(host.urlOf(pageId));
+  cleanups.push(() => pane.close());
+  await waitFor(() => host.hostCalls.some(c => c.arguments?.pageId === pageId && c.arguments?.op === 'poll'), 'the pane is live');
+
+  // Check the storage notice (open at load) for app-pane wording (not "this browser").
+  await waitFor(async () => (await pane.iframeJs(`document.getElementById('notices')?.textContent || ''`)).length > 0, 'the notices panel is open');
+  const notices = await pane.iframeJs(`document.getElementById('notices').textContent`);
+  assert.match(notices, /Your answers are kept on this computer by Brigade until you press Reset\. Reset removes them from this page's store\./);
+  assert.doesNotMatch(notices, /this browser/);
+  await pane.iframeJs(`(() => { const r = [...document.querySelectorAll('button')].find(x => x.pageKey === 'reset'); if (r) r.click(); })()`);
+  await waitFor(async () => (await pane.iframeJs(`document.querySelector('.status')?.textContent || ''`)).includes('Reset:'), 'reset status shows');
+  const resetStatus = await pane.iframeJs(`document.querySelector('.status').textContent`);
+  assert.equal(resetStatus, 'Reset: every answer is cleared from this page, and from what Brigade keeps.');
+
+  // Open a dialog so we verify closing pauses the view and closes open dialogs.
+  await pane.iframeJs(`(() => { const d = document.createElement('dialog'); d.textContent = 'open'; document.body.appendChild(d); d.showModal(); })()`);
+  assert.equal(await pane.iframeJs(`document.querySelector('dialog[open]') !== null`), true);
+  await client.ask('tools/call', { name: 'skill_page_close', arguments: { pageId } });
+  await waitFor(async () => (await pane.iframeJs(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Closed', 'the pane hears close');
+  assert.equal(await pane.iframeJs(`document.querySelector('.sp-hosted-notice')?.textContent`), 'This page has closed. NEXT: Ask in the chat to open it again; your answers are kept.');
+  assert.equal(await pane.iframeJs(`document.getElementById('skill-mount')?.inert`), true, 'the closed view is paused');
+  assert.equal(await pane.iframeJs(`document.querySelector('dialog[open]')`), null, 'open dialogs are closed');
+  await pane.js('window.__end()');
+  await waitFor(() => pane.js(`window.__uiMessages.some(m => m.id === 'end')`), 'closed pane finishes teardown');
+  assert.equal(host.hostCalls.some(c => c.arguments?.pageId === pageId && c.arguments?.op === 'detach'), false, 'closing an already-closed pane sends no detach');
+
+  // Popout + pane teardown sends op: 'detach' so a popped-out browser tab sees pane_detached.
+  const opened2 = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' } });
+  const pageId2 = opened2.structuredContent.pageId;
+  const host2 = await openPaneHost(client, [opened2]);
+  const pane2 = await openTab(host2.urlOf(pageId2));
+  cleanups.push(() => pane2.close());
+  await waitFor(() => host2.hostCalls.some(c => c.arguments?.pageId === pageId2 && c.arguments?.op === 'poll'), 'the second pane is live');
+  const urlsBefore = openedUrls.length;
+  await pane2.iframeJs(`(() => { const b = [...document.querySelectorAll('#sp-hosted-bar button')].find(x => x.textContent.includes('Open in browser')); if (b) b.click(); })()`);
+  await waitFor(() => openedUrls.length > urlsBefore, 'the second page opened in the browser');
+  const browserUrl = openedUrls.at(-1)!;
+  const tab2 = await openTab(browserUrl);
+  cleanups.push(() => tab2.close());
+  await waitFor(async () => (await statusOf(tab2)) === 'Popped out', 'the browser tab connects');
+  await pane2.js('window.__end()');
+  await waitFor(() => host2.hostCalls.some(c => c.arguments?.pageId === pageId2 && c.arguments?.op === 'detach'), 'teardown sends detach');
+  await waitFor(async () => (await tab2.js(`!document.getElementById('sp-detached-banner').hidden`)), 'the browser tab shows the detached banner');
 });
