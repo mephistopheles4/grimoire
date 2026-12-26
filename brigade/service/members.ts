@@ -691,11 +691,11 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   // A lead record is named, and kept past the cap, while a live member is filed under one of its keys or it is the oracle's (GRIM-559 C6).
   // At load no member is in memory yet, so their saved records say which keys are named, and so does the hand-over file of a
   // confirmed restart, whose members were stopped: their leads, the oracle and each lead whose inbox it carries.
+  // News of a crash goes to every lead, so it alone keeps no record past the cap.
   const leadIds = openLeadIds(folder, {
     error: problem => files.error('lead-ids', problem),
     namedKeys: new Set([...files.load().filter(isLive).map(({ lead }) => lead), ...(carried?.members.map(({ lead }) => lead) ?? []), ...keptTerminals.map(({ member }) => member.lead)]),
-    namedIds: new Set([...(carried?.oracle !== undefined ? [carried.oracle] : []), // News of a crash goes to every lead, so it alone keeps no record past the cap.
-      ...(carried?.leads.filter(({ entries, refused, oracleDropped, news = [] }) => entries.length + refused + oracleDropped > 0 || news.some(({ kind }) => kind === 'lost')).map(({ id }) => id) ?? [])]),
+    namedIds: new Set([...(carried?.oracle !== undefined ? [carried.oracle] : []), ...(carried?.leads.filter(({ entries, refused, oracleDropped, news = [] }) => entries.length + refused + oracleDropped > 0 || news.some(({ kind }) => kind === 'lost')).map(({ id }) => id) ?? [])]),
     isNamed: lead => oracle?.id === lead.id || [...members.values()].some(({ record }) => isLive(record) && lead.keys.includes(record.lead)),
   })
   /** The callers by the lead key they last called under, to tell a live lead (brigade-service C47). */
