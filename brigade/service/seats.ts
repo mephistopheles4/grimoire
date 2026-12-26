@@ -31,6 +31,8 @@ export type Seats = {
   /** The leads with a seat whose mod has reported its state. */
   live(): Listed[]
   of(lead: string): SeatLead | undefined
+  /** The page in this connection's chat asks for what it shows. Call what comes back once that is answered. */
+  pageAsks(who: Caller): () => void
   /** The connection ended or starts over. */
   release(caller: Caller): void
   /** How many calls wait for a press. None of them holds up a restart. */
@@ -44,6 +46,8 @@ export type Seats = {
 /** How long a seat lasts after its last call. */
 const SEAT_MS = 15 * 1000
 const LISTEN_MS = 10 * 1000
+/** How long a page in a chat counts as open after its last answer: it asks again 5 seconds later, and Claude can take 10 to let that through. */
+const PAGE_MS = 30 * 1000
 /** How long a press waits for the mod to fetch it, and then for what came of it. */
 const FETCH_MS = 5 * 1000
 const RESULT_MS = 15 * 1000
@@ -91,6 +95,11 @@ export function openSeats({ folder, leads, reports, web }: { folder: string; lea
   /** By its lead. */
   const seats = new Map<string, Seat>()
   const files = openFiles(folder)
+  const pages = new WeakMap<Caller, { asking: number; until: number }>()
+  const hasPage = (who: Caller) => {
+    const page = pages.get(who)
+    return page !== undefined && (page.asking > 0 || Date.now() < page.until)
+  }
 
   function giveUp(seat: Seat): void {
     for (const { isFetched, settle } of [...seat.presses.values()]) settle(isFetched ? undefined : 'unheard')
@@ -211,7 +220,7 @@ export function openSeats({ folder, leads, reports, web }: { folder: string; lea
       drop(own)
       return {}
     }
-    if (!web.isOpen()) {
+    if (!web.isOpen() && !hasPage(who)) {
       drop(own)
       return { isOver: true }
     }
@@ -284,6 +293,15 @@ export function openSeats({ folder, leads, reports, web }: { folder: string; lea
         return [{ lead: seat.lead, label: name ? `${name} (${id})` : id, updatedAt: report.at }]
       }),
     of,
+    pageAsks(who) {
+      const page = pages.get(who) ?? { asking: 0, until: 0 }
+      pages.set(who, page)
+      page.asking++
+      return () => {
+        page.asking--
+        page.until = Date.now() + PAGE_MS
+      }
+    },
     release(caller) {
       for (const seat of [...seats.values()]) if (seat.who === caller) drop(seat)
     },
@@ -292,7 +310,7 @@ export function openSeats({ folder, leads, reports, web }: { folder: string; lea
       for (const seat of seats.values()) seat.answerHeld?.({ presses: [] })
     },
     over() {
-      for (const seat of [...seats.values()]) drop(seat)
+      for (const seat of [...seats.values()]) if (!hasPage(seat.who)) drop(seat)
     },
   }
 }

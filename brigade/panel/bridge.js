@@ -8,8 +8,7 @@
 //   app                         'antigravity', 'codex' or 'claude-code'.
 //   words                       the Brigade panel's sentences on what is around it, each a title and
 //                               its paragraphs: `pick` above the list of leads, `none` when
-//                               there is no lead. `chat` is one sentence, for the page in the chat, and
-//                               `looks` is there while a press does nothing here, and says where to press.
+//                               there is no lead. `chat` is one sentence, for the page in the chat.
 //   least                       the least time between two questions of a page that goes on asking.
 //   hasRoom                     whether the page shows the phone room.
 //   isDocked()                  whether the page stands beside the chat, and not in it.
@@ -21,8 +20,9 @@
 //                               { refused: words }, or {} when no answer came. `isPoll`
 //                               says that no press made it.
 //   send(text, late, lead)      one message to the chat as the owner's words: 'taken', 'refused',
-//                               or 'silent' when no answer came. A later one goes to `late`. Only the
-//                               panel in a browser needs the lead, and it can also answer 'unheard'.
+//                               or 'silent' when no answer came. A later one goes to `late`. In a browser and
+//                               beside Claude's chat it goes through the service, needs the lead, and can
+//                               also answer 'unheard' and 'waiting' (./browser.js).
 //   canSend(isChosen, isVouched)  whether this page sends here. A page whose lead was chosen from a list
 //                               stands in no chat of that lead's.
 //   canDeliver(isVouched)       whether the lead's queue may come into the chat here (brigade-panel C42 to C45).
@@ -47,7 +47,6 @@ function connectHost(page) {
       chat: "To see all of Brigade beside this chat, press the app's own Show in another pane.",
       // Only a new page helps one whose chat has lost the plugin's server, and the page cannot tell that from a restart.
       lost: 'If this lasts, the chat may have lost it. Type /brigade browser for a panel that works.',
-      looks: 'This page only shows. To press something, type /brigade browser.',
     },
   };
 
@@ -204,6 +203,18 @@ function connectHost(page) {
     }
   };
 
+  const call = async (name, inputs, isPoll = false) => {
+    await ready;
+    return new Promise(done => {
+      queue.push({ name, inputs, isPoll, done });
+      next();
+    });
+  };
+  // Claude's chat takes no line from a page, so the lead's own mod puts it in.
+  const sendByService = async (line, lead) => {
+    const { data, refused } = await call('panel_send_line', { lead, line });
+    return data?.how ?? (refused === undefined ? 'silent' : 'refused');
+  };
   const howTaken = ({ result, error }) => (error || result?.isError ? 'refused' : result ? 'taken' : 'silent');
 
   return {
@@ -223,18 +234,13 @@ function connectHost(page) {
       change({ displayMode: result.mode });
     },
     onOpened: then => (tellOpened = then),
-    call: async (name, inputs, isPoll = false) => {
-      await ready;
-      return new Promise(done => {
-        queue.push({ name, inputs, isPoll, done });
-        next();
-      });
-    },
-    send: async (text, late) => {
+    call,
+    send: async (text, late, lead) => {
+      if (isView) return sendByService(text, lead);
       await ready;
       return howTaken(await asked(options => host.sendMessage({ role: 'user', content: [{ type: 'text', text }] }, options), late && (answer => late(howTaken(answer)))));
     },
-    canSend: (isChosen, isVouched) => isChosen !== true && (needsNoCode || page.isVouched === true || isVouched === true) && abilities().message !== undefined,
+    canSend: (isChosen, isVouched) => isView || (isChosen !== true && (needsNoCode || page.isVouched === true || isVouched === true) && abilities().message !== undefined),
     canDeliver: isVouched => (needsNoCode || isVouched === true) && abilities().message !== undefined,
     isLink,
     open: async url => {

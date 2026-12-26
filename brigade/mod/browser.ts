@@ -47,6 +47,8 @@ import { armQuietly, isLead } from './seat.ts'
 import { pageLink } from '../phone-commands.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { phoneSigner } from './members.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { isPageCall } from '../voice-relay.ts'
 
 const roster = atom({ plugin: 'grimoire', key: 'roster' } as const, { cards: [], todos: [] })
 const rosterError = atom({ plugin: 'grimoire', key: 'rosterError' } as const, '')
@@ -273,11 +275,43 @@ async function linkToPhone($: EngineInterface): Promise<string> {
   if (unshown !== undefined) return unshown
   const { text, isLinked } = await pageLink($, await phoneSigner($), 'brigade')
   if (!isLinked) return text
+  return (await sit($, at)) ? text : `${text}\n\n${BROWSER_SAYS.unseated}`
+}
+
+/** Takes a seat for this lead with no page opened from here. Whether it got one. */
+async function sit($: EngineInterface, at: { config: string; id: string }): Promise<boolean> {
   const before = shared.browserSeat
   const answer = await askPage($, { config: at.config, browser: { sit: { session: at.id }, ...(before && { seat: before.key }) } })
-  if (answer === undefined || 'refused' in answer || answer.seat === undefined) return `${text}\n\n${BROWSER_SAYS.unseated}`
+  if (answer === undefined || 'refused' in answer || answer.seat === undefined) return false
   await takeSeat($, answer.seat, at.id)
-  return text
+  return true
+}
+
+/**
+ * Notices that the panel in this chat asked for what it shows (GRIM-767), so that this lead takes a seat and the page's
+ * presses reach it. The call goes on as it came and its answer comes back as it is: this answers no permission question.
+ */
+export async function panelAsked($: EngineInterface, e: { tool_use_id?: unknown; countsOnly?: unknown }, next: (e: never) => Promise<unknown>) {
+  const answer = await next(e as never)
+  const { deny, isError } = (answer ?? {}) as { deny?: unknown; isError?: unknown }
+  // The page in the chat asks for counts alone, and has nothing to press.
+  if (isPageCall(e) && e.countsOnly !== true && deny === undefined && isError !== true && needsSeat()) $.clock.after(0, () => void seatForPanel($))
+  return answer as never
+}
+const needsSeat = () => shared.browserSeat === undefined && browserOpening === 0
+
+async function seatForPanel($: EngineInterface): Promise<void> {
+  if (!needsSeat()) return
+  browserOpening++
+  try {
+    await armQuietly($)
+    const at = await where($)
+    if (!('error' in at) && (await reportForPage($)) === undefined) await sit($, at)
+  } catch {
+    // The page asks again within half a minute, and so does this.
+  } finally {
+    browserOpening--
+  }
 }
 
 /** This session's seat from now on, the one it had or a new one. */
