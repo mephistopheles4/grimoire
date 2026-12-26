@@ -149,6 +149,11 @@ jobs:
           rm -f "$RUNNER_TEMP/grimoire-orders/package.json" "$RUNNER_TEMP/grimoire-orders/package-lock.json"
           echo "GRIMOIRE_ORDERS_DIR=$RUNNER_TEMP/grimoire-orders" >> "$GITHUB_ENV"
       - run: node scripts/check.mjs
+        env:
+          # The random orders of events (GRIM-762): a pull request plays the test's own seed, so none goes red by chance. A
+          # push to main plays a new one and more orders; empty is the test's own.
+          GRIMOIRE_ORDERS_SEED: ${{ github.event_name == 'push' && github.run_id || '' }}
+          GRIMOIRE_ORDERS: ${{ github.event_name == 'push' && '1800' || '' }}
       # The shipped lockfile, from the real registry (GRIM-263).
       - run: node scripts/adapter-install.mts
       # Fails on a table of contents that no longer matches its doc's headings;
@@ -880,6 +885,11 @@ jobs:
           rm -f "$RUNNER_TEMP/grimoire-orders/package.json" "$RUNNER_TEMP/grimoire-orders/package-lock.json"
           echo "GRIMOIRE_ORDERS_DIR=$RUNNER_TEMP/grimoire-orders" >> "$GITHUB_ENV"
       - run: node scripts/check.mjs
+        env:
+          # The random orders of events (GRIM-762): a pull request plays the test's own seed, so none goes red by chance. A
+          # push to main plays a new one and more orders; empty is the test's own.
+          GRIMOIRE_ORDERS_SEED: ${{ github.event_name == 'push' && github.run_id || '' }}
+          GRIMOIRE_ORDERS: ${{ github.event_name == 'push' && '1800' || '' }}
 
   # **The gate the ruleset requires.** It runs after every other job, also when
   # one failed or was cancelled (always(), so a cancelled run fails closed), and
