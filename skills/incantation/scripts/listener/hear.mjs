@@ -167,6 +167,9 @@ export function makeHear(voice, parts) {
     // Between phones, only the turns of one phone add up.
     const phones = near.filter(o => o.tag);
     if (phones.some(({ tag }) => isHeldBy(text, phones.filter(o => o.tag === tag).map(o => o.text)))) return true;
+    // A "stop" or "wait" that the chat already has from the PC: a second one could halt what the chat has begun since.
+    const isQueued = o => [...state.incoming, ...queue.items].some(item => item.parts?.some(part => part.src === o.src));
+    if (isPass(text) && near.some(o => !o.tag && isPass(o.text) && isHeldBy(text, [o.text]) && !isQueued(o))) return true;
     const others = near.filter(o => !o.tag && isPhones(o, heard));
     // The PC's turns not yet delivered give way to the phone's, which may hold several of them in one.
     // Of one that was joined from several, the parts that the phone did not hear stay.
@@ -198,6 +201,8 @@ export function makeHear(voice, parts) {
   };
   // A phone holds a turn that overlaps this one of the PC's: they may be the same words, so the PC's waits for the hold's end.
   const isOnHeldPhone = item => !item.tag && item.from !== undefined && phoneHolds().some(hold => hold.turns.some(turn => overlaps(item, turn)));
+  // Does a phone hold words said before this turn?
+  const isBehindPhone = turn => phoneHolds().some(hold => hold.turns.some(one => one.from < turn.from && !overlaps(one, turn)));
   // When each phone gave speech, by its speech detector: a phone's voice plays here from its first word, before its gate has
   // measured the room. With no detector, while its gate has a turn open, for all of it plays. An unmute that this mic hears
   // then is not taken.
@@ -332,8 +337,9 @@ export function makeHear(voice, parts) {
     keep(turn, text, src);
     const item = {
       parts: [{ src, text, from: turn.openedAt, to: turn.lastVoiceAt }],
-      // A PC turn waits while a phone may be hearing the same words (S8.3), up to twiceMs.
-      holdUntil: !turn.tag && isPhoneBusy() ? Date.now() + knobs.twiceMs : 0,
+      // A PC turn waits while a phone may be hearing the same words (S8.3), up to twiceMs. A "stop" or "wait" waits
+      // only for words that a phone heard before it; `serve` keeps it behind a turn of the PC's that waits.
+      holdUntil: !turn.tag && isPhoneBusy() && (!passes || isBehindPhone(turn)) ? Date.now() + knobs.twiceMs : 0,
       text,
       langs: lang ? [lang] : [],
       from: turn.from,

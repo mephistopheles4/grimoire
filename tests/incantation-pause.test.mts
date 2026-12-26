@@ -1369,3 +1369,77 @@ test("GRIM-779: a long talk goes to the chat when the PC's page sends silence af
   await cli(r.home, 'status');
   assert.deepEqual(heardIn(String(await byNow(next))), [TALK[0]]);
 });
+
+// Holds incantation C35.
+test('GRIM-779: a "Stop." with no turn waiting before it goes to the chat while a phone still hears someone', async t => {
+  const r = await room(t, { phones: true, texts: ['Stop.'], knobs: { twiceMs: HANG_MS } });
+  await r.opens();
+  const next = wait(r.home);
+  await r.both(VOICE, VOICE, 600);
+  await r.both(ROOM, VOICE, 1800);
+  await cli(r.home, 'status');
+  assert.deepEqual(heardIn(String(await byNow(next))), ['Stop.']);
+});
+
+// Holds incantation C35.
+test('GRIM-779: a "Wait." that the PC and a phone hear comes once, and the phone\'s copy holds no line of the chat', async t => {
+  const r = await room(t, { phones: true, texts: ['Wait.', 'Wait.'] });
+  await r.opens();
+  const next = wait(r.home);
+  await r.both(VOICE, VOICE, 600);
+  await r.both(ROOM, VOICE, 1800);
+  assert.deepEqual(heardIn(await next), ['Wait.']);
+  const line = spoken(r, 'What would you like?');
+  await r.both(ROOM, ROOM, 3000);
+  assert.equal(await line, 'speaking\n');
+  assert.deepEqual(r.trace().map(({ outcome }) => outcome), ['delivered', 'heard-twice']);
+});
+
+// Holds incantation C35.
+test('GRIM-779: a request and then "Stop." that a phone hears too come once and in their order', async t => {
+  const r = await room(t, { phones: true, texts: ['Run the tests.', 'Run the tests.', 'Stop.', 'Stop.'], textMs: [5000, 0, 5000, 0], knobs: { twiceMs: HANG_MS } });
+  await r.opens();
+  const next = wait(r.home);
+  await r.both(VOICE, VOICE, 900);
+  await r.both(ROOM, ROOM, 1500);
+  await r.both(VOICE, VOICE, 300);
+  await r.both(ROOM, ROOM, 9000);
+  const outs = [await next];
+  if (heardIn(outs[0]).length === 1) outs.push(await wait(r.home));
+  assert.deepEqual(outs.flatMap(heardIn), ['Run the tests.', 'Stop.']);
+  for (const out of outs) assert.match(out, /^from \[voice from Ana on "Kitchen"\]$/m, 'the phone\'s copy is the one that stays');
+  const later = wait(r.home);
+  await cli(r.home, 'status');
+  assert.equal(await byNow(later), 'pending', 'and nothing after it');
+});
+
+// Holds incantation C35.
+test('GRIM-779: a "Stop." waits behind a request that a phone is still hearing', async t => {
+  const r = await room(t, { phones: true, texts: ['Run the tests.', 'Stop.', 'Run the tests. Stop.'], knobs: { twiceMs: HANG_MS } });
+  await r.opens();
+  const next = wait(r.home);
+  await r.both(VOICE, VOICE, 900);
+  await r.both(ROOM, VOICE, 1500);
+  await r.both(VOICE, VOICE, 300);
+  await r.both(ROOM, VOICE, 1500);
+  await cli(r.home, 'status');
+  assert.equal(await byNow(next), 'pending', 'neither goes while the phone may hold them');
+  await r.both(ROOM, ROOM, 3000);
+  const out = await next;
+  assert.deepEqual(heardIn(out), ['Run the tests. Stop.']);
+  assert.match(out, /^from \[voice from Ana on "Kitchen"\]$/m);
+});
+
+// Holds incantation C35.
+test('GRIM-779: a "Stop." comes after a request that a phone alone heard, also when the phone hears the "Stop." a little later', async t => {
+  const r = await room(t, { phones: true, texts: ['Run the tests.', 'Stop.', 'Stop.'], knobs: { twiceMs: HANG_MS } });
+  await r.opens();
+  const next = wait(r.home);
+  await r.both(ROOM, VOICE, 1200);
+  await r.both(ROOM, ROOM, 900);
+  await r.both(VOICE, ROOM, 90);
+  await r.both(VOICE, VOICE, 330);
+  await r.both(ROOM, VOICE, 90);
+  await r.both(ROOM, ROOM, 3000);
+  assert.deepEqual(heardIn(await next), ['Run the tests.', 'Stop.']);
+});
