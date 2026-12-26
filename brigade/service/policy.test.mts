@@ -536,3 +536,49 @@ test("brigade-service C174: a guest's message held at a restart is written with 
   const [{ held }] = JSON.parse(logOf('hand-over.json')).members;
   assert.deepEqual(held, [{ kind: 'owner', entry: 1, digest: createHash('sha256').update(`${GUEST}\nLater.`).digest('hex') }]);
 });
+
+// Holds brigade-service C26, brigade-service C27.
+test('GRIM-778: a request that waits as its member\'s turn ends stays held, on every surface, until it is answered', async () => {
+  await serve();
+  const lead = await app();
+  await run(lead, 'worker');
+  const { events, sent } = harness.members.get('worker')!;
+  events.state('working');
+  const { id, given } = asks('worker');
+  events.state('idle');
+  assert.deepEqual([recordOf('worker').state, recordOf('worker').request?.id, given], ['waiting', id, []]);
+  assert.equal((await seen(lead)).worker.request?.id, id);
+  assert.equal((await lead.press('panel_answer_request', { request: id, decision: 'allow' })).isError, undefined);
+  assert.deepEqual([given, recordOf('worker').state], [[true], 'idle'], 'its turn had ended');
+  // What is held meanwhile goes out with the answer.
+  const next = asks('worker');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'Go on.' }), 'held');
+  await lead.press('panel_answer_request', { request: next.id, decision: 'allow' });
+  assert.deepEqual(sent, ['Go on.']);
+  // A deny's reason goes ahead of it.
+  events.state('idle');
+  const last = asks('worker');
+  events.state('working');
+  events.state('idle');
+  await lead.call('send', { member: 'worker', message: 'Then this.' });
+  await lead.call('answer', { request: last.id, decision: 'deny', reason: REASON });
+  events.state('idle');
+  assert.deepEqual([sent.length, sent[1]!.endsWith(REASON), sent[2]], [3, true, 'Then this.']);
+});
+
+// Holds brigade-service C26.
+test('GRIM-778: a member that begins a turn of its own while its request waits works on after the answer', async () => {
+  await serve();
+  const lead = await app();
+  await run(lead, 'worker');
+  const { events } = harness.members.get('worker')!;
+  events.state('working');
+  events.now!({ label: 'Old call', since: 1 });
+  const { id } = asks('worker');
+  events.state('idle');
+  events.state('working');
+  assert.equal(recordOf('worker').state, 'waiting');
+  await lead.press('panel_answer_request', { request: id, decision: 'allow' });
+  assert.equal(recordOf('worker').state, 'working');
+  assert.doesNotMatch(JSON.stringify((await lead.snapshot()).cards), /Old call/, 'the call of the turn before is not shown');
+});

@@ -34,8 +34,8 @@ type Lead = 0 | 1;
 type Event =
   | { do: 'send'; to: Name; from: Lead | 'owner' | 'peer' }
   | { do: 'interrupt' | 'pause' | 'resume' | 'stop' | 'take over'; member: Name; by: Lead }
-  /** `asks`: it asks for permission, in a turn or between two, and waits. A cancel of its turn withdraws the request, as ACP's does. */
-  | { do: 'turn begins' | 'asks' | 'turn ends' | 'program ends' | 'prompt fails' | 'turn fails'; member: Name }
+  /** `asks`: it asks for permission, in a turn or between two, and waits, also past its turn's end, until each request is `answered` elsewhere, and so withdrawn. A cancel of its turn withdraws the request, as ACP's does. */
+  | { do: 'turn begins' | 'asks' | 'answered' | 'turn ends' | 'program ends' | 'prompt fails' | 'turn fails'; member: Name }
   | { do: 'tell'; to: Lead; from: Name | 'other lead' }
   | { do: 'read' | 'leave' | 'return'; lead: Lead }
   /** `new chat`: another chat takes that lead's id while the first is still there. `join`: that lead takes the other's id, and the two are one. */
@@ -76,6 +76,9 @@ const KNOWN: Event[][] = [
   [{ do: 'pause', member: 'a', by: 0 }, restart()],
   // A pause of a member that waits on a request, asked in a turn or between two, holds its messages.
   [begins('a'), asks('a'), { do: 'send', to: 'a', from: 1 }, { do: 'pause', member: 'a', by: 0 }, { do: 'send', to: 'a', from: 'peer' }],
+  // A turn ends behind a request: what is held is neither lost nor given twice, and what the turn began with has arrived.
+  [{ do: 'send', to: 'a', from: 0 }, asks('a'), { do: 'turn ends', member: 'a' }, turnFails('a')],
+  [begins('a'), asks('a'), { do: 'send', to: 'a', from: 1 }, { do: 'turn ends', member: 'a' }, { do: 'send', to: 'a', from: 'peer' }, { do: 'answered', member: 'a' }],
   [asks('a'), { do: 'send', to: 'a', from: 1 }, { do: 'pause', member: 'a', by: 0 }, restart()],
   [restart('later'), { do: 'send', to: 'b', from: 0 }, stop('b')],
   [begins('b'), { do: 'send', to: 'b', from: 0 }, ...HELD, restart('later'), stop('a'), stop('b')],
@@ -585,7 +588,7 @@ async function world(isSteering: boolean, salt: number) {
         waiting[before] = waiting[before]!.filter(({ from }) => !isLast && from !== member);
       }
       goneFrom[member] = undefined;
-    } else if (event.do === 'turn begins' || event.do === 'asks' || event.do === 'turn ends' || event.do === 'program ends' || event.do === 'prompt fails' || event.do === 'turn fails') {
+    } else if (event.do === 'turn begins' || event.do === 'asks' || event.do === 'answered' || event.do === 'turn ends' || event.do === 'program ends' || event.do === 'prompt fails' || event.do === 'turn fails') {
       const { member } = event;
       const fake = harness.members.get(member)!;
       if (!isLive[member] || resumes === 'later') return;
@@ -599,6 +602,7 @@ async function world(isSteering: boolean, salt: number) {
         asked[member].push(one);
         fake.events.asks(one);
       }
+      if (event.do === 'answered') for (const one of asked[member].splice(0)) fake.events.withdrawn(one);
       if (event.do === 'turn ends') fake.events.state('idle');
       if (event.do === 'program ends') {
         fake.events.failed('ended');
@@ -698,7 +702,10 @@ async function world(isSteering: boolean, salt: number) {
     await check();
     for (const member of NAMES) if (!isLive[member] && pending[member].length > 0) await run({ do: 'resume', member, by: leadOf[member] });
     for (let n = 0; n < 24; n++) {
-      for (const member of NAMES) await run({ do: 'turn ends', member });
+      for (const member of NAMES) {
+        await run({ do: 'answered', member });
+        await run({ do: 'turn ends', member });
+      }
       await settle();
     }
     await check();
@@ -769,7 +776,7 @@ test('brigade-service C191 to C195 (GRIM-762): no random order of events breaks 
   const event = fc.oneof(
     { weight: 8, arbitrary: fc.record({ do: fc.constant('send'), to: member, from: fc.constantFrom(0, 1, 'owner', 'peer') }) },
     { weight: 5, arbitrary: fc.record({ do: fc.constantFrom('interrupt', 'pause', 'resume', 'stop', 'stop', 'take over'), member, by: steering }) },
-    { weight: 6, arbitrary: fc.record({ do: fc.constantFrom('turn begins', 'turn begins', 'turn begins', 'asks', 'turn ends', 'program ends', 'prompt fails', 'turn fails'), member }) },
+    { weight: 6, arbitrary: fc.record({ do: fc.constantFrom('turn begins', 'turn begins', 'turn begins', 'asks', 'answered', 'turn ends', 'program ends', 'prompt fails', 'turn fails'), member }) },
     { weight: 3, arbitrary: fc.record({ do: fc.constant('tell'), to: lead, from: fc.constantFrom('a', 'b', 'other lead') }) },
     { weight: 4, arbitrary: fc.record({ do: fc.constantFrom('read', 'leave', 'return', 'return'), lead }) },
     { weight: 2, arbitrary: fc.record({ do: fc.constantFrom('new chat', 'join', 'join'), lead }) },

@@ -254,7 +254,9 @@ refuse the tool calls that wait, in the user's name. A version that can't be rea
 counts as older.
 
 A pause or an interrupt waits at most 10 seconds for the turn to end. When the
-member waits on a permission request, that request is answered as cancelled.
+member waits on a permission request, that request is answered as cancelled, and
+so is one that arrives before the turn has ended: the agent may have sent it
+before it read the cancel.
 The mark of a pause goes when the member ends. A restart hands it to the next
 service; a crash loses it.
 [Inbox decision](../../adr/0040-any-session-sends-to-any-live-member.md) ·

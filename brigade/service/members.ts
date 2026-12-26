@@ -269,8 +269,8 @@ type Member = {
   isBypass?: boolean
   /** Whether Remote Control started for it, once known (docs/security/brigade.md, "Claude Code members"). In memory alone, and never its address. */
   isRemote?: boolean
-  /** It was idle when it first asked, so it goes back to that. */
-  wasIdle?: boolean
+  /** Once its request is answered it goes to idle, not to working: it has no turn under way. */
+  goesIdle?: boolean
   /** Its inbox (brigade-service C19): the messages that wait for it, the oldest first. */
   held: Held[]
   /** When another member's message woke it, within the last hour (brigade-service C19). */
@@ -1529,7 +1529,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   // Shows the oldest request a member still waits on, or lets it work on.
   function showAsk(member: Member): void {
     const next = member.asks[0]
-    if (!next) return member.record.state === 'waiting' ? move(member, member.wasIdle ? 'idle' : 'working') : undefined
+    if (!next) return member.record.state === 'waiting' ? move(member, member.goesIdle ? 'idle' : 'working') : undefined
     if (member.record.request?.id === next.request.id) return
     // Its time runs from when it shows.
     next.request.deadline = Date.now() + settings.answerMs
@@ -1537,7 +1537,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     clearTimeout(member.deadline)
     member.deadline = setTimeout(() => timedOut(member, next), settings.answerMs).unref()
     if (member.record.state !== 'waiting') {
-      member.wasIdle = member.record.state === 'idle'
+      member.goesIdle = member.record.state === 'idle'
       return move(member, 'waiting')
     }
     save(member)
@@ -1575,7 +1575,11 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       if (state === 'idle' || state === 'done') readerFor(member).poke(member.record.id, { force: true })
       // It may go on from a compaction to a turn of its own.
       if (state === 'working' && !isCompaction) member.paused = false
-      if (!member.stopping && (state !== 'working' || member.asks.length === 0)) move(member, state, undefined, isCompaction)
+      if (member.stopping) return
+      if (member.asks.length === 0 || state === 'done') return move(member, state, undefined, isCompaction)
+      // A turn can end, or begin, while a request waits. The request stays, and the member takes the new state once it is answered.
+      member.goesIdle = state === 'idle'
+      if (state === 'idle') member.turnNews = member.turnMessage = member.pausedNow = undefined
     },
     text: (piece, isNew = false) => {
       member.activityAt = Date.now()
@@ -3552,7 +3556,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       clearTimeout(member.deadline)
       member.now = undefined
       member.pausedNow = undefined
-      member.wasIdle = undefined
+      member.goesIdle = undefined
       delete record.request
     }
     record.state = 'stopped'
