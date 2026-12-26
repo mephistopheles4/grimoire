@@ -4,7 +4,7 @@ description: Steps in when a discussion holds three or more open decisions and a
 argument-hint: "[topic]"
 compatibility: Needs Node.js 24 or later to run render.mjs and audit.mjs. No install and no other dependencies.
 metadata:
-  contract-version: 0.8.1
+  contract-version: 0.9.0
 ---
 
 # Eagle-eye
@@ -98,9 +98,10 @@ Brigade MCP skill-page tools (`skill_page_open`, `skill_page_read`,
 **Actions beyond its own notes.** Two. The audit sends the box's text
 to a model provider and charges the person's key, or, on a local route,
 sends it to a model on the same machine and charges nothing. It waits for the person's
-confirmation. The Brigade MCP skill-page host opens the page in an MCP App pane
-(Antigravity or Codex) or on 127.0.0.1 in a browser, and works the page as
-the person says: see [The page link](#the-page-link). A box goes into the
+confirmation. The Brigade MCP skill-page host opens the page in the app
+(a pane in Antigravity or Codex, a card in a Claude chat) or on 127.0.0.1 in a
+browser, and works the page as the person says, but for a card in a Claude chat:
+see [The page link](#the-page-link). A box goes into the
 project's decision records only when the person asks.
 
 ## Depth follows the number of decisions
@@ -338,10 +339,17 @@ is. The regions, and the state each stop must show, are in
 
 ## The page link
 
-The Brigade MCP service hosts the interactive page (in Antigravity and
-Codex MCP App panes, or on 127.0.0.1 via the Brigade service in Claude Code
-and CLI browsers). The person's button sends you the set, and you can read
+The Brigade MCP service hosts the interactive page (in a pane in
+Antigravity and Codex, in a card in a Claude chat, or on 127.0.0.1 via the Brigade
+service in a browser). The person's button sends you the set, and you can read
 and work the page they look at.
+
+**In a Claude chat you can do neither.** `skill_page_read` and `skill_page_act` are
+refused for the card, and you get nothing before the person sends the set, which
+brings all of it. When they ask in chat for another option, name the option for them
+to press. For a page that you can work, ask them to press **Open in browser** on the
+card, which takes their picks along. If no card shows, or they ask for the browser
+from the start, call `skill_page_open` with `surface: 'browser'` and no `pageId`.
 
 | Tool | What it does |
 |---|---|
@@ -363,7 +371,8 @@ and work the page they look at.
    It does not change the box file. Never press **Reset** for them.
 4. **Target controls by exact label or index from `skill_page_read`.**
 5. **After you edit the box file, call `skill_page_open` with the same `pageId`.**
-   The open tab or pane reloads and keeps valid selections.
+   The open tab or pane reloads and keeps valid selections. In a Claude chat a new
+   card shows the edited box with the set that was sent last, so ask for the set first.
 6. **Call `skill_page_close`** when the work on the page is done.
 7. **Give the static file (`render.mjs ... --out <page.html>`), with copy and paste,**
    when Brigade MCP skill-page tools are unavailable, `skill_page_open` cannot

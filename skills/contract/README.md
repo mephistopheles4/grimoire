@@ -52,7 +52,8 @@ mode, so who else on the machine can open it follows the machine's own
 defaults. Once the page and the draft are gone, clearing your browser's
 stored data is the last way left to remove saved answers: for `127.0.0.1` when
 the page was linked to your agent, and for pages opened from disk when you
-opened it as a file.
+opened it as a file. That does not reach a page in a Claude chat: press **Reset** on its
+card.
 
 To try the skill before a release, install it with the "Pinned to one commit"
 route in the [root README](../../README.md), using a commit from the pull
@@ -133,7 +134,10 @@ apart. It is on the page before you press **Send**, and in the changes that the
 skill shows you after. The skill still asks you in chat about each term that can
 do damage.
 
-While a page is hosted, it runs either inside your app's MCP App pane or on your
+In a Claude chat the page opens in the chat, and the skill fills it in with you there.
+Press **Open in browser**, or ask for the browser, to have it in a tab.
+
+While a page is hosted, it runs either inside your app or on your
 own computer at `127.0.0.1` via the Brigade MCP service (`skill-web.ts`). Know
 who can read such a page:
 

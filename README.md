@@ -196,7 +196,8 @@ gives a Claude Code chat the Brigade page (`/brigade`) and the mic band. Plugin 
 plugin's name, so you type `/grimoire:head-chef` where the installer route has
 `/head-chef`.
 
-In the Desktop app a skill page can open in the chat, when you ask for that. This needs
+In the Desktop app contract, eagle-eye and groundtrack open their page in the chat. Say that you
+want it in your browser to have it there, or press **Open in browser** on the page. This needs
 grimoire installed on the computer, as above: with a copy installed for your Claude account
 too, the app doesn't show the pages, and they open in your browser. Remove the account copy and restart
 the app to have them in the chat.

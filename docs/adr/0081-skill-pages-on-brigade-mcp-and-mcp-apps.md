@@ -33,7 +33,7 @@ panes.
   `state`, `submit`, `sent`, `popout`, `detach`, and `check` for the self-check). One card of a page is live at a
   time (page-link C33).
 - **Multi-page loopback browser host (`skill-web.ts` + `page-bridge.js`):**
-  Hosts with no MCP App pane (CLI hosts, and `claude-code` unless its app draws pages and the call names `mcp-app` or is the self-check) and popped-out MCP App
+  Hosts with no MCP App pane (CLI hosts, and `claude-code` unless its app draws pages and the call names neither `browser` nor the kind `page`) and popped-out MCP App
   pages open on `http://127.0.0.1:<keptPort>/p/<pageId>#<secret>` over HTTP and
   WebSocket (`ws`, `maxPayload: 1 MiB`). Unlike `web.ts` (one page at a time for
   the Brigade panel), `skill-web.ts` serves multiple concurrent skill pages on
@@ -134,3 +134,4 @@ listener on another address than `127.0.0.1`. Each is a new decision by the owne
 - **2026-12-25.** GRIM-719 gave a page in an app one live card, since two cards of a page took each other's
   commands, and `sent`, by which the page says that the app took its send. It also let the pages open in Claude
   Code's chat, so that a person there works on a page beside the talk, as in the other two apps.
+- **2026-12-26.** GRIM-719 opened contract, eagle-eye and groundtrack in that chat by default, on the owner's yes to it.

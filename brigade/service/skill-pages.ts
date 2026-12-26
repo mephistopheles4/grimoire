@@ -696,7 +696,11 @@ export function openSkillPages(options: SkillPagesOptions) {
       const graph = typeof args.graph === 'string' ? args.graph : undefined
       const shared = typeof args.shared === 'boolean' ? args.shared : undefined
       const folder = !isSelfCheck && typeof args.folder === 'string' ? args.folder : undefined
-      const replacePageId = typeof args.pageId === 'string' && args.pageId.trim() ? args.pageId.trim() : undefined
+      const asked = typeof args.pageId === 'string' && args.pageId.trim() ? args.pageId.trim() : undefined
+      const shown = asked === undefined ? undefined : sessions.get(asked)
+      // A card in a Claude chat can't become a page in the browser, so one that is asked for there opens anew.
+      const isMoved = args.isClaudeThatDraws === true && args.surface === 'browser' && shown?.leadId === args.leadId && shown.surface === 'mcp-app' && !shown.poppedOut && !shown.closed
+      const replacePageId = isMoved ? undefined : asked
 
       if (!replacePageId && sessions.size >= SKILL_PAGE_MAX_OPEN) {
         return { refused: SKILL_PAGE_REFUSALS.tooManyPages }
@@ -806,7 +810,7 @@ export function openSkillPages(options: SkillPagesOptions) {
 
       // A pane runs no script that was not built into it, so there a page of the kind `page` opens popped out.
       const poppedOut = args.skill === 'page' && args.hasPanel
-      const isInApp = poppedOut || (args.isClaudeThatDraws ? isSelfCheck || (args.surface === 'mcp-app' && args.skill !== 'page' && !args.isUndrawn) : args.hasPanel && args.surface !== 'browser')
+      const isInApp = poppedOut || (args.isClaudeThatDraws ? isSelfCheck || (args.surface !== 'browser' && args.skill !== 'page' && !args.isUndrawn) : args.hasPanel && args.surface !== 'browser')
       const surface: 'browser' | 'mcp-app' = isInApp ? 'mcp-app' : 'browser'
       const pageId = randomUUID()
       const savedState = KEEPS_NOTHING.includes(args.skill) ? null : loadPersistedState(loaded.stateKey)

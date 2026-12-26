@@ -221,7 +221,10 @@ hosted storage until cleared). While the draft is kept, rendering the page again
 in the same folder (or reopening with `skill_page_open`) and pressing Reset
 removes them. Once the draft is deleted, clearing the browser's stored data is
 the last way left: for 127.0.0.1 when the page was hosted in a browser, and
-for pages opened from disk when it was opened as a file. Name what you deleted.
+for pages opened from disk when it was opened as a file. In a Claude chat, say
+instead that the answers stay with the page's card, and what was sent on this
+computer, until they press Reset there; clearing the browser's data removes
+neither. Name what you deleted.
 
 ## The interview
 
@@ -423,7 +426,8 @@ Open the hosted page with `skill_page_open` (`skill: 'contract'`,
 submission (Claude Code relay, MCP App `ui/message`, or `skill_page_wait`), as
 `references/hiring.md` says. Use `skill_page_act` to open a question on the page,
 and to fill in or change an answer there. The person's answer in chat or by
-voice is enough: you need no further yes, and it counts as theirs. Fill in only
+voice is enough: you need no further yes, and it counts as theirs. In a Claude chat
+the page opens in the chat, and works the same until the person sends it. Fill in only
 what they answered, and do nothing else on their behalf. Never fill in the `why`:
 the person types it on the page. You cannot press **Send to your agent**
 or **Reset**, and never press a **Keep** they did not ask for. Give the static
@@ -461,8 +465,9 @@ only on the person's confirmation.
   tool's file cannot hold in the unsettled list, and carry on.
 - Nothing records anything by default. Keep a record only where the person
   asks for one in `tools`. The one exception is the hiring page, which keeps
-  answers, and the light or dark choice, in the browser until the person
-  presses Reset; Reset leaves the light or dark choice.
+  answers, and the light or dark choice, in the browser, or in a Claude chat with
+  the page's card in the app, until the person presses Reset; Reset
+  leaves the light or dark choice.
 <!-- contract:end rules -->
 
 ## Additional resources
