@@ -43,7 +43,7 @@ import type { Presser } from './phone-store.ts'
 import type { PullRequests } from './pulls.ts'
 import type { Reports } from './reports.ts'
 import type { SeatLead, Seats } from './seats.ts'
-import { leaveOutInputs, openSnapshots } from './snapshot.ts'
+import { openSnapshots } from './snapshot.ts'
 import type { Gathered } from './snapshot.ts'
 import { AUTONOMY, PLAN_KEYS } from './usage.ts'
 import type { Usage } from './usage.ts'
@@ -608,8 +608,6 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     const gathered: Gathered = { ...gather(asker, args), requests: shownRequests(asker), ownerList: shownEntries(asker) }
     // For the page alone too (GRIM-679). While the roster can't be read, no card is there to tell which came back.
     if (!isPane && isRosterRead(gathered)) beside = { ...beside, dismissed: dismissed.of(lead, gathered.cards) }
-    // The mod gets no waiting input: it draws none (brigade-panel C24).
-    if (isPane) leaveOutInputs(gathered)
     // Its watch's reading goes to the mod alone (GRIM-691): no page and no tool of the lead's has it.
     if (isPane) {
       const watch = sources.pullRequests.watched?.(who.connection, lead)
@@ -619,7 +617,9 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     for (const { member } of gathered.cards) if (member && reading.has(member.id)) member.wrote = wroteOf(member.id)
     // A Claude Code lead's calls name no conversation.
     // `lead` counts in its number: after a clear the mod must hear of the new session's snapshot, also when it draws the same.
-    const view = snapshots.seal(members.leadIdOf(who, press || isPane ? undefined : lead), 'page', gathered, { ...beside, linearSlug, lead })
+    const id = members.leadIdOf(who, press || isPane ? undefined : lead)
+    const around = { ...beside, linearSlug, lead }
+    const view = isPane ? snapshots.forMod(id, gathered, around) : snapshots.seal(id, 'page', gathered, around)
     // A page that was open before the snapshot had a header reads `errors` here.
     return done({ ...beside, activeLead: lead, linearSlug, errors: view.header.errors, ...view })
   }

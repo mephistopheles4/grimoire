@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto'
 import { newestReviews } from '../prs.ts'
 import { emptySection, SECTION_TABS, VIEW_CAPS, VIEW_SCHEMA } from '../view-shape.mjs'
-import { checkWatchedView } from '../watch-shape.ts'
+import { checkWatchedView, readByMod } from '../watch-shape.ts'
 import type { Audience, Omitted, Section, View, ViewRow, ViewSections } from '../view-shape.mjs'
 import { randomMark } from './wakes.ts'
 
@@ -20,6 +20,11 @@ export type Snapshots = {
    * number names too, and `room` how many bytes of the cap that takes. Throws when it has no header or level to go by.
    */
   seal(lead: string, audience: Audience, gathered: Gathered, beside?: object, room?: number): View
+  /**
+   * The snapshot for a Claude Code lead's mod: what the mod reads of it and no more, under `MOD_CAP` with what stands `beside` it.
+   * Its header says `page`, since a mod's check of the header takes no third audience.
+   */
+  forMod(lead: string, gathered: Gathered, beside?: object): View
   /** One section of the lead's own snapshot, with the whole cap to itself. Its header tells of that section and the level alone. */
   part(lead: string, section: Section, gathered: Gathered, room?: number): ViewPart
   /** What names an answer with no lead in it. */
@@ -35,6 +40,11 @@ const SHORT_TEXT = 60
 const SHORT_INPUT = 200
 /** How many contents of one lead's view keep their number. */
 const MAX_KNOWN = 64
+/**
+ * The most bytes of an answer that a mod gets. Claude Code saves an answer of over 50,000 characters to a file, one for each
+ * call, and past 100,000 gives the mod words about that file in its place (measured on 2.1.358, GRIM-756).
+ */
+export const MOD_CAP = 48 * 1024
 const OVER_CAP = 'left out, as the whole view is over its size'
 
 const bytesOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value) ?? '')
@@ -58,7 +68,7 @@ function strip<T extends object>(omitted: Omitted[], at: string, why: Omitted['w
 }
 
 /** Takes the input off all that waits. */
-export function leaveOutInputs({ omitted, requests, ownerList }: Pick<Gathered, 'omitted' | 'requests' | 'ownerList'>): void {
+function leaveOutInputs({ omitted, requests, ownerList }: Pick<Gathered, 'omitted' | 'requests' | 'ownerList'>): void {
   strip(omitted, 'requests.input', 'audience', requests, 'input')
   strip(omitted, 'ownerList.input', 'audience', ownerList, 'input')
 }
@@ -88,6 +98,8 @@ function forLead(view: View): void {
   for (const field of ['now', 'stage'] as const) strip(omitted, `cards.member.${field}`, 'audience', members, field)
 }
 
+const MOD_SECTIONS: readonly Section[] = ['cards', 'pullRequests']
+
 type Cut = (view: View, over: number) => void
 
 /** The worktrees left behind, the first to end first. */
@@ -101,20 +113,40 @@ const cutFlagged: Cut = ({ header, decisions }, over) => {
 /** How many reviews of each pull request a mod's watch keeps when its snapshot is over its cap: the newest. */
 const FEW_REVIEWS = 5
 
+const cutReviews: Cut = ({ header, watch }) => {
+  const prs = watch?.repos.flatMap(({ prs }) => prs) ?? []
+  const total = prs.reduce((sum, { reviews }) => sum + reviews.length, 0)
+  for (const pr of prs) pr.reviews = newestReviews(pr.reviews, FEW_REVIEWS)
+  const kept = prs.reduce((sum, { reviews }) => sum + reviews.length, 0)
+  if (kept < total) note(header.omitted, { at: 'watch.reviews', kept, total, why: 'cap' })
+}
+
+/** The last watched pull requests go among those that could not be read, so that the lead is told to look at them itself. */
+const cutWatched: Cut = ({ header, watch }, over) => {
+  const repos = watch?.repos ?? []
+  const count = () => repos.reduce((sum, { prs }) => sum + prs.length, 0)
+  const total = count()
+  let gone = 0
+  for (const { prs, unread } of [...repos].reverse()) {
+    while (prs.length > 0 && gone < over) {
+      const pr = prs.pop()!
+      unread.push(pr.number)
+      gone += bytesOf(pr) - bytesOf(pr.number)
+    }
+  }
+  if (count() < total) note(header.omitted, { at: 'watch.prs', kept: count(), total, why: 'cap' })
+}
+
+const cutRows = (state: 'open' | 'draft' | 'merged' | 'closed'): Cut => ({ header, pullRequests }, over) =>
+  void trim(header.omitted, `pullRequests.${state}`, pullRequests[state], over)
+
 /** The cuts, in their order (0076): first the rows that matter least. */
 const ROW_CUTS: readonly Cut[] = [
-  ({ header, watch }) => {
-    const prs = watch?.repos.flatMap(({ prs }) => prs) ?? []
-    const total = prs.reduce((sum, { reviews }) => sum + reviews.length, 0)
-    for (const pr of prs) pr.reviews = newestReviews(pr.reviews, FEW_REVIEWS)
-    const kept = prs.reduce((sum, { reviews }) => sum + reviews.length, 0)
-    if (kept < total) note(header.omitted, { at: 'watch.reviews', kept, total, why: 'cap' })
-  },
   ({ header, decisions }, over) => {
     if (decisions && trim(header.omitted, 'decisions.history', decisions.history, over, decisions.counts.history)) decisions.hasMoreHistory = true
   },
-  ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.closed', pullRequests.closed, over),
-  ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.merged', pullRequests.merged, over),
+  cutRows('closed'),
+  cutRows('merged'),
   ({ header, cards }) => {
     for (const field of ['graph', 'meter'] as const) strip(header.omitted, `cards.${field}`, 'cap', cards, field, ({ group }) => group === 'finished')
   },
@@ -163,8 +195,8 @@ const MORE_ROW_CUTS: readonly Cut[] = [
   cutLeftovers,
   cutFlagged,
   ({ header, decisions }) => strip(header.omitted, 'decisions.toReview.answer', 'cap', decisions?.toReview ? [decisions.toReview] : [], 'answer'),
-  ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.draft', pullRequests.draft, over),
-  ({ header, pullRequests }, over) => void trim(header.omitted, 'pullRequests.open', pullRequests.open, over),
+  cutRows('draft'),
+  cutRows('open'),
 ]
 
 /** Then from what is said of the cards, what waits and the to-dos, with each still in its place. */
@@ -216,6 +248,32 @@ const LEAD_CUTS: readonly Cut[] = [
   ...Array<Cut>(5).fill(cutLongest),
 ]
 
+/**
+ * For the mod. It takes a pull request it has no row of for an open one, so those that ended go after the open ones: without its
+ * row, one that merged could be told of as unread, or in a reminder. The cards go last: without its card in the snapshot, a pull request that names no repository leaves the
+ * watch, and nobody is told.
+ */
+const MOD_CUTS: readonly Cut[] = [
+  cutReviews,
+  ({ header, cards }) => strip(header.omitted, 'cards.meter', 'cap', cards, 'meter', ({ group }) => group === 'finished'),
+  cutRows('draft'),
+  cutRows('open'),
+  ({ header, cards }) => strip(header.omitted, 'cards.meter', 'cap', cards, 'meter'),
+  cutRows('closed'),
+  cutRows('merged'),
+  // The finished cards with nothing left to watch, the last first.
+  ({ header, cards }, over) => {
+    const total = cards.length
+    for (let n = total - 1, gone = 0; n >= 0 && gone < over; n--) {
+      const { group, pulls = [] } = cards[n]!
+      if (group === 'finished' && pulls.every(({ state }) => state === 'merged' || state === 'closed')) gone += bytesOf(cards.splice(n, 1)) - 1
+    }
+    if (cards.length < total) note(header.omitted, { at: 'cards', kept: cards.length, total, why: 'cap' })
+  },
+  cutWatched,
+  cutLongest,
+]
+
 /** `trim`, for a list that has its oldest first. */
 function trimOldest(omitted: Omitted[], at: string, rows: unknown[], over: number): void {
   rows.reverse()
@@ -251,25 +309,24 @@ const LINE_BYTES = 120
 /** The snapshot's number is written after the cuts, and takes room as it grows. */
 const NUMBER_BYTES = 16
 
-function cut(view: View, room: number, between: readonly Cut[]): void {
-  const cap = VIEW_CAPS[view.header.audience] - room - NUMBER_BYTES
-  for (const step of [...ROW_CUTS, ...between, ...WORD_CUTS, ...(view.header.audience === 'lead' ? LEAD_CUTS : [])]) {
-    const over = bytesOf(view) - cap
+function cut(view: View, cap: number, steps: readonly Cut[]): void {
+  for (const step of steps) {
+    const over = bytesOf(view) - (cap - NUMBER_BYTES)
     if (over <= 0) return
     step(view, over + LINE_BYTES)
   }
 }
 
-/** What was gathered of one section, with every other one empty and untold of. */
-function only(section: Section, { autonomy, errors, omitted, ...sections }: Gathered): Gathered {
-  const tab = SECTION_TABS[section]
-  const empty = Object.fromEntries((Object.keys(SECTION_TABS) as Section[]).map(one => [one, one === section ? sections[one] : emptySection(one)]))
+/** What was gathered of these sections, with every other one empty and untold of. */
+function only(kept: readonly Section[], { autonomy, errors, omitted, watch: _, ...sections }: Gathered): Gathered {
+  const parts = Object.fromEntries((Object.keys(SECTION_TABS) as Section[]).map(one => [one, kept.includes(one) ? sections[one] : emptySection(one)]))
+  // These come from the members, so a roster that is not there leaves nothing out of them.
+  const tabs = kept.filter(one => !['requests', 'ownerList', 'leftovers', 'rejoins'].includes(one)).map(one => SECTION_TABS[one])
   return {
-    ...(empty as Omit<ViewSections, 'autonomy' | 'watch'>),
+    ...(parts as Omit<ViewSections, 'autonomy' | 'watch'>),
     autonomy,
-    // These come from the members, so a roster that is not there leaves nothing out of them.
-    errors: errors[tab] === undefined || ['requests', 'ownerList', 'leftovers', 'rejoins'].includes(section) ? {} : { [tab]: errors[tab] },
-    omitted: omitted.filter(({ at }) => at === 'autonomy' || at === section || at.startsWith(`${section}.`)),
+    errors: Object.fromEntries(tabs.flatMap(tab => (errors[tab] === undefined ? [] : [[tab, errors[tab]]]))),
+    omitted: omitted.filter(({ at }) => at === 'autonomy' || kept.some(one => at === one || at.startsWith(`${one}.`))),
   }
 }
 
@@ -293,25 +350,36 @@ export function openSnapshots(failed: (what: string, problem: unknown) => void):
     return version
   }
 
-  function made(lead: string, audience: Audience, { errors, omitted, ...sections }: Gathered, beside: object, room: number, section?: Section): View {
+  /** `fit` leaves out what is not for its reader and cuts the rest, and `part` names a snapshot that is not the whole one. */
+  function made(lead: string, audience: Audience, { errors, omitted, ...sections }: Gathered, beside: object, fit: (view: View) => void, part = ''): View {
     const header = { schema: VIEW_SCHEMA, epoch, version: 0, lead, audience, builtAt: Date.now(), omitted: [...omitted], errors: { ...errors } }
     // The check hands back a copy, so nothing gathered is changed by a cut.
     const checked = checkWatchedView({ header, ...sections })
     if (!checked.view) throw new Error(`the snapshot has no ${checked.field}`)
     const { view } = checked
     if (checked.failed.length > 0) failed('view snapshot', new Error(`not of the shape: ${checked.failed.join(', ')}`))
-    if (audience === 'lead') forLead(view)
-    cut(view, room, section ? MORE_ROW_CUTS : SECTION_CUTS)
+    fit(view)
     const { builtAt, ...rest } = view.header
-    view.header.version = numberOf(`${audience} ${section ?? ''} ${lead}`, { ...view, header: rest, beside })
+    view.header.version = numberOf(`${audience} ${part} ${lead}`, { ...view, header: rest, beside })
     return view
+  }
+
+  const fitting = (audience: Audience, room: number, between: readonly Cut[]) => (view: View) => {
+    if (audience === 'lead') forLead(view)
+    cut(view, VIEW_CAPS[audience] - room, [...ROW_CUTS, ...between, ...WORD_CUTS, ...(audience === 'lead' ? LEAD_CUTS : [])])
   }
 
   return {
     mark: content => ({ epoch, version: numberOf('', content) }),
-    seal: (lead, audience, gathered, beside = {}, room = 0) => made(lead, audience, gathered, beside, room),
+    seal: (lead, audience, gathered, beside = {}, room = 0) => made(lead, audience, gathered, beside, fitting(audience, room, SECTION_CUTS)),
+    forMod: (lead, gathered, beside = {}) =>
+      made(lead, 'page', { ...only(MOD_SECTIONS, gathered), ...(gathered.watch ? { watch: gathered.watch } : {}) }, beside, view => {
+        Object.assign(view, readByMod(view))
+        // The answer has the errors a second time, beside the snapshot, and the names of what stands there.
+        cut(view, MOD_CAP - bytesOf(beside) - bytesOf(view.header.errors) - 2 * LINE_BYTES, MOD_CUTS)
+      }, 'mod'),
     part(lead, section, gathered, room = 0) {
-      const view = made(lead, 'lead', only(section, gathered), {}, room, section)
+      const view = made(lead, 'lead', only([section], gathered), {}, fitting('lead', room, MORE_ROW_CUTS), section)
       return { header: view.header, autonomy: view.autonomy, [section]: view[section] }
     },
   }

@@ -425,8 +425,10 @@ reads it:
   the mod's report.
 - The service gathers what the Sessions tab draws of a Claude Code lead's cards:
   each session's live word and name, its model, its cache, its context and burn,
-  and its last report. They are in the snapshot of a page and of the mod, and the
-  lead's own `view` leaves them out and says so.
+  and its last report. They are in the snapshot of a page. The mod's has the last
+  context figure alone, and the lead's own `view` leaves them out and says so.
+- The mod's snapshot has only what the mod reads, and a cap of its own under the
+  size at which Claude Code saves an answer to a file (GRIM-756).
 - The service hands that mod what its one query read of the lead's own open
   pull requests, for the pull request watch, which writes the lead's notes in the
   mod and asks GitHub nothing (GRIM-691). With no service there are no notes and

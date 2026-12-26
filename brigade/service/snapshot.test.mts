@@ -8,7 +8,8 @@ import { withLeadFlags } from '../decisions.ts';
 import { checkView, VIEW_CAPS, VIEW_SCHEMA } from '../view-shape.mjs';
 import { checkWatchedView } from '../watch-shape.ts';
 import { viewOf } from './panel-view.ts';
-import { openSnapshots, type ViewPart } from './snapshot.ts';
+import { MOD_CAP, openSnapshots, type ViewPart } from './snapshot.ts';
+import { cardPrs, contextLines, figuresOf, leadRepoOf, pullsSaidBy, sessionsSaidBy } from '../view.ts';
 import type { Audience } from '../view-shape.mjs';
 import type { DispatchRecord } from './files.ts';
 import type { DecisionEntry } from '../decisions.ts';
@@ -215,10 +216,9 @@ test('C80: a snapshot with no such section passes the check, and one of another 
 test("GRIM-691: over its cap, a mod's snapshot keeps 5 reviews of each watched pull request, the newest approval among them, and one with a field of another form is no reading", () => {
   const reviews = Array.from({ length: 30 }, (_, n) => ({ id: `r${n}`, kind: n === 3 ? 'owner' : 'new' }));
   const watch = { at: 1, repos: [{ repo: 'owner/repository', prs: [{ number: 1, head: 'a', behind: false, stands: [], unknown: [], reviews }], unread: [] }] };
-  const seal = (state?: State) => openSnapshots(() => {}).seal(ID, 'page', { ...gathered(state), watch });
+  const seal = (state?: State) => openSnapshots(() => {}).forMod(ID, { ...gathered(state), watch });
   assert.equal(seal().watch!.repos[0]!.prs[0]!.reviews.length, 30);
-  const long = 'x'.repeat(4000);
-  const full = seal({ ownerList: Array.from({ length: 100 }, (_, n) => ({ ...request(n), input: long, lines: 1, why: 'passed', at: NOW, isCut: false, isKept: true })) });
+  const full = seal({ cards: Array.from({ length: 160 }, (_, n) => card(n, { title: words(80, n), prs: [{ pr: String(n + 1), prState: 'open' }] })) });
   assert.deepEqual(full.watch!.repos[0]!.prs[0]!.reviews.map(({ id }) => id), ['r3', 'r26', 'r27', 'r28', 'r29']);
   assert.deepEqual(cutOf(full, 'watch.reviews'), { at: 'watch.reviews', kept: 5, total: 30, why: 'cap' });
   const one = watch.repos[0]!;
@@ -235,6 +235,62 @@ test("GRIM-691: over its cap, a mod's snapshot keeps 5 reviews of each watched p
   }
   // The lead's own snapshot has none, whatever was gathered.
   assert.equal(openSnapshots(() => {}).seal(ID, 'lead', { ...gathered(), watch }).watch, undefined);
+});
+
+test('GRIM-756: what a mod reads of its cards and their pull requests is the same in its own small snapshot as in the whole one', () => {
+  const rows = new Map([1, 2, 3].map(n => [n, { number: n, title: `Berth ${n}`, state: ['open', 'draft', 'merged'][n - 1], additions: 1, deletions: 1, updatedAt: NOW, repo: 'owner/repository' }]));
+  // The fourth's pull request is in no row yet, so its repository is its member's.
+  const cards = [card(1, { pr: '1' }), card(2, { pr: '2', repo: 'owner/repository' }), card(3, { pr: '3', status: 'done' }), card(5, { pr: '9' })] as unknown as Card[];
+  const state = { cards, rows, records: [record(1, { state: 'waiting' }), record(2, { state: 'failed' }), record(4), record(5, { repository: 'owner/other' })], figures: { burn: { at: NOW, columns: Array(30).fill(10) } } };
+  const meter = { at: NOW, window: 200_000, burn: Array(30).fill(10), context: [10, 20, 30], compactAt: 1 };
+  const whole = gathered(state);
+  whole.cards[0]!.meter = meter;
+  const read = (view: Parameters<typeof pullsSaidBy>[0] & Parameters<typeof sessionsSaidBy>[0] & object) => {
+    const [saidOf, { of, moves }] = [pullsSaidBy(view), sessionsSaidBy(view, cards)];
+    return {
+      own: leadRepoOf(view), moves: [...moves],
+      pulls: cards.map(one => cardPrs(one).map((p, k) => [saidOf(one, p, k)?.state, saidOf(one, p, k)?.repo])),
+      context: contextLines(cards, cards.flatMap(one => figuresOf(one.title, of(one)).meter ?? []), NOW),
+    };
+  };
+  const [page, mod] = [openSnapshots(assert.fail).seal(ID, 'page', whole), openSnapshots(assert.fail).forMod(ID, whole)];
+  assert.deepEqual(read(mod), read(page));
+  assert.deepEqual([read(mod).own, read(mod).moves.length > 0, read(mod).pulls[0], /15%|0%/.test(read(mod).context[1]!)], ['owner/repository', true, [['open', 'owner/repository']], true]);
+  const sent = JSON.parse(JSON.stringify(mod));
+  assert.deepEqual(checkView(sent), { view: sent, failed: [] });
+});
+
+test("GRIM-756: a mod's answer is under its cap whatever its lead holds: its cards go last, and a watched pull request that goes is told of as unread", () => {
+  const beside = { activeLead: LEAD, linearSlug: 'x'.repeat(60) };
+  const sizeOf = (view: ReturnType<typeof sealed>) => Buffer.byteLength(JSON.stringify({ ...beside, errors: view.header.errors, ...view }));
+  const watchOf = (count: number) => ({ at: 1, repos: ['owner/one', 'owner/two'].map(repo => ({ repo, prs: Array.from({ length: count }, (_, n) => ({ number: n + 1, head: 'a'.repeat(40), base: { name: 'main', tip: 'b'.repeat(40) }, behind: false, stands: ['is ready to merge'], unknown: [], reviews: Array.from({ length: 9 }, (_, k) => ({ id: `PRR_${n}_${k}`, kind: 'new' })) })), unread: [] })) });
+  const cardsOf = (count: number) => Array.from({ length: count }, (_, n) => card(n, { title: words(80, n), status: n % 2 ? 'working' : 'done', prs: [1, 2, 3].map(k => ({ pr: String(n * 3 + k), prState: 'open' })) }));
+  const modOf = (cards: unknown[], watched: number) => openSnapshots(assert.fail).forMod(ID, { ...gathered({ ...fullLead(), records: [], cards }), watch: watchOf(watched) }, beside);
+  assert.ok(MOD_CAP < 50_000, 'Claude Code saves an answer of more characters than that to a file');
+  const some = modOf(cardsOf(18), 10);
+  assert.deepEqual([some.header.omitted, some.cards.length, some.watch!.repos.map(({ prs }) => prs.length)], [[], 18, [10, 10]]);
+  // 400 more that are done with, before the 10 that are watched.
+  const over = Array.from({ length: 400 }, (_, n) => card(1000 + n, { title: words(80, n), status: 'done', pr: '1', prState: 'merged' }));
+  const long = modOf([...cardsOf(18), ...over], 10);
+  assert.ok(sizeOf(long) <= MOD_CAP && long.cards.length < 418, `${long.cards.length} cards`);
+  assert.deepEqual([long.cards.filter(({ pulls }) => pulls!.some(({ state }) => state === 'open')).length, long.watch!.repos.map(({ prs }) => prs.length)], [18, [10, 10]]);
+  for (const [cards, watched] of [[60, 100], [1000, 100]] as const) {
+    const view = modOf(cardsOf(cards), watched);
+    assert.ok(sizeOf(view) <= MOD_CAP, `${cards} cards: ${sizeOf(view)} bytes`);
+    const all = Array.from({ length: watched }, (_, n) => n + 1);
+    assert.deepEqual(view.watch!.repos.map(({ prs, unread }) => [...prs.map(({ number }) => number), ...unread].sort((a, b) => a - b)), [all, all]);
+    assert.ok(view.watch!.repos[1]!.unread.length > 0);
+    assert.equal(cutOf(view, 'cards') === undefined, cards === 60, 'the cards go only when nothing else is left');
+  }
+});
+
+test("GRIM-756: over its cap a mod's answer loses finished cards' figures and then open rows, before any that merged: without its row the mod takes one for open", () => {
+  const cards = Array.from({ length: 100 }, (_, n) => card(n, { title: words(80, n), status: n % 2 ? 'working' : 'done', prs: [0, 1].map(k => ({ pr: String(n * 2 + k), prState: n % 2 ? 'open' : 'merged' })) }));
+  const whole = gathered({ cards });
+  for (const one of whole.cards) one.meter = { at: NOW, window: 200_000, context: [10] };
+  const { header, cards: kept, pullRequests } = openSnapshots(assert.fail).forMod(ID, whole);
+  assert.deepEqual(header.omitted.map(({ at }) => at), ['cards.meter', 'pullRequests.open']);
+  assert.deepEqual([kept.filter(({ meter }) => meter).length, pullRequests.merged.length, pullRequests.open.length > 0, pullRequests.open.length < 100], [50, 100, true, true]);
 });
 
 test('C65: the oldest history goes first, and no more goes than has to', () => {
