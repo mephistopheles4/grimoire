@@ -9,12 +9,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULTS } from './names.ts';
 import type { Place } from './names.ts';
-import { APP_TOOLS } from './panel-tools.ts';
+import { APP_TOOLS, TOOLS_FOR } from './panel-tools.ts';
 import { ownConfig } from './ports.ts';
+import { waitingOf } from './panel-view.ts';
 import { startService } from './service.ts';
 import type { Service } from './service.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mts';
-import { PANEL_REFUSALS } from './words.ts';
+import { APP_WORDS, PANEL_REFUSALS } from './words.ts';
 
 const LEAD = '0a1b2c3d-0000-4000-8000-00000000000a';
 const OTHER = '0a1b2c3d-0000-4000-8000-00000000000b';
@@ -122,6 +123,19 @@ test("GRIM-767: the page shows the lead that the chat's own mod reported, as tex
   assert.deepEqual((await beside.tool('panel_snapshot')).structuredContent.requests, [], "another chat's page has none of it");
 });
 
+test('GRIM-767: a call with nothing beside its input is refused as one with no mark', async () => {
+  await serve();
+  const lead = await chat();
+  await lead.report();
+  assert.equal(refusal(await lead.ask('tools/call', { name: 'panel_snapshot', arguments: {} })), `Refused: ${PANEL_REFUSALS.pageOnly}.`);
+});
+
+test("GRIM-767: the owner's list of rules names each tool that the app is offered, and no other", () => {
+  const [, section] = readFileSync(new URL('../../docs/security/brigade.md', import.meta.url), 'utf8').split("#### The panel in Claude's chat");
+  const rules = [...section.split('\n### ')[0].matchAll(/^ *\| `([^`]+)` \|/gm)].map(([, rule]) => rule);
+  assert.deepEqual(rules.sort(), TOOLS_FOR['claude-code'].map(({ name }) => `mcp__plugin_grimoire_brigade__${name}`).sort());
+});
+
 test('GRIM-767: the card in the chat gets the counts and who waits on the owner, and nothing else', async () => {
   await serve();
   const lead = await chat();
@@ -135,13 +149,29 @@ test('GRIM-767: the card in the chat gets the counts and who waits on the owner,
   });
 });
 
+test('GRIM-767: a session waits on the owner by its request, its entry on their list, its ask to rejoin or an open to-do, and is named once', () => {
+  const member = (name: string, more: object = {}) => ({ id: `id-${name}`, name, state: 'working', ...more });
+  const own = [member('asks', { request: { id: 'r1' } }), member('listed'), member('quiet'), member('left', { leadGone: true, request: { id: 'r2' } })];
+  const leads = {
+    roster: () => ({ value: { cards: [], todos: [{ id: 't1', text: 'One', session: 'has-a-to-do' }, { id: 't2', text: 'Two', session: 'done' }, { id: 't3', text: 'Three', session: 'ticked' }, { id: 't4', text: 'Four', session: 'asks' }, { id: 't5', text: 'Five' }] } }),
+    ticks: () => ({ value: { done: ['t2'], ticking: [{ name: 't3', value: '1' }] } }),
+  };
+  const members = { of: () => own, rejoins: () => [{ name: 'back-again' }] };
+  const entries = [{ member: 'id-listed', name: 'listed' }, { member: 'id-of-another-lead', name: 'another' }];
+  assert.deepEqual(waitingOf({ leads, members } as never, 'c1', LEAD, entries as never), ['asks', 'listed', 'back-again', 'has-a-to-do']);
+});
+
 test('GRIM-767: a question of the page is held until there is something new to draw', async () => {
   await serve();
   const lead = await chat();
   await lead.report();
   await lead.call('start', request({ folder, name: 'tide-tables' }));
   const { epoch, version } = (await lead.tool('panel_snapshot', { page: 'p1' })).structuredContent.header;
-  const held = lead.tool('panel_snapshot', { page: 'p1', epoch, version });
+  let isAnswered = false;
+  const held = lead.tool('panel_snapshot', { page: 'p1', epoch, version }).finally(() => (isAnswered = true));
+  await lead.tool('panel_snapshot', { countsOnly: true });
+  await lead.tool('panel_snapshot', { countsOnly: true });
+  assert.equal(isAnswered, false, 'later calls are answered before it');
   const id = asks('tide-tables');
   assert.equal((await held).structuredContent.requests[0].id, id);
 });
@@ -150,7 +180,7 @@ test('GRIM-767: open_brigade tells the model in one line what waits, and shows t
   await serve();
   const lead = await chat();
   const said = async () => (await lead.tool('open_brigade', {}, 'toolu_01AbC')).structuredContent;
-  const byHand = "The owner sees Brigade in this chat, and can move it beside the chat with the app's Show in another pane. If it does not show, they can type /brigade browser.";
+  const { byHand } = APP_WORDS['claude-code'];
   assert.deepEqual(await said(), { lead: null, says: byHand });
   await lead.report();
   assert.deepEqual(await said(), { lead: LEAD, says: `Brigade: 0 live members, 0 to-dos, 0 waiting requests, 0 decisions to review, autonomy level: Manual. ${byHand}` });

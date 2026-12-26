@@ -1,6 +1,6 @@
 ---
 name: Brigade panel
-description: The lead's panel beside a chat in the Antigravity or the Codex app. It shows what waits for the owner, what each session does, what the lead decided, and how far the lead may go alone.
+description: The lead's panel beside a chat in the Antigravity, the Codex or Claude's app. It shows what waits for the owner, what each session does, what the lead decided, and how far the lead may go alone.
 colors:
   ground: "light-dark(#fbfcfb, #161a19)"
   raised: "light-dark(#f0f4f2, #212725)"

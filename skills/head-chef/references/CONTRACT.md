@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.90.0
+Version: 2.91.0
 Kind: skill
 Level: Thorough
 
@@ -618,9 +618,11 @@ decision log.
 ### SKILL.md: Leading from the Antigravity or the Codex app
 
 Home: `SKILL.md`, the section "Leading from the Antigravity or the Codex app". Carries out: "Leading from the Antigravity or the Codex app".
-*Proposed*: new (GRIM-116), with "No notes" (2.27.0, GRIM-119), the Codex app (2.30.0, GRIM-134), its buttons (2.31.0, GRIM-135), "The buttons in Codex" taken out (2.35.0, GRIM-166), "Starting and stopping", "The members' reports" and "What you lack" (2.44.0, GRIM-286), and Antigravity wake notes (2.48.0, GRIM-320), and the reports by the lead's Brigade id and inbox, and "Brigade lines in this chat" in place of "Wake notes (Antigravity) and no notes (Codex)" (2.52.0, GRIM-355 for GRIM-357, spec 0055, the lead's decision 134). Its text moved to `references/other-apps.md` on the owner's marks, leaving a pointer (2.62.0, GRIM-506).
+*Proposed*: new (GRIM-116), with "No notes" (2.27.0, GRIM-119), the Codex app (2.30.0, GRIM-134), its buttons (2.31.0, GRIM-135), "The buttons in Codex" taken out (2.35.0, GRIM-166), "Starting and stopping", "The members' reports" and "What you lack" (2.44.0, GRIM-286), and Antigravity wake notes (2.48.0, GRIM-320), and the reports by the lead's Brigade id and inbox, and "Brigade lines in this chat" in place of "Wake notes (Antigravity) and no notes (Codex)" (2.52.0, GRIM-355 for GRIM-357, spec 0055, the lead's decision 134). Its text moved to `references/other-apps.md` on the owner's marks, leaving a pointer (2.62.0, GRIM-506). The sign of the app, and `open_brigade` in Claude Code, are new (2.91.0, GRIM-767).
 
-When `open_brigade` is among your tools, read `references/other-apps.md` first.
+In those apps, where `open_brigade` is among your tools and no `mcp__grimoire__`
+tool is, read `references/other-apps.md` first. In Claude Code `open_brigade`
+shows the page in the chat: call it once, when the owner asks to see it there.
 
 ### SKILL.md: Rules
 
@@ -645,7 +647,7 @@ Home: `SKILL.md`, the section "Additional resources". Carries out: "Starting a s
 - `references/desktop.md`: starting a Desktop session, and the start prompt.
   Read only when the owner's words name the Desktop route.
 - `references/other-apps.md`: leading from the Antigravity or the Codex app.
-  Read first when `open_brigade` is among your tools.
+  Read first when you lead there.
 - `references/rejoin.md`: a session that asks to rejoin as a member. Read when
   `status` shows a `rejoin` request, or `view` one under `rejoins`.
 - `references/roster.md`: the shape of a `set_roster` call, its caps, and
@@ -1207,8 +1209,8 @@ Home: `references/roster.md`, the section "The answers". Carries out: "The briga
 Home: `references/other-apps.md`, the section "Leading from the Antigravity or the Codex app". Carries out: "Leading from the Antigravity or the Codex app".
 *Proposed*: moved from `SKILL.md` on the owner's marks, with the chat warning and the context check cut from "What you lack" (2.62.0, GRIM-506). New (GRIM-116), with "No notes" (2.27.0, GRIM-119), the Codex app (2.30.0, GRIM-134), its buttons (2.31.0, GRIM-135), "Starting and stopping", "The members' reports" and "What you lack" (2.44.0, GRIM-286), Antigravity wake notes (2.48.0, GRIM-320), and "Brigade lines in this chat" (2.52.0, GRIM-355 for GRIM-357, spec 0055).
 
-You lead from one of these apps when `open_brigade` is among your tools. This skill
-holds there as written, with these differences.
+You lead from one of these apps when `open_brigade` is among your tools and no
+`mcp__grimoire__` tool is. This skill holds there as written, with these differences.
 
 - **Your tools.** `set_roster`, `log_decision` and `read_autonomy` are the Brigade
   server's, named `brigade` in Antigravity and `brigade-lead` in Codex, and there is

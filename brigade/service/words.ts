@@ -953,7 +953,7 @@ export const PANEL_REFUSAL_NEXTS = {
   unopenedLink: 'Open the app by hand, then press again.',
   unopened: 'Open the Codex app by hand, then press again.',
   notInApp: 'Leave this to the Brigade panel in Antigravity or Codex.',
-  pageOnly: 'Leave it to the owner, who can type /brigade browser and use the panel there.',
+  pageOnly: 'Type /brigade browser and use the panel there.',
   notInPane: "Type /brigade browser in the lead's chat to open the panel again.",
   notShown: 'Wait for the panel to draw again, then press a link it shows.',
   unopenedInBrowser: 'Open the browser by hand, then press again.',

@@ -56,9 +56,9 @@ function connectHost(page) {
   const can = apps.pageOf(app);
   const view = apps.viewOf(app);
   const docks = view?.docks === true;
-  // This app may look at each call before it lets it through, for up to 10 seconds (GRIM-719), and the service holds a question for 20.
-  const inChat = view?.inChat === true;
-  const PATIENCE = inChat ? 45_000 : 30_000;
+  // Claude Code may look at each call before it lets it through, for up to 10 seconds (GRIM-719), and the service holds a question for 20.
+  const isView = view?.inChat === true;
+  const PATIENCE = isView ? 45_000 : 30_000;
   const MAX_IN_CHAT_PX = 640;
   const needsNoCode = can?.needsCode === false;
   const queue = [];
@@ -69,7 +69,7 @@ function connectHost(page) {
   // An app that cannot dock a page always draws it beside the chat, so there it counts as docked.
   const isDocked = () => !docks || context.displayMode === 'fullscreen';
   // Where the app has a sign of its own for it, the page has no button.
-  const canExpand = () => !inChat && !isDocked() && context.availableDisplayModes?.includes('fullscreen') === true;
+  const canExpand = () => !isView && !isDocked() && context.availableDisplayModes?.includes('fullscreen') === true;
 
   // The ext-apps App class (../panel/app-library.ts) speaks to the app. It sizes the page itself only in the chat, below.
   const host = new McpApps.App(
@@ -99,7 +99,7 @@ function connectHost(page) {
     const was = isDocked();
     const could = canExpand();
     dress(changes ?? {});
-    if (inChat) tellSize();
+    if (isView) tellSize();
     if (isDocked() === was && canExpand() === could) return;
     if (page.startsOver) for (const { done } of queue.splice(0)) done({});
     moved();
@@ -183,9 +183,9 @@ function connectHost(page) {
   });
   /** The box of the page and never its window's height, or the page would grow to the app's limit. */
   function tellSize() {
-    if (inChat ? isDocked() : context.displayMode !== 'inline') return;
+    if (isView ? isDocked() : context.displayMode !== 'inline') return;
     const { width, height } = document.documentElement.getBoundingClientRect();
-    void host.sendSizeChanged({ width: Math.ceil(width), height: Math.min(Math.ceil(height), inChat ? MAX_IN_CHAT_PX : Infinity) }).catch(() => {});
+    void host.sendSizeChanged({ width: Math.ceil(width), height: Math.min(Math.ceil(height), isView ? MAX_IN_CHAT_PX : Infinity) }).catch(() => {});
   }
   const abilities = () => host.getHostCapabilities() ?? {};
 
@@ -207,8 +207,8 @@ function connectHost(page) {
   return {
     app,
     words: WORDS[app],
-    least: inChat ? 5000 : 500,
-    hasRoom: !inChat,
+    least: isView ? 5000 : 500,
+    hasRoom: !isView,
     isDocked,
     onDocked: then => ready.then(() => {
       moved = then;

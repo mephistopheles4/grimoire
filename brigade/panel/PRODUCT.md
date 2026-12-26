@@ -24,8 +24,8 @@ One person can lead sessions in several agent apps from one view. It is the same
 
 ## Operating Context
 
-- **The Brigade panel** in the Antigravity and Codex apps, a page that the Brigade service serves beside the chat (`brigade/panel/`).
-- **The browser page**, the one view of a Claude Code lead and open to the other leads too: the same panel opened in an ordinary browser on this machine or in Claude Desktop's Browser pane ([the security notes](../../docs/security/brigade.md#the-brigade-panel-in-a-browser)).
+- **The Brigade panel** in the Antigravity and Codex apps and in Claude's, a page that the Brigade service serves beside the chat, and in Claude's also small in the chat (`brigade/panel/`).
+- **The browser page**, for a Claude Code lead and open to the other leads too: the same panel opened in an ordinary browser on this machine or in Claude Desktop's Browser pane ([the security notes](../../docs/security/brigade.md#the-brigade-panel-in-a-browser)).
 - It shows one lead at a time, and only that lead's own members and decision log.
 - Pull request details come from `gh`, read once a minute while the view is open.
 

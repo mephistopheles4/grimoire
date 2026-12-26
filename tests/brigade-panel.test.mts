@@ -2030,12 +2030,26 @@ const inClaude = (displayMode: string, counted: object = { counts: ['2 live memb
 test("GRIM-767: in Claude's chat the page asks once, says who waits on the owner and when it asked, and leaves the move to the app's own sign", async () => {
   const { seen, root, passed, callsOf } = await inClaude('inline');
   await passed(60_000);
-  assert.match(seen(), /^Waiting on you: tide-tables, crane-hours at \d+:\d+.*2 live membersTo see all of Brigade beside this chat, press the app's own Show in another pane\.$/);
+  assert.match(seen(), /^Waiting on you: tide-tables, crane-hours \(as of \d+:\d+\)2 live membersTo see all of Brigade beside this chat, press the app's own Show in another pane\.$/);
   assert.equal(root.querySelectorAll('button, a, input, textarea').length, 0);
   assert.deepEqual(callsOf('panel_snapshot'), [{ tool: 'panel_snapshot', countsOnly: true }]);
-  assert.match((await inClaude('inline', { counts: ['0 live members'], waiting: [] })).seen(), /^No session waits on you at /);
+  assert.match((await inClaude('inline', { counts: ['0 live members'], waiting: [] })).seen(), /^No session waits on you \(as of /);
   assert.match((await inClaude('inline', { counts: [], waiting: [] })).seen(), /^This chat leads no brigade yet\./);
-  assert.match((await openPage({}, { host: 'claude-code', context: { displayMode: 'inline' }, tools: { panel_snapshot: () => PANEL_REFUSALS.pageOnly } })).seen(), /only the Brigade panel that the app draws/);
+});
+
+test("GRIM-767: a page that Claude's chat refuses says why and what to do instead, small and beside the chat, and asks again after 5 seconds", async () => {
+  const refused = () => ({ refused: `Refused: ${PANEL_REFUSALS.pageOnly}.\nNEXT: Type /brigade browser and use the panel there.` });
+  for (const displayMode of ['inline', 'fullscreen']) {
+    const { seen, passed, asked } = await openPage({}, { host: 'claude-code', context: { displayMode }, tools: { panel_snapshot: refused } });
+    if (displayMode === 'fullscreen') {
+      await passed(4900);
+      assert.equal(asked(), 1);
+      await passed(200);
+      assert.equal(asked(), 2);
+    }
+    assert.match(seen(), /only the Brigade panel that the app draws.*Type \/brigade browser and use the panel there\.$/, displayMode);
+    assert.doesNotMatch(seen(), /NEXT|Show in another pane/, displayMode);
+  }
 });
 
 test("GRIM-767: beside Claude's chat the page is whole, asks at most every 5 seconds, tells the chat nothing and has no phone room", async () => {
@@ -2045,8 +2059,10 @@ test("GRIM-767: beside Claude's chat the page is whole, asks at most every 5 sec
   assert.equal(asked(), 1);
   await passed(4900);
   assert.equal(asked(), 1);
+  await passed(200);
+  assert.equal(asked(), 2);
   await passed(60_000);
-  assert.ok(asked() <= 13, `${asked()} questions in 65 seconds`);
+  assert.ok(asked() > 10 && asked() <= 14, `${asked()} questions in 65 seconds`);
   assert.deepEqual([app.messages, callsOf('panel_next_wake')], [[], []]);
 });
 
