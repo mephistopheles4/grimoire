@@ -409,7 +409,8 @@ type Reported = { at: number; by: Tie['by']; text: string; isCut: boolean }
 /** `owner` is the record's entry of a message the owner or a guest wrote on the Brigade page, whose delivery follows the message (GRIM-538). */
 /** `fromMember` is the sending member's id, for a hand-over to name it (GRIM-559 D4). */
 type Notice = { text: string; lost?: Extract<CarriedNews, { kind: 'lost' }> }
-type Held = { text: string; firstLine: string; isPeer: boolean; isUrgent?: boolean; at?: number; owner?: Message; fromMember?: string; fromLead?: string }
+/** `isLost`: its member ended before it took it. */
+type Held = { text: string; firstLine: string; isPeer: boolean; isUrgent?: boolean; at?: number; owner?: Message; fromMember?: string; fromLead?: string; isLost?: true }
 
 
 /** What a caller may ask the code tools about (./code.ts). */
@@ -440,7 +441,7 @@ export type RoomList = {
 }
 
 export type Members = {
-  caller(hello: { version?: unknown; folder?: unknown; member?: unknown; build?: unknown }): Caller
+  caller(hello: { version?: unknown; folder?: unknown; member?: unknown; build?: unknown; was?: unknown }): Caller
   /** Which lead makes a call, by its request's `_meta`. With none the connection itself is the lead. */
   leadOf(caller: Caller, meta: unknown, tool?: string): { lead?: string } | { refused: string }
   /** The connection ended. */
@@ -775,8 +776,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   let isClosing = false
   /** The members a confirmed restart carried whose lead has not come back to them: still its own, until `leadBackMs` passes (GRIM-563 C1). */
   const awaiting = new Set<Member>()
-  /** Whether this run follows a restart that handed members over, so a shim may say which connection it was. */
-  let isAfterRestart = handedOver !== undefined && 'unusable' in handedOver && (handedOver.ids?.length ?? 0) > 0
+  /** Whether this run follows a confirmed restart, also of no member, so a shim may say which connection it was. */
+  let isAfterRestart = handedOver !== undefined
   /** What ends each wait on a member or an inbox, for a restart that cannot sit them out (GRIM-559 D7). */
   const waiting = new Set<() => void>()
   /** Set once that restart begins: a wait asked for now is answered at once. */
@@ -1260,8 +1261,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     const { record, running, notices } = member
     // A paused member takes nothing until its lead's next send, and a steer under way settles first, then hands on
     // what it did not take, in order (brigade-service C21 and C22).
-    // Nor does one whose program is being ended for the owner's terminal (docs/adr/0094).
-    if (record.state !== 'idle' || !running?.send || member.paused || member.isSteering || member.terminal?.phase === 'held') return
+    // Nor does one whose program is being ended, by a stop or for the owner's terminal (docs/adr/0094).
+    if (record.state !== 'idle' || !running?.send || member.stopping || member.paused || member.isSteering || member.terminal?.phase === 'held') return
     const { goOn } = member
     member.goOn = undefined
     // The owner's turn in the voice room goes ahead of all but that, and wakes the member whatever its hour was like.
@@ -1866,7 +1867,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
         const voice = member.voice?.[0]
         const next = member.held[0]
         // An interrupt is the next prompt, never steered into the turn it ends. While a restart waits, no held message is (GRIM-741).
-        if (!(voice ?? next) || (!voice && (quieting || next.isUrgent)) || !isInTurn(member) || member.paused || member.noSteer || !running?.steer || !isLive(record)) break
+        if (!(voice ?? next) || (!voice && (quieting || next.isUrgent)) || !isInTurn(member) || member.stopping || member.paused || member.noSteer || !running?.steer || !isLive(record)) break
         member.isSteering = true
         const how = await running.steer(voice?.text ?? `${next.text}${member.owesOutNotice ? `\n\n${VOICE_ROOM_SAYS.out}` : ''}`, voice ? '' : next.firstLine).catch(problem => (files.error('steer', problem, record.id), 'idle' as const))
         member.isSteering = false
@@ -1932,6 +1933,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       await member.running.cancel()
       // A steer under way when the turn ended settles first, and hands the interrupt on.
       await member.steers
+      if (held.isLost) return { refused: REFUSALS.ended }
       if (quieting && member.held.includes(held)) return { text: RESTART_SAYS.holding(record.name, canResume(member)) }
       return { text: member.held.includes(held) ? INBOX_SAYS.interruptLate(record.name) : INBOX_SAYS.interrupted(record.name) }
     }
@@ -1948,6 +1950,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     deliver(member)
     if (!member.held.includes(held)) return { text: 'delivered' }
     await steerHeld(member)
+    if (held.isLost) return { refused: REFUSALS.ended }
     if (!member.held.includes(held)) return { text: INBOX_SAYS.midWork(record.name) }
     if (held.owner) markDelivery(member, held.owner, member.paused ? 'paused' : 'held')
     if (quieting) return { text: RESTART_SAYS.holding(record.name, canResume(member)) }
@@ -2475,9 +2478,20 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     save(member)
   }
 
-  /** Gives the member's oldest request its answer. False when it offers no option for that, and then nothing was answered. */
-  function settle(member: Member, asked: Member['asks'][number], allow: boolean, entry: Omit<Answered, 'id' | 'at'>, says?: string): boolean {
-    if (!asked.answer(allow, says)) return false
+  /**
+   * Gives the member's oldest request its answer. False when it offers no option for that, and then nothing was answered.
+   * `next` is the service's message on it: queued before the answer, which may end the turn at once, so it goes ahead of any held one.
+   */
+  function settle(member: Member, asked: Member['asks'][number], allow: boolean, entry: Omit<Answered, 'id' | 'at'>, says?: string, next?: string): boolean {
+    const notice: Notice | undefined = next !== undefined && member.running?.send ? { text: next } : undefined
+    if (notice) member.notices.push(notice)
+    let isAnswered = false
+    try {
+      isAnswered = asked.answer(allow, says)
+    } finally {
+      if (!isAnswered) member.notices = member.notices.filter(one => one !== notice)
+    }
+    if (!isAnswered) return false
     keepAnswer(member, { id: asked.request.id, at: Date.now(), ...entry })
     member.asks = member.asks.filter(a => a !== asked)
     showAsk(member)
@@ -2521,12 +2535,11 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (member.asks[0] !== asked || !isLive(member.record)) return
     // A timer has nobody to answer, so what its harness throws stays here.
     try {
-      if (!settle(member, asked, false, { answer: 'deny', who: 'timeout' }, POLICY_SAYS.timedOut)) return
+      if (!settle(member, asked, false, { answer: 'deny', who: 'timeout' }, POLICY_SAYS.timedOut, POLICY_SAYS.denied(asked.request.title, POLICY_SAYS.timedOut, false))) return
     } catch (problem) {
       return files.error('timeout', problem, member.record.id)
     }
     listEntry(member, asked.request, 'timed out')
-    tell(member, POLICY_SAYS.denied(asked.request.title, POLICY_SAYS.timedOut, false))
   }
 
   /** The lead's reason: one paragraph of 1 to 500 characters, cleaned as a title is. */
@@ -2549,7 +2562,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (decision !== 'allow' && decision !== 'deny' && decision !== 'owner') return { refused: REFUSALS.decision }
     const member = [...members.values()].find(m => m.record.request?.id === args.request)
     const asked = member?.asks[0]
-    if (!member || !asked) return { refused: REFUSALS.request }
+    // One that is being stopped goes on by no answer.
+    if (!member || !asked || member.stopping) return { refused: REFUSALS.request }
     if (!leads(who, member)) return { refused: REFUSALS.notYours }
     const { request } = asked
     const { name } = member.record
@@ -2563,9 +2577,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (decision === 'owner') {
       const { note } = args
       if (note !== undefined && (typeof note !== 'string' || [...note].length > MAX_NOTE)) return { refused: REFUSALS.note }
-      if (!settle(member, asked, false, { answer: 'owner', who: 'lead' }, POLICY_SAYS.passedHere)) return { refused: REFUSALS.noOption }
+      if (!settle(member, asked, false, { answer: 'owner', who: 'lead' }, POLICY_SAYS.passedHere, POLICY_SAYS.denied(request.title, POLICY_SAYS.passed, false))) return { refused: REFUSALS.noOption }
       listEntry(member, request, 'passed', typeof note === 'string' ? oneLine(note, MAX_NOTE) : undefined)
-      tell(member, POLICY_SAYS.denied(request.title, POLICY_SAYS.passed, false))
       return { text: `Passed request ${request.id} of ${name} to the owner. It was denied at once, so ${name} carries on, and it is on the owner's list. Tell the owner in your next message to them, with the other passed and timed-out requests.` }
     }
 
@@ -2573,8 +2586,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     const isUnread = words === undefined && args.reason !== undefined
     const reason = isUnread ? undefined : guest !== undefined ? POLICY_SAYS.guestDenied(guest, words) : presser ? (words ?? POLICY_SAYS.ownerDenied) : words
     if (reason === undefined) return { refused: args.reason === undefined ? REFUSALS.noReason : REFUSALS.reason }
-    if (!settle(member, asked, false, { answer: 'deny', who: presser ? by : 'lead', ...(presser ? { surface } : {}), reasonLength: [...(words ?? reason)].length }, POLICY_SAYS.deniedHere(reason, !presser))) return { refused: REFUSALS.noOption }
-    tell(member, POLICY_SAYS.denied(request.title, reason, !presser))
+    if (!settle(member, asked, false, { answer: 'deny', who: presser ? by : 'lead', ...(presser ? { surface } : {}), reasonLength: [...(words ?? reason)].length }, POLICY_SAYS.deniedHere(reason, !presser), POLICY_SAYS.denied(request.title, reason, !presser))) return { refused: REFUSALS.noOption }
     const how = member.running?.send ? ' The service sends it the reason as its next message.' : ''
     return { text: `Denied request ${request.id} of ${name}.${how}` }
   }
@@ -3307,6 +3319,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   function tellLost(member: Member, lost: readonly Held[]): void {
     if (isClosing && (!handingOver || handingOver.has(member))) return
     dropHeldNotes(member)
+    for (const held of lost) held.isLost = true
     const { name, id: ended } = member.record
     const peers = new Map<Member, number>()
     const rest = lost.filter(held => {

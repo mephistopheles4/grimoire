@@ -1900,6 +1900,66 @@ test('brigade-service C22: a pause ends the turn and holds every message until t
   assert.deepEqual([member.sent.at(-1), (await seen(lead)).worker.paused], ['work', true]);
 });
 
+test('brigade-service C192 (GRIM-780): a send or an interrupt whose message a stop drops meanwhile is refused, not answered as delivered', async () => {
+  harness.midWork = true;
+  await serve();
+  const lead = await asLead();
+  for (const tool of ['send', 'interrupt']) {
+    await run(lead, tool);
+    const member = harness.members.get(tool)!;
+    member.events.state('working');
+    const { promise, resolve } = Promise.withResolvers<void>();
+    member.steerHold = promise;
+    member.steerAs = 'idle';
+    member.cancelHangs = true;
+    const first = lead.call('send', { member: tool, message: 'Mind the icons.' });
+    await waitFor(() => member.steerCalls === 1);
+    const sent = tool === 'send' ? first : lead.call('interrupt', { member: tool, message: 'Mind the tides.' });
+    if (tool === 'interrupt') await waitFor(() => member.cancels === 1);
+    assert.match(await lead.call('stop', { member: tool }), /is stopped/);
+    resolve();
+    assert.equal(await sent, `Refused: ${REFUSALS.ended}.`);
+  }
+  // One that the member took before the stop has ended it did arrive, and no other follows it in.
+  await run(lead, 'took');
+  const member = harness.members.get('took')!;
+  member.events.state('working');
+  const [steer, end] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  member.steerHold = steer.promise;
+  member.onStop = () => end.promise;
+  const sent = lead.call('send', { member: 'took', message: 'Mind the icons.' });
+  await waitFor(() => member.steerCalls === 1);
+  const next = lead.call('send', { member: 'took', message: 'Mind the tides.' });
+  await waitFor(async () => (await seen(lead)).took.heldMessages === 2);
+  const stopped = lead.call('stop', { member: 'took' });
+  await waitFor(() => member.stops === 1);
+  steer.resolve();
+  const said = await sent;
+  await next;
+  end.resolve();
+  await stopped;
+  assert.equal(said, INBOX_SAYS.midWork('took'));
+  assert.deepEqual(member.steered.map(([message]) => message), ['Mind the icons.']);
+});
+
+test('brigade-service C26 (GRIM-780): the reason of a denial goes ahead of a held message, also for a request asked between two turns', async () => {
+  await serve();
+  const [lead, other] = [await asLead(), await asLead()];
+  // The answer may end the member's turn before it is written down.
+  for (const [name, endsTurn] of [['worker', false], ['quick', true]] as const) {
+    await run(lead, name);
+    const member = harness.members.get(name)!;
+    member.events.state('idle');
+    ask(name, { answer: () => (endsTurn && member.events.state('idle'), true) });
+    assert.equal(await other.call('send', { member: name, message: 'Later.' }), 'held');
+    assert.match(await deny(lead, recordOf(name).request.id, 'Use the mock.'), /^Denied/);
+    member.events.state('idle');
+    assert.equal(member.sent.length, 2);
+    assert.match(member.sent[0]!, /Use the mock\./);
+    assert.equal(member.sent[1], 'Later.');
+  }
+});
+
 test('brigade-service C22: an interrupt is its steering lead\'s, ends the turn and hands the message as the next prompt, first', async () => {
   harness.midWork = true;
   await serve();

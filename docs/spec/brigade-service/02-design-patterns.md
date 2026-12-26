@@ -73,7 +73,7 @@ it loses.
 
 A carried member stays its lead's. The old service's `bye` tells each shim the
 connection it had, the shim says so as it reaches the next one, and the lead is
-filed under its new key with its id and members. A lead that does not come back
+filed under its new key with its id, its inbox and its members, also when the restart carried no member. A lead that does not come back
 in 10 minutes leaves them as left. Until a member's turn to resume, and while it
 resumes, it lists as `resuming` and holds what is sent to it. One that does not
 resume keeps those messages, is listed with one of four fixed reasons, and each

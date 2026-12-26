@@ -13,7 +13,7 @@ import type { Adapter, Caller, Events } from './members.ts';
 import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import { request, standIn } from './stand-in.mts';
-import { INBOX_SAYS, RESUME_SAYS } from './words.ts';
+import { INBOX_SAYS, REFUSALS, RESUME_SAYS } from './words.ts';
 
 /** Lets what the last step began run on: nothing here waits for the clock or another program. */
 const settle = async () => { for (let turn = 0; turn < 6; turn++) await new Promise(done => setImmediate(done)); };
@@ -64,8 +64,8 @@ async function threeHeld(t: TestContext, { hasProgram = true } = {}) {
     rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
   const never = new AbortController().signal;
-  const call = async (who: Caller, tool: string, args: object = {}): Promise<string> => {
-    const answer = await members.call(tool, who, args as never, never);
+  const call = async (who: Caller, tool: string, args: object = {}, presser?: 'owner'): Promise<string> => {
+    const answer = await members.call(tool, who, args as never, never, undefined, presser);
     await settle();
     return 'refused' in answer ? `Refused: ${answer.refused}` : answer.text as string;
   };
@@ -116,9 +116,12 @@ async function threeHeld(t: TestContext, { hasProgram = true } = {}) {
     assert.match(await call(who, 'join_as_lead', { id }), new RegExp(`^You are Brigade lead ${id}`));
     return who;
   };
+  /** That lead's shim, on its first connection after a restart: it names the one it had. */
+  const reconnect = (who: Caller) => members.caller({ version: '0.0.1', folder: home, was: who.connection });
+  const idOf = (who: Caller) => members.leadIdOf(who);
   /** Empties both leads' inboxes. */
   const forget = () => { for (const who of [lead, other]) inbox(who); };
-  return { call, crash, end, connect: () => connect(home), connectTo: connect, file: (name: string) => join(home, 'data', name), restart, back, inbox, notes, forget, ofOwner, ids: [lead, other].map(who => members.leadIdOf(who)) as [string, string], harness, lead, other, a: a!, b: b! };
+  return { call, crash, end, connect: () => connect(home), connectTo: connect, file: (name: string) => join(home, 'data', name), restart, back, reconnect, idOf, inbox, notes, forget, ofOwner, ids: [lead, other].map(who => members.leadIdOf(who)) as [string, string], harness, lead, other, a: a!, b: b! };
 }
 
 /** News of a crash that names `a`: the members come in the order of their ids, which are random. */
@@ -526,4 +529,57 @@ test('brigade-service C194 (GRIM-777): a helper that was taken over with its mem
   assert.match(await at.call(next, 'take_over', { member: 'b' }), /^You are now the lead/);
   mock.timers.tick(11 * 60_000);
   assert.match(await at.call(at.connect(), 'take_over', { member: 'c' }), /^Refused: that member's lead is still connected/);
+});
+
+test('brigade-service C195 (GRIM-780): a member that is being stopped takes no answer to its request and no message, and the sender hears that it was lost', async t => {
+  const at = await threeHeld(t);
+  const asked = { kind: 'execute', title: 'Run', input: '{}', options: [], answer: () => true };
+  await at.call(at.lead, 'stop', { member: 'a' });
+  // The news of it has gone out, and `b` sits idle.
+  at.b.events.state('idle');
+  at.b.events.asks(asked);
+  assert.equal(await at.call(at.other, 'send', { member: 'b', message: 'Look at the sun.' }), 'held');
+  at.forget();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  at.b.onStop = () => promise;
+  const stops = at.call(at.lead, 'stop', { member: 'b' });
+  await settle();
+  const id = /"request":\{"id":"([0-9a-f]+)"/.exec(await at.call(at.lead, 'status'))?.[1];
+  const answers = [];
+  for (const [decision, presser] of [['deny'], ['owner'], ['allow', 'owner']] as const)
+    answers.push(await at.call(at.lead, 'answer', { request: id, decision, ...(decision === 'deny' ? { reason: 'Not now.' } : {}) }, presser));
+  at.b.events.withdrawn(asked);
+  await settle();
+  // Before any check, so that a red one leaves no stop under way.
+  resolve();
+  await stops;
+  assert.ok(id, 'its request still showed');
+  assert.deepEqual(answers, Array(3).fill(`Refused: ${REFUSALS.request}`));
+  assert.ok(!at.b.sent.includes('Look at the sun.'), 'it was handed the message');
+  assert.equal(count(at.inbox(at.other), INBOX_SAYS.lostHeld('b', 1)), 1);
+});
+
+for (const [how, change] of [
+  ['with no member', undefined],
+  ['whose hand-over file is damaged', (file: string) => writeFileSync(file, '{')],
+] satisfies [string, ((file: string) => void) | undefined][])
+  test(`brigade-service C193 (GRIM-780): a lead's own connection gives it its id and its inbox back after a restart ${how}`, async t => {
+    const at = await threeHeld(t);
+    if (!change) for (const member of ['a', 'b']) await at.call(at.lead, 'stop', { member });
+    at.forget();
+    if (!change) await at.call(at.other, 'send', { member: at.ids[0], message: 'Look at the sun.' });
+    await at.restart(() => change?.(at.file('hand-over.json')));
+    const lead = at.reconnect(at.lead);
+    assert.match(at.inbox(lead), change ? NAMES_A : /Look at the sun\./);
+    assert.equal(at.idOf(lead), at.ids[0]);
+  });
+
+test('brigade-service C193 (GRIM-780): after a crash a lead\'s earlier connection gives nothing back, and its id does', async t => {
+  const at = await threeHeld(t);
+  at.forget();
+  await at.crash();
+  const lead = at.reconnect(at.lead);
+  assert.equal(at.inbox(lead), '');
+  assert.notEqual(at.idOf(lead), at.ids[0]);
+  assert.match(at.inbox(await at.back(at.ids[0])), NAMES_A);
 });
