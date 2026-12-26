@@ -391,17 +391,23 @@ async function drain($: EngineInterface): Promise<void> {
   draining = true
   try {
     for (let tries = 0; pending.length && !busy && tries < MAX_TRIES; ) {
-      const batch = pending.splice(0)
-      const text = joinPending(batch.map(b => b.text))
+      let batch: Held[] = []
       let refused = false
-      isHeardNext = batch.some(b => b.heard.length > 0)
       try {
         // One prompt at a time with the Brigade lead relay's (lead-relay.ts).
-        const r: { drop?: unknown } | undefined = await serial(() => $.prompt.submit({ text, asUser: true }))
+        // What waits stays in `pending` until then, so a turn that lead-relay.ts's prompt began can read it.
+        const r: { drop?: unknown } | undefined = await serial(async () => {
+          if (busy) return undefined
+          batch = pending.splice(0)
+          if (batch.length === 0) return undefined
+          isHeardNext = batch.some(b => b.heard.length > 0)
+          return $.prompt.submit({ text: joinPending(batch.map(b => b.text)), asUser: true })
+        })
         refused = Boolean(r?.drop)
       } catch {
         refused = true
       }
+      if (batch.length === 0) continue
       if (!refused) {
         if (batch.some(b => b.heard.length > 0)) isNewestLost = false
         tell($, batch)
@@ -500,7 +506,7 @@ async function relayLoop($: EngineInterface, mine: number, began: number): Promi
       const inGrace = !delivered && (await $.clock.now()) - began < START_GRACE_MS
       if (!inGrace) {
         const tell = resumed && !delivered
-        unbind($, tell)
+        unbind($, tell || pending.length > 0) // words that still wait go out
         if (tell) hold($, ENDED_AT_RELOAD)
         return
       }

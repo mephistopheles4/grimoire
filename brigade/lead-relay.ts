@@ -221,17 +221,23 @@ async function drain($: EngineInterface): Promise<void> {
     dropOver()
     for (let tries = 0; pending.length && !busy && tries < MAX_TRIES; ) {
       // A turn of the voice room is the owner's own message: a prompt of its own in that role, with no Brigade line above it.
-      const voice = pending.findIndex(item => item.isVoice)
-      const batch = voice < 0 ? pending.splice(0) : pending.splice(voice, 1)
-      submitting = batch
+      // Every item stays in `pending` until its place in `serial` comes, so a turn that voice-relay.ts's prompt began can read it.
+      let batch: Item[] = []
       let isRefused = false
       try {
-        const r = (await serial(async () => (batch.some(isDropped) ? undefined : $.prompt.submit(voice < 0 ? { text: `${WAKE_HEAD}\n\n${joined(batch)}` } : { text: joined(batch), asUser: true })))) as { drop?: unknown } | undefined
+        const r = (await serial(async () => {
+          if (busy) return undefined
+          const voice = pending.findIndex(item => item.isVoice)
+          batch = submitting = voice < 0 ? pending.splice(0) : pending.splice(voice, 1)
+          if (batch.length === 0) return undefined
+          return $.prompt.submit(voice < 0 ? { text: `${WAKE_HEAD}\n\n${joined(batch)}` } : { text: joined(batch), asUser: true })
+        })) as { drop?: unknown } | undefined
         isRefused = r?.drop !== undefined
       } catch {
         isRefused = true
       }
       submitting = []
+      if (batch.length === 0) continue
       // The voice room took it back meanwhile.
       if (batch.some(isDropped)) {
         lost(batch)
