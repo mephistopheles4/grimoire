@@ -404,15 +404,14 @@ test("a Codex chat is in no other app's list of leads to pick from, and can't be
   assert.equal(whyOf((await unnamed({ lead: A })).content[0].text), `Refused: ${PANEL_REFUSALS.lead}.`);
 });
 
-test("P7: the level goes back to 1 when the app's connection ends, though the command line has the same chat", async () => {
+test("P7: the level stays when the app's connection ends, and the chat reads it from a new one", async () => {
   await serve();
-  const [lead, line] = [await app(), await codex()];
+  const lead = await app();
   await lead.call('set_roster', ROSTER, ofChat(A));
   const level = setLevel(A, 2);
-  await line.call('status', {}, ofChat(A));
   await lead.close();
-  await until(() => level() === 1, 'level returns to 1');
-  assert.equal(level(), 1);
+  assert.match(await (await app()).call('read_autonomy', {}, ofChat(A)), /^Autonomy level: Auto/);
+  assert.equal(level(), 2);
 });
 
 test('claims 12 and 14: open_brigade counts for a call that names its chat and gives any other one fixed line, and the page can ask for the counts alone', async () => {

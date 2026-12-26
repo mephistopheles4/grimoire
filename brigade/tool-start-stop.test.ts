@@ -6,7 +6,7 @@ import { expect } from 'claude-code/testing'
 import {
   asRun, BIN, brigade, BRIGADE, call, card, DESKTOP, exe, FOLDERS_KEY, lastNext, LEAD_ID, LEAD_NAME,
   liveRows, ON_WINDOWS, NO_SUCH_WORDS, ORIGIN_OK, putRecord, reminders, REPO_DIR, ROOT, S1, sent, SEP, SERVICE_RECORDS,
-  settleUntil, SID, start, START_TOOL_NAME, startArgs, startTool, startWorld, submits, toolAnswer, TRANSCRIPT,
+  settleUntil, SID, start, START_TOOL_NAME, startArgs, startTool, startWorld, submits, toolAnswer, TRANSCRIPT, withOwnStore,
   turnEnd, typedBrigade, world,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
@@ -211,7 +211,7 @@ test('516 C3: a cleaner path left in the store by 0.117.0 is never read, written
     data.set(e.key, e.value)
     return {} as any
   })
-  const { stops } = await stopWorld(on, $)
+  const { stops } = await stopWorld(withOwnStore(on), $)
   // A full session start reads the store (the warning's key): the control that the wrapped store sees reads at all.
   await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
   expect(keys.length).toBeGreaterThan(0)

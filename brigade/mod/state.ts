@@ -27,7 +27,7 @@ import type { OnLead } from '../reminder.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { Held, TabRead } from './log.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import type { PaneWait, ResetWhy } from './level.ts'
+import type { PaneWait, ResetWhy, StoredLevel } from './level.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { Seat } from './browser.ts'
 
@@ -65,7 +65,7 @@ export const shared = {
   lastLevelWake: undefined as number | undefined,
   // Whether a load of the head-chef skill waits for its answer.
   loadPending: false,
-  // When a level 3 was set, by session id. A copy beside the stored level puts it back after a reload.
+  // When a level 3 was set, by session id. A copy beside the stored level puts it back after a reload or a reopening of the chat.
   pressedAt: new Map<string, number>(),
   // The reset entries waiting to be logged, by session id.
   paneWaits: new Map<string, PaneWait>(),
@@ -91,12 +91,15 @@ export const shared = {
   // GRIM-54), by session id: its time, which for a 3 is also its press time, and
   // its cleaned goal. Only a mode command that lands writes it; setting any level
   // clears it, and it counts only while commandHolds says so. A copy goes into the
-  // `autonomy` plugin state, so a reload can put it back.
+  // `autonomy` plugin state and the plugin's store, so a reload or a reopening of the chat can put it back.
   commanded: new Map<string, { at: number; goal: string }>(),
   // Who joined the phone room and set the level, by session id. Setting any level clears it, and gives it again for their press.
   levelGuests: new Map<string, string>(),
   // The last checked session id the level code read: under another, no command 3 counts.
   lastLevelSid: undefined as string | undefined,
+  // What the plugin's store is still to hold of a session's level (brigade-panel C4), by session id: its record, or null for
+  // none. An entry goes once it is written; one that failed is tried again at the level's poll.
+  toKeep: new Map<string, StoredLevel | null>(),
   // Moves at every clear or resume, so a level command still being logged then never lands.
   commandsVoided: 0,
   // The level-3 note's one module-wide memory (issue 610): a note went out, or a

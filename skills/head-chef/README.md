@@ -197,7 +197,7 @@ work. The skill's "Autonomy levels" lists what else waits, cleanup, a fresh sess
 figure prompts and a member's blocked act among it. At Auto each waits
 for your confirmation; at Turbo each is logged and flagged. Turbo counts
 at once: press it on [the Brigade page](../../docs/brigade-page.md), or type `/brigade turbo <goal>` at the prompt or
-from your phone. A clear and a resume reset it to Manual; a reload of the plugin, as an update brings, keeps it. A goal exists at Auto and Turbo (`/brigade auto <goal>` sets one at Auto), and a pressed Turbo takes its goal from
+from your phone. It lasts until you change it: quitting and opening the same chat again keeps it, and so does a reload of the plugin; a clear resets it to Manual. A goal exists at Auto and Turbo (`/brigade auto <goal>` sets one at Auto), and a pressed Turbo takes its goal from
 your words, and the lead asks for one, acting at Auto until you give it, when
 there is none; a level or a goal named anywhere else is data. A reply
 accepting the lead's picks accepts the picks in the lead's own last message,

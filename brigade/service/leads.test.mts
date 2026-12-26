@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FULL, LEVEL_REPLIES, MAX_ENTRIES, TODO_WAIT_RULE } from '../decisions.ts';
+import { FULL, LEVEL_REPLIES, MAX_ENTRIES, ownerEntry, TODO_WAIT_RULE } from '../decisions.ts';
 import { conversationOf, openLeads, type Checked, type Leads } from './leads.ts';
 import { openMembers, type MembersOptions } from './members.ts';
 import { DEFAULTS, type Place } from './names.ts';
@@ -58,7 +58,6 @@ const card = (fields?: Partial<Record<keyof Card, unknown>>) => ({ title: 'build
 const todo = (id: string, text = 'Read it') => ({ id, text });
 type EntryFields = Partial<Record<keyof DecisionEntry | 'ask' | 'stop' | 'extra', unknown>>;
 const entry = (fields?: EntryFields) => ({ source: 'lead', work: 'GRIM-1', question: 'Which?', options: ['a', 'b'], pick: 'a', why: 'It is.', undo: 'Pick b.', ...fields });
-const warnings = () => readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line).what);
 
 test('claim 5: a roster is kept as { cards, todos } alone, and a call that breaks its shape changes nothing', async () => {
   const leads = leadsIn();
@@ -318,7 +317,7 @@ test('claim 7: the level is kept with its goal and logged, and a file that fails
   assert.equal(leads.autonomy(A).level, 1);
   const set = leads.setAutonomy(A, 3, '  ship\nGRIM-1 ').value;
   assert.deepEqual([set.level, set.previousLevel, set.goal], [3, 1, 'ship GRIM-1']);
-  assert.deepEqual(stored(A, 'autonomy'), { kind: 'autonomy', v: 1, level: 3, setAt: set.setAt, goal: 'ship GRIM-1', source: 'owner' });
+  assert.deepEqual(stored(A, 'autonomy'), { kind: 'autonomy', v: 1, level: 3, setAt: set.setAt, goal: 'ship GRIM-1', source: 'owner', entry: { id: '1', at: leads.decisions(A).value.entries[0]!.at } });
   assert.deepEqual(leads.setAutonomy(A, 3, 'x'.repeat(301)), { error: LEVEL_REPLIES.goalLong });
   assert.equal(leads.setAutonomy(A, 3, 'x'.repeat(300)).value.goal!.length, 300);
   assert.equal(leads.setAutonomy(A, 3).value.goal, undefined);
@@ -353,57 +352,115 @@ test('claim 7: with a log that takes no entry the level goes down and never up',
   assert.equal(leads.autonomy(A).level, 1);
 });
 
-/** A log at its byte cap whose entries are all open waits, so nothing can drop or move (brigade-panel C9). */
+/** A log at its byte cap whose entries are the owner's Auto and open waits, so nothing can drop or move (brigade-panel C9). */
 const fullLog = () => {
-  const log = { kind: 'decisions', v: 1, next: 1, project: null, entries: [] as Record<string, unknown>[] };
+  const log = { kind: 'decisions', v: 1, next: 2, project: null, entries: [{ ...ownerEntry(2), id: '1', at: 1, level: 1 }] as Record<string, unknown>[] };
   const room = () => 256 * 1024 - Buffer.byteLength(JSON.stringify(log));
   while (room() > 1000) log.entries.push({ ...entry({ why: 'x'.repeat(500) }), id: `${log.next++}`, at: 1, level: 1, waiting: true, pick: '', revisit: '', answers: '' });
-  for (const one of log.entries.slice(0, 2)) (one.why as string) += 'x'.repeat(Math.min(500, room()));
+  for (const one of log.entries.slice(-2)) (one.why as string) += 'x'.repeat(Math.min(500, room()));
   assert.equal(room(), 0);
   return log;
 };
 
-test('claim 7: a starting service puts every level above 1 back, clears the goal and logs it, also when the log is full', async () => {
+test('claim 7: a level lasts through restarts of the service, with its goal, its time and its guest, and one the log does not bear out goes to 1', async () => {
   const leads = leadsIn();
-  leads.setAutonomy(A, 3, 'GRIM-1');
-  leads.setAutonomy(B, 2);
   const C = B.replace(/b$/, 'c');
   const D = B.replace(/b$/, 'd');
+  leads.setAutonomy(A, 3, 'GRIM-1', '"Maya" on "Pixel 8"');
+  leads.setAutonomy(B, 2);
   leads.setAutonomy(C, 1);
   leads.setAutonomy(D, 2);
-  chmodSync(path(D, 'autonomy'), 0o444);
+  leads.logDecision(A, entry());
+  const kept = [A, C].map(lead => [path(lead, 'autonomy'), readFileSync(path(lead, 'autonomy'), 'utf8')]);
+  // B's log is a full one whose last entry for the level is another one, and D's level is not the one its entry says.
   plant(B, 'decisions', fullLog());
   const full = readFileSync(path(B, 'decisions'), 'utf8');
-  const still = readFileSync(path(C, 'autonomy'), 'utf8');
+  plant(D, 'autonomy', { ...stored(D, 'autonomy'), level: 3 });
   plant('not-a-lead', 'autonomy', { kind: 'autonomy', v: 1, level: 3, setAt: 1, source: 'owner' });
 
   await serve();
-  for (const lead of [A, B]) {
+  for (const [file, body] of kept) assert.equal(readFileSync(file, 'utf8'), body);
+  assert.equal(leadsIn().autonomy(A).level, 3);
+  for (const lead of [B, D]) {
     const { setAt, ...rest } = stored(lead, 'autonomy');
     assert.deepEqual(rest, { kind: 'autonomy', v: 1, level: 1, source: 'pane' });
   }
-  const last = stored(A, 'decisions').entries.at(-1);
+  const last = stored(D, 'decisions').entries.at(-1);
   assert.deepEqual([last.source, last.level, last.pick], ['pane', 1, '1 Manual']);
   assert.equal(readFileSync(path(B, 'decisions'), 'utf8'), full);
-  assert.deepEqual(warnings(), ['lead reset entry', 'lead autonomy']);
-  assert.equal(readFileSync(path(C, 'autonomy'), 'utf8'), still);
+  assert.deepEqual(readFileSync(join(at.folder, 'service.log'), 'utf8').trim().split('\n').map(line => JSON.parse(line).what), ['lead reset entry']);
   assert.equal(stored('not-a-lead', 'autonomy').level, 3);
+});
 
-  // One whose file cannot be written is at 1 all the same, and a raise of it is not kept.
-  const started = leadsIn();
-  assert.deepEqual([started.autonomy(D).level, stored(D, 'autonomy').level, started.decisions(D).value.entries.at(-1)!.pick], [1, 2, '1 Manual']);
-  assert.deepEqual(started.setAutonomy(D, 3), { error: LEAD_REFUSALS.levelUnwritten });
-  assert.equal(started.autonomy(D).level, 1);
-  chmodSync(path(D, 'autonomy'), 0o666);
-  assert.equal(started.setAutonomy(D, 2).value.level, 2);
-  assert.equal(started.autonomy(D).level, 2);
+test('claim 7: a level from before its entry was kept beside it goes to 1 at a restart', () => {
+  leadsIn().setAutonomy(A, 3);
+  const { entry, ...old } = stored(A, 'autonomy');
+  assert.equal(typeof entry.id, 'string');
+  plant(A, 'autonomy', old);
+  assert.equal(leadsIn().autonomy(A).level, 1);
+});
+
+test('claim 7: a log that cannot be read gives 1 for that run, and the level is back at the next start that can read it', () => {
+  leadsIn().setAutonomy(A, 3, 'GRIM-1');
+  const log = readFileSync(path(A, 'decisions'), 'utf8');
+  plant(A, 'decisions', '{');
+  const blind = leadsIn();
+  assert.equal(blind.autonomy(A).level, 1);
+  plant(A, 'decisions', log);
+  assert.equal(blind.autonomy(A).level, 1);
+  assert.deepEqual([leadsIn().autonomy(A).level, leadsIn().autonomy(A).goal], [3, 'GRIM-1']);
+});
+
+test('claim 7: a lowering that cannot be saved is refused, logged and 1 at once, and after a restart', () => {
+  const leads = leadsIn();
+  leads.setAutonomy(A, 3);
+  const before = readFileSync(path(A, 'autonomy'), 'utf8');
+  // A folder stands where the file was, so it can neither be written nor removed.
+  rmSync(path(A, 'autonomy'));
+  mkdirSync(path(A, 'autonomy'));
+  assert.deepEqual(leads.setAutonomy(A, 2), { error: LEAD_REFUSALS.levelUnwritten });
+  assert.equal(leads.autonomy(A).level, 1);
+  assert.equal(leads.decisions(A).value.entries.at(-1)!.pick, '2 Auto');
+  // With the log damaged too, nothing holds the lowering, and the words say so.
+  const log = readFileSync(path(A, 'decisions'), 'utf8');
+  plant(A, 'decisions', '{');
+  assert.deepEqual(leads.setAutonomy(A, 1), { error: LEAD_REFUSALS.levelUnkept });
+  plant(A, 'decisions', log);
+  rmSync(path(A, 'autonomy'), { recursive: true });
+  // Even with the old file still there, the log's later entry ends it.
+  plant(A, 'autonomy', before);
+  assert.equal(leadsIn().autonomy(A).level, 1);
+  assert.equal(leads.setAutonomy(A, 2).value.level, 2);
+  assert.equal(leads.autonomy(A).level, 2);
 
   // Nor does one that could not be read come back when it can.
-  const raised = readFileSync(path(D, 'autonomy'), 'utf8');
-  plant(D, 'autonomy', '{');
+  const raised = readFileSync(path(A, 'autonomy'), 'utf8');
+  plant(A, 'autonomy', '{');
   const again = leadsIn();
-  plant(D, 'autonomy', raised);
-  assert.equal(again.autonomy(D).level, 1);
+  plant(A, 'autonomy', raised);
+  assert.equal(again.autonomy(A).level, 1);
+});
+
+test('claim 7: a lowering that neither the log nor its file takes removes the file, so the level is 1 at the next start', { skip: process.platform === 'win32' ? 'Windows removes no read-only file' : false }, () => {
+  const leads = leadsIn();
+  leads.setAutonomy(A, 3, 'GRIM-1');
+  const log = readFileSync(path(A, 'decisions'), 'utf8');
+  plant(A, 'decisions', '{');
+  chmodSync(path(A, 'autonomy'), 0o444);
+  assert.deepEqual(leads.setAutonomy(A, 1), { error: LEAD_REFUSALS.levelUnwritten });
+  assert.ok(!existsSync(path(A, 'autonomy')));
+  plant(A, 'decisions', log);
+  assert.equal(leadsIn().autonomy(A).level, 1);
+});
+
+test('claim 7: the entry that set the level stays in a log past its limit, so the level lasts', () => {
+  const leads = leadsIn();
+  leads.setAutonomy(A, 3);
+  const log = stored(A, 'decisions');
+  plant(A, 'decisions', { ...log, next: MAX_ENTRIES + 1, entries: [...log.entries, ...Array.from({ length: MAX_ENTRIES - 1 }, (_, i) => stamped(i + 1))] });
+  for (let n = 0; n < 3; n++) assert.ok('value' in leads.logDecision(A, entry()));
+  assert.deepEqual(stored(A, 'decisions').entries.slice(0, 2).map(({ id }: { id: string }) => id), ['1', '5']);
+  assert.equal(leadsIn().autonomy(A).level, 3);
 });
 
 // --- who a conversation is ---
@@ -515,40 +572,16 @@ const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } }
 const raise = (lead: string) => plant(lead, 'autonomy', { kind: 'autonomy', v: 1, level: 3, setAt: 1, goal: 'GRIM-1', source: 'owner' });
 const levelOf = (lead: string) => stored(lead, 'autonomy').level;
 
-test('claim 7: a connection that ends or starts over puts back the levels of its conversations alone', async () => {
+test('claim 7: a connection that ends or starts over leaves every level as it is', async () => {
   await serve();
   const [one, two] = [await connect(at, { folder }), await connect(at, { folder })];
+  for (const app of [one, two]) await app.ask('initialize', UI);
+  for (const lead of [A, B]) raise(lead);
+  for (const [app, id] of [[one, A], [two, B]] satisfies [Client, string][]) await app.call('status', {}, from(id));
   await one.ask('initialize', UI);
-  await two.ask('initialize', { capabilities: { 'com.google.antigravity/ui': {} } });
-  const C = B.replace(/b$/, 'c');
-  for (const lead of [A, B, C]) raise(lead);
-  // A is open in both, B in one alone, and C in neither.
-  for (const [app, id] of [[one, A], [two, A], [one, B]] satisfies [Client, string][]) await app.call('status', {}, from(id));
-  // A subagent's call is not its parent's.
-  await one.call('status', {}, from(A, C));
-
-  await one.ask('initialize', UI);
-  assert.deepEqual([levelOf(A), levelOf(B), levelOf(C)], [3, 1, 3]);
-  assert.equal(stored(B, 'autonomy').goal, undefined);
-  assert.equal(stored(B, 'decisions').entries.at(-1).source, 'pane');
   await two.close();
-  await waitFor(() => levelOf(A) === 1);
-  assert.equal(levelOf(C), 3);
-});
-
-test('claim 7: a connection with no panel, a member\'s and a stranger\'s put no level back', async () => {
-  await serve();
-  const lead = await connect(at, { folder });
-  await run(lead, 'worker');
-  const member = await connect(at, { folder, member: harness.members.get('worker')!.id });
-  const stranger = await connect(at, { folder, member: 'nobody' });
-  raise(A);
-  for (const [who, params] of [[lead, { capabilities: {} }], [member, UI], [stranger, UI]] satisfies [Client, object][]) {
-    await who.ask('initialize', params);
-    await who.call('status', {}, from(A));
-    await who.ask('initialize', params);
-    assert.equal(levelOf(A), 3);
-  }
+  await one.call('status', {}, from(A));
+  assert.deepEqual([levelOf(A), levelOf(B)], [3, 3]);
 });
 
 // --- what goes and what stays ---

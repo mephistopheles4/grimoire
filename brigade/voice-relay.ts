@@ -657,10 +657,20 @@ function nudge($: EngineInterface, e: { agent_id?: string }): void {
     .catch(() => undefined)
 }
 
+// The chats a clear left, until mod/level.ts drops their stored level. It asks for them, since the listener loads this file
+// in plain Node, where the mod's own modules do not load. The end of a chat names it; the start that follows names only the new one.
+const cleared = new Set<string>()
+export const takeCleared = (): string[] => {
+  const ids = [...cleared]
+  cleared.clear()
+  return ids
+}
+
 export function registerRelay(on: On): void {
   on('session.end', ($, e, next) => {
     unbind($)
     leadRelayStop()
+    if (e.reason === 'clear' && SESSION_ID.test(e.sessionId)) cleared.add(e.sessionId)
     return next(e)
   })
 

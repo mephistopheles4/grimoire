@@ -22,7 +22,7 @@ import { writerEpoch, writerSession } from '../writer.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { shared } from './state.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { compacted, ensureLevelPoll, forgetOtherLevels, resetPressed, restoreLevel, stopLevelPoll } from './level.ts'
+import { compacted, ensureLevelPoll, forgetOtherLevels, resetPressed, restoreKept, restoreLevel, stopLevelPoll, voidRaises } from './level.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { quietRows, watch } from './reads.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -108,7 +108,7 @@ export async function sessionStarted($: EngineInterface, e: Args<'session.start'
   // calls it before its first launch.
   await warningStart($)
   await clearOldFolders($)
-  // A module reload keeps the stored level, its time and a command's goal
+  // A module reload or a reopened chat keeps the stored level, its time and a command's goal
   // when its record passes its check (brigade-panel C4), and otherwise resets a
   // level above 1 to 1 with a Pane entry, before any read starts. What the
   // module knew of the level starts over, as it does in a reload's fresh module.
@@ -120,6 +120,7 @@ export async function sessionStarted($: EngineInterface, e: Args<'session.start'
   shared.lastLevelSid = undefined
   shared.bandDismissed = undefined
   shared.resetWaits = undefined
+  shared.toKeep.clear()
   shared.toolsOfferedFor = undefined
   shared.lastWake = undefined
   shared.lastLevelWake = undefined
@@ -151,17 +152,18 @@ export async function sessionStartedAnew($: EngineInterface, e: Args<'classic.Se
   if (!keyReached) await askPaneKey($).catch(() => undefined)
   // The lead with the old id leaves the panel in a browser.
   if (seatHolds()) $.clock.after(0, () => void reportLead($))
-  // Any clear or resume resets a pressed level and ends every command 3, the
-  // same id included (issue 504, S1), and a command still being logged never lands.
-  if (e.source === 'clear' || e.source === 'resume') {
-    await resetPressed($).catch(() => undefined)
-  }
+  // A clear ends the level, the same id included (issue 504, S1). After it and after any other swap, a raise still
+  // being logged never lands.
+  if (e.source === 'clear') await resetPressed($, e.session_id).catch(() => undefined)
+  else if (e.source !== 'compact') await voidRaises()
   await forgetOtherLevels($, e.session_id).catch(() => undefined)
   // The second sign of a compaction: this branch reads only `source`.
   if (e.source === 'compact') await compacted($).catch(() => undefined)
   if (SESSION_ID.test(e.session_id) && typeof e.transcript_path === 'string') {
     await update($, started, () => ({ sessionId: e.session_id, transcript: e.transcript_path }))
   }
+  // A chat that was opened again gets its level back (brigade-panel C4), once the transcript's path can name the log.
+  if (e.source !== 'clear' && e.source !== 'compact') await restoreKept($, true)
   try {
     await offerTool($)
   } catch {

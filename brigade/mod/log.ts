@@ -9,7 +9,7 @@ import { AHEAD_MS, placeArchive, placeDecisions, placeMarks } from '../roster.ts
 import type { Placed } from '../roster.ts'
 import {
   MAX_ARCHIVE_BYTES, MAX_LOG_BYTES, MAX_MARKS_BYTES, addMarks, checkArchive, checkLog, checkMarks, drawnLogs,
-  dropsLiveMark, inFixedShape, leadFlagKeys, markKey, mergeMarks, pruneArchive, reportedLogs, serializeArchive,
+  dropsLiveMark, emptyLog, inFixedShape, leadFlagKeys, markKey, mergeMarks, pruneArchive, reportedLogs, serializeArchive,
   serializeMarks, withArchive, withLeadFlags, writerName,
 // @ts-ignore TS5097: Node needs the extension.
 } from '../decisions.ts'
@@ -96,6 +96,19 @@ async function ownKind($: EngineInterface, at: Where, kind: Kind) {
     if (s !== undefined && typeof s.mtimeMs === 'number') own = { sid: at.id, size: s.size, mtimeMs: s.mtimeMs }
   }
   return { refused: false as const, placed, own }
+}
+
+// This session's own decision log, through the cache: an empty one when there is none yet, and
+// undefined when it cannot be named, read or trusted.
+export async function levelLog($: EngineInterface): Promise<DecisionLog | undefined> {
+  const at = await where($)
+  if ('error' in at) return undefined
+  const found = await ownKind($, at, 'decisions')
+  if (found.refused) return undefined
+  if (found.placed.existing === undefined) return emptyLog(null)
+  if (found.own === undefined) return undefined
+  const { value } = await heldFile($, at, 'decisions', found.own)
+  return value?.kind === 'decisions' ? value : undefined
 }
 
 // The cache's key: kind and session id, and an archive part's number.

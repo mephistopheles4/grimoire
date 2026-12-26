@@ -73,15 +73,15 @@ for Admit and Refuse on a request to rejoin.
 The autonomy level changes only by a press on the page or the owner's typed
 `/brigade manual`, `/brigade auto` or `/brigade turbo`. A raise that cannot be
 logged does not happen, while a lowering happens logged or not. A reload of the
-mod keeps a level whose record passes its check, and a clear or a resume ends
-it. The lead reads the level through `read_autonomy`.
+mod and a reopening of the chat keep a level whose record passes its check, and
+a clear ends it. The lead reads the level through `read_autonomy`.
 
-A reload keeps the same chat and process, so nothing that the owner said is
-lost. A clear loses the chat and the goal in it, and a resume can come long
-after, in a new process. Ending the level there is the side that is cheaper to
-undo: one press sets it again. The mod's engine gives it no mark of the process, so
-if a resume's start hook is skipped and the session id stays the same, nothing ends
-the level. That gap is accepted.
+A reload and a reopened chat still hold what the owner said, so the level goes
+on there, however long the chat was closed. A clear loses the chat and the goal
+in it, so the level ends. A level counts after a reopening only while the entry
+that set it is the last one for the level in the decision log, so a lowering
+still holds when only one of the log and the stored record could be written. In doubt it is Manual, which one press
+undoes.
 
 ## A lead's records are its own
 
