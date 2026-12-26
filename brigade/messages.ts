@@ -11,7 +11,8 @@ import { oneLine } from './roster.ts'
 /**
  * What became of a message the owner wrote: `delivered`, the member has it; `mid-work`, it took it inside its turn;
  * `held`, it gets it when its turn ends; `paused`, it waits while the member is paused; `lost`, the member ended before it
- * took it, or an earlier run of the service held it when that run stopped.
+ * took it, or an earlier run of the service held it when that run stopped. `unsure` beside it: the turn that began with it
+ * broke off with an error, so it may not have arrived (GRIM-774).
  */
 export type Delivery = 'delivered' | 'mid-work' | 'held' | 'paused' | 'lost'
 
@@ -25,7 +26,7 @@ export type Surface = 'app' | 'browser' | 'pane'
  */
 export type Message = {
   n: number; at: number; text: string
-  from?: 'owner'; delivery?: Delivery; surface?: Surface; leadSaw?: true; noLead?: true; run?: string; guest?: string
+  from?: 'owner'; delivery?: Delivery; surface?: Surface; leadSaw?: true; noLead?: true; unsure?: true; run?: string; guest?: string
 }
 
 /** The last messages of one member, the oldest first. With `isCut` there were older ones, or more of the first. */
@@ -86,7 +87,7 @@ function messageIn(m: Record<string, unknown> | null): Message | undefined {
   const message: Message = { n: m.n as number, at: m.at as number, text: m.text }
   const fields: [keyof Message, (v: unknown) => boolean][] = [
     ['from', v => v === 'owner'], ['delivery', v => DELIVERIES.includes(v)], ['surface', v => SURFACES.includes(v)],
-    ['leadSaw', v => v === true], ['noLead', v => v === true], ['run', isRun],
+    ['leadSaw', v => v === true], ['noLead', v => v === true], ['unsure', v => v === true], ['run', isRun],
     ['guest', isGuestName],
   ]
   for (const [key, isShape] of fields) {

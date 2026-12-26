@@ -46,7 +46,7 @@ type Asked = { page?: unknown; epoch?: unknown; version?: unknown; lead?: string
 /** What the service says of the PC's mic. */
 type Mic = { isMuted: boolean };
 /** A member's message, or the owner's own in its chat. */
-type Message = { n: number; at: number; text: string; from?: string; guest?: string; run?: string; surface?: string; delivery?: string; leadSaw?: boolean; noLead?: boolean };
+type Message = { n: number; at: number; text: string; from?: string; guest?: string; run?: string; surface?: string; delivery?: string; leadSaw?: boolean; noLead?: boolean; unsure?: boolean };
 
 const headerOf = (errors: ViewHeader['errors'] = {}): ViewHeader => ({ schema: VIEW_SCHEMA, epoch: 'e1', version: 1, lead: 'c'.repeat(32), audience: 'page', builtAt: 0, omitted: [], errors });
 
@@ -1480,6 +1480,19 @@ test('C121: what the owner wrote says where it went and whether the lead saw it,
   const settled = opened.callsOf('panel_member_messages').length;
   await opened.passed(10_000);
   assert.equal(opened.callsOf('panel_member_messages').length, settled, 'and stops once none can');
+});
+
+test('C121 (GRIM-774): a message drawn as delivered says that it may not have arrived once its turn broke off', async () => {
+  const owner = (n: number): Message => ({ n, at: AT, text: `Owner ${n}.`, from: 'owner', run: 'a'.repeat(16), surface: 'app', delivery: 'delivered', leadSaw: true });
+  const { kept, tools } = writer([owner(1), owner(2)]);
+  const { panel_member_messages: messages } = tools;
+  const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools: { ...tools, panel_member_messages: (args: any) => ({ ...messages!(args) as object, unsure: kept.messages.filter(one => one.unsure).map(({ n }) => n) }) } });
+  await chatWith(opened, 'tide-tables');
+  const heads = () => opened.root.querySelectorAll('.mine').map((node: any) => node.querySelector('.small').textContent.replace(`${AT_CLOCK} · `, ''));
+  assert.deepEqual(heads(), ['delivered · lead saw it', 'delivered · lead saw it']);
+  kept.messages = [{ ...owner(1), unsure: true }, owner(2), { n: 3, at: AT, text: 'An error.' }];
+  await opened.passed(2500);
+  assert.deepEqual(heads(), ['may not have arrived: the turn that began with it broke off · lead saw it', 'delivered · lead saw it']);
 });
 
 test('C121: where the box stood, a member that has ended has the words why it takes no message, and its conversation stays', async () => {

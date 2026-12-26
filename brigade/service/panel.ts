@@ -127,10 +127,12 @@ function markOf(answer: PanelAnswer): { epoch: string; version: number } | undef
   return header ?? (epoch === undefined || version === undefined ? undefined : { epoch, version })
 }
 
-/** Names the newest message as it stands: one that grows has another name, also once its start is let go. */
+/** The owner's messages that may not have arrived (../messages.ts). */
+const unsureOf = (messages: Kept['messages']) => messages.filter(({ unsure }) => unsure).map(({ n }) => n)
+/** Names the newest message as it stands, and which are unsure: one that grows has another name, also once its start is let go. */
 const wroteMark = ({ messages }: Kept) => {
   const last = messages.at(-1)
-  return last === undefined ? '0' : `${last.n}.${last.text.length}.${createHash('sha256').update(last.text.slice(-200)).digest('hex').slice(0, 12)}`
+  return last === undefined ? '0' : `${last.n}.${unsureOf(messages).join('-')}.${last.text.length}.${createHash('sha256').update(last.text.slice(-200)).digest('hex').slice(0, 12)}`
 }
 
 /** How long the page's wait for its next line lasts when no wake engine runs, as the engine's own does. */
@@ -722,7 +724,8 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     if (!Number.isSafeInteger(from)) return { refused: PANEL_REFUSALS.input }
     if (!own.some(({ id }) => id === member)) return { refused: REFUSALS.member }
     const { messages, isCut } = members.messages(member as string)
-    return done({ messages: messages.filter(({ n }) => n >= (from as number)), isCut, isUntrusted: true })
+    // The page may have drawn one as delivered before its turn broke off.
+    return done({ messages: messages.filter(({ n }) => n >= (from as number)), unsure: unsureOf(messages), isCut, isUntrusted: true })
   }
 
   function setLevel({ who, lead, presser }: Asker, { level, goal }: Args): PanelAnswer {

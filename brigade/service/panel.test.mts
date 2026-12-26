@@ -717,7 +717,7 @@ test("the page gets its own lead's members' messages, from the one it names on, 
   assert.deepEqual(texts(await asked({}, next)), [[1, 'First.'], [2, 'Second. It grew.']]);
   // One of before this version has no file.
   rmSync(join(at.folder, 'messages', `${member}.json`));
-  assert.deepEqual(await asked({}, next), { messages: [], isCut: false, isUntrusted: true });
+  assert.deepEqual(await asked({}, next), { messages: [], unsure: [], isCut: false, isUntrusted: true });
   // One that cannot be read is told of in its own row, and the rest of the view is there.
   mkdirSync(join(at.folder, 'messages', `${member}.json`));
   const { cards } = await next.snapshot({ reading: [member] });

@@ -39,7 +39,7 @@ const state = (at = Date.now()) => ({
       paused: true,
     },
   ],
-  leads: [{ id: LEAD, entries: [{ n: 4, kind: 'member', from: ID, text: 'a report' }, { n: 5, kind: 'lead', from: ORACLE, text: 'a note' }], refused: 2, oracleDropped: 1, news: [{ kind: 'lost', member: ID, count: 2 }, { kind: 'crash', members: [ID] }] }],
+  leads: [{ id: LEAD, entries: [{ n: 4, kind: 'member', from: ID, text: 'a report' }, { n: 5, kind: 'lead', from: ORACLE, text: 'a note' }], refused: 2, oracleDropped: 1, news: [{ kind: 'lost', member: ID, count: 2 }, { kind: 'lost', member: ID, count: 1, unsure: true }, { kind: 'crash', members: [ID] }] }],
 });
 
 const file = (folder: string) => join(folder, 'hand-over.json');

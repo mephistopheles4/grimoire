@@ -1105,6 +1105,26 @@ test('GRIM-773: a prompt that the agent refuses fails the member\'s turn, and th
   });
 });
 
+// Holds brigade-service C192.
+test('GRIM-774: a message that the agent refuses as a prompt is told to the lead that sent it, and one in a turn that a stop ends is not', LIMIT, async () => {
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead, { name: 'busy' });
+  await becomes('idle', 'busy');
+  await lead.call('send', { member: 'busy', message: 'hang' });
+  plan({ refuses: 'say hello' });
+  await run(lead, { name: 'refuser' });
+  await becomes('idle', 'refuser');
+  const told = [await lead.call('stop', { member: 'busy' }), await lead.call('send', { member: 'refuser', message: 'say hello' })];
+  await becomes('failed', 'refuser');
+  assert.equal(recordOf('refuser').reason, 'turn');
+  await waitFor('the lead hears of it', async () => {
+    told.push(...(await textsOf(lead, 'status')));
+    return told.some(text => text.includes(INBOX_SAYS.unsureHeld('refuser')));
+  });
+  assert.ok(!told.some(text => text.includes('busy has ended')), 'nothing is told of the stopped one');
+});
+
 // Holds brigade-service C121.
 test('GRIM-519: an agent that writes a line over the limit, or a message nested too deep, is ended, and the service runs on', LIMIT, async () => {
   await serve(new Map([['fake', acpAdapter(command(), { maxLine: 64 * 1024 })]]));
