@@ -1721,7 +1721,14 @@
         }
       } else if (res && (res.refused || res.error)) {
         if (res.refused && isHeldByApp(res.refused)) setBarNotice(NOT_OPENED);
-        else if (draft && IS_GONE.test(res.refused)) handOver(draft).then(endAsGone);
+        else if (draft && IS_GONE.test(res.refused)) {
+          /* What is changed before the service has the draft would be in neither. */
+          setPaused(true);
+          handOver(draft).then(function (isKept) {
+            setPaused(false);
+            endAsGone(isKept);
+          });
+        }
         else sayRefused(res.refused || res.error);
       }
     }, function () {

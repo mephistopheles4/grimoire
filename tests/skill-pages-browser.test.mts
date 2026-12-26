@@ -1871,11 +1871,11 @@ for (const [what, greeting] of [['in a Claude chat', CLAUDE_DRAWS], ['in the app
 }
 
 /** A page in a card, and its copies in the browser. */
-async function opensOut(isClaude: boolean, opener?: () => void) {
+async function opensOut(isClaude: boolean, opener?: () => void, skill: 'eagle-eye' | 'contract' = 'eagle-eye') {
   const { client, openedUrls } = await openServiceAndClient({ holdMs: 10 * HANG_MS, ...(isClaude && { greeting: CLAUDE_DRAWS }), opener });
   const openTab = await getBrowser();
-  const [, shows] = CHANGES['eagle-eye'];
-  const open = (card: string) => client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...(isClaude && inClaude(card)) });
+  const [, shows] = CHANGES[skill];
+  const open = (card: string) => client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path: skill === 'contract' ? EXAMPLE_CONTRACT : EXAMPLE_BOX, surface: 'mcp-app' }, ...(isClaude && inClaude(card)) });
   const show = async (card: string, opened: Opening, before?: AppHost, init?: AppHost['answers'][string]) => {
     const host = before ?? (await openPaneHost(client, [opened], LOOKS, isClaude ? OF_CLAUDE_PAGE : undefined, undefined, true));
     if (init) host.answers.init = init;
@@ -1890,7 +1890,8 @@ async function opensOut(isClaude: boolean, opener?: () => void) {
     return tab;
   };
   const close = (pageId: string) => client.ask('tools/call', { name: 'skill_page_close', arguments: { pageId } });
-  return { open, show, inBrowser, close, openedUrls, shows };
+  const read = (pageId: string) => client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId } });
+  return { open, show, inBrowser, close, read, openedUrls, shows };
 }
 const pickIn = (pane: Tab, nth: number) => pane.iframeJs(byHand('[data-cell]', nth));
 
@@ -1965,17 +1966,65 @@ for (const isClaude of [true, false]) {
   });
 }
 
+for (const isClaude of [true, false]) {
+  // Holds page-link C43.
+  test(`${isClaude ? 'in a Claude chat' : 'in the app'} a browser copy that connects again puts nothing older over what was done in the card since`, IN_CHROME, async () => {
+    const { open, show, inBrowser, read, openedUrls } = await opensOut(isClaude, undefined, 'contract');
+    const opened = await open('toolu_1');
+    const { host, pane } = await show('toolu_1', opened);
+    if (isClaude) host.answers.poll = BY_APP;
+    await isNow(pane, isClaude ? 'Ready' : 'Live', 'the page is drawn');
+    const picks = "JSON.stringify(window.__skillPageHost.getState().answers.map(([id, one]) => [id, one.option]))";
+    await pane.iframeJs(PICKS_JOB);
+    // The browser opens, and the app says that the call failed.
+    host.passes = (args, answer) => (args.op === 'popout' ? BY_APP : answer);
+    await pane.iframeJs(pressing('Open in browser'));
+    await waitFor(async () => (await pane.iframeJs(NOTICE)).startsWith('Could not open'), 'the card says so');
+    const tab = await inBrowser();
+    const before = await pane.iframeJs(picks);
+    // A press on the blank may close its list first.
+    const newest = await waitFor(async () => {
+      await pane.iframeJs(PICKS_JOB.replace('opt:job-b', 'opt:job-a'));
+      const now = await pane.iframeJs(picks);
+      return now !== before && now;
+    }, 'the card shows the other pick');
+    assert.equal(await tab.js(picks), before);
+    await tab.js(`(send => { WebSocket.prototype.send = function (text) {
+      const { type } = JSON.parse(text);
+      (window.__sent ??= []).push(type);
+      send.call(this, text);
+      if (type === 'read_result' && !window.__dropped) { window.__dropped = true; this.close(); }
+    }; })(WebSocket.prototype.send)`);
+    // The agent's look makes the page drop its connection once.
+    void read(opened.structuredContent.pageId);
+    await waitFor(() => tab.js("window.__sent.includes('hello') && window.__sent.includes('state')"), 'it connects again and sends what it has');
+    // The answer to a second look comes after that save.
+    await read(opened.structuredContent.pageId);
+    await tab.close();
+    host.passes = (_, answer) => answer;
+    await pane.iframeJs(pressing('Open in browser'));
+    await waitFor(() => openedUrls.length === 2, 'it opens again');
+    assert.equal(await (await inBrowser()).js(picks), newest);
+  });
+}
+
 // Holds page-link C44.
 test('in a Claude chat a page that is gone when the person opens it in the browser gives its draft to the next opening', IN_CHROME, async () => {
   const { open, show, close, shows } = await opensOut(true);
   const opened = await open('toolu_1');
-  const { pane } = await show('toolu_1', opened);
+  const { host, pane } = await show('toolu_1', opened);
   await isNow(pane, 'Ready', 'the page is drawn');
   await pane.iframeJs(byHand('#viewSheet'));
   assert.equal(await pickIn(pane, 1), true);
   const last = await pane.iframeJs(shows);
   await close(opened.structuredContent.pageId);
+  const arrives = Promise.withResolvers<void>();
+  let isHeld = false;
+  host.holds = args => (args.op === 'init' ? ((isHeld = true), arrives.promise) : undefined);
   await pane.iframeJs(pressing('Open in browser'));
+  await waitFor(() => isHeld, 'the draft is on its way');
+  assert.equal(await pickIn(pane, 2), false, 'a change now would be in neither place');
+  arrives.resolve();
   await noticeIs(pane, `${CLOSED}; your answers are kept.`);
   const { pane: next } = await show('toolu_2', await open('toolu_2'));
   await isNow(next, 'Ready', 'the next opening is drawn');

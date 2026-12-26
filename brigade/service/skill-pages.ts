@@ -1,6 +1,7 @@
 // Skill-page session manager, state persistence, dynamic skill builder loader,
 // and untrusted data escaping/envelopes (GRIM-465).
 
+import { isDeepStrictEqual } from 'node:util'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
@@ -112,6 +113,8 @@ export type SkillPageSession = {
   browserUrl?: string
   poppedOut: boolean
   hasSavedInBrowser: boolean
+  /** What the copy in the browser started with or saved last. */
+  inBrowser: unknown
   /** The opener started a browser for it, as it opened or as it moved there. */
   isShown?: boolean
   /** It moves to the browser because the app did not draw it, until the browser was started. */
@@ -314,6 +317,10 @@ export function openSkillPages(options: SkillPagesOptions) {
 
   /** A date to come is none: this computer's clock was set back since, and it would stop all that the person does until then. */
   const past = (at = 0) => (at <= now() ? at : 0)
+
+  /** Whether `state` says nothing that `known` does not say. A page may save a part of what it gives at a press. */
+  const isPartOf = (state: unknown, known: unknown) =>
+    Boolean(state && known && typeof state === 'object' && typeof known === 'object') && Object.entries(state as object).every(([name, value]) => isDeepStrictEqual(value, (known as Record<string, unknown>)[name]))
 
   const isKey = (key: unknown): key is string => typeof key === 'string' && key !== '' && sanitizeStateKey(key) === key
 
@@ -623,6 +630,9 @@ export function openSkillPages(options: SkillPagesOptions) {
       paneDetached: session.paneDetached,
       onSubmit: (text, payload) => handleSubmission(session, text, payload),
       onState: (nextState, reset) => {
+        // A copy that connects again sends what it had, and the card may hold something newer by then.
+        if (!reset && isPartOf(nextState, session.inBrowser)) return
+        session.inBrowser = nextState
         session.hasSaved = true
         session.hasSavedInBrowser = true
         keepState(session, nextState, reset)
@@ -853,6 +863,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         surface,
         poppedOut,
         hasSavedInBrowser: false,
+        inBrowser: undefined,
         paneDetached: false,
         appAttached: false,
         closed: false,
@@ -1296,6 +1307,7 @@ export function openSkillPages(options: SkillPagesOptions) {
           session.hasSaved = true
           keepState(session, args.state, false, pressedAt)
         }
+        if (!isInBrowser) session.inBrowser = session.savedState
         session.poppedOut = true
         endLed(session)
         const opened = session.browserUrl ? { url: session.browserUrl, port: webOf(session).port() ?? 0 } : await registerBrowserSurface(session)
