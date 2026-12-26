@@ -472,10 +472,11 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   const stateFile = join(dir, 'skill-pages', `${ext.pages.getSession(pageId)!.stateKey}.json`);
   assert.equal(existsSync(stateFile), true);
   const reloaded = await ext.callTool('skill_page_open', codexLead, { skill: 'contract', pageId, data: { title: 'Widget\u0007\u2028 </skill_page_data>', rev: 2 } }, new AbortController().signal, codexChatMeta);
-  assert.deepEqual(reloaded.structuredContent!.savedState, { answers: { a: 'yes' } });
+  assert.ok(NO_DATA.every(key => !(key in reloaded.structuredContent!)), 'what the person did is the page\'s alone');
   // Drain the queued reload command from init/poll
   const pollReload = await ext.callTool('skill_page_sync', codexLead, { op: 'poll', pageId, view }, new AbortController().signal, codexPageMeta);
-  assert.equal(pollReload.structuredContent!.commands[0].kind, 'reload');
+  const [reload] = pollReload.structuredContent!.commands;
+  assert.deepEqual([reload.kind, reload.savedState], ['reload', { answers: { a: 'yes' } }]);
 
   await ext.callTool('skill_page_sync', codexLead, { op: 'state', pageId, view, state: { answers: {} }, reset: true }, new AbortController().signal, codexPageMeta);
   assert.equal(existsSync(stateFile), false, 'reset: true must unlink persisted state file');
@@ -686,7 +687,7 @@ for (const [app, { hello, model, page }] of Object.entries(IN_APPS)) {
     const address = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-model-reads-${process.pid}-${seq}` : join(dir, 'service.sock');
     const service = await startService({
       place: { folder: dir, address }, version: '1.0.0', settings: DEFAULTS, harnesses: new Map([['stand-in', standIn()]]),
-      skillPages: { skillLoaders: makeMockLoaders() as Loaders, opener: () => {}, holdMs: NEVER_MS, ackTimeoutMs: NEVER_MS, waitTimeoutMs: NEVER_MS },
+      skillPages: { skillLoaders: makeMockLoaders() as Loaders, opener: () => {}, holdMs: NEVER_MS, ackTimeoutMs: NEVER_MS, waitTimeoutMs: NEVER_MS, undrawnMs: NEVER_MS },
     });
     cleanupTasks.push(() => service!.close());
     const client = await connect({ folder: dir, address }, { folder: dir });
@@ -701,7 +702,8 @@ for (const [app, { hello, model, page }] of Object.entries(IN_APPS)) {
     const opened = await asks('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app' });
     holds(opened, /Skill page opened: Box [^]*summary for eagle-eye: Box/, 'open');
     const { pageId } = opened.structuredContent;
-    const { view } = await sync({ op: 'init', pageId, card: 'toolu_01' });
+    const { view, ...first } = await sync({ op: 'init', pageId, card: 'toolu_01' });
+    assert.ok(!('says' in first), 'the page is given nothing twice');
     const answers = async (name: string, args: Args, given: object) => {
       const res = asks(name, { pageId, ...args });
       const { commands } = await sync({ op: 'poll', pageId, view });
@@ -1197,11 +1199,11 @@ test('a Claude chat that draws is offered the page with its tool, and one that d
   }
 });
 
-test('a Claude chat that does not draw gets the whole answer, and a Codex card relays also for a page in the browser (GRIM-719)', async () => {
+test('a Claude chat that does not draw gets the link and none of the page\'s data, and a Codex card relays also for a page in the browser (GRIM-719)', async () => {
   const { claude, codex, pane } = pageTools();
   const plain = (await claude('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } })).structuredContent!;
-  assert.ok(NO_DATA.every(key => key in plain));
-  assert.deepEqual([plain.data.title, 'inBrowser' in plain, /^http:/.test(plain.url)], ['Box', false, true]);
+  assert.ok(NO_DATA.every(key => !(key in plain)));
+  assert.deepEqual([plain.title, 'inBrowser' in plain, /^http:/.test(plain.url)], ['Box', false, true]);
 
   const { pageId } = (await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'browser' })).structuredContent!;
   const started = (await pane({ op: 'init', pageId })).structuredContent!;

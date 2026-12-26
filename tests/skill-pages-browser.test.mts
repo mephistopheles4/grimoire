@@ -1661,6 +1661,7 @@ test('the self-check passes in an app where all works, and fails the one step th
     }
     const { content, structuredContent } = await client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
     await waitFor(async () => (await pane.iframeJs("document.querySelector('#self-check-says').textContent")) === content[0].text, `${what}: the card shows the result`);
+    assert.equal(structuredContent.says, content[0].text, `${what}: the model gets the result too`);
     return { what, card, host, pane, text: content[0].text, result: structuredContent, isSlow };
   }));
   for (const [at, { what, text, result }] of checked.entries()) {
@@ -1743,8 +1744,8 @@ const BLOCKED = { isError: true, content: [{ type: 'text', text: 'Refused: Block
 test("in the app a page draws what the service holds, and never the opening's data, which may be old", IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
   const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' } });
-  const { title, data } = opened.structuredContent;
-  const old = { ...opened, structuredContent: { ...opened.structuredContent, title: 'Old', data: { ...data, title: 'Old' } } };
+  const { title } = opened.structuredContent;
+  const old = { ...opened, structuredContent: { ...opened.structuredContent, title: 'Old', data: { ...JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8')), title: 'Old' } } };
   const host = await openPaneHost(client, [old]);
   host.answers.init = BLOCKED;
   const pane = await (await getBrowser())(host.urlOf(0));
