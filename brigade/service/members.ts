@@ -3102,27 +3102,26 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   }
 
   /**
-   * The members a confirmed restart of the service before this one ended, resumed one at a time: from the hand-over file
-   * when there is one, else from a list of today's shape (brigade-service C126).
+   * Takes what a confirmed restart of the service before this one left, and answers the members to resume: from the
+   * hand-over file when there is one, else from a list of today's shape (brigade-service C126).
    */
-  async function resumeAfterRestart(): Promise<void> {
+  function takeHandedOver(): Member[] {
     const taken = handedOver
-    let resuming: Member[]
-    if (taken === undefined) {
-      resuming = listed.flatMap(({ id }) => members.get(id) ?? [])
-    } else if ('unusable' in taken) {
-      // A fixed word and the shape number: never the file's text (brigade-service C125).
-      files.noted({ what: 'hand-over', end: taken.unusable, ...(taken.shape !== undefined ? { shape: taken.shape } : {}) })
-      handOverNote = RESUME_SAYS.handOverUnusable
-      // The ids only label members that are stopped: nothing else of an unusable file is used.
-      for (const id of taken.ids ?? []) {
-        const member = members.get(id)
-        if (member && !isLive(member.record)) member.notResumed = NOT_RESUMED.file
-      }
-      resuming = []
-    } else {
-      resuming = takeOn(taken.handOver)
+    if (taken === undefined) return listed.flatMap(({ id }) => members.get(id) ?? [])
+    if ('handOver' in taken) return takeOn(taken.handOver)
+    // A fixed word and the shape number: never the file's text (brigade-service C125).
+    files.noted({ what: 'hand-over', end: taken.unusable, ...(taken.shape !== undefined ? { shape: taken.shape } : {}) })
+    handOverNote = RESUME_SAYS.handOverUnusable
+    // The ids only label members that are stopped: nothing else of an unusable file is used.
+    for (const id of taken.ids ?? []) {
+      const member = members.get(id)
+      if (member && !isLive(member.record)) member.notResumed = NOT_RESUMED.file
     }
+    return []
+  }
+
+  /** Resumes them one at a time. */
+  async function resumeAfterRestart(resuming: readonly Member[]): Promise<void> {
     for (const member of resuming) {
       // Stopped by its lead while it waited its turn, or the service is ending.
       if (!member.resuming || isClosing) continue
@@ -3674,8 +3673,15 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       awaiting.clear()
       changed()
     }, leadBackMs).unref()
+  // Taken before any caller is known: a lead that comes back files its members under its new key, and the file names the old one (GRIM-763).
+  let toResume: Member[] = []
+  try {
+    toResume = takeHandedOver()
+  } catch (problem) {
+    files.error('resume', problem)
+  }
   // Once the service around this has been made, which its `changed` reaches.
-  setImmediate(() => void resumeAfterRestart().catch(problem => files.error('resume', problem)))
+  setImmediate(() => void resumeAfterRestart(toResume).catch(problem => files.error('resume', problem)))
   beat()
   const beats = setInterval(beat, HEARTBEAT_MS)
   beats.unref()

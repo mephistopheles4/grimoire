@@ -22,7 +22,9 @@ import { npmCi } from './npm.ts';
 import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT } from './words.ts';
 import { runningAs } from './processes.ts';
 import { startService } from './service.ts';
-import { connect, endNoted, request, voiceListener, whyOf } from './stand-in.mts';
+import { connect, endNoted, pipeSide, request, voiceListener, whyOf } from './stand-in.mts';
+import { loadBrigadeDeps } from './deps.ts';
+import type { BrigadeDeps } from './mcp-types.ts';
 import { install, oneAtATime, takeBack } from './worktree.ts';
 import { emptyHooks, MEMBER_GIT, setGitHome, worktreeGitDir } from './member-git.ts';
 import { originRepository } from './checkout.ts';
@@ -1376,14 +1378,16 @@ test('claim 29: a service that stops ends its ACP members, one that will not end
   assert.equal(got('session/cancel').length >= 1, true);
 });
 
+/** Whether a service takes connections on the pipe. It says so once the service has closed this one, so no test takes it for a later one. */
+const pipeAnswers = () => new Promise<boolean>(done => net.connect(at.address, function (this: net.Socket) { this.end(); }).on('error', () => done(false)).on('close', hadError => done(!hadError)).resume());
+
 /** A service in a process of its own, which a test can kill as a crash would. */
 async function serveApart(env: NodeJS.ProcessEnv = {}) {
   writeFileSync(join(at.folder, 'settings.json'), JSON.stringify({ agents: { fake: command() } }));
   const child = spawn(process.execPath, [join(import.meta.dirname, 'main.ts'), 'service', at.folder, at.address], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, ...env } });
   strays.push(child);
   const gone = new Promise(done => child.once('exit', done));
-  const answers = () => new Promise<boolean>(done => net.connect(at.address, function (this: net.Socket) { this.end(), done(true); }).on('error', () => done(false)));
-  await waitFor('it answers', answers);
+  await waitFor('it answers', pipeAnswers);
   return { lead: await connect(at, { folder }), gone, end: (signal: NodeJS.Signals) => (child.kill(signal), gone) };
 }
 
@@ -2317,6 +2321,37 @@ test('brigade-service C139 (GRIM-563 C1): after a confirmed restart a member kee
   assert.match(await back.call('send', { member: 'worker', message: 'go on' }), /^delivered/);
   assert.equal((await statusOf(back)).leadGone, false);
   assert.equal(recordOf().leadGone, false);
+});
+
+test('brigade-service C139 (GRIM-763): a lead whose shim comes back while the service still loads its packages has its member resumed, with what was held for it', LIMIT, async () => {
+  plan({ capabilities: RESUMES });
+  const service = await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  await becomes('idle');
+  assert.equal(await lead.call('send', { member: 'worker', message: 'hang' }), 'delivered');
+  assert.match(await lead.call('send', { member: 'worker', message: 'held over the restart' }), /^held/);
+  const was = await restartedUnder(service, lead);
+  const packages = await loadBrigadeDeps({ folder: at.folder });
+  const deps = Promise.withResolvers<BrigadeDeps>();
+  const serving = serve(undefined, DEFAULTS, { deps: deps.promise });
+  let client: Promise<Client>;
+  try {
+    await waitFor('the next service has the pipe', pipeAnswers);
+    const early = await pipeSide(at.address, () => connect(at, { folder, again: true, was }));
+    client = early.client;
+    await waitFor('it has the hello', () => early.side.bytesRead > 0);
+  } finally {
+    // Also when a wait fails: a service that still starts keeps the file from ending.
+    deps.resolve(packages);
+    await serving;
+  }
+  const back = await client;
+  const went = (text: string) => prompts().filter(prompt => prompt.includes(text)).length;
+  await waitFor('the held message goes out', () => went('held over the restart') > 0);
+  assert.match(await back.call('send', { member: 'worker', message: 'sent after it' }), /^(delivered|held)/);
+  await waitFor('a later one goes out', () => went('sent after it') > 0);
+  assert.equal(went('held over the restart'), 1);
 });
 
 test('brigade-service C139: a lead that does not come back in time leaves its member as left, and one that did keeps its own', LIMIT, async () => {
