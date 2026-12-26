@@ -73,6 +73,7 @@ test('a turn ends after the end-of-speech wait, not before', () => {
   assert.equal(r.turns[0].silenceMs, 300);
 });
 
+// Holds incantation C13.
 test('T17: a 0.12 s turn, a clipped "yes", is delivered and a 0.09 s click is dropped, after a reply or not', () => {
   for (const afterReply of [false, true]) {
     const r = rig();
@@ -110,6 +111,7 @@ test('GRIM-429 claim 5 (gate): a turn says when it opened, its voice and its len
   assert.equal(r.barges, 0, 'a short turn is no barge-in');
 });
 
+// Holds incantation C128.
 test('GRIM-429 claim 5 (gate): with near-misses on, a stretch of 120 ms that is speech under the bar, or loud and not speech, is reported once as unopened; off, nothing is', () => {
   const on = rig();
   on.gate.nearMiss = true;
@@ -347,6 +349,7 @@ test('the queue keeps 20 turns, drops the oldest, and ages out a turn after 5 mi
 /** What a heard turn can say of itself beside its words. */
 type Flags = { afterReply?: boolean; exempt?: boolean; cut?: boolean; continued?: boolean; chain?: number; langs?: string[] };
 
+// Holds incantation C16.
 test('deliveries are held to 4 a minute, except the turns that are never held', () => {
   const q = new HeardQueue();
   const put = (text: string, extra: Flags = {}) => q.push({ text, at: 0, ...extra });
@@ -374,11 +377,13 @@ test('deliveries are held to 4 a minute, except the turns that are never held', 
   assert.equal(q.ready(62_100), false, 'a second marked turn after the same playback is held');
 });
 
+// Holds incantation C16.
 test('stop, that is all and wait, as a whole turn, are never held', () => {
   for (const yes of ['Stop.', 'stop', "That's all!", 'thats all', 'Wait', 'wait.']) assert.equal(isStopWord(yes), true, yes);
   for (const no of ['stop that now', 'wait for the build', 'please stop', '']) assert.equal(isStopWord(no), false, no);
 });
 
+// Holds incantation C13.
 test('T5: a turn whose whole text is a silence phrase or a filler is dropped, each one named; a word a person could mean is not', () => {
   for (const junk of ['you', 'You.', 'Thank you.', 'thank you', 'Thanks for watching.', 'Thank you for watching!', 'Uh', 'Um...', 'hmm', '[BLANK_AUDIO]', '(silence)', '...', '', '  ']) assert.equal(isFragment(junk), true, JSON.stringify(junk));
   for (const real of ['yes', 'No.', 'stop', 'wait', 'you should rename it', 'thank you, run the tests', 'okay', 'mute', 'Got it']) assert.equal(isFragment(real), false, real);
@@ -392,6 +397,7 @@ test('T11: mute and unmute, as a whole turn, are the person\'s mic words', () =>
   assert.equal(isUnmuteWord('mute'), false);
 });
 
+// Holds incantation C12.
 test('a turn that was cut is held for its continuation and joined to it, whatever its punctuation; nothing is lost and nothing waits for ever', () => {
   const item = (text: string, extra: Flags = {}) => ({ text, at: 0, afterReply: false, exempt: false, ...extra });
   const j = new Joiner();
@@ -438,6 +444,7 @@ test('heard text longer than one line is split at word ends into several lines, 
   assert.equal(run.map(l => l.length - 'Heard: ""'.length).reduce((a, b) => a + b, 0), 1100);
 });
 
+// Holds incantation C12.
 test('T10: a turn that stops mid-sentence is held and joined to the next; one that ends a sentence goes at once', () => {
   assert.equal(isComplete('Run the tests.'), true);
   assert.equal(isComplete('Is it done?'), true);
@@ -490,6 +497,7 @@ test('incantation C61: two joined turns carry both their languages', () => {
   assert.deepEqual(plain.langs, ['de'], 'a turn with no language adds none');
 });
 
+// Holds incantation C127.
 test('GRIM-510 claim 1 (gate): 2 s of voice over a playing line stops it, once a turn, before any transcript; 1.98 s does not, and nothing stops with no line playing', () => {
   assert.equal(KNOBS.stopOverMs, 2000);
   const r = rig();
@@ -514,6 +522,7 @@ test('GRIM-510 claim 1 (gate): 2 s of voice over a playing line stops it, once a
   assert.equal(stops.length, 1, 'once for the turn');
 });
 
+// Holds incantation C84.
 test('GRIM-510 S4: the end-of-speech wait can change while the gate runs, and the next turn ends on the new one', () => {
   const r = rig({ silenceMs: 1500 });
   r.calibrate();
@@ -549,6 +558,7 @@ function numbered(silenceMs: number) {
 const numbers = (pcm: Buffer) => Array.from({ length: pcm.length / 960 }, (_, i) => pcm.readInt16LE(i * 960));
 const run = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i);
 
+// Holds incantation C103.
 test('GRIM-231 claim 1: speech that the detector had not noticed when the turn closed is in the next turn', () => {
   const r = numbered(700);
   r.feed(VOICE, 14);
@@ -560,6 +570,7 @@ test('GRIM-231 claim 1: speech that the detector had not noticed when the turn c
   assert.deepEqual(r.turns[1].filter((n: number) => n >= missed && n < missed + 7), run(missed, missed + 7));
 });
 
+// Holds incantation C103.
 test('GRIM-231 claim 2: no frame between two turns is missing, up to the pre-roll limit, and none is in both', () => {
   // Each case: the wait, the frames of voice in the first turn, those of quiet after it, and how many of these are in neither turn.
   for (const [silenceMs, voice, quiet, dropped] of [[700, 14, 24, 0], [300, 14, 10, 0], [1500, 14, 50, 20], [700, 1000, 0, 0]]) {
@@ -575,6 +586,7 @@ test('GRIM-231 claim 2: no frame between two turns is missing, up to the pre-rol
   }
 });
 
+// Holds incantation C103.
 test('GRIM-231 claim 3: after a turn too short to keep, the next one starts with the quiet that followed it and none of its voice', () => {
   // At 300 ms the quiet alone does not fill the pre-roll, so voice that moved with it would show.
   for (const [silenceMs, quiet, moved] of [[700, 24, KNOBS.preRollFrames], [300, 10, 10]]) {

@@ -69,6 +69,7 @@ test('turns that pile up go as one message, in order, joined by | then:', () => 
   assert.equal(joinPending(['[voice] a', '[voice] b', '[voice] c']), '[voice] a | then: b | then: c');
 });
 
+// Holds incantation C116.
 test('claim 14: the room\'s notices stay with the turn, and background stands under its own line, never as the person\'s words', () => {
   const { inRoom, left, background, answers, notHere } = SHARED.roomChat.lines;
   const out = ['Heard: "Yes."', answers, notHere, ...background, left, inRoom, 'timing: wait 1 stt 1', 'plays 1'].join('\n');

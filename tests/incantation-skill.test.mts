@@ -129,6 +129,7 @@ test('T8, T11 and T14: the notices SKILL.md reads are ones the listener sends', 
   }
 });
 
+// Holds incantation C47.
 test('the skill is under 500 lines and its frontmatter holds only the keys the check allows', () => {
   assert.ok(text.split('\n').length < 500);
   const front = /^---\n([\s\S]*?)\n---\n/.exec(text)![1];
@@ -160,6 +161,7 @@ test('references/codex.md holds the owner\'s sentence as the server makes it', a
   assert.ok(codex.includes(sentenceOf('<code>')));
 });
 
+// Holds incantation C127.
 test('GRIM-429 claim 17: BACKCHANNELS and tuning.md\'s Backchannels hold the same words, and "yeah" and "yep" are in neither', () => {
   const tuning = readFileSync(join(SKILL, 'references', 'tuning.md'), 'utf8');
   const part = tuning.slice(tuning.indexOf('## Backchannels'), tuning.indexOf('\n## ', tuning.indexOf('## Backchannels') + 3));
@@ -169,12 +171,14 @@ test('GRIM-429 claim 17: BACKCHANNELS and tuning.md\'s Backchannels hold the sam
   for (const yes of ['yeah', 'yep']) assert.equal(BACKCHANNELS.includes(yes), false, yes);
 });
 
+// Holds incantation C131.
 test('GRIM-510 claim 7: tuning.md\'s progress beat is the listener\'s progressMs, 12 seconds', () => {
   const tuning = readFileSync(join(SKILL, 'references', 'tuning.md'), 'utf8');
   assert.equal(KNOBS.progressMs, 12_000);
   assert.match(tuning, new RegExp(`\\*\\*Progress beat:\\*\\* ${KNOBS.progressMs / 1000} seconds\\.`));
 });
 
+// Holds incantation C83.
 test('GRIM-510 claim 9: a held line, and a line cut by a turn, become one new merged line with the turn answered first, voiced anew', () => {
   const held = section('- **A held line.**', '- **The latest words first.**').replace(/\s+/g, ' ');
   assert.match(held, /merge: write one new line that answers the turn first and then keeps what still matters of the held line/);
@@ -183,6 +187,7 @@ test('GRIM-510 claim 9: a held line, and a line cut by a turn, become one new me
   assert.match(cut, /answer them in one new line: their turn first, then only what still matters/);
 });
 
+// Holds incantation C77.
 test('GRIM-510 claim 11: speech names work by what it is, and numbers go in chat', () => {
   const rule = section('- **Names, not numbers.**', '## Mute and unmute').replace(/\s+/g, ' ');
   assert.match(rule, /never by its issue, pull request or ticket number or id\. Numbers, ids, paths and versions go in chat\./);

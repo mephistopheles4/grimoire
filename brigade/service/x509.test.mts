@@ -67,6 +67,7 @@ function extensionIds(der: Buffer) {
   });
 }
 
+// Holds incantation C68.
 test('the certificate parses, verifies with its own key and is for the one address, with the dates and uses it should have', async () => {
   const now = Date.UTC(2030, 0, 31, 23, 30, 15, 250);
   const made = await makeCertificate('192.168.1.23', DEPS, { now });
@@ -94,6 +95,7 @@ test('the certificate parses, verifies with its own key and is for the one addre
   assert.equal(made.sha256, read.fingerprint256.replaceAll(':', '').toLowerCase());
 });
 
+// Holds incantation C68.
 test('the serial is positive and in its shortest form for random bytes that start with 00 and with ff', async () => {
   // The version, then the serial's tag: the length and the number follow.
   const before = Buffer.from('a00302010202', 'hex');
@@ -164,6 +166,7 @@ async function serve(certificate: Certificate) {
   return { access, port };
 }
 
+// Holds incantation C68.
 test('one that fails a check is not served, and the reason is `certificate`', async () => {
   const good = await makeCertificate(ADDRESS, DEPS);
   const other = await makeCertificate(ADDRESS, DEPS);
@@ -189,6 +192,7 @@ test('one that fails a check is not served, and the reason is `certificate`', as
   }
 });
 
+// Holds incantation C68.
 test('a TLS client that trusts it alone completes a handshake with the listener, which takes the address alone as its host', async () => {
   const certificate = openMemoryCertificate({ depsDir: DEPS });
   const { access, port } = await serve(certificate);

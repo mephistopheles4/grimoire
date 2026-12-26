@@ -27,6 +27,7 @@ test('ffplay beside the pinned recorder is the player, reading the WAV on stdin,
   assert.equal(nix!.via, 'stdin');
 });
 
+// Holds incantation C46.
 test('ffplay is found beside the recorder and nowhere else: a PATH entry never stands in for it', () => {
   const seen: string[] = [];
   findPlayer({ platform: 'linux', recorder: NIX_REC, exists: (p: string) => (seen.push(p), false) } as object);
@@ -34,6 +35,7 @@ test('ffplay is found beside the recorder and nowhere else: a PATH entry never s
   assert.ok(seen.every(p => p.startsWith('/opt/ffmpeg/') || p.startsWith('/usr/bin/')), `looked only beside the recorder and in /usr/bin: ${seen.join(', ')}`);
 });
 
+// Holds incantation C46.
 test('without ffplay each platform falls back to its own system player, on a file', () => {
   const mac = findPlayer({ platform: 'darwin', recorder: NIX_REC, exists: only('/usr/bin/afplay') } as object);
   assert.equal(mac!.file, '/usr/bin/afplay');
@@ -77,6 +79,7 @@ function fakeSpawn() {
 
 const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(40, 1)]);
 
+// Holds incantation C40.
 test('a play spawns the player with no shell, the WAV on its stdin, and none of the reply text anywhere in the command', async () => {
   const s = fakeSpawn();
   const player = makePlayer({ platform: 'linux', recorder: NIX_REC, exists: only('/opt/ffmpeg/bin/ffplay'), spawn: s.spawn } as object);
@@ -122,6 +125,7 @@ test('a player whose stdin breaks mid-write says failed and never throws', async
   assert.equal(await h!.done, 'failed');
 });
 
+// Holds incantation C39, incantation C40.
 test('a file player gets a private temp file that is gone once it ends, is killed or fails', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'incantation-play-'));
   try {
@@ -252,6 +256,7 @@ test("incantation C81: the stream player's share is the samples written up to th
   stream!.close();
 });
 
+// Holds incantation C17.
 test('GRIM-429 claim 9: a lowered line scales the samples the stream player writes and the canceller\'s reference alike, and a raise brings both back', () => {
   let clock = 0;
   const writes: Int16Array[] = [];

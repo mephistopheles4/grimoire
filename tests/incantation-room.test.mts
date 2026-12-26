@@ -122,6 +122,7 @@ const TABLE = [
   ['Chef, yes.', 'nothing', CHEF, 'name', { isGroup: true }],
 ] satisfies [string, keyof typeof BEFORE, string, string, Turn?][];
 
+// Holds incantation C105.
 test('claim 3: each rule picks the chat it says, in order', () => {
   assert.ok(TABLE.length >= 40);
   for (const [text, before, to, rule, more] of TABLE) {
@@ -134,6 +135,7 @@ test('claim 3: each rule picks the chat it says, in order', () => {
   }
 });
 
+// Holds incantation C105.
 test('GRIM-724: a turn from a phone answers the joined chat\'s question as one at the computer does, and carries the phone\'s tag', () => {
   for (const person of [null, 'Ana']) {
     const { room, says, plays } = makeRoom();
@@ -172,6 +174,7 @@ test('S11: a turn that names the chat that left goes to the room chat, marked, a
 
 // --- no name: the room chat's, but for an answer to Chef's question ---
 
+// Holds incantation C105.
 test('GRIM-688: no name is for the room chat after Chef was named and answered, whether or not the room chat answered late', () => {
   for (const isLate of [false, true]) {
     const { room, says, plays } = makeRoom();
@@ -187,6 +190,7 @@ test('GRIM-688: no name is for the room chat after Chef was named and answered, 
   }
 });
 
+// Holds incantation C105.
 test('GRIM-688: a late answer of Chef\'s takes no turn from the room chat, which was named last', () => {
   const { room, says, plays } = makeRoom();
   const { n } = says('Chef, how does the build look?');
@@ -197,6 +201,7 @@ test('GRIM-688: a late answer of Chef\'s takes no turn from the room chat, which
   assert.deepEqual([says('And how long will that take?').to, says('Why is that?').to], ['room', 'room']);
 });
 
+// Holds incantation C106.
 test('GRIM-689: the answer to Chef\'s question needs no name once, and only while the question is open', () => {
   const asked = () => {
     const made = makeRoom();
@@ -228,6 +233,7 @@ test('GRIM-689: the answer to Chef\'s question needs no name once, and only whil
 
 // --- claim 9: who may speak ---
 
+// Holds incantation C107.
 test('claim 9: Chef speaks only to answer, in one line or more, until the room chat has a newer turn, a leave or the lapse', () => {
   const { room, says, plays } = makeRoom();
   const { n } = says('Chef, how does the build look?');
@@ -303,6 +309,7 @@ test('a number Chef was not given is unknown, an old one is held, and the newest
 
 // --- claim 10: whose yes counts ---
 
+// Holds incantation C108.
 test('claim 10: `answers your question` reaches the chat that asked and no other, over every mix', () => {
   for (const asker of ['room', CHEF]) {
     const other = asker === 'room' ? CHEF : 'room';
@@ -368,6 +375,7 @@ test('claim 10: a backchannel closes no question', () => {
 
 // --- what each chat gets ---
 
+// Holds incantation C109.
 test('the other chat gets every turn and line as background, in order, and not its own', () => {
   const { room, says, plays } = makeRoom();
   says('What is on today?');
@@ -425,6 +433,7 @@ test('S11: a turn that is lost goes back for the room chat once, and answers not
   assert.equal(room.workingWord(CHEF, 1), 'held', 'Chef never heard the yes');
 });
 
+// Holds incantation C107.
 test('claim 9: after a lost turn or a lost "wait", a later "wait" lets Chef say nothing', () => {
   for (const isWait of [false, true]) {
     const { room, says } = makeRoom();
@@ -435,6 +444,7 @@ test('claim 9: after a lost turn or a lost "wait", a later "wait" lets Chef say 
   }
 });
 
+// Holds incantation C107.
 test('claim 8: once a correction is lost, the older turn allows nothing, and a question that it closed is open for Chef again', () => {
   const { room, says, plays } = makeRoom();
   says('Chef, delete the branch.');
@@ -449,6 +459,7 @@ test('claim 8: once a correction is lost, the older turn allows nothing, and a q
   assert.equal(room.joined.get(CHEF)!.isWaiting, true, 'no answer reached Chef');
 });
 
+// Holds incantation C121.
 test('GRIM-668: with Chef in, a first turn at the PC in a group answers Wisp\'s question with no name', () => {
   const { room, says, plays } = makeRoom();
   const inGroup = (more: Turn) => ({ isGroup: true, ...more });
@@ -475,6 +486,7 @@ test('claim 10: a "wait" after Chef\'s question says so to Chef alone', () => {
   assert.deepEqual([again.marks, again.turn.answers], [['answers your question'], false]);
 });
 
+// Holds incantation C105.
 test('S11: a turn for the chat that left goes to the room chat, marked, and not to the one that came after it', () => {
   const { room, says, plays } = makeRoom();
   room.leave(CHEF);
@@ -492,6 +504,7 @@ test('S11: a turn for the chat that left goes to the room chat, marked, and not 
   assert.deepEqual([says('Chef, stop it.').marks, says('Max, stop it.').marks], [['not here: Chef'], ['not here: Max']]);
 });
 
+// Holds incantation C111.
 test('S11: the room chat keeps what it has not read, and its open question, when another chat joins', () => {
   const { room, says, plays } = makeRoom();
   plays(CHEF, { text: 'The build is red.' });
@@ -502,6 +515,7 @@ test('S11: the room chat keeps what it has not read, and its open question, when
   assert.deepEqual(says('Max, hello.').turn.background, []);
 });
 
+// Holds incantation C107.
 test('S11: a lost "wait" ends the answer that Chef owes, and an older lost turn does not undo a later one', () => {
   const { room, says, plays } = makeRoom();
   says('Chef, merge it.');
@@ -523,6 +537,7 @@ test('S11: a lost "wait" ends the answer that Chef owes, and an older lost turn 
   assert.equal(room.joined.get(CHEF)!.isWaiting, true, 'no answer reached Chef');
 });
 
+// Holds incantation C105.
 test('claim 3: the rest of a cut turn that named nobody in a group counts for no chat either', () => {
   const { room, says, plays } = makeRoom();
   plays('room', { ask: true });
@@ -533,6 +548,7 @@ test('claim 3: the rest of a cut turn that named nobody in a group counts for no
   assert.deepEqual([room.roomSeat.isWaiting, room.roomSeat.owes], [true, null]);
 });
 
+// Holds incantation C107.
 test('S11: a lost turn ends no answer that Chef owes for another, takes the rest of its cut turn along, and is read in its place', () => {
   const { room, says, plays } = makeRoom();
   says('Chef, one.');
@@ -567,6 +583,7 @@ test('claim 5: what lost turns give back stays within the limit', () => {
   assert.equal(turn.left > 0, true);
 });
 
+// Holds incantation C109.
 test('S7: a turn or a line that began before Chef came in is not for Chef', () => {
   const { room, says } = makeRoom();
   room.leave(CHEF);
@@ -653,6 +670,7 @@ const parts = (background: { text: string }[]) => background.map(({ text }) => t
 /** Said right after that chat's line, in a room with one person or with more. */
 const RIGHT_AFTER = [false, true].map(isGroup => ({ isGroup, right: (by: string): Turn => ({ isGroup, firstAfter: by }) }));
 
+// Holds incantation C105.
 test('GRIM-749: with three chats in, each rule sends a turn to one of them, and only a "wait" to all', () => {
   const rows: [string, string, string, string[], Turn?][] = [
     ["That's all.", 'room', 'whole', [], { isClosing: true }],
@@ -703,6 +721,7 @@ test('GRIM-749: every other chat reads of a turn and of a line, and the one it w
   assert.deepEqual(parts(room.takeBackground().parts), ['Chef, one.', 'One is done.', 'Pippa, two.', 'Trevor, three.', 'Chef, four.']);
 });
 
+// Holds incantation C105, incantation C109.
 test('GRIM-749: what began before a chat joined never reaches it, by its name, as background, by a "wait" or by a hand-over', () => {
   const { room, says, plays } = makeRoom();
   room.join({ id: 'c2', name: 'Pippa', app: 'codex' }, 0);
@@ -726,6 +745,7 @@ test('GRIM-749: what began before a chat joined never reaches it, by its name, a
   assert.deepEqual(parts(says('Pippa, go on.', { from: 1700, now: 1700 }).turn.background), ['Chef, and you?', 'After Pippa.']);
 });
 
+// Holds incantation C108.
 test('GRIM-749: a question that waits behind an open one is not the one a yes answers', () => {
   for (const { isGroup, right } of RIGHT_AFTER) {
     const made = makeFull();
@@ -743,6 +763,7 @@ test('GRIM-749: a question that waits behind an open one is not the one a yes an
   }
 });
 
+// Holds incantation C108.
 test('GRIM-749: a question that nobody answered in five minutes gets no later yes, and its chat goes on waiting', () => {
   for (const { isGroup, right } of RIGHT_AFTER) {
     const made = makeFull();
@@ -755,6 +776,7 @@ test('GRIM-749: a question that nobody answered in five minutes gets no later ye
   }
 });
 
+// Holds incantation C106, incantation C108.
 test('GRIM-749: a yes after the line of a chat that left answers nobody\'s question', () => {
   for (const leaves of ['leave', 'drop'] as const) {
     for (const { isGroup, right } of RIGHT_AFTER) {
@@ -775,6 +797,7 @@ test('GRIM-749: a yes after the line of a chat that left answers nobody\'s quest
   assert.deepEqual([made.room.isBlocked(PIPPA), made.says('Yes.').to], [false, 'room'], 'its open question goes with it');
 });
 
+// Holds incantation C108.
 test('GRIM-749: a yes to another chat by name closes the question with no answer', () => {
   for (const { isGroup, right } of RIGHT_AFTER) {
     for (const [asker, other, text] of [[CHEF, PIPPA, 'Pippa, yes.'], [PIPPA, CHEF, 'Chef, go ahead.']] as const) {
@@ -788,6 +811,7 @@ test('GRIM-749: a yes to another chat by name closes the question with no answer
   }
 });
 
+// Holds incantation C108.
 test('GRIM-749: a yes to the room chat\'s question is no joined chat\'s, whose line waited', () => {
   for (const { isGroup, right } of RIGHT_AFTER) {
     const { room, says, plays } = makeFull();
@@ -800,6 +824,7 @@ test('GRIM-749: a yes to the room chat\'s question is no joined chat\'s, whose l
   }
 });
 
+// Holds incantation C106.
 test('GRIM-749: in a group a bare yes answers a joined chat only as the first turn after its question was heard whole', () => {
   const group = (firstAfter: string | null, more: Turn = {}): Turn => ({ isGroup: true, firstAfter, ...more });
   const asked = () => {
@@ -830,6 +855,7 @@ test('GRIM-749: in a group a bare yes answers a joined chat only as the first tu
   assert.equal(sound.says('Mm-hm.', group(CHEF, { backchannel: true })).to, 'none');
 });
 
+// Holds incantation C107.
 test('GRIM-749: a chat\'s line waits for any other chat, and it adds to its answer until any other has a newer turn', () => {
   const { room, says, plays } = makeFull();
   const chefs = says('Chef, one.').n;
@@ -846,6 +872,7 @@ test('GRIM-749: a chat\'s line waits for any other chat, and it adds to its answ
   assert.deepEqual([CHEF, PIPPA, 'room', TREVOR].map(by => room.isBlocked(by)), [true, true, true, false], 'his open question');
 });
 
+// Holds incantation C111.
 test('GRIM-749: a link that drops gives one chat\'s turns back once, and the others keep their question, turns and background', () => {
   const made = makeFull();
   const { room, says } = made;

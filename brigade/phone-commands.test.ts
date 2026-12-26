@@ -101,6 +101,7 @@ describe('phone access at the PC', () => {
     for (const origin of [{ kind: 'sdk' }, { kind: 'peer' }, { kind: 'peer-send-message' }, { kind: 'remote' }, {}, undefined, null, 'composer']) expect(mayCommand(origin)).toBe(false)
   })
 
+  // Holds incantation C49.
   test('S4.1, S4.6: typed here, on asks the service and says that multiplayer is on, with the link that joins; the model gets no turn', async ($, on) => {
     const w = world(on)
     await chat($, w)
@@ -111,6 +112,7 @@ describe('phone access at the PC', () => {
     expect((await typed($, 'phone off')).text).toBe(PHONE_COMMAND_SAYS.off)
   })
 
+  // Holds incantation C49, incantation C97.
   test('GRIM-575 claim 2: from any other origin every act changes nothing and reaches nobody', async ($, on) => {
     const w = world(on)
     await chat($, w)
@@ -123,6 +125,7 @@ describe('phone access at the PC', () => {
     expect(w.skills).toEqual([])
   })
 
+  // Holds incantation C97.
   test('GRIM-724: over Remote Control every command acts as at the computer, renew and erase too', async ($, on) => {
     const w = world(on)
     w.paneKey = PANE_KEY
@@ -139,6 +142,7 @@ describe('phone access at the PC', () => {
     ])
   })
 
+  // Holds incantation C98, incantation C100.
   test('GRIM-575 claim 16: over Remote Control on and link say where to be and when to stop, and link and phones give the SHA-256', async ($, on) => {
     const w = world(on)
     await chat($, w)
@@ -173,6 +177,7 @@ describe('phone access at the PC', () => {
     expect(PHONE_COMMAND_SAYS.awayOneNetwork).toBe(PHONE_COMMAND_SAYS.away.replace(CERTIFICATE_SAYS.usual, CERTIFICATE_SAYS.oneNetwork))
   })
 
+  // Holds incantation C93.
   test('GRIM-575 S3.3: after a restart of the service the mod renews its key, and signs the command with the new one', async ($, on) => {
     const w = world(on)
     w.paneKey = PANE_KEY
@@ -184,6 +189,7 @@ describe('phone access at the PC', () => {
     expect(w.asked).toEqual([{ on: {}, proof: { nonce: NONCE, mac: hmacSha256Hex(keyOf(w.renewed)!, phoneMessage(NONCE, 'on')) } }])
   })
 
+  // Holds incantation C94.
   test('GRIM-575 claim 4: the reply to off says how many phones stay paired', async ($, on) => {
     const w = world(on)
     await chat($, w)
@@ -199,6 +205,7 @@ describe('phone access at the PC', () => {
     expect((await typed($, 'phone on')).text).toBe(`Multiplayer is on. ${PHONE_WHY_SAYS.public}`)
   })
 
+  // Holds incantation C73.
   test('M9: where the room holds to one network, the reply of on that opened it warns, and no other reply does', async ($, on) => {
     const w = world(on)
     await chat($, w)
@@ -221,6 +228,7 @@ describe('phone access at the PC', () => {
     expect(w.asked).toEqual([{ status: {} }, { status: {} }, { disconnect: { id: PHONE_ID } }, { status: {} }])
   })
 
+  // Holds incantation C94.
   test('GRIM-726: phones says when the list could not be read, and what to do', async ($, on) => {
     const w = world(on)
     await chat($, w)

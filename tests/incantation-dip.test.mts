@@ -21,6 +21,7 @@ import type { RigOptions } from './incantation-listen-fixture.mts';
 
 
 const python = ['python3', 'python'].find(p => spawnSync(p, ['-I', '-c', 'import sys; sys.exit(sys.version_info < (3, 10))'], { timeout: HANG_MS }).status === 0);
+// Holds incantation C24.
 test('the worker lowers once, keeps what the person moved, repairs after a kill, and follows the rules for what is lowered', { skip: python ? false : 'no Python 3.10 or later here' }, () => {
   const r = spawnSync(python!, ['-I', fileURLToPath(new URL('./incantation-dip-worker.py', import.meta.url)), DIP_WORKER], { encoding: 'utf8', timeout: 60_000 });
   assert.equal(r.status, 0, `${r.error ?? ''}${r.stdout}${r.stderr}`);
@@ -211,6 +212,7 @@ const started = async (t: TestContext, options: RigOptions) => {
   return { r, listener };
 };
 
+// Holds incantation C24.
 test('the sound is down before a line starts, and comes up when it ends or fails', async t => {
   let playing = 0;
   const dip = fakeDip({ hold: () => (playing = r.player.plays.length) });
@@ -225,6 +227,7 @@ test('the sound is down before a line starts, and comes up when it ends or fails
   assert.deepEqual(dip.log, ['down', 'up', 'down', 'up']);
 });
 
+// Holds incantation C24.
 test('the sound comes up after a barge-in\'s turn cut the line and after a line a kept turn cut', async t => {
   const barged = fakeDip();
   const { r } = await started(t, { dip: barged });
@@ -280,6 +283,7 @@ test('a person who starts to speak while the sound goes down is not spoken over'
   assert.deepEqual(dip.log, ['down', 'up', 'down']);
 });
 
+// Holds incantation C9.
 test('GRIM-779: a line makes no sound when the voice is muted while the sound goes down', async t => {
   let release!: (value?: unknown) => void;
   const held = new Promise(r => (release = r));
@@ -294,6 +298,7 @@ test('GRIM-779: a line makes no sound when the voice is muted while the sound go
   assert.equal(r.player.plays.length, 0);
 });
 
+// Holds incantation C24.
 test('a spinner word and a muted voice make no dip', async t => {
   const dip = fakeDip();
   const { r } = await started(t, { dip });
@@ -331,6 +336,7 @@ const said = async (home: string, command: string) => {
   return out.join('');
 };
 
+// Holds incantation C25.
 test('dip-off and dip-on hold from the next line, and leave no key in the file when on', async t => {
   // The reply's tail runs on the test's clock, moved on at each look (GRIM-532).
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
@@ -360,6 +366,7 @@ test('with no settings the commands say so and write nothing', async t => {
   assert.equal(readFileSync(settingsPath(r.home), 'utf8'), '{"dip":"no"}');
 });
 
+// Holds incantation C25.
 test('dip-none comes once, with another delivery, and never with the dip off', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   assert.equal(waitLines('dip-none\n'), 'dip-none\n');

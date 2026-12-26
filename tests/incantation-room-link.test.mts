@@ -42,12 +42,14 @@ test('the link opens with the listener\'s version, and one of another version, w
   assert.deepEqual(long.sent, [SHARED.fromListener.room]);
 });
 
+// Holds incantation C104.
 test('a second chat joins on the settings that setup writes, with nothing else turned on', async t => {
   const r = await roomRig(t);
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(settingsPath(r.home), 'utf8'))).sort(), ['device', 'endOfSpeechMs', 'engine', 'profile', 'recorder']);
   assert.equal(await openRoom(r.home).asks(CHEF), 'in Chef');
 });
 
+// Holds incantation C104.
 test('voice starts with a setting left over from the closed room, and a second chat joins', async t => {
   const r = await roomRig(t, { settings: { voiceRoom: true } });
   assert.equal(await openRoom(r.home).asks(CHEF), 'in Chef');
@@ -60,6 +62,7 @@ test('a "Hi, Chef." right after the hello reaches Chef, though the mic may still
   assert.equal((await s.turn(1)).heard, 'Hi, Chef.');
 });
 
+// Holds incantation C104.
 test('an invite is refused, and the link closed, before the voice is warm, for a taken name and for a voice that is not here', async t => {
   const refused = async (r: any, more = {}) => {
     const s = openRoom(r.home);
@@ -86,6 +89,7 @@ function voicesAfter(first: string) {
   return taken.slice(1);
 }
 
+// Holds incantation C110.
 test('GRIM-749: beside each of the 37 voices three chats get three others of the room\'s, the furthest in pitch first', () => {
   assert.equal(Object.keys(VOICES).length, 37);
   for (const first of Object.keys(VOICES)) {
@@ -101,6 +105,7 @@ test('GRIM-749: beside each of the 37 voices three chats get three others of the
 
 // --- a conversation ---
 
+// Holds incantation C105.
 test('claims 3, 5 and 11: a turn for Chef goes to Chef alone, Chef answers in its own voice, and Wisp reads it all with its next turn', async t => {
   const r = await roomRig(t);
   const s = await r.join();
@@ -132,6 +137,7 @@ test('claims 3, 5 and 11: a turn for Chef goes to Chef alone, Chef answers in it
   ]);
 });
 
+// Holds incantation C107.
 test('claim 9: after 5 quiet minutes Chef has nothing to answer any more', async t => {
   const r = await roomRig(t);
   const s = await r.join();
@@ -142,6 +148,7 @@ test('claim 9: after 5 quiet minutes Chef has nothing to answer any more', async
   assert.equal(await s.say('Done.', 1), 'no-floor');
 });
 
+// Holds incantation C105.
 test('GRIM-688: after a talk with Chef, the owner\'s words with no name go to Wisp, also when Wisp\'s late answer came last', async t => {
   const r = await roomRig(t);
   const s = await r.join();
@@ -180,6 +187,7 @@ test('the room chat\'s lines pass wait\'s own grammar, and one that is only like
 
 // --- who may speak ---
 
+// Holds incantation C107.
 test('claim 9: Chef\'s owed line waits for Wisp\'s answer to a later turn, and with nothing to answer Chef can\'t speak', async t => {
   const r = await roomRig(t);
   const s = await r.join();
@@ -201,6 +209,7 @@ test('claim 9: Chef\'s owed line waits for Wisp\'s answer to a later turn, and w
   assert.equal(r.played().at(-1), 'preston: There are twelve.');
 });
 
+// Holds incantation C107.
 test('claim 9: Wisp\'s late line waits while Chef owes an answer, and plays after it', async t => {
   const r = await roomRig(t);
   const s = await r.join();
@@ -216,6 +225,7 @@ test('claim 9: Wisp\'s late line waits while Chef owes an answer, and plays afte
   await r.plays('everly: One more thing.');
 });
 
+// Holds incantation C107.
 test('claim 9: a line of Chef\'s waits 45 s for Wisp\'s answer and no longer', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const r = await roomRig(t);
@@ -250,6 +260,7 @@ test('claim 9: a line of Chef\'s that waits is dropped as held when a newer turn
   assert.ok(!r.played().includes('preston: There are twelve.'));
 });
 
+// Holds incantation C107.
 test('claim 8: a number that is old or was never Chef\'s plays nothing and allows nothing', async t => {
   const r = await roomRig(t);
   const s = await r.join();
@@ -279,6 +290,7 @@ test('may Chef go on? The answer waits until words that are being heard are plac
 
 // --- whose yes counts ---
 
+// Holds incantation C106, incantation C108.
 test('claim 10: Chef\'s question takes the owner\'s bare yes, working waits for it, and Wisp\'s is no different', async t => {
   const r = await roomRig(t);
   const s = await r.join();
@@ -319,6 +331,7 @@ async function run(home: string, ...args: any) {
   return out;
 }
 
+// Holds incantation C108.
 test('claim 10: Wisp asks with the command `ask`, and the owner\'s next yes answers it', async t => {
   const r = await roomRig(t);
   await r.join();
@@ -337,6 +350,7 @@ test('claim 10: Wisp asks with the command `ask`, and the owner\'s next yes answ
   assert.match(await run(r.home, 'pass'), /^refused\nNEXT: [A-Z][^\n]*\.\n$/);
 });
 
+// Holds incantation C105.
 test('claim 3: after a turn for Chef a closing phrase is for Wisp, and a turn in another language says which', async t => {
   const said = [{ text: 'Chef, o\u00f9 en est-on ?', lang: 'fr' }, 'That\'s all.'];
   const r = await roomRig(t, { engineOptions: { text: () => said.shift() } });
@@ -350,6 +364,7 @@ test('claim 3: after a turn for Chef a closing phrase is for Wisp, and a turn in
   assert.equal(s.of('turn').length, 1);
 });
 
+// Holds incantation C105.
 test('claim 3: the rest of a turn cut for length goes where its first part went, whoever it names', async t => {
   const r = await roomRig(t, { knobs: { softTurnMs: 900, maxTurnMs: 900 } });
   const s = await r.join();
@@ -423,6 +438,7 @@ test('on a muted voice Chef\'s line counts as said and makes no sound', async t 
   assert.match(await wait(r.home), /^answers your question$/m, 'the yes is for the one who asked first');
 });
 
+// Holds incantation C107.
 test('a line that waits its turn on a muted voice is spoken when the voice is on again by then', async t => {
   const r = await roomRig(t);
   const s = await r.join();
@@ -482,6 +498,7 @@ test('the room chat hands its last turn over once, in the owner\'s own words, an
 
 // --- leaving ---
 
+// Holds incantation C111.
 test('claim 16: a dropped link gives Wisp the turn that Chef had not taken, once and marked, and the rest is thrown away', async t => {
   const r = await roomRig(t);
   const s = await r.join();
@@ -508,6 +525,7 @@ test('a turn that the service could not deliver goes to Wisp, marked, and Chef s
   assert.equal(await s.say('Late.', 1), 'unknown');
 });
 
+// Holds incantation C111.
 test('claims 2 and 16: removed, Chef stops mid-line, is told, and gets no more; and it can leave by itself', async t => {
   const r = await roomRig(t);
   assert.equal(await cli(r.home, 'remove'), 'nobody\n');
@@ -544,6 +562,7 @@ test('when voice ends Chef is told', async t => {
 
 // --- the wait ---
 
+// Holds incantation C110.
 test('the cue after a turn for Chef is in Chef\'s voice, and after one for Wisp in Wisp\'s', async t => {
   const r = await roomRig(t);
   await r.join();
@@ -578,6 +597,7 @@ test('a turn that waits 4 s for Chef\'s work: Wisp\'s voice says so once, and no
   assert.equal(r.played().filter(l => /is busy/.test(l)).length, 1);
 });
 
+// Holds incantation C106.
 test('GRIM-749: "Chef is busy" is not said behind another chat\'s question, so a yes to it is no yes to that question', async t => {
   const r = await roomRig(t, { settings: { cues: [] } });
   const chef = await r.join();
@@ -620,6 +640,7 @@ test('claim 20: a turn is on the link, and a line plays, with no wait on a clock
 
 // --- what is kept ---
 
+// Holds incantation C112.
 test('claim 16: no heard word is in a file, and the trace says which chat, which rule and when, in fixed words and numbers', async t => {
   const r = await roomRig(t);
   const s = await r.join();
@@ -687,6 +708,7 @@ for (const [how, text, ends, tag] of [
   ['understands something else', 'Shift, guess, go a head fleece.', async ({ frames }: Frames) => frames(1000, 1000, 15), null],
   ['understands nothing', '', async ({ frames }: Frames) => frames(1000, 1000, 15), null],
 ] satisfies [string, string | null, (joined: Frames) => Promise<unknown>, string | null][]) {
+  // Holds incantation C109.
   test(`GRIM-724: a yes to Chef that a phone and this computer hear reaches Chef once, and answers, when the phone ${how}`, async t => {
     const r = await roomRig(t, { source: openPhonePipe });
     const s = await r.join();
@@ -730,6 +752,7 @@ test('GRIM-724: a bare yes that a phone of the person at the computer and this c
   assert.equal((await s.turn(3)).heard, 'Chef, and the tests?', 'nothing came between');
 });
 
+// Holds incantation C105.
 test('claim 3: a "wait" does not overtake the request that it stops', async t => {
   const r = await roomRig(t, { source: openPhonePipe });
   const s = await r.join();
@@ -745,6 +768,7 @@ test('claim 3: a "wait" does not overtake the request that it stops', async t =>
   assert.match(await wait(r.home), /^Heard.*"Wait\."$/m);
 });
 
+// Holds incantation C106.
 test('GRIM-749: in a group the first bare yes after Chef\'s question is Chef\'s, and a later one is Wisp\'s', async t => {
   const r = await roomRig(t, { source: openPhonePipe });
   const s = await r.join();
@@ -768,6 +792,7 @@ test('GRIM-749: in a group the first bare yes after Chef\'s question is Chef\'s,
   assert.equal(s.of('turn').length, 2);
 });
 
+// Holds incantation C121.
 test('GRIM-668: a yes at the PC needs the name when a phone spoke first, though the phone\'s turn is still held', async t => {
   const chances: number[] = [];
   const r = await roomRig(t, { source: openPhonePipe, knobs: { twiceMs: HANG_MS }, turnJudge: { active: true, close() {}, done: async () => chances.shift() ?? 0.92 } });
@@ -883,6 +908,7 @@ const joinedIn = (r: any) => {
 };
 const { chat: CHAT } = CHEF;
 
+// Holds incantation C114.
 test('run/joined names the chat that is in and what it does, and holds nothing that is said', async t => {
   const r = await roomRig(t);
   assert.equal(joinedIn(r), null, 'with nobody in there is no file');
@@ -909,6 +935,7 @@ test('run/joined stays fresh while nothing changes, or the page and the band wou
 });
 
 for (const file of ['command', 'command-room']) {
+  // Holds incantation C115.
   test(`the band\'s word in run/${file} sends the joined chat away`, async t => {
     const r = await roomRig(t);
     const s = await r.join();
@@ -919,6 +946,7 @@ for (const file of ['command', 'command-room']) {
   });
 }
 
+// Holds incantation C114.
 test('run/joined says gone when the link dropped, until another comes in, and goes with the listener', async t => {
   const r = await roomRig(t);
   const s = await r.join();
@@ -930,6 +958,7 @@ test('run/joined says gone when the link dropped, until another comes in, and go
   assert.equal(shownIn(r, 'joined'), null);
 });
 
+// Holds incantation C115.
 test('run/spoken holds each chat\'s lines and whose they are, and no name with one chat', async t => {
   const r = await roomRig(t);
   assert.equal(await say(readChannel(r.home), 'Hello.', HANG_MS), 'speaking\n');
@@ -960,6 +989,7 @@ async function fullRoom(t: TestContext, options: Parameters<typeof roomRig>[1] =
 }
 const inRoom = (out: string) => lines(out).filter((l: string) => /^(?:in|left) the room/.test(l));
 
+// Holds incantation C104.
 test('GRIM-749: three chats join, each in its own voice, a fourth finds it full, and they leave in any order while voice runs', async t => {
   const { r, chef, pippa, trevor } = await fullRoom(t);
   assert.equal(await openRoom(r.home).asks({ ...CHEF, chat: 'c4', name: 'Cook' }), 'full');
@@ -986,6 +1016,7 @@ test('GRIM-749: three chats join, each in its own voice, a fourth finds it full,
   assert.deepEqual([cook.sent.at(-1), trevor.sent.at(-1)], [{ type: 'out', why: 'ended' }, { type: 'out', why: 'ended' }]);
 });
 
+// Holds incantation C104.
 test('GRIM-749: two invites that come together get two voices and two names, and with two in one of them finds it full', async t => {
   const r = await roomRig(t);
   const both = await Promise.all([PIPPA, TREVOR].map(chat => openRoom(r.home).asks(chat)));
@@ -998,6 +1029,7 @@ test('GRIM-749: two invites that come together get two voices and two names, and
   assert.deepEqual(last.toSorted(), ['full', 'in Trevor']);
 });
 
+// Holds incantation C104.
 test('GRIM-749: a chat with no name goes by its voice\'s, or by the next free voice\'s when somebody has it', async t => {
   const named = await roomRig(t, { settings: { name: 'Preston' } });
   await named.join(PIPPA, 'pippa');
@@ -1010,6 +1042,7 @@ test('GRIM-749: a chat with no name goes by its voice\'s, or by the next free vo
   await taken.join(CHEF, 'trevor');
 });
 
+// Holds incantation C105.
 test('GRIM-749: a whole-turn "wait" stops the line and reaches every chat, once on the page of an app that runs voice', async t => {
   const { r, chef, pippa, trevor } = await fullRoom(t);
   await r.says('Chef, count the files.');
@@ -1032,6 +1065,7 @@ test('GRIM-749: a whole-turn "wait" stops the line and reaches every chat, once 
   assert.deepEqual(held.lines.filter((m: any) => m.joined?.turn).map((m: any) => m.joined.turn.text), ['Wait.']);
 });
 
+// Holds incantation C107.
 test('GRIM-749: a line waits 45 s for any other chat\'s open question and no longer', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const { r, chef, pippa } = await fullRoom(t);
@@ -1051,6 +1085,7 @@ test('GRIM-749: a line waits 45 s for any other chat\'s open question and no lon
   assert.equal(await hers, 'say-failed');
 });
 
+// Holds incantation C106.
 test('GRIM-749: a chat\'s hello, and a chat that left, leave no yes in a group without its name', async t => {
   for (const what of ['hello', 'leave', 'remove', 'drop']) {
     const r = await roomRig(t, { source: openPhonePipe });
@@ -1078,6 +1113,7 @@ test('GRIM-749: a chat\'s hello, and a chat that left, leave no yes in a group w
   }
 });
 
+// Holds incantation C106.
 test('GRIM-749: a "yeah, great" to a new chat\'s hello answers no question of another chat, with one person in the room', async t => {
   const r = await roomRig(t);
   const s = await r.join();
@@ -1097,6 +1133,7 @@ test('GRIM-749: a "yeah, great" to a new chat\'s hello answers no question of an
   assert.equal(await s.working(yes.n), 'go on', 'a yes by name still counts');
 });
 
+// Holds incantation C106.
 test('GRIM-749: a "yeah, great" to a new chat\'s hello answers no question of Wisp\'s either', async t => {
   const r = await roomRig(t);
   await r.join();
@@ -1151,6 +1188,7 @@ test('GRIM-749: a turn that began before a chat joined goes to Wisp, though it n
   assert.equal(pippa.of('turn').length, 0);
 });
 
+// Holds incantation C111.
 test('GRIM-749: a dropped link takes one chat out, and its turn goes to Wisp once, while another keeps its question', async t => {
   const { r, chef, pippa } = await fullRoom(t);
   await r.says('Pippa, merge it.');
@@ -1169,6 +1207,7 @@ test('GRIM-749: a dropped link takes one chat out, and its turn goes to Wisp onc
   assert.deepEqual(joinedIn(r).map(({ name, is }: any) => [name, is]), [['Pippa', 'answering'], ['Trevor', null], ['Chef', null]], 'it is back');
 });
 
+// Holds incantation C114.
 test('GRIM-749: a chat that comes back under the name of another that is gone takes its place, so no name is there twice', async t => {
   const r = await roomRig(t);
   for (const one of [await r.join(CHEF), await r.join(PIPPA, 'pippa')]) one.socket.destroy();
@@ -1216,6 +1255,7 @@ test('GRIM-749: a turn that a dropped link gives back to Wisp ends the wait for 
   assert.equal(await cli(r.home, 'work-on'), 'working\n');
 });
 
+// Holds incantation C111.
 test('GRIM-749: pass and remove act on the chat that is named, and answer `which` to no name with several in', async t => {
   const { r, chef, pippa, trevor } = await fullRoom(t);
   for (const command of ['pass', 'remove']) {
@@ -1233,6 +1273,7 @@ test('GRIM-749: pass and remove act on the chat that is named, and answer `which
   assert.deepEqual([chef, trevor].map(s => [s.isClosed, s.of('turn').length]), [[false, 0], [false, 0]]);
 });
 
+// Holds incantation C115.
 test('GRIM-749: the band\'s file takes out each chat that it names, a name of 24 letters with accents too', async t => {
   const r = await roomRig(t);
   const long = 'É'.repeat(24);
@@ -1247,6 +1288,7 @@ test('GRIM-749: the band\'s file takes out each chat that it names, a name of 24
 });
 
 for (const by of ['Wisp', 'Chef']) {
+  // Holds incantation C106, incantation C108.
   test(`GRIM-779: a turn after ${by}'s next line answers that line, and no question before it`, async t => {
     const r = await roomRig(t);
     const s = await r.join();
@@ -1284,6 +1326,7 @@ function holdAudio(r: any) {
   return { asked, made: () => made() };
 }
 
+// Holds incantation C9, incantation C107.
 test("GRIM-779: a joined chat's line counts as said, with no sound, when the voice is muted while its audio is made", async t => {
   const r = await roomRig(t);
   const s = await r.join();
@@ -1299,6 +1342,7 @@ test("GRIM-779: a joined chat's line counts as said, with no sound, when the voi
   assert.deepEqual(r.played(), before);
 });
 
+// Holds incantation C9.
 test("GRIM-779: a line of the listener's own is dropped when the voice is muted while its audio is made", async t => {
   const r = await roomRig(t, { settings: { cues: [] } });
   const s = await r.join();

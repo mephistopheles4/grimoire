@@ -338,6 +338,7 @@ test('claim 10: the page says what went wrong, and speaks it once', async () => 
   }
 });
 
+// Holds incantation C48.
 test('claim 10: after the end the page keeps the words it has drawn, and a new start drops them', async () => {
   const { seen, server, passed, press } = await openPage(on({ missed: ['a lost line'], said: ['One.', 'Two.'] }));
   server.view = over('outside');
@@ -408,6 +409,7 @@ test('claim 16: Start listening does nothing in its first half second, and again
   assert.equal(starts(), 1);
 });
 
+// Holds incantation C123.
 test('claim 16: in the chat the page has Expand only where the app offers to dock it, and it asks the app for that', async () => {
   const context = { displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] };
   const { app, page, seen, root, press, passed } = await openPage({ state: 'over', why: 'chat' }, { app: 'codex', context });
@@ -1029,6 +1031,7 @@ const pressIn = async (node: any, label: string) => {
   await settle();
 };
 
+// Holds incantation C49, incantation C85, incantation C100.
 test('S4.1: the QR button opens the popup with the warning and the switch off, and one press turns multiplayer on and shows the code, the address and who has joined', async () => {
   const { server, page, press, find, seen, callsOf } = await openInBrowser(listening());
   assert.ok(find('Multiplayer voice'));
@@ -1125,6 +1128,7 @@ test("the popup's Your name opens with the saved name, saves the name alone, and
   assert.doesNotMatch(pop.textContent, /Someone who joined/);
 });
 
+// Holds incantation C113.
 test('GRIM-514: with the server\'s controls the popup renews, and erases only at a second press; without them it has neither', async () => {
   const { server, page, press, app } = await openInBrowser(listening());
   const ref = '0123456789abcdef';
@@ -1183,6 +1187,7 @@ test('S4.4: on a network that is not Private the popup says why nothing listens,
   assert.ok(!pop.all().some((node: any) => node.tag === 'svg'));
 });
 
+// Holds incantation C73, incantation C100.
 test('M9: where the room holds to one network the popup warns before the press, which a screen reader hears too, and says why it is closed elsewhere; with no such answer it warns of neither', async () => {
   const { server, page, press } = await openInBrowser(listening());
   const pop = popOf(page);
@@ -1295,6 +1300,7 @@ async function openOnPhone(hash: string, view: object = { state: 'ready' }, answ
   return { ...opened, sent, address, form, field, submit };
 }
 
+// Holds incantation C98.
 test('S6.1: the code in the QR code\'s link joins with no typing, and leaves the address at once', async () => {
   const { sent, address, form, field, submit } = await openOnPhone('#join=ABCD-EFGH');
   assert.equal(address.hash, '', 'taken off the address before anything is sent');
@@ -1307,6 +1313,7 @@ test('S6.1: the code in the QR code\'s link joins with no typing, and leaves the
   assert.equal(form.parent, undefined, 'joined: the form is gone');
 });
 
+// Holds incantation C98.
 test('GRIM-724: a link joins with one press and no names, also on a phone that the computer forgot', async () => {
   const { sent, submit } = await openOnPhone('#join=ABCD-EFGH');
   await submit();
@@ -1340,6 +1347,7 @@ test('a joined phone shows who hosts the session, from its view', async () => {
   assert.match(page.body.textContent, /Hosted by Ali/);
 });
 
+// Holds incantation C113.
 test('GRIM-724: a phone\'s page has the computer\'s popup: the QR code and the link, Remove, off, renew and erase, and says what each does to this phone', async () => {
   const asked: any[] = [];
   const room = { isOn: true, controls: true, link: 'https://192.168.1.23:47613/', code: 'WXYZ-2345', joined: [{ person: 'Maya', phone: 'Pixel', ref: '0123456789abcdef' }] };
@@ -1685,6 +1693,7 @@ test('the mic is asked to cancel all the speakers play, and again for the usual 
   }
 });
 
+// Holds incantation C37.
 test('S8.3: the phone\'s mute is its own, with the mic or without it: it sends silence, and the computer is not asked', async () => {
   // The computer's own mute is the computer's: the phone shows its own.
   const on = { data: { state: 'on', mic: { word: 'muted', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
@@ -1815,6 +1824,7 @@ test('GRIM-327: a context the device paused is resumed, and the mic goes on up t
   assert.deepEqual([...new Int16Array(page.sockets[0].sent.at(-1))], [1200, -1200]);
 });
 
+// Holds incantation C120.
 test('GRIM-327: a context the audio device dropped is made again with the mic, the frames go on up the same socket, and the page says so', async () => {
   // Seen on a Pixel: "The AudioContext encountered an error from the audio device", the context suspended, and no frame went up.
   const page = await openWithMic();
@@ -1916,6 +1926,7 @@ test('claim 6: a line from the computer plays on the phone and is reported playe
   assert.deepEqual(JSON.parse(socket.sent.at(-1)), { failed: 9 });
 });
 
+// Holds incantation C17.
 test('GRIM-429 claim 15: a phone plays each line through its own gain, and a level from the computer ramps that line alone', async () => {
   const page = await openWithMic();
   await page.click('Use this phone');
@@ -1980,6 +1991,7 @@ test('docs/spec/incantation/03-modules.md, S8.7.4: a page that opened with no pr
   assert.ok(page.button('Listen'));
 });
 
+// Holds incantation C38.
 test('docs/spec/incantation/03-modules.md, S8.7.2: each other speaker\'s voice plays here one frame after another, a speaker at a time, and a frame held over 200 ms is dropped', async () => {
   const page = await openWithMic();
   await page.click('Use this phone');
@@ -2002,6 +2014,7 @@ test('docs/spec/incantation/03-modules.md, S8.7.2: each other speaker\'s voice p
   assert.equal(page.audio.sources.filter(source => source.buffer?.voice).length, 4, 'a frame past 200 ms is dropped');
 });
 
+// Holds incantation C38.
 test('docs/spec/incantation/03-modules.md, S8.7.5: with Sound off the phone plays nothing, lines or voices, keeps it, and asks nothing of the computer', async () => {
   const page = await openWithMic();
   await page.click('Use this phone');
@@ -2086,6 +2099,7 @@ test('docs/spec/incantation/03-modules.md, revision 15: the phone names no devic
   assert.doesNotMatch(page.bar().textContent, /has the mic/);
 });
 
+// Holds incantation C37.
 test("S8.3, revision 16: on a phone the door stands beside Stop: it leaves the room and lets go of the mic, voice goes on at the PC, and a refused take closes what it opened", async () => {
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   const page = await openWithMic({ answers: { voice_view: on } });
@@ -2109,6 +2123,7 @@ test("S8.3, revision 16: on a phone the door stands beside Stop: it leaves the r
 const WISP = { installed: true, name: 'Pip', preset: 'wisp', cues: ['One sec.'], customCues: [], nameGatedCues: true, proactiveGroup: false };
 const ON_WITH_WISP = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [], wisp: WISP } };
 
+// Holds incantation C37.
 test('GRIM-724: a phone starts voice, stops it for everyone and opens the Wisp settings', async () => {
   const page = await openWithMic({ answers: { voice_view: { data: { state: 'ready', wisp: WISP } }, voice_start: { data: {} } } });
   assert.ok(page.find('Wisp settings'), 'before voice starts too');
@@ -2124,6 +2139,7 @@ test('GRIM-724: a phone starts voice, stops it for everyone and opens the Wisp s
   assert.equal(on.calls('phone_leave').length, 0, 'the door is another button');
 });
 
+// Holds incantation C37.
 test('GRIM-589: the door works with the sound line lost or still opening: it shows the choice of a name, and Join there takes the mic again under that name with the key the phone has', async () => {
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   const page = await openWithMic({ answers: { voice_view: on } });
@@ -2356,6 +2372,7 @@ const groupOf = (root: any) => root.querySelectorAll('.speakers').map((node: any
 const MIC_SIGN = '<M5.25 >';
 const PHONE_SIGN = '<M7.5 2>';
 
+// Holds incantation C55.
 test('under Hearing, a chip for each person heard, in the order given, with letters from each name', async () => {
   const { server, passed, root } = await openInBrowser(listening({ mic: mic('hearing'), speakers: [{ from: 'phone', who: 'Noor Haddad' }, { from: 'mic', host: true }, { from: 'phone', who: 'jo-ann o’neil' }] }));
   assert.deepEqual(chips(root), ['NH', MIC_SIGN, 'JO']);
@@ -2384,6 +2401,7 @@ test('under Hearing, a chip for each person heard, in the order given, with lett
   assert.deepEqual(groupOf(root), ['Hearing Ali Reza, on the PC mic and someone, on a phone.']);
 });
 
+// Holds incantation C55.
 test('no chip with no speakers, an empty list, or a word other than Hearing', async () => {
   const { server, passed, root } = await openInBrowser(listening({ mic: mic('hearing') }));
   assert.deepEqual(groupOf(root), []);
@@ -2748,6 +2766,7 @@ test('GRIM-342: on the PC\'s page the creature sleeps when the voice is muted, a
 
 // GRIM-429 S3.3 and S3.3a: Debug mode, a switch in Wisp settings and a badge, on every page.
 
+// Holds incantation C128.
 test('GRIM-429 claim 12: the Debug mode switch reads and writes debugTrace in Wisp settings on the PC, with its line and, while on, a banner', async () => {
   let wispState = { installed: true, name: 'Wisp', preset: 'wisp', cues: ['One sec.'], customCues: [], nameGatedCues: true, proactiveGroup: false, debugTrace: false };
   const calls: any[] = [];
@@ -2775,6 +2794,7 @@ test('GRIM-429 claim 12: the Debug mode switch reads and writes debugTrace in Wi
   assert.equal(pop.querySelector('.debug-on'), null);
 });
 
+// Holds incantation C128.
 test('GRIM-724: a phone opens the Wisp settings, previews a cue and switches Debug mode and the group rules, which name the host\'s computer', async () => {
   const page = await openWithMic({ answers: { voice_view: ON_WITH_WISP, voice_settings: { data: { wisp: WISP, previewed: true } }, voice_multiplayer: { data: { isOn: true, controls: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [] } } } });
   await page.passed(3000);
@@ -2797,6 +2817,7 @@ test('GRIM-724: a phone opens the Wisp settings, previews a cue and switches Deb
   assert.deepEqual({ ...page.calls('voice_settings').at(-1).body.inputs }, { proactiveGroup: true });
 });
 
+// Holds incantation C128.
 test('GRIM-429 claim 18: while debug mode is on, a phone\'s page shows a Debug mode badge beside the status word, and none while it is off', async () => {
   for (const debug of [true, false]) {
     const view = { ...on({ heard: '', mic: mic('listening') }), host: 'the owner', ...(debug && { debug: true }) };
@@ -2820,6 +2841,7 @@ test('GRIM-429 claim 18: the PC\'s page in the browser shows the badge too while
   assert.equal(page.getElementById('page').querySelector('.debug-badge').textContent, 'Debug mode');
 });
 
+// Holds incantation C115.
 test('GRIM-624 claim 14: the page shows who is in the room with app and state, and each line under its speaker, on a phone too', async () => {
   const inRoom = [{ name: 'Wispy', app: 'claude-code' }, { name: 'Chef', app: 'codex', is: 'answering' }];
   const lines = [{ from: 'mic', who: 'You', to: 'Chef', text: 'How is the build?' }, { from: 'chat', who: 'Chef', joined: true, text: 'It is green.' }];
@@ -2851,6 +2873,7 @@ const chatsOf = (page: any) => popOf(page).querySelector('.chats');
 const buttonIn = (page: any, label: string) => popOf(page).all().find((node: any) => node.tag === 'button' && node.getAttribute('aria-label') === label);
 const HEARS = "What is said here goes to each chat's AI provider, and may also reach devices and browsers signed in to that account.";
 
+// Holds incantation C124, incantation C129.
 test('GRIM-749 claims 12 and 17: the popup lists who is in and who can join, as text, whether the phone room is on or off, and asks only while it is open', async () => {
   const { server, page, press, passed, callsOf } = await openInBrowser(listening(), { hasIntervals: true });
   server.chats = { data: { chats: [WISPY, CHEF, { name: 'Pippa', app: 'claude-code', is: 'gone' }], canJoin: [WORKER] } };
@@ -2907,6 +2930,7 @@ test('GRIM-749: Add and Remove send the id and the name, one press at a time, th
   assert.ok(callsOf('voice_chats').length > 0);
 });
 
+// Holds incantation C124, incantation C130.
 test('GRIM-749: with three chats in, or no service that can add one, the list says why and what to do, and Add sends nothing', async () => {
   const { server, page, press, passed, callsOf } = await openInBrowser(listening(), { hasIntervals: true });
   const three = ['Chef', 'Pippa', 'Trevor'].map(name => ({ name, app: 'codex', what: name.toLowerCase() }));
@@ -2940,6 +2964,7 @@ test('GRIM-749: with three chats in, or no service that can add one, the list sa
   assert.ok(!chatsOf(page), 'claim 16: no list while another app runs voice');
 });
 
+// Holds incantation C124.
 test('GRIM-749 claims 12 and 13: a phone and the page in an app have the same list, with Add and Remove', async () => {
   const list = { chats: [WISPY, CHEF], canJoin: [WORKER] };
   const phone = await openOnPhone('#join=ABCD-EFGH', { ...on({ heard: '', mic: mic('listening') }), host: 'the owner' }, { voice_multiplayer: { data: { isOn: true, joined: [] } }, voice_chats: { data: list } });
@@ -2968,6 +2993,7 @@ test('GRIM-749 claims 12 and 13: a phone and the page in an app have the same li
 
 // --- the drops (GRIM-587; the claims are those of the GRIM-575 spec) ---
 
+// Holds incantation C86.
 test('GRIM-575 claim 9: after its socket closes the phone is hearing again with no press, the same take goes on and sends nothing it heard between, and after 2 minutes without a line the mic is closed', async () => {
   const page = await openWithMic();
   await page.click('Use this phone');
@@ -3012,6 +3038,7 @@ test('GRIM-575 claim 9: after its socket closes the phone is hearing again with 
   assert.equal(page.calls('phone_take').length, 2);
 });
 
+// Holds incantation C86.
 test('GRIM-575 claim 9: a take that gets no answer, or a line lost again while it is out, is tried again, and back online a hung call is not waited for', async () => {
   const page = await openWithMic();
   await page.click('Use this phone');
@@ -3041,6 +3068,7 @@ test('GRIM-575 claim 9: a take that gets no answer, or a line lost again while i
   assert.equal(page.sockets.length, before + 1, 'the hung ticket was sent again at once');
 });
 
+// Holds incantation C87.
 test('GRIM-575 claim 10: after the room closed or voice ended, also one the phone missed, neither its sound nor its mic comes back without a press', async () => {
   // The word of the computer, then a line missed: another mark than before. A second page's takeover is the same.
   for (const miss of [
@@ -3074,6 +3102,7 @@ test('GRIM-575 claim 10: after the room closed or voice ended, also one the phon
   assert.equal(page.sockets.length, 1);
 });
 
+// Holds incantation C88.
 test('GRIM-575 claim 11: failed calls never end the phone\'s page, and come further apart', async () => {
   const page = await openWithMic({ answers: { voice_view: { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } } } });
   await page.passed(2000);
@@ -3087,6 +3116,7 @@ test('GRIM-575 claim 11: failed calls never end the phone\'s page, and come furt
   assert.doesNotMatch(page.seen(), /This page has ended/);
 });
 
+// Holds incantation C88.
 test('GRIM-711: a phone whose key the computer refuses gets Join in place of the page, just opened or in the room, and goes on once it joined', async () => {
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   // `before` is what the phone did while it was still joined, or missing for one whose first call is refused.
@@ -3154,6 +3184,7 @@ test('GRIM-711: calls refused together show one Join, and one refused after the 
   for (const [n, tool] of ['voice_view', 'voice_next'].entries()) assert.ok(page.calls(tool).length > asked[n], `${tool} goes on`);
 });
 
+// Holds incantation C88.
 test('GRIM-711: a phone whose ticket is refused gets Join too, and a room that is off takes no key and shows no Join', async () => {
   const page = await openWithMic();
   await page.passed(3000);
@@ -3170,6 +3201,7 @@ test('GRIM-711: a phone whose ticket is refused gets Join too, and a room that i
   assert.equal(off.kept.get('key'), 'k'.repeat(22));
 });
 
+// Holds incantation C88.
 test('GRIM-711: a tab whose phone joined in another tab takes that key, with no second Join', async () => {
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   const page = await openWithMic({ answers: { voice_view: on } });
@@ -3200,6 +3232,7 @@ test('GRIM-724: a joined phone\'s page has the room\'s button while voice is off
   }
 });
 
+// Holds incantation C88.
 test('GRIM-711: with the room off or the computer silent, a phone says so in its own words', async () => {
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   for (const [fails, says] of [['isOff', /The room is off\./], ['isDown', /The computer does not answer\./]] as const) {
@@ -3215,6 +3248,7 @@ test('GRIM-711: with the room off or the computer silent, a phone says so in its
   }
 });
 
+// Holds incantation C89.
 test('GRIM-575 claim 12: the page never has more than two calls open at once, a ticket included', async () => {
   const page = await openWithMic({ answers: { voice_view: { data: on({ heard: '', mic: mic('listening') }) } } });
   page.server.holds = true;
@@ -3235,6 +3269,7 @@ test('GRIM-575 claim 12: the page never has more than two calls open at once, a 
   assert.equal(joining.sent.filter(one => one.path === '/join').length, 1, 'a join is not');
 });
 
+// Holds incantation C90.
 test('GRIM-575 claim 13: while the phone is in the room and in front the page holds a wake lock, and asks again when it comes back', async () => {
   const page = await openWithMic();
   assert.equal(page.locks.length, 0);
@@ -3250,6 +3285,7 @@ test('GRIM-575 claim 13: while the phone is in the room and in front the page ho
   assert.equal(page.locks.at(-1).released, true);
 });
 
+// Holds incantation C17.
 test('GRIM-779: a line that the computer stops or lowers before the page has decoded it stays silent, or starts low', async () => {
   const page = await openWithMic();
   await page.click('Use this phone');

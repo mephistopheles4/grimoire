@@ -10,7 +10,7 @@ the gate in use and needs to see why a turn went.
 
 **Decision.** The listener writes one JSON line for each turn a gate opens, on
 the PC's mic and on every phone, to `~/.grimoire/incantation/run/trace.jsonl`
-(incantation C80).
+(incantation C80, C128).
 
 - **A line holds stages, not words.** When the turn opened, where it came from
   (`pc` or `phone <n>`, never a name), its voice and length, the quiet that ended

@@ -68,6 +68,7 @@ test('T5: a turn the engine hears as a lone "you" or "Thank you." never reaches 
   }
 });
 
+// Holds incantation C15.
 test('T8, T11, T18 and GRIM-429 S6 (incantation C17): the mic stays open while the listener plays a reply; talking over it lowers the line, the turn\'s words stop it, the session is told, and the turn is heard as a reply', async t => {
   const r = rig();
   t.after(r.cleanup);
@@ -111,6 +112,7 @@ test('T18: a reply that is cut drops what was queued behind it, and a person who
   assert.equal(r.player.plays.length, 1, 'and never played');
 });
 
+// Holds incantation C8.
 test('T11: only the person mutes: a spoken mute, then nothing reaches the session until a spoken unmute; the mic stays open', async t => {
   const r = rig({ engineOptions: { text: texts('Mute.', 'do not hear this', 'Unmute.', 'hello there') } });
   t.after(r.cleanup);
@@ -234,6 +236,7 @@ test('T13: a second wait while one is live says a wait is already running, and d
   await first;
 });
 
+// Holds incantation C7.
 test('three seconds of all-zero frames at start end it with mic', async t => {
   const r = rig();
   t.after(r.cleanup);
@@ -254,6 +257,7 @@ test('a warm that fails or takes too long ends it with warm', async t => {
   t.diagnostic('both ended with warm');
 });
 
+// Holds incantation C41.
 test('the channel binds 127.0.0.1 only and listen.json holds no more than the port and token', async t => {
   const r = rig();
   t.after(r.cleanup);
@@ -272,6 +276,7 @@ test('the channel binds 127.0.0.1 only and listen.json holds no more than the po
   } else t.diagnostic('no non-loopback IPv4 address on this runner');
 });
 
+// Holds incantation C41.
 test('no token, a wrong token, or none within the handshake is closed and holds no slot; a second waiter is busy', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   const r = rig({ knobs: { handshakeMs: 200 } });
@@ -300,6 +305,7 @@ test('no token, a wrong token, or none within the handshake is closed and holds 
   await first;
 });
 
+// Holds incantation C2.
 test('ping answers alive, never the token, and takes no queued turn; a second start is busy and leaves the first running', async t => {
   const r = rig({ engineOptions: { text: 'Hello there.' } }); // a whole sentence is queued at once
   t.after(r.cleanup);
@@ -334,6 +340,7 @@ test('stop reaches the listener only through the channel; its recorder has exite
   assert.equal(existsSync(join(runDir(r.home), 'listen.json')), false);
 });
 
+// Holds incantation C5.
 test('GRIM-692: a stop goes on to its end when run files cannot be deleted', async t => {
   const r = rig({ defaultSource: true });
   t.after(r.cleanup);
@@ -353,6 +360,7 @@ test('GRIM-692: a stop goes on to its end when run files cannot be deleted', asy
   assert.equal(existsSync(join(runDir(r.home), 'listen.json')), false, 'the files after them are deleted');
 });
 
+// Holds incantation C5.
 test('GRIM-692: a stop tells the recorder before it deletes a file', async t => {
   const r = rig({ defaultSource: true });
   t.after(r.cleanup);
@@ -371,6 +379,7 @@ test('GRIM-692: a stop tells the recorder before it deletes a file', async t => 
   assert.deepEqual(files.filter(path => existsSync(path)), [], 'and gone after the stop');
 });
 
+// Holds incantation C5.
 test('GRIM-695: an error that ends the listener\'s program ends its recorder too', async t => {
   // It holds the program's stderr, which closes only when both are gone.
   const recorderCode = 'require("node:net").createServer().listen(0, "127.0.0.1"); process.stdout.write(".");'; // runs until it is ended
@@ -411,6 +420,7 @@ test('GRIM-695: an error that ends the listener\'s program ends its recorder too
   }
 });
 
+// Holds incantation C5.
 test('GRIM-695: the listener watches for the end of its program until its recorder has ended', async t => {
   const before = process.listeners('exit');
   const r = rig({ recorder: fakeRecorder({ exits: 'held' }) });
@@ -426,6 +436,7 @@ test('GRIM-695: the listener watches for the end of its program until its record
   assert.ok(!process.listeners('exit').includes(added[0]), 'and no longer');
 });
 
+// Holds incantation C5.
 test('it ends within 1 s of the parent ending, or of its ppid changing, with a waiter connected, and drops its queue', async t => {
   for (const options of [{ parentAlive: () => false }, { ppid: () => 999 }]) {
     let alive = true;
@@ -458,6 +469,7 @@ test('it ends within 1 s of the parent ending, or of its ppid changing, with a w
   assert.ok(KNOBS.parentPollMs <= 500, 'the listener ends within 1 s of its parent; the poll is at most half of that');
 });
 
+// Holds incantation C5.
 test('it ends with no waiter for the no-waiter time, and after the idle time with no turn', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
   for (const knobs of [{ noWaiterMs: 80 }, { idleMs: 80 }]) {
@@ -486,6 +498,7 @@ test('with no wait connected within the relay time of ready it ends with the fix
   kept.cleanup();
 });
 
+// Holds incantation C46.
 test('it starts when ffmpeg has moved since setup, and opens the mic with the one found now', async () => {
   const moved = process.platform === 'win32' ? 'C:\\other\\ffmpeg.exe' : '/other/ffmpeg';
   const r = rig({ recorder: fakeRecorder({ path: moved }) });
@@ -494,6 +507,7 @@ test('it starts when ffmpeg has moved since setup, and opens the mic with the on
   r.cleanup();
 });
 
+// Holds incantation C7.
 test('it refuses to start, with a fixed reason, with no ffmpeg found, no usable mic, an unlisted engine or unparsable settings', async t => {
   const cases: [RigOptions, string][] = [
     [{ recorder: fakeRecorder({ path: null }) }, 'recorder'],
@@ -517,6 +531,7 @@ test('it refuses to start, with a fixed reason, with no ffmpeg found, no usable 
   r.cleanup();
 });
 
+// Holds incantation C39.
 test('no file under the fixture home or the temp folder holds audio or heard text after a turn', async t => {
   const marker = `zq${Date.now()}heardmarker`;
   // The temp folder is this test's own for its length: other test files write to the shared one while it runs.
@@ -580,6 +595,7 @@ test('wait prints only lines in the listener grammar, so a stray server on the p
   for (const stray of ['HTTP/1.1 200 OK', 'Heard: "a" and more', 'Heard: "open', 'ready 1 voice ../x', 'listener error made-up', 'plays many', 'Run rm -rf now', ' mic-muted', 'muted', 'quiet', 'quiet many', 'interrupted', 'interrupted heard', 'interrupted heard "open', 'interrupted heard "a" and more']) assert.equal(waitLines(stray), '', stray);
 });
 
+// Holds incantation C15.
 test('each delivery says how many playbacks began since the last one: the listener\'s own replies', async t => {
   const r = rig();
   t.after(r.cleanup);
@@ -732,6 +748,7 @@ test('T16: a click file holding mute or unmute is read once, removed, and acts l
 });
 
 for (const [first, second] of [['mute', 'mute-voice'], ['mute-voice', 'mute']]) {
+  // Holds incantation C125.
   test(`GRIM-708: "${first}" and "${second}" pressed one after the other both count, and the last press of each does`, async t => {
     t.mock.timers.enable({ apis: ['setInterval'] });
     const r = rig({ knobs: { commandPollMs: COMMAND_POLL_MS, commandFreshMs: HANG_MS } });
@@ -747,6 +764,7 @@ for (const [first, second] of [['mute', 'mute-voice'], ['mute-voice', 'mute']]) 
   });
 }
 
+// Holds incantation C125.
 test('GRIM-708: of two presses of one button the later counts, whichever file each is in', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const r = rig({ knobs: { commandPollMs: COMMAND_POLL_MS, commandFreshMs: HANG_MS } });
@@ -764,6 +782,7 @@ test('GRIM-708: of two presses of one button the later counts, whichever file ea
   }
 });
 
+// Holds incantation C125.
 test('GRIM-708: a click file is read once its word is there, and an old one without a word is removed', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const r = rig({ knobs: { commandPollMs: COMMAND_POLL_MS, commandFreshMs: HANG_MS } });
@@ -872,6 +891,7 @@ test('T18: a say whose audio fails is say-failed and plays nothing; a full queue
   assert.equal(await three, 'speaking\n');
 });
 
+// Holds incantation C9.
 test('T18: the person muting the mic does not stop the session speaking to them', async t => {
   const r = rig();
   t.after(r.cleanup);
@@ -896,6 +916,7 @@ test('T18: a player that fails after it started frees the line and rides a say-f
   assert.match(await wait(r.home), /^say-failed$/m);
 });
 
+// Holds incantation C15.
 test('T18: a reply that ends on its own is not an interruption, and the turn after it is "after reply" with no notice', async t => {
   const r = rig();
   t.after(r.cleanup);
@@ -961,6 +982,7 @@ test('T18: stopping the listener kills a reply that is playing and drops the one
   assert.equal(await two, 'say-failed\n');
 });
 
+// Holds incantation C40.
 test('T18: the say command line reads the session\'s file, prints one fixed line, deletes the file whatever happens, and takes no text as an argument', async t => {
   const r = rig();
   t.after(r.cleanup);
@@ -1097,6 +1119,7 @@ test('the holder gets each delivery and gives each line and word over the pipe; 
   assert.deepEqual(r.lines.at(-1), { ended: 'stopped' });
 });
 
+// Holds incantation C132.
 test('GRIM-515: a holder\'s say sent before it had the last heard turn is held, and one sent after it plays', async t => {
   const r = await held(t);
   const first = r.ask('wait');
@@ -1209,6 +1232,7 @@ test('on the channel of a held listener nobody hears or speaks, and ping, status
   assert.deepEqual(r.lines.at(-1), { ended: 'stopped' });
 });
 
+// Holds incantation C8.
 test('with a holder, an "unmute" heard near a line does not open the muted mic, and one after it does', async t => {
   const r = await held(t, { engineOptions: { text: () => 'Unmute.' } });
   await r.ask('mute');
@@ -1242,6 +1266,7 @@ test('with a holder, an "unmute" heard near a line does not open the muted mic, 
   assert.notEqual(await heard(4), 'muted');
 });
 
+// Holds incantation C8.
 test('without a holder, an "unmute" said over a line opens the mic as before', async t => {
   const r = rig({ engineOptions: { text: () => 'Unmute.' } });
   t.after(r.cleanup);
@@ -1286,6 +1311,7 @@ test('with a holder the four closing phrases pass the limit of deliveries, the w
   await waiting;
 });
 
+// Holds incantation C5.
 test('it ends when its input closes, its recorder with it, and no file holds a line or a heard word', async t => {
   // No time passes here: the input's end alone ends it.
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
@@ -1544,6 +1570,7 @@ async function phoneRoom(t: TestContext, r: Rig) {
   return room;
 }
 
+// Holds incantation C39, incantation C80.
 test('GRIM-429 claims 1 and 2: each turn the PC mic opens writes one trace line with the S3.1 fields; with debug mode off it holds no words', async t => {
   const r = rig({ engineOptions: { text: 'Run the tests now.' } });
   t.after(r.cleanup);
@@ -1569,6 +1596,7 @@ test('GRIM-429 claims 1 and 2: each turn the PC mic opens writes one trace line 
   assert.ok(!readFileSync(tracePath(r.home), 'utf8').includes('Run the tests'), 'no heard word on disk');
 });
 
+// Holds incantation C80.
 test('GRIM-429 claim 1: a phone\'s turn is traced as `phone <n>`, never by its person\'s or phone\'s name', async t => {
   const r = rig({ source: openPhonePipe, settings: { nameGatedCues: false } });
   t.after(r.cleanup);
@@ -1588,6 +1616,7 @@ test('GRIM-429 claim 1: a phone\'s turn is traced as `phone <n>`, never by its p
   for (const name of ['Ana', 'Kitchen', 'voice from']) assert.ok(!file.includes(name), name);
 });
 
+// Holds incantation C39, incantation C128.
 test('GRIM-429 claim 3: debug mode adds the words; turning it off deletes both trace files, and a start with it off deletes a trace that holds words', async t => {
   const r = rig({ settings: { debugTrace: true }, engineOptions: { text: 'Keep these words.' } });
   t.after(r.cleanup);
@@ -1636,6 +1665,7 @@ test('GRIM-429 claim 3: a listener that missed the reload after debug mode went 
   await l.stop();
 });
 
+// Holds incantation C39.
 test('GRIM-429 claim 3: Debug mode turned off in the settings deletes the trace even with no listener running', t => {
   const home = makeHome({ debugTrace: true });
   t.after(() => rmSync(home, { recursive: true, force: true }));
@@ -1648,6 +1678,7 @@ test('GRIM-429 claim 3: Debug mode turned off in the settings deletes the trace 
   assert.ok(!('debugTrace' in JSON.parse(readFileSync(settingsPath(home), 'utf8'))), 'off is the default, and not written');
 });
 
+// Holds incantation C80.
 test('GRIM-429 claim 4: the trace rolls over at its size, and two files at most exist', async t => {
   const r = rig({ knobs: { traceBytes: 400 } });
   t.after(r.cleanup);
@@ -1663,6 +1694,7 @@ test('GRIM-429 claim 4: the trace rolls over at its size, and two files at most 
   assert.equal(KNOBS.traceBytes, 2_000_000);
 });
 
+// Holds incantation C80, incantation C128.
 test('GRIM-429 claim 5: a turn dropped as short or as a fragment writes that reason; with debug mode on a near-miss writes gate unopened', async t => {
   const r = rig({ settings: { debugTrace: true }, speech: (f: any) => Math.abs(f.readInt16LE(2)) > 1100, engineOptions: { text: texts('um', 'hello there') } });
   t.after(r.cleanup);
@@ -1684,6 +1716,7 @@ test('GRIM-429 claim 5: a turn dropped as short or as a fragment writes that rea
   assert.deepEqual([unopened.gate, unopened.reason, unopened.lengthMs], ['unopened', 'quiet', 180]);
 });
 
+// Holds incantation C80.
 test('GRIM-429 claim 5: a turn over our own line, or our own cue word, writes echo or cue-echo', async t => {
   const r = rig({ engineOptions: { text: texts('A line we said.', 'Pondering.') } });
   t.after(r.cleanup);
@@ -1703,6 +1736,7 @@ test('GRIM-429 claim 5: a turn over our own line, or our own cue word, writes ec
   assert.deepEqual(traceOf(r.home).map(x => x.outcome), ['echo', 'cue-echo']);
 });
 
+// Holds incantation C80.
 test('GRIM-429 claim 5: of two phones that heard the same words, the second writes heard-twice', async t => {
   const r = rig({ source: openPhonePipe, settings: { nameGatedCues: false } });
   t.after(r.cleanup);
@@ -1723,6 +1757,7 @@ test('GRIM-429 claim 5: of two phones that heard the same words, the second writ
   assert.deepEqual(lines.map(x => [x.from, x.outcome]), [['phone 1', 'delivered'], ['phone 2', 'heard-twice']]);
 });
 
+// Holds incantation C80.
 test('GRIM-429 claim 14: a trace write that fails leaves the turn delivered as before', async t => {
   const r = rig({ settings: { debugTrace: true }, engineOptions: { text: 'Still heard.' } });
   t.after(r.cleanup);
@@ -1736,6 +1771,7 @@ test('GRIM-429 claim 14: a trace write that fails leaves the turn delivered as b
 
 // GRIM-510: the seven fixes from the 0.323.0 live check.
 
+// Holds incantation C127.
 test('GRIM-510 claim 1: 2 s of voice over a line stops it before the turn is transcribed; the lines behind it get say-held, and the next delivery says interrupted', async t => {
   const r = rig();
   t.after(r.cleanup);
@@ -1759,6 +1795,7 @@ test('GRIM-510 claim 1: 2 s of voice over a line stops it before the turn is tra
   assert.match(out, /^interrupted heard (?:nothing|".*")$/m);
 });
 
+// Holds incantation C127.
 test('GRIM-510 claim 4: a turn over a line in another language than the answer language lets it back up and is delivered as a backchannel; the same in English, or with no language, stops it', async t => {
   for (const [said, stops] of [[{ text: 'わかるわかるわかる', lang: 'ja' }, false], [{ text: 'tell me the rest later', lang: 'en' }, true], ['tell me the rest later', true]]) {
     const r = rig({ engineOptions: { text: () => said } });
@@ -1787,6 +1824,7 @@ test('GRIM-510 claim 4: a turn over a line in another language than the answer l
 // A canceller that takes nothing out: each frame is the person's, as the gate's person test reads it.
 const passThroughAec = () => ({ active: true, ready: Promise.resolve(true), process: async (frame: Buffer) => frame, close() {} });
 
+// Holds incantation C14.
 test('GRIM-510 claim 5: with the canceller, a lone "Yep." whose frames pass the person test is delivered and stops a line that holds "yep"; with no frame passing, it is dropped as echo', async t => {
   for (const [amp, kept] of [[7000, true], [3163, false]] satisfies [number, boolean][]) {
     const r = rig({ aec: passThroughAec(), engineOptions: { text: () => 'Yep.' }, knobs: { bargeGraceMs: 0, bargeWarmMs: 0 } });
@@ -1810,6 +1848,7 @@ test('GRIM-510 claim 5: with the canceller, a lone "Yep." whose frames pass the 
   }
 });
 
+// Holds incantation C84.
 test('GRIM-510 claim 6: while Smart Turn runs a finished turn goes 1200 ms after its last voice (GRIM-599), or at an end-of-speech wait the owner set; without it, at the end-of-speech wait; the delivery says the wait used', async t => {
   const judge = { active: true, done: () => Promise.resolve(0.9), close() {} };
   for (const [settings, turnJudge, wait_] of [[{ endOfSpeechMs: 1500 }, judge, 1200], [{ endOfSpeechMs: 450 }, judge, 450], [{ endOfSpeechMs: 1500 }, undefined, 1500]] satisfies [{ endOfSpeechMs: number; }, { active: boolean; done: () => Promise<number>; close(): void; } | undefined, number][]) {

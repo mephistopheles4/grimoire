@@ -120,6 +120,7 @@ test('the newest lines said are read, and a file that is absent, too long or not
   }
 });
 
+// Holds incantation C114.
 test('the chats that are in the room are read, and a file that is absent, old or not in its one shape names nobody', () => {
   const path = join(run, 'joined');
   assert.deepEqual(readJoined(home, NOW), []);

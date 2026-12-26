@@ -239,6 +239,7 @@ test('S5.5: an ended certificate listens nowhere, and with none one is made', as
 
 // --- claim 4: both halves of a joined phone's key ---
 
+// Holds incantation C34.
 test('S6.1: Join needs the code: none or a wrong one is refused, and it is taken in any case, with or without its hyphen', async () => {
   const { access, port } = await serve();
   const join = (code?: string | number) => ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', ...(code === undefined ? {} : { code }) }) });
@@ -269,6 +270,7 @@ test('S6.1: a new code at each on, of 40 random bits that are not easily taken f
   assert.ok(typeof (await join(second)).json.key === 'string');
 });
 
+// Holds incantation C50.
 test('S6.1: an address that sends ten wrong codes in a minute is refused before its code is checked, and a minute on it may try again', async () => {
   const { port, held } = await serve();
   const join = (code?: string | number) => ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', code }) });
@@ -376,6 +378,7 @@ test('claim 5: a call that S7.6 does not list is refused, and so is any mute at 
   assert.ok(held.calls.every(({ tool }) => tool !== 'voice_setup' && tool !== 'voice_mute'));
 });
 
+// Holds incantation C41.
 test('claim 5: an upgrade with a wrong Host or Origin, or without the ticket, is refused, on /socket and on /listen alike', async () => {
   const { port } = await serve();
   const phone = await joined(port);
@@ -484,6 +487,7 @@ test('claim 5: a connection that stalls in its handshake, or in its headers, is 
   await comes(closed(slow), 'a connection that stalls in its headers is closed');
 });
 
+// Holds incantation C50.
 test('claim 5: a phone\'s two calls and its opening sound socket fit at once, and a fourth connection from one address is refused', async () => {
   const { port } = await serve();
   const open = () =>
@@ -635,7 +639,7 @@ const asBefore = (folder: string, isMarked: (person: string) => boolean) => {
   writeFileSync(file, JSON.stringify(phones.map(({ isUnmarked, ...phone }) => ({ ...phone, mine: isMarked(phone.person as string) }))));
 };
 
-// Holds brigade-service C179.
+// Holds brigade-service C179, incantation C94.
 test('GRIM-726: after an update from any older version the room stays on and an unmarked phone stays joined, with its key', async () => {
   for (const kept of ['', 'brigade\n']) {
     const folder = folderNow();
@@ -656,6 +660,7 @@ test('GRIM-726: after an update from any older version the room stays on and an 
   }
 });
 
+// Holds incantation C94.
 test('GRIM-726: a list of joined phones that does not read is set aside, and the status says so until off', async () => {
   const folder = folderNow();
   writeFileSync(join(folder, 'phones.json'), '[{"person":');
@@ -666,6 +671,7 @@ test('GRIM-726: a list of joined phones that does not read is set aside, and the
   assert.equal('isListLost' in access.status(), false);
 });
 
+// Holds incantation C94.
 test('GRIM-735: a saved phone whose name is refused now stays joined with its key, under the name of one that gave none, and so do the others', () => {
   for (const refused of ['Anna \u0531', 'Gio \u10d2', 'Kim\u3164']) {
     const folder = folderNow();
@@ -685,6 +691,7 @@ test('GRIM-735: a saved phone whose name is refused now stays joined with its ke
   }
 });
 
+// Holds incantation C94.
 test('GRIM-724: a phone that an older version marked as the owner\'s takes the computer\'s display name once; with none set, its name becomes that name', () => {
   const folder = folderNow();
   const people = () => openPhoneStore(folder).list().map(({ person }) => person);
@@ -734,6 +741,7 @@ test('S4.1: the switch outlives a restart of the service, and off does not', asy
 
 // --- S4.2: the one network ---
 
+// Holds incantation C34.
 test('claim 1: only the lowest default route, one Ethernet or Wi-Fi adapter on a Private network, is listened on', () => {
   const wifi = { metric: 35, address: '192.168.1.23', media: 'Native 802.11', isVirtual: false, isHardware: true, profile: 'Private' };
   assert.deepEqual(pickNetwork([wifi], 'DESKTOP-ABC'), { address: '192.168.1.23', name: 'desktop-abc' });
@@ -1597,6 +1605,7 @@ test('claim 7, S3.3: with voice off at the PC there is no mic to take, and a pho
   assert.deepEqual(await ask(port, '/call', { ...keys, body: JSON.stringify({ tool: 'phone_take' }) }).then(a => a.json), { refused: PHONE_SAYS.noSocket });
 });
 
+// Holds incantation C17.
 test('claim 15 and GRIM-429 claim 15: every line plays on every joined phone with an open socket, /socket or /listen, with or without its mic open; a level and a stop reach each; no phone answers for a line', async t => {
   const home = join(work, `home-${places}`);
   const { pipe, heard } = await fakeListener(home);
@@ -1772,6 +1781,7 @@ test('S7.7, S8.1: the worklet is served at its one path, and the page\'s policy 
   assert.equal((await ask(port, '/worklet.js')).status, 405, 'a POST is no way to it');
 });
 
+// Holds incantation C50.
 test('S7.4: an open socket leaves its address\'s three connections, and one address holds at most two sockets', async t => {
   const home = join(work, `home-${places}`);
   const { port } = await serve({ home });
@@ -1797,6 +1807,7 @@ test('S7.4: an open socket leaves its address\'s three connections, and one addr
   t.after(() => ana.socket.destroy());
 });
 
+// Holds incantation C37.
 test('S6.1: a phone that joined with a name may change it with a take, by Join\'s rules; its id and key stay, the computer\'s display name is as free as any, and a disconnect still ends it', async t => {
   const home = join(work, `home-${places}`);
   const { pipe, heard } = await fakeListener(home);
@@ -2462,6 +2473,7 @@ test('a service that takes a stale lock over keeps who joined the room that ende
 
 // --- the drops (GRIM-587; the claims are those of the GRIM-575 spec) ---
 
+// Holds incantation C87.
 test('GRIM-575 claim 10, S4.3: off and erase tell each open page that the room closed, and the ticket\'s mark changes with each on and each voice', async t => {
   const home = join(work, `home-${places}`);
   const run = join(home, '.grimoire', 'incantation', 'run');
@@ -2504,6 +2516,7 @@ test('GRIM-575 claim 10, S4.3: off and erase tell each open page that the room c
   }
 });
 
+// Holds incantation C91.
 test('GRIM-575 claim 14: on Windows an open room outlives up to two unread checks with the same addresses, none after a sleep, and closes at once on any other refusal', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const good = { address: ADDRESS, name: NAME };
@@ -2554,6 +2567,7 @@ test('GRIM-575 claim 14: on Windows an open room outlives up to two unread check
   await closes('unread');
 });
 
+// Holds incantation C92.
 test('GRIM-575 claim 15: the service\'s log names each kind of drop with a count, and no address, name or word', async t => {
   // One line a reason a minute at most.
   t.mock.timers.enable({ apis: ['setInterval'] });
@@ -2607,6 +2621,7 @@ test('GRIM-575 claim 15: the service\'s log names each kind of drop with a count
 
 // --- who may ask, and what stays paired (the claims are those of the GRIM-575 spec) ---
 
+// Holds incantation C93.
 test('GRIM-575 claim 3: the service takes on, link, renew and erase only with the mod\'s proof, and off and disconnect without one', async t => {
   const folder = join(work, `proof-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
@@ -2652,6 +2667,7 @@ test('GRIM-575 claim 3: the service takes on, link, renew and erase only with th
   assert.match(await member.call('status', { engine: { config: work, phone: { off: {} } } }), /^Refused: /);
 });
 
+// Holds incantation C94.
 test('GRIM-575 claim 4, GRIM-724: every phone is still joined after off and on, until 90 days unused', async () => {
   for (const host of [{}, { keepsSwitch: false }]) {
     const { access, port, folder, held } = await serve(host);
@@ -2670,6 +2686,7 @@ test('GRIM-575 claim 4, GRIM-724: every phone is still joined after off and on, 
   }
 });
 
+// Holds incantation C94.
 test('GRIM-575 claim 5: the key\'s cookie lasts 90 days and is sent again with each ticket', async () => {
   const { port } = await serve();
   const phone = await joined(port);
@@ -2678,6 +2695,7 @@ test('GRIM-575 claim 5: the key\'s cookie lasts 90 days and is sent again with e
   assert.deepEqual((await ask(port, '/ticket', phone)).headers['set-cookie'], [set]);
 });
 
+// Holds incantation C98.
 test('GRIM-575 claim 7: disconnect makes a new join code, so neither the phone\'s key nor the code from before lets it in', async () => {
   let made = 0;
   const codes = ['ABCD-EFGH', 'JKLM-NPQR'];
@@ -2690,6 +2708,7 @@ test('GRIM-575 claim 7: disconnect makes a new join code, so neither the phone\'
   assert.deepEqual(again.json, { refused: PHONE_SAYS.code });
 });
 
+// Holds incantation C99.
 test('GRIM-575 claim 8: no file or log holds the join code', async t => {
   const folder = join(work, `secrets-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
