@@ -1422,7 +1422,7 @@ for (const [skill, path] of SKILL_PAGES) {
 test('in a Claude chat the card of a page in the browser says where the page is and makes no call, or one when the opening result never comes', IN_CHROME, async () => {
   const { client, openedUrls } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
   const openTab = await getBrowser();
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX }, ...inClaude('toolu_1') });
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'browser' }, ...inClaude('toolu_1') });
   const copy = await openTab(openedUrls[0]!);
   cleanups.push(() => copy.close());
   await goesLive(copy);
@@ -1542,7 +1542,7 @@ test('in a Claude chat the card of a page that no browser opened says so', IN_CH
   const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS, opener: () => opens() });
   const openTab = await getBrowser();
   const cardOf = async (card: string, opening: Mount['opening']) => {
-    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX }, ...inClaude(card) });
+    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'browser' }, ...inClaude(card) });
     const host = await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE);
     const pane = await openTab(host.urlOf(0, { card, opening }));
     cleanups.push(() => pane.close());
@@ -1647,6 +1647,7 @@ for (const [skill, path] of SKILL_PAGES) {
     await waitFor(() => again.iframeJs(pressing('Reset')), 'the page shows Reset');
     await isEmpty('toolu_1', again);
     assert.equal(await again.iframeJs(shows), before);
+    if (skill === 'contract') assert.match(await again.iframeJs('document.body.innerText'), /cleared from this page, and from what this card keeps\./);
 
     await again.iframeJs(change);
     for (const step of BEFORE_SEND[skill]) await waitFor(() => again.iframeJs(step), 'the page is ready to send');

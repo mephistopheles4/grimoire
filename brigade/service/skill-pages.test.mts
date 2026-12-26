@@ -1184,7 +1184,8 @@ test('a Claude chat that draws is offered the page with its tool, and one that d
   const [open, ...others] = drawn.map(({ _meta, ...tool }) => tool).filter(({ name }) => name !== 'skill_page_sync');
   const { description, inputSchema, ...opens } = before[0]!;
   assert.deepEqual([{ ...open, description, inputSchema }, ...others], [{ ...opens, description, inputSchema }, ...before.slice(1)]);
-  assert.ok(open!.description.startsWith(`${description} In this chat the page opens in the browser. Pass \`surface\` \`mcp-app\` only when the person asks for the page in the chat. `));
+  assert.ok(open!.description.startsWith(`${description} In this chat the page opens in the chat, but a page of the kind \`page\` in the browser. `));
+  assert.match(open!.description, /Pass `surface` `browser` when the person asks for the browser, and in plan mode/);
   const choices = (tools: any[], name: string, prop: string) => (tools.find(tool => tool.name === name)!.inputSchema as any).properties[prop].enum;
   assert.deepEqual(choices(drawn, 'skill_page_open', 'skill'), [...choices(before, 'skill_page_open', 'skill'), 'self-check']);
   const codex = ext.tools({ ...who, host: 'codex', client: undefined });
@@ -1228,7 +1229,7 @@ test("in Claude only a call with the page's own mark reaches skill_page_sync, an
   assert.equal((await page({ op: 'state', pageId, view, state: { sel: 'x' } })).structuredContent!.ok, true);
 });
 
-test('a Claude chat opens a page in the chat only when the call asks for that by name, and no answer holds what is on the page (GRIM-719)', async () => {
+test('a Claude chat opens a page in the chat unless the call names the browser, and no answer holds what is on the page (GRIM-719)', async () => {
   const { dir, openedUrls, notices, call, page } = claudeTools();
   const holdsNothing = ({ content, structuredContent }: Awaited<ReturnType<PageTools['callTool']>>, what: string) => {
     for (const key of NO_DATA) assert.ok(!(key in structuredContent!), `${what}: ${key}`);
@@ -1236,10 +1237,13 @@ test('a Claude chat opens a page in the chat only when the call asks for that by
   };
   const data = { title: 'Box', note: 'ANSWER-ON-PAGE' };
   for (const [args, opens] of [
-    [{ skill: 'contract', data }, true],
-    [{ skill: 'contract', data, surface: 'browser' }, true],
-    [{ skill: 'page', path: writePage(dir), surface: 'mcp-app' }, true],
+    [{ skill: 'contract', data }, false],
+    [{ skill: 'eagle-eye', data }, false],
+    [{ skill: 'groundtrack', data }, false],
     [{ skill: 'contract', data, surface: 'mcp-app' }, false],
+    [{ skill: 'contract', data, surface: 'browser' }, true],
+    [{ skill: 'page', path: writePage(dir) }, true],
+    [{ skill: 'page', path: writePage(dir), surface: 'mcp-app' }, true],
   ] as const) {
     const what = JSON.stringify(args);
     const before = openedUrls.length;
@@ -1397,10 +1401,21 @@ test('in a Claude chat a contract page whose held call never comes is not live a
   assert.deepEqual((await page({ op: 'poll', pageId, view, rev, hold: true })).structuredContent!.commands, []);
 });
 
+test('in a Claude chat a page asked for in the browser opens there, also with the id of its card (GRIM-719)', async () => {
+  const { call, page, openedUrls } = claudeTools();
+  const asked = { skill: 'eagle-eye', data: { title: 'Box' } };
+  const { pageId } = (await call('skill_page_open', asked, 'toolu_1')).structuredContent!;
+  const { view, rev } = (await page({ op: 'init', card: 'toolu_1', quiet: true })).structuredContent!;
+  const moved = (await call('skill_page_open', { ...asked, pageId, surface: 'browser' }, 'toolu_2')).structuredContent!;
+  assert.deepEqual([moved.surface, moved.inBrowser, openedUrls.length], ['browser', true, 1]);
+  assert.deepEqual((await page({ op: 'submit', pageId, view, rev, text: 'mine' })).structuredContent, { ok: true }, 'the card still sends what the person did there');
+  assert.equal((await call('skill_page_open', { ...asked, pageId: moved.pageId, surface: 'browser' }, 'toolu_3')).structuredContent!.pageId, moved.pageId, 'a page in the browser is reloaded there');
+});
+
 test('in Claude the card of a page in the browser leaves the browser copy the live one, and Open in browser gives the link only when nothing opened (GRIM-719)', async () => {
   let opens: () => unknown = () => undefined;
   const { call, page, openedUrls } = claudeTools({ opener: () => opens() });
-  const opened = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } }, 'toolu_1');
+  const opened = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'browser' }, 'toolu_1');
   const { pageId } = opened.structuredContent!;
   const { ws } = await signIn(openedUrls[0]!);
   assert.deepEqual((await page({ op: 'init', card: 'toolu_1', take: true })).structuredContent, { ok: true, pageId, inBrowser: true, isShown: true });
@@ -1422,7 +1437,7 @@ test('in Claude the card of a page in the browser leaves the browser copy the li
   assert.ok(!('url' in (await popout())));
   opens = () => false;
   assert.match((await popout()).url, /^http:\/\/127\.0\.0\.1:/);
-  const unopened = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } }, 'toolu_3');
+  const unopened = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'browser' }, 'toolu_3');
   assert.match(unopened.content[0].text, /\npage_id: \S+ surface=browser not_shown$/);
   assert.match(unopened.structuredContent!.url, /^http:\/\/127\.0\.0\.1:/);
   opens = () => { throw new Error('spawn ENOENT'); };
@@ -1433,7 +1448,7 @@ test('in Claude the card of a page in the browser leaves the browser copy the li
 function undrawnTools(t: TestContext, opener?: () => unknown) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const tools = claudeTools({ undrawnMs: undefined, ...(opener ? { opener } : {}) });
-  const open = async (card: string, more: Args = {}) => (await tools.call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app', ...more }, card)).structuredContent!;
+  const open = async (card: string, more: Args = {}) => (await tools.call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, ...more }, card)).structuredContent!;
   return {
     ...tools, open,
     /** The 5 s after an answer go by, but for `less` of them. */
@@ -1484,7 +1499,7 @@ test('after a page that Claude never asked for, the next ones open in the browse
   await open('toolu_1');
   pass();
   await until(() => notices.length === 1, 'the chat hears of it');
-  const { content, structuredContent } = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app' }, 'toolu_2');
+  const { content, structuredContent } = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } }, 'toolu_2');
   assert.deepEqual([structuredContent!.surface, structuredContent!.inBrowser, openedUrls.length], ['browser', true, 2]);
   assert.deepEqual(content[0].text.split('\n').slice(-2), [UNDRAWN_SAYS.shown, `page_id: ${structuredContent!.pageId} surface=browser`]);
   asks();
@@ -1545,7 +1560,7 @@ test('when no browser can be started for a page that Claude did not show, the ch
     assert.match(notices[0]!.text, / NEXT: Call skill_page_open again with this pageId /);
     assert.doesNotMatch(notices[0]!.text, /127\.0\.0\.1/);
     assert.equal((await open('toolu_2', { pageId })).url, openedUrls[0]);
-    const later = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app' }, 'toolu_3');
+    const later = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } }, 'toolu_3');
     assert.equal(later.content[0].text.split('\n').at(-2), UNDRAWN_SAYS.notShown);
     assert.equal(later.structuredContent!.url, openedUrls[1]);
     real();

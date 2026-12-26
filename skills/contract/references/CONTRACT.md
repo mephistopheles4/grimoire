@@ -1,6 +1,6 @@
 # Contract: contract
 
-Version: 0.23.0
+Version: 0.24.0
 Kind: skill
 Level: Thorough
 
@@ -200,13 +200,18 @@ not show this skill finds them in a contract it helped write.
   and never presses Reset for the person. Once the draft is deleted, clearing
   the browser's stored data is the last way left to clear saved answers: for
   `127.0.0.1` when the page was hosted in a browser, and for pages opened from
-  disk when it was opened as a file.
+  disk when it was opened as a file. In a Claude chat it says instead that the
+  answers stay with the page's card, and what was sent on this computer, until
+  Reset is pressed there (*Proposed*, 0.24.0).
 - *Proposed* (0.21.0). It opens the page through Brigade MCP (`skill_page_open`
   with `skill: 'contract'`, `path: '<folder>/draft.interview.json'`), and takes
   the answer block that the person sends (via Claude Code relay, MCP App
   `ui/message`, or `skill_page_wait`). When the person answers a question or asks
   for a change, in chat or by voice, it puts that on the page via
-  `skill_page_act` (*Proposed*, 0.23.0), and nothing else on their behalf. That
+  `skill_page_act` (*Proposed*, 0.23.0), and nothing else on their behalf. In a
+  Claude chat the page opens in the chat and is filled in the same way until the
+  send; when it can't be read or worked there, the person answers on the page and
+  the skill talks them through it in chat (*Proposed*, 0.24.0). That
   needs no further yes, and counts as the person's answer. It
   still asks in chat about each term that can do damage. It does not reload the
   page via `skill_page_open` while the person answers unless a new draft was
@@ -323,7 +328,7 @@ decide not to, from these parts alone.
 | The validator, `claude plugin validate --strict '<path>'` | To validate the built file. A deterministic check must be code, not a model's opinion. A quote mark in the path is written inside the single quotes as the shell needs it, and a path that holds a control character is refused. *Proposed* (0.20.0) |
 | `claude plugin eval`, with `--max-cost-usd` and `--no-publish` | To run eval cases it wrote, only after the person's confirmation, each time. One confirmation never covers the next run |
 | The interview script, `scripts/render.mjs`, with `--version`, `--new-folder`, `--check`, `--out`, `--answers` and `--clean`, every path single-quoted, a quote mark in it written as the shell needs it (*Proposed*, 0.20.0) | The script makes the scratch folder, renders the page, checks the pasted block and prints the change list, so the skill does not retell it. **Decided** |
-| The Brigade MCP skill-page tools (`skill_page_open`, `skill_page_read`, `skill_page_act`, `skill_page_wait`, `skill_page_close`), backed by `scripts/page.mjs` and `brigade/service/` | Opens the hiring page in an MCP App pane (`ui://brigade/pages/skill-page.html`) or on `127.0.0.1` in the person's browser, brings the validated answer block back with no paste, and lets the skill open a question on the page, and fill in or change an answer there on the person's words. *Proposed* (0.21.0; opening a question and filling in an answer, 0.23.0) |
+| The Brigade MCP skill-page tools (`skill_page_open`, `skill_page_read`, `skill_page_act`, `skill_page_wait`, `skill_page_close`), backed by `scripts/page.mjs` and `brigade/service/` | Opens the hiring page in an MCP App pane (`ui://brigade/pages/skill-page.html`), in a Claude chat, or on `127.0.0.1` in the person's browser, brings the validated answer block back with no paste, and lets the skill open a question on the page, and fill in or change an answer there on the person's words. *Proposed* (0.21.0; opening a question and filling in an answer, 0.23.0) |
 | The project's own way of opening a pull request, such as `git` and its host's command line | To put a change to a contract, and its built file, in front of the person for the final go. **Decided** that it opens one; the tool, *Proposed* (0.22.0) |
 | `references/binding-claude.md`, `binding-antigravity.md`, `binding-codex.md` | To map an agent's plain capabilities to the tool it is built for. One file per tool, each with the tool version it was last checked against. The split is **Decided**; the files' text is **Confirmed** |
 
@@ -372,7 +377,8 @@ the skill says so then.
 exists only when the person asks for one, saying where it is kept and what it
 holds. **Decided:** the one exception is the hiring page, which keeps
 answers, and the light or dark choice, in the browser until the person
-presses Reset; Reset leaves the light or dark choice.
+presses Reset; Reset leaves the light or dark choice. *Proposed* (0.24.0): in a
+Claude chat they are kept with the page's card in the app, also until Reset.
 
 **What it needs to run** (**Decided**): Node.js 24 or later, for the
 interview script, behind the frontmatter line
@@ -395,7 +401,7 @@ waits for:
 | Make the scratch folder (`--new-folder`) | None needed |
 | Write the draft and the pasted answer block with its file-write tool, never through a shell: the block verbatim, fence and all, as `answers.json`, before the check | None needed |
 | Write the page with the script (`--out`) | None needed |
-| *Proposed* (0.21.0). Host the hiring page via Brigade MCP (`skill_page_open`), in an MCP App pane or in the person's browser on `127.0.0.1` | None needed. The person can ask for the static `--out` file |
+| *Proposed* (0.21.0). Host the hiring page via Brigade MCP (`skill_page_open`), in an MCP App pane, in a Claude chat (*Proposed*, 0.24.0) or in the person's browser on `127.0.0.1` | None needed. The person can ask for the static `--out` file |
 | *Proposed* (0.23.0). Open a question on the page, or show the next one, via `skill_page_act` | None needed |
 | *Proposed* (0.21.0, widened in 0.23.0). Fill in or change an answer on the page via `skill_page_act`, never the `why` | The person's answer, or their ask for the change, in chat or by voice |
 | Delete the draft (`--clean --draft`) | Your confirmation to the offer to delete it |

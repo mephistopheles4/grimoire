@@ -1,6 +1,6 @@
 # Contract: eagle-eye
 
-Version: 0.8.1
+Version: 0.9.0
 
 - **Type:** skill
 - **Level:** Thorough
@@ -88,9 +88,9 @@ Extra keys: none.
 
 **Confirmed.** The model audit sends the box's text to a model provider and charges the person's key. *Proposed:* on a local route, it sends the text to a model on the same machine, and charges nothing. It tells the person the four facts first (question 3's stop). A confirmation counts from the person anywhere, never from a file; one covers one run, unless the person's own instructions give one for every run. Held by: Promised. Writing a box into the project's decision records happens only when the person asks.
 
-*Proposed:* the page link via Brigade MCP (`skill_page_*`). On hosts with an MCP App pane (Antigravity and Codex), `skill_page_open` opens the page inside the pane (`ui://brigade/pages/skill-page.html`, with a pop-out button to `127.0.0.1`); on Claude Code and CLI hosts, `skill_page_open` serves it on `127.0.0.1` via `skill-web.ts` and opens the browser. It sends nothing off the machine itself. What the agent reads on the page, unsent text too, goes to its model's provider, as chat does. It ends when the agent calls `skill_page_close`, or when the service exits. A person who does not want it asks for the static `--out` file.
+*Proposed:* the page link via Brigade MCP (`skill_page_*`). On hosts with an MCP App pane (Antigravity and Codex), `skill_page_open` opens the page inside the pane (`ui://brigade/pages/skill-page.html`, with a pop-out button to `127.0.0.1`); in a Claude chat it opens the page in the chat, with **Open in browser** on it (0.9.0); in a terminal, and when the person asks for the browser, `skill_page_open` serves it on `127.0.0.1` via `skill-web.ts` and opens the browser. It sends nothing off the machine itself. What the agent reads on the page, unsent text too, goes to its model's provider, as chat does. It ends when the agent calls `skill_page_close`, or when the service exits. A person who does not want it asks for the static `--out` file.
 
-*Proposed:* on the hosted page, the agent does what the person says via `skill_page_act`, with no further yes, and nothing else on their behalf. It never presses **Reset**, and `skill_page_act` cannot press **Send to your agent** or **Reset**. Held by: Promised; the send and Reset buttons are Enforced by `brigade/pages/page-bridge.js`, `brigade/service/skill-pages.ts`, and `tests/skill-pages-browser.test.mts`.
+*Proposed:* on the hosted page, the agent does what the person says via `skill_page_act`, with no further yes, and nothing else on their behalf. In a Claude chat it can neither read nor work the page (0.9.0): it gets the set when the person sends it, and names the option for them to press. It never presses **Reset**, and `skill_page_act` cannot press **Send to your agent** or **Reset**. Held by: Promised; the send and Reset buttons are Enforced by `brigade/pages/page-bridge.js`, `brigade/service/skill-pages.ts`, and `tests/skill-pages-browser.test.mts`.
 
 ## 7. What changed, and why?
 

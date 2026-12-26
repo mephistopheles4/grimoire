@@ -160,7 +160,7 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   the host's MCP App pane (`ui://brigade/pages/skill-page.html`,
   `connect-src 'none'`, `require-trusted-types-for 'script'`, `'sha256-...'`
   script hashes), synced through app-only `skill_page_sync`. The same holds in a
-  Claude Code chat whose app says that it draws pages, when the call names `mcp-app` or is the self-check. For
+  Claude Code chat whose app says that it draws pages, unless the call names `browser` or the kind `page`. For
   every other call in Claude Code, for CLI hosts, and for pop-outs from an MCP App pane,
   `skill-web.ts` serves
   concurrent pages on `127.0.0.1` on a kept port (`<data>/skill-pages-port.json`,
