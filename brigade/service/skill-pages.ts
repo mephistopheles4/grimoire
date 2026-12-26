@@ -2,7 +2,7 @@
 // and untrusted data escaping/envelopes (GRIM-465).
 
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { pageOf, viewOf } from '../apps.mjs'
@@ -119,6 +119,8 @@ export type SkillPageSession = {
   appAttached: boolean
   closed: boolean
   savedState: unknown
+  /** When the person did what `savedState` holds. */
+  stateAt: number
   epoch: string
   version: number
   /** Which data the page has: one more at each reload that changes it. */
@@ -309,6 +311,9 @@ export function openSkillPages(options: SkillPagesOptions) {
    */
   const isQuiet = (session: SkillPageSession) => !pageOf(session.host) && session.skill !== SELF_CHECK && session.surface === 'mcp-app' && !session.appAttached
 
+  /** A date to come is none: this computer's clock was set back since, and it would stop all that the person does until then. */
+  const past = (at = 0) => (at <= now() ? at : 0)
+
   const isKey = (key: unknown): key is string => typeof key === 'string' && key !== '' && sanitizeStateKey(key) === key
 
   /** Why the lead can't read or work the page now. */
@@ -331,46 +336,57 @@ export function openSkillPages(options: SkillPagesOptions) {
     wakePolls(session.pageId)
   }
 
-  /** Keeps the draft of a page that is gone, as after a restart of the service, for its next opening. `at`: only over an older one. */
+  /** Keeps the draft of a page that is gone, as after a restart of the service, for its next opening. `at`: when the person made it or sent it, and nothing newer is lost for it. */
   function keepDraftOf(pageId: string, key: unknown, draft: unknown, at?: number): { isKept: boolean; isOld?: true } {
     if (!isKey(key) || draft === undefined || draft === null || isTooLarge(draft)) return { isKept: false }
-    const file = statePathOf(key)
-    if (at !== undefined && ((resets.get(pageId) ?? 0) >= at || (existsSync(file) && statSync(file).mtimeMs >= at))) return { isKept: false, isOld: true }
-    return { isKept: savePersistedState(key, draft) }
+    if (at !== undefined && (past(resets.get(pageId)) >= at || savedAt(key) >= at)) return { isKept: false, isOld: true }
+    return { isKept: savePersistedState(key, draft, false, at) }
   }
 
   /**
    * Reset in a Claude chat, or in the browser for one. The app keeps a draft for each card, so the service remembers when a page was
    * reset, and an empty file says it for the draft after a restart: a card with an older draft drops it when it loads again.
+   * `at` is the press: the call can take seconds, and what the person does or sends meanwhile is newer than the reset (GRIM-782).
    */
-  function clearDrafts(pageId: string, key: unknown): boolean {
+  function clearDrafts(pageId: string, key: unknown, at = now()): boolean {
     if (!isKey(key)) return false
-    const at = Date.now()
-    resets.set(pageId, at)
+    // A date to come is no press: it would drop what the person does until then.
+    const pressed = Math.min(at, now())
+    const noteReset = (id: string) => resets.set(id, Math.max(past(resets.get(id)), pressed))
+    noteReset(pageId)
     for (const one of sessions.values()) {
       if (sanitizeStateKey(one.stateKey) !== key) continue
+      noteReset(one.pageId)
+      if (past(one.stateAt) > pressed) continue
       forgetSent(one)
       one.savedState = null
-      resets.set(one.pageId, at)
+      one.stateAt = pressed
     }
-    return savePersistedState(key, null)
+    return savedAt(key) > pressed || savePersistedState(key, null, false, pressed)
   }
 
   function clearedAt({ pageId, stateKey }: SkillPageSession): number | undefined {
-    const file = statePathOf(stateKey)
-    return resets.get(pageId) ?? (loadPersistedState(stateKey) === null && existsSync(file) ? statSync(file).mtimeMs : undefined)
+    return past(resets.get(pageId)) || (loadPersistedState(stateKey) === null ? savedAt(stateKey) || undefined : undefined)
   }
 
   /** Brigade writes nothing down for a page of the kind `page`. */
-  function keepState(session: SkillPageSession, nextState: unknown, reset: boolean): void {
+  function keepState(session: SkillPageSession, nextState: unknown, reset: boolean, at?: number): void {
     session.savedState = reset && nextState === undefined ? null : nextState
+    session.stateAt = Math.min(at ?? Infinity, now())
     if (KEEPS_NOTHING.includes(session.skill)) return
     if (reset && !pageOf(session.host)) clearDrafts(session.pageId, sanitizeStateKey(session.stateKey))
-    else savePersistedState(session.stateKey, nextState, reset)
+    // Another opening of the page may have sent something newer.
+    else if (at === undefined || savedAt(session.stateKey) < at) savePersistedState(session.stateKey, nextState, reset, at)
   }
 
   function statePathOf(stateKey: string): string {
     return join(storageDir, `${sanitizeStateKey(stateKey)}.json`)
+  }
+
+  /** When the person did what the file holds, or 0 with no file. */
+  function savedAt(stateKey: string): number {
+    const file = statePathOf(stateKey)
+    return existsSync(file) ? past(Math.floor(statSync(file).mtimeMs)) : 0
   }
 
   function loadPersistedState(stateKey: string): unknown {
@@ -386,8 +402,8 @@ export function openSkillPages(options: SkillPagesOptions) {
     }
   }
 
-  /** Whether the file holds it now. */
-  function savePersistedState(stateKey: string, nextState: unknown, reset = false): boolean {
+  /** Whether the file holds it now. The file's date is `at`, when the person did it, for a card's draft is compared with that. */
+  function savePersistedState(stateKey: string, nextState: unknown, reset = false, at?: number): boolean {
     if (reset) {
       stateCache.delete(statePathOf(stateKey))
       try {
@@ -401,6 +417,9 @@ export function openSkillPages(options: SkillPagesOptions) {
     try {
       mkdirSync(storageDir, { recursive: true })
       writeFileSync(statePathOf(stateKey), JSON.stringify(nextState ?? null), { encoding: 'utf8', mode: 0o600 })
+      // Half a millisecond on top, so that no rounding of the date puts it before `at`.
+      const date = (Math.min(at ?? Infinity, now()) + 0.5) / 1000
+      utimesSync(statePathOf(stateKey), date, date)
       return true
     } catch {
       // A page that is open goes on with what the memory holds.
@@ -764,6 +783,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         existing.scratchFolder = scratchFolder
         existing.shared = isShared
         existing.savedState = loadPersistedState(loaded.stateKey)
+        existing.stateAt = savedAt(loaded.stateKey)
         existing.builder = builder
         if (isInBrowser) {
           options.skillWeb.updatePage(existing.pageId, { title: existing.title })
@@ -834,6 +854,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         appAttached: false,
         closed: false,
         savedState,
+        stateAt: savedAt(loaded.stateKey),
         epoch: randomUUID().slice(0, 8),
         version: 1,
         rev: 1,
@@ -1064,13 +1085,13 @@ export function openSkillPages(options: SkillPagesOptions) {
       if (typeof pageId !== 'string' || !pageId) return { refused: SKILL_PAGE_REFUSALS.noPage }
       const session = sessions.get(pageId)
       if (session && session.leadId !== args.leadId) return { refused: SKILL_PAGE_REFUSALS.notForLead }
+      // By this computer's clock: the page takes it from the answer to its `init`.
+      const pressedAt = typeof args.at === 'number' ? args.at : undefined
       // It clears what was sent from a card with older data too, and from one whose page is gone.
-      if (op === 'state' && args.reset === true && args.key !== undefined) return { ok: clearDrafts(pageId, args.key) }
+      if (op === 'state' && args.reset === true && args.key !== undefined) return { ok: clearDrafts(pageId, args.key, pressedAt) }
       if (!session) {
         if (args.key === undefined || (op !== 'submit' && op !== 'init')) return { refused: SKILL_PAGE_REFUSALS.noPage }
-        // What the person sends now is their newest. A card that only loads again may be an old one.
-        const at = typeof args.at === 'number' ? args.at : 0
-        return { closed: true, ...keepDraftOf(pageId, args.key, args.state, op === 'init' ? at : undefined) }
+        return { closed: true, ...keepDraftOf(pageId, args.key, args.state, pressedAt ?? (op === 'init' ? 0 : undefined)) }
       }
 
       if (op === 'init') {
@@ -1110,7 +1131,7 @@ export function openSkillPages(options: SkillPagesOptions) {
           // Whether what is sent from the browser copy goes into the chat through this card.
           relays: viewOf(session.host)?.delivers === true,
           ...(takes ? { view } : { elsewhere: true }),
-          ...(quiet ? { quiet: true, rev: session.rev, key: sanitizeStateKey(session.stateKey), clearedAt: clearedAt(session) } : {}),
+          ...(quiet ? { quiet: true, rev: session.rev, key: sanitizeStateKey(session.stateKey), clearedAt: clearedAt(session), now: now() } : {}),
           ...(isLed ? { isLed, holdMs: ledHoldMs } : {}),
         }
       }
@@ -1254,7 +1275,9 @@ export function openSkillPages(options: SkillPagesOptions) {
           session.isSent = true
           endLed(session)
         }
-        if (isDraft && answer.ok && args.state !== undefined && !session.poppedOut && !isTooLarge(args.state)) keepState(session, args.state, false)
+        // It is in the chat, but a Reset or a send that the person pressed later came before it, and counts.
+        if (isDraft && pressedAt !== undefined && past(session.stateAt) >= pressedAt) return answer
+        if (isDraft && answer.ok && args.state !== undefined && !session.poppedOut && !isTooLarge(args.state)) keepState(session, args.state, false, pressedAt)
         // With a `wakeText` the app may still refuse the send: the page says `sent` once it took it.
         if (answer.ok && answer.wakeText === undefined) session.sentMark = mark
         return answer

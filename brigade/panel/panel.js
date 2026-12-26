@@ -1396,7 +1396,7 @@
     paused: 'held while it is paused', lost: 'not delivered: the session or the service ended',
   };
 
-  const UNSURE = 'may not have arrived: the turn that began with it broke off';
+  const UNSURE = 'may not have been read: its turn broke off';
 
   /** Opens a member's chat. The messages drawn before mark where the new ones begin (M3). */
   function openChatOf(id, isFocused = true) {

@@ -1309,6 +1309,22 @@ test('C107: a member whose program is gone at two looks is failed as ended, and 
   untouched();
 });
 
+// Holds brigade-service C107, brigade-service C192.
+test('GRIM-783: the lead whose message went into the turn hears that it may not have been read, when the monitor alone finds the program gone', async t => {
+  const processes = { ...alive };
+  const { members, member, pass, becomes, told } = await monitored(t, { processes: processes as Processes });
+  const other = members.caller({ folder });
+  await members.call('status', other, {});
+  member.events.state('idle');
+  assert.equal((await members.call('send', other, { member: 'worker', message: 'Look at the sun.' })).text, 'delivered');
+  processes.isGone = () => true;
+  await pass(MINUTE);
+  await pass(MINUTE);
+  await becomes('failed');
+  assert.deepEqual(told(), [INBOX_SAYS.lost('worker')]);
+  assert.match(JSON.stringify(members.deliverable(other, undefined, 20)), new RegExp(RegExp.escape(INBOX_SAYS.unsureHeld('worker', 1))));
+});
+
 // Holds brigade-service C107.
 test('C107: another program under the same id is found by the full check every 5 minutes, and asked of again at the next look', async t => {
   let full = 0;

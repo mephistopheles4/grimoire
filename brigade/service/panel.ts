@@ -127,7 +127,7 @@ function markOf(answer: PanelAnswer): { epoch: string; version: number } | undef
   return header ?? (epoch === undefined || version === undefined ? undefined : { epoch, version })
 }
 
-/** The owner's messages that may not have arrived (../messages.ts). */
+/** The owner's messages that may not have been read (../messages.ts). */
 const unsureOf = (messages: Kept['messages']) => messages.filter(({ unsure }) => unsure).map(({ n }) => n)
 /** Names the newest message as it stands, and which are unsure: one that grows has another name, also once its start is let go. */
 const wroteMark = ({ messages }: Kept) => {

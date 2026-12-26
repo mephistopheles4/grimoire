@@ -1517,7 +1517,7 @@ test('C121: what the owner wrote says where it went and whether the lead saw it,
   assert.equal(opened.callsOf('panel_member_messages').length, settled, 'and stops once none can');
 });
 
-test('C121 (GRIM-774): a message drawn as delivered says that it may not have arrived once its turn broke off', async () => {
+test('C121 (GRIM-774): a message drawn as delivered says that it may not have been read once its turn broke off', async () => {
   const owner = (n: number): Message => ({ n, at: AT, text: `Owner ${n}.`, from: 'owner', run: 'a'.repeat(16), surface: 'app', delivery: 'delivered', leadSaw: true });
   const { kept, tools } = writer([owner(1), owner(2)]);
   const { panel_member_messages: messages } = tools;
@@ -1527,7 +1527,7 @@ test('C121 (GRIM-774): a message drawn as delivered says that it may not have ar
   assert.deepEqual(heads(), ['delivered · lead saw it', 'delivered · lead saw it']);
   kept.messages = [{ ...owner(1), unsure: true }, owner(2), { n: 3, at: AT, text: 'An error.' }];
   await opened.passed(2500);
-  assert.deepEqual(heads(), ['may not have arrived: the turn that began with it broke off · lead saw it', 'delivered · lead saw it']);
+  assert.deepEqual(heads(), ['may not have been read: its turn broke off · lead saw it', 'delivered · lead saw it']);
 });
 
 // Holds brigade-panel C121.

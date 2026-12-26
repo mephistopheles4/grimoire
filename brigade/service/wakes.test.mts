@@ -188,6 +188,9 @@ test('C1 & C2: armed Antigravity member and helper transitions emit safe wakes (
 
   // Emits 'failed' wake with fixed word only (never failure reason text or member stderr).
   await lead.call('send', { member: 'worker', message: 'trigger failure' }, ofModel(A));
+  // The turn with the lead's message ends well: in one that breaks off, the line on the message stands in for this note (brigade-service C192).
+  harness.members.get('worker')!.events.state('idle');
+  harness.members.get('worker')!.events.state('working');
   harness.members.get('worker')!.events.text('secret-crash-output');
   harness.members.get('worker')!.events.failed('ended', new Error('crashed-secret-reason'));
   const wFailed = await lead.nextWake(A);

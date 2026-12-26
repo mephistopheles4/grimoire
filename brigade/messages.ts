@@ -11,8 +11,8 @@ import { oneLine } from './roster.ts'
 /**
  * What became of a message the owner wrote: `delivered`, the member has it; `mid-work`, it took it inside its turn;
  * `held`, it gets it when its turn ends; `paused`, it waits while the member is paused; `lost`, the member ended before it
- * took it, or an earlier run of the service held it when that run stopped. `unsure` beside it: the turn that began with it
- * broke off with an error, so it may not have arrived (GRIM-774).
+ * took it, or an earlier run of the service held it when that run stopped. `unsure` beside it: the turn that it went into
+ * broke off, so it may not have been read (GRIM-774, GRIM-783).
  */
 export type Delivery = 'delivered' | 'mid-work' | 'held' | 'paused' | 'lost'
 

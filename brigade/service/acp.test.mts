@@ -1120,7 +1120,7 @@ test('GRIM-774: a message that the agent refuses as a prompt is told to the lead
   assert.equal(recordOf('refuser').reason, 'turn');
   await waitFor('the lead hears of it', async () => {
     told.push(...(await textsOf(lead, 'status')));
-    return told.some(text => text.includes(INBOX_SAYS.unsureHeld('refuser')));
+    return told.some(text => text.includes(INBOX_SAYS.unsureHeld('refuser', 1)));
   });
   assert.ok(!told.some(text => text.includes('busy has ended')), 'nothing is told of the stopped one');
 });
@@ -1710,6 +1710,37 @@ test('brigade-service C21: a message that agy neither takes nor refuses in time 
   await readUntil(lead, 'Last.');
   assert.equal(isSent('Leave the icons.'), 1);
 });
+
+test('brigade-service C192 (GRIM-783): when agy ends in a turn, the lead whose message began it and the one whose message was put into it both hear', LIMIT, async () => {
+  const lead = await agyIdle('1.6.3');
+  const other = await connect(at, { folder });
+  await lead.call('send', { member: 'worker', message: 'hang' });
+  await becomes('working');
+  assert.equal(await other.call('send', { member: 'worker', message: 'Leave the icons.' }), INBOX_SAYS.midWork('worker'));
+  process.kill(recordOf().child.pid, 'SIGKILL');
+  await becomes('failed');
+  assert.equal(recordOf().reason, 'ended');
+  for (const who of [lead, other]) await waitFor('it hears of its message', async () => (await textsOf(who, 'status')).some(text => text.includes(INBOX_SAYS.unsureHeld('worker', 1))));
+});
+
+for (const [what, method, planned] of [
+  ['agy', 'session/prompt', { agentInfo: { name: 'Antigravity ACP Server', version: '1.6.3' }, promptSteers: 'late' }],
+  ['an agent that offers steering', '_session/steering', { steering: 'never' }],
+] as const)
+  test(`brigade-service C192 (GRIM-783): when ${what} ends with a message that it has and did not confirm, the sender hears that it may not have been read`, LIMIT, async () => {
+    const lead = await ready({ modes: OFFERED, ...planned });
+    await run(lead, what === 'agy' ? { harness: 'antigravity' } : {});
+    await becomes('idle');
+    await lead.call('send', { member: 'worker', message: 'calls' });
+    await readUntil(lead, 'Calls are open.');
+    const other = await connect(at, { folder });
+    const sent = other.call('send', { member: 'worker', message: 'Leave the icons.' });
+    await waitFor('the agent has the message', () => got(method).some(({ params }) => params.prompt[0].text.endsWith('Leave the icons.')));
+    process.kill(recordOf().child.pid, 'SIGKILL');
+    assert.equal(await sent, INBOX_SAYS.midWork('worker'));
+    await becomes('failed');
+    await waitFor('it hears of its message', async () => (await textsOf(other, 'status')).some(text => text.includes(INBOX_SAYS.unsureHeld('worker', 1))));
+  });
 
 test('brigade-service C22: a pause and an interrupt end the turn of an Antigravity member that took a message mid-work', LIMIT, async () => {
   const lead = await agyIdle('1.6.3');

@@ -85,7 +85,7 @@ async function threeHeld(t: TestContext, { hasProgram = true } = {}) {
   // The owner's own message, from the page that goes through this lead.
   const fromPage = await members.call('send', lead, { member: a!.id, message: 'Look at the moon.', surface: 'browser' } as never, never, undefined, 'owner');
   assert.equal('refused' in fromPage ? fromPage.refused : fromPage.text, 'held');
-  const ofOwner = () => members.messages(a!.id).messages.find(({ from }) => from === 'owner')?.delivery;
+  const ofOwner = (id = a!.id) => members.messages(id).messages.find(({ from }) => from === 'owner')?.delivery;
   /** What waits in a lead's inbox, taken out: the answer that carries it is written. */
   const inbox = (who: Caller) => {
     const { signal } = new AbortController();
@@ -458,7 +458,7 @@ for (const [how, end] of [
   });
 
 for (const [what, isStopped] of [['fails', false], ['is refused as a stop ends the member', true]] as const)
-  test(`brigade-service C192 (GRIM-774): the sender of a message whose turn ${what} hears once that it may not have arrived`, async t => {
+  test(`brigade-service C192 (GRIM-774): the sender of a message whose turn ${what} hears once that it may not have been read`, async t => {
     const at = await threeHeld(t);
     await at.call(at.lead, 'stop', { member: 'a' });
     at.b.events.state('idle');
@@ -470,11 +470,11 @@ for (const [what, isStopped] of [['fails', false], ['is refused as a stop ends t
     at.b.events.failed('turn');
     at.b.events.failed('turn');
     await settle();
-    assert.equal(count(at.inbox(at.other), INBOX_SAYS.unsureHeld('b')), 1);
-    assert.equal(count(at.inbox(at.lead), INBOX_SAYS.unsureHeld('b')), 0);
+    assert.equal(count(at.inbox(at.other), INBOX_SAYS.unsureHeld('b', 1)), 1);
+    assert.equal(count(at.inbox(at.lead), INBOX_SAYS.unsureHeld('b', 1)), 0);
   });
 
-test('brigade-service C192 (GRIM-774): the member\'s own lead gets one line, that it ended and that its message may not have arrived', async t => {
+test('brigade-service C192 (GRIM-774): the member\'s own lead gets one line, that it ended and that its message may not have been read', async t => {
   const at = await threeHeld(t);
   at.b.events.state('idle');
   assert.equal(await at.call(at.lead, 'send', { member: 'b', message: 'Look at the sun.' }), 'delivered');
@@ -482,8 +482,8 @@ test('brigade-service C192 (GRIM-774): the member\'s own lead gets one line, tha
   at.b.events.failed('turn');
   await settle();
   const told = at.inbox(at.lead);
-  assert.equal(count(told, INBOX_SAYS.unsureHeld('b')), 1);
-  assert.equal(count(told, 'b '), count(INBOX_SAYS.unsureHeld('b'), 'b '), told);
+  assert.equal(count(told, INBOX_SAYS.unsureHeld('b', 1)), 1);
+  assert.equal(count(told, 'b '), count(INBOX_SAYS.unsureHeld('b', 1), 'b '), told);
   await at.restart();
   assert.equal(count(at.inbox(await at.back(at.ids[0])), 'broke off'), 0, 'told once over a restart');
 });
@@ -516,6 +516,43 @@ test('brigade-service C192 (GRIM-774): a refusal told after the stop, for a peer
   at.b.onStop = () => new Promise(() => {});
   await at.crash();
   assert.match(at.inbox(await at.back(at.ids[0])), NAMES_A);
+});
+
+/** A member `c` in a turn, whose program takes messages mid-work, and one on its way into that turn until `taken` is called. */
+async function inFlight(t: TestContext, send: (at: Awaited<ReturnType<typeof threeHeld>>, id: string) => Promise<string>) {
+  const at = await threeHeld(t);
+  at.harness.midWork = true;
+  assert.match(await at.call(at.lead, 'start', request({ folder: at.b.worktree, name: 'c' })), /^Started/);
+  const c = at.harness.members.get('c')!;
+  c.events.session('session-c');
+  c.events.state('working');
+  const { promise, resolve } = Promise.withResolvers<void>();
+  c.steerHold = promise;
+  const sent = send(at, c.id);
+  await settle();
+  assert.equal(c.steerCalls, 1);
+  at.forget();
+  return { at, c, taken: async () => { resolve(); await sent; await settle(); } };
+}
+
+for (const isOver of [true, false])
+  test(`brigade-service C192 (GRIM-783): a message taken while a request waits, ${isOver ? 'behind which the turn ended well, is told of to nobody' : 'in a turn still under way, is told of'} as the program ends`, async t => {
+    const { at, c, taken } = await inFlight(t, (all, id) => all.call(all.other, 'send', { member: id, message: 'Look at the sun.' }));
+    c.events.asks({ kind: 'execute', title: 'Run', input: '{}', options: [], answer: () => true });
+    if (isOver) c.events.state('idle');
+    await taken();
+    c.events.failed('ended');
+    await settle();
+    assert.equal(count(at.inbox(at.other), INBOX_SAYS.unsureHeld('c', 1)), isOver ? 0 : 1);
+  });
+
+test('brigade-service C192 (GRIM-783): the owner\'s message that was marked as lost stays so when its program says late that it took it', async t => {
+  const { at, c, taken } = await inFlight(t, (all, id) => all.call(all.lead, 'send', { member: id, message: 'Look at the sun.', surface: 'browser' }, 'owner'));
+  c.events.failed('ended');
+  await settle();
+  assert.equal(at.ofOwner(c.id), 'lost');
+  await taken();
+  assert.equal(at.ofOwner(c.id), 'lost');
 });
 
 test('brigade-service C194 (GRIM-777): a helper that was taken over with its member keeps its new lead when the first one does not come back', async t => {

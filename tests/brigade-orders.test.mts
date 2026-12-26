@@ -50,6 +50,7 @@ const HELD: Event[] = [{ do: 'turn begins', member: 'a' }, ...([0, 'peer', 0, 1,
 const begins = (member: Name): Event => ({ do: 'turn begins', member });
 const asks = (member: Name): Event => ({ do: 'asks', member });
 const turnFails = (member: Name): Event => ({ do: 'turn fails', member });
+const programEnds = (member: Name): Event => ({ do: 'program ends', member });
 const stop = (member: Name, by: Lead = 0): Event => ({ do: 'stop', member, by });
 const takeOver = (member: Name, by: Lead): Event => ({ do: 'take over', member, by });
 const at = (what: 'read' | 'leave' | 'return' | 'new chat' | 'join', lead: Lead): Event => ({ do: what, lead });
@@ -130,12 +131,15 @@ const KNOWN: Event[][] = [
   // A message of the lead's own is lost after another took the member over: the one that sent it hears.
   [begins('a'), { do: 'send', to: 'a', from: 0 }, restart('later', [false, true]), takeOver('a', 1), stop('a', 1)],
   [begins('a'), { do: 'send', to: 'a', from: 0 }, at('leave', 0), takeOver('a', 1), restart('later'), stop('a', 1)],
-  // A turn breaks off, and what it began with may not have arrived: a message of each sender, or news of a loss.
-  ...([0, 1, 'peer', 'owner'] as const).map((from): Event[] => [{ do: 'send', to: 'a', from }, turnFails('a')]),
-  [...HELD, { do: 'turn ends', member: 'a' }, turnFails('a'), restart(), ...READ],
+  // A turn breaks off, by an error or as its program ends, and what went into it may not have been read: a message of
+  // each sender that began it or was put into it, or news of a loss.
+  ...[turnFails, programEnds].flatMap(breaks => [
+    ...([0, 1, 'peer', 'owner'] as const).flatMap((from): Event[][] => [[{ do: 'send', to: 'a', from }, breaks('a')], [begins('a'), { do: 'send', to: 'a', from }, breaks('a')]]),
+    [...HELD, { do: 'turn ends', member: 'a' }, breaks('a'), restart(), ...READ],
+    [begins('a'), { do: 'send', to: 'a', from: 'peer' }, stop('a'), breaks('b')],
+  ] satisfies Event[][]),
   [begins('b'), { do: 'send', to: 'a', from: 'peer' }, turnFails('a'), stop('b')],
   [begins('b'), { do: 'send', to: 'a', from: 'peer' }, turnFails('a'), crash()],
-  [begins('a'), { do: 'send', to: 'a', from: 'peer' }, stop('a'), turnFails('b')],
   [{ do: 'send', to: 'a', from: 1 }, turnFails('a'), at('leave', 1), takeOver('a', 0), restart(), at('return', 1)],
   // `b` has read that its message was lost, so no crash names the member that it was for.
   [begins('a'), begins('b'), { do: 'send', to: 'a', from: 'peer' }, stop('a'), { do: 'turn ends', member: 'b' }, crash()],
@@ -174,8 +178,10 @@ async function world(isSteering: boolean, salt: number) {
   let now = 1_800_000_000_000;
   /** Each text a member's program was given, in order, over every service. */
   const given: Record<Name, string[]> = { a: [], b: [] };
-  /** What the turn under way of each began with. */
-  const opened: Record<Name, string | undefined> = { a: undefined, b: undefined };
+  /** What went into the turn under way of each: what it began with, and what was put into it. */
+  const opened: Record<Name, string[]> = { a: [], b: [] };
+  /** Who has a turn under way, as its program knows it: a turn can end behind a request. */
+  const isInTurn: Record<Name, boolean> = { a: false, b: false };
   /** What each still waits on an answer to. */
   const asked: Record<Name, Ask[]> = { a: [], b: [] };
   /** The members whose program refused a prompt, until the test has seen it. */
@@ -193,10 +199,12 @@ async function world(isSteering: boolean, salt: number) {
     async start(member: Parameters<typeof start>[0], events: Events) {
       const name = member.input.name as Name;
       const seen: Events = { ...events, state(state, ...more) {
-        if (state === 'idle') opened[name] = undefined;
+        if (state === 'idle') opened[name] = [];
+        isInTurn[name] = state === 'working';
         events.state(state, ...more);
       } };
-      opened[name] = undefined;
+      opened[name] = [];
+      isInTurn[name] = false;
       asked[name] = [];
       const { child, send, steer, cancel, ...running } = await start.call(agent, member, seen) as Awaited<ReturnType<typeof start>> & { steer?: (message: string, firstLine?: string) => Promise<'injected' | 'idle' | 'none'>; cancel?: () => Promise<void> };
       return {
@@ -207,12 +215,17 @@ async function world(isSteering: boolean, salt: number) {
             refused.add(name);
             throw problem;
           });
-          opened[name] = message;
+          opened[name] = [message];
+          isInTurn[name] = true;
           given[name].push(message);
         },
         ...(steer ? { steer: async (message: string, firstLine?: string) => {
+          if (!isInTurn[name]) return 'idle';
           const how = await steer(message, firstLine);
-          if (how === 'injected') given[name].push(message);
+          if (how === 'injected') {
+            opened[name].push(message);
+            given[name].push(message);
+          }
           return how;
         } } : {}),
         ...(cancel ? { cancel: async () => {
@@ -263,7 +276,7 @@ async function world(isSteering: boolean, salt: number) {
   const pending: Record<Name, Sent[]> = { a: [], b: [] };
   /** What each was given, by its text. */
   const taken: Record<Name, Map<string, Sent>> = { a: new Map(), b: new Map() };
-  /** The owner's messages that a turn which broke off began with. */
+  /** The owner's messages that went into a turn which broke off. */
   const unsureOwner: Record<Name, string[]> = { a: [], b: [] };
   /** What waits in each lead's inbox, by its sender. */
   const waiting: { text: string; from: string }[][] = [[], []];
@@ -335,10 +348,10 @@ async function world(isSteering: boolean, salt: number) {
       assert.ok(text.includes(says(name!, Number(count))), `C192: ${by === undefined ? 'b' : `lead ${by}`} was told of ${name} in words for another`);
       if (by === undefined) owedPeer[name as Name] -= Number(count);
     }
-    for (const [, name] of text.matchAll(/\b([ab]) has ended: a turn of it broke off/g)) {
-      heard[by ?? PEER]![name as Name]++;
-      assert.ok(text.includes((by === undefined ? INBOX_SAYS.unsureYours : INBOX_SAYS.unsureHeld)(name!)), `C192: ${by === undefined ? 'b' : `lead ${by}`} was told of ${name}'s broken turn in words for another`);
-      if (by === undefined) owedPeer[name as Name]--;
+    for (const [, name, count] of text.matchAll(/\b([ab]) has ended: its turn broke off, and (\d+) messages? /g)) {
+      heard[by ?? PEER]![name as Name] += Number(count);
+      assert.ok(text.includes((by === undefined ? INBOX_SAYS.unsureYours : INBOX_SAYS.unsureHeld)(name!, Number(count))), `C192: ${by === undefined ? 'b' : `lead ${by}`} was told of ${name}'s broken turn in words for another`);
+      if (by === undefined) owedPeer[name as Name] -= Number(count);
     }
     if (by === undefined) return;
     assert.ok(text.split('as after a crash').length <= 2, `C192: lead ${by} was told of crashes in more than one line`);
@@ -457,18 +470,17 @@ async function world(isSteering: boolean, salt: number) {
     pending[name] = [];
   }
 
-  /** The turn of a member breaks off, and nobody knows whether it had read what the turn began with. */
+  /** The turn of a member breaks off, and nobody knows whether it had read what went into the turn. */
   function broken(name: Name): void {
     takeGiven();
-    const text = opened[name] ?? '';
-    const one = taken[name].get(/^message \d+$/.exec(text.split('\n')[0]!)?.[0] ?? '');
-    if (one?.from === 'owner') unsureOwner[name].push(one.text);
+    const unsure = opened[name].flatMap(text => taken[name].get(/^message \d+$/.exec(text.split('\n')[0]!)?.[0] ?? '') ?? []);
+    unsureOwner[name].push(...unsure.filter(({ from }) => from === 'owner').map(({ text }) => text));
     // News goes on to the lead, which hears it beside `b`.
-    for (const [, of, count] of text.matchAll(/\b([ab]) has ended(?:, and (\d+) messages? |: a turn of it broke off)/g)) {
-      lostOf[leadOf[name]]![of as Name] += Number(count ?? 1);
-      copies[of as Name] += Number(count ?? 1);
+    for (const [, of, count] of opened[name].join('\n').matchAll(/\b([ab]) has ended(?:, and|: its turn broke off, and) (\d+) messages? /g)) {
+      lostOf[leadOf[name]]![of as Name] += Number(count);
+      copies[of as Name] += Number(count);
     }
-    ended(name, one ? [one] : []);
+    ended(name, unsure);
   }
 
   /** The rules that can be seen after every event. */
@@ -605,8 +617,8 @@ async function world(isSteering: boolean, salt: number) {
       if (event.do === 'answered') for (const one of asked[member].splice(0)) fake.events.withdrawn(one);
       if (event.do === 'turn ends') fake.events.state('idle');
       if (event.do === 'program ends') {
+        broken(member);
         fake.events.failed('ended');
-        ended(member);
       }
       if (event.do === 'turn fails') {
         broken(member);

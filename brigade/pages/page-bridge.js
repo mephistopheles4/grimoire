@@ -950,7 +950,7 @@
   function endAsGone(isKept, isOld) {
     /* The service has this card's draft now, or something newer, and nobody can press Reset here any more. */
     if (isKept || isOld) {
-      if (!state.keptDraft) state.keptDraft = draftNow();
+      if (!state.keptDraft && !state.hasStarted) state.keptDraft = draftNow();
       keepDraft(null);
     }
     state.closed = true;
@@ -1296,7 +1296,9 @@
       var draft = draftNow();
       if (draft && !state.hasStarted) Object.assign(ask, draft);
     }
+    var askedAt = Date.now();
     callSync(ask).then(function (res) {
+      state.clockGap = gapOf(res.now, askedAt);
       if (res.refused && !IS_GONE.test(res.refused)) throw new Error(res.refused);
       state.asking = false;
       if (state.closed) return;
@@ -1362,6 +1364,19 @@
     return kept && typeof kept.key === 'string' && typeof kept.at === 'number' && kept.state ? { key: kept.key, at: kept.at, state: kept.state } : null;
   }
 
+  /* How far the service's clock is ahead of this device's. The answer to a call can take seconds, so the service read its clock at some
+     moment since `askedAt`: where both clocks can be the same they are, and else the gap is the smallest there can be. */
+  function gapOf(now, askedAt) {
+    if (!now) return 0;
+    return Math.max(now - Date.now(), Math.min(0, now - askedAt));
+  }
+
+  /* When the person did what they do now, by the service's clock, for cards on two devices are compared. Each time is after the one before, also within a millisecond. */
+  function actedAt() {
+    state.actedAt = Math.max(Date.now() + (state.clockGap || 0), (state.actedAt || 0) + 1);
+    return state.actedAt;
+  }
+
   /* The app keeps one small thing for a card, and that is no call of a tool. It gets the newest draft, one at a time. */
   function keepDraft(draft) {
     state.draft = draft;
@@ -1422,6 +1437,8 @@
         if (state.draft.at <= res.clearedAt) keepDraft(null);
         else if (state.draft.key !== state.key) state.draft = null;
       }
+      /* What the person does from here on comes after what this answer tells of. */
+      state.actedAt = Math.max(state.actedAt || 0, res.clearedAt || 0, state.draft ? Math.min(state.draft.at, res.now || 0) : 0);
       if (state.draft) res.savedState = state.draft.state;
     }
     if (state.activeSkill) {
@@ -1435,7 +1452,7 @@
     }
     state.starting = false;
     /* The chat changed the page, and the page carried over the answers that still fit it. */
-    if (state.draft && state.draft.key !== state.key) keepDraft({ key: state.key, at: Date.now(), state: getHostState() });
+    if (state.draft && state.draft.key !== state.key) keepDraft({ key: state.key, at: actedAt(), state: getHostState() });
     if (res.elsewhere) {
       pauseHere();
       return;
@@ -1570,11 +1587,20 @@
     }
     var mark = answersMark();
     var send = { op: 'submit', pageId: state.pageId, text: txt, payload: payload, mark: mark };
-    if (state.quiet) Object.assign(send, { state: getHostState(), key: state.key });
+    if (state.quiet) Object.assign(send, { state: getHostState(), key: state.key, at: actedAt() });
+    var given = state.draft;
     return callSync(send).then(function (res) {
       if (res && res.elsewhere) return false;
       if (res && res.closed) {
+        var later = state.draft === given ? null : state.draft;
         endAsGone(Boolean(res.isKept));
+        /* What the person did while the send was on its way goes to the next opening too, and stays here until the service has it. */
+        if (res.isKept && later) {
+          keepDraft(later);
+          callSync(Object.assign({ op: 'init', pageId: state.pageId, quiet: true }, later)).then(function (kept) {
+            if (kept.isKept && state.draft === later) keepDraft(null);
+          }, function () {});
+        }
         return false;
       }
       if (res && (res.refused || res.ok === false)) {
@@ -1611,10 +1637,10 @@
     if (!state.pageId) return Promise.resolve(false);
     if (state.quiet) {
       /* Until the service has forgotten what was sent, an empty draft keeps that from coming back. */
-      keepDraft({ key: state.key, at: Date.now(), state: state.savedState || {} });
+      keepDraft({ key: state.key, at: actedAt(), state: state.savedState || {} });
       if (!reset) return Promise.resolve(true);
       var emptied = state.draft;
-      return callSync({ op: 'state', pageId: state.pageId, key: state.key, state: null, reset: true }).catch(function () { return {}; }).then(function (res) {
+      return callSync({ op: 'state', pageId: state.pageId, key: state.key, at: emptied.at, state: null, reset: true }).catch(function () { return {}; }).then(function (res) {
         if (res.ok !== true) setBarNotice(NOT_RESET);
         else if (state.draft === emptied) keepDraft(null);
         return res.ok === true;
