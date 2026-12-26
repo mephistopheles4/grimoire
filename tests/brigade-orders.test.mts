@@ -77,6 +77,11 @@ const KNOWN: Event[][] = [
   [...HELD, stop('a'), restart(), { do: 'resume', member: 'a', by: 0 }, { do: 'send', to: 'a', from: 'owner' }],
   [{ do: 'tell', to: 0, from: 'a' }, { do: 'tell', to: 1, from: 'b' }, restart(), ...READ, ...READ],
   [{ do: 'tell', to: 1, from: 'a' }, at('read', 1), restart()],
+  // A crash takes what waits in a lead's inbox, with no member live.
+  [{ do: 'tell', to: 0, from: 'a' }, restart('never'), crash()],
+  [{ do: 'tell', to: 1, from: 'a' }, stop('a'), stop('b'), at('read', 0), crash(), crash()],
+  [{ do: 'tell', to: 1, from: 'a' }, stop('a'), stop('b'), ...READ, crash()],
+  [stop('a'), stop('b'), ...READ, { do: 'tell', to: 0, from: 'other lead' }, crash()],
   // News that no lead has read outlives a restart and a crash, and is told once.
   [...HELD, stop('a'), restart(), restart()],
   [...HELD, stop('a'), stop('b'), crash(), crash(), ...READ, crash()],
@@ -265,6 +270,8 @@ async function world(isSteering: boolean, salt: number) {
     }
     if (by === undefined) return;
     assert.ok(text.split('as after a crash').length <= 2, `C192: lead ${by} was told of crashes in more than one line`);
+    // A crash that hit no member is told of only for a message to a lead.
+    if (text.includes('as after a crash') && !text.includes('held for them:')) assert.ok(unheard.has(by), `C192: lead ${by} was told of a crash that took nothing`);
     if (text.includes('a message to a lead')) unheard.delete(by);
     for (const [, names] of text.matchAll(/had messages held for them: ([ab, ]+)\./g)) for (const name of names!.split(', ')) {
       assert.ok(crashed[by]!.delete(name as Name) || mayName[by]!.delete(name as Name), `C192: lead ${by} was told again that a crash hit ${name}, or none did`);
@@ -504,9 +511,7 @@ async function world(isSteering: boolean, salt: number) {
       }
     } else if (event.do === 'crash') {
       for (let n = 2 ** 30; n <= pid; n++) gone.add(n);
-      // GRIM-771: with no member live, and none that messages were held for or lost, nobody is told. That is a bug, and this excuse goes with it.
-      const isTold = NAMES.some(name => isLive[name] || pending[name].some(({ from }) => from !== 'owner'));
-      if (isTold && waiting.some(one => one.length > 0)) for (const lead of [0, 1] as const) unheard.add(lead);
+      if (waiting.some(one => one.length > 0)) for (const lead of [0, 1] as const) unheard.add(lead);
       waiting[0] = [];
       waiting[1] = [];
       for (const name of NAMES) {
