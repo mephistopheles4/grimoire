@@ -9,7 +9,7 @@ import { dirname } from 'node:path'
 import { phoneFile } from '../mic-view.ts'
 import type { Answer, Args, Caller } from './members.ts'
 import type { PaneKeys } from './pane-keys.ts'
-import { named } from './phone-own-name.ts'
+import { named, UNNAMED } from './phone-own-name.ts'
 import type { PhoneAccess, PhoneStatus } from './room-door.ts'
 import { refusalOf } from './seats.ts'
 import { nextOf, PANE_KEY_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts'
@@ -25,8 +25,8 @@ export function openPhoneCalls(access: PhoneAccess, proves: PaneKeys['provesPhon
   /** A notice names the owner's own name only beside the link, which holds it. The mod shows any other answer in the chat too. */
   const said = ({ notices, ownName, ...status }: PhoneStatus, isShown = false): PhoneStatus => ({
     ...status,
-    ...(ownName === undefined ? {} : { ownName: isShown ? ownName : "the phone room's own name" }),
-    ...(notices ? { notices: notices.map(notice => named(notice, isShown && ownName !== undefined ? ownName : "the phone room's own name")) } : {}),
+    ...(ownName === undefined ? {} : { ownName: isShown ? ownName : UNNAMED }),
+    ...(notices ? { notices: notices.map(notice => named(notice, isShown && ownName !== undefined ? ownName : UNNAMED)) } : {}),
   })
 
   async function answer(who: Caller, asked: PhoneInput): Promise<(PhoneStatus & { code?: string }) | { refused: string; next?: string }> {

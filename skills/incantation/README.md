@@ -432,13 +432,14 @@ daily job read the token, and only your own account the certificate's key beside
 
 [A daily job for lego](../../docs/phone-room-name.md) has the commands for each system.
 
-**If you lose a phone,** press **Remove** in its row. Turning the room off does not end it.
+**If you lose a phone,** press **Remove** in its row and in any row you don't know, since whoever holds it can let other
+devices in, or **Erase** to remove them all. Turning the room off ends none of them.
 
 **When something is wrong,** the popup says so, and in Claude Code so do the replies to the `/incantation phone` commands, each with the next step:
 a certificate that ends soon and was not renewed, one that has ended or cannot be used, a wrong entry, a
 name that does not lead to this computer. Some routers drop public names that lead to a private address;
 let the name through your router's rebind protection. A certificate that ends soon, has ended or cannot be used also
-stands at the top of the Brigade page.
+stands at the top of the Brigade page while Brigade holds the room. When the voice of Codex or Antigravity holds it, look in the popup there.
 
 - **If the certificate ends,** the app on the phone does not open, and the link goes back to the address. Run your tool. The app opens again within a
   minute, still joined.

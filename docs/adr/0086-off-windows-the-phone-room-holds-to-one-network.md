@@ -51,8 +51,8 @@ reaches the computer there, as on Windows.
   address.
 - A network built to copy the one it was turned on for is taken for it.
 - A phone taken while unlocked, or a key taken at a certificate warning that someone
-  clicked past and then used to join by name, lasts until the owner removes that phone.
-  Turning the room off does not end it.
+  clicked past and then used to join by name, lasts until the owner removes that phone,
+  and so does each device it let in. Turning the room off ends none of them.
 - By address, each phone goes past the certificate warning again after each time the room is
   turned on. A person who always sees the warning won't notice the one that
   means an impostor.

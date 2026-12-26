@@ -175,7 +175,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C144.** The answer of `panel_room` that a model could get is a fixed list with no link, code, name or notice, and a snapshot that a model could get holds none of them. A page gets the notices of brigade-panel C182 beside its snapshot. The replies to `on` and `link` name the name; the notices in the other typed replies do not.
 
-**C145.** On macOS and Linux a phone that joined by the owner's own name stays joined over `off`, `on`, a restart, a crash and another network, until **Remove**, `erase` or 90 days unused, and one that joined by address does not. The answer to `off` names who stays. The room itself still opens only when it is turned on (C70).
+**C145.** On macOS and Linux a phone that joined by the owner's own name stays joined over `off`, `on`, a restart, a crash and another network, until **Remove**, `erase` or 90 days unused, and one that joined by address does not. A phone removed, erased or joined at one host is so at the other too. A list that does not read and held such a phone is set aside and told of as in C94. The answer to `off` names who stays. The room itself still opens only when it is turned on (C70).
 
 **C53.** The skill's default group mode waits for the familiar name before replying, while its stop and owner-confirmation rules still apply. No test holds it.
 

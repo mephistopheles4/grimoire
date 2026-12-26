@@ -24,7 +24,7 @@ the room on until the session starts again.
 
 **Alternatives.** An `off` that forgets every phone leaves the owner pairing at each `on`.
 
-macOS and Linux keep no pairing, as
+macOS and Linux keep only the phones that joined by the owner's own name, as
 [ADR 0086](0086-off-windows-the-phone-room-holds-to-one-network.md) says.
 
 ## How this was decided
@@ -36,3 +36,5 @@ macOS and Linux keep no pairing, as
 - **2026-12-25.** GRIM-724 pairs every joined phone, where only the one marked **This is
   me** stayed. A list that an older version left is kept, and one that can't be read is set
   aside and named in the status (GRIM-726).
+- **2026-12-26.** GRIM-792 keeps the phones that joined by the owner's own name on macOS and
+  Linux too.

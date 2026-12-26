@@ -22,7 +22,8 @@ import { COOKIE, KEY_HEADER, type PhoneAccess } from './room-door.ts';
 import { startService } from './service.ts';
 import { browser, connect, modOf } from './stand-in.mts';
 import { shortTmp, until as wait } from './wait.mts';
-import { OWN_PAIR_SAYS, PHONE_HOST_SAYS, PHONE_SAYS } from './words.ts';
+import { pageNotices } from './room-switch.ts';
+import { OWN_NAME_SAYS, OWN_PAIR_SAYS, PHONE_HOST_SAYS, PHONE_SAYS } from './words.ts';
 import { openRoom } from '../voice/room.ts';
 
 const NAME = 'brigade.example.com';
@@ -559,6 +560,49 @@ test('C145: it stays joined over a restart and a crash too, until 90 days unused
   assert.deepEqual(waysIn(folder), []);
 });
 
+// Holds incantation C145.
+test('C145: a phone removed or erased at one host does not come back from the memory of the other, when that one ends or is turned on', async t => {
+  for (const drop of ['disconnect', 'erase'] as const) {
+    for (const act of ['close', 'on'] as const) {
+      const one = await open(t, offWindows);
+      await joinBy(one.port, one.access.joinCode(), byName);
+      await one.access.off();
+      t.mock.timers.reset();
+      const other = await open(t, { ...offWindows, folder: one.folder, isOn: false });
+      if (drop === 'erase') await one.access.erase();
+      else assert.equal(one.access.disconnect(one.access.status().phones[0]!.id), true);
+      // One that joined since then stays.
+      openPhoneStore(one.folder).join('Sam', 'Pixel', ADDRESS, one.held.now, NAME);
+      assert.equal(other.access.status().phones.length, 1, 'the other host still has the old list');
+      await other.access[act]();
+      assert.deepEqual(openPhoneStore(one.folder).list().map(({ person }) => person), ['Sam'], `${drop}, ${act}`);
+      t.mock.timers.reset();
+    }
+  }
+});
+
+// Holds incantation C145.
+test('C145: a list that does not read is told of when it held a phone by name, until off, and goes in silence when it held none', async t => {
+  for (const [half, isTold] of [[`[{"byName":"${NAME}","id":`, true], ['[{"id":', false]] as const) {
+    const folder = join(work, String(places++));
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'phones.json'), half);
+    const { access } = await open(t, { ...offWindows, folder });
+    assert.equal(access.status().isListLost, isTold || undefined);
+    await access.off();
+    assert.ok(!existsSync(join(folder, 'phones.json.bad')));
+    assert.equal(access.status().isListLost, undefined);
+    t.mock.timers.reset();
+  }
+});
+
+// Holds brigade-panel C182.
+test('C182: the page says only what stops the app on the phone, and nothing while another host holds the room', () => {
+  const notices = [OWN_NAME_SAYS.ended, OWN_NAME_SAYS.elsewhere, OWN_NAME_SAYS.address];
+  assert.deepEqual(pageNotices({ notices }), [{ text: "The certificate for the phone room's own name has ended, so the app on the phone does not open.", next: OWN_NAME_SAYS.ended.next }]);
+  assert.deepEqual(pageNotices({ notices, why: 'host' }), []);
+});
+
 // Holds incantation C142.
 test('C142: an erase before the room was ever on names what stays', async t => {
   const { access, files } = await open(t, { isOn: false });
@@ -640,8 +684,8 @@ test("C144: the service's page and its typed on and link name the owner's name; 
     assert.deepEqual([data.hasName, data.certificate, data.notices.length], [true, 'name', 1]);
     assert.equal(data.notices[0].text, ends(NAME));
     // The Brigade page says it with the popup closed, in a browser and in the app.
-    for (const page of [await pc.snapshot(), await inChat('panel_snapshot', false)]) assert.ok(JSON.stringify(page).includes(`"roomNotices":${JSON.stringify([{ text: ends(NAME), next: data.notices[0].next }])}`));
-    const seen = JSON.stringify([...(await Promise.all(['panel_room', 'panel_snapshot', 'status', 'read_autonomy'].map(name => inChat(name, true))))]);
+    for (const page of [await pc.snapshot(), await inChat('panel_snapshot', false)]) assert.ok(JSON.stringify(page).includes(`"roomNotices":${JSON.stringify([{ text: ends("the phone room's own name"), next: data.notices[0].next }])}`) && !JSON.stringify(page).includes(NAME));
+    const seen = JSON.stringify([...(await Promise.all(['panel_room', 'panel_snapshot', 'view', 'status', 'read_autonomy'].map(name => inChat(name, true))))]);
     for (const own of [NAME, 'own.crt', 'was not renewed']) assert.ok(!seen.includes(own), own);
     const erased = await mod({ erase: {} });
     assert.ok(erased.ownName);

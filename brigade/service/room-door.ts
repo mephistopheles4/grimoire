@@ -156,7 +156,7 @@ export type DoorSide = {
 export type PhoneAccess = {
   /** Turns the switch on and listens, if this network allows. */
   on(): Promise<PhoneStatus>
-  /** Turns it off: the port closes, every socket with it, and the phones used within 90 days stay joined (S4.1). Where the room holds to one network, none does. */
+  /** Turns it off: the port closes, every socket with it, and the phones used within 90 days stay joined (S4.1). Where the room holds to one network, only those that joined by the owner's own name do. */
   off(): Promise<PhoneStatus>
   /** A new certificate for the network of now (S5.4). */
   renew(): Promise<PhoneStatus>
@@ -1016,7 +1016,10 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
    * its certificate names the computer, on any network (docs/adr/0086). Another host's phones are its own.
    */
   function forgetPhones(): void {
-    if (mayWrite() && store.hasFile()) store.keepNamed(now())
+    if (!mayWrite() || !store.hasFile()) return
+    // Else a phone that was removed at the other host would come back from this one's memory.
+    readAfresh()
+    store.keepNamed(now())
   }
   // A crash leaves them.
   if (oneNetwork) forgetPhones()
@@ -1047,7 +1050,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
         // Where the room holds to one network, no pairing by its address is kept (docs/adr/0086).
         if (mayWrite()) {
           readAfresh()
-          if (oneNetwork) store.keepNamed(now())
+          if (oneNetwork) store.keepNamed(now(), true)
           else store.keepUsed(now())
         }
         letGo()

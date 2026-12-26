@@ -1061,7 +1061,7 @@ test('C132: a page opens with the part closed as it was left, and says when the 
 
 // Holds brigade-panel C182.
 test('C182: what stops the app on the phone stands at the top of the page with the popup closed, with a lead, with none and where one is picked', async () => {
-  const [text, next] = ['The certificate for brigade.example.com ends on 2027-01-02 and was not renewed.', 'Run your certificate tool.'];
+  const [text, next] = ['The certificate for the phone room\'s own name ends on 2027-01-02 and was not renewed.', 'Run your certificate tool.'];
   const lines = ({ root }: { root: any }) => root.querySelectorAll('.notice').map((node: any) => node.textContent);
   const opened = await openPage({ roomNotices: [{ text, next }] });
   assert.deepEqual(lines(opened), [`${text}NEXT: ${next}`]);

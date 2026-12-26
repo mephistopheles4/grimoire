@@ -99,6 +99,9 @@ async function pairOf(cert: string, key: string, name: string, now: number, root
 /** A notice with its `{name}` filled in. */
 export const named = ({ text, next }: Notice, shown: string): Pick<Notice, 'text' | 'next'> => ({ text: text.replaceAll('{name}', shown), next })
 
+/** What an answer says in place of the name, where it may not hold it. */
+export const UNNAMED = "the phone room's own name"
+
 export function openOwnName({ folder, now, looked, roots = tls.rootCertificates, lookup = async name => (await lookUp(name, { all: true })).map(({ address }) => address) }: OwnNameOptions): OwnName {
   let entry: PhoneName | undefined
   let wrong: keyof PhoneName | undefined

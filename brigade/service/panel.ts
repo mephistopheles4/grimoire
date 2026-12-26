@@ -180,7 +180,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   const snapshots = openSnapshots(files.error)
   const dismissed = openDismissed()
   const holds = openHolds<PanelAnswer>(markOf, { text: 'ok', data: { unchanged: true } })
-  /** For an answer that a person's page alone gets: it can name the owner's own name for the phone room, which no model, no mod and no lead's view gets. */
+  /** For an answer that a person's page alone gets: it is about the owner's computer, not a member. */
   const ofRoom = () => {
     const notices = roomNotices()
     return notices.length > 0 ? { roomNotices: notices } : {}
