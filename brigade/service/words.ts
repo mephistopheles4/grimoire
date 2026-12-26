@@ -909,7 +909,7 @@ export const REFUSAL_NEXTS = {
   resumeNone: 'Start a new member.',
   resuming: 'Wait until it is idle, or stop it.',
   terminalOwner: 'Leave it to the owner, who has both on the card of the member.',
-  terminalOpening: 'Use that window, or press again in 20 seconds.',
+  terminalOpening: 'Use that window once it opens, or press again a little later.',
   terminalHeld: 'Leave it until the owner closes the terminal: a note tells you when it is back. A message you send it waits.',
   terminalNone: 'Go on as with any member.',
   terminalHarness: 'Leave it in Brigade.',
