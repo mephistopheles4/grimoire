@@ -79,7 +79,7 @@ K8. Selected text, the typing caret, the scroll bar and the focus ring take pane
 
 K9. **Each app has one colour**: violet for Claude, teal for Codex, pink for Antigravity. It is on the app's usage alone, which is its rings, its sessions' dials and an opened session's burn bars, and on no word, button or ground. The 5 hours' ring and its sign mix it with `ground`. The cache's disc is neutral (C13). Amber takes its place from 90%.
 
-K10. **The icon of a pull request has the colour of its state**: `pr-open` green, `pr-merged` purple, `soft` grey for a draft, `bad` red for a closed one. Each state also has its own shape, and the link's name says the state to a screen reader. The chip of several has the state of the set: open while any of them is, else a draft, merged or closed (GRIM-758). An app sends no colours for K9 and K10, so the panel keeps its own, also beside a full set of the app's.
+K10. **The icon of a pull request has the colour of its state**: `pr-open` green, `pr-merged` purple, `soft` grey for a draft, `bad` red for a closed one. Each state also has its own shape, and the link's name says the state to a screen reader. The chip of several and a stack's sign have the state of the set: open while any of them is, else a draft, merged or closed (GRIM-758). An app sends no colours for K9 and K10, so the panel keeps its own, also beside a full set of the app's.
 
 ## Typography
 

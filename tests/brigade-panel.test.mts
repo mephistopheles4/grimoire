@@ -1593,6 +1593,16 @@ test('GRIM-758 C56: the chip of several pull requests draws the state of the set
   assert.deepEqual(chips.map((chip: any) => chip.getAttribute('aria-label')), cases.map(([,, said], n) => `${said}: show them for s${n}`));
 });
 
+test('GRIM-759 C59: a stack\'s sign has the colour of its set, open while any layer is, else a draft', async () => {
+  const stackOf = (first: number, ...states: string[]) => {
+    const layers = states.map((state, k) => ({ number: String(first + k), state, title: `Pull ${first + k}`, cardTitle: 'relaunch', repo: 'acme/harbour', url: `https://github.com/acme/harbour/pull/${first + k}` }));
+    return { ...layers.at(-1)!, stack: layers };
+  };
+  const { root, press } = await openPage({ cards: [card('relaunch')], pullRequests: { open: [stackOf(1, 'open', 'draft')], draft: [stackOf(5, 'draft', 'draft')], merged: [], closed: [] } });
+  await press('tab-pulls');
+  assert.deepEqual(root.querySelectorAll('.stack').map((row: any) => row.querySelector('.icon').getAttribute('class')), ['icon pr-open', 'icon pr-draft']);
+});
+
 test('GRIM-417: a card keeps its title above, its work and facts at the left, and its pill or chip beside them', async () => {
   const { root } = await openPage({ cards: [card('relaunch', { pulls: pullsOf(1, 2) }), card('tide', { pulls: pullsOf(7) }), card('calm')] });
   const subs = root.querySelectorAll('.sub');

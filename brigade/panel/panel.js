@@ -1168,13 +1168,16 @@
   const rowOf = (rows, title, { number, repo }) =>
     rows.find(row => row.cardTitle === title && row.number === number && (repo === undefined || row.repo?.toLowerCase() === repo.toLowerCase()));
 
+  /** The state of several pull requests as one (GRIM-758): open while any of them is, else a draft, merged or closed. */
+  const PULL_STATES = ['open', 'draft', 'merged', 'closed'];
+  const stateOf = pulls => PULL_STATES.find(state => pulls.some(pull => pull.state === state)) ?? 'open';
+
   /** GRIM-415 (design B): one chip for a card's pull requests: the state of the set, their count and a
-   *  count of each review mark. The set is open while any of them is, else a draft, merged or closed
-   *  (GRIM-758), and its name counts each state. A press opens the row, which lists each of them. */
+   *  count of each review mark. Its name also counts each state. A press opens the row, which lists each of them. */
   function pullChip(pulls, isOpen, open, title, id) {
     const counts = REVIEWS.map(review => [review, pulls.filter(pull => pull.review === review).length]).filter(([, n]) => n > 0);
-    const states = ['open', 'draft', 'merged', 'closed'].map(state => [state, pulls.filter(pull => pull.state === state).length]).filter(([, n]) => n > 0);
-    const state = states[0]?.[0] ?? 'open';
+    const states = PULL_STATES.map(state => [state, pulls.filter(pull => pull.state === state).length]).filter(([, n]) => n > 0);
+    const state = stateOf(pulls);
     const said = [`${pulls.length} pull requests`, ...states.map(([word, n]) => `${n} ${word}`), ...counts.map(([review, n]) => `${n} ${REVIEW_WORDS[review]}`)].join(', ');
     return h('button', { key: 'chip', type: 'button', id, class: 'pull-chip side', 'aria-expanded': String(isOpen), 'aria-label': `${said}: ${isOpen ? 'hide' : 'show'} them for ${title}`, onclick: open },
       icon(state, `pr-${state}`), `${pulls.length} PRs`,
@@ -1684,7 +1687,7 @@
       const place = `stack ${repo} ${number} ${cardTitle}`;
       const layers = [...all].reverse();
       return h('li', { key: place, class: 'pull-row stack' },
-        icon('stack', 'pr-open'),
+        icon('stack', `pr-${stateOf(all)}`),
         h('div', { class: 'grow' },
           h('p', { class: 'strong' }, `Stack of ${layers.length}`),
           facts(repo, cardTitle),
@@ -1713,7 +1716,7 @@
         for (const run of runs(row.stack)) {
           const top = run.at(-1);
           if (run.length === 1) kept[top.state in kept ? top.state : 'open'].push(top);
-          else kept[run.some(layer => layer.state === 'open') ? 'open' : 'draft'].push({ ...top, stack: run });
+          else kept[stateOf(run)].push({ ...top, stack: run });
         }
       }
     }
