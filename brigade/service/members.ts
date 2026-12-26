@@ -273,11 +273,11 @@ type Member = {
   wasIdle?: boolean
   /** Its inbox (brigade-service C19): the messages that wait for it, the oldest first. */
   held: Held[]
-  /** When another member's message woke it, within the last hour (brigade-service C20). */
+  /** When another member's message woke it, within the last hour (brigade-service C19). */
   wakes: number[]
   /** Retries a delivery that the cap on wakes held back. */
   waking?: NodeJS.Timeout
-  /** The service's own messages for it, which go ahead of any held one (brigade-service C26). `lost`: news for its lead, should it end first (C189). */
+  /** The service's own messages for it, which go ahead of any held one (brigade-service C26). `lost`: news for its lead, should it end first (C192). */
   notices: Notice[]
   /** Its lead paused it: no message is handed to it until its lead's next send (brigade-service C22). In memory alone. */
   paused?: boolean
@@ -322,7 +322,7 @@ type Member = {
   /** When a request to rejoin it last woke a wait on it, and last put the fixed line in its lead's answer (brigade-service C34). */
   rejoinWokeAt?: number
   rejoinToldAt?: number
-  /** What its lead is told of the resume a confirmed restart made, once (brigade-service C98). */
+  /** What its lead is told of the resume a confirmed restart made, once (brigade-service C193). */
   resumeNote?: string
   /** Stopped or starting, on its way back: it holds what is sent to it (GRIM-559 C8). */
   resuming?: boolean
@@ -365,7 +365,7 @@ type Terminal = {
 type Telling = { since: number; at: number }
 
 /**
- * The registered oracle (brigade-service C115 to C120), in memory alone: the lead by its Brigade id, and when its
+ * The registered oracle (brigade-service C115 to C119), in memory alone: the lead by its Brigade id, and when its
  * interval began. `named` is what it was woken for, by member: the turn's start, or the time its lead was told that it is lost.
  * `wake` is the last one put in its inbox.
  */
@@ -439,14 +439,14 @@ export type Members = {
   left(caller: Caller): void
   /** How many members need the service: those being started, and the live ones that end with it. */
   held(): number
-  /** The members `held` counts that have a name yet, whether each wrote what its lead has not read, whether a confirmed restart resumes it (brigade-service C98), and whether a turn of it is under way or it is starting. */
+  /** The members `held` counts that have a name yet, whether each wrote what its lead has not read, whether a confirmed restart resumes it (brigade-service C193), and whether a turn of it is under way or it is starting. */
   holding(): { name: string; hasUnread: boolean; resumes: boolean; isMidTurn: boolean }[]
   /** The open requests to rejoin as one of these members, for the owner to decide (brigade-service C152). Each fact is the asker's own word. */
   rejoins(own: readonly DispatchRecord[]): ViewRejoin[]
-  /** What a restart loses of the sessions that ask to rejoin or have: how many requests are open, and by member's name the ties and the report text no lead has read (brigade-service C153). */
+  /** What a restart loses of the sessions that ask to rejoin or have: how many requests are open, and by member's name the ties and the report text no lead has read (brigade-service C5). */
   rejoining(): { open: number; tied: string[]; unread: string[] }
   /**
-   * Before a confirmed restart ends them: keeps which members the next service resumes (brigade-service C98). Once they
+   * Before a confirmed restart ends them: keeps which members the next service resumes (brigade-service C193). Once they
    * have ended, `close` writes the hand-over file when the copy that starts next reads it, else today's list alone (GRIM-559 D4).
    */
   forRestart(readsHandOver: boolean): void
@@ -461,7 +461,7 @@ export type Members = {
   letGo(): void
   /** The held calls open now: waits and the lead's queue. None of them holds a restart up. */
   heldCalls(): number
-  /** The fixed lines for a lead's answer: one for each member it steers that a confirmed restart resumed, or could not, once (brigade-service C98). */
+  /** The fixed lines for a lead's answer: one for each member it steers that a confirmed restart resumed, or could not, once (brigade-service C193). */
   resumeNotes(caller: Caller, lead: string | undefined): string[]
   /**
    * The signal ends a start or an install of the mod's own start tool, and nothing else.
@@ -1026,7 +1026,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       if (activityChanged || quieting) changed()
     } else {
       tellLost(member, lost)
-      // It ended before it read that messages of its own were lost, so its lead hears that (brigade-service C189).
+      // It ended before it read that messages of its own were lost, so its lead hears that (brigade-service C192).
       const id = leadOfKey(record.lead)?.id
       for (const { lost: news } of unread) if (news && id !== undefined) putNews(id, news)
       changed()
@@ -1237,7 +1237,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     saveHolding(holders)
   }
 
-  /** The other members' wakes of this one in the last hour (brigade-service C20). */
+  /** The other members' wakes of this one in the last hour (brigade-service C19). */
   function wakesOf(member: Member): number {
     member.wakes = member.wakes.filter(at => at > Date.now() - HOUR_MS)
     return member.wakes.length
@@ -1289,7 +1289,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     })
   }
 
-  // --- the monitor (brigade-service C94 and C105 to C108) ---
+  // --- the monitor (brigade-service C94 and C105 to C107) ---
   // It settles what is sure and tells the lead the rest. It never stops, interrupts, pauses or resumes a member: each
   // costs something that only the lead can weigh.
 
@@ -1425,7 +1425,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     })
   }
 
-  // --- the registered oracle (brigade-service C115 to C120) ---
+  // --- the registered oracle (brigade-service C115 to C119) ---
   // The service gives it the moment and the facts. It judges, and steers nobody.
 
   /** The problems of a member that its lead was told of and that are still there. */
@@ -1842,7 +1842,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
           continue
         }
         member.owesOutNotice = false
-        // A message taken mid-work wakes nothing, so the cap on wakes leaves it alone (brigade-service C20).
+        // A message taken mid-work wakes nothing, so the cap on wakes leaves it alone (brigade-service C19).
         member.held = member.held.filter(h => h !== next)
         if (next.owner) markDelivery(member, next.owner, 'mid-work')
         changed()
@@ -3198,7 +3198,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
 
   /**
    * Takes what a confirmed restart of the service before this one left, and answers the members to resume: from the
-   * hand-over file when there is one, else from a list of today's shape (brigade-service C126).
+   * hand-over file when there is one, else from a list of today's shape (brigade-service C193).
    */
   function takeHandedOver(): Member[] {
     const taken = handedOver
@@ -3247,7 +3247,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   /**
    * Tells who sent what a member that has ended never took (brigade-service C192): another live member itself, the lead
    * for the rest, and the owner on the page. As a restart ends the service, what the hand-over file carries is not lost,
-   * and news of the rest goes to the leads, whose inboxes that file carries (C189).
+   * and news of the rest goes to the leads, whose inboxes that file carries (C192).
    */
   function tellLost(member: Member, lost: readonly Held[]): void {
     if (isClosing && (!handingOver || handingOver.has(member))) return
@@ -3618,7 +3618,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     })
     if (who.isStranger) return { refused: REFUSALS.stranger }
     if (who.member) who.member.activityAt = Date.now()
-    // A lead's Brigade id: taken back by join_as_lead, else found or minted at this call (brigade-service C47 to C49).
+    // A lead's Brigade id: taken back by join_as_lead, else found or minted at this call (brigade-service C47, C48 and C194).
     if (tool === 'join_as_lead') return joinAsLead(who, args)
     if (!who.member) asLead(who, leadIds.forCall(who.leadKey, who.leadUuid))
     // The mod's own start tool. A member's program is the service's, and runs no mod.

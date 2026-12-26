@@ -54,7 +54,7 @@ type Held = {
   onSeen?: () => void
   /** It goes beside the lead's next answer and wakes nobody (GRIM-558): an oracle message within the minute, or a note within 5 minutes. */
   rides?: boolean
-  /** What a line of the service's own tells of lost messages, for a hand-over to carry it (brigade-service C189). */
+  /** What a line of the service's own tells of lost messages, for a hand-over to carry it (brigade-service C192). */
   news?: CarriedNews
   /** An oracle message's own text, before a count of dropped ones was put ahead of it. */
   base?: string
@@ -349,7 +349,7 @@ export function openLeadInboxes({ settings, isOpen, onLosable }: LeadInboxesOpti
     quiet(box, add(box, { kind: 'ownerCopy', ...entry }))
   }
 
-  // --- the oracle's wakes and its registration (brigade-service C115 to C120) ---
+  // --- the oracle's wakes and its registration (brigade-service C115 to C119) ---
 
   /** Where a line of the service's own is: it waits, it is on its way into the chat, or it has left. */
   function stateOf(id: string, line: ServiceLine): 'waiting' | 'out' | 'gone' {

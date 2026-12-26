@@ -505,7 +505,7 @@ async function world(isSteering: boolean, salt: number) {
       peerEnded();
       await reopen(event);
       if (event.resumes === 'never') for (const name of wasLive) {
-        // It holds its messages back, and its pause, until a lead resumes it (C141).
+        // It holds its messages back, and its pause, until a lead resumes it (C193).
         isLive[name] = false;
         untold.add(name);
         left.set(name, NOT_RESUMED.program);

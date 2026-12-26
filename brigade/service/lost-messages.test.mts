@@ -1,4 +1,4 @@
-// What the random orders of tests/brigade-orders.test.mts cannot play of lost messages (brigade-service C189 and C190):
+// What the random orders of tests/brigade-orders.test.mts cannot play of lost messages (brigade-service C190 and C192):
 // events that overlap, a harness that resumes nobody, damaged files. The service's real members run on a mocked clock,
 // with a harness that is a stand-in. A crash drops the clock's timers and opens the members again on the
 // same folder, with no close.
@@ -125,7 +125,7 @@ async function threeHeld(t: TestContext, { hasProgram = true } = {}) {
 const NAMES_A = /had messages held for them: (b, )?a[.,]/;
 const count = (text: string, words: string) => text.split(words).length - 1;
 
-test('brigade-service C189 (GRIM-764): after a crash each lead is told once which members were live, and no wait ends for it', async t => {
+test('brigade-service C192 (GRIM-764): after a crash each lead is told once which members were live, and no wait ends for it', async t => {
   const at = await threeHeld(t);
   await at.call(at.lead, 'stop', { member: 'b' });
   at.forget();
@@ -140,7 +140,7 @@ test('brigade-service C189 (GRIM-764): after a crash each lead is told once whic
   }
 });
 
-test('brigade-service C189 (GRIM-764): a restart after a crash is told as no second one', async t => {
+test('brigade-service C192 (GRIM-764): a restart after a crash is told as no second one', async t => {
   const at = await threeHeld(t, { hasProgram: false });
   await at.crash();
   const [id] = at.ids;
@@ -149,7 +149,7 @@ test('brigade-service C189 (GRIM-764): a restart after a crash is told as no sec
   assert.equal(at.inbox(await at.back(id)), '');
 });
 
-test('brigade-service C189 (GRIM-768): a stop still under way as a restart begins tells each sender\'s lead', async t => {
+test('brigade-service C192 (GRIM-768): a stop still under way as a restart begins tells each sender\'s lead', async t => {
   const at = await threeHeld(t);
   at.forget();
   const { promise, resolve } = Promise.withResolvers<void>();
@@ -201,7 +201,7 @@ for (const [how, before, change] of [
     for (const id of at.ids) assert.equal(count(at.inbox(await at.back(id)), INBOX_SAYS.lostInCrash(['a'])), 1);
   });
 
-test('brigade-service C189 (GRIM-768): a carried member that the next service cannot resume at all is told of to the other leads too', async t => {
+test('brigade-service C192 (GRIM-768): a carried member that the next service cannot resume at all is told of to the other leads too', async t => {
   const at = await threeHeld(t);
   at.forget();
   at.harness.hasNoResume = true;
@@ -209,7 +209,7 @@ test('brigade-service C189 (GRIM-768): a carried member that the next service ca
   assert.equal(count(at.inbox(await at.back(at.ids[1])), INBOX_SAYS.lostHeld('a', 1)), 1);
 });
 
-test('brigade-service C141 (GRIM-768): another lead\'s message that the file gives no lead for counts as nobody\'s', async t => {
+test('brigade-service C193 (GRIM-768): another lead\'s message that the file gives no lead for counts as nobody\'s', async t => {
   const at = await threeHeld(t);
   at.forget();
   at.harness.holdsResume = true;
@@ -238,7 +238,7 @@ test('brigade-service C192 (GRIM-768): a lead that has since joined under anothe
   assert.equal(count(at.inbox(at.other), INBOX_SAYS.lostHeld('a', 1)), 1);
 });
 
-test('brigade-service C189 (GRIM-768): a member stopped during its resume stays stopped over a restart, and what it held is told as lost', async t => {
+test('brigade-service C192 (GRIM-768): a member stopped during its resume stays stopped over a restart, and what it held is told as lost', async t => {
   const at = await threeHeld(t);
   at.forget();
   at.harness.holdsResume = true;
@@ -278,6 +278,7 @@ test('brigade-service C190 (GRIM-768): a service killed while it still ends its 
   for (const id of at.ids) assert.match(at.inbox(await at.back(id)), NAMES_A);
 });
 
+// Holds brigade-service C192.
 test('brigade-service C193 (GRIM-770): what a carried member that cannot be resumed at all lost is still told after a second restart', async t => {
   const at = await threeHeld(t);
   at.harness.hasNoResume = true;

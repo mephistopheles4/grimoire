@@ -321,6 +321,7 @@ test('real pinned @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps, @ag
   }
 });
 
+// Holds brigade-service C51.
 test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, error codes, and extension hooks', async () => {
   const deps = await loadBrigadeDeps({ folder: join(work, 'transport-deps') });
   const writes: any[] = [];
@@ -414,7 +415,7 @@ test('BrigadeTransport preserves write-flush callback, raw _meta, pre-init, erro
   assert.equal(ends, 6);
   assert.equal(flushes.some(f => f.id === 1 && f.ok), true);
 
-  // brigade-service C55: a good answer whose write fails counts as not written, so what it carried goes again.
+  // brigade-service C51: a good answer whose write fails counts as not written, so what it carried goes again.
   const failedWrite = Promise.withResolvers();
   service.members.written = (_sig, ok) => failedWrite.resolve(ok);
   problem = new Error('EPIPE');
