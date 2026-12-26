@@ -2292,6 +2292,7 @@ async function seated(web: Web, session = ONE, fields: Shown = {}) {
   return { lead, seat, tell: (more: Shown) => lead.report(session, shown({ ...fields, ...more })), listen: (results: { id: string; result: string }[] = []) => lead.ask({ seat, listen: { results } }) };
 }
 
+// Holds brigade-panel C129.
 test("GRIM-566: from a Claude Code lead's browser page the owner's send reaches its member, and a line goes to its mod once, whose word on it is the answer", async t => {
   const web = await serveWeb(t);
   const { lead, listen } = await seated(web);
@@ -2317,6 +2318,7 @@ test("GRIM-566: from a Claude Code lead's browser page the owner's send reaches 
 
 const DRAWS = { ...CLAUDE, capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } } };
 
+// Holds page-link C36.
 test('a Claude Code chat that draws pages keeps its seat, its pane key and its phone and voice calls, is offered the tools of the panel, and keeps its pages when the service restarts (GRIM-719)', { timeout: 120_000 }, async t => {
   const web = await serveWeb(t, { phonePort: await freePort() }, { phone: roomOptions });
   const [plain, draws] = [await claude(), await claude({ folder, paneKey: 1 }, DRAWS)];

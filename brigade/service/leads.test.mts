@@ -362,6 +362,7 @@ const fullLog = () => {
   return log;
 };
 
+// Holds brigade-panel C101.
 test('claim 7: a level lasts through restarts of the service, with its goal, its time and its guest, and one the log does not bear out goes to 1', async () => {
   const leads = leadsIn();
   const C = B.replace(/b$/, 'c');
@@ -573,6 +574,7 @@ const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } }
 const raise = (lead: string) => plant(lead, 'autonomy', { kind: 'autonomy', v: 1, level: 3, setAt: 1, goal: 'GRIM-1', source: 'owner' });
 const levelOf = (lead: string) => stored(lead, 'autonomy').level;
 
+// Holds brigade-panel C101.
 test('claim 7: a connection that ends or starts over leaves every level as it is', async () => {
   await serve();
   const [one, two] = [await connect(at, { folder }), await connect(at, { folder })];

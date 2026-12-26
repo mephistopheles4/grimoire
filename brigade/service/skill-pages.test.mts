@@ -385,7 +385,7 @@ test('skill-web.ts closes a connection that says no hello in its time with 4401'
   assert.equal((await closed).code, 4401);
 });
 
-// Holds brigade-service C103.
+// Holds brigade-service C103, page-link C4.
 test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pane_detached, escaping, Codex vouching, and isolation', async () => {
   const dir = nextDir();
   const web = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
@@ -685,6 +685,7 @@ const IN_APPS = {
   antigravity: { hello: { capabilities: { extensions: { 'com.google.antigravity/ui': {} } }, clientInfo: { name: 'antigravity' } }, model: {}, page: {} },
 };
 for (const [app, { hello, model, page }] of Object.entries(IN_APPS)) {
+  // Holds page-link C4.
   test(`${app}'s model gets what the page holds, what the person sends and what waits for it, whichever part of an answer it is given (GRIM-765)`, async () => {
     const dir = nextDir();
     const address = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-model-reads-${process.pid}-${seq}` : join(dir, 'service.sock');
@@ -1007,6 +1008,7 @@ async function signIn(url: string) {
   return { ws, hello: await hello };
 }
 
+// Holds page-link C33.
 test('one card has the page: the newest, or the one the person takes it to; the calls of any other change nothing (GRIM-719)', async () => {
   const { codex, pane } = pageTools();
   const ask = async (args: Args) => (await pane(args)).structuredContent!;
@@ -1047,6 +1049,7 @@ test('one card has the page: the newest, or the one the person takes it to; the 
   assert.match((await pane({ op: 'init', card: 'card-2' })).content[0].text, /^Refused: No skill page with that id is open\./);
 });
 
+// Holds page-link C43.
 test('a save that comes after the page moved is kept, from the card that had the page just before and until the new one saves (GRIM-755)', async () => {
   const { codex, pane } = pageTools();
   const ask = async (args: Args) => (await pane(args)).structuredContent!;
@@ -1086,6 +1089,7 @@ test('a save that comes after the page moved is kept, from the card that had the
   assert.deepEqual(await again, { elsewhere: true, isKept: true }, 'the saves of the card before do not count for the new one');
 });
 
+// Holds page-link C43.
 test('a late save that the live card did not take is not kept, and does not come up later (GRIM-755)', async () => {
   const opened = async (options = {}) => {
     const { codex, pane } = pageTools(options);
@@ -1141,6 +1145,7 @@ test('a late save that the live card did not take is not kept, and does not come
   assert.deepEqual([await late, (await ahead.take()).savedState], [{ elsewhere: true, isKept: true }, { sel: 'late and more' }], 'the save that has the change in it stays');
 });
 
+// Holds page-link C43.
 test('a late save goes only to the draft that its card showed (GRIM-755)', async () => {
   const { codex, pane } = pageTools();
   const open = async (title: string, pageId?: string) => (await codex('skill_page_open', { skill: 'eagle-eye', data: { title }, pageId })).structuredContent!.pageId;
@@ -1173,6 +1178,7 @@ function claudeTools(more?: Parameters<typeof pageTools>[0]) {
 }
 const NO_DATA = ['data', 'extra', 'savedState'];
 
+// Holds page-link C36.
 test('a Claude chat that draws is offered the page with its tool, and one that does not gets the tools it had (GRIM-719)', async () => {
   const { ext, who } = claudeTools();
   const plain = { ...who, hasPage: false };
@@ -1232,6 +1238,7 @@ test("in Claude only a call with the page's own mark reaches skill_page_sync, an
   assert.equal((await page({ op: 'state', pageId, view, state: { sel: 'x' } })).structuredContent!.ok, true);
 });
 
+// Holds page-link C36, page-link C38.
 test('a Claude chat opens a page in the chat unless the call names the browser, and no answer holds what is on the page (GRIM-719)', async () => {
   const { dir, openedUrls, notices, call, page } = claudeTools();
   const holdsNothing = ({ content, structuredContent }: Awaited<ReturnType<PageTools['callTool']>>, what: string) => {
@@ -1337,6 +1344,7 @@ test('a Reset in the browser holds for an older card of a page that was in a Cla
   assert.deepEqual((await page({ op: 'init', pageId, key, at, state: { pick: 'mine' } })).structuredContent, { closed: true, isKept: false, isOld: true });
 });
 
+// Holds page-link C45.
 test('in a Claude chat the contract page holds a call from its opening to its send, which lets the model read and work it, and no other page does (GRIM-719)', async () => {
   let time = 1_000_000;
   const { call, page } = claudeTools({ holdMs: 20, now: () => time });
@@ -1394,6 +1402,7 @@ test('in a Claude chat the contract page holds a call from its opening to its se
   assert.deepEqual(await hold({ view: reopened.view }), { ok: true, isOver: true }, 'the browser has the page');
 });
 
+// Holds page-link C45.
 test('in a Claude chat a contract page whose held call never comes is not live after one wait, and no later card runs what was asked (GRIM-719)', async () => {
   const { call, page } = claudeTools({ holdMs: 20, ledWaitMs: 30 });
   const { pageId } = (await call('skill_page_open', { skill: 'contract', data: { title: 'Box' }, surface: 'mcp-app' }, 'toolu_1')).structuredContent!;
@@ -1415,6 +1424,7 @@ test('in a Claude chat a page asked for in the browser opens there, also with th
   assert.equal((await call('skill_page_open', { ...asked, pageId: moved.pageId, surface: 'browser' }, 'toolu_3')).structuredContent!.pageId, moved.pageId, 'a page in the browser is reloaded there');
 });
 
+// Holds page-link C38, page-link C39.
 test('in Claude the card of a page in the browser leaves the browser copy the live one, and Open in browser gives the link only when nothing opened (GRIM-719)', async () => {
   let opens: () => unknown = () => undefined;
   const { call, page, openedUrls } = claudeTools({ opener: () => opens() });
@@ -1689,6 +1699,7 @@ test('the self-check judges each step by its own numbers, and its log keeps the 
   assert.deepEqual([kept.at(-2).n, kept.at(-1).result], [1039, 'fail']);
 });
 
+// Holds page-link C33.
 test('without card ids the last copy that starts has the page, and a command that a copy did not finish is not run again (GRIM-719)', async () => {
   const { codex, pane } = pageTools();
   const { pageId } = (await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } })).structuredContent!;
@@ -1704,6 +1715,7 @@ test('without card ids the last copy that starts has the page, and a command tha
   assert.equal((await waiting).isError, undefined);
 });
 
+// Holds page-link C34.
 test('the mark of a send stays until Reset or another draft, and only for a send that was taken (GRIM-719)', async () => {
   const { codex, pane } = pageTools();
   const data = { title: 'Talk' };
@@ -1818,6 +1830,7 @@ test('a message or a state that the service cannot write out ends no more than t
   assert.equal((await closed).code, 1011);
 });
 
+// Holds page-link C4.
 test('skill_page_read, skill_page_act and skill_page_wait answer alike for every kind of page', async () => {
   const { dir, codex, claude, pane } = pageTools();
   const envelope = /^(?:Skill page submission: [^\n]*\n)?<skill_page_data untrusted="true"[^>]*>\n[^]*\n<\/skill_page_data>$/;
@@ -1887,6 +1900,7 @@ test('skill_page_read, skill_page_act and skill_page_wait answer alike for every
   }
 });
 
+// Holds page-link C4.
 test('skill-web.ts acknowledges a send', async () => {
   const web = outsideHost(nextDir());
   cleanupTasks.push(() => web.close());

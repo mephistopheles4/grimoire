@@ -450,6 +450,7 @@ test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Hos
   assert.ok(reqs.every((r: string) => r.startsWith(u.origin)), `unexpected external requests: ${reqs.join(', ')}`);
 });
 
+// Holds page-link C4.
 test('eagle-eye browser flow: real Chrome load, read/act, sendProtected, hot reload preserves valid picks, person send wakes wait', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
   const openRes = await client.ask('tools/call', {
@@ -537,6 +538,7 @@ test('contract browser flow: high-stakes reveal, Reset/Undo protected, send vali
   assert.ok(waitRes.content[0].text.includes('<skill_page_data untrusted="true"'));
 });
 
+// Holds page-link C4.
 test('groundtrack browser flow: schema getState/setState, hot reload, hosted-only [data-send] delivers view + note', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
   const openRes = await client.ask('tools/call', {
@@ -1392,6 +1394,7 @@ const OF_CLAUDE_PAGE = { 'claudecode/toolUseId': 'toolu_mcp_call_1' };
 const inClaude = (card: string) => ({ _meta: { 'claudecode/toolUseId': card } });
 
 for (const [skill, path] of SKILL_PAGES) {
+  // Holds page-link C36.
   test(`in a Claude chat a skill page starts from the opening's data, from its text and from the card's id alone, and a send goes into the lead's queue: ${skill}`, IN_CHROME, async () => {
     const { client, openedUrls } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
     const openTab = await getBrowser();
@@ -1419,6 +1422,7 @@ for (const [skill, path] of SKILL_PAGES) {
   });
 }
 
+// Holds page-link C39.
 test('in a Claude chat the card of a page in the browser says where the page is and makes no call, or one when the opening result never comes', IN_CHROME, async () => {
   const { client, openedUrls } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
   const openTab = await getBrowser();
@@ -1537,6 +1541,7 @@ test('in a Claude chat a page whose first call is still waiting says so, and tha
   }
 });
 
+// Holds page-link C39.
 test('in a Claude chat the card of a page that no browser opened says so', IN_CHROME, async () => {
   let opens: () => unknown = () => false;
   const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS, opener: () => opens() });
@@ -1589,6 +1594,7 @@ const SEND = "document.querySelector('[data-send]').click()";
 const noticeIs = (pane: Tab, words: string) => waitFor(async () => (await pane.iframeJs(NOTICE)) === words, words);
 
 for (const [skill, path] of SKILL_PAGES) {
+  // Holds page-link C44.
   test(`in a Claude chat a page makes no call for a change, keeps it when its card loads again, and brings all of it with the send: ${skill}`, IN_CHROME, async () => {
     const { ask, open, show } = await claudeCards();
     const [change, shows] = CHANGES[skill];
@@ -1625,6 +1631,7 @@ for (const [skill, path] of SKILL_PAGES) {
     assert.deepEqual([...pane.exceptions, ...again.pane.exceptions, ...next.pane.exceptions], []);
   });
 
+  // Holds page-link C44.
   test(`in a Claude chat a page says where the app may keep what is done in it, and Reset empties that and what was sent: ${skill}`, IN_CHROME, async () => {
     const { open, show } = await claudeCards();
     const [change, shows] = CHANGES[skill];
@@ -1661,6 +1668,7 @@ for (const [skill, path] of SKILL_PAGES) {
     assert.equal(await next.pane.iframeJs(shows), before, 'nothing of it is left');
   });
 
+  // Holds page-link C44.
   test(`in a Claude chat a page that is gone gives what the person did to its next opening, at a send and when its card loads again: ${skill}`, IN_CHROME, async () => {
     const { ask, open, show } = await claudeCards();
     const [change, shows] = CHANGES[skill];
@@ -1698,6 +1706,7 @@ for (const [skill, path] of SKILL_PAGES) {
   });
 }
 
+// Holds page-link C44.
 test("in a Claude chat groundtrack's note is there again when its card loads again, and Reset empties it", IN_CHROME, async () => {
   const { open, show } = await claudeCards();
   const path = SKILL_PAGES.find(([skill]) => skill === 'groundtrack')![1];
@@ -1716,6 +1725,7 @@ test("in a Claude chat groundtrack's note is there again when its card loads aga
   assert.equal(await again.iframeJs(`${note}.value`), '');
 });
 
+// Holds page-link C44.
 test('in a Claude chat a page that the chat has changed says so at the send, and keeps what the person did', IN_CHROME, async () => {
   const { open, show } = await claudeCards();
   const [change, shows] = CHANGES['eagle-eye'];
@@ -1743,6 +1753,7 @@ test('in a Claude chat a page that the chat has changed says so at the send, and
   await noticeIs(pane, 'Sent to chat.');
 });
 
+// Holds page-link C44.
 test('in a Claude chat the browser takes over what the person did in the card, and there the agent can read and work the page', IN_CHROME, async () => {
   const { ask, open, show, openedUrls } = await claudeCards();
   const [change, shows] = CHANGES.contract;
@@ -1886,6 +1897,7 @@ const TOUCH = "document.body.dispatchEvent(new Event('input', { bubbles: true })
 const heldCalls = (host: AppHost) => host.hostCalls.map(call => call.arguments).filter(one => one?.op === 'poll' || one?.op === 'ack');
 const NOTICES = 'document.body.innerText';
 
+// Holds page-link C45.
 test('in a Claude chat the agent fills the contract in with the person until the send, with one call held at a time', IN_CHROME, async () => {
   const { ask, open, show } = await claudeCards({ holds: LONG_HOLD_MS });
   const path = SKILL_PAGES.find(([skill]) => skill === 'contract')![1];
@@ -1945,6 +1957,7 @@ async function heldCard(holds: number) {
   };
 }
 
+// Holds page-link C45.
 test('in a Claude chat the contract pauses when neither the person nor the agent used it for five minutes, and starts at a touch', IN_CHROME, async () => {
   const { host, pane, later, read, wakes } = await heldCard(50);
   /** Two more calls: the first may have been asked before, and the second shows that it was answered. */
@@ -2004,6 +2017,7 @@ test('in a Claude chat the contract stops its held calls for good at one that wa
   await isNow(silent.pane, 'Ready', 'no answer came in time');
 });
 
+// Holds page-link C44.
 test('in a Claude chat whose app keeps no draft the page says so, and a send that the app held can be made again', IN_CHROME, async () => {
   const { open, show } = await claudeCards({ keepsDrafts: false });
   const { host, pane } = await show('toolu_1', await open('toolu_1', { skill: 'eagle-eye', path: EXAMPLE_BOX }));
@@ -2023,6 +2037,7 @@ test('in a Claude chat whose app keeps no draft the page says so, and a send tha
   await noticeIs(pane, 'Sent to chat.');
 });
 
+// Holds page-link C39.
 test('in a Claude chat a page whose first call the app held opens in the browser at a press', IN_CHROME, async () => {
   const { client, openedUrls } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
   const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...inClaude('toolu_1') });
@@ -2123,6 +2138,7 @@ test('the self-check passes in an app where all works, and fails the one step th
   assert.doesNotMatch(JSON.stringify(log), /Mine|Timed out|Refused|toolu|test-host/);
 });
 
+// Holds page-link C42.
 test('a page in a Claude chat is as tall as what it shows, up to 640 px, also after what it shows changes (GRIM-719)', IN_CHROME, async () => {
   const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
   const openTab = await getBrowser();
@@ -2183,6 +2199,7 @@ const PANE_SAYS = `(() => {
   return { height: innerHeight, isWide: innerWidth > 900, toScroll: root.scrollHeight - innerHeight, below: bottom - Math.round(box.getBoundingClientRect().bottom + root.scrollTop) };
 })()`;
 
+// Holds page-link C42.
 test('a page in a pane of Claude fills it, at each size and also when it loads there, and is a card again in the chat (GRIM-719)', IN_CHROME, async () => {
   const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
   const openTab = await getBrowser();
@@ -2223,6 +2240,7 @@ test('a page in a pane of Claude fills it, at each size and also when it loads t
 
 const BLOCKED = { isError: true, content: [{ type: 'text', text: 'Refused: Blocked in test.' }] };
 
+// Holds page-link C34.
 test("in the app a page draws what the service holds, and never the opening's data, which may be old", IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
   const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' } });
@@ -2304,6 +2322,7 @@ async function twoCards(skill: keyof typeof CHANGES, path: string, holds?: AppHo
   return { first, second, host, pageId };
 }
 
+// Holds page-link C43.
 test('in the app a change that was not saved is told until a later save holds it, also when the page is in the browser by then', IN_CHROME, async () => {
   const [change, shows] = CHANGES.groundtrack;
   const NOT_SAVED = 'Your last change here was not saved. NEXT: ';
@@ -2386,6 +2405,7 @@ test('in the app a change that was not saved is told until a later save holds it
   await waitInCard(async () => (await elsewhereIn(gone.second)).includes(`${NOT_KEPT}Make the change again in the copy of this page in your browser.`), 'the paused card names the browser');
 });
 
+// Holds page-link C33.
 test('in the app a card that takes the page back stays live when the answer to an earlier call of it comes late', IN_CHROME, async () => {
   const [ack, poll, init] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   let isAsked = false;
@@ -2408,6 +2428,7 @@ test('in the app a card that takes the page back stays live when the answer to a
 });
 
 for (const isOnItsWay of [false, true]) {
+  // Holds page-link C43.
   test(`in the app a change that comes after a newer one in the other card${isOnItsWay ? ', itself still on its way,' : ''} is not kept, and its card says so`, IN_CHROME, async () => {
     const [change, shows] = CHANGES.groundtrack;
     const { first, second, host } = await twoCards('groundtrack', GROUNDTRACK_PATH);
@@ -2439,6 +2460,7 @@ for (const isOnItsWay of [false, true]) {
 }
 
 for (const [skill, path] of SKILL_PAGES) {
+  // Holds page-link C33.
   test(`in the app one card of a page is live, a command runs in it alone, and Use it here moves the page with its answers: ${skill}`, IN_CHROME, async () => {
     const openTab = await getBrowser();
     const [change, shows] = CHANGES[skill];
@@ -2503,6 +2525,7 @@ for (const [skill, path] of SKILL_PAGES) {
     }
   });
 
+  // Holds page-link C43.
   test(`in the app an answer whose save is still on its way when the page moves to another card comes with it: ${skill}`, IN_CHROME, async () => {
     const [change, shows] = CHANGES[skill];
     const { first, second, host } = await twoCards(skill, path);
@@ -2530,6 +2553,7 @@ for (const [skill, path] of SKILL_PAGES) {
     }
   });
 
+  // Holds page-link C34.
   test(`in the app a page that loads again sends and changes nothing, and says Sent to chat only for the answers that were sent: ${skill}`, IN_CHROME, async () => {
     const { client } = await openServiceAndClient();
     const openTab = await getBrowser();
@@ -2647,6 +2671,7 @@ for (const [skill, path] of SKILL_PAGES) {
   });
 }
 
+// Holds page-link C34.
 test('in the app a send under way is said to be sent only for the answers in it, and in the card that has the page by then', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
   const openTab = await getBrowser();

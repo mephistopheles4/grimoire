@@ -275,7 +275,7 @@ Brigade-panel C22, C32 and C43 and brigade-service C11 have the rules, in [the p
 
 #### The panel in Claude's chat
 
-[Brigade-panel C177](../spec/brigade-panel/04-claims.md) has the rules (GRIM-767). The code is `callInClaude` in `panel.ts`, `madeBy` in `hosts.ts` and the panel's own.
+[Brigade-panel C177 and C179](../spec/brigade-panel/04-claims.md) have the rules (GRIM-767). The code is `callInClaude` in `panel.ts`, `madeBy` in `hosts.ts` and the panel's own.
 
 - **What it can do.** All that the panel in a browser can, **Allow** and the autonomy level included, except the phone room and the microphone. `open_brigade`, `panel_snapshot`, `panel_request_detail` and `panel_member_messages` say of themselves that they only read, so the panel also opens in plan mode. The others make no such claim, so Claude treats them as acts. A press counts as the owner's, as it does in Codex and Antigravity: whoever sits at the app presses. The lead keeps its roster, its log and its level through the mod, as before.
 - **Whose call it is.** Claude hides the page's tools from its model. The service checks as well: it takes a call of them only with the mark that Claude puts on a page's call (`toolu_mcp_call_`), and refuses the model's, the mod's and one with no mark. Claude documents the mark nowhere. When it goes away, the page shows nothing but the refusal, and `/brigade browser` still works. The mark says that a page the app drew made the call, not that the page is ours. A `status` call with the mod's own `engine` input is refused when it carries the mark of the model's.

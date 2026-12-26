@@ -91,6 +91,7 @@ const asks = (name: string, input = 'npm test', given: unknown[] = []) => {
   return requestOf(name);
 };
 
+// Holds brigade-panel C177.
 test('GRIM-767: a Claude chat that draws pages gets the panel, and of its tools the reads alone are marked as reading', async () => {
   await serve();
   const lead = await chat();
@@ -113,6 +114,7 @@ test('GRIM-767: a Claude chat that draws pages gets the panel, and of its tools 
   assert.deepEqual((await plain.tools()).filter((name: string) => name === 'open_brigade' || name.startsWith('panel_')), []);
 });
 
+// Holds brigade-panel C177.
 test("GRIM-767: a call without the page's own mark is refused, and a tool that Claude is not offered is refused with any mark", async () => {
   await serve();
   const lead = await chat();
@@ -125,6 +127,7 @@ test("GRIM-767: a call without the page's own mark is refused, and a tool that C
   }
 });
 
+// Holds brigade-panel C177.
 test("GRIM-767: the page shows the lead that the chat's own mod reported, as text too, and no other", async () => {
   await serve();
   const lead = await chat();
@@ -151,6 +154,7 @@ test("GRIM-767: the page shows the lead that the chat's own mod reported, as tex
   assert.deepEqual((await beside.tool('panel_snapshot')).structuredContent.requests, [], "another chat's page has none of it");
 });
 
+// Holds brigade-panel C177.
 test('GRIM-767: a call with nothing beside its input is refused as one with no mark', async () => {
   await serve();
   const lead = await chat();
@@ -158,6 +162,7 @@ test('GRIM-767: a call with nothing beside its input is refused as one with no m
   assert.equal(refusal(await lead.ask('tools/call', { name: 'panel_snapshot', arguments: {} })), `Refused: ${PANEL_REFUSALS.pageOnly}.`);
 });
 
+// Holds brigade-panel C177.
 test('GRIM-767: the card in the chat gets the counts and who waits on the owner, and nothing else', async () => {
   await serve();
   const lead = await chat();
@@ -171,6 +176,7 @@ test('GRIM-767: the card in the chat gets the counts and who waits on the owner,
   });
 });
 
+// Holds brigade-panel C177.
 test('GRIM-767: a session waits on the owner by its request, its entry on their list, its ask to rejoin or an open to-do, and is named once', () => {
   const member = (name: string, more: object = {}) => ({ id: `id-${name}`, name, state: 'working', ...more });
   const own = [member('asks', { request: { id: 'r1' } }), member('listed'), member('quiet'), member('left', { leadGone: true, request: { id: 'r2' } })];
@@ -183,6 +189,7 @@ test('GRIM-767: a session waits on the owner by its request, its entry on their 
   assert.deepEqual(waitingOf({ leads, members } as never, 'c1', LEAD, entries as never), ['asks', 'listed', 'back-again', 'has-a-to-do']);
 });
 
+// Holds brigade-panel C177.
 test('GRIM-767: a question of the page is held until there is something new to draw', async () => {
   await serve();
   const lead = await chat();
@@ -198,6 +205,7 @@ test('GRIM-767: a question of the page is held until there is something new to d
   assert.equal((await held).structuredContent.requests[0].id, id);
 });
 
+// Holds brigade-panel C177.
 test('GRIM-767: open_brigade tells the model in one line what waits, and shows the page to the owner', async () => {
   await serve();
   const lead = await chat();
@@ -208,6 +216,7 @@ test('GRIM-767: open_brigade tells the model in one line what waits, and shows t
   assert.deepEqual(await said(), { lead: LEAD, says: `Brigade: 0 live members, 0 to-dos, 0 waiting requests, 0 decisions to review, autonomy level: Manual. ${byHand}` });
 });
 
+// Holds brigade-panel C179.
 test('GRIM-767: a press for a member acts as the owner does, on this lead alone', async () => {
   await serve();
   const lead = await chat();
@@ -232,6 +241,7 @@ test('GRIM-767: a press for a member acts as the owner does, on this lead alone'
   assert.equal((await lead.tool('panel_stop_member', { member: member.id })).isError, undefined);
 });
 
+// Holds brigade-panel C179.
 test("GRIM-767: what the chat's mod does reaches it from the page, once it has a seat, and is refused until then", async () => {
   const { web, links, signIn } = linkCatcher();
   await serve({ web });
@@ -256,6 +266,7 @@ test("GRIM-767: what the chat's mod does reaches it from the page, once it has a
   assert.deepEqual((await pressed('panel_send_line', { lead: LEAD, line: 'Go on.' }, 'waiting')).given.structuredContent, { how: 'waiting' });
 });
 
+// Holds brigade-panel C179.
 test('GRIM-767: the seat of another connection takes no press of this page', async () => {
   await serve();
   const [lead, beside] = [await chat(), await chat()];
@@ -266,6 +277,7 @@ test('GRIM-767: the seat of another connection takes no press of this page', asy
   assert.equal(refusal(await lead.tool('panel_send_line', { line: 'Go on.' })), `Refused: ${PANEL_REFUSALS.noSeat}.`);
 });
 
+// Holds brigade-panel C177.
 test("GRIM-767: a status call with the mod's own input is refused to the model, and taken from the mod and from a client that marks no call", async () => {
   await serve();
   const lead = await chat();
@@ -280,6 +292,7 @@ test("GRIM-767: a status call with the mod's own input is refused to the model, 
   assert.equal((await lead.tool('status', {}, 'toolu_01AbC')).isError, undefined, 'its own look at its members goes on');
 });
 
+// Holds brigade-panel C179.
 test('GRIM-767: a seat lasts while the page in its chat asks and for 30 seconds after, also when the last browser page closes', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const who = {} as Caller;

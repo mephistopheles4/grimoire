@@ -26,6 +26,7 @@ const loggedElsewhere = (w: World, pick: number) => {
 
 for (const isChatFirst of [false, true]) {
   const order = isChatFirst ? 'the chat starts before the process' : 'the process starts before the chat'
+  // Holds brigade-panel C4.
   test(`a pressed Turbo, a bare Auto and a goal come back with their time and log nothing, when ${order}`, async ($, on) => {
     const w = await decisionsPane(on, $)
     const at = await pressed($, w)
@@ -284,6 +285,7 @@ test('a log that cannot be read gives Manual and loses nothing: the next opening
   expect(await text($)).toBe(PRESSED_3(at))
 })
 
+// Holds brigade-panel C4.
 test('a record that is not what the log says is Manual, and goes', async ($, on) => {
   const w = await decisionsPane(on, $)
   await pressed($, w)

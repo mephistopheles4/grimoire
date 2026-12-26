@@ -441,6 +441,7 @@ test("GRIM-680: a level that a guest pressed is logged and read under the guest'
   expect((await readLevel($)).text).not.toMatch(/Maya|GRIM-2/)
 })
 
+// Holds brigade-panel C129, brigade-panel C178.
 test("GRIM-566: a line pressed on the page goes into the chat as the owner's words, once, and the mod says whether the engine took it", async ($, on) => {
   let letIn = () => {}
   const held = new Promise<void>(done => (letIn = done))
@@ -462,6 +463,7 @@ test("GRIM-566: a line pressed on the page goes into the chat as the owner's wor
   expect(seen.at(-1).text).toBe('Held.')
 })
 
+// Holds brigade-panel C129.
 test('GRIM-566: a line pressed for the session before a clear does not go into the one after', async ($, on) => {
   const seen = submits(on)
   const w = await decisionsPane(on, $)
@@ -1500,6 +1502,7 @@ test('GRIM-76: a mark on a card that is not idle is refused', async ($, on) => {
 const SNAPSHOT = 'mcp__plugin_grimoire_brigade__panel_snapshot'
 const PAGE_CALL = { tool: SNAPSHOT, tool_use_id: 'toolu_mcp_call_1' }
 
+// Holds brigade-panel C179.
 test("GRIM-767: when the panel in this chat asks for what it shows, the lead takes one seat, and what is pressed there comes to it", async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
@@ -1531,6 +1534,7 @@ test("GRIM-767: when the panel in this chat asks for what it shows, the lead tak
   expect(s.sits.length).toBe(2)
 })
 
+// Holds brigade-panel C179.
 test("GRIM-767: a call that is not the page's, one for counts alone and one that was refused take no seat, and each goes on and is answered as it is", async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)

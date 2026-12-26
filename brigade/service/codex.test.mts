@@ -315,6 +315,7 @@ test("claim 5: the roster, the log and the level take the chat's model alone", a
   assert.deepEqual(readdirSync(join(at.folder, 'leads')), []);
 });
 
+// Holds brigade-panel C22.
 test("claim 6: a page's tool takes the chat's model and the page, refuses the model an allow, an entry or the level, and refuses a call that names no chat", async t => {
   // panel_next_wake is held for 20 seconds when nothing comes.
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -552,6 +553,7 @@ test('claim 3: a shim for Codex offers an older service no client that shows pag
   for (const client of [flagged, named, empty, other, claude, member]) assert.equal(await client.call('status'), 'tools/call');
 });
 
+// Holds brigade-panel C129.
 test('GRIM-566: a line pressed in a browser goes into a Codex chat under the code and the words that its sentence vouches for as the owner\'s', async t => {
   const { signIn, web } = browser();
   const port = await freePort();

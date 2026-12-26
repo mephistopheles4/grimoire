@@ -284,6 +284,7 @@ test('S3.4: the words both leads get for a decision and a level are the mod\'s o
 
 // --- who may press ---
 
+// Holds brigade-panel C22.
 test("claim 4: a tool of the panel is hidden from the model; the model's call is refused only for an allow, an entry or the level, and a helper's always", async () => {
   await serve();
   const lead = await app();
@@ -737,6 +738,7 @@ test('claim 9: a connection that took a member over allows its request without l
   assert.deepEqual(given, [true]);
 });
 
+// Holds brigade-panel C22.
 test("the model's press in the panel is the lead's: its Deny is recorded as the lead's, with the panel's reason, and its Allow and level are refused", async () => {
   await serve();
   const lead = await app();
@@ -1722,6 +1724,7 @@ test("GRIM-566: the owner's send from a browser page reaches the member as the o
   assert.equal(sent.at(-1), text);
 });
 
+// Holds brigade-panel C129.
 test("GRIM-566: a line pressed in a browser goes into an Antigravity lead's chat bare, by its own page, whose word on it is the answer", async t => {
   const web = await serveWeb(t);
   const lead = await app();
@@ -1762,6 +1765,7 @@ test("GRIM-566: a line pressed in a browser goes into an Antigravity lead's chat
   assert.deepEqual(await pressed, { data: { how: 'taken' } });
 });
 
+// Holds brigade-panel C178.
 test('GRIM-566: a line that no page beside the chat takes is withdrawn, and one that is no single line, or for no live lead, is refused', async t => {
   const web = await serveWeb(t);
   const lead = await app();
