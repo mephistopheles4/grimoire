@@ -2689,6 +2689,7 @@ test('GRIM-724: a phone\'s Brigade page has the computer\'s popup, whose off end
   const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: (_, { tool, inputs }) => (tool !== 'panel_room' ? undefined : { body: { data: inputs.isOn === false ? { isOn: false, steers: true, controls: true, joined: [] } : room } }) });
   await phone.press('Phone room');
   const pop = phone.page.getElementById('multiplayer');
+  assert.match(pop.textContent, /^Phone roomTurning it off disconnects this phone too\.Open VoiceJoined1/);
   const [way] = pop.querySelectorAll('.way');
   assert.deepEqual([way.textContent, way.getAttribute('href')], ['Open Voice', '/']);
   for (const part of ['share', 'about']) phone.page.getElementById(`multiplayer-${part}`).onclick({});
@@ -3397,7 +3398,8 @@ test('GRIM-790: in Chrome with touch a card\'s title and work stand beside its d
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [360, 1440];
   const pulls = [{ repo: 'acme/harbour', number: '7', state: 'open' }];
-  const snapshot = { ...movable(), cards: movable().cards.map(card => ({ ...card, pulls })) } as Snapshot;
+  const snapshot = { ...movable(), cards: movable().cards.map(({ since, ...card }) => ({ ...card, pulls })) } as Snapshot;
+  // With no age at its right the title is as wide as the card, and its press area lies over the pill.
   const measured = await measure(t, snapshot, widths, '.touch .card .pill', () => {
     const card = document.querySelector('.card')!;
     const boxOf = (selector: string) => card.querySelector(selector)!.getBoundingClientRect();
