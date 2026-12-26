@@ -5,8 +5,8 @@
 import { ASK_TYPES, GOAL_MAX, LEVEL_NAMES, MAX_ENTRIES, STOP_KINDS } from '../decisions.ts'
 import { CARD_PRS_SCHEMA, LOOSE_PRS_SCHEMA, MAX_LINK, MAX_TEXT, OLD_IDLE, PR_NUMBER, PR_STATES, REPO_ANY, STATUSES, TODO_LINK_ANY } from '../roster.ts'
 import { AUTONOMY, PLAN_KEYS } from './usage.ts'
+import type { App } from '../apps.mjs'
 import { entryOf } from './hosts.ts'
-import type { Host } from './wire.ts'
 import { MAX_READ } from './members.ts'
 import { APP_WORDS } from './words.ts'
 
@@ -152,9 +152,12 @@ export const APP_TOOLS: Tool[] = [
   appOnly('panel_mic_command', "Mutes or unmutes Incantation's mic, or ends voice.", { command: { type: 'string', enum: ['mute', 'unmute', 'stop'] } }, {}, false),
 ]
 
-/** What a tool may say of itself to Codex, which then runs it without asking the owner. */
+/** What a tool may say of itself: Codex then runs it without asking the owner, and Claude also in plan mode. */
 export const READS_ONLY = { readOnlyHint: true }
 export const OWN_STATE = { destructiveHint: false, openWorldHint: false }
+
+/** The panel in the chat asks for its counts alone. */
+const withCounts = ({ inputSchema }: Tool): Partial<Tool> => ({ inputSchema: { ...inputSchema, properties: { ...inputSchema.properties, countsOnly: { type: 'boolean' } } } })
 
 /** What Codex is told of a tool in place of what is above. */
 const CODEX: { [name: string]: (tool: Tool) => Partial<Tool> } = {
@@ -168,11 +171,20 @@ const CODEX: { [name: string]: (tool: Tool) => Partial<Tool> } = {
   set_roster: () => ({ annotations: OWN_STATE }),
   log_decision: () => ({ annotations: OWN_STATE }),
   read_autonomy: () => ({ annotations: READS_ONLY }),
-  panel_snapshot: ({ inputSchema }) => ({ inputSchema: { ...inputSchema, properties: { ...inputSchema.properties, countsOnly: { type: 'boolean' } } } }),
+  panel_snapshot: withCounts,
+}
+
+/** What Claude Code is told, and all that it is offered: its mod has the lead's other tools. */
+const CLAUDE: { [name: string]: (tool: Tool) => Partial<Tool> } = {
+  open_brigade: () => ({ title: 'Brigade', description: APP_WORDS['claude-code'].opens, annotations: READS_ONLY, _meta: entryOf('claude-code', PANEL_URI, 'Brigade') }),
+  panel_snapshot: tool => ({ ...withCounts(tool), annotations: READS_ONLY }),
+  panel_request_detail: () => ({ annotations: READS_ONLY }),
+  panel_member_messages: () => ({ annotations: READS_ONLY }),
 }
 
 /** All the tools that go with the panel, as each app is told of them. */
-export const TOOLS_FOR: { [host in Host]: Tool[] } = {
+export const TOOLS_FOR: { [app in App]: Tool[] } = {
+  'claude-code': [...LEAD_TOOLS, ...APP_TOOLS].filter(({ name }) => name in CLAUDE).map(tool => ({ ...tool, ...CLAUDE[tool.name](tool) })),
   antigravity: [...LEAD_TOOLS, ...APP_TOOLS],
   codex: [...LEAD_TOOLS, ...APP_TOOLS].map(tool => ({ ...tool, ...CODEX[tool.name]?.(tool) })),
 }

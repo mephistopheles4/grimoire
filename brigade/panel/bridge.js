@@ -5,10 +5,13 @@
 // connectHost({ name, inputs, isVouched, startsOver }) takes the page's name for the app, what goes
 // with each call, whether the owner vouches for its lines in a chat that believes no page (Codex),
 // and whether a move of the page drops what it asked for and was not sent yet. It answers:
-//   app                         'antigravity' or 'codex'.
+//   app                         'antigravity', 'codex' or 'claude-code'.
 //   words                       the Brigade panel's sentences on what is around it, each a title and
 //                               its paragraphs: `pick` above the list of leads, `none` when
-//                               there is no lead. `chat` is one sentence, for the page in the chat.
+//                               there is no lead. `chat` is one sentence, for the page in the chat, and
+//                               `looks` is there while a press does nothing here, and says where to press.
+//   least                       the least time between two questions of a page that goes on asking.
+//   hasRoom                     whether the page shows the phone room.
 //   isDocked()                  whether the page stands beside the chat, and not in it.
 //   onDocked(then)              calls `then` once that is known, and at each change of it or of canExpand.
 //   canExpand()                 whether the page stands in the chat and the app says it can put it beside.
@@ -28,7 +31,6 @@
 function connectHost(page) {
   'use strict';
   const MAX_CALLS = 4;
-  const PATIENCE = 30_000;
   // By the name that the service gives the app (`Host` in brigade/service/wire.ts).
   const WORDS = {
     antigravity: {
@@ -40,6 +42,11 @@ function connectHost(page) {
       none: { title: 'No lead yet', says: ['In a Codex chat, ask for the head-chef skill. Its work then shows here.'] },
       chat: 'Press Expand to open Brigade beside this chat.',
     },
+    'claude-code': {
+      none: { title: 'No lead yet', says: ['This chat leads no brigade yet. Type /brigade, or ask for the head-chef skill.'] },
+      chat: "To see all of Brigade beside this chat, press the app's own Show in another pane.",
+      looks: 'This page only shows. To press something, type /brigade browser.',
+    },
   };
 
   // A page that does not say its app ends here: it could else count as one that may send.
@@ -47,7 +54,12 @@ function connectHost(page) {
   // What it can do, by the table in ../apps.mjs. An app that the table does not know needs
   // the code that the owner vouched for.
   const can = apps.pageOf(app);
-  const docks = can?.docks === true;
+  const view = apps.viewOf(app);
+  const docks = view?.docks === true;
+  // This app may look at each call before it lets it through, for up to 10 seconds (GRIM-719), and the service holds a question for 20.
+  const inChat = view?.inChat === true;
+  const PATIENCE = inChat ? 45_000 : 30_000;
+  const MAX_IN_CHAT_PX = 640;
   const needsNoCode = can?.needsCode === false;
   const queue = [];
   let running = 0;
@@ -56,7 +68,8 @@ function connectHost(page) {
   let tellOpened = () => {};
   // An app that cannot dock a page always draws it beside the chat, so there it counts as docked.
   const isDocked = () => !docks || context.displayMode === 'fullscreen';
-  const canExpand = () => !isDocked() && context.availableDisplayModes?.includes('fullscreen') === true;
+  // Where the app has a sign of its own for it, the page has no button.
+  const canExpand = () => !inChat && !isDocked() && context.availableDisplayModes?.includes('fullscreen') === true;
 
   // The ext-apps App class (../panel/app-library.ts) speaks to the app. It sizes the page itself only in the chat, below.
   const host = new McpApps.App(
@@ -86,6 +99,7 @@ function connectHost(page) {
     const was = isDocked();
     const could = canExpand();
     dress(changes ?? {});
+    if (inChat) tellSize();
     if (isDocked() === was && canExpand() === could) return;
     if (page.startsOver) for (const { done } of queue.splice(0)) done({});
     moved();
@@ -127,9 +141,21 @@ function connectHost(page) {
     use('--good', '--color-text-success', isWhole && given('--color-text-success'));
     for (const [own, theirs] of Object.entries(ALONE)) use(own, theirs, given(theirs));
     document.body.classList.toggle('touch', context.deviceCapabilities?.touch === true);
+    // What the app lays over the page's edges.
+    for (const [side, px] of Object.entries(changes.safeAreaInsets ?? {})) root.style.setProperty(`--clear-${side}`, `${px > 0 ? px : 0}px`);
   }
 
   // --- the calls ---
+
+  /** The data as text: Claude Code drops the data itself where a hook of the owner's covers the tool. */
+  function inText(text) {
+    try {
+      const data = JSON.parse(text);
+      return typeof data === 'object' && data !== null ? data : undefined;
+    } catch {
+      return undefined;
+    }
+  }
 
   // The app refuses a fifth call at once. A press goes ahead of every other call that waits.
   function next() {
@@ -141,7 +167,10 @@ function connectHost(page) {
       running--;
       if (!result) done({});
       else if (result.isError) done({ refused: String(result.content?.[0]?.text ?? 'Refused.') });
-      else done(result.structuredContent ? { data: result.structuredContent } : {});
+      else {
+        const data = result.structuredContent ?? inText(result.content?.[0]?.text);
+        done(data ? { data } : {});
+      }
       next();
     });
   }
@@ -150,12 +179,14 @@ function connectHost(page) {
   const ready = host.connect(new McpApps.PostMessageTransport(window.parent, window.parent), { timeout: PATIENCE }).catch(() => {}).then(() => {
     dress(host.getHostContext() ?? {});
     // In the chat the app gives the page the height it asks for. In the side pane it does not look.
-    new ResizeObserver(() => {
-      if (context.displayMode !== 'inline') return;
-      const { width, height } = document.documentElement.getBoundingClientRect();
-      void host.sendSizeChanged({ width: Math.ceil(width), height: Math.ceil(height) }).catch(() => {});
-    }).observe(document.documentElement);
+    new ResizeObserver(tellSize).observe(document.documentElement);
   });
+  /** The box of the page and never its window's height, or the page would grow to the app's limit. */
+  function tellSize() {
+    if (inChat ? isDocked() : context.displayMode !== 'inline') return;
+    const { width, height } = document.documentElement.getBoundingClientRect();
+    void host.sendSizeChanged({ width: Math.ceil(width), height: Math.min(Math.ceil(height), inChat ? MAX_IN_CHAT_PX : Infinity) }).catch(() => {});
+  }
   const abilities = () => host.getHostCapabilities() ?? {};
 
   // brigade-panel C29: any https address with a named host, no userinfo and no port, read back
@@ -176,6 +207,8 @@ function connectHost(page) {
   return {
     app,
     words: WORDS[app],
+    least: inChat ? 5000 : 500,
+    hasRoom: !inChat,
     isDocked,
     onDocked: then => ready.then(() => {
       moved = then;

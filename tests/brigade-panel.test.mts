@@ -130,7 +130,7 @@ function dismissIn(snapshot: Snapshot, { cards, isDismissed }: Dismiss) {
 type Answers = (path: string) => { status?: number; body?: unknown } | undefined;
 /** How a test opens the page, beside what the stand-in takes. */
 type PageOptions = Omit<Partial<Parameters<typeof openDocument>[0]>, 'script' | 'roots' | 'data'> & {
-  host?: string; isSilent?: boolean; answers?: Answers; copied?: string[]; hash?: string; kept?: Map<string, string>; trail?: Trail;
+  host?: string; isSilent?: boolean; isText?: boolean; answers?: Answers; copied?: string[]; hash?: string; kept?: Map<string, string>; trail?: Trail;
 };
 /** What `panel_next_wake` answers: a note for the chat, why there is none, or the end of them. */
 type Wake = { wake?: { id: string; text: string }; refused?: string; hasEnded?: boolean; drop?: string[] };
@@ -2021,6 +2021,52 @@ test('claim 14: the page says that it is there though the service never answers,
   assert.equal(opened.seen(), 'Press Expand to open Brigade beside this chat.');
 });
 
+/** The page in Claude's chat, whose service answers with the data as text alone, as Claude hands it on where a hook covers the tool. */
+const inClaude = (displayMode: string, counted: object = { counts: ['2 live members'], waiting: ['tide-tables', 'crane-hours'] }, more: PageOptions = {}) => {
+  const opened = openPage(full(), { host: 'claude-code', context: { displayMode, availableDisplayModes: ['inline', 'fullscreen'] }, isText: true, ...more, tools: { ...more.tools, ...(displayMode === 'inline' ? { panel_snapshot: () => counted } : {}) } });
+  return opened;
+};
+
+test("GRIM-767: in Claude's chat the page asks once, says who waits on the owner and when it asked, and leaves the move to the app's own sign", async () => {
+  const { seen, root, passed, callsOf } = await inClaude('inline');
+  await passed(60_000);
+  assert.match(seen(), /^Waiting on you: tide-tables, crane-hours at \d+:\d+.*2 live membersTo see all of Brigade beside this chat, press the app's own Show in another pane\.$/);
+  assert.equal(root.querySelectorAll('button, a, input, textarea').length, 0);
+  assert.deepEqual(callsOf('panel_snapshot'), [{ tool: 'panel_snapshot', countsOnly: true }]);
+  assert.match((await inClaude('inline', { counts: ['0 live members'], waiting: [] })).seen(), /^No session waits on you at /);
+  assert.match((await inClaude('inline', { counts: [], waiting: [] })).seen(), /^This chat leads no brigade yet\./);
+  assert.match((await openPage({}, { host: 'claude-code', context: { displayMode: 'inline' }, tools: { panel_snapshot: () => PANEL_REFUSALS.pageOnly } })).seen(), /only the Brigade panel that the app draws/);
+});
+
+test("GRIM-767: beside Claude's chat the page is whole, asks at most every 5 seconds, tells the chat nothing and has no phone room", async () => {
+  const { app, seen, find, passed, asked, callsOf } = await inClaude('fullscreen');
+  assert.match(seen(), /tide-tables asks for permission/);
+  assert.equal(find('Phone room'), undefined);
+  assert.equal(asked(), 1);
+  await passed(4900);
+  assert.equal(asked(), 1);
+  await passed(60_000);
+  assert.ok(asked() <= 13, `${asked()} questions in 65 seconds`);
+  assert.deepEqual([app.messages, callsOf('panel_next_wake')], [[], []]);
+});
+
+test("GRIM-767: a press beside Claude's chat changes nothing yet, and says where to press", async () => {
+  const { app, seen, press } = await inClaude('fullscreen');
+  assert.match(seen(), /This page only shows\. To press something, type \/brigade browser\./);
+  await press('1 Manual');
+  assert.deepEqual([...new Set(app.calls.map(({ tool }: { tool: string }) => tool))], ['panel_snapshot']);
+});
+
+test("GRIM-767: a page that Claude moves beside the chat and back becomes whole, and small again", async () => {
+  const { app, seen, callsOf } = await openPage(full(), { host: 'claude-code', context: { displayMode: 'inline' }, isText: true });
+  const turn = async (displayMode: string) => { app.say('ui/notifications/host-context-changed', { displayMode }); await settle(); };
+  await turn('fullscreen');
+  assert.match(seen(), /tide-tables asks for permission/);
+  await turn('inline');
+  assert.doesNotMatch(seen(), /asks for permission/);
+  assert.deepEqual(callsOf('panel_snapshot').map(({ countsOnly }: { countsOnly?: boolean }) => countsOnly === true), [true, false, true]);
+});
+
 test('E3: when the first question is refused, the page says why', async () => {
   const again = await openPage({}, { ...DOCKED, tools: { panel_snapshot: () => REFUSALS.codexForm } });
   await again.passed(2500);
@@ -2833,7 +2879,7 @@ const KIT = `
  * It can call what `KIT` has. `flags` are more of Chrome's own, and `hostContext` is what the app says of itself. Chrome runs on the real clock, as its virtual one passes with no frame
  * drawn, and is ended once each width has answered.
  */
-async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: number[], ready: string, probe: Probe<Answer>, flags: string[] = [], hostContext: object = {}): Promise<Record<number, Answer>> {
+async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: number[], ready: string, probe: Probe<Answer>, flags: string[] = [], hostContext: object = {}, host = 'antigravity'): Promise<Record<number, Answer>> {
   const folder = mkdtempSync(join(tmpdir(), 'brigade-panel-width-'));
   t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const tail = `
@@ -2844,7 +2890,7 @@ async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: numbe
       Promise.resolve((${probe})()).catch(({ stack }) => ({ failed: stack })).then(measured => window.parent.postMessage({ measured }, '*'));
     });
     look.observe(document, { subtree: true, childList: true, attributes: true });`;
-  writeFileSync(join(folder, 'page.html'), assemblePage(undefined, script + tail).replace('{{host}}', 'antigravity'));
+  writeFileSync(join(folder, 'page.html'), assemblePage(undefined, script + tail).replace('{{host}}', host));
   const outer = (snapshot: Snapshot, widths: number[], way: string, hostContext: object) => {
     const measured: Record<number, unknown> = {};
     const given = widths.map(() => snapshot);
@@ -2990,6 +3036,20 @@ test('F5a: in Chrome a to-do\'s ring stands on the middle of its first line, one
     return { rows: off.length, onTheLine: off.every(Boolean) };
   });
   assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { rows: 4, onTheLine: true }])));
+});
+
+test("GRIM-767: in Chrome the page beside Claude's chat fills its pane, clear of what the app lays over it, with its foot at the bottom and one bar at most", NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [420, 1440];
+  const inset = { top: 10, right: 6, bottom: 20, left: 6 };
+  const probe = () => {
+    const box = document.getElementById('panel')!.getBoundingClientRect();
+    const foot = document.querySelector('footer')!.getBoundingClientRect();
+    const head = document.querySelector('header')!.getBoundingClientRect();
+    return { high: box.height, foot: Math.round(foot.bottom), head: Math.round(head.top), left: Math.round(head.left), over: document.scrollingElement!.scrollHeight - innerHeight };
+  };
+  const context = { displayMode: 'fullscreen', safeAreaInsets: inset };
+  assert.deepEqual(await measure(t, snapshotOf({ cards: [card('tide-tables')] }), widths, 'footer', probe, [], context, 'claude-code'), Object.fromEntries(widths.map(width => [width, { high: 800, foot: 780, head: 10, left: 6, over: 0 }])));
 });
 
 test('C13: in Chrome, under the page\'s policy, an idle session\'s sign and disc shade over its cache\'s last minutes', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {

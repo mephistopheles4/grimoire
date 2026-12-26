@@ -211,7 +211,7 @@ The service is one background process per user, and one more for each test copy 
 
 ### The Brigade panel
 
-The panel is a page that the Antigravity app and the Codex app show beside a conversation ([brigade-panel modules](../spec/brigade-panel/03-modules.md); the code is `panel.ts`, `panel-view.ts` and `panel-tools.ts` in `brigade/service/`, and `brigade/panel/`). The page shows the sessions, the decisions, the pull requests and the level. The owner acts there too. [The points at the end](#the-panel-in-codex) say what differs in Codex. The points before them hold for Codex where they speak of no mark that Antigravity sends and of no line that the page sends to the chat.
+The panel is a page that the Antigravity app, the Codex app and Claude's app show with a conversation ([brigade-panel modules](../spec/brigade-panel/03-modules.md); the code is `panel.ts`, `panel-view.ts` and `panel-tools.ts` in `brigade/service/`, and `brigade/panel/`). The page shows the sessions, the decisions, the pull requests and the level. The owner acts there too. [The points at the end](#the-panel-in-codex) say what differs in Codex, and [those after them](#the-panel-in-claudes-chat) in Claude's chat. The points before them hold for Codex where they speak of no mark that Antigravity sends and of no line that the page sends to the chat.
 
 - **Who gets it.** A caller whose client says, when it connects, that it can show such a page (`com.google.antigravity/ui`, or for Codex the MCP Apps extension with its page type), and that is no member and no stranger. The shim says it again to each service it reaches. Every other caller has the twenty-six tools, or a member twenty, no resource, and an unknown-tool error for the panel's tools. The word is the caller's own: any program of the account that reaches the pipe can say it.
 - **The page.** One document from the plugin's own files, with nothing from outside. Its policy loads nothing and runs only the script and the style whose hashes it names, and the script writes text alone, with each hidden or direction-changing character of a permission request drawn as a visible code. No setting and no variable gives another page.
@@ -271,6 +271,27 @@ Brigade-panel C22, C32 and C43 and brigade-service C11 have the rules, in [the p
 - **Hints.** Codex asks the owner before a call by what a tool says of itself. For a Codex lead `read_autonomy`, `open_brigade`, `status`, `view` and `wait` say that they only read, and `read`, `set_roster` and `log_decision` that they destroy nothing and reach nothing outside. `skill_page_read` and `skill_page_wait` say that they only read, `skill_page_close` that it destroys nothing and reaches nothing outside, and `skill_page_open` and `skill_page_act` only that they destroy nothing: a page of the kind `page` can pass on what it is given, so Codex may ask before either, for grimoire's own pages too. `code_diagnostics`, `code_references`, `code_symbol` and `code_find` say to every client that they only read. So Codex may run these without asking. While a panel is open, or after a `view`, though, the service asks GitHub about the repositories that the roster's cards name ([above](#the-brigade-service)). No other tool says anything.
 - **Where the data goes.** As in the table above, with the Codex chat in the place of the Antigravity conversation, and OpenAI, or the provider that the owner's Codex settings name, in the place of Google. The lead's tools give Codex their text alone.
 - **Not known.** What the Codex app keeps or sends of the page's calls, a waiting permission request's text, the decision log, the goal that the owner writes there and the owner's Claude plan usage included, and whether the panel can be seen on the web or on a phone with the chat, and its buttons work there. The owner decides on what a look at each of these finds.
+
+#### The panel in Claude's chat
+
+[Brigade-panel C177](../spec/brigade-panel/04-claims.md) has the rules (GRIM-767). The code is `callInClaude` in `panel.ts`, `madeBy` in `hosts.ts` and the panel's own.
+
+- **What it can do.** It shows. The app is offered `open_brigade`, `panel_snapshot`, `panel_request_detail` and `panel_member_messages`, and the service has no other panel tool for it. Each says of itself that it only reads, so the panel also opens in plan mode. The lead keeps its roster, its log and its level through the mod, as before.
+- **Whose call it is.** Claude hides the page's tools from its model. The service checks as well: it takes a call of them only with the mark that Claude puts on a page's call (`toolu_mcp_call_`), and refuses the model's, the mod's and one with no mark. Claude documents the mark nowhere. When it goes away, the page shows nothing but the refusal, and `/brigade browser` still works. The mark says that a page the app drew made the call, not that the page is ours.
+- **Whose brigade.** The lead that the connection's own mod reported, signed with the pane's key. A call that names another lead is refused.
+- **In the chat.** Each call of `open_brigade` leaves a card. It holds counts and the names of the sessions that wait on the owner, and drops the rest when the page goes back from beside the chat.
+- **Where the data goes.** What the panel shows passes through Claude's app and Claude Code, and through the owner's own hooks that cover the tool. They may keep it: a waiting request's input, which can hold a secret, members' messages, decisions, the goal and plan usage. The answer to `open_brigade` is the model's too, and holds counts, the level and the lead's id.
+- **What Claude asks.** In the default and accept-edits modes Claude asks before a page's call unless a rule of the owner's allows the tool. No part of grimoire writes such a rule or answers for the owner. The owner can add these to the `permissions.allow` list of their own Claude Code settings, each by its full name and with no wildcard:
+
+  | Rule | What it ends |
+  | --- | --- |
+  | `mcp__plugin_grimoire_brigade__open_brigade` | Claude's question before the lead opens the panel |
+  | `mcp__plugin_grimoire_brigade__panel_snapshot` | its question each time the panel looks for what is new, about three times a minute while nothing changes |
+  | `mcp__plugin_grimoire_brigade__panel_request_detail` | its question before the panel shows the whole input of a request |
+  | `mcp__plugin_grimoire_brigade__panel_member_messages` | its question each time the panel reads what a member wrote |
+
+  A rule ends the question and nothing else: the service still refuses a call without the page's mark. Without the rules the panel works, and Claude asks.
+- **Not known.** What Claude's app keeps of the page's calls, and whether a card shows on the owner's other devices.
 
 ### grimoire as a Codex plugin
 

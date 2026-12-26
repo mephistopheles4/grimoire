@@ -90,7 +90,7 @@ export const settle = async () => {
 /** What a test opens a page with; `openDocument` says what each is. */
 type Opened = {
   script: string; roots: string[]; data: Record<string, unknown>; tools?: Record<string, any>; abilities?: object; context?: object;
-  isHidden?: boolean; holds?: string[]; around?: (window: any, app: any) => void; hasForms?: boolean; hasIntervals?: boolean;
+  isHidden?: boolean; holds?: string[]; around?: (window: any, app: any) => void; hasForms?: boolean; hasIntervals?: boolean; isText?: boolean;
 };
 
 /**
@@ -98,10 +98,10 @@ type Opened = {
  * and `data` the JSON elements that its server wrote. `app` holds what the page sent:
  * `app.calls`, `app.messages`, `app.links`, `app.told`, and all of it in order in `app.sent`. A function
  * in `app.tools` answers a tool: with the data, with a string for a refusal, or with { refused }
- * for its whole words. Each look at the clock takes `app.tick` milliseconds. What `app.holds` names gets no answer until `app.release()`. `around` puts more
+ * for its whole words. Each look at the clock takes `app.tick` milliseconds. What `app.holds` names gets no answer until `app.release()`. With `isText` the data comes as text alone. `around` puts more
  * round the script than an app's page has.
  */
-export async function openDocument({ script, roots, data, tools, abilities = { message: {}, openLinks: {} }, context = {}, isHidden = false, holds = [], around = () => {}, hasForms = false, hasIntervals = false }: Opened) {
+export async function openDocument({ script, roots, data, tools, abilities = { message: {}, openLinks: {} }, context = {}, isHidden = false, holds = [], around = () => {}, hasForms = false, hasIntervals = false, isText = false }: Opened) {
   const clock = { now: Date.parse('2026-12-03T14:20:00Z'), timers: new Map<number, { act: () => unknown; at: number }>(), last: 0 };
   const listeners = new Map<string, ((event?: any) => unknown)[]>();
   const listen = (name: string, act: (...given: any[]) => unknown) => listeners.set(name, [...(listeners.get(name) ?? []), act]);
@@ -185,7 +185,7 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
     give(params.name, async () => {
       const given = await app.tools[params.name](params.arguments);
       const refused = typeof given === 'string' ? `Refused: ${given}.` : given?.refused;
-      answer(refused === undefined ? { content: [], structuredContent: given } : { isError: true, content: [{ type: 'text', text: refused }] })();
+      answer(refused === undefined ? (isText ? { content: [{ type: 'text', text: JSON.stringify(given) }] } : { content: [], structuredContent: given }) : { isError: true, content: [{ type: 'text', text: refused }] })();
     });
   };
 

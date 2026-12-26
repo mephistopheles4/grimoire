@@ -7,7 +7,7 @@
 
 /**
  * An app with a `page` shows Brigade's page, which takes the lead's deliveries and wake notes into its chat. One with a
- * `view` draws the skill pages alone, and only for a client that said it draws pages.
+ * `view` shows it too, but its mod does the delivering, and only a client that said it draws pages gets one.
  */
 export const APPS = {
   'claude-code': {
@@ -28,8 +28,8 @@ export const APPS = {
 const rowOf = app => (typeof app === 'string' && Object.hasOwn(APPS, app) ? APPS[app] : undefined);
 
 /**
- * What an app's page can do, or undefined for Claude Code, an unknown app and none. It says nothing of one connection:
- * whether that one gets a page is `drawsPage` in service/hosts.ts, and whether its caller may have one, `hasPanel` in
+ * What an app's page that delivers into the chat can do, or undefined for Claude Code, an unknown app and none. It says nothing of one connection:
+ * whether that one gets a page is `drawsPage` in service/hosts.ts, and which app's its caller may have, `panelAppOf` in
  * service/leads.ts.
  */
 export const pageOf = app => rowOf(app)?.page;
