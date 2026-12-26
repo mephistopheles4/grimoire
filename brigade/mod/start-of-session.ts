@@ -163,7 +163,7 @@ export async function sessionStartedAnew($: EngineInterface, e: Args<'classic.Se
     await update($, started, () => ({ sessionId: e.session_id, transcript: e.transcript_path }))
   }
   // A chat that was opened again gets its level back (brigade-panel C4), once the transcript's path can name the log.
-  if (e.source !== 'clear' && e.source !== 'compact') await restoreKept($)
+  if (e.source !== 'clear' && e.source !== 'compact') await restoreKept($, true)
   try {
     await offerTool($)
   } catch {

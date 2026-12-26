@@ -178,27 +178,53 @@ async function nameEntry($: EngineInterface, sid: string, turn: number, entry: S
 // Gives a chat that was opened again its level back. Plugin state's own record wins, Manual included, and so does
 // anything that sets a level meanwhile. With a log that cannot be read nothing is written or deleted, so the
 // next start can still put it back. A record that fails its check goes, with a Pane entry unless the log ends at Manual.
-// The two start events share one restore, so together they wait `RESTORE_MS` at most. An answer after that changes nothing, so no
-// level rises in the middle of a session.
+// The two start events take turns, so what one could not do is left to the other, and one that runs out of `RESTORE_MS` ends it for
+// both. Where the chat's own start leaves it open what the level was, plugin state says Manual, so a later answer or a reload raises
+// nothing until the next opening.
 const RESTORE_MS = 5000
-const restoring = new Set<string>()
-export async function restoreKept($: EngineInterface) {
+type Restore = { isOver: boolean; isUnsure: boolean; last: Promise<void>; late: Promise<void>; timer?: Timer }
+const restoring = new Map<string, Restore>()
+export async function restoreKept($: EngineInterface, isChat = false) {
   const sid = await levelSid($)
-  if (sid === undefined || restoring.has(sid)) return
-  restoring.add(sid)
-  let timer: Timer | undefined
-  const wait = { isOver: false }
-  const late = new Promise<void>(res => (timer = $.clock.after(RESTORE_MS, () => ((wait.isOver = true), res()))))
-  await Promise.race([takeKept($, sid, wait).catch(() => undefined).finally(() => restoring.delete(sid)), late])
-  timer?.cancel()
+  if (sid === undefined) return
+  const wait = restoring.get(sid) ?? startRestore($, sid)
+  if (!wait.isOver) {
+    const mine = wait.last.then(() => takeKept($, sid, wait)).catch(() => undefined)
+    wait.last = mine
+    await Promise.race([mine, wait.late])
+    if (!wait.isOver && wait.last === mine) {
+      wait.timer?.cancel()
+      restoring.delete(sid)
+    }
+  }
+  if (!isChat || !wait.isUnsure) return
+  await levelTurn(async () => {
+    if (shared.raising.has(sid) || ownLevelRecord(await read($, autonomy), sid) !== undefined || (await $.session.id()) !== sid) return
+    await update($, autonomy, () => [recordOf(sid, 1, undefined)])
+  }).catch(() => undefined)
 }
-async function takeKept($: EngineInterface, sid: string, wait: { isOver: boolean }) {
+function startRestore($: EngineInterface, sid: string): Restore {
+  const wait: Restore = { isOver: false, isUnsure: false, last: Promise.resolve(), late: Promise.resolve() }
+  wait.late = new Promise(res => {
+    wait.timer = $.clock.after(RESTORE_MS, () => {
+      wait.isOver = true
+      // A run that still waits then ends unheard, and the next opening starts anew.
+      void wait.last.then(() => restoring.delete(sid))
+      res()
+    })
+  })
+  restoring.set(sid, wait)
+  return wait
+}
+async function takeKept($: EngineInterface, sid: string, wait: Restore) {
+  wait.isUnsure = true
   // Its level ended, and the store is still to drop it.
-  if (shared.toKeep.get(sid) === null) return
+  const waiting = shared.toKeep.get(sid)
+  if (waiting === null) return
   const before = await levelTurn(async () => (shared.raising.has(sid) || ownLevelRecord(await read($, autonomy), sid) !== undefined ? undefined : levelTurns))
-  if (before === undefined) return
-  const found: unknown = await $.store.get(keptKey(sid))
-  if (found === undefined) return
+  if (before === undefined) return void (wait.isUnsure = false)
+  const found: unknown = waiting ?? (await $.store.get(keptKey(sid)))
+  if (found === undefined) return void (wait.isUnsure = false)
   const log = await logTurn(() => levelLog($))
   if (log === undefined) return
   const k = keptLevel([found], sid)
@@ -206,6 +232,7 @@ async function takeKept($: EngineInterface, sid: string, wait: { isOver: boolean
   const stands = k !== undefined && k.level > 1 && standsInLog(log, k.level, entry)
   await levelTurn(async () => {
     if (wait.isOver || levelTurns !== before || (await $.session.id()) !== sid) return
+    wait.isUnsure = false
     levelTurns++
     if (stands) {
       putBack(sid, k)
@@ -422,7 +449,9 @@ function endKept($: EngineInterface, sid: string) {
 // That Manual is logged only where the log's last word is another level, so every opening and every other process finds it. Answers as logLowering.
 async function keepManual($: EngineInterface, sid: string, entry: EntryInput, turn: number): Promise<boolean> {
   const log = await logTurn(() => levelLog($))
-  return log !== undefined && endsAtManual(log) ? true : logLowering($, sid, entry, 1, turn)
+  // A level set since then is the last word, and logs itself.
+  if (levelTurns !== turn || (log !== undefined && endsAtManual(log))) return true
+  return logLowering($, sid, entry, 1, turn)
 }
 
 // Logs a lowering that landed. Answers whether the next opening is sure to find it: by its entry, or by the store's record gone.

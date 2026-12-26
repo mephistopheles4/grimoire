@@ -1291,17 +1291,19 @@ export const reloadMod = async ($: any, w: World) => {
 /**
  * Claude quits, and a chat is opened again: plugin state starts empty, and the store and the files stay. The engine
  * raises `session.start` for the process and `classic.SessionStart` for the chat, and `isChatFirst` turns their order round.
- * `isProcessOnly` leaves the chat's own start out, with the engine's record of it there from before.
+ * `isProcessOnly` leaves the chat's own start out, with the engine's record of it there from before,
+ * and `isTogether` raises the chat's while the process's still runs.
  */
-export const reopen = async ($: any, w: World, { sid = SID, source = 'resume', isChatFirst = false, isProcessOnly = false } = {}) => {
+export const reopen = async ($: any, w: World, { sid = SID, source = 'resume', isChatFirst = false, isProcessOnly = false, isTogether = false } = {}) => {
   w.planted = new Map<string, unknown>([['autonomy', []], ['start', isProcessOnly ? { sessionId: SID, transcript: TRANSCRIPT } : { sessionId: '', transcript: '' }], ['leading', false]])
   w.sid = sid
   // The page that was open answers no more: the next press opens one.
   page = undefined
   const chat = () => $.classic.SessionStart({ source, session_id: sid, transcript_path: sid === SID ? TRANSCRIPT : `${CONFIG}${SEP}projects${SEP}C--work${SEP}${sid}.jsonl` })
   if (isChatFirst) await chat()
-  await reloadMod($, w)
-  if (!isChatFirst && !isProcessOnly) await chat()
+  if (isTogether) await Promise.all([reloadMod($, w), w.clock.settle().then(chat)])
+  else await reloadMod($, w)
+  if (!isChatFirst && !isProcessOnly && !isTogether) await chat()
   await w.clock.settle()
 }
 

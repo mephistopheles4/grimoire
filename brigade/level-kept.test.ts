@@ -66,6 +66,18 @@ test("the process's own start gives the level back, also when the chat's start n
   expect(await text($)).toBe(PRESSED_3(at))
 })
 
+test('the level comes back also when one start comes while the other still waits for the store', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  const at = await pressed($, w)
+  w.storeHangs.add('get')
+  const opening = reopen($, w, { isTogether: true })
+  for (let n = 0; n < 3; n++) await w.clock.settle()
+  w.storeHangs.clear()
+  w.letStore()
+  await opening
+  expect(await text($)).toBe(PRESSED_3(at))
+})
+
 test("a guest's Turbo comes back under their name, and as the owner's once the owner pressed it", async ($, on) => {
   const w = await decisionsPane(on, $)
   const s = browserService(w, $)
@@ -252,6 +264,9 @@ test('a log that cannot be read gives Manual and loses nothing: the next opening
   expect(w.text(LOG)).toBe(BROKEN)
   expect(w.store.has(KEY)).toBe(true)
   seed(w, LOG, log)
+  // A reload is no opening.
+  await reloadMod($, w)
+  expect(await text($)).toBe(LEVEL_1)
   await reopen($, w)
   expect(await text($)).toBe(PRESSED_3(at))
 })
@@ -307,17 +322,62 @@ for (const [typed, says, level] of [['auto', 'Autonomy set to Auto.', LEVEL_2], 
   })
 }
 
-test('a store that never answers holds the start 5 seconds at most, at Manual, and holds no lowering', async ($, on) => {
+test('Manual typed during the opening wins also where the log could not take it', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  await pressed($, w)
+  const log = w.text(LOG) ?? ''
+  w.storeHangs.add('get')
+  const opening = reopen($, w, { isChatFirst: true })
+  await w.clock.settle()
+  seed(w, LOG, BROKEN)
+  expect((await typedLevel($, 'manual')).text).toBe('Autonomy is already Manual.')
+  seed(w, LOG, log)
+  w.storeHangs.clear()
+  w.letStore()
+  await opening
+  expect(await text($)).toBe(LEVEL_1)
+})
+
+test('Turbo typed right after a Manual that was Manual already stays', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  await pressed($, w)
+  w.storeFails.add('get')
+  await reopen($, w)
+  w.storeFails.clear()
+  w.holdStat = true
+  const manual = typedLevel($, 'manual')
+  const turbo = typedLevel($, `turbo ${GOAL}`)
+  await w.clock.settle()
+  w.holdStat = false
+  w.releaseStat()
+  await Promise.all([manual, turbo])
+  await w.clock.advance(10000)
+  expect(await text($)).toContain('Turbo')
+})
+
+test('a level whose write still waits is back when the person comes back to its chat', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  w.storeFails.add('set')
+  const at = await pressed($, w)
+  await switchTo($, w, NEW_SID, 'resume')
+  expect(await text($)).toBe(LEVEL_1)
+  await switchTo($, w, SID, 'resume')
+  expect(await text($)).toBe(PRESSED_3(at))
+})
+
+for (const isChatFirst of [false, true]) test(`a store that never answers holds the start 5 seconds at most, at Manual, and holds no lowering, with the chat ${isChatFirst ? 'first' : 'last'}`, async ($, on) => {
   const w = await decisionsPane(on, $)
   const at = await pressed($, w)
   w.storeHangs.add('get')
   let isOpen = false
-  const opening = reopen($, w).then(() => (isOpen = true))
+  const opening = reopen($, w, { isChatFirst }).then(() => (isOpen = true))
   await w.clock.settle()
   await w.clock.advance(4999)
   await w.clock.settle()
   expect(isOpen).toBe(false)
   await w.clock.advance(1)
+  for (let n = 0; n < 5 && !isOpen; n++) await w.clock.settle()
+  expect(isOpen).toBe(true)
   await opening
   expect(await text($)).toBe(LEVEL_1)
   // An answer that comes later raises nothing, and leaves the record for the next opening.
@@ -325,6 +385,8 @@ test('a store that never answers holds the start 5 seconds at most, at Manual, a
   w.letStore()
   await w.clock.advance(5000)
   await w.clock.settle()
+  expect(await text($)).toBe(LEVEL_1)
+  await reloadMod($, w)
   expect(await text($)).toBe(LEVEL_1)
   await reopen($, w)
   expect(await text($)).toBe(PRESSED_3(at))
