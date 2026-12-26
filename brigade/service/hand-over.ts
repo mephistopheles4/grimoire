@@ -10,6 +10,7 @@
 import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { count, each, shape } from './files.ts'
+import { NOT_RESUMED } from './words.ts'
 
 /** The shape this copy writes and reads. A reader that does not know a file's shape deletes it unused. */
 export const HAND_OVER_SHAPE = 1
@@ -90,15 +91,18 @@ const isOnce = (handOver: HandOver): boolean =>
 
 /**
  * What a service would lose if it ended now, for the next one to tell of (brigade-service C190): the members whose held
- * messages no live record shows, and the news each lead has not taken. Ids and counts alone, never a message.
+ * messages no live record shows, those that news on its way to a busy sender is about, and the news each lead has not
+ * taken. `notResumed` is why a restart did not bring a member back, which a restart needs too (C193): `untold` until its
+ * lead has heard, and which of the two notes that is. Ids, counts and fixed words alone, never a message.
  */
-export type Holding = { members: string[]; leads: { id: string; news: CarriedNews[] }[] }
-const isHolding = shape({ members: few(id), leads: few(shape({ id, news: few(isNews) })) })
+export type NotResumed = { id: string; why: keyof typeof NOT_RESUMED; untold?: 'notResumed' | 'notCarried' }
+export type Holding = { members: string[]; leads: { id: string; news: CarriedNews[] }[]; notResumed?: NotResumed[] }
+const isHolding = shape({ members: few(id), leads: few(shape({ id, news: few(isNews) })), 'notResumed?': few(shape({ id, why: kind(...Object.keys(NOT_RESUMED)), 'untold?': kind('notResumed', 'notCarried') })) })
 const holdingOf = (folder: string) => join(folder, 'holding.json')
 
 /** Writes that file, or removes it when there is nothing to tell. Throws when it cannot. */
 export function writeHolding(folder: string, holding: Holding): void {
-  if (holding.members.length + holding.leads.length > 0) writeFileSync(holdingOf(folder), JSON.stringify(holding))
+  if (holding.members.length + holding.leads.length + (holding.notResumed?.length ?? 0) > 0) writeFileSync(holdingOf(folder), JSON.stringify(holding))
   else rmSync(holdingOf(folder), { force: true })
 }
 
