@@ -458,7 +458,7 @@ for (const [how, end] of [
   });
 
 for (const [what, isStopped] of [['fails', false], ['is refused as a stop ends the member', true]] as const)
-  test(`brigade-service C192 (GRIM-774): the sender of a message whose turn ${what} hears once that it may not have arrived`, async t => {
+  test(`brigade-service C192 (GRIM-774): the sender of a message whose turn ${what} hears once that it may not have been read`, async t => {
     const at = await threeHeld(t);
     await at.call(at.lead, 'stop', { member: 'a' });
     at.b.events.state('idle');
@@ -470,11 +470,11 @@ for (const [what, isStopped] of [['fails', false], ['is refused as a stop ends t
     at.b.events.failed('turn');
     at.b.events.failed('turn');
     await settle();
-    assert.equal(count(at.inbox(at.other), INBOX_SAYS.unsureHeld('b')), 1);
-    assert.equal(count(at.inbox(at.lead), INBOX_SAYS.unsureHeld('b')), 0);
+    assert.equal(count(at.inbox(at.other), INBOX_SAYS.unsureHeld('b', 1)), 1);
+    assert.equal(count(at.inbox(at.lead), INBOX_SAYS.unsureHeld('b', 1)), 0);
   });
 
-test('brigade-service C192 (GRIM-774): the member\'s own lead gets one line, that it ended and that its message may not have arrived', async t => {
+test('brigade-service C192 (GRIM-774): the member\'s own lead gets one line, that it ended and that its message may not have been read', async t => {
   const at = await threeHeld(t);
   at.b.events.state('idle');
   assert.equal(await at.call(at.lead, 'send', { member: 'b', message: 'Look at the sun.' }), 'delivered');
@@ -482,8 +482,8 @@ test('brigade-service C192 (GRIM-774): the member\'s own lead gets one line, tha
   at.b.events.failed('turn');
   await settle();
   const told = at.inbox(at.lead);
-  assert.equal(count(told, INBOX_SAYS.unsureHeld('b')), 1);
-  assert.equal(count(told, 'b '), count(INBOX_SAYS.unsureHeld('b'), 'b '), told);
+  assert.equal(count(told, INBOX_SAYS.unsureHeld('b', 1)), 1);
+  assert.equal(count(told, 'b '), count(INBOX_SAYS.unsureHeld('b', 1), 'b '), told);
   await at.restart();
   assert.equal(count(at.inbox(await at.back(at.ids[0])), 'broke off'), 0, 'told once over a restart');
 });
