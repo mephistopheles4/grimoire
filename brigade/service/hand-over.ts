@@ -88,6 +88,31 @@ const isOnce = (handOver: HandOver): boolean =>
   new Set(handOver.leads.map(l => l.id)).size === handOver.leads.length &&
   handOver.leads.every(({ entries }) => new Set(entries.map(e => e.n)).size === entries.length)
 
+/**
+ * What a service would lose if it ended now, for the next one to tell of (brigade-service C190): the members whose held
+ * messages no live record shows, and the news each lead has not taken. Ids and counts alone, never a message.
+ */
+export type Holding = { members: string[]; leads: { id: string; news: CarriedNews[] }[] }
+const isHolding = shape({ members: few(id), leads: few(shape({ id, news: few(isNews) })) })
+const holdingOf = (folder: string) => join(folder, 'holding.json')
+
+/** Writes that file, or removes it when there is nothing to tell. Throws when it cannot. */
+export function writeHolding(folder: string, holding: Holding): void {
+  if (holding.members.length + holding.leads.length > 0) writeFileSync(holdingOf(folder), JSON.stringify(holding))
+  else rmSync(holdingOf(folder), { force: true })
+}
+
+/** Reads what an earlier service left there, or nothing. One that is missing, damaged or of another shape answers nothing. */
+export function readHolding(folder: string): Holding | undefined {
+  try {
+    if (statSync(holdingOf(folder)).size > MAX_FILE_BYTES) return undefined
+    const kept: unknown = JSON.parse(readFileSync(holdingOf(folder), 'utf8'))
+    return isHolding(kept) ? (kept as Holding) : undefined
+  } catch {
+    return undefined
+  }
+}
+
 const fileOf = (folder: string) => join(folder, 'hand-over.json')
 const takenOf = (folder: string) => join(folder, 'hand-over.taken.json')
 

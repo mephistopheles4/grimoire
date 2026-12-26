@@ -205,7 +205,7 @@ export const INBOX_SAYS = {
   /** The same, to a member that sent them. */
   lostYours: (name: string, count: number) => `${name} has ended, and ${count === 1 ? '1 message' : `${count} messages`} of yours, held for it, ${count === 1 ? 'was' : 'were'} never delivered. Ask your lead who takes ${count === 1 ? 'it' : 'them'} now, if it still matters.`,
   /** To every lead, after a service that ended with no hand-over (brigade-service C188). */
-  lostInCrash: (names: readonly string[]) => `The Brigade service ended without handing over, as in a crash. These members were live then, or had messages held for them: ${names.join(', ')}. What was held for them, or in a lead's inbox, is gone. If you or your members sent any of it, send what still matters again.`,
+  lostInCrash: (names: readonly string[]) => `What the Brigade service held before it last started is gone, as after a crash. These members were live then, or had messages held for them: ${names.join(', ')}. If you or your members sent them a message that still waited, or a message to a lead, send what still matters again.`,
   /** What a lead's wait answers when a message came to its inbox, which follows beside the answer. */
   came: 'A message came to your inbox: it follows.',
   none: 'No message came to your inbox.',
