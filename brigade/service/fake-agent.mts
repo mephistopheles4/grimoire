@@ -14,6 +14,7 @@
 // adapter queues a prompt behind the turn it runs. `capabilities` is what `initialize` offers, for a resume
 // (brigade-service C25): `session/load` replays `replay` as text, and a
 // permission request when `replayAsks`, before it answers; then every turn does what its message says.
+// `refuses` is text that makes it refuse each prompt with it.
 // `leaves` is what it does to its worktree before it opens: an untracked `file`, a `change`, a `link` in an ignored
 // folder, a `commit`, a `detach` of its head, a `lock` that is not the service's, or a `program` that outlives it there.
 // `steering` offers the steering extension: `true` takes a message at once, `'next'` and `'now'` as Claude Code's adapter does
@@ -425,6 +426,7 @@ function onLine(line: string) {
   if (method === 'session/set_config_option') return setOption(id, params);
   if (method === 'session/set_mode') return write({ id, result: {} });
   if (method === 'session/prompt') {
+    if (plan.refuses && params.prompt[0].text.includes(plan.refuses)) return write({ id, error: { code: -32603, message: 'refused' } });
     const [, named] = /^\/remote-control (.+)$/.exec(params.prompt[0].text) ?? [];
     if (named === 'off') return remoteOff(id);
     if (named !== undefined) return remote(id, named);

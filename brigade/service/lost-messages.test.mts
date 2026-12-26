@@ -368,3 +368,38 @@ test('brigade-service C192 (GRIM-772): what a member sent its helper is told to 
   assert.equal(count(at.inbox(await at.back(at.ids[0])), 'c has ended'), 0);
   await at.call(next, 'stop', { member: 'a' });
 });
+
+for (const [what, isOver] of [['fails', false], ['ends well before a later one fails', true]] as const)
+  test(`brigade-service C192 (GRIM-773): news of a loss, in a turn that ${what}, is told to the lead ${isOver ? 'no more' : 'once'}`, async t => {
+    const at = await threeHeld(t);
+    await at.call(at.lead, 'stop', { member: 'a' });
+    at.forget();
+    assert.equal(at.b.sent.length, 1, 'the news went out');
+    if (isOver) {
+      at.b.events.state('idle');
+      at.b.events.state('working');
+    }
+    at.b.events.failed('turn');
+    await settle();
+    assert.equal(count(at.inbox(at.lead), INBOX_SAYS.lostHeld('a', 1)), isOver ? 0 : 1);
+  });
+
+// Holds brigade-service C122.
+for (const isResumed of [false, true])
+  test(`brigade-service C193 (GRIM-773): a lead whose member another took over ${isResumed ? 'hears nothing of what was held back, once that is delivered' : 'still hears what that member holds back'}`, async t => {
+    const at = await threeHeld(t);
+    at.forget();
+    at.harness.failsResume = true;
+    await at.restart();
+    const next = await at.back(at.ids[1]);
+    mock.timers.tick(11 * 60_000);
+    for (const member of ['a', 'b']) assert.match(await at.call(next, 'take_over', { member }), /^You are now the lead/);
+    // Its own message, and no other lead's.
+    assert.equal(count(at.inbox(next), RESUME_SAYS.heldBack('a', 1)), 1);
+    at.harness.failsResume = false;
+    if (isResumed) assert.match(await at.call(next, 'resume', { member: 'a' }), /^Resumed a/);
+    const told = at.inbox(await at.back(at.ids[0]));
+    // The lead's own message, the owner's, and that of its member `b`.
+    assert.equal(count(told, 'holds back'), isResumed ? 0 : 1);
+    assert.equal(count(told, RESUME_SAYS.heldBack('a', 3)), isResumed ? 0 : 1);
+  });

@@ -281,6 +281,10 @@ type Member = {
   notices: Notice[]
   /** News of lost messages that its program was sent and has not taken yet: a crash, or its end, still loses it. */
   newsOut: NonNullable<Notice['lost']>[]
+  /** The news that its turn under way began with: a harness that refuses a prompt says so by failing the turn (./acp.ts). */
+  turnNews?: Notice['lost']
+  /** What senders' leads were told that it holds back, by their Brigade ids, to take back once it is resumed. */
+  heldNotes?: { id: string; line: ServiceLine }[]
   /** Its lead paused it: no message is handed to it until its lead's next send (brigade-service C22). In memory alone. */
   paused?: boolean
   /** When its turn under way began. */
@@ -969,6 +973,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     }
     const prevState = record.state
     record.state = state
+    if (state === 'idle') member.turnNews = undefined
     record.stateAt = Date.now()
     // A request in the middle of a turn begins no other.
     if (state === 'working' && prevState !== 'waiting') member.turnAt = record.stateAt
@@ -1283,6 +1288,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     }
     const news = notice?.lost
     if (news) member.newsOut.push(news)
+    member.turnNews = news
     move(member, 'working')
     const sent = held ? running.send(withOutNotice(member, held.text), held.firstLine) : running.send(withOutNotice(member, (notice as Notice).text), FIRST_LINES.service)
     const taken = () => {
@@ -1609,8 +1615,11 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     },
     failed: (reason, problem) => {
       if (reason !== 'stop') member.running = undefined
-      if (member.stopping) files.error(reason, problem, member.record.id)
-      else fail(member, reason, problem)
+      if (member.stopping) return files.error(reason, problem, member.record.id)
+      const { turnNews } = member
+      // It may never have read that news, so its lead hears it (brigade-service C192).
+      if (reason === 'turn' && turnNews && !member.newsOut.includes(turnNews)) member.newsOut.push(turnNews)
+      fail(member, reason, problem)
     },
   })
 
@@ -3002,6 +3011,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     // It is back, so what an earlier restart could not do is no news.
     member.untold = undefined
     member.resumeNote = undefined
+    for (const { id, line } of member.heldNotes ?? []) inboxes.withdraw(leadIds.byId(id)?.id ?? id, line)
+    member.heldNotes = undefined
     return { text: [`Resumed ${record.name}: member ${record.id}. It is idle: send it a message to go on.`, running.said].filter(Boolean).join(' ') }
   }
 
@@ -3261,7 +3272,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
 
   /** Tells each sender's lead how many messages a member that did not resume holds back (GRIM-559 C8). */
   function tellHeld(member: Member): void {
-    for (const [id, count] of leadsOf(member, member.held)) inboxes.put(id, { text: RESUME_SAYS.heldBack(member.record.name, count), firstLine: FIRST_LINES.service })
+    member.heldNotes = [...leadsOf(member, member.held)].map(([id, count]) => ({ id, line: inboxes.put(id, { text: RESUME_SAYS.heldBack(member.record.name, count), firstLine: FIRST_LINES.service, stays: true }) }))
   }
 
   /**
