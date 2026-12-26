@@ -153,8 +153,8 @@ export type PhoneStore = {
   hasFile(): boolean
   /** Whether a file that did not read was set aside, so its phones join again. */
   hasBad(): boolean
-  /** Forgets every phone, and keeps the file. */
-  clear(): void
+  /** Forgets every phone but those that joined by the owner's own name and were used within 90 days, and keeps the file. Deletes any `phones.json.bad`. */
+  keepNamed(now: number): void
   /** What `off` keeps (S4.1): the phones used within 90 days. Deletes any `phones.json.bad`. */
   keepUsed(now: number): void
   /** Reads both files afresh, as a new holder of the host lock does (docs/spec/incantation/03-modules.md). */
@@ -294,8 +294,8 @@ export function openPhoneStore(folder: string): PhoneStore {
       phones = brought(read())
       guests = mostGuests(phones)
     },
-    clear() {
-      phones = []
+    keepNamed(now) {
+      phones = phones.filter(phone => wayOf(phone) === 'name' && now - phone.seenAt <= UNUSED_MS)
       write()
       // A set-aside file holds names and addresses no one can use: off removes it too.
       rmSync(join(folder, BAD_FILE), { force: true })

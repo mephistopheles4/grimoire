@@ -15,8 +15,13 @@ reaches the computer there, as on Windows.
   computer's address and range, the router's address and, when the system knows
   it, the router's hardware address. When one of them changes, the room closes.
   Back on that network it opens again.
-  Turned on at another network, it forgets who joined before: they join again with
-  the new code.
+  Turned on at another network, it forgets who joined by its address before: they
+  join again with the new code.
+- **A phone that joined by the owner's own name stays joined.** That name's certificate
+  ([ADR 0099](0099-the-phone-room-may-have-a-name-of-the-owners-own.md)) names the
+  computer and not the network, so its phones come back after the room was off, after a
+  restart and at another network, as on Windows, until the owner removes them or they
+  go unused for 90 days. One that joined by address is forgotten each time the room ends.
 - **A sleep closes the room until the network is read again.** When the router's
   hardware address is not known, two networks can look the same. Then any
   sleep, failed read or other network keeps the room closed until the owner
@@ -45,7 +50,10 @@ reaches the computer there, as on Windows.
   code stands before the chat, and the limits on connections and wrong codes count by
   address.
 - A network built to copy the one it was turned on for is taken for it.
-- Each phone goes past the certificate warning again after each time the room is
+- A phone taken while unlocked, or a key taken at a certificate warning that someone
+  clicked past and then used to join by name, lasts until the owner removes that phone.
+  Turning the room off does not end it.
+- By address, each phone goes past the certificate warning again after each time the room is
   turned on. A person who always sees the warning won't notice the one that
   means an impostor.
 
@@ -71,3 +79,5 @@ reaches the computer there, as on Windows.
   certificate too.
 - **2026-12-25.** GRIM-745 let in phones from outside the network's range, which the
   room had closed before TLS. The owner: "We should just allow joins from anywhere."
+- **2026-12-26.** GRIM-792 kept the phones that joined by name, with that cost
+  written out. The owner's yes to it was relayed by the lead.

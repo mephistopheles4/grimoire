@@ -39,7 +39,7 @@ type Lead = { lead: string; label: string; updatedAt: number; harness?: string }
 /** What the service answers a page: the view, and what it says beside it. */
 type Snapshot = View & {
   fallbackMode: boolean; activeLead: string | null; linearSlug: string | null; leads?: Lead[]; mic?: Mic | null;
-  isAutonomyShut?: boolean; inPane?: boolean; sentence?: string; linePrefix?: string; canOpenBrowser?: boolean; canWake?: boolean; messages?: Message[]; isCut?: boolean; dismissed?: Named[];
+  isAutonomyShut?: boolean; inPane?: boolean; sentence?: string; linePrefix?: string; canOpenBrowser?: boolean; canWake?: boolean; roomNotices?: { text: string; next: string }[]; messages?: Message[]; isCut?: boolean; dismissed?: Named[];
 };
 /** What the page asks a snapshot with: what it has drawn of the last one. */
 type Asked = { page?: unknown; epoch?: unknown; version?: unknown; lead?: string };
@@ -1057,6 +1057,21 @@ test('C132: a page opens with the part closed as it was left, and says when the 
   await opened.press('autonomy');
   assert.equal(opened.find('autonomy').getAttribute('aria-expanded'), 'true');
   assert.deepEqual(opened.callsOf('panel_open_plan'), [{ tool: 'panel_open_plan', harness: 'autonomy', isOpen: true }], 'a page in a browser asks the service too');
+});
+
+// Holds brigade-panel C182.
+test('C182: what stops the app on the phone stands at the top of the page with the popup closed, with a lead, with none and where one is picked', async () => {
+  const [text, next] = ['The certificate for brigade.example.com ends on 2027-01-02 and was not renewed.', 'Run your certificate tool.'];
+  const lines = ({ root }: { root: any }) => root.querySelectorAll('.notice').map((node: any) => node.textContent);
+  const opened = await openPage({ roomNotices: [{ text, next }] });
+  assert.deepEqual(lines(opened), [`${text}NEXT: ${next}`]);
+  opened.snapshot.roomNotices = undefined;
+  await opened.passed(2500);
+  assert.deepEqual(lines(opened), [], 'it goes with its cause');
+  const none = { activeLead: null, pullRequests: null, decisions: null, autonomy: null, roomNotices: [{ text, next }] } as unknown as Partial<Snapshot>;
+  assert.deepEqual(lines(await openPage({ fallbackMode: true, leads: [], ...none })), [`${text}NEXT: ${next}`]);
+  const two = [LEAD, `77d0be41${LEAD.slice(8)}`].map(lead => ({ lead, label: 'harbour', updatedAt: 0 }));
+  assert.deepEqual(lines(await openPage({ fallbackMode: true, leads: two, ...none })), [`${text}NEXT: ${next}`]);
 });
 
 // --- whose panel it is ---

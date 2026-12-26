@@ -1258,6 +1258,10 @@ test('M9: where the room holds to one network the popup warns before the press, 
   assert.match(pop.textContent, /If a Mac asks about Node, allow it\. That lets every Node program accept connections\./);
   await pressIn(pop, 'About this room');
   assert.ok(pop.textContent.includes(`${CERTIFICATE_SAYS.oneNetwork} ${CERTIFICATE_SAYS.goPast}The room stops when this computer leaves the network or Grimoire restarts.`));
+  assert.doesNotMatch(pop.textContent, /stay paired/);
+  await reopen({ isOn: true, oneNetwork: true, hasName: true, joined: [] });
+  await pressIn(pop, 'About this room');
+  assert.match(pop.textContent, /Phones that joined by name stay paired, for up to 90 days unused, until you press Remove\./);
   await reopen({ isOn: true, oneNetwork: true, why: 'moved', joined: [] });
   assert.match(pop.textContent, /Nobody can join\. Go back to the network you turned the room on for, or turn it off and on to use this one\./);
   assert.equal(toggle().getAttribute('aria-describedby'), null, 'nobody can join, so there is no warning to name');

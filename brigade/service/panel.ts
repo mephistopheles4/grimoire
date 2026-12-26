@@ -27,6 +27,7 @@ import { openHolds } from './holds.ts'
 import { openOwnerLines } from './owner-lines.ts'
 import type { LineOutcome } from './owner-lines.ts'
 import type { HeldFor } from './holds.ts'
+import type { Notice } from './phone-own-name.ts'
 import { lookOf, madeBy, metaFor } from './hosts.ts'
 import { goalFor, isClaudeThatDraws, isLevel, isOfModel, panelAppOf } from './leads.ts'
 import type { Checked, Leads } from './leads.ts'
@@ -165,12 +166,12 @@ export type Asker = {
   isBrowser?: true
 }
 
-type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }> }
+type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }>; /** What a page says of the phone room with its popup closed: that the app on the phone stops soon, or has. */ roomNotices?(): Notice[] }
 
 /** The act as the mod gets it: a guest's under their name. */
 const byGuest = (act: PressAct, guest: string | undefined): PressAct | GuestAct => (guest === undefined ? act : { act: 'guest', guest, press: act })
 
-export function openPanel({ folder, depsDir, markdown, leads, members, pullRequests, usage, web, opener, seats, reports, wakes, room }: Parts): Panel {
+export function openPanel({ folder, depsDir, markdown, leads, members, pullRequests, usage, web, opener, seats, reports, wakes, room, roomNotices = () => [] }: Parts): Panel {
   /** Made at the first reading: it carries the App class's build from the deps folder. */
   let page: string | undefined
   const files = openFiles(folder)
@@ -179,6 +180,11 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   const snapshots = openSnapshots(files.error)
   const dismissed = openDismissed()
   const holds = openHolds<PanelAnswer>(markOf, { text: 'ok', data: { unchanged: true } })
+  /** For an answer that a person's page alone gets: it can name the owner's own name for the phone room, which no model, no mod and no lead's view gets. */
+  const ofRoom = () => {
+    const notices = roomNotices()
+    return notices.length > 0 ? { roomNotices: notices } : {}
+  }
   /** What the pages of one connection were shown. */
   const askedInApp = new WeakMap<Caller, Asked>()
   /** What each page in a browser was shown. One page's loading allows nothing from another. */
@@ -347,6 +353,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
         if (there && lead !== undefined && !there.some(one => one.lead === lead)) return { refused: PANEL_REFUSALS.lead }
         return snapshot(asker, args, {
           fallbackMode,
+          ...(isModel ? {} : ofRoom()),
           ...(there || from.lead === undefined ? { leads: there ?? [] } : {
             canWake: true,
             ...(web.canOpen() ? { canOpenBrowser: true } : {}),
@@ -406,7 +413,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     try {
       return await holds.ask('app', who, args, signal, () => {
         const asker = askerNow()
-        return snapshot(asker, args, { fallbackMode: false, leads: [], ...(asker?.press && web.canOpen() ? { canOpenBrowser: true } : {}) })
+        return snapshot(asker, args, { fallbackMode: false, leads: [], ...ofRoom(), ...(asker?.press && web.canOpen() ? { canOpenBrowser: true } : {}) })
       })
     } finally {
       answered()
@@ -447,7 +454,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
         const asker = askerNow()
         if (args.lead !== undefined && !asker) return { refused: PANEL_REFUSALS.lead }
         // The page in Claude Desktop's Browser pane shows its pop-out sign (docs/security/brigade.md, "The Brigade panel in a browser").
-        const given = snapshot(asker, args, { fallbackMode: true, leads: liveLeads(), ...(web.isInPane(page) ? { inPane: true } : {}) })
+        const given = snapshot(asker, args, { fallbackMode: true, leads: liveLeads(), ...ofRoom(), ...(web.isInPane(page) ? { inPane: true } : {}) })
         if (asker && web.isInPane(page) && 'data' in given) linksInPane.set(page, new Map(linksInPane.get(page)).set(lead, linksOf(given.data as View)))
         return given
       })

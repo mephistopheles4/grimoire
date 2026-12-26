@@ -14,7 +14,7 @@ import type { PhoneName } from './names.ts'
 import { OWN_NAME_SAYS, OWN_PAIR_SAYS } from './words.ts'
 
 /** One line for the person at the computer: what is wrong, and what to do. `{name}` stands for the name (`named`). */
-export type Notice = { text: string; next: string }
+export type Notice = { text: string; next: string; /** The app on the phone stops, or soon will, so the Brigade page says it too, with the popup closed. */ isOnPage?: true }
 
 export type OwnNameOptions = {
   /** The service's state folder, whose `settings.json` holds the entry. */
@@ -97,7 +97,7 @@ async function pairOf(cert: string, key: string, name: string, now: number, root
 }
 
 /** A notice with its `{name}` filled in. */
-export const named = ({ text, next }: Notice, shown: string): Notice => ({ text: text.replaceAll('{name}', shown), next })
+export const named = ({ text, next }: Notice, shown: string): Pick<Notice, 'text' | 'next'> => ({ text: text.replaceAll('{name}', shown), next })
 
 export function openOwnName({ folder, now, looked, roots = tls.rootCertificates, lookup = async name => (await lookUp(name, { all: true })).map(({ address }) => address) }: OwnNameOptions): OwnName {
   let entry: PhoneName | undefined

@@ -309,6 +309,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C181.** The phone room's popup stays where the reader scrolled it when a new answer comes, when a phone joins or leaves, and when the window changes its size (GRIM-788).
 
+**C182.** While the phone room is on, the page says at its top, with the popup closed, that the certificate of the owner's own name for the room ends soon, has ended or cannot be used, with the next step, and says so no more once that is put right. It stands with a lead shown, with none and where one is picked. The lead's own view, a model's call and a Claude Code lead's mod get no word of it.
+
 **C173.** On a phone the page takes the join code off its address, asks nothing before the phone has joined, and sends its key with each call. When the computer refuses the key, the page forgets it and shows Join in place of the brigade, asks nothing until the phone has joined, and then goes on with no reload. When another tab of the phone has joined since, the page takes that key instead. When the room is off, it ends, says so and keeps the key. When the computer does not answer, it says so, keeps trying however long that takes, and goes on.
 
 **C175.** The panel in the chat has one button, **Expand**, only while the app says that it can put the page beside the chat. It asks the app for that, and when the app keeps the page in the chat, the panel says so and what to press (GRIM-718). Whether the real Codex app says it was not tried.

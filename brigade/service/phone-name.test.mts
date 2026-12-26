@@ -16,7 +16,8 @@ import { freePort } from './free-port.mts';
 import { DEFAULTS, readPhoneName, readSettings } from './names.ts';
 import { ADDRESS, CERT, NAME as PC, roomOptions } from './phone-kit.mts';
 import { openPhoneAccess, type PhoneOptions } from './phone.ts';
-import { openPhoneStore } from './phone-store.ts';
+import type { Place as PhonePlace } from './phone-place.ts';
+import { openPhoneStore, UNUSED_MS } from './phone-store.ts';
 import { COOKIE, KEY_HEADER, type PhoneAccess } from './room-door.ts';
 import { startService } from './service.ts';
 import { browser, connect, modOf } from './stand-in.mts';
@@ -41,13 +42,12 @@ const GOOD = await authority.issue(NAME);
 let places = 0;
 
 type Pair = Pick<Issued, 'cert' | 'key'>;
-type Opening = Partial<PhoneOptions> & { pair?: Pair | null; settings?: string | null; lookup?: (name: string) => Promise<string[]>; isOn?: boolean; own?: { cert: string; key: string; endsAt: number; sha256: string } | 'other' };
+type Opening = Partial<PhoneOptions> & { pair?: Pair | null; settings?: string | null; lookup?: (name: string) => Promise<string[]>; isOn?: boolean; folder?: string; place?: PhonePlace; own?: { cert: string; key: string; endsAt: number; sha256: string } | 'other' };
 
 /** A room whose owner has a name, with the files, the lookup, the clock and this computer's own certificate in the test's hands. */
-async function open(t: TestContext, { pair = GOOD, settings, lookup, own = CERT, isOn = true, ...rest }: Opening = {}) {
+async function open(t: TestContext, { pair = GOOD, settings, lookup, own = CERT, isOn = true, folder = join(work, String(places++)), place, ...rest }: Opening = {}) {
   t.mock.timers.enable({ apis: ['setInterval'] });
-  const folder = join(work, String(places++));
-  mkdirSync(folder);
+  mkdirSync(folder, { recursive: true });
   const files = { certificate: join(folder, 'own.crt'), key: join(folder, 'own.key') };
   let writes = 0;
   const put = ({ cert, key }: Pair) => {
@@ -60,12 +60,12 @@ async function open(t: TestContext, { pair = GOOD, settings, lookup, own = CERT,
   const entry = JSON.stringify({ phoneName: { name: NAME, ...files } });
   if (settings !== null) set(settings ?? entry);
   const port = await freePort();
-  const held = { address: ADDRESS, now: Date.now(), own, made: 0, erased: 0, codes: 0, counted: [] as string[], reads: 0, looked: 0, isHere: true };
+  const held = { address: ADDRESS, place, now: Date.now(), own, made: 0, erased: 0, codes: 0, counted: [] as string[], reads: 0, looked: 0, isHere: true };
   const access = openPhoneAccess({
     ws: WS,
     folder,
     port,
-    readNetwork: async () => (held.reads++, { address: held.address, name: PC }),
+    readNetwork: async () => (held.reads++, { address: held.address, name: PC, ...(held.place ? { place: held.place } : {}) }),
     interfaces: () => 'a',
     certificate: {
       load: async () => (held.own === 'other' ? { refused: 'other' as const } : { tls: { cert: held.own.cert, key: held.own.key }, endsAt: held.own.endsAt, sha256: held.own.sha256 }),
@@ -496,6 +496,69 @@ test('C141: another name in the settings has a new code, and takes no code and n
   assert.equal((await post(port, '/call', { ...byName, ...phone })).status, 200, 'at its own name it still counts');
 });
 
+const HOME: PhonePlace = { interface: 'en0', address: ADDRESS, prefix: 24, router: '192.0.2.1', hardware: '0a:1b:2c:3d:4e:5f' };
+const offWindows = { oneNetwork: true, place: HOME } as const;
+
+/** Joins a phone by the name and one by the address. */
+async function both({ access, port, set, entry, check }: Awaited<ReturnType<typeof open>>) {
+  const named = keysOf(await joinBy(port, access.joinCode(), byName));
+  set('{}');
+  await check();
+  const plain = keysOf(await joinBy(port, access.joinCode()));
+  set(entry);
+  await check();
+  assert.deepEqual(access.status().phones.map(({ way }) => way), ['name', 'address']);
+  return { named, plain };
+}
+const waysIn = (folder: string) => openPhoneStore(folder).list().map(({ byName }) => byName);
+
+// Holds incantation C70, incantation C145.
+test('C145: where the room holds to one network, a phone that joined by name stays joined over off, on and another network, and one that joined by address does not', async t => {
+  const room = await open(t, offWindows);
+  const { access, port, folder, held } = room;
+  const first = await both(room);
+  assert.deepEqual((await access.off()).phones.map(({ way }) => way), ['name'], 'the answer to off says who stays');
+  assert.deepEqual(waysIn(folder), [NAME]);
+  await access.on();
+  assert.equal((await post(port, '/call', { ...byName, ...first.named })).status, 200);
+  assert.equal((await post(port, '/call', first.plain)).status, 401);
+  const code = access.joinCode();
+  // Turned on again at another network, with no off between.
+  held.place = { ...HOME, router: '192.0.2.9' };
+  await access.on();
+  assert.notEqual(access.joinCode(), code);
+  assert.deepEqual(waysIn(folder), [NAME]);
+  assert.equal((await post(port, '/call', { ...byName, ...first.named })).status, 200);
+  await access.erase();
+  assert.deepEqual(waysIn(folder), [], 'erase forgets every phone');
+});
+
+// Holds incantation C72, incantation C145.
+test('C145: it stays joined over a restart and a crash too, until 90 days unused', async t => {
+  const room = await open(t, offWindows);
+  const { access, folder, held } = room;
+  const { named } = await both(room);
+  access.close();
+  assert.deepEqual(waysIn(folder), [NAME], 'the end of the host');
+  const isKnown = async ({ port }: { port: number }) => (await post(port, '/call', { ...byName, ...named })).status === 200;
+  t.mock.timers.reset();
+  const second = await open(t, { ...offWindows, folder });
+  assert.ok(await isKnown(second));
+  second.access.close();
+  // A crash leaves both kinds in the file.
+  openPhoneStore(folder).join('Sam', 'Pixel', ADDRESS, held.now);
+  assert.deepEqual(waysIn(folder), [NAME, undefined]);
+  t.mock.timers.reset();
+  const third = await open(t, { ...offWindows, folder, isOn: false });
+  assert.deepEqual(waysIn(folder), [NAME]);
+  assert.equal(third.access.status().isOn, false, 'the room itself never opens by a restart');
+  await third.access.on();
+  assert.ok(await isKnown(third));
+  third.held.now += UNUSED_MS + 1000;
+  await third.access.off();
+  assert.deepEqual(waysIn(folder), []);
+});
+
 // Holds incantation C142.
 test('C142: an erase before the room was ever on names what stays', async t => {
   const { access, files } = await open(t, { isOn: false });
@@ -541,8 +604,8 @@ test('C135: the voice server of Codex or Antigravity reads the same entry, serve
   }
 });
 
-// Holds incantation C143, incantation C144.
-test("C144: the service's page and its typed on and link name the owner's name; no model's answer of the panel, no snapshot and no notice in another reply does", async () => {
+// Holds incantation C143, incantation C144, brigade-panel C182.
+test("C144: the service's page and its typed on and link name the owner's name; the page says that its certificate ends, and no model's answer of the panel and no notice in another reply does", async () => {
   const folder = join(work, `service-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-name-${process.pid}-${places}` : join(folder, 's') };
@@ -576,7 +639,9 @@ test("C144: the service's page and its typed on and link name the owner's name; 
     const { data } = await pc.call('panel_room');
     assert.deepEqual([data.hasName, data.certificate, data.notices.length], [true, 'name', 1]);
     assert.equal(data.notices[0].text, ends(NAME));
-    const seen = JSON.stringify([await pc.snapshot(), ...(await Promise.all(['panel_room', 'panel_snapshot', 'status', 'read_autonomy'].map(name => inChat(name, true))))]);
+    // The Brigade page says it with the popup closed, in a browser and in the app.
+    for (const page of [await pc.snapshot(), await inChat('panel_snapshot', false)]) assert.ok(JSON.stringify(page).includes(`"roomNotices":${JSON.stringify([{ text: ends(NAME), next: data.notices[0].next }])}`));
+    const seen = JSON.stringify([...(await Promise.all(['panel_room', 'panel_snapshot', 'status', 'read_autonomy'].map(name => inChat(name, true))))]);
     for (const own of [NAME, 'own.crt', 'was not renewed']) assert.ok(!seen.includes(own), own);
     const erased = await mod({ erase: {} });
     assert.ok(erased.ownName);

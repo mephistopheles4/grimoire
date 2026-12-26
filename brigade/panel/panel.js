@@ -2158,6 +2158,10 @@
       noteAt('copy level')));
   }
 
+  /** That the app on the phone stops soon, or has, with what to do: here too, since nobody opens the phone room's popup to learn it. */
+  const roomLines = () => (Array.isArray(snap.roomNotices) ? snap.roomNotices : []).map(({ text, next }) =>
+    h('section', { key: text, class: 'notice warn' }, icon('warning'), h('div', { class: 'grow any' }, h('p', {}, text), h('p', {}, `NEXT: ${next}`))));
+
   /** The owner's sentence (brigade-panel C42 to C45). */
   function vouch() {
     const sent = () => {
@@ -2205,13 +2209,14 @@
       if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'), (wayOut() ?? host.words.lost) && h('p', { class: 'soft any' }, wayOut() ?? host.words.lost));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
-    if (!snap.activeLead) return snap.leads?.length ? picker() : whole(popOutLine(), passage(host.words.none), phoneRoom(), signOut());
+    if (!snap.activeLead) return snap.leads?.length ? [...roomLines(), ...picker()] : whole(roomLines(), popOutLine(), passage(host.words.none), phoneRoom(), signOut());
     const talking = chatCard();
     return [
       h('header', { key: 'header' },
         snap.fallbackMode && leadBar(),
         noteAt('popout'),
         isStale() && h('div', { key: 'stale', class: 'notice warn' }, icon('warning'), h('p', {}, staleWords())),
+        roomLines(),
         untold.has(snap.activeLead) && notTold(),
         snap.sentence && !snap.fallbackMode && !isVouched() && vouch(),
         ui.notes.has('wake') && h('div', { key: 'wake', class: 'notice warn' }, icon('warning'), noteAt('wake')),

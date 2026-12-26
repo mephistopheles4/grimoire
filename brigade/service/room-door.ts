@@ -644,7 +644,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
 
   /**
    * Reads the network that `on` was pressed on, and keeps its place. Another place than before, or a first one, takes a
-   * new certificate, and who joined before joins again with the new code. After a sleep while it read, nobody knows where the press was: no place is kept.
+   * new certificate, and who joined by address before joins again with the new code. After a sleep while it read, nobody knows where the press was: no place is kept.
    */
   async function placeForOn(): Promise<Network | undefined> {
     const begun = sleeps
@@ -682,7 +682,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     }
     if (!wasHolder) {
       store.reload()
-      // Where the room ends with its host, its phones go with it.
+      // Where the room ends with its host, the phones that joined by its address go with it.
       if (oneNetwork) forgetPhones()
       wasHolder = true
     }
@@ -1011,11 +1011,14 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     if (!wasHolder) store.reload()
   }
 
-  /** Forgets every phone that a room which ended left. Another host's phones are its own. */
+  /**
+   * Forgets the phones that joined by the address of a room which ended. One that joined by the owner's own name stays:
+   * its certificate names the computer, on any network (docs/adr/0086). Another host's phones are its own.
+   */
   function forgetPhones(): void {
-    if (mayWrite() && store.hasFile()) store.clear()
+    if (mayWrite() && store.hasFile()) store.keepNamed(now())
   }
-  // A crash leaves them: a room that holds to one network starts with none.
+  // A crash leaves them.
   if (oneNetwork) forgetPhones()
 
   return {
@@ -1041,10 +1044,10 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
         stop('off')
         why = undefined
         if (oneNetwork) forgetPlace()
-        // Where the room holds to one network, no pairing is kept (docs/adr/0086).
+        // Where the room holds to one network, no pairing by its address is kept (docs/adr/0086).
         if (mayWrite()) {
           readAfresh()
-          if (oneNetwork) store.clear()
+          if (oneNetwork) store.keepNamed(now())
           else store.keepUsed(now())
         }
         letGo()
