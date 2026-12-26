@@ -44,7 +44,7 @@ function createMultiplayer(given) {
   // A name of S6.1: what the owner's display name and each person's name may hold.
   const NAME = /^[\p{L}\p{N}][\p{L}\p{N} -]{0,31}$/u;
 
-  let state = { isOn: false, joined: [] }; // the newest answer
+  let state = { isOn: false, joined: [], notices: [] }; // the newest answer
   let typed = ''; // the field Your name, as the owner types it (S6.8.1)
   let isTyping = false; // the field holds what the owner typed, not yet saved
   let nameSaid = ''; // why the last Save did not save
@@ -86,7 +86,7 @@ function createMultiplayer(given) {
     const joined = Array.isArray(data.joined) ? data.joined.filter(one => typeof one?.person === 'string' && typeof one?.phone === 'string' && typeof one?.ref === 'string') : [];
     const code = typeof data.code === 'string' && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(data.code) ? data.code : undefined;
     const owner = typeof data.owner === 'string' && NAME.test(data.owner) ? data.owner : undefined;
-    state = { isOn: data.isOn, oneNetwork: data.oneNetwork === true, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, owner, joined, controls: data.controls === true, steers: data.steers === true, isListLost: data.isListLost === true };
+    state = { isOn: data.isOn, oneNetwork: data.oneNetwork === true, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, owner, joined, controls: data.controls === true, steers: data.steers === true, isListLost: data.isListLost === true, hasName: data.hasName === true, certificate: data.certificate === 'name' || data.certificate === 'fallback' ? data.certificate : undefined, notices: Array.isArray(data.notices) ? data.notices.filter(one => typeof one?.text === 'string' && typeof one?.next === 'string') : [] };
     // The field opens with the saved name, and keeps what the owner is typing.
     if (!isTyping) typed = owner ?? '';
     return true;
@@ -181,13 +181,26 @@ function createMultiplayer(given) {
     h('p', {}, WHY[why]),
     RENEWS.includes(why) && (state.controls ? renewing() : popOut ? press('popout', 'Renew in your browser', popOut) : h('p', {}, 'Open this page in your browser to renew it.')));
 
+  /** Those of CERTIFICATE_SAYS in ../mic-view.ts for a link with the owner's own name, and for the address in its place. */
+  const OWN_SAYS = {
+    name: "No certificate warning should come. If one does, don't go past it.",
+    fallback: 'Run your certificate tool first. This address shows a warning that the app never does. Use it only on your home network or its VPN.',
+  };
+  const WAYS = { name: ', by name', address: ', by address' };
+
+  /** The words of CERTIFICATE_SAYS in ../mic-view.ts. The last sentence is for the Brigade service's room alone (`steers`): no command gives the SHA-256 of a room that Codex or Antigravity hosts. */
+  function certificateSays() {
+    const { certificate, oneNetwork, steers } = state;
+    if (certificate === 'name') return OWN_SAYS.name;
+    return (OWN_SAYS[certificate] ?? "The phone's browser shows a certificate warning the first time, and again " + (oneNetwork ? 'each time the room is turned on' : 'about once a week') + '. Go past it only on your home network or its VPN.') + (steers ? ' To be sure, compare its SHA-256 with the one /incantation phones gives in a Claude Code chat.' : '');
+  }
+
   /** What someone may want to know, and the presses that few need: one tap away. */
   function about() {
-    const { isOn, why, oneNetwork, steers, controls } = state;
+    const { isOn, why, oneNetwork, controls } = state;
     return [
       isPhone && room && line('provider', "What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's."),
-      // The words of CERTIFICATE_SAYS in ../mic-view.ts. The last sentence is for the Brigade service's room alone (`steers`): no command gives the SHA-256 of a room that Codex or Antigravity hosts.
-      line('certificate', "The phone's browser shows a certificate warning the first time, and again " + (oneNetwork ? 'each time the room is turned on' : 'about once a week') + '. Go past it only on your home network or its VPN.' + (steers ? ' To be sure, compare its SHA-256 with the one /incantation phones gives in a Claude Code chat.' : '')),
+      line('certificate', certificateSays()),
       line('stay', oneNetwork ? 'The room stops when this computer leaves the network or Grimoire restarts.' : 'Phones stay paired while the room is off, for up to 90 days unused, until you press Remove.'),
       !isPhone && line('name', 'People who join see your name until you clear it.'),
       isPhone && isOn && ownerName(),
@@ -196,7 +209,7 @@ function createMultiplayer(given) {
         ? h('div', { key: 'sure', role: 'group', 'aria-labelledby': 'erase-sure' },
           h('p', { id: 'erase-sure', class: 'small' }, `The room turns off, and each phone joins again${isPhone ? ', this one too' : ''}.`),
           h('div', { class: 'row' },
-            press('yes', 'Erase it', () => act('erase', { erase: true }, "Erased. Clear this site's data in each phone's browser too."), { class: 'button remove' }),
+            press('yes', 'Erase it', () => act('erase', { erase: true }, `Erased. Clear this site's data in each phone's browser too.${state.hasName ? " Your own name's certificate files and settings entry stay." : ''}`), { class: 'button remove' }),
             press('no', 'Keep it', () => { isErasing = false; redraw(); }, { id: 'multiplayer-safe' })))
         : press('erase', acting === 'erase' ? 'Erasing' : 'Erase phones, names and certificate', () => { isErasing = true; done = ''; redraw(); toSafe(); }, { class: 'button remove' })),
       inFrame && popOut && press('popout', 'Renew or erase in your browser', popOut),
@@ -233,7 +246,7 @@ function createMultiplayer(given) {
     }
     return h('div', { key: 'code', class: 'code' },
       qr.size > 0 && h('svg', { key: 'qr', viewBox: `0 0 ${qr.size} ${qr.size}`, role: 'img', 'aria-label': 'QR code of the link below', 'shape-rendering': 'crispEdges' }, h('path', { d: qr.path, fill: '#000' })),
-      h('p', { class: 'small' }, "Scan it, or open the link on the phone. Go past the browser's warning only on your home network or its VPN."),
+      h('p', { class: 'small' }, 'Scan it, or open the link on the phone. ' + (OWN_SAYS[state.certificate] ?? "Go past the browser's warning only on your home network or its VPN.")),
       h('div', { class: 'address' },
         h('input', {
           key: 'link', class: 'find', type: 'text', readonly: true, autocomplete: 'off', value: link, translate: 'no', 'aria-label': 'The link that joins',
@@ -258,13 +271,13 @@ function createMultiplayer(given) {
             ? 'If a Mac asks about Node, allow it. That lets every Node program accept connections.'
             : 'If Windows asks about Node, allow Private networks only.'),
         ]
-        : h('ul', { key: 'list', role: 'list' }, joined.map(({ person, phone, ref, mark }) => {
+        : h('ul', { key: 'list', role: 'list' }, joined.map(({ person, phone, ref, mark, way }) => {
           const isGoing = removing.has(ref);
           return h('li', { key: ref, class: isGoing ? 'going' : '' },
             h('svg', { class: 'icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' }, h('path', { d: PHONE })),
             h('div', { class: 'grow' },
               h('p', { class: 'who' }, h('span', { dir: 'auto' }, person)),
-              h('p', { class: 'small soft device', dir: 'auto' }, phone, room && typeof mark === 'string' && ` (phone ${mark})`)),
+              h('p', { class: 'small soft device', dir: 'auto' }, phone, room && typeof mark === 'string' && ` (phone ${mark})`, WAYS[way])),
             h('button', {
               key: 'remove', type: 'button', class: 'text-button remove', 'aria-label': `Remove ${person} on “${phone}”`,
               'aria-disabled': isGoing || busy ? 'true' : undefined, onclick: () => remove(ref),
@@ -344,6 +357,7 @@ function createMultiplayer(given) {
     const caution = isWarned && h('p', { key: 'caution', id: 'multiplayer-caution', class: 'caution' }, 'Anyone with the link can join and do everything you can, commands on the computer included.');
     const alerts = [
       isOn && why && blocked(why),
+      state.notices.map(({ text, next }) => h('div', { key: text, class: 'blocked' }, h('p', { class: 'any' }, text), h('p', { class: 'small any' }, `NEXT: ${next}`))),
       state.isListLost && h('p', { key: 'lost', class: 'blocked' }, 'The list of phones could not be read. Join again on each phone, with the link.'),
     ];
     return [

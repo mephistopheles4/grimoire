@@ -50,7 +50,12 @@ export type PhoneStatus = {
   sha256?: string
   /** The list of joined phones could not be read, so each phone joins again. */
   isListLost?: true
-  phones: { id: string; person: string; phone: string; /** None from a service before marks. */ mark?: string; address: string; seenAt: number }[]
+  /** The owner's own name for the room, once the settings hold one; its words beside the link alone. */
+  ownName?: string
+  /** What the link's page has for a certificate: the name's own, or this computer's in its place. */
+  certificate?: 'name' | 'fallback'
+  notices?: { text: string; next: string }[]
+  phones: { id: string; person: string; phone: string; /** None from a service before marks. */ mark?: string; address: string; seenAt: number; way?: 'name' | 'address' }[]
 }
 
 export type PhoneCommand =
@@ -91,6 +96,7 @@ function offSays({ phones: { length } }: PhoneStatus): string {
 
 export const PHONE_COMMAND_SAYS = {
   elsewhere: 'Multiplayer is switched only by what you type, at this computer or over Remote Control. Nothing was changed.',
+  awayFirst: 'Be on your home network or its VPN before you open this.',
   away: `Be on your home network or its VPN before you open this.\n${CERTIFICATE_SAYS.usual} ${CERTIFICATE_SAYS.goPast} ${CERTIFICATE_SAYS.compare}`,
   awayOneNetwork: `Be on your home network or its VPN before you open this.\n${CERTIFICATE_SAYS.oneNetwork} ${CERTIFICATE_SAYS.goPast} ${CERTIFICATE_SAYS.compare}`,
   mic: "This computer's mic is on: people near it are heard on the phones.",
@@ -100,6 +106,7 @@ export const PHONE_COMMAND_SAYS = {
   number: 'No phone has that number. Type /incantation phones to see the list.',
   off: 'Multiplayer is off. Nothing listens on the network, and every phone was disconnected.',
   erased: "Multiplayer is erased: the joined phones, your display name, the certificate and the switch are gone from this computer. Names already in messages, logs and chats stay. Clear this site's data in each phone's browser.",
+  erasedName: " Your own name's certificate files and its phoneName entry in Brigade's settings stay: they are yours to delete.",
   none: 'No phone has joined.',
   everyone: 'Anyone who joins can do everything you can, here and on the Brigade page.',
   linkAt: 'Type /incantation phone link for the link that joins.',
@@ -113,34 +120,40 @@ const joinLink = ({ link, code }: PhoneStatus, path = ''): string | undefined =>
 
 const linkLine = (link: string): string => `Open this on each phone that should join, on this Wi-Fi or your home network's VPN: ${link}\n${PHONE_COMMAND_SAYS.everyone} The link works until multiplayer is off or you disconnect a phone.`
 
+/** What is wrong with the owner's own name or a certificate, each with its next step. */
+const noticesSay = ({ notices = [] }: PhoneStatus): string => notices.map(({ text, next }) => `\n\n${text}\nNEXT: ${next}`).join('')
+
 /** That multiplayer is on, with the link where the answer has it (S4.6), or why nothing listens. */
 export function onSays(status: PhoneStatus, now: number): string {
   if (!status.isOn) return offSays(status)
-  if (status.why || !status.link) return `Multiplayer is on. ${PHONE_WHY_SAYS[status.why ?? 'unread']}`
+  if (status.why || !status.link) return `Multiplayer is on. ${PHONE_WHY_SAYS[status.why ?? 'unread']}${noticesSay(status)}`
   const link = joinLink(status)
-  const ends = status.endsAt !== undefined && status.endsAt - now < RENEW_MS ? ` The phone certificate ends on ${new Date(status.endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.` : ''
-  return `Multiplayer is on. ${link ? linkLine(link) : PHONE_COMMAND_SAYS.linkAt} Type /incantation phone off to stop it.${ends}`
+  const ends = status.certificate !== 'name' && status.endsAt !== undefined && status.endsAt - now < RENEW_MS ? ` The phone certificate ends on ${new Date(status.endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.` : ''
+  return `Multiplayer is on. ${link ? linkLine(link) : PHONE_COMMAND_SAYS.linkAt} Type /incantation phone off to stop it.${ends}${noticesSay(status)}`
 }
 
 const shaSays = (status: PhoneStatus): string => (status.sha256 ? `\n\nCertificate SHA-256: ${status.sha256.toUpperCase().match(/.{2}/g)?.join(':')}` : '')
+
+/** With the owner's own name in the link no warning should come, so there is nothing to compare. */
+const shaOfLink = (status: PhoneStatus): string => (status.certificate === 'name' ? '' : shaSays(status))
 
 /** The reply to `link`, or why there is none. */
 export function linkSays(status: PhoneStatus, now: number, path = ''): string {
   if (!status.isOn) return path === '' ? PHONE_COMMAND_SAYS.noLink : PHONE_COMMAND_SAYS.noPage
   const link = joinLink(status, path)
-  return link ? `${linkLine(link)}${shaSays(status)}` : onSays(status, now)
+  return link ? `${linkLine(link)}${shaOfLink(status)}${noticesSay(status)}` : onSays(status, now)
 }
 
 /** `/incantation phones`: each joined phone with its number, person, name and when it was last seen. No address: the reply goes to the model's provider. */
 export function listSays(status: PhoneStatus, now: number): string {
   const head = `${onSays(status, now)}${status.isListLost ? `\n\n${PHONE_COMMAND_SAYS.listLost}` : ''}`
-  if (status.phones.length === 0) return `${head}\n\n${PHONE_COMMAND_SAYS.none}${shaSays(status)}`
+  if (status.phones.length === 0) return `${head}\n\n${PHONE_COMMAND_SAYS.none}${shaOfLink(status)}`
   const ago = (at: number) => {
     const minutes = Math.max(0, Math.round((now - at) / 60000))
     return minutes < 1 ? 'now' : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} d ago`
   }
-  const rows = status.phones.map(({ person, phone, mark, seenAt }, i) => `${i + 1}. ${person} on "${phone}"${typeof mark === 'string' && /^[0-9a-f]{4}$/.test(mark) ? ` (phone ${mark})` : ''}, seen ${ago(seenAt)}`)
-  return `${head}\n\n${rows.join('\n')}\n\nType /incantation phone disconnect <number> to disconnect one.${shaSays(status)}`
+  const rows = status.phones.map(({ person, phone, mark, seenAt, way }, i) => `${i + 1}. ${person} on "${phone}"${typeof mark === 'string' && /^[0-9a-f]{4}$/.test(mark) ? ` (phone ${mark})` : ''}${way === 'name' ? ', by name' : way === 'address' ? ', by address' : ''}, seen ${ago(seenAt)}`)
+  return `${head}\n\n${rows.join('\n')}\n\nType /incantation phone disconnect <number> to disconnect one.${shaOfLink(status)}`
 }
 
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
@@ -179,8 +192,9 @@ async function isMicOpen($: EngineInterface): Promise<boolean> {
 }
 
 /** What a reply over Remote Control says beside the address: the reader is away from this computer. */
-async function awaySays($: EngineInterface, { oneNetwork }: PhoneStatus): Promise<string> {
-  return `\n\n${oneNetwork ? PHONE_COMMAND_SAYS.awayOneNetwork : PHONE_COMMAND_SAYS.away}${(await isMicOpen($)) ? `\n${PHONE_COMMAND_SAYS.mic}` : ''}`
+async function awaySays($: EngineInterface, { oneNetwork, certificate }: PhoneStatus): Promise<string> {
+  const own = certificate === 'name' ? CERTIFICATE_SAYS.byName : certificate === 'fallback' ? `${CERTIFICATE_SAYS.fallback} ${CERTIFICATE_SAYS.compare}` : undefined
+  return `\n\n${own ? `${PHONE_COMMAND_SAYS.awayFirst}\n${own}` : oneNetwork ? PHONE_COMMAND_SAYS.awayOneNetwork : PHONE_COMMAND_SAYS.away}${(await isMicOpen($)) ? `\n${PHONE_COMMAND_SAYS.mic}` : ''}`
 }
 
 /** `/brigade` and `/incantation browser` over Remote Control (GRIM-712, GRIM-724): the link that joins on the Brigade page or the voice page, or why there is none. */
@@ -219,7 +233,7 @@ export async function replyTo($: EngineInterface, asked: PhoneCommand, sign: Sig
   }
   if (asked.act === 'erase') {
     const given = await proven({ erase: {} }, 'erase')
-    return 'refused' in given ? refusal(given) : PHONE_COMMAND_SAYS.erased
+    return 'refused' in given ? refusal(given) : `${PHONE_COMMAND_SAYS.erased}${given.ownName ? PHONE_COMMAND_SAYS.erasedName : ''}`
   }
   const listed = await ask($, { status: {} })
   if ('refused' in listed) return refusal(listed)

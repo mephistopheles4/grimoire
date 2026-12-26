@@ -187,8 +187,8 @@ test('claim 2: the page is one document whose policy names its own script and st
   assert.deepEqual([...new Set(own.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://']);
   assert.doesNotMatch(own, /\{\{|\r|\ssrc=|@import|url\(/);
   assert.doesNotMatch(library, /\{\{\w+\}\}|\r/, 'no mark of the page stands in the build');
-  // 200 KiB since the page has the phone room's popup, 26 KiB with its style (GRIM-712).
-  assert.ok(own.length < 200 * 1024, `the page's own part is ${own.length} characters`);
+  // 200 KiB since the page has the phone room's popup, 26 KiB with its style (GRIM-712), and 4 more with the words for the owner's own name (GRIM-792).
+  assert.ok(own.length < 204 * 1024, `the page's own part is ${own.length} characters`);
   // No translation service of the app reads the page or what the owner types in it (GRIM-540, DESIGN.md M5).
   assert.match(page.text, /<html[^>]*\btranslate="no"/);
   delete process.env.BRIGADE_PANEL_HTML;

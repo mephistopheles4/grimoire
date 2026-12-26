@@ -9,6 +9,7 @@ import { dirname } from 'node:path'
 import { phoneFile } from '../mic-view.ts'
 import type { Answer, Args, Caller } from './members.ts'
 import type { PaneKeys } from './pane-keys.ts'
+import { named } from './phone-own-name.ts'
 import type { PhoneAccess, PhoneStatus } from './room-door.ts'
 import { refusalOf } from './seats.ts'
 import { nextOf, PANE_KEY_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts'
@@ -21,23 +22,30 @@ export type PhoneCalls = { call(who: Caller, engine: Args, meta: unknown): Promi
 const ID = /^[0-9a-f-]{36}$/
 
 export function openPhoneCalls(access: PhoneAccess, proves: PaneKeys['provesPhone'], failed: (what: string, problem: unknown) => void): PhoneCalls {
+  /** A notice names the owner's own name only beside the link, which holds it. The mod shows any other answer in the chat too. */
+  const said = ({ notices, ownName, ...status }: PhoneStatus, isShown = false): PhoneStatus => ({
+    ...status,
+    ...(ownName === undefined ? {} : { ownName: isShown ? ownName : "the phone room's own name" }),
+    ...(notices ? { notices: notices.map(notice => named(notice, isShown && ownName !== undefined ? ownName : "the phone room's own name")) } : {}),
+  })
+
   async function answer(who: Caller, asked: PhoneInput): Promise<(PhoneStatus & { code?: string }) | { refused: string; next?: string }> {
     // Another process hosts the phone room: each command is refused, with its next step (docs/spec/incantation/03-modules.md).
     const elsewhere = access.elsewhere()
     if (elsewhere) return { refused: elsewhere }
     const unproven = { refused: PANE_KEY_REFUSALS.phone, next: nextOf(PANE_KEY_REFUSALS.phone) }
     // The code makes the link that joins: it goes only where the mod proved the act.
-    const withCode = (status: PhoneStatus) => ({ ...status, ...(access.joinCode() === undefined ? {} : { code: access.joinCode() }) })
+    const withCode = (status: PhoneStatus) => ({ ...said(status, true), ...(access.joinCode() === undefined ? {} : { code: access.joinCode() }) })
     if (asked.on) return proves(who, asked.proof, 'on') ? withCode(await access.on()) : unproven
     if (asked.link) return proves(who, asked.proof, 'link') ? withCode(access.status()) : unproven
-    if (asked.off) return access.off()
-    if (asked.renew) return proves(who, asked.proof, 'renew') ? access.renew() : unproven
-    if (asked.erase) return proves(who, asked.proof, 'erase') ? access.erase() : unproven
+    if (asked.off) return said(await access.off())
+    if (asked.renew) return proves(who, asked.proof, 'renew') ? said(await access.renew()) : unproven
+    if (asked.erase) return proves(who, asked.proof, 'erase') ? said(await access.erase()) : unproven
     if (asked.disconnect && typeof asked.disconnect.id === 'string' && ID.test(asked.disconnect.id)) {
       access.disconnect(asked.disconnect.id)
-      return access.status()
+      return said(access.status())
     }
-    if (asked.status) return access.status()
+    if (asked.status) return said(access.status())
     return { refused: PANEL_REFUSALS.input }
   }
 

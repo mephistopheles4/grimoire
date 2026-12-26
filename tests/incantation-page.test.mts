@@ -1191,6 +1191,32 @@ test('GRIM-514: with the server\'s controls the popup renews, and erases only at
   assert.equal(pop.textContent.split('Renew certificate').length, 2, 'and is not there a second time');
 });
 
+// Holds incantation C143.
+test("C143: with the owner's own name the popup draws each notice with its next step, how each phone joined, and the certificate's words for the link of now", async () => {
+  const { server, page, press } = await openInBrowser(listening());
+  const pop = popOf(page);
+  const reopen = async (multi: object) => {
+    if (pop.isOpen) await press('Multiplayer voice');
+    server.multi = multi;
+    await press('Multiplayer voice');
+    await pressIn(pop, 'About this room');
+  };
+  const base = { isOn: true, steers: true, controls: true, hasName: true, code: 'ABCD-EFGH', joined: [{ person: 'Maya', phone: 'Pixel 8', ref: '0123456789abcdef', way: 'name' }, { person: 'Ali', phone: 'Old', ref: 'fedcba9876543210', way: 'address' }] };
+  await reopen({ ...base, link: 'https://brigade.example.com:47613/', certificate: 'name' });
+  assert.ok(pop.textContent.includes(`Scan it, or open the link on the phone. ${CERTIFICATE_SAYS.byName}`), 'under the code');
+  assert.equal(pop.textContent.split(CERTIFICATE_SAYS.byName).length, 3, 'and in About this room');
+  assert.doesNotMatch(pop.textContent, /SHA-256|Go past/);
+  assert.match(pop.textContent, /Pixel 8, by name.*Old, by address/);
+  assert.doesNotMatch(pop.textContent, /NEXT:/);
+  await pressIn(pop, 'Erase phones, names and certificate');
+  await pressIn(pop, 'Erase it');
+  assert.match(pop.textContent, /Your own name's certificate files and settings entry stay\./);
+  await reopen({ ...base, link: 'https://192.168.1.23:47613/', certificate: 'fallback', notices: [{ text: 'The certificate for brigade.example.com has ended.', next: 'Run your certificate tool.' }] });
+  assert.ok(pop.textContent.includes(`Scan it, or open the link on the phone. ${CERTIFICATE_SAYS.fallback}`));
+  assert.ok(pop.textContent.includes(`${CERTIFICATE_SAYS.fallback} ${CERTIFICATE_SAYS.compare}`));
+  assert.match(pop.textContent, /The certificate for brigade\.example\.com has ended\.NEXT: Run your certificate tool\./);
+});
+
 test('S4.4: on a network that is not Private the popup says why nothing listens, and shows no code', async () => {
   const { server, page, press } = await openInBrowser(listening());
   server.multi = { isOn: true, why: 'public', joined: [] };
