@@ -159,6 +159,12 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .name { padding: 0; border: 0; background: none; font-weight: 600; text-align: left; }
 .name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .touch .name { min-height: 44px; }
+/* On a phone too, a card's title and its work stand beside the dial, with even gaps (GRIM-790). The title's press area is 44 px high and reaches under the next line; a pill or chip there keeps its own. */
+.touch .card .name { position: relative; min-height: 0; }
+.touch .card .name::after { content: ''; position: absolute; inset: -8px 0 auto; height: 44px; }
+.touch .card .sub { margin-top: 2px; }
+.touch .card .lines { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.touch .card .side { position: relative; }
 .todo.ticked .text { color: var(--soft); text-decoration: line-through; }
 .pull, .fact { display: inline-flex; align-items: center; gap: 4px; }
 .pull .icon { --sign: 14px; } .fact .icon { --sign: 13px; }

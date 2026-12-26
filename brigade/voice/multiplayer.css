@@ -30,12 +30,16 @@
 .blocked { padding: 9px 10px; border-radius: 6px; background: var(--raised); }
 .code .join-code { margin: 0; }
 .code .join-code .line { font-weight: 600; letter-spacing: 0.08em; }
-/* Renew and erase, on every page but an app's frame (GRIM-514, GRIM-724). */
-.kept { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
-.kept h3 { font-size: 12px; font-weight: 600; }
-.kept-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.kept-row p { flex-basis: 100%; }
-.kept .remove:not([aria-disabled]):hover { background: var(--bad-bg); color: var(--bad); }
+/* A part of the popup that opens under its own line: sharing the room on a phone, and About this room. */
+.more { border-top: 1px solid var(--line); }
+.more-line { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); font-weight: 600; font-size: 12px; text-align: left; }
+.more-line::after { content: ''; width: 6px; height: 6px; margin: 0 4px 0 auto; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -2px; }
+.more-line[aria-expanded='true']::after { rotate: 225deg; translate: 0 2px; }
+.more-inside { display: grid; gap: 10px; padding-bottom: 12px; }
+.pop-body > .more:last-child { margin-bottom: -8px; } .pop-body > .more + .more { margin-top: 0; }
+.more-inside > button { justify-self: start; }
+.more .remove:not([aria-disabled]):hover { background: var(--bad-bg); color: var(--bad); }
+.blocked .button, .more .row { margin-top: 8px; }
 /* Your name: compact row directly above the QR code inside .pop-body (incantation C56). */
 .owner { padding: 12px 0 0; border-top: 1px solid var(--line); }
 .owner label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }

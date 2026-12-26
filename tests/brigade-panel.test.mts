@@ -2459,13 +2459,13 @@ test('GRIM-680: the room is switched from the page in the browser through a call
   assert.ok(!app.calls.some(({ tool }: any) => tool === 'panel_room'));
   await press('Phone room');
   const pop = page.getElementById('multiplayer');
-  assert.match(pop.textContent, /^Phone roomAnyone with the link who can reach this computer can join, and anyone who joins can do everything you can: .* and steer every lead and member on the Brigade page\./);
+  assert.match(pop.textContent, /^Phone roomAnyone with the link can join and do everything you can, commands on the computer included\./);
   assert.doesNotMatch(pop.textContent, /Group rooms|Open Voice/);
   pop.querySelectorAll('.switch')[0].onclick({});
   await settle();
   // The Brigade page's own address: the voice page asks for a mic.
   assert.equal(linkIn(pop), 'https://192.168.1.23:47613/brigade#join=ABCD-EFGH');
-  assert.match(pop.textContent, /Code, to type it: ABCD-EFGH/);
+  assert.match(pop.textContent, /Or type the code: ABCD-EFGH/);
   const qr = new Function(`${qrLibrary(deps.dir)}; return { qrModules, qrPath };`)();
   const [picture] = pop.querySelectorAll('.code')[0].kids;
   assert.equal(picture.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/brigade#join=ABCD-EFGH')));
@@ -2691,14 +2691,15 @@ test('GRIM-724: a phone\'s Brigade page has the computer\'s popup, whose off end
   const pop = phone.page.getElementById('multiplayer');
   const [way] = pop.querySelectorAll('.way');
   assert.deepEqual([way.textContent, way.getAttribute('href')], ['Open Voice', '/']);
+  for (const part of ['share', 'about']) phone.page.getElementById(`multiplayer-${part}`).onclick({});
   assert.match(pop.textContent, /What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's\./);
   const qr = new Function(`${qrLibrary(deps.dir)}; return { qrModules, qrPath };`)();
   assert.equal(pop.querySelectorAll('.code')[0].kids[0].kids[0].getAttribute('d'), qr.qrPath(qr.qrModules(`${ORIGIN}/brigade#join=WXYZ-2345`)));
-  assert.match(pop.textContent, /MayaPixel \(phone a1b2\)Remove.*Renew certificate.*Erase saved data/);
+  assert.match(pop.textContent, /MayaPixel \(phone a1b2\)Remove.*Renew certificate.*Erase phones, names and certificate/);
   pop.querySelectorAll('.switch')[0].onclick({});
   await settle();
   assert.deepEqual(phone.posts.at(-1), { path: '/brigade/call', key: 'the-key', body: { tool: 'panel_room', inputs: { isOn: false } } });
-  assert.match(pop.textContent, /The room is off, and this phone with it\./);
+  assert.match(pop.textContent, /The room is off\. Turn it on at the computer/);
 });
 
 test('GRIM-680: the page names the guest who set the level, under Autonomy and in the decision log', async () => {
@@ -3390,6 +3391,27 @@ test('GRIM-586 C142: in Chrome each change moves for its time, and nothing that 
     390: { started: { ...IN_MOTION, 'now goes': ['gone: fades and travels, 240', 'travels, 240'], 'chat opens': ['fades and travels, 280', 'gone: fades, 280'], 'chat closes': ['fades and travels, 280', 'gone: fades, 280'] }, left: [0, 0] },
     1440: { started: IN_MOTION, left: [0, 0] },
   });
+});
+
+test('GRIM-790: in Chrome with touch a card\'s title and work stand beside its dial, the title can be pressed over 44 px, and the pill keeps its own press', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [360, 1440];
+  const pulls = [{ repo: 'acme/harbour', number: '7', state: 'open' }];
+  const snapshot = { ...movable(), cards: movable().cards.map(card => ({ ...card, pulls })) } as Snapshot;
+  const measured = await measure(t, snapshot, widths, '.touch .card .pill', () => {
+    const card = document.querySelector('.card')!;
+    const boxOf = (selector: string) => card.querySelector(selector)!.getBoundingClientRect();
+    const [dial, name, work, facts, pill] = ['.dial', '.name', '.lines > p', '.facts', '.pill'].map(boxOf);
+    const at = (x: number, y: number) => document.elementFromPoint(x, y)!;
+    const heights = Array.from({ length: 60 }, (_, i) => name.top - 20 + i).filter(y => at(name.left + 4, y).matches('.name')).length;
+    return {
+      isPair: name.top >= dial.top - 2 && work.bottom <= dial.bottom + 4,
+      isEven: Math.abs(work.top - name.bottom - (facts.top - work.bottom)) <= 1,
+      heights,
+      isPillFree: [1, pill.height / 2, pill.height - 1].every(down => at(pill.left + pill.width / 2, pill.top + down).closest('.pill') !== null),
+    };
+  }, [], { deviceCapabilities: { touch: true } });
+  assert.deepEqual(measured, sameAt(widths, { isPair: true, isEven: true, heights: 44, isPillFree: true }));
 });
 
 // Holds brigade-panel C181.

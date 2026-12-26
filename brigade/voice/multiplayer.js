@@ -20,25 +20,20 @@ function createMultiplayer(given) {
   const isLit = () => (isOpen() || !looksOpenOnly ? state.isOn : isPhone || isLive?.() === true);
 
   const LOOK_MS = 5000;
-  // The same reasons as PHONE_WHY_SAYS in ../mic-view.ts, which the replies use.
+  // The same reasons as PHONE_WHY_SAYS in ../mic-view.ts, which the replies use, in fewer words.
   const WHY = {
-    public: 'This network is not marked Private in Windows, so nothing listens. Mark it Private in Windows settings, or use another network.',
-    adapter: 'The room needs one Wi-Fi or Ethernet network. Nothing listens.',
-    unread: 'This computer did not say which network it is on, so nothing listens. It tries again by itself.',
-    moved: 'This computer is not on the network you turned the room on for, so nothing listens. Go back to that network, or turn the room off and on to use it here.',
+    public: 'Nobody can join. Mark this network Private in Windows settings, or use another network.',
+    adapter: 'Nobody can join. The room needs one Wi-Fi or Ethernet network.',
+    unread: 'Nobody can join. This computer did not say which network it is on. It tries again by itself.',
+    moved: 'Nobody can join. Go back to the network you turned the room on for, or turn it off and on to use this one.',
     unsupported: 'The room works on Windows, macOS and Linux.',
-    port: 'The phone port is in use, so nothing listens.',
-    expired: 'The phone certificate has ended, so nothing listens. Open this page in your browser and press Renew certificate there.',
-    certificate: 'The phone certificate could not be made or read, so nothing listens. Open this page in your browser and press Renew certificate there.',
-    renew: "This computer's address changed. Open this page in your browser and press Renew certificate there; each phone then goes past the warning once more.",
+    port: 'Nobody can join. The phone port is in use.',
+    expired: 'Nobody can join. The certificate has ended.',
+    certificate: 'Nobody can join. The certificate could not be made or read.',
+    renew: "This computer's address changed, so the certificate needs renewing. Each phone then goes past the warning once more.",
   };
-  // The same, where the page itself renews.
-  const WHY_HERE = {
-    expired: 'The phone certificate has ended, so nothing listens. Press Renew certificate below.',
-    certificate: 'The phone certificate could not be made or read, so nothing listens. Press Renew certificate below.',
-    renew: "This computer's address changed. Press Renew certificate below; each phone then goes past the warning once more.",
-  };
-  const OFF_HERE = 'Turning it off disconnects this phone too. It is turned on again at the computer or over Remote Control.';
+  /** The reasons that **Renew certificate** ends. */
+  const RENEWS = ['expired', 'certificate', 'renew'];
   const SIGN = [
     h('rect', { x: 3.5, y: 3.5, width: 6.5, height: 6.5, rx: 1 }),
     h('rect', { x: 14, y: 3.5, width: 6.5, height: 6.5, rx: 1 }),
@@ -60,6 +55,7 @@ function createMultiplayer(given) {
   const removing = new Set(); // the handles of phones whose Remove has no answer yet (S4.6)
   let hasRemoved = false; // a Remove went through while this on lasts: the popup says they can join again (S4.6)
   let acting = ''; // 'renew' or 'erase', until the answer comes
+  const folds = new Set(); // what is open of **Share this room**, on a phone, and **About this room**
   let isErasing = false; // Erase was pressed once, and asks once more
   let done = ''; // what the last renew or erase did
   let hasCopied = false; // Copy just worked
@@ -166,21 +162,45 @@ function createMultiplayer(given) {
     safe?.focus?.();
   }
 
-  /** The certificate and what multiplayer keeps, on the page that may change them. */
-  function keptData() {
-    const off = busy || acting ? 'true' : undefined;
-    return h('section', { key: 'kept', class: 'kept', 'aria-labelledby': 'kept-title' },
-      h('h3', { id: 'kept-title' }, 'Certificate and saved data'),
-      isErasing
-        ? h('div', { key: 'sure', class: 'kept-row', role: 'group', 'aria-labelledby': 'erase-sure' },
-          h('p', { id: 'erase-sure', class: 'small' }, `Erase the joined phones, ${isPhone ? "the computer's" : 'your'} name and the certificate? The room turns off, and each phone joins again${isPhone ? ', this one too' : ''}.`),
-          h('button', { key: 'yes', type: 'button', class: 'text-button remove', 'aria-disabled': off, onclick: () => act('erase', { erase: true }, "Erased. Clear this site's data in each phone's browser too.") }, 'Erase it'),
-          h('button', { key: 'no', id: 'multiplayer-safe', type: 'button', class: 'text-button', onclick: () => { isErasing = false; redraw(); } }, 'Keep it'))
-        : h('div', { key: 'acts', class: 'kept-row' },
-          state.isOn && h('button', { key: 'renew', type: 'button', class: 'text-button', 'aria-disabled': off, onclick: () => act('renew', { renew: true }, isPhone ? 'The computer is renewing it. Load this page again, and go past the warning once more.' : 'Renewed. Each phone goes past the warning once more.') }, acting === 'renew' ? 'Renewing' : 'Renew certificate'),
-          h('button', { key: 'erase', type: 'button', class: 'text-button remove', 'aria-disabled': off, onclick: () => { if (busy || acting) return; isErasing = true; done = ''; redraw(); toSafe(); } }, acting === 'erase' ? 'Erasing' : 'Erase saved data')),
-      isPhone && !isErasing && !done && h('p', { key: 'phone-says', class: 'small soft' }, 'Renewing cuts this page off: load it again afterwards.'),
-      done && h('p', { key: 'done', class: 'small soft', role: 'status' }, done));
+  /** A part that opens under its own line. */
+  const fold = (id, title, inside) => h('section', { key: id, class: 'more' },
+    h('button', { id: `multiplayer-${id}`, type: 'button', class: 'more-line', 'aria-expanded': String(folds.has(id)), onclick: () => { folds.delete(id) || folds.add(id); isErasing = false; redraw(); } }, title),
+    folds.has(id) && h('div', { key: 'inside', class: 'more-inside' }, inside()));
+
+  const line = (key, text) => h('p', { key, class: 'small soft' }, text);
+
+  const press = (key, label, onclick, more) => h('button', { key, type: 'button', class: 'button', 'aria-disabled': busy || acting ? 'true' : undefined, onclick: () => busy || acting || onclick(), ...more }, label);
+
+  const renewing = () => [
+    isPhone && line('cuts', 'Renewing cuts this page off: load it again afterwards.'),
+    press('renew', acting === 'renew' ? 'Renewing' : 'Renew certificate', () => act('renew', { renew: true }, isPhone ? 'The computer is renewing it. Load this page again, and go past the warning once more.' : 'Renewed. Each phone goes past the warning once more.')),
+  ];
+
+  /** Why nothing listens, with the press that ends it. */
+  const blocked = why => h('div', { key: 'blocked', class: 'blocked' },
+    h('p', {}, WHY[why]),
+    RENEWS.includes(why) && (state.controls ? renewing() : popOut && press('popout', 'Renew in your browser', popOut)));
+
+  /** What someone may want to know, and the presses that few need: one tap away. */
+  function about() {
+    const { isOn, why, oneNetwork, steers, controls } = state;
+    return [
+      isPhone && room && line('provider', "What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's."),
+      // The words of CERTIFICATE_SAYS in ../mic-view.ts. The last sentence is for the Brigade service's room alone (`steers`): no command gives the SHA-256 of a room that Codex or Antigravity hosts.
+      line('certificate', "The phone's browser shows a certificate warning the first time, and again " + (oneNetwork ? 'each time the room is turned on' : 'about once a week') + '. Go past it only on your home network or its VPN.' + (steers ? ' To be sure, compare its SHA-256 with the one /incantation phones gives in a Claude Code chat.' : '')),
+      line('stay', oneNetwork ? 'The room stops when this computer leaves the network or Grimoire restarts.' : 'Phones stay paired while the room is off, for up to 90 days unused, until you press Remove.'),
+      !isPhone && line('name', 'People who join see your name until you clear it.'),
+      isPhone && isOn && ownerName(),
+      controls && isOn && !RENEWS.includes(why) && renewing(),
+      controls && (isErasing
+        ? h('div', { key: 'sure', role: 'group', 'aria-labelledby': 'erase-sure' },
+          h('p', { id: 'erase-sure', class: 'small' }, `The room turns off, and each phone joins again${isPhone ? ', this one too' : ''}.`),
+          h('div', { class: 'row' },
+            press('yes', 'Erase it', () => act('erase', { erase: true }, "Erased. Clear this site's data in each phone's browser too."), { class: 'button remove' }),
+            press('no', 'Keep it', () => { isErasing = false; redraw(); }, { id: 'multiplayer-safe' })))
+        : press('erase', acting === 'erase' ? 'Erasing' : 'Erase phones, names and certificate', () => { isErasing = true; done = ''; redraw(); toSafe(); }, { class: 'button remove' })),
+      inFrame && popOut && press('popout', 'Renew or erase in your browser', popOut),
+    ];
   }
 
   /** The page that a phone opens: the Brigade page from the Brigade page, where nothing asks for a mic, and else the voice page. */
@@ -213,8 +233,7 @@ function createMultiplayer(given) {
     }
     return h('div', { key: 'code', class: 'code' },
       qr.size > 0 && h('svg', { key: 'qr', viewBox: `0 0 ${qr.size} ${qr.size}`, role: 'img', 'aria-label': 'QR code of the link below', 'shape-rendering': 'crispEdges' }, h('path', { d: qr.path, fill: '#000' })),
-      // The warning's words are CERTIFICATE_SAYS in ../mic-view.ts. The last sentence is for the Brigade service's room alone (`steers`): no command gives the SHA-256 of a room that Codex or Antigravity hosts.
-      h('p', { class: 'small' }, "Scan it with a phone's camera, or open this link there. The phone's browser shows a certificate warning the first time, and again " + (state.oneNetwork ? 'each time the room is turned on' : 'about once a week') + '. Go past it only on your home network or its VPN.' + (state.steers ? ' To be sure, compare its SHA-256 with the one /incantation phones gives in a Claude Code chat.' : '')),
+      h('p', { class: 'small' }, "Scan it, or open the link on the phone. Go past the browser's warning only on your home network or its VPN."),
       h('div', { class: 'address' },
         h('input', {
           key: 'link', class: 'find', type: 'text', readonly: true, autocomplete: 'off', value: link, translate: 'no', 'aria-label': 'The link that joins',
@@ -222,7 +241,7 @@ function createMultiplayer(given) {
           onfocus: event => event.target.select(), onclick: event => event.target.select(),
         }),
         !inFrame && h('button', { key: 'copy', type: 'button', class: 'text-button', onclick: copy }, hasCopied ? 'Copied' : 'Copy')),
-      state.code && h('p', { key: 'join-code', class: 'join-code small soft' }, 'Code, to type it: ', h('span', { class: 'line', translate: 'no' }, state.code)));
+      state.code && h('p', { key: 'join-code', class: 'join-code small soft' }, 'Or type the code: ', h('span', { class: 'line', translate: 'no' }, state.code)));
   }
 
   // The phone of the Joined rows: the same drawn sign as a phone's line in What was said (I34).
@@ -234,8 +253,10 @@ function createMultiplayer(given) {
       h('h3', { id: 'joined-title' }, 'Joined', joined.length > 0 && h('span', { class: 'count' }, String(joined.length))),
       joined.length === 0
         ? [
-          h('p', { key: 'none', class: 'none small soft' }, 'Nobody yet. Each person who joins shows here with their name.'),
-          h('p', { key: 'firewall', class: 'small soft' }, 'If this computer asks whether Node may accept connections, allow it. On Windows, allow Private networks only. On a Mac, this lets every Node program accept connections.'),
+          h('p', { key: 'none', class: 'none small soft' }, 'Nobody yet.'),
+          !isPhone && h('p', { key: 'firewall', class: 'small soft' }, state.oneNetwork
+            ? 'If a Mac asks about Node, allow it. That lets every Node program accept connections.'
+            : 'If Windows asks about Node, allow Private networks only.'),
         ]
         : h('ul', { key: 'list', role: 'list' }, joined.map(({ person, phone, ref, mark }) => {
           const isGoing = removing.has(ref);
@@ -249,8 +270,7 @@ function createMultiplayer(given) {
               'aria-disabled': isGoing || busy ? 'true' : undefined, onclick: () => remove(ref),
             }, isGoing ? 'Removing' : 'Remove'));
         })),
-      hasRemoved && h('p', { key: 'again', class: 'small soft' }, 'They can join again with the new link.'),
-      joined.length > 0 && !state.oneNetwork && h('p', { key: 'stay', class: 'small soft' }, 'They stay paired while the room is off, for up to 90 days unused, until you press Remove.'));
+      hasRemoved && h('p', { key: 'again', class: 'small soft' }, 'They can join again with the new link.'));
   }
 
   const currentWisp = () => wisp?.() ?? localWisp;
@@ -312,46 +332,53 @@ function createMultiplayer(given) {
           onkeydown: event => event.key === 'Enter' && save(),
         }),
         h('button', { type: 'button', class: 'button', 'aria-disabled': busy ? 'true' : undefined, onclick: save }, 'Save')),
-      h('p', { class: 'small soft' }, isPhone ? "Everyone in the room sees it beside what the computer's microphone hears." : 'People who join see this name until you clear it.'),
       nameSaid && h('p', { key: 'name-said', class: 'note small any warn', role: 'alert' }, nameSaid));
 
   function body() {
     const { isOn, link, why, joined, oneNetwork } = state;
-    const w = currentWisp();
-    const familiarName = typeof w?.name === 'string' && w.name.length > 0 ? w.name : 'Wisp';
+    // A phone stays paired with the room off or blocked, so it can be removed there too.
+    const people = ((isOn && !why) || joined.length > 0) && joinedList(joined);
+    const canShare = isOn && !why && link;
+    // Who can join, and what they can do then: before the room is turned on at the computer, and while someone can join.
+    const isWarned = isOn ? !why : !isPhone;
+    const caution = isWarned && h('p', { key: 'caution', id: 'multiplayer-caution', class: 'caution' }, 'Anyone with the link can join and do everything you can, commands on the computer included.');
+    const alerts = [
+      isOn && why && blocked(why),
+      state.isListLost && h('p', { key: 'lost', class: 'blocked' }, 'The list of phones could not be read. Join again on each phone, with the link.'),
+    ];
     return [
       h('div', { class: 'pop-head' },
         h('h2', { id: 'multiplayer-title' }, TITLE),
         h('button', {
           key: 'switch', type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(isOn), 'aria-labelledby': 'multiplayer-title',
-          'aria-describedby': !isOn && oneNetwork ? 'multiplayer-caution multiplayer-network' : 'multiplayer-caution', 'aria-disabled': isLocked() ? 'true' : undefined, onclick: flip,
+          'aria-describedby': [isWarned && 'multiplayer-caution', isPhone && isOn && 'multiplayer-off', !isPhone && !isOn && oneNetwork && 'multiplayer-network'].filter(Boolean).join(' ') || undefined,
+          'aria-disabled': isLocked() ? 'true' : undefined, onclick: flip,
         })),
       h('div', { class: 'pop-body' },
-        isPhone && room && h('a', { key: 'way', class: 'button way', href: '/' }, 'Open Voice'),
-        // The up-front notice, in one plain line (incantation C56).
-        h('p', { key: 'caution', id: 'multiplayer-caution', class: 'caution' },
-          `Anyone with the link who can reach this computer can join, and anyone who joins can do everything you can: talk to ${familiarName}, which can run commands on the computer${state.steers ? ', and steer every lead and member on the Brigade page' : ''}.`),
-        isPhone && room && h('p', { key: 'provider', class: 'small soft' }, "What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's."),
-        isPhone && isOn && h('p', { key: 'phone-off', class: 'small soft' }, OFF_HERE),
-        isPhone && !isOn && h('p', { key: 'phone-over', class: 'blocked', role: 'status' }, 'The room is off, and this phone with it. Turn it on again at the computer or over Remote Control.'),
-        state.isListLost && h('p', { key: 'lost', class: 'blocked' }, 'The list of joined phones could not be read, so it starts empty. Join again on each phone, with the link.'),
-        // Where no system marks a network Private, this line is the warning, before the press (docs/adr/0086).
-        !isOn && !isPhone && oneNetwork && h('p', { key: 'one-network', id: 'multiplayer-network', class: 'why' },
-          'Turn it on only on a network you trust, such as your home Wi-Fi. It stops when this computer leaves that network or Grimoire restarts.'),
-        !isOn && !isPhone && h('p', { key: 'why', class: 'why' }, 'Turn it on to talk to the chat from your phone in another room, or to work on it together with people in the same place.'),
-        isOn && why && h('p', { key: 'blocked', class: 'blocked' }, (state.controls && WHY_HERE[why]) || WHY[why]),
-        // On a phone the link comes first: that is what someone there opens this for.
-        !isPhone && ownerName(),
-        isOn && !why && link && code(),
-        // A phone stays paired with the room off or blocked, so it can be removed there too.
-        ((isOn && !why) || joined.length > 0) && joinedList(joined),
+        // On a phone someone is in the room already, so who is there comes before how to share it.
+        isPhone ? [
+          isOn
+            ? h('p', { key: 'phone-off', id: 'multiplayer-off', class: 'small soft' }, 'Turning it off disconnects this phone too.')
+            : h('p', { key: 'phone-over', class: 'blocked', role: 'status' }, 'The room is off. Turn it on at the computer or over Remote Control.'),
+          room && h('a', { key: 'way', class: 'button way', href: '/' }, 'Open Voice'),
+          alerts,
+          people,
+          caution,
+          canShare && fold('share', 'Share this room', code),
+        ] : [
+          caution,
+          !isOn && h('p', { key: 'why', class: 'why' }, 'Join from your phone, or with other people.'),
+          // Where no system marks a network Private, this line is the warning, before the press (docs/adr/0086).
+          !isOn && oneNetwork && h('p', { key: 'one-network', id: 'multiplayer-network' }, 'Turn it on only on a network you trust, such as your home Wi-Fi.'),
+          alerts,
+          ownerName(),
+          canShare && code(),
+          people,
+        ],
         chatList?.draw(),
-        isPhone && isOn && ownerName(),
-        !room && groupRules(w),
-        state.controls && keptData(),
-        inFrame && popOut && h('div', { key: 'popout', class: 'kept' },
-          h('p', { class: 'small soft' }, 'Renewing the certificate and erasing saved data are on this page in your browser.'),
-          h('button', { type: 'button', class: 'text-button', onclick: () => popOut() }, 'Open in your browser')),
+        !room && groupRules(currentWisp()),
+        fold('about', 'About this room', about),
+        done && h('p', { key: 'done', class: 'small', role: 'status' }, done),
         said && h('p', { key: 'said', class: 'note small any warn', role: 'alert' }, said)),
       h('div', { class: 'pop-foot' }, h('button', { key: 'close', type: 'button', class: 'button', onclick: () => pop.hidePopover() }, 'Close')),
     ];
@@ -373,6 +400,7 @@ function createMultiplayer(given) {
     if (event.newState === 'open') {
       onOpen?.();
       isErasing = false;
+      folds.clear();
       done = '';
       chatList?.opened();
       redraw();
