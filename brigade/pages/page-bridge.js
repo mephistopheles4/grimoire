@@ -1572,6 +1572,11 @@
     return said.isTaken;
   }
 
+  /* Gives the draft of a page that is gone to its next opening. */
+  function handOver(draft) {
+    return callSync(Object.assign({ op: 'init', pageId: state.pageId, quiet: true }, draft)).then(function (kept) { return Boolean(kept.isKept); }, function () { return false; });
+  }
+
   function sendSubmission(text, payload) {
     var txt = text === undefined || text === null ? '' : String(text);
     window.pageLink.wasKept = false;
@@ -1599,9 +1604,9 @@
         /* What the person did while the send was on its way goes to the next opening too, and stays here until the service has it. */
         if (res.isKept && later) {
           keepDraft(later);
-          callSync(Object.assign({ op: 'init', pageId: state.pageId, quiet: true }, later)).then(function (kept) {
-            if (kept.isKept && state.draft === later) keepDraft(null);
-          }, function () {});
+          handOver(later).then(function (isKept) {
+            if (isKept && state.draft === later) keepDraft(null);
+          });
         }
         return false;
       }
@@ -1652,7 +1657,8 @@
     return callSync({ op: 'state', pageId: state.pageId, state: state.savedState, reset: reset }).catch(function () { return { ok: false }; }).then(function (res) {
       var isSaved = !res.refused && res.ok !== false && (!res.elsewhere || Boolean(res.isKept));
       if (isSaved) saySaved();
-      else if (hadPage) sayNotSaved(res);
+      /* What went to the browser had this change in it. */
+      else if (hadPage && !state.poppedOut) sayNotSaved(res);
       return isSaved;
     });
   }
@@ -1691,14 +1697,17 @@
     /* What the browser copy starts with is what stands here now, so a change that comes from another card after this is too late,
        and the person can make none here until the answer comes. A second press asks again, for a call may be lost. */
     state.hasSaved = true;
-    var press = state.leaving = {};
+    var presses = state.leaving = state.leaving || { count: 0 };
+    presses.count++;
     setPaused(true);
     setBarNotice(LEAVING);
     var args = { op: 'popout', pageId: state.pageId };
-    /* Once it is there, that copy has the newer answers. */
-    if (!state.poppedOut) args.state = getHostState();
+    /* Before the page is drawn it has no answers to give but its draft. One without a draft has nothing that the service lacks. */
+    var draft = draftNow();
+    if (draft) Object.assign(args, draft);
+    else if (state.hasStarted && !state.quiet) args.state = getHostState();
     callSync(args).then(function (res) {
-      stays(press);
+      if (!stays(presses, Boolean(res && res.ok))) return;
       if (res && res.ok) {
         /* The browser's copy has the answers now, and what stands here only gets older. */
         if (state.quiet) keepDraft(null);
@@ -1712,20 +1721,24 @@
         }
       } else if (res && (res.refused || res.error)) {
         if (res.refused && isHeldByApp(res.refused)) setBarNotice(NOT_OPENED);
+        else if (draft && IS_GONE.test(res.refused)) handOver(draft).then(endAsGone);
         else sayRefused(res.refused || res.error);
       }
     }, function () {
-      stays(press);
-      setBarNotice(NOT_OPENED);
+      if (stays(presses, false)) setBarNotice(NOT_OPENED);
     });
   }
 
-  /* The answer to the last press lets the page take input again, unless another copy has it. */
-  function stays(press) {
-    if (state.leaving !== press) return;
+  /* Takes the answer to a press, and says whether it counts. The page takes input again once it opened, or when no press is left that
+     may still open it: that one would bring older answers along. */
+  function stays(presses, isOpen) {
+    presses.count--;
+    if (state.leaving !== presses) return isOpen;
+    if (!isOpen && presses.count > 0) return false;
     state.leaving = null;
     setPaused(state.elsewhere === true);
     if (ensureHostedBar().noticeEl.textContent === LEAVING) setBarNotice('');
+    return true;
   }
 
   window.pageLink = {
