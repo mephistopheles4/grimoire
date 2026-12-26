@@ -227,6 +227,11 @@ in order when the member is idle. The lead alone interrupts or pauses a member
 it steers. A member idle for over an hour takes a send only when the first line
 names a cold wake.
 
+A member that ends takes nothing more, so each sender of what it still held is
+told. A crash leaves nothing that says whose messages were held. The next
+service therefore tells every lead which members were live, beside the lead's
+next answer.
+
 While one message is being taken into a turn, nothing goes out as a prompt, so
 no younger message jumps ahead of an older one. An Antigravity member takes a
 message as a second prompt: `agy` answers the one before it at once and works on

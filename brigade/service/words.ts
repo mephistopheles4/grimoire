@@ -200,6 +200,12 @@ export const INBOX_SAYS = {
   drift: (name: string, since: string) => `${name} may be done: its harness says that its session is idle, but the prompt under way since ${since} has no answer, so the service still counts it as working. Read what it wrote. If its turn is over, interrupt it; when that clears nothing, stop it and resume it.`,
   quietWorking: (name: string, since: string) => `${name} is working, and has shown no output and no tool call since ${since}, over 20 minutes. A long test run looks the same, so the service left it alone. Read what it wrote, and look at its worktree; interrupt it only if it is stuck.`,
   lost: (name: string) => `${name} is marked failed: its program is gone, and the service never heard it end. Its worktree stays, with the service's lock off. Read what it wrote, then resume it if its harness can open its session again, or start a new member.`,
+  /** To a sender's lead, when a member ended before it took what was held for it (brigade-service C187). */
+  lostHeld: (name: string, count: number) => `${name} has ended, and ${count === 1 ? '1 message' : `${count} messages`} from you or your members, held for it, ${count === 1 ? 'was' : 'were'} never delivered. Send what still matters again, once it is resumed or to another member.`,
+  /** The same, to a member that sent them. */
+  lostYours: (name: string, count: number) => `${name} has ended, and ${count === 1 ? '1 message' : `${count} messages`} of yours, held for it, ${count === 1 ? 'was' : 'were'} never delivered. Ask your lead who takes ${count === 1 ? 'it' : 'them'} now, if it still matters.`,
+  /** To every lead, after a service that ended with no hand-over (brigade-service C188). */
+  lostInCrash: (names: readonly string[]) => `The Brigade service ended without handing over, as in a crash, while these members were live: ${names.join(', ')}. What was held for them, or in a lead's inbox, is gone. If you or your members sent any of it, send what still matters again.`,
   /** What a lead's wait answers when a message came to its inbox, which follows beside the answer. */
   came: 'A message came to your inbox: it follows.',
   none: 'No message came to your inbox.',
@@ -693,6 +699,7 @@ export const NOT_RESUMED = {
   program: 'its program would not start',
   session: 'its session would not load',
   file: 'the hand-over file was too old, of an unknown shape or failed its shape',
+  handOver: 'the service failed while it took the hand-over',
 } as const
 
 /** What the window, the owner, the member and its lead are told of a member in a terminal (docs/adr/0094). */
