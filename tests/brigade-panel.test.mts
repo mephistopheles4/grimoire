@@ -2053,6 +2053,27 @@ test("GRIM-767: a page that Claude's chat refuses says why and what to do instea
   }
 });
 
+test("GRIM-767: a page in Claude's chat that no service answers says how to get one that works, and one beside it goes on by itself once it answers", async () => {
+  const LOST = /does not answer\..*Type \/brigade browser for a panel that works\.$/;
+  const small = await openPage({}, { host: 'claude-code', context: { displayMode: 'inline' }, isSilent: true });
+  assert.doesNotMatch(small.seen(), LOST);
+  await small.passed(46_000);
+  assert.match(small.seen(), LOST);
+  assert.doesNotMatch(small.seen(), /Show in another pane/);
+  const beside = await openPage({}, { host: 'claude-code', context: { displayMode: 'fullscreen' }, isSilent: true });
+  await beside.passed(100_000);
+  assert.match(beside.seen(), LOST);
+  const { app, seen, passed } = await inClaude('fullscreen');
+  const answer = app.tools.panel_snapshot;
+  app.tools.panel_snapshot = () => 'no';
+  await passed(15_000);
+  assert.match(seen(), /Last updated at .*The service does not answer\. The panel keeps trying\. If this lasts, the chat may have lost it\. Type \/brigade browser for a panel that works\./);
+  app.tools.panel_snapshot = answer;
+  await passed(6000);
+  assert.doesNotMatch(seen(), /does not answer/);
+  assert.match(seen(), /tide-tables asks for permission/);
+});
+
 test("GRIM-767: beside Claude's chat the page is whole, asks at most every 5 seconds, tells the chat nothing and has no phone room", async () => {
   const { app, seen, find, passed, asked, callsOf } = await inClaude('fullscreen');
   assert.match(seen(), /tide-tables asks for permission/);

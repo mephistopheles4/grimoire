@@ -45,6 +45,8 @@ function connectHost(page) {
     'claude-code': {
       none: { title: 'No lead yet', says: ['This chat leads no brigade yet. Type /brigade, or ask for the head-chef skill.'] },
       chat: "To see all of Brigade beside this chat, press the app's own Show in another pane.",
+      // Only a new page helps one whose chat has lost the plugin's server, and the page cannot tell that from a restart.
+      lost: 'If this lasts, the chat may have lost it. Type /brigade browser for a panel that works.',
       looks: 'This page only shows. To press something, type /brigade browser.',
     },
   };
