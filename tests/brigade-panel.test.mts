@@ -1712,7 +1712,7 @@ test('GRIM-240: the browser opens each Antigravity quota group separately', asyn
     plan({ key: 'antigravity-gemini', harness: 'antigravity', name: 'Gemini' }),
     plan({ key: 'antigravity-claude-gpt', harness: 'antigravity', name: 'Claude and GPT', hours: { percent: 0 } }),
   ];
-  const { root, press, passed, app } = await openPage({ usage }, { answers: () => undefined });
+  const { root, press, passed } = await openPage({ usage }, { answers: () => undefined });
   await press('Claude and GPTweek 32%');
   await passed(2500);
   assert.deepEqual(root.querySelectorAll('.plan-open').map((node: any) => node.querySelector('button').getAttribute('id')), ['plan-antigravity-claude-gpt']);
@@ -1720,9 +1720,9 @@ test('GRIM-240: the browser opens each Antigravity quota group separately', asyn
   assert.match(root.querySelector('.plan-open').textContent, /Weekon pace for 80%32%resets in 4d5 hours0%starts on use$/);
   assert.equal(root.querySelectorAll('.ahead').length, 1);
   assert.equal(root.querySelectorAll('.mark').length, 1, 'a window that starts on use has no time mark');
-  assert.equal(app.posts.some(({ body }: any) => body.tool === 'panel_open_plan'), false);
 });
 
+// Holds brigade-panel C178.
 test('U1 to U6: the plan usage shows the fuller limit, opens on a press with both and their pace, and is not there without figures', async () => {
   // A lead was picked, and the choice is still of no lead.
   const leads = [LEAD, `77d0be41${LEAD.slice(8)}`].map(lead => ({ lead, label: lead, updatedAt: 0 }));
@@ -1736,9 +1736,7 @@ test('U1 to U6: the plan usage shows the fuller limit, opens on a press with bot
   assert.equal(root.querySelectorAll('.ahead').length, 0, 'the closed button has no pace');
   assert.equal(root.querySelectorAll('.mark').length, 0, 'the closed button has no time mark');
   const amber = () => root.querySelector('.usage').querySelectorAll('.warn, .low').map((node: any) => node.getAttribute('class'));
-  app.tools.panel_open_plan = ({ isOpen }: any) => ({ isOpen: (snapshot.usage[0].isOpen = isOpen) });
   await press('Claudeweek 32%');
-  assert.deepEqual(callsOf('panel_open_plan'), [{ tool: 'panel_open_plan', harness: 'claude', isOpen: true }]);
   assert.match(seen(), /ClaudeWeekon pace for 80%32%resets in 4d5 hourson pace for 72%18%resets in 3h/);
   assert.deepEqual(amber(), []);
   assert.equal(root.querySelector('.plan'), null, 'the opened plan takes its button\'s place');
@@ -1752,8 +1750,10 @@ test('U1 to U6: the plan usage shows the fuller limit, opens on a press with bot
     return (Math.atan2(x - 18, 18 - y) / (2 * Math.PI) + 1) % 1;
   });
   assert.deepEqual(turned.map((part: any) => part.toFixed(3)), [(68 / 168).toFixed(3), '0.250']);
+  root.querySelector('.plan-open').onclick({ detail: 2 });
+  await settle();
+  assert.match(seen(), /resets in/, 'the second click of a double click leaves it open');
   await press('Claude');
-  assert.equal(callsOf('panel_open_plan').at(-1).isOpen, false);
   assert.doesNotMatch(seen(), /resets in/);
   await press('Claudeweek 32%');
   root.querySelector('.plan-open').onclick({ detail: 1 });
@@ -1761,31 +1761,27 @@ test('U1 to U6: the plan usage shows the fuller limit, opens on a press with bot
   assert.doesNotMatch(seen(), /resets in/, 'a press on the opened part closes it too');
   snapshot.usage = [plan({ isOpen: true, readAt: Date.parse('2026-12-03T11:20:00Z'), hours: { percent: 89.6, resetsAt: Date.parse('2026-12-03T14:20:40Z') } })];
   await passed(2500);
+  assert.match(seen(), /Claude5h 90%/, 'one that an older service says is open stays closed, and shows the fuller limit');
+  assert.deepEqual(amber(), ['arc low', 'icon warn', 'plan-says small warn']);
+  await press('Claude5h 90%');
   assert.match(seen(), /Clauderead 3h agoWeekon pace for 80%32%resets in 4d5 hourson pace for 90%90%resets in 1m/);
   assert.deepEqual(amber(), ['ahead low', 'arc low', 'limit small warn']);
-  app.holds.add('panel_open_plan');
-  await press('Claude');
   const last = snapshot.usage;
   snapshot.usage = [];
   await passed(2500);
   assert.equal(root.querySelector('.usage'), null);
-  app.tools.panel_open_plan = () => ({ isOpen: false });
-  app.release();
-  await settle();
   snapshot.usage = last;
   await passed(2500);
-  assert.equal(root.querySelector('.plan-open').querySelector('button').getAttribute('aria-disabled'), null, 'a plan that went away during a press can be pressed when it is back');
-  snapshot.usage = [{ ...last[0], isOpen: false }];
-  await passed(2500);
-  assert.match(seen(), /Claude5h 90%/, 'closed, it shows the fuller limit');
-  assert.deepEqual(amber(), ['arc low', 'icon warn', 'plan-says small warn']);
+  assert.ok(root.querySelector('.plan-open'), 'a plan whose figures were away for a while is open as it was');
+  assert.deepEqual(callsOf('panel_open_plan'), [], 'the service keeps none of it');
 });
 
 test('U4: a limit that runs out before its reset says how early, and a window under a tenth gone has no pace', async () => {
   const now = Date.parse('2026-12-03T14:20:00Z');
   // 60% in the first 75 of 300 minutes runs out 50 minutes later, 175 minutes before the reset; 10 of 168 hours is under a tenth.
-  const usage = [plan({ isOpen: true, hours: { percent: 60, resetsAt: now + 3.75 * HOUR }, week: { percent: 5, resetsAt: now + 158 * HOUR } })];
-  const { root } = await openPage({ usage });
+  const usage = [plan({ hours: { percent: 60, resetsAt: now + 3.75 * HOUR }, week: { percent: 5, resetsAt: now + 158 * HOUR } })];
+  const { root, press } = await openPage({ usage });
+  await press('Claude5h 60%');
   assert.match(root.querySelector('.plan-open').textContent, /Week5%resets in 6d5 hoursruns out about 3h early60%resets in 3h$/);
   assert.deepEqual(root.querySelectorAll('.pace').map((node: any) => [node.getAttribute('class'), node.textContent]), [['pace soft', ''], ['pace warn', 'runs out about 3h early']]);
   assert.deepEqual(root.querySelectorAll('.ahead').map((arc: any) => arc.getAttribute('stroke-dasharray')), ['100 200'], 'its arc fills the ring');
@@ -2390,12 +2386,15 @@ test('GRIM-567: in the Browser pane the pop-out sign says what came of its press
   assert.ok(seen().includes(WEB_SAYS.failed));
 });
 
-test('S4.3: in a browser the page itself remembers which plan is open', async () => {
-  const { seen, press, passed, callsOf } = await openInBrowser({ usage: [plan()] });
-  await press('Claudeweek 32%');
-  await passed(2500);
-  assert.match(seen(), /resets in/);
-  assert.deepEqual(callsOf('panel_open_plan'), []);
+// Holds brigade-panel C178.
+test('GRIM-785: a page that loads again starts with every plan closed', async () => {
+  const kept = new Map();
+  const first = await openInBrowser({ usage: [plan()] }, undefined, { kept });
+  await first.press('Claudeweek 32%');
+  await first.passed(2500);
+  assert.match(first.seen(), /resets in/, 'it stays open while the page is');
+  const again = await openInBrowser({ usage: [plan({ isOpen: true })] }, undefined, { kept, hash: '' });
+  assert.doesNotMatch(again.seen(), /resets in/);
 });
 
 test('S4.1: the page ends after twelve failed connections in a row or one 401, and then never asks again', async () => {
@@ -3100,10 +3099,11 @@ async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: numbe
 test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, two of them opened, with and without warnings', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [300, 320, 339, 340, 360, 380, 400, 420, 900, 1440];
-  const one = (key: string, harness: string, name: string, percent: number, isOpen = false): ViewPlan => ({ key, harness, name, isOpen, readAt: Date.now(), week: { percent, resetsAt: Date.now() + 4 * 24 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } });
+  const one = (key: string, harness: string, name: string, percent: number): ViewPlan => ({ key, harness, name, isOpen: false, readAt: Date.now(), week: { percent, resetsAt: Date.now() + 4 * 24 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } });
   for (const high of [32, 93]) {
-    const usage = [one('claude', 'claude', 'Claude', high), one('gemini', 'antigravity', 'Gemini', 41), one('other', 'antigravity', 'Claude and GPT', high, true), one('codex', 'codex', 'Codex', 12, true)];
+    const usage = [one('claude', 'claude', 'Claude', high), one('gemini', 'antigravity', 'Gemini', 41), one('other', 'antigravity', 'Claude and GPT', high), one('codex', 'codex', 'Codex', 12)];
     const measured = await measure(t, snapshotOf({ usage }), widths, '.plan', () => {
+      for (const key of ['other', 'codex']) document.getElementById(`plan-${key}`)!.click();
       const { scrollWidth, clientWidth } = document.scrollingElement!;
       const ends = [...document.querySelectorAll('.plan, .plan-open')].map(plan => plan.getBoundingClientRect().right);
       return { plans: ends.length, over: Math.max(scrollWidth, ...ends) > clientWidth };
@@ -3116,14 +3116,15 @@ test('GRIM-685 F7: in Chrome the opened plans never scroll sideways and cut no f
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [320, 380, 385, 440, 640, 899, 900, 1300];
   const now = Date.now();
-  const one = (key: string, harness: string, name: string, week: ViewPlan['week'], hours: ViewPlan['hours']): ViewPlan => ({ key, harness, name, isOpen: true, readAt: now - 24 * 60_000, week, hours });
+  const one = (key: string, harness: string, name: string, week: ViewPlan['week'], hours: ViewPlan['hours']): ViewPlan => ({ key, harness, name, isOpen: false, readAt: now - 24 * 60_000, week, hours });
   const late = { percent: 50, resetsAt: now + 95.5 * HOUR };
   const usage = [
     one('claude', 'claude', 'Claude', late, { percent: 97, resetsAt: now + 0.9 * HOUR }),
     one('other', 'antigravity', 'Claude and GPT', late, { percent: 0 }),
     one('codex', 'codex', 'Codex', { percent: 93, resetsAt: now + 95.5 * HOUR }, { percent: 24, resetsAt: now + 2.4 * HOUR }),
   ];
-  const measured = await measure(t, snapshotOf({ usage }), widths, '.plan-open', () => {
+  const measured = await measure(t, snapshotOf({ usage }), widths, '.plan', () => {
+    for (const plan of ['claude', 'other', 'codex']) document.getElementById(`plan-${plan}`)!.click();
     const plans = document.querySelector('.plans');
     const boxOf = (node: Element) => node.getBoundingClientRect();
     const rows = [...document.querySelectorAll('.limit')];
@@ -3146,9 +3147,10 @@ for (const [bars, flags] of [['classic', []], ['overlay', ['--hide-scrollbars']]
     assert.ok(chrome, 'the runner has a Chrome');
     const widths = [320, 420, 800];
     const limit = { percent: 50, resetsAt: Date.now() + 95.5 * HOUR };
-    const one = (key: string, isOpen: boolean): ViewPlan => ({ key, harness: 'codex', name: key, isOpen, readAt: Date.now(), week: limit, hours: limit });
+    const one = (key: string): ViewPlan => ({ key, harness: 'codex', name: key, isOpen: false, readAt: Date.now(), week: limit, hours: limit });
     const looks = async (count: number) =>
-      measure(t, snapshotOf({ usage: Array.from({ length: 8 }, (_, i) => one(`plan-${i}`, i < count)) }), widths, '.plan-open', () => {
+      measure(t, snapshotOf({ usage: Array.from({ length: 8 }, (_, i) => one(`${i}`)) }), widths, '.plan', withValues((count: number) => {
+        for (let i = 0; i < count; i++) document.getElementById(`plan-${i}`)!.click();
         const page = document.documentElement.clientWidth;
         const box = document.querySelector('.usage')!;
         const list = [box, ...box.querySelectorAll('*')].find(part => getComputedStyle(part).overflowY === 'auto')!;
@@ -3159,7 +3161,7 @@ for (const [bars, flags] of [['classic', []], ['overlay', ['--hide-scrollbars']]
           sideways: list.scrollWidth - list.clientWidth,
           takesRoom: innerWidth > page,
         };
-      }, [...flags]);
+      }, count), [...flags]);
     for (const [count, scrolls] of [[1, false], [7, true]] as const) {
       const want = { sides: ['12 12'], past: 0, scrolls, sideways: 0, takesRoom: bars === 'classic' };
       assert.deepEqual(await looks(count), Object.fromEntries(widths.map(width => [width, want])), `${count} opened`);
@@ -3361,7 +3363,7 @@ const IN_MOTION = {
   arrives: ['fades and travels, 320', 'travels, 320'],
   'changes state': ['fades, 320', 'style: travels, 320'],
   ticked: ['style: fades, 200', 'style: travels, 200'],
-  opens: ['fades and travels, 280', 'fill: fades and travels, 280', 'travels, 280'],
+  opens: ['fades and travels, 280', 'fades, 280', 'fill: fades and travels, 280', 'travels, 280'], // The buttons of the card only fade (GRIM-787).
   folds: ['fill: fades and travels, 280', 'gone: fades and travels, 280', 'travels, 280'],
   'group opens': ['fades and travels, 280', 'travels, 280'],
   'group folds': ['gone: fades and travels, 280', 'travels, 280'], // The button under the last group.
@@ -3381,6 +3383,42 @@ test('GRIM-586 C142: in Chrome each change moves for its time, and nothing that 
     390: { started: { ...IN_MOTION, 'now goes': ['gone: fades and travels, 240', 'travels, 240'], 'chat opens': ['fades and travels, 280', 'gone: fades, 280'], 'chat closes': ['fades and travels, 280', 'gone: fades, 280'] }, left: [0, 0] },
     1440: { started: IN_MOTION, left: [0, 0] },
   });
+});
+
+// Holds brigade-panel C142.
+test('GRIM-787: in Chrome no button of a card is seen cut at any moment while the card opens or closes', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [360, 1440];
+  const measured = await measure(t, movable(), widths, '.name', async () => {
+    const name = document.querySelector<HTMLElement>('.name')!;
+    const looks = { opens: 0, closes: 0 };
+    const cut: string[] = [];
+    await rest();
+    for (const way of ['opens', 'closes'] as const) {
+      name.click();
+      const all = moving();
+      for (const one of all) one.pause();
+      for (let ms = 0; ms < 280; ms += 10) {
+        for (const one of all) one.currentTime = ms;
+        for (const acts of document.querySelectorAll<HTMLElement>('.card-acts')) {
+          const part = acts.parentElement!;
+          if (getComputedStyle(acts).visibility === 'hidden' || Number(getComputedStyle(acts).opacity) * Number(getComputedStyle(part).opacity) === 0) continue;
+          looks[way]++;
+          // `inset(top right bottom left)`, where a side that is left out is the same as its opposite.
+          const [top, right = top, bottom = top, left = right] = (getComputedStyle(part).clipPath.match(/-?[\d.]+(?=px)/g) ?? ['-9999']).map(Number);
+          const box = part.getBoundingClientRect();
+          for (const button of acts.children) {
+            const { left: from, right: to, bottom: end } = button.getBoundingClientRect();
+            if (from < box.left + left || to > box.right - right || end > box.bottom - bottom) cut.push(`${way} at ${ms}: ${button.textContent}`);
+          }
+        }
+      }
+      for (const one of all) one.finish();
+      await rest();
+    }
+    return { cut, isSeenOpening: looks.opens > 0, buttons: name.getAttribute('aria-expanded') };
+  });
+  assert.deepEqual(measured, sameAt(widths, { cut: [], isSeenOpening: true, buttons: 'false' }));
 });
 
 // Holds brigade-panel C142.
@@ -3544,9 +3582,8 @@ test('GRIM-586 C144: in Chrome no frame of a chat\'s opening, switch and closing
 test('GRIM-586 C145: in Chrome the panel\'s edge stays where it is as cards, a plan and a chat open, and the bars take their place from the start', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [890, 1440];
-  const usage = (isOpen: boolean): ViewPlan[] => [{ key: 'claude', harness: 'claude', name: 'Claude', isOpen, readAt: Date.now(), week: { percent: 32, resetsAt: Date.now() + 96 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } }];
-  const quiet = (isOpen: boolean) => movable({ todos: [], messages: 1, usage: usage(isOpen) });
-  const measured = await measure(t, quiet(false), widths, '.name', withValues(async planOpened => {
+  const usage: ViewPlan[] = [{ key: 'claude', harness: 'claude', name: 'Claude', isOpen: false, readAt: Date.now(), week: { percent: 32, resetsAt: Date.now() + 96 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } }];
+  const measured = await measure(t, movable({ todos: [], messages: 1, usage }), widths, '.name', async () => {
     const edge = () => document.getElementById('panel')!.getBoundingClientRect().right;
     const isLong = () => document.scrollingElement!.scrollHeight > innerHeight;
     const barOf = (node: HTMLElement) => node.offsetWidth - node.clientWidth - parseFloat(getComputedStyle(node).borderLeftWidth);
@@ -3558,7 +3595,8 @@ test('GRIM-586 C145: in Chrome the panel\'s edge stays where it is as cards, a p
     await rest();
     edges.push(edge() - first);
     const isLongNow = isLong();
-    await give(planOpened, () => document.querySelector('.plan-open') !== null);
+    document.getElementById('plan-claude')!.click();
+    await until(() => document.querySelector('.plan-open') !== null);
     await rest();
     edges.push(edge() - first);
     document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
@@ -3567,7 +3605,7 @@ test('GRIM-586 C145: in Chrome the panel\'s edge stays where it is as cards, a p
     edges.push(edge() - first);
     const column = document.querySelector<HTMLElement>('.chat-view');
     return { wasLong, isLong: isLongNow, hasBar, edges, hasChatBar: column ? column.scrollHeight === column.clientHeight && barOf(column) > 0 : 'the page has it' };
-  }, quiet(true)));
+  });
   const same = { wasLong: false, isLong: true, hasBar: true, edges: [0, 0, 0] };
   assert.deepEqual(measured, { 890: { ...same, hasChatBar: 'the page has it' }, 1440: { ...same, hasChatBar: true } });
 });

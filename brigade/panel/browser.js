@@ -39,7 +39,6 @@ function connectPage(door) {
   };
 
   const queue = [];
-  const openPlans = new Map();
   let misses = 0;
   let running = 0;
 
@@ -79,18 +78,11 @@ function connectPage(door) {
   document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
 
   const call = async (tool, inputs, isPoll = false) => {
-    // Which plan is open is kept for the app alone, so this page remembers its own choice. The Autonomy part has one for every page.
-    if (tool === 'panel_open_plan' && inputs.harness !== 'autonomy') {
-      openPlans.set(inputs.harness, inputs.isOpen);
-      return { data: { isOpen: inputs.isOpen } };
-    }
     await door.opened;
-    const answer = await new Promise(done => {
+    return new Promise(done => {
       queue.push({ tool, inputs, isPoll, done });
       next();
     });
-    for (const plan of answer.data?.usage ?? []) plan.isOpen = openPlans.get(plan.key ?? plan.harness) ?? plan.isOpen;
-    return answer;
   };
 
   return {

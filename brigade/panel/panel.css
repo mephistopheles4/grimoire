@@ -361,7 +361,6 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .plans { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .plan { display: flex; align-items: center; gap: 8px; min-height: max(32px, var(--tall)); padding: 2px 4px 2px 0; border: 0; border-radius: var(--r); background: none; text-align: left; }
 .plan:hover { background: var(--raised); }
-.plan[aria-disabled] { cursor: default; }
 .rings { flex: none; width: 28px; height: 28px; fill: none; stroke-width: 4; } .rings.large { width: 44px; height: 44px; }
 .ahead { stroke: color-mix(in srgb, var(--app) 30%, var(--raised)); } .ahead.low { stroke: color-mix(in srgb, var(--warn-line) 35%, var(--raised)); }
 .mark-edge { stroke: var(--raised); stroke-width: 2.2; } .mark { stroke: color-mix(in srgb, var(--text) 70%, var(--raised)); stroke-width: 1; }

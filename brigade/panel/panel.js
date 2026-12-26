@@ -60,6 +60,7 @@
   const untold = new Map(); // by lead: the level before a drop that the lead was not told of (A6)
   const kept = new Map(); // by lead: the words not sent and the presses on their way, for when it is shown again (L4)
   const unsure = new Map(); // by lead: the level before a press that got no answer or a refusal
+  const openPlans = new Set(); // by key: the plans that are open, on this page alone and of no lead (U3)
   let uids = 0;
 
   let now = Date.now();
@@ -1945,6 +1946,7 @@
     const plans = snap.usage.map(plan => ({
       ...plan,
       key: plan.key ?? plan.harness,
+      isOpen: openPlans.has(plan.key ?? plan.harness),
       limits: LIMITS.filter(({ id }) => plan[id]).map(limit => {
         const exact = plan[limit.id].percent;
         const percent = Math.round(exact);
@@ -1952,32 +1954,31 @@
         return { ...one, pace: paceOf(one) };
       }),
     }));
-    const turnOver = ({ key, isOpen }) => () => {
-      press('usage', undefined, 'panel_open_plan', { harness: key, isOpen: !isOpen }, data => {
-        wanted = `plan-${key}`; // The button that takes the pressed one's place.
-        const plan = snap.usage.find(one => (one.key ?? one.harness) === key);
-        if (plan) plan.isOpen = data.isOpen; // Its last limit can reset during the press.
-      });
+    const turnOver = ({ key, isOpen }) => event => {
+      if (event.detail > 1) return; // The second click of a double click would undo the first.
+      if (isOpen) openPlans.delete(key);
+      else openPlans.add(key);
+      wanted = `plan-${key}`; // The button that takes the pressed one's place.
+      render();
     };
     const row = ({ id, name, percent, isLow, resetsAt, pace }) => h('p', { key: id, class: isLow ? 'limit small warn' : 'limit small' },
       icon(isLow ? 'warning' : id, isLow ? '' : `key-${id}`), h('span', { class: 'limit-name' }, name),
       h('span', { class: pace?.earlyMs === undefined ? 'pace soft' : 'pace warn' }, pace && (pace.earlyMs === undefined ? `on pace for ${Math.round(pace.percent)}%` : `runs out about ${roughly(pace.earlyMs)} early`)),
       h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, resetsAt === undefined ? 'starts on use' : resetsIn(resetsAt, now)));
-    const off = isWaiting('usage') ? 'true' : undefined;
     // The whole part closes on a press, and its name is the button for the keyboard.
     const opened = plan => h('div', { key: plan.key, class: `plan-open of-${plan.harness}`, onclick: turnOver(plan) },
       rings(plan.limits, true),
       h('div', { class: 'grow' },
         h('p', { class: 'plan-name' },
-          h('button', { id: `plan-${plan.key}`, type: 'button', 'aria-expanded': 'true', 'aria-disabled': off, onclick: event => {
+          h('button', { id: `plan-${plan.key}`, type: 'button', 'aria-expanded': 'true', onclick: event => {
             event.stopPropagation?.();
-            turnOver(plan)();
+            turnOver(plan)(event);
           } }, plan.name),
           now - plan.readAt > OLD && h('span', { class: 'small soft' }, `read ${ageText(plan.readAt, now) ?? 'now'} ago`)),
         plan.limits.map(row)));
     const closed = plan => {
       const fullest = plan.limits.reduce((a, b) => (b.percent > a.percent ? b : a));
-      return h('button', { key: plan.key, id: `plan-${plan.key}`, type: 'button', class: `plan of-${plan.harness}`, 'aria-expanded': 'false', 'aria-disabled': off, onclick: turnOver(plan) },
+      return h('button', { key: plan.key, id: `plan-${plan.key}`, type: 'button', class: `plan of-${plan.harness}`, 'aria-expanded': 'false', onclick: turnOver(plan) },
         rings(plan.limits),
         h('span', {},
           h('span', { class: 'plan-name' }, fullest.isLow && icon('warning', 'warn'), plan.name),
@@ -1985,8 +1986,7 @@
     };
     return h('section', { key: 'usage', class: 'usage', 'aria-label': 'Plan usage' },
       // An opened plan takes the place of its button, so no figure shows twice (U3).
-      h('div', { key: 'plans', class: 'plans' }, plans.filter(({ isOpen }) => isOpen).map(opened), plans.filter(({ isOpen }) => !isOpen).map(closed)),
-      noteAt('usage'));
+      h('div', { key: 'plans', class: 'plans' }, plans.filter(({ isOpen }) => isOpen).map(opened), plans.filter(({ isOpen }) => !isOpen).map(closed)));
   }
 
   /** Moves the focus along a row of buttons. Only a press then chooses (X1). */

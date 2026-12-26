@@ -45,7 +45,7 @@ import type { Reports } from './reports.ts'
 import type { SeatLead, Seats } from './seats.ts'
 import { openSnapshots } from './snapshot.ts'
 import type { Gathered } from './snapshot.ts'
-import { AUTONOMY, PLAN_KEYS } from './usage.ts'
+import { AUTONOMY } from './usage.ts'
 import type { Usage } from './usage.ts'
 import type { Multiplayer } from '../voice/browser.ts'
 import type { Web } from './web.ts'
@@ -314,7 +314,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
       const { code: _code, link: _link, ...ofModelRoom } = given.data
       return done(isModel ? ofModelRoom : given.data)
     }
-    if (tool === 'panel_open_plan') return turnOver(args, [...PLAN_KEYS, AUTONOMY])
+    if (tool === 'panel_open_plan') return turnOver(args)
     const from = members.leadOf(who, meta, tool)
     if ('refused' in from) return from
     const fallbackMode = from.lead === undefined
@@ -386,7 +386,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     // Claude hides these tools from its model, and the service checks as well. Claude documents no mark, so a call without one is refused.
     if (madeBy(meta) !== 'page') return { refused: PANEL_REFUSALS.pageOnly }
     if (args.lead !== undefined && args.lead !== askerNow()?.lead) return { refused: PANEL_REFUSALS.lead }
-    if (tool === 'panel_open_plan') return turnOver(args, [...PLAN_KEYS, AUTONOMY])
+    if (tool === 'panel_open_plan') return turnOver(args)
     if (tool !== 'panel_snapshot') {
       const asker = askerNow()
       if (!asker) return { refused: PANEL_REFUSALS.lead }
@@ -418,10 +418,10 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     return done({ isOpen: opened === 'opened', said: WEB_SAYS[opened] })
   }
 
-  /** Keeps whether a part of the page is open, for every page and every lead. */
-  function turnOver({ harness, isOpen }: Args, parts: readonly string[]): PanelAnswer {
-    if (!parts.includes(harness as string) || typeof isOpen !== 'boolean') return { refused: PANEL_REFUSALS.input }
-    return usage.turn(harness as string, isOpen) ? done({ isOpen }) : { refused: PANEL_REFUSALS.unkept }
+  /** Keeps whether the Autonomy part is open, for every page and every lead. Each page keeps its own open plans. */
+  function turnOver({ harness, isOpen }: Args): PanelAnswer {
+    if (harness !== AUTONOMY || typeof isOpen !== 'boolean') return { refused: PANEL_REFUSALS.input }
+    return usage.turnAutonomy(isOpen) ? done({ isOpen }) : { refused: PANEL_REFUSALS.unkept }
   }
 
   // --- who asks, for a page in a browser (brigade-panel C31) ---
@@ -452,8 +452,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
         return given
       })
     }
-    // A page in a browser keeps for itself which plan is open.
-    if (tool === 'panel_open_plan') return turnOver(args, [AUTONOMY])
+    if (tool === 'panel_open_plan') return turnOver(args)
     const asker = askerNow()
     return asker ? act(tool, asker, args, signal) : { refused: PANEL_REFUSALS.lead }
   }

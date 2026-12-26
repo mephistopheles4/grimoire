@@ -4,7 +4,7 @@
 
 import { ASK_TYPES, GOAL_MAX, LEVEL_NAMES, MAX_ENTRIES, STOP_KINDS } from '../decisions.ts'
 import { CARD_PRS_SCHEMA, LOOSE_PRS_SCHEMA, MAX_LINK, MAX_TEXT, OLD_IDLE, PR_NUMBER, PR_STATES, REPO_ANY, STATUSES, TODO_LINK_ANY } from '../roster.ts'
-import { AUTONOMY, PLAN_KEYS } from './usage.ts'
+import { AUTONOMY } from './usage.ts'
 import type { App } from '../apps.mjs'
 import { entryOf } from './hosts.ts'
 import { MAX_READ } from './members.ts'
@@ -136,7 +136,7 @@ export const APP_TOOLS: Tool[] = [
   appOnly('panel_open_member', "Opens a Codex member's chat in the Codex app, or the session of a Claude Code lead's `card`, by its title, in the Claude app.", {}, { member: text, card: text }),
   appOnly('panel_open_terminal', 'Opens one member in a terminal window on the computer that runs Brigade, for the owner.', { member: text }),
   appOnly('panel_take_back', 'Ends what runs in the terminal of one member and takes the member back into Brigade.', { member: text }),
-  appOnly('panel_open_plan', 'Keeps whether one plan or quota group, or the Autonomy part, is open.', { harness: { type: 'string', enum: [...PLAN_KEYS, AUTONOMY] }, isOpen: { type: 'boolean' } }, {}, false),
+  appOnly('panel_open_plan', 'Keeps whether the Autonomy part is open.', { harness: { type: 'string', enum: [AUTONOMY] }, isOpen: { type: 'boolean' } }, {}, false),
   appOnly('panel_dismiss', 'Hides cards of this lead on every page, or shows them again. It stops nothing and tells nobody.', { cards: { type: 'array', maxItems: MAX_ENTRIES, items: { type: 'object', properties: { title: text, member: text }, required: ['title'], additionalProperties: false } }, isDismissed: { type: 'boolean' } }),
   appOnly('panel_open_browser', 'Opens this panel in the browser.'),
   // It takes no `renew` and no `erase`: those are for the page in a browser.

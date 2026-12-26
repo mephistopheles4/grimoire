@@ -201,7 +201,8 @@ function movement(root, redraw) {
     }
     // As older messages glide up, a new one comes into sight from its foot.
     const isTalkUp = [...seen].some(([node, y]) => Math.abs(y) > 0.5 && node.matches('.conversation > ul, .conversation > ul > li'));
-    const cut = (node, by) => (isTalkUp && node.closest('.conversation') ? `inset(${by}px -12px -12px -12px)` : `inset(-12px -12px ${by}px -12px)`);
+    // Only its height is uncovered: a card's buttons start 44 px to the left of the part they come in with (GRIM-787).
+    const cut = (node, by) => (isTalkUp && node.closest('.conversation') ? `inset(${by}px -100vw -12px)` : `inset(-12px -100vw ${by}px)`);
     const comes = entered.filter(({ node }) => node.isConnected).map(one => ({ ...one, height: one.node.offsetHeight }));
     const goes = left.filter(({ node }) => ghosts.has(node)).map(one => {
       if (getComputedStyle(one.parent).position === 'static') one.parent.style.position = 'relative';
@@ -231,6 +232,8 @@ function movement(root, redraw) {
         to.transform = 'none';
         // The clip is an animation of its own: in one with the rest, many changes in a row crashed the page in Chromium 156.
         placed.push(play(node, [{ clipPath: cut(node, away * height) }, { clipPath: cut(node, -12) }], MS[kind]));
+        // A card's buttons stand at its foot, which is uncovered last: they show once nothing cuts them (GRIM-787).
+        if (kind === 'fold') for (const acts of node.querySelectorAll('.card-acts')) play(acts, [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], MS.fold, { easing: 'linear' });
       }
       placed.push(play(node, [from, to], MS[kind]));
     }
@@ -239,6 +242,7 @@ function movement(root, redraw) {
 
     for (const { node, kind, shown, x, y, rect, isSwap } of goes) {
       Object.assign(node.style, { left: `${x}px`, top: `${y}px` });
+      for (const acts of node.querySelectorAll('.card-acts')) acts.style.visibility = 'hidden';
       const frames = kind === 'chat' ? [{ opacity: shown, offset: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 0, offset: 1 }]
         : isSwap ? [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${-TRAVEL / 2}px)` }]
           : [{ opacity: shown, clipPath: cut(node, (1 - shown) * rect.height) }, { opacity: 0, clipPath: cut(node, rect.height) }];

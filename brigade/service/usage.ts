@@ -2,8 +2,8 @@
 // writes to a file in the plugin's data folder (../writer.ts). A member's own figures are
 // its program's (members.ts), a Claude Code member's included since it runs over ACP
 // (ADR 0041). Antigravity limits come from its CLI,
-// and Codex limits from its app server, for the owner's panel alone. Which plans the owner
-// opened in the panel is kept here too.
+// and Codex limits from its app server, for the owner's panel alone. Whether the owner closed
+// the panel's Autonomy part is kept here too.
 
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
@@ -35,8 +35,8 @@ export type Graph = {
 }
 
 type ShownLimit = PlanLimit | { percent: 0; resetsAt?: undefined }
-/** One plan or quota group. A limit whose reset has passed is not in it. */
-export type ShownPlan = { key?: string; harness: string; name: string; isOpen: boolean; readAt: number; hours?: ShownLimit; week?: ShownLimit }
+/** One plan or quota group. A limit whose reset has passed is not in it. `isOpen` is there for a page of an older version, which needs it: every plan starts closed. */
+export type ShownPlan = { key?: string; harness: string; name: string; isOpen: false; readAt: number; hours?: ShownLimit; week?: ShownLimit }
 type AgyPlan = Omit<ShownPlan, 'isOpen' | 'key'> & { key: string }
 export type ReadAgyUsage = () => Promise<string | undefined>
 /** Codex's two limits, and when its app server gave them. */
@@ -45,8 +45,8 @@ export type ReadCodexUsage = () => Promise<CodexReading | undefined>
 
 export type Usage = {
   plans(): ShownPlan[]
-  /** Keeps whether the owner has a plan or quota group open, or the Autonomy part. False when it could not be written. */
-  turn(key: string, isOpen: boolean): boolean
+  /** Keeps whether the owner has the Autonomy part open. False when it could not be written. */
+  turnAutonomy(isOpen: boolean): boolean
   /** Whether the owner closed the Autonomy part of the page (GRIM-573). */
   isAutonomyShut(): boolean
 }
@@ -57,7 +57,6 @@ const AGY_GROUPS = [
   { id: 'gemini', key: 'antigravity-gemini', name: 'Gemini' },
   { id: '3p', key: 'antigravity-claude-gpt', name: 'Claude and GPT' },
 ]
-export const PLAN_KEYS: readonly string[] = [CLAUDE, ...AGY_GROUPS.map(({ key }) => key), CODEX]
 /** The Autonomy part, which is open at first, so its name in the file says that it is closed. */
 export const AUTONOMY = 'autonomy'
 const AUTONOMY_SHUT = 'autonomy-shut'
@@ -269,44 +268,39 @@ export function openUsage({ folder, readAgy, readCodex }: { folder: string; read
     }
   }
 
-  function opened(): string[] {
-    try {
-      const { open } = JSON.parse(readSmall(choices, 1000))
-      return [...PLAN_KEYS, AUTONOMY_SHUT].filter(key => open.includes(key))
-    } catch {
-      return [] // None is open at first.
-    }
-  }
-
   return {
     plans() {
       const now = Date.now()
       void refreshAgy(now)
-      const open = opened()
       const newest = installs()
         .flatMap(install => checkPlan(readSmall(join(install, 'plan.json'), MAX_PLAN_BYTES)) ?? [])
         .filter(({ at }) => at <= now + AHEAD_MS)
         .sort((a, b) => b.at - a.at)[0]
       const [hours, week] = [newest?.five_hour, newest?.seven_day].map(limit => (limit && limit.resetsAt > now ? limit : undefined))
       const shown: ShownPlan[] = []
-      if (newest && (hours || week)) shown.push({ harness: CLAUDE, name: 'Claude', isOpen: open.includes(CLAUDE), readAt: newest.at, ...(hours ? { hours } : {}), ...(week ? { week } : {}) })
+      if (newest && (hours || week)) shown.push({ harness: CLAUDE, name: 'Claude', isOpen: false, readAt: newest.at, ...(hours ? { hours } : {}), ...(week ? { week } : {}) })
       for (const { hours, week, ...group } of agy) {
         const limits = [hours, week].map(limit => limit && (limit.resetsAt === undefined || limit.resetsAt > now) ? limit : undefined)
-        if (limits.some(Boolean)) shown.push({ ...group, isOpen: open.includes(group.key), ...(limits[0] ? { hours: limits[0] } : {}), ...(limits[1] ? { week: limits[1] } : {}) })
+        if (limits.some(Boolean)) shown.push({ ...group, isOpen: false, ...(limits[0] ? { hours: limits[0] } : {}), ...(limits[1] ? { week: limits[1] } : {}) })
       }
       void refreshCodex(now)
       if (codex) {
         const [hours, week] = [codex.hours, codex.week].map(limit => (limit && limit.resetsAt > now ? limit : undefined))
-        if (hours || week) shown.push({ harness: CODEX, name: APPS.codex.name, isOpen: open.includes(CODEX), readAt: codex.readAt, ...(hours ? { hours } : {}), ...(week ? { week } : {}) })
+        if (hours || week) shown.push({ harness: CODEX, name: APPS.codex.name, isOpen: false, readAt: codex.readAt, ...(hours ? { hours } : {}), ...(week ? { week } : {}) })
       }
       return shown
     },
-    isAutonomyShut: () => opened().includes(AUTONOMY_SHUT),
-    turn(key, isOpen) {
-      const [name, isIn] = key === AUTONOMY ? [AUTONOMY_SHUT, !isOpen] : [key, isOpen]
-      const others = opened().filter(one => one !== name)
+    isAutonomyShut() {
       try {
-        writeFileSync(choices, JSON.stringify({ open: isIn ? [...others, name] : others }))
+        // An older version kept the names of the open plans in this list too.
+        return JSON.parse(readSmall(choices, 1000)).open.includes(AUTONOMY_SHUT)
+      } catch {
+        return false // It is open at first.
+      }
+    },
+    turnAutonomy(isOpen) {
+      try {
+        writeFileSync(choices, JSON.stringify({ open: isOpen ? [] : [AUTONOMY_SHUT] }))
         return true
       } catch (problem) {
         files.error('panel choices', problem)
