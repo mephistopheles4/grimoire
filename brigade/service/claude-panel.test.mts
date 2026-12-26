@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULTS } from './names.ts';
 import type { Place } from './names.ts';
-import { APP_TOOLS, TOOLS_FOR } from './panel-tools.ts';
+import { APP_TOOLS } from './panel-tools.ts';
 import { ownConfig } from './ports.ts';
 import { waitingOf } from './panel-view.ts';
 import { startService } from './service.ts';
@@ -128,12 +128,6 @@ test('GRIM-767: a call with nothing beside its input is refused as one with no m
   const lead = await chat();
   await lead.report();
   assert.equal(refusal(await lead.ask('tools/call', { name: 'panel_snapshot', arguments: {} })), `Refused: ${PANEL_REFUSALS.pageOnly}.`);
-});
-
-test("GRIM-767: the owner's list of rules names each tool that the app is offered, and no other", () => {
-  const [, section] = readFileSync(new URL('../../docs/security/brigade.md', import.meta.url), 'utf8').split("#### The panel in Claude's chat");
-  const rules = [...section.split('\n### ')[0].matchAll(/^ *\| `([^`]+)` \|/gm)].map(([, rule]) => rule);
-  assert.deepEqual(rules.sort(), TOOLS_FOR['claude-code'].map(({ name }) => `mcp__plugin_grimoire_brigade__${name}`).sort());
 });
 
 test('GRIM-767: the card in the chat gets the counts and who waits on the owner, and nothing else', async () => {

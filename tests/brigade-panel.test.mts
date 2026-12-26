@@ -23,6 +23,7 @@ import { OTHER_VERSION, VIEW_SCHEMA } from '../brigade/view-shape.mjs';
 import type { MemberAct, View, ViewCard, ViewDecisions, ViewGraph, ViewHeader, ViewMember, ViewOwnerEntry, ViewPlan, ViewRejoin, ViewRequest, ViewRow } from '../brigade/view-shape.mjs';
 import { cardLook } from '../brigade/view-model.mjs';
 import { comes, untilEnded } from '../brigade/service/wait.mts';
+import { TOOLS_FOR } from '../brigade/service/panel-tools.ts';
 import { MIC_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
 import { qrLibrary } from '../brigade/voice/page.ts';
 import { openDocument, settle } from './page-stand-in.mts';
@@ -2081,6 +2082,12 @@ test("GRIM-767: a page that Claude moves beside the chat and back becomes whole,
   await turn('inline');
   assert.doesNotMatch(seen(), /asks for permission/);
   assert.deepEqual(callsOf('panel_snapshot').map(({ countsOnly }: { countsOnly?: boolean }) => countsOnly === true), [true, false, true]);
+});
+
+test("GRIM-767: the owner's list of rules names each tool that the app is offered, and no other", () => {
+  const [, section] = readFileSync(new URL('../docs/security/brigade.md', import.meta.url), 'utf8').split("#### The panel in Claude's chat");
+  const rules = [...section.split('\n### ')[0].matchAll(/^ *\| `([^`]+)` \|/gm)].map(([, rule]) => rule);
+  assert.deepEqual(rules.sort(), TOOLS_FOR['claude-code'].map(({ name }) => `mcp__plugin_grimoire_brigade__${name}`).sort());
 });
 
 test('E3: when the first question is refused, the page says why', async () => {
