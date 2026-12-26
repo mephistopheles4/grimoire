@@ -157,6 +157,25 @@ test('C2: only the run that started last counts for a check, and a run still goi
   assert.equal(read(newPrWatch(), { checks: [check('SUCCESS', is), check('FAILURE', { ...was, w: 'other' })] }), says('has failed checks'));
 });
 
+test('C2: a cancelled check counts for nothing once its workflow has a newer run, and in the newest run it failed (GRIM-769)', () => {
+  const ends = (...checks: object[]) => read(newPrWatch(), { ...READY, checks });
+  // Its run was replaced before the job had its name, so no later check has this one.
+  const cut = check('CANCELLED', { n: '${{ matrix.dir }}', r: 9 });
+  assert.equal(ends(cut, check('SUCCESS', { r: 10 })), says('is ready to merge'));
+  assert.equal(ends(check('SUCCESS', { r: 9 }), { ...cut, r: 10 }), says('has failed checks'), 'the newest run was cancelled');
+  assert.equal(ends(cut, check('SUCCESS', { n: 'other', r: 9 })), says('has failed checks'), 'its run is the newest');
+  assert.equal(ends(cut, check('SUCCESS', { w: 'other', r: 10 })), says('has failed checks'), "another workflow's run replaces none");
+  assert.equal(ends({ ...cut, r: undefined }, check('SUCCESS', { r: 10 })), says('has failed checks'), 'a check of no known run');
+});
+
+test('C2: a check that failed in a replaced run still failed, also where a cancelled one of its name came after it (GRIM-769)', () => {
+  const fail = check('FAILURE', { n: 'lint', r: 8, at: '2026-12-03T10:00:00Z' });
+  const cut = check('CANCELLED', { n: 'lint', r: 9, at: '2026-12-03T11:00:00Z' });
+  for (const checks of [[fail, check('SUCCESS', { r: 10 })], [fail, cut, check('SUCCESS', { r: 10 })]]) {
+    assert.equal(read(newPrWatch(), { ...READY, checks }), says('has failed checks'));
+  }
+});
+
 test('C2: skipped and neutral checks pass, and every other end is a failure', () => {
   const ends = (s: string | null) => read(newPrWatch(), { ...READY, checks: [check('SUCCESS'), check(s, { n: 'other' })] });
   for (const s of ['SKIPPED', 'NEUTRAL']) assert.equal(ends(s), says('is ready to merge'), s);
@@ -233,7 +252,7 @@ test('C4: an entry of another shape is left out', () => {
 });
 
 test('GRIM-455: GitHub\'s own answer gives the entry the rules read', () => {
-  const run = (name: string, conclusion?: string | null, startedAt?: string) => ({ name, conclusion, startedAt, checkSuite: { app: { slug: 'github-actions' }, workflowRun: { event: 'pull_request', workflow: { name: 'ci' } } } });
+  const run = (name: string, conclusion?: string | null, startedAt?: string) => ({ name, conclusion, startedAt, checkSuite: { app: { slug: 'github-actions' }, workflowRun: { event: 'pull_request', runNumber: 7, workflow: { name: 'ci' } } } });
   const review = (id: string, state: string, login: string, oid: string) => ({ id, state, authorAssociation: 'OWNER', author: { login }, commit: { oid } });
   const merged = mergedOf({ nodes: [{ statusCheckRollup: { contexts: { nodes: [run('x'), { context: 'old' }] } } }, { statusCheckRollup: null }] });
   assert.deepEqual(merged, [{ e: 'pull_request', a: 'github-actions' }, { e: undefined, a: undefined }]);
@@ -246,8 +265,8 @@ test('GRIM-455: GitHub\'s own answer gives the entry the rules read', () => {
     number: 71, url: 'https://github.com/O/r/pull/71', isDraft: false, isCrossRepository: false, headRefOid: 'a', mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED', reviewDecision: 'APPROVED',
     author: '', base: 'main', tip: 'b',
     checks: [
-      { n: 'test', w: 'ci', e: 'pull_request', a: 'github-actions', at: 't1', s: 'FAILURE' }, { n: 'test', w: 'ci', e: 'pull_request', a: 'github-actions', at: 't2', s: undefined },
-      { n: 'ci/old', w: undefined, e: undefined, a: undefined, at: 't3', s: 'PENDING' },
+      { n: 'test', w: 'ci', e: 'pull_request', r: 7, a: 'github-actions', at: 't1', s: 'FAILURE' }, { n: 'test', w: 'ci', e: 'pull_request', r: 7, a: 'github-actions', at: 't2', s: undefined },
+      { n: 'ci/old', w: undefined, e: undefined, r: undefined, a: undefined, at: 't3', s: 'PENDING' },
     ],
     reviews: [{ id: 'r1', state: 'APPROVED', as: 'OWNER', by: 'carol', oid: 'old' }],
     merged,
