@@ -1,0 +1,1 @@
+{"name":"grimoire-orders","private":true,"description":"Pinned fast-check, which makes the random orders of events that Brigade's rules are held to (GRIM-762). Installed only in athanor's image and in CI, never on a user's machine; see tests/brigade-orders.test.mts.","devDependencies":{"fast-check":"5.0.1"}}
