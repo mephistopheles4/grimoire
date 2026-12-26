@@ -86,7 +86,7 @@ function createMultiplayer(given) {
     const joined = Array.isArray(data.joined) ? data.joined.filter(one => typeof one?.person === 'string' && typeof one?.phone === 'string' && typeof one?.ref === 'string') : [];
     const code = typeof data.code === 'string' && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(data.code) ? data.code : undefined;
     const owner = typeof data.owner === 'string' && NAME.test(data.owner) ? data.owner : undefined;
-    state = { isOn: data.isOn, oneNetwork: data.oneNetwork === true, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, owner, joined, controls: data.controls === true, steers: data.steers === true, isListLost: data.isListLost === true, hasName: data.hasName === true, certificate: data.certificate === 'name' || data.certificate === 'fallback' ? data.certificate : undefined, notices: Array.isArray(data.notices) ? data.notices.filter(one => typeof one?.text === 'string' && typeof one?.next === 'string') : [] };
+    state = { isOn: data.isOn, oneNetwork: data.oneNetwork === true, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, owner, joined, controls: data.controls === true, steers: data.steers === true, isListLost: data.isListLost === true, hasName: data.hasName === true, certificate: Object.hasOwn(OWN_SAYS, data.certificate) ? data.certificate : undefined, notices: Array.isArray(data.notices) ? data.notices.filter(one => typeof one?.text === 'string' && typeof one?.next === 'string') : [] };
     // The field opens with the saved name, and keeps what the owner is typing.
     if (!isTyping) typed = owner ?? '';
     return true;
@@ -150,7 +150,7 @@ function createMultiplayer(given) {
     const { data, refused } = await call('voice_multiplayer', change);
     acting = '';
     // A phone has its answer before the renewal, so only the computer's page can say how it went.
-    if (take(data)) done = change.renew && data.renewed !== true && !isPhone ? 'The certificate was not renewed. Check this computer\'s network, then try again.' : says;
+    if (take(data)) done = change.renew && data.renewed !== true && !isPhone ? 'The certificate was not renewed. Check this computer\'s network, then try again.' : `${says}${change.erase && state.hasName ? " Your own name's certificate files and settings entry stay." : ''}`;
     else said = typeof refused === 'string' ? refused : 'No answer came. It may have worked: open this again to see.';
     redraw();
   }
@@ -173,7 +173,7 @@ function createMultiplayer(given) {
 
   const renewing = () => [
     isPhone && line('cuts', 'Renewing cuts this page off: load it again afterwards.'),
-    press('renew', acting === 'renew' ? 'Renewing' : 'Renew certificate', () => act('renew', { renew: true }, isPhone ? 'The computer is renewing it. Load this page again, and go past the warning once more.' : 'Renewed. Each phone goes past the warning once more.')),
+    press('renew', acting === 'renew' ? 'Renewing' : 'Renew certificate', () => act('renew', { renew: true }, isPhone ? `The computer is renewing it. Load this page again${state.hasName ? '. Only at the address do you go past the warning once more.' : ', and go past the warning once more.'}` : `Renewed. ${state.hasName ? 'Phones that joined by address go' : 'Each phone goes'} past the warning once more.`)),
   ];
 
   /** Why nothing listens, with the press that ends it. */
@@ -185,6 +185,7 @@ function createMultiplayer(given) {
   const OWN_SAYS = {
     name: "No certificate warning should come. If one does, don't go past it.",
     fallback: 'Run your certificate tool first. This address shows a warning that the app never does. Use it only on your home network or its VPN.',
+    elsewhere: 'The name does not lead here, so this link uses the address and shows a warning that the app never does. Go past it only on your home network or its VPN.',
   };
   const WAYS = { name: ', by name', address: ', by address' };
 
@@ -209,7 +210,7 @@ function createMultiplayer(given) {
         ? h('div', { key: 'sure', role: 'group', 'aria-labelledby': 'erase-sure' },
           h('p', { id: 'erase-sure', class: 'small' }, `The room turns off, and each phone joins again${isPhone ? ', this one too' : ''}.`),
           h('div', { class: 'row' },
-            press('yes', 'Erase it', () => act('erase', { erase: true }, `Erased. Clear this site's data in each phone's browser too.${state.hasName ? " Your own name's certificate files and settings entry stay." : ''}`), { class: 'button remove' }),
+            press('yes', 'Erase it', () => act('erase', { erase: true }, "Erased. Clear this site's data in each phone's browser too."), { class: 'button remove' }),
             press('no', 'Keep it', () => { isErasing = false; redraw(); }, { id: 'multiplayer-safe' })))
         : press('erase', acting === 'erase' ? 'Erasing' : 'Erase phones, names and certificate', () => { isErasing = true; done = ''; redraw(); toSafe(); }, { class: 'button remove' })),
       inFrame && popOut && press('popout', 'Renew or erase in your browser', popOut),

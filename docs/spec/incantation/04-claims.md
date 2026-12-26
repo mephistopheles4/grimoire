@@ -159,19 +159,19 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C136.** A renewed pair of files is served within one check, and an open socket stays open. A pair that fails changes nothing that is served, and at the third check in a row brings a notice.
 
-**C137.** A pair that has ended, has not begun, is for another name, is self-signed, comes from an unknown authority, lacks its intermediate certificate, has another's key, does not parse or cannot be read is not served: the name's connection fails, the link goes back to the address, and one notice gives the reason and the next step, with no path and no error's text. A notice also comes when less than a quarter of the certificate's life is left, whether that life is 90, 45 or 6 days.
+**C137.** A pair that has ended, has not begun, is for another name, is self-signed, comes from an unknown authority, lacks its intermediate certificate, has another's key, does not parse or cannot be read is not served: the name's connection fails, the link goes back to the address, and one notice gives the reason and the next step, with no path and no error's text. That holds too for new files that cannot be used after the old ones ended. A notice also comes when less than a quarter of the certificate's life is left, whether that life is 90, 45 or 6 days.
 
-**C138.** A `phoneName` with a wrong part, and a settings file that does not parse, each bring a notice, and a file that does not parse leaves the last good name in use. The name is one full DNS name in lower case, with a dot, no port, no wildcard, and is no address, `localhost` or `.local` name; both paths are absolute.
+**C138.** A `phoneName` with a wrong part, and a settings file that does not parse, each bring a notice, and a file that does not parse leaves the last good name in use. A file that begins with a byte-order mark parses. The name is one full DNS name in lower case, with a dot, no port, no wildcard, and is no address, `localhost` or `.local` name; both paths are absolute.
 
 **C139.** While the certificate that the computer made is refused or has ended, a good certificate for the name keeps the room open and its sockets with it. A connection by address then fails, and a notice offers the renewal.
 
-**C140.** The link takes the name only while every address that a lookup gives is the room's own. Any other answer, or none, gives the address and a notice that holds no address. It closes nothing, a lookup that never answers does not hold up `off`, and a wrong answer is asked again at each check.
+**C140.** The link takes the name only while every address that a lookup gives is the room's own. Any other answer, or none, gives the address, words of its own beside it and a notice that holds no address. An answer about another name or address than those of now counts for nothing. It closes nothing, a lookup that never answers does not hold up `off`, and a wrong answer is asked again at each check.
 
-**C141.** A join code counts only on the way that the link of the moment uses, by name or by address, and a change of way makes a new one. A phone's key and its ticket count only on the way it joined by; a record that names no way joined by address.
+**C141.** A join code counts only on the way that the link of the moment uses, by name or by address, and a change of way makes a new one. Another name is another way. A phone's key and its ticket count only on the way it joined by; a record that names none joined by address.
 
-**C142.** `renew` and `erase` work with a name set and leave the person's own certificate files and the settings as they are. No file of the room holds the join code.
+**C142.** `renew` and `erase` work with a name set and leave the person's own certificate files and the settings as they are, and the answer to `erase` says so, also when the room was never on. No file of the room holds the join code.
 
-**C143.** The popup, and the typed replies in Claude Code, show each notice with its next step and how each phone joined. The words about the certificate follow the link: by name, that no warning should come, with no SHA-256; at the address in the name's place, that the certificate tool comes first.
+**C143.** The popup, and the typed replies in Claude Code, show each notice with its next step and how each phone joined. The words about the certificate follow the link: by name, that no warning should come, with no SHA-256; at the address in the name's place, that the certificate tool comes first, or that the name leads elsewhere. After a renewal only phones that joined by address are told of the warning.
 
 **C144.** The answer of `panel_room` that a model could get is a fixed list with no link, code, name or notice, and the panel's snapshot holds none of them. The replies to `on` and `link` name the name; the notices in the other typed replies do not.
 
@@ -193,7 +193,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C74.** The chat that holds voice gets the note that multiplayer is on once for each time it is turned on, however often the room closes and listens again.
 
-**C85.** While multiplayer is on, the Claude Code mod draws nothing above the prompt for it. The page's popup shows the join address, who has joined and why nothing listens, and, before anyone joins, what to answer a firewall that asks about Node. `run/network` holds the address alone, with no name.
+**C85.** While multiplayer is on, the Claude Code mod draws nothing above the prompt for it. The page's popup shows the join address, who has joined and why nothing listens, and, before anyone joins, what to answer a firewall that asks about Node. `run/network` holds the link alone, by address or by the owner's own name for the room (C140), with no name of a person.
 
 **C86.** On a joined phone, a sound socket that closes with nobody ending it is opened again with no press, after 1, 2, 4 and 8 seconds and then every 15, and at once when the browser is online or the page is in front again. With the mic open the same stream is taken again and nothing it heard in between is sent; after 2 minutes without a line the mic is closed.
 

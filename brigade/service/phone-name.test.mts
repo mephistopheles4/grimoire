@@ -13,7 +13,7 @@ import { loadBrigadeDeps } from './deps.ts';
 import { fakeAuthority, type Issued } from './fake-authority.mts';
 import { fakeCertificate } from './fake-certificate.mts';
 import { freePort } from './free-port.mts';
-import { DEFAULTS, readPhoneName } from './names.ts';
+import { DEFAULTS, readPhoneName, readSettings } from './names.ts';
 import { ADDRESS, CERT, NAME as PC, roomOptions } from './phone-kit.mts';
 import { openPhoneAccess, type PhoneOptions } from './phone.ts';
 import { openPhoneStore } from './phone-store.ts';
@@ -60,12 +60,12 @@ async function open(t: TestContext, { pair = GOOD, settings, lookup, own = CERT,
   const entry = JSON.stringify({ phoneName: { name: NAME, ...files } });
   if (settings !== null) set(settings ?? entry);
   const port = await freePort();
-  const held = { now: Date.now(), own, made: 0, erased: 0, codes: 0, counted: [] as string[], reads: 0, looked: 0, isHere: true };
+  const held = { address: ADDRESS, now: Date.now(), own, made: 0, erased: 0, codes: 0, counted: [] as string[], reads: 0, looked: 0, isHere: true };
   const access = openPhoneAccess({
     ws: WS,
     folder,
     port,
-    readNetwork: async () => (held.reads++, { address: ADDRESS, name: PC }),
+    readNetwork: async () => (held.reads++, { address: held.address, name: PC }),
     interfaces: () => 'a',
     certificate: {
       load: async () => (held.own === 'other' ? { refused: 'other' as const } : { tls: { cert: held.own.cert, key: held.own.key }, endsAt: held.own.endsAt, sha256: held.own.sha256 }),
@@ -174,7 +174,7 @@ test('C134: with no name in the settings the room, its link, its answers and its
   assert.equal((await ask(port, '/', { host: `${NAME}:${port}` })).status, 403);
   await joinBy(port, access.joinCode());
   assert.ok(!('way' in access.status().phones[0]));
-  assert.ok(!('way' in JSON.parse(readFileSync(join(folder, 'phones.json'), 'utf8'))[0]));
+  assert.ok(!('byName' in JSON.parse(readFileSync(join(folder, 'phones.json'), 'utf8'))[0]));
   // The entry in and out again, with no restart.
   set(entry);
   await check();
@@ -290,6 +290,24 @@ test('C137: a pair that ends while the room is open is served no more, and the n
 });
 
 // Holds incantation C137.
+test('C137: once the pair has ended, new files that cannot be used say why', async t => {
+  const { access, held, put, files, check, says } = await open(t, { own: { ...CERT, endsAt: GOOD.endsAt + 90 * 24 * 3600 * 1000 } });
+  held.now = GOOD.endsAt + 1000;
+  await check(2);
+  assert.deepEqual(says(), ['The certificate for {name} has ended, so the app on the phone does not open.'], 'the same files');
+  const [one, other] = [await authority.issue(NAME, { days: 200 }), await authority.issue(NAME)];
+  put({ cert: one.cert, key: other.key });
+  await check(2);
+  assert.deepEqual(says(), [`The certificate for {name} could not be used: ${OWN_PAIR_SAYS.key}. Phones cannot join by that name.`]);
+  rmSync(files.key);
+  await check();
+  assert.deepEqual(says(), [`The certificate for {name} could not be used: ${OWN_PAIR_SAYS.files}. Phones cannot join by that name.`]);
+  put(one);
+  await check();
+  assert.deepEqual([says(), access.status().certificate], [[], 'name']);
+});
+
+// Holds incantation C137.
 test('C137: the notice that nothing renewed the certificate comes under a quarter of its life, whatever that life is', async t => {
   for (const days of [90, 45, 6]) {
     for (const [share, isSaid] of [[0.74, false], [0.76, true]] as const) {
@@ -334,6 +352,8 @@ test('C138: the name is one full DNS name in lower case, and both paths are abso
   assert.deepEqual(read({ name: NAME, certificate, key: 7 }), { wrong: 'key' });
   for (const bad of ['text', 7, []]) assert.deepEqual(read(bad), { wrong: 'name' });
   assert.deepEqual(read(null), {});
+  writeFileSync(join(folder, 'settings.json'), `\uFEFF${JSON.stringify({ phonePort: 47000, phoneName: { name: NAME, certificate, key } })}`);
+  assert.deepEqual([readPhoneName(folder).hasOwnProperty('entry'), readSettings(folder).phonePort], [true, 47000], 'a mark that a Windows editor writes first');
 });
 
 // Holds incantation C139.
@@ -364,7 +384,7 @@ test('C140: the link takes the name only while it leads here, and a name that le
   for (const lookup of [async () => ['192.0.2.7'], async () => [ADDRESS, '192.0.2.7'], async () => [], async () => Promise.reject(new Error('ENOTFOUND'))]) {
     t.mock.timers.reset();
     const away = await open(t, { lookup });
-    assert.deepEqual([away.access.status().link, away.access.status().certificate, away.says()], [`https://${ADDRESS}:${away.port}/`, undefined, ['{name} does not lead to this computer.']]);
+    assert.deepEqual([away.access.status().link, away.access.status().certificate, away.says()], [`https://${ADDRESS}:${away.port}/`, 'elsewhere', ['{name} does not lead to this computer.']]);
     assert.ok(!JSON.stringify(away.access.status()).includes('192.0.2.7'), 'no address from the answer');
     assert.equal((await ask(away.port, '/', byName)).status, 200, 'it never stops the room');
   }
@@ -379,6 +399,22 @@ test('C140: a name that led elsewhere is asked again at each check, and takes th
   await check();
   await wait(() => access.status().link === `https://${NAME}:${port}/`, 'the link takes the name');
   assert.deepEqual(says(), []);
+});
+
+// Holds incantation C140.
+test('C140: an answer counts only for the name and the address it was asked about', async t => {
+  const answers: ((addresses: string[]) => void)[] = [];
+  const { access, port, held, check } = await open(t, { lookup: () => new Promise<string[]>(done => answers.push(done)), isOn: false });
+  const turnedOn = access.on();
+  await wait(() => answers.length === 1, 'the name is asked about');
+  held.address = '127.0.0.2';
+  await check();
+  answers[0]!([ADDRESS]);
+  await wait(() => answers.length === 2, 'it is asked about again');
+  assert.deepEqual([access.status().link, access.status().certificate], [`https://127.0.0.2:${port}/`, 'elsewhere']);
+  answers[1]!(['127.0.0.2']);
+  await turnedOn;
+  await wait(() => access.status().link === `https://${NAME}:${port}/`, 'the answer for the address of now counts');
 });
 
 // Holds incantation C140.
@@ -420,7 +456,7 @@ test('C141: a key counts only on the way its phone joined by, and a record that 
   set(entry);
   await check();
   assert.deepEqual(access.status().phones.map(({ way }) => way), ['name', 'address']);
-  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'phones.json'), 'utf8')).map((phone: { way?: string }) => phone.way), ['name', undefined]);
+  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'phones.json'), 'utf8')).map((phone: { byName?: string }) => phone.byName), [NAME, undefined]);
   assert.equal((await post(port, '/call', { ...byName, ...named })).status, 200);
   assert.equal((await post(port, '/call', named)).status, 401);
   assert.equal((await post(port, '/call', plain)).status, 200);
@@ -428,7 +464,36 @@ test('C141: a key counts only on the way its phone joined by, and a record that 
   // A ticket got by the name opens no socket by the address.
   const { json } = await post(port, '/ticket', { ...byName, ...named });
   assert.equal((await upgrade(port, { servername: `${PC}.local`, host: `${ADDRESS}:${port}`, ticket: json.ticket, cookie: named.cookie })).status, 401);
-  assert.deepEqual(openPhoneStore(folder).list().map(({ way }) => way), ['name', undefined]);
+  assert.deepEqual(openPhoneStore(folder).list().map(({ byName }) => byName), [NAME, undefined]);
+});
+
+// Holds incantation C141.
+test('C141: another name in the settings has a new code, and takes no code and no key of the old one', async t => {
+  const { access, port, folder, files, set, entry, check } = await open(t);
+  const old = access.joinCode();
+  const phone = keysOf(await joinBy(port, old, byName));
+  const two = await authority.issue('two.example.com');
+  const paths = { certificate: join(folder, 'two.crt'), key: join(folder, 'two.key') };
+  writeFileSync(paths.certificate, two.cert);
+  writeFileSync(paths.key, two.key);
+  set(JSON.stringify({ phoneName: { name: 'two.example.com', ...paths } }));
+  await check();
+  await wait(() => access.status().link === `https://two.example.com:${port}/`, 'the link takes the new name');
+  const byTwo = { servername: 'two.example.com', host: `two.example.com:${port}` };
+  assert.notEqual(access.joinCode(), old);
+  assert.deepEqual((await joinBy(port, old, byTwo)).json, { refused: PHONE_SAYS.code });
+  assert.equal((await post(port, '/call', { ...byTwo, ...phone })).status, 401);
+  assert.ok(existsSync(files.key));
+  set(entry);
+  await check();
+  assert.equal((await post(port, '/call', { ...byName, ...phone })).status, 200, 'at its own name it still counts');
+});
+
+// Holds incantation C142.
+test('C142: an erase before the room was ever on names what stays', async t => {
+  const { access, files } = await open(t, { isOn: false });
+  assert.equal((await access.erase()).ownName, NAME);
+  assert.ok(existsSync(files.key));
 });
 
 // Holds incantation C142.
@@ -470,7 +535,7 @@ test('C135: the voice server of Codex or Antigravity reads the same entry, serve
 });
 
 // Holds incantation C143, incantation C144.
-test("C144: the service's page and its typed on and link name the owner's name; no model's answer, no snapshot and no other reply does", async () => {
+test("C144: the service's page and its typed on and link name the owner's name; no model's answer of the panel, no snapshot and no notice in another reply does", async () => {
   const folder = join(work, `service-${places++}`);
   mkdirSync(join(folder, '.grimoire', 'incantation', 'run'), { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-name-${process.pid}-${places}` : join(folder, 's') };
@@ -490,10 +555,11 @@ test("C144: the service's page and its typed on and link name the owner's name; 
     const mod = await modOf(who, work);
     const on = await mod({ on: {} });
     assert.deepEqual([on.ownName, on.link], [NAME, `https://${NAME}:${port}/`]);
-    assert.match(on.notices[0].text, new RegExp(`^The certificate for ${NAME} ends on`));
+    const ends = (name: string) => `The certificate for ${name} ends on ${new Date(old.endsAt).toISOString().slice(0, 10)} and was not renewed.`;
+    assert.equal(on.notices[0].text, ends(NAME));
     const listed = await mod({ status: {} });
     assert.equal(listed.ownName, "the phone room's own name");
-    assert.match(listed.notices[0].text, /^The certificate for the phone room's own name ends on/);
+    assert.equal(listed.notices[0].text, ends("the phone room's own name"));
 
     const lead = '0b8f2c1e-0000-4000-8000-000000000003';
     await chat.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
@@ -502,7 +568,7 @@ test("C144: the service's page and its typed on and link name the owner's name; 
     const pc = await inBrowser.signIn();
     const { data } = await pc.call('panel_room');
     assert.deepEqual([data.hasName, data.certificate, data.notices.length], [true, 'name', 1]);
-    assert.ok(data.notices[0].text.includes(NAME));
+    assert.equal(data.notices[0].text, ends(NAME));
     const seen = JSON.stringify([await pc.snapshot(), ...(await Promise.all(['panel_room', 'panel_snapshot', 'status', 'read_autonomy'].map(name => inChat(name, true))))]);
     for (const own of [NAME, 'own.crt', 'was not renewed']) assert.ok(!seen.includes(own), own);
     const erased = await mod({ erase: {} });

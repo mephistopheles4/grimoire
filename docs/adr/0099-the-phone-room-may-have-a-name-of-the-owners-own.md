@@ -25,8 +25,9 @@ authority that browsers trust. It is optional. With none, the room is as it was.
 - **The link takes the name while its certificate is good and it leads to this computer.**
   Otherwise it is the address, with words of its own. Brigade looks the name up for that. The answer
   never closes the room.
-- **A join code and a key each count on one way,** by name or by address. A code or a key
-  taken at the address's certificate warning is worth nothing at the name.
+- **A join code and a key each count on one way,** by address or by the one name. A code or a key
+  taken at the address's certificate warning does not open the name. Such a key can still read the
+  current link by address, and whoever holds it can join by that.
 - **A good certificate for the name keeps the room open** while the computer's own is refused.
 - **Brigade knows nothing of a VPN.** Which one brings the phone to the home network is
   each person's own choice.

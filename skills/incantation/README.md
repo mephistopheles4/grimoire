@@ -405,7 +405,7 @@ knows nothing of your VPN. Set it up once:
 
 Within a minute, with nothing restarted, the QR code and the link take the name. No certificate warning should come; if one
 does, don't go past it. Join with the link, add the icon again from
-that page, and remove the phone's old row, which says **by address**. A phone joins once for each way, since the name is a
+that page, and remove the phone's old row, which says **by address**, and any row you don't know. A phone joins once for each way, since the name is a
 new place to its browser. On macOS and Linux it joins again each time the room was off, as in the table above.
 
 **What it costs you.**
@@ -414,8 +414,9 @@ new place to its browser. On macOS and Linux it joins again each time the room w
   anyone in your DNS provider's or registrar's account, with your DNS token, or who buys the domain after it lapses. **A private address and a VPN do not protect
   you against somebody who takes over your domain: your own phone would open their page and carry their commands to
   your computer.** Turn on two-step sign-in at both, and let the domain renew by itself.
-- **If you lose the domain or the token,** turn the room off, remove every phone and set a **new** name. The old name stays unsafe,
-  also after you get it back.
+- **If you lose the domain or the token,** first delete the token at your DNS provider, change that account's password and
+  take out records you don't know. Then turn the room off, remove every phone and set a **new** name. Take it in another
+  domain if you lost the domain, or if the token could change all of it. The old name stays unsafe, also after you get it back.
 - The name is public for good. Every certificate goes into public logs, and the DNS record shows the
   computer's private address. Neither lets anybody in. A wildcard certificate (`*.example.com`) keeps the name out of the logs, but every machine that
   holds its key can pose as Brigade.
@@ -425,7 +426,8 @@ new place to its browser. On macOS and Linux it joins again each time the room w
 
 **Keep the DNS token small.** At Cloudflare, make a token for the one zone, with **Zone / Zone / Read** and **Zone / DNS / Edit**. It
 can still change every record of that domain. To narrow it, add a `CNAME` from `_acme-challenge.brigade.example.com` to a
-name in a small zone that serves nothing else, and give the token that zone alone; lego follows it. Let only the daily job read the token.
+name in a small zone that serves nothing else, and give the token that zone alone; lego follows it. Let only the
+daily job read the token, and only your own account the certificate's key beside it.
 
 [A daily job for lego](../../docs/phone-room-name.md) has the commands for each system.
 

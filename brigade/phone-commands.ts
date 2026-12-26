@@ -53,7 +53,7 @@ export type PhoneStatus = {
   /** The owner's own name for the room, once the settings hold one; its words beside the link alone. */
   ownName?: string
   /** What the link's page has for a certificate: the name's own, or this computer's in its place. */
-  certificate?: 'name' | 'fallback'
+  certificate?: 'name' | 'fallback' | 'elsewhere'
   notices?: { text: string; next: string }[]
   phones: { id: string; person: string; phone: string; /** None from a service before marks. */ mark?: string; address: string; seenAt: number; way?: 'name' | 'address' }[]
 }
@@ -193,7 +193,7 @@ async function isMicOpen($: EngineInterface): Promise<boolean> {
 
 /** What a reply over Remote Control says beside the address: the reader is away from this computer. */
 async function awaySays($: EngineInterface, { oneNetwork, certificate }: PhoneStatus): Promise<string> {
-  const own = certificate === 'name' ? CERTIFICATE_SAYS.byName : certificate === 'fallback' ? `${CERTIFICATE_SAYS.fallback} ${CERTIFICATE_SAYS.compare}` : undefined
+  const own = certificate === 'name' ? CERTIFICATE_SAYS.byName : certificate ? `${CERTIFICATE_SAYS[certificate]} ${CERTIFICATE_SAYS.compare}` : undefined
   return `\n\n${own ? `${PHONE_COMMAND_SAYS.awayFirst}\n${own}` : oneNetwork ? PHONE_COMMAND_SAYS.awayOneNetwork : PHONE_COMMAND_SAYS.away}${(await isMicOpen($)) ? `\n${PHONE_COMMAND_SAYS.mic}` : ''}`
 }
 

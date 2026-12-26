@@ -1208,6 +1208,8 @@ test("C143: with the owner's own name the popup draws each notice with its next 
   assert.doesNotMatch(pop.textContent, /SHA-256|Go past/);
   assert.match(pop.textContent, /Pixel 8, by name.*Old, by address/);
   assert.doesNotMatch(pop.textContent, /NEXT:/);
+  await pressIn(pop, 'Renew certificate');
+  assert.doesNotMatch(pop.textContent, /Each phone goes past/, 'by name no phone goes past a warning');
   await pressIn(pop, 'Erase phones, names and certificate');
   await pressIn(pop, 'Erase it');
   assert.match(pop.textContent, /Your own name's certificate files and settings entry stay\./);
@@ -1215,6 +1217,9 @@ test("C143: with the owner's own name the popup draws each notice with its next 
   assert.ok(pop.textContent.includes(`Scan it, or open the link on the phone. ${CERTIFICATE_SAYS.fallback}`));
   assert.ok(pop.textContent.includes(`${CERTIFICATE_SAYS.fallback} ${CERTIFICATE_SAYS.compare}`));
   assert.match(pop.textContent, /The certificate for brigade\.example\.com has ended\.NEXT: Run your certificate tool\./);
+  await reopen({ ...base, link: 'https://192.168.1.23:47613/', certificate: 'elsewhere' });
+  assert.ok(pop.textContent.includes(`Scan it, or open the link on the phone. ${CERTIFICATE_SAYS.elsewhere}`));
+  assert.ok(pop.textContent.includes(`${CERTIFICATE_SAYS.elsewhere} ${CERTIFICATE_SAYS.compare}`));
 });
 
 test('S4.4: on a network that is not Private the popup says why nothing listens, and shows no code', async () => {

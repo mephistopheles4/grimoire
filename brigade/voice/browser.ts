@@ -100,8 +100,8 @@ export type Multiplayer = {
   isOn: boolean; link?: string; why?: string
   /** The owner set a name of their own for the room, whose certificate files and settings entry an erase leaves. */
   hasName?: true
-  /** The link takes the owner's own name, which brings no certificate warning, or the address in its place while the name's certificate is not good. */
-  certificate?: 'name' | 'fallback'
+  /** The link takes the owner's own name, which brings no certificate warning, or the address in its place while the name's certificate is not good or the name leads elsewhere. */
+  certificate?: 'name' | 'fallback' | 'elsewhere'
   /** What is wrong with that name or a certificate, and what to do. */
   notices?: { text: string; next: string }[]
   /** Who joins gets the Brigade page too, and steers there: the service's room alone (GRIM-680). */

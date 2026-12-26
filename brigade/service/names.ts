@@ -147,10 +147,13 @@ const isAgent = ([name, command]: [string, unknown]) =>
   /^[a-z0-9][a-z0-9-]{0,39}$/.test(name) && !BUILT_IN.includes(name) && Array.isArray(command) && command.length > 0 && command.every(word => typeof word === 'string' && word !== '')
 
 /** The settings in the data folder's `settings.json`. A missing or unusable one keeps its default. */
+/** The settings file's text, without the mark that some Windows editors begin a file with. */
+const settingsText = (folder: string): string => readFileSync(join(folder, 'settings.json'), 'utf8').replace(/^\uFEFF/, '')
+
 export function readSettings(folder: string): Settings {
   let given: { [key: string]: unknown } = {}
   try {
-    given = JSON.parse(readFileSync(join(folder, 'settings.json'), 'utf8')) ?? {}
+    given = JSON.parse(settingsText(folder)) ?? {}
   } catch {
     // No file, or one that is not JSON: the defaults hold.
   }
@@ -184,10 +187,9 @@ const LOCAL_NAME = /\.(?:local|localhost)$/
  * file is there and is no JSON. A person typed it, so nothing of it is dropped in silence.
  */
 export function readPhoneName(folder: string): { entry?: PhoneName } | { wrong: keyof PhoneName } | { isUnread: true } {
-  const file = join(folder, 'settings.json')
   let given: unknown
   try {
-    given = JSON.parse(readFileSync(file, 'utf8'))
+    given = JSON.parse(settingsText(folder))
   } catch (problem) {
     return (problem as { code?: string }).code === 'ENOENT' ? {} : { isUnread: true }
   }

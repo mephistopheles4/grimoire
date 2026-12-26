@@ -61,8 +61,8 @@ export type PhoneStatus = {
   isListLost?: true
   /** The owner's own name for the room, while the settings hold a usable one. */
   ownName?: string
-  /** What the link's page has for a certificate: the name's own, which brings no warning, or this computer's in its place. */
-  certificate?: 'name' | 'fallback'
+  /** What the link's page has for a certificate: the name's own, which brings no warning, or this computer's in its place, since the name's is not good or the name leads elsewhere. */
+  certificate?: 'name' | 'fallback' | 'elsewhere'
   /** What is wrong with the name, its certificate or this computer's, while the room is on: `{name}` in them is not filled in. */
   notices?: Notice[]
   phones: { id: string; person: string; phone: string; /** What a log and a message call this phone by, beside its names. */ mark: string; address: string; seenAt: number; /** How it joined, once the room has a name or had one. */ way?: Way }[]
@@ -452,8 +452,8 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   let why: Why | undefined
   /** Why this computer's own certificate serves nobody, while the owner's own name may keep the room open. */
   let selfWhy: Why | undefined
-  /** How the link of now leads here: the join code counts on that way alone. */
-  let linkWay: Way = 'address'
+  /** The owner's own name that the link of now takes, or undefined for the address: the join code counts on that way alone. */
+  let linkName: string | undefined
   let server: https.Server | undefined
   let at: { address: string; name?: string } | undefined
   let hosts: string[] = []
@@ -503,26 +503,25 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   if (new Set(named).size < named.length) throw new Error('two rooms behind the door name one path')
   const methods = new Map([...[...pages.keys()].map(path => [path, 'GET'] as const), ['/join', 'POST'] as const, ['/ticket', 'POST'] as const, ...[...calls.keys()].map(path => [path, 'POST'] as const)])
 
-  const own = openOwnName({ folder, now, looked: () => (settleWay(), changed()), ...options.ownName })
+  const own = openOwnName({ folder, now, looked: () => void (isClosed || (settleWay(), changed())), ...options.ownName })
 
   /**
    * The link takes the name while its certificate is good and it leads here. A change of way makes a new code, so a code
-   * caught at the address's warning joins nobody by the name. While a lookup runs, the way stays as it was.
+   * caught at the address's warning joins nobody by the name, and one of an old name nobody by the new.
    */
   function settleWay(): void {
-    const leadsHere = own.leadsHere()
-    const way: Way = !own.context() || leadsHere === false ? 'address' : leadsHere ? 'name' : linkWay
-    if (way === linkWay) return
-    linkWay = way
+    const name = own.context() && own.leadsHere() ? own.name() : undefined
+    if (name === linkName) return
+    linkName = name
     if (isOn) code = (options.newCode ?? makeJoinCode)()
   }
 
   /** The way that this connection came by, from the name it asked for in TLS, and what `Host` may say on it. None for a name whose certificate is not good, or an address with no certificate: a resumed session asks for none. */
-  function wayIn(socket: unknown): { way: Way; hosts: readonly string[] } | undefined {
+  function wayIn(socket: unknown): { name?: string; hosts: readonly string[] } | undefined {
     const asked = (socket as TLSSocket & { servername?: string | false | null }).servername
     const name = own.name()
-    if (name !== undefined && typeof asked === 'string' && asked.toLowerCase() === name) return own.context() ? { way: 'name', hosts: [`${name}:${port}`] } : undefined
-    return hosts.length > 0 ? { way: 'address', hosts } : undefined
+    if (name !== undefined && typeof asked === 'string' && asked.toLowerCase() === name) return own.context() ? { name, hosts: [`${name}:${port}`] } : undefined
+    return hosts.length > 0 ? { hosts } : undefined
   }
 
   /** Has each room do its part of an end. One that fails keeps no other from its own. */
@@ -838,7 +837,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   const phoneOf = (request: IncomingMessage): Phone | undefined => {
     const header = request.headers[KEY_HEADER]
     const from = wayIn(request.socket)
-    return from && store.find({ cookie: cookieOf(request, COOKIE), header: typeof header === 'string' ? header : undefined }, now(), from.way)
+    return from && store.find({ cookie: cookieOf(request, COOKIE), header: typeof header === 'string' ? header : undefined }, now(), from.name)
   }
 
   async function receive(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -848,7 +847,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       counted('refused: certificate')
       return void request.socket.destroy()
     }
-    if (from.way === 'name') response.setHeader('Strict-Transport-Security', STRICT)
+    if (from.name !== undefined) response.setHeader('Strict-Transport-Security', STRICT)
     // A website can point a name of its own at this computer.
     if (host === undefined || !from.hosts.includes(host)) return refuse(response, 403, 'host')
     const path = request.url ?? ''
@@ -906,8 +905,8 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       return replyJson(response, { refused: PHONE_SAYS.tries })
     }
     const given = codeOf(typed)
-    const way = wayIn(request.socket)?.way
-    if (code === undefined || given === undefined || way !== linkWay || !same(sha(given), sha(code))) {
+    const way = wayIn(request.socket)
+    if (code === undefined || given === undefined || !way || way.name !== linkName || !same(sha(given), sha(code))) {
       if (tried) tried.count += 1
       else wrongCodes.set(from, { count: 1, since: at })
       counted('refused: code')
@@ -916,7 +915,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     const personName = nameOf(person ?? '')
     const phoneName = nameOf(phone ?? '')
     if (personName === null || phoneName === null) return replyJson(response, { refused: PHONE_SAYS.name })
-    const joined = store.join(personName, phoneName, from, at, way)
+    const joined = store.join(personName, phoneName, from, at, way.name)
     if (!joined) return replyJson(response, { refused: PHONE_SAYS.full })
     changed()
     const { phone: record, key } = joined
@@ -955,7 +954,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     const cookie = cookieOf(request, COOKIE)
     if (!held || held.until < now() || cookie === undefined || !same(held.cookie, sha(cookie))) return no(401, 'ticket')
     const phone = store.list().find(({ id }) => id === held.id)
-    if (!phone || wayOf(phone) !== from.way) return no(401, 'key')
+    if (!phone || phone.byName !== from.name) return no(401, 'key')
     taker.take(roomPhone(phone), request, raw, head, ticket)
     return true
   }
@@ -969,8 +968,8 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     const ownName = own.name()
     const showsWay = ownName !== undefined || joined.some(phone => wayOf(phone) === 'name')
     const phones = joined.map(phone => ({ id: phone.id, person: phone.person, phone: phone.phone, mark: markOf(phone.id), address: phone.address, seenAt: phone.seenAt, ...(showsWay ? { way: wayOf(phone) } : {}) }))
-    const isByName = linkWay === 'name' && ownName !== undefined
-    const link = !server || !at ? undefined : isByName ? `https://${ownName}:${port}/` : hosts.length > 0 ? `https://${at.address}:${port}/` : undefined
+    const isByName = linkName !== undefined
+    const link = !server || !at ? undefined : isByName ? `https://${linkName}:${port}/` : hosts.length > 0 ? `https://${at.address}:${port}/` : undefined
     // The room is open by the name alone, and the name does not lead here.
     const shownWhy = why ?? (server && !link ? selfWhy : undefined)
     const notices = [...own.notices(), ...(link && selfWhy ? [OWN_NAME_SAYS.address] : [])]
@@ -979,7 +978,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       ...(oneNetwork ? { oneNetwork } : {}),
       ...(link ? { link } : {}),
       ...(isOn && shownWhy ? { why: shownWhy } : {}),
-      ...(ownName === undefined ? {} : { ownName, ...(link ? (isByName ? { certificate: 'name' as const } : own.context() ? {} : { certificate: 'fallback' as const }) : {}) }),
+      ...(ownName === undefined ? {} : { ownName, ...(link ? (isByName ? { certificate: 'name' as const } : { certificate: own.context() ? ('elsewhere' as const) : ('fallback' as const) }) : {}) }),
       ...(isOn && notices.length > 0 ? { notices } : {}),
       ...(cert ? { endsAt: cert.endsAt, sha256: cert.sha256 } : {}),
       ...(store.hasBad() ? { isListLost: true as const } : {}),
@@ -1070,6 +1069,8 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       }),
     erase: () =>
       inTurn(async () => {
+        // The answer says that the files of a name stay, also when the room was never on.
+        own.read()
         setSwitch(false)
         await tellClosed()
         stop('erase')

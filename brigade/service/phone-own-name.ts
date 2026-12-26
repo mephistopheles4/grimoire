@@ -32,6 +32,8 @@ type Fault = keyof typeof OWN_PAIR_SAYS
 type Pair = { context: SecureContext; from: number; endsAt: number }
 
 export type OwnName = {
+  /** Reads the entry alone afresh. */
+  read(): void
   /** Reads the entry afresh, and the files when one of them changed or the last read failed. */
   check(): Promise<void>
   /** The name, while the settings hold a usable entry. */
@@ -60,7 +62,7 @@ async function chainFault(context: SecureContext, name: string, roots: readonly 
   const server = new tls.TLSSocket(far as never, { isServer: true, secureContext: context })
   server.on('error', () => {})
   let timer: NodeJS.Timeout | undefined
-  const client = tls.connect({ socket: near as never, servername: name, ca: [...roots] })
+  const client = tls.connect({ socket: near as never, servername: name, ca: [...roots], rejectUnauthorized: true })
   try {
     return await new Promise<Fault | undefined>(done => {
       client.once('secureConnect', () => done(undefined))
@@ -108,6 +110,8 @@ export function openOwnName({ folder, now, looked, roots = tls.rootCertificates,
 
   /** The last answer, for one name and address, and the question under way. */
   let answer: { of: string; isHere: boolean } | undefined
+  /** What was asked about last. An answer about another name or address counts for nothing. */
+  let wanted: { of: string; address: string } | undefined
   let asking: { of: string; done: Promise<void> } | undefined
   /** The names whose lookup the system still works on: none is asked twice at once, however slow its DNS server is. */
   const under = new Set<string>()
@@ -152,43 +156,51 @@ export function openOwnName({ folder, now, looked, roots = tls.rootCertificates,
     fault = undefined
   }
 
+  function read(): void {
+    const found = readPhoneName(folder)
+    isUnread = 'isUnread' in found
+    // A file caught half saved, or typed wrong, changes nothing: the last good entry stays.
+    if ('isUnread' in found) return
+    wrong = 'wrong' in found ? found.wrong : undefined
+    take('entry' in found ? found.entry : undefined)
+  }
+
+  function look(address: string, isFresh: boolean): void {
+    if (!entry) return
+    const { name } = entry
+    const of = `${name} ${address}`
+    wanted = { of, address }
+    if (answer?.of !== of) answer = undefined
+    if (asking?.of === of || under.has(name) || (answer?.isHere && !isFresh)) return
+    under.add(name)
+    let timer: NodeJS.Timeout | undefined
+    const found = lookup(name).catch((): string[] => []).finally(() => under.delete(name))
+    const late = new Promise<string[]>(done => (timer = setTimeout(() => done([]), LOOKUP_MS)))
+    const mine = { of, done: Promise.resolve() }
+    mine.done = Promise.race([found, late]).then(addresses => {
+      clearTimeout(timer)
+      if (asking !== mine) return
+      asking = undefined
+      // Another name or address is in question since.
+      if (wanted?.of !== of) return void (wanted && look(wanted.address, true))
+      // A phone may take any of them.
+      answer = { of, isHere: addresses.length > 0 && addresses.every(one => one === address) }
+      looked()
+    })
+    asking = mine
+  }
+
   const isGood = () => entry !== undefined && pair !== undefined && now() < pair.endsAt
 
   return {
+    read,
     async check() {
-      const read = readPhoneName(folder)
-      isUnread = 'isUnread' in read
-      // A file caught half saved, or typed wrong, changes nothing: the last good entry stays.
-      if (!isUnread) {
-        wrong = 'wrong' in read ? read.wrong : undefined
-        take('entry' in read ? read.entry : undefined)
-      }
+      read()
       if (entry) await readPair(entry)
     },
     name: () => entry?.name,
     context: () => (isGood() ? pair?.context : undefined),
-    look(address, isFresh) {
-      if (!entry) return
-      const { name } = entry
-      const of = `${name} ${address}`
-      if (answer?.of !== of) answer = undefined
-      if (asking?.of === of || under.has(name) || (answer?.isHere && !isFresh)) return
-      under.add(name)
-      let timer: NodeJS.Timeout | undefined
-      const found = lookup(name).catch((): string[] => []).finally(() => under.delete(name))
-      const late = new Promise<string[]>(done => (timer = setTimeout(() => done([]), LOOKUP_MS)))
-      const mine = { of, done: Promise.resolve() }
-      mine.done = Promise.race([found, late]).then(addresses => {
-        clearTimeout(timer)
-        // Another name or address was asked about since.
-        if (asking !== mine) return
-        asking = undefined
-        // A phone may take any of them.
-        answer = { of, isHere: addresses.length > 0 && addresses.every(one => one === address) }
-        looked()
-      })
-      asking = mine
-    },
+    look,
     leadsHere: () => answer?.isHere,
     settled: async () => asking?.done,
     notices() {
@@ -198,8 +210,9 @@ export function openOwnName({ folder, now, looked, roots = tls.rootCertificates,
       if (!entry) return said
       const day = (at: number) => new Date(at).toISOString().slice(0, 10)
       if (!isGood()) {
-        const hasEnded = pair !== undefined || (fault?.fault === 'dates' && fault.endsAt !== undefined && fault.endsAt <= now())
-        said.push(hasEnded ? OWN_NAME_SAYS.ended : OWN_NAME_SAYS.never(fault?.fault ?? 'files'))
+        // Files that ended say that they did. New ones that cannot be used say why, once a tool has had the time to write them whole.
+        const isOver = fault?.fault === 'dates' && fault.endsAt !== undefined && fault.endsAt <= now()
+        said.push(isOver || (pair !== undefined && (fault?.checks ?? 0) < FAILS) ? OWN_NAME_SAYS.ended : OWN_NAME_SAYS.never(fault?.fault ?? 'files'))
       } else if (fault && fault.checks >= FAILS) said.push(OWN_NAME_SAYS.unusable(fault.fault))
       if (isGood() && pair && pair.endsAt - now() < (pair.endsAt - pair.from) / 4) said.push(OWN_NAME_SAYS.ends(day(pair.endsAt)))
       if (answer?.isHere === false) said.push(OWN_NAME_SAYS.elsewhere)
