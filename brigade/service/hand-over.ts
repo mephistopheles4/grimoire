@@ -23,16 +23,25 @@ export const MAX_CARRIED_TEXT = 40000
 /** The largest number a carried entry may have. */
 export const MAX_CARRIED_N = 2 ** 52
 const MAX_FILE_BYTES = 32 * 1024 * 1024
-const MAX_ITEMS = 1000
+/** The longest list the file may hold: a longer one fails the whole file. */
+export const MAX_ITEMS = 1000
 const MAX_KEY = 1000
 
 /** A message in a lead's inbox. `from` is the sending member's id, or the sending lead's (the oracle's included); '' for a lead the service has no id of. */
 export type CarriedLeadEntry = { n: number; kind: 'member' | 'lead'; from: string; text: string }
 /** A lead's inbox. `refused` and `oracleDropped` are GRIM-558's counts: the sends refused since the lead was last shown them, and the oracle messages its room dropped. */
-export type CarriedLead = { id: string; entries: CarriedLeadEntry[]; refused: number; oracleDropped: number }
+export type CarriedLead = { id: string; entries: CarriedLeadEntry[]; refused: number; oracleDropped: number; news?: CarriedNews[] }
+/**
+ * News of lost messages that a lead has not taken yet, by ids and a count alone: the next service writes the words, so
+ * the file never speaks as the service. `lost`: how many messages held for that member never arrived. `crash`: the
+ * members that were live, or held messages, at a crash.
+ */
+export type CarriedNews = { kind: 'lost'; member: string; count: number } | { kind: 'crash'; members: string[] }
 /** A message held for a member, in order. The owner's is a mark: its entry's number in the member's messages record, and its text's SHA-256. */
 export type CarriedHeld =
-  | { kind: 'lead' | 'otherLead'; text: string; urgent?: true }
+  | { kind: 'lead'; text: string; urgent?: true }
+  /** `from`: the sending lead's Brigade id, so it can be told if the message is lost. */
+  | { kind: 'otherLead'; from?: string; text: string; urgent?: true }
   | { kind: 'peer'; from: string; text: string; urgent?: true }
   | { kind: 'owner'; entry: number; digest: string; urgent?: true }
 /** Where a member's unread output begins in its messages record, and the SHA-256 of that output. */
@@ -55,9 +64,11 @@ const either = (...rules: Rule[]): Rule => v => rules.some(rule => rule(v))
 const kind = (...kinds: string[]): Rule => v => kinds.includes(v as string)
 
 const isEntry = shape({ n: v => positive(v) && (v as number) <= MAX_CARRIED_N, kind: kind('member', 'lead'), from: v => v === '' || id(v), text })
-const isLead = shape({ id, entries: few(isEntry), refused: count, oracleDropped: count })
+const isNews = either(shape({ kind: kind('lost'), member: id, count: positive }), shape({ kind: kind('crash'), members: few(id) }))
+const isLead = shape({ id, entries: few(isEntry), refused: count, oracleDropped: count, 'news?': few(isNews) })
 const isHeld = either(
-  shape({ kind: kind('lead', 'otherLead'), text, 'urgent?': urgent }),
+  shape({ kind: kind('lead'), text, 'urgent?': urgent }),
+  shape({ kind: kind('otherLead'), 'from?': id, text, 'urgent?': urgent }),
   shape({ kind: kind('peer'), from: id, text, 'urgent?': urgent }),
   shape({ kind: kind('owner'), entry: positive, digest, 'urgent?': urgent }),
 )

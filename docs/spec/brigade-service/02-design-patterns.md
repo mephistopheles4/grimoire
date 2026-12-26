@@ -88,6 +88,11 @@ own choice, so each resume sets the model and effort of the member's start
 again, and says so where the harness does not take them. A resume that fails
 puts the member's record back as it was. A service that stops by itself, or
 crashes, writes neither file.
+
+News of lost messages crosses a restart too, as a member's id and a count that
+the next service puts in its own words. For a crash, `holding.json` names, by id
+alone, the ended members that still hold messages: their records say stopped, so
+nothing else would show it. The next service reads it once and deletes it.
 [One service decision](../../adr/0042-one-service-per-account-and-one-per-test-copy.md) ·
 [Outside the app's job](../../adr/0083-windows-starts-the-brigade-service-outside-the-apps-job.md) ·
 [Restart decision](../../adr/0039-the-service-restarts-on-the-owners-word.md) ·

@@ -4,8 +4,8 @@
 
 import { createHash } from 'node:crypto'
 import { QUIET_MAX_MS, ROUTINE } from '../routine.ts'
-import { MAX_CARRIED_TEXT } from './hand-over.ts'
-import type { CarriedLead, CarriedLeadEntry } from './hand-over.ts'
+import { MAX_CARRIED_TEXT, MAX_ITEMS } from './hand-over.ts'
+import type { CarriedLead, CarriedLeadEntry, CarriedNews } from './hand-over.ts'
 import type { Settings } from './names.ts'
 import type { VoiceItem } from './room.ts'
 import { FIRST_LINES, INBOX_SAYS } from './words.ts'
@@ -54,6 +54,8 @@ type Held = {
   onSeen?: () => void
   /** It goes beside the lead's next answer and wakes nobody (GRIM-558): an oracle message within the minute, or a note within 5 minutes. */
   rides?: boolean
+  /** What a line of the service's own tells of lost messages, for a hand-over to carry it (brigade-service C189). */
+  news?: CarriedNews
   /** An oracle message's own text, before a count of dropped ones was put ahead of it. */
   base?: string
 }
@@ -293,9 +295,9 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
   }
 
   /** Puts a line of the service's own in a lead's inbox. One that rides wakes nobody. */
-  function put(id: string, { text, firstLine = FIRST_LINES.serviceToLead, folder, isRiding = false }: { text: string; firstLine?: string; folder?: string; isRiding?: boolean }): ServiceLine {
+  function put(id: string, { text, firstLine = FIRST_LINES.serviceToLead, folder, isRiding = false, news }: { text: string; firstLine?: string; folder?: string; isRiding?: boolean; news?: CarriedNews }): ServiceLine {
     const box = boxOf(id)
-    const held = add(box, { kind: 'service', text, firstLine, ...(folder === undefined ? {} : { folder }), ...(isRiding ? { rides: true } : {}) })
+    const held = add(box, { kind: 'service', text, firstLine, ...(folder === undefined ? {} : { folder }), ...(isRiding ? { rides: true } : {}), ...(news ? { news } : {}) })
     if (!isRiding) wakeAll(box)
     return held
   }
@@ -710,7 +712,7 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
 
   /**
    * Each inbox for a hand-over file: its members' and leads' messages, the oracle's as a lead's, each with its number. The
-   * owner's copies and the service's own lines are not carried (GRIM-558 D7).
+   * owner's copies are not carried, and of the service's own lines only its news of lost messages (GRIM-558 D7).
    */
   function carried(): CarriedLead[] {
     return [...boxes].flatMap(([id, box]) => {
@@ -721,7 +723,8 @@ export function openLeadInboxes({ settings, isOpen }: LeadInboxesOptions) {
       })
       // The refused and dropped counts go too, so the warnings survive the restart (GRIM-558 D7).
       const refused = refusedOf(box)
-      return entries.length > 0 || refused > 0 || box.oracleDropped > 0 ? [{ id, entries, refused, oracleDropped: box.oracleDropped }] : []
+      const news = box.held.flatMap(held => held.news ?? []).slice(-MAX_ITEMS)
+      return entries.length + news.length > 0 || refused > 0 || box.oracleDropped > 0 ? [{ id, entries, refused, oracleDropped: box.oracleDropped, ...(news.length > 0 ? { news } : {}) }] : []
     })
   }
 
