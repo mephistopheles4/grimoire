@@ -452,7 +452,7 @@ test('claim 10: the Owner, Pane and alarm entries are built in one fixed shape e
   assert.ok('value' in checkLog(JSON.stringify(log)));
   const [owner, shown, reload, alarm] = log.entries;
   assert.deepEqual([owner.question, owner.options, owner.pick, owner.why], ['Autonomy level', ['1 Manual', '2 Auto', '3 Turbo'], '3 Turbo', 'Set on the Brigade page']);
-  assert.deepEqual([shown.pick, shown.why, reload.why], ['1 Manual', 'The pane was shown again', 'The Brigade mod was reloaded']);
+  assert.deepEqual([shown.pick, shown.why, reload.why], ['1 Manual', 'The pane was shown again', 'The level kept from before could not be confirmed']);
   assert.deepEqual([alarm.pick, alarm.why], ['2 Auto', 'Changed, not from a press']);
   for (const e of log.entries) assert.equal(inFixedShape(e), true, e.source);
   // The tool's own entries are never held to these shapes.
@@ -464,7 +464,7 @@ test("C12, Test round 1's q3g: a clock time is kept only as a whole number of mi
   for (const bad of [8.64e15 + 1, -8.64e15 - 1, Number.MAX_SAFE_INTEGER, 1.5, NaN, Infinity, '5', undefined, null]) assert.equal(clockTime(bad), false, String(bad));
 });
 
-test("claim 25: a compaction's Pane entry has its own fixed shape, and each of the three whys reads only as itself", () => {
+test("claim 25: a compaction's Pane entry has its own fixed shape, and each of the three whys reads only as itself, a reload's in its old words too", () => {
   const base = (raw: unknown) => {
     const r = appendEntry(emptyLog(null), raw, { at: NOW, level: 1, read: new Map(), fixed: true });
     assert.ok('value' in r);
@@ -473,7 +473,7 @@ test("claim 25: a compaction's Pane entry has its own fixed shape, and each of t
   const compacted = base(paneEntry('compact'));
   assert.deepEqual([compacted.source, compacted.pick, compacted.why, compacted.undo], ['pane', '1 Manual', "The lead's context was compacted", 'Set the level on the Brigade page']);
   assert.ok('value' in checkLog(JSON.stringify({ ...emptyLog(null), next: 2, entries: [compacted] })));
-  for (const why of ['The pane was shown again', 'The Brigade mod was reloaded', "The lead's context was compacted"]) {
+  for (const why of ['The pane was shown again', 'The level kept from before could not be confirmed', 'The Brigade mod was reloaded', "The lead's context was compacted"]) {
     assert.equal(inFixedShape({ ...compacted, why }), true, why);
   }
   // Any other why is out of shape, the near misses included.

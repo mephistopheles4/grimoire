@@ -354,11 +354,10 @@ test('claim 6: a panel with no conversation chooses among the leads there are, a
   assert.equal((await listed())[0], A);
   await lead.call('log_decision', entry(), ofModel(B));
 
-  // The connection holds the level it set for a lead that it chose, until it ends.
+  // A level set for a lead that was chosen lasts past the connection that set it.
   await lead.press('panel_set_autonomy', { level: 2, lead: B }, null);
-  assert.equal(stored(B, 'autonomy').level, 2);
   await lead.close();
-  await waitFor(() => stored(B, 'autonomy').level === 1);
+  assert.equal((await (await app()).snapshot({ lead: B }, null)).autonomy.level, 2);
 });
 
 test('claim 6: a lead sees and steers its own members alone, and takes back those of a connection that has gone', async () => {
@@ -1639,10 +1638,9 @@ test('claim 9: a browser sets the level and the goal as the panel in the app doe
   await page.leave();
   assert.deepEqual(held(), [2, undefined]);
 
-  // The page is no reason for a level to stay up.
-  await (await inBrowser(web, lead)).snapshot({ lead: A });
+  // Nor does the end of the app's connection.
   await lead.close();
-  await waitFor(() => held()[0] === 1);
+  assert.equal((await (await app()).snapshot({ lead: A })).autonomy.level, 2);
 });
 
 test('claim 10, and brigade-panel C24 as GRIM-369 changed it: a page in a browser allows a request or a list entry, and allows a long input it has not loaded', async t => {

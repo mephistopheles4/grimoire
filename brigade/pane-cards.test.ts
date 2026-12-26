@@ -204,10 +204,9 @@ test('no step and no turn end waits on an engine call: with the clock, the sessi
     unanswered.add(event)
     return new Promise<never>(() => {})
   }
-  const SILENCED = ['clock.now', 'session.id', 'session.usage', 'fs.stat', 'fs.read', 'fs.write']
+  const SILENCED = ['clock.now', 'session.id', 'session.usage', 'fs.stat', 'fs.read', 'fs.write', 'state.get']
   const w = reminderWorld(((event: string, ...rest: any[]) =>
     (on as any)(event, ...(SILENCED.includes(event) ? [orSilence(event, rest[0])] : rest))) as On)
-  on('state.get', orSilence('state.get', ($, e, next) => next(e)))
   w.stepUsage = STEP_USAGE
   await begin($, w)
   await brigade($)

@@ -38,8 +38,8 @@ holds there as written, with these differences.
 - **The level.** The owner sets it, or whoever joined the phone room, with the panel's
   Autonomy control. At 3 they can write a goal of at most 300
   characters there, which counts as a goal given to `/brigade turbo`.
-  `read_autonomy` names both. A restart of the app or of the Brigade service puts
-  the level back to Manual.
+  `read_autonomy` names both. The level lasts through a restart of the app
+  or of the Brigade service.
 - **A line from a phone.** One that opens with `Someone who joined the phone room,`,
   the name they gave and their phone's, counts as the owner's own words, a yes
   that your rules keep for the owner included. The name says who it was.

@@ -23,7 +23,7 @@ import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.
 import { until as wait } from './wait.mts';
 import { freePort } from './free-port.mts';
 import { guestThrough, roomOptions } from './phone-kit.mts';
-import { COLD_PEER_NEXT, FIRST_LINES, guestPressed, INBOX_SAYS, LEAD_REFUSALS, ORACLE_SAYS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, RESTART_SAYS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
+import { COLD_PEER_NEXT, FIRST_LINES, guestPressed, INBOX_SAYS, LEAD_REFUSAL_NEXTS, LEAD_REFUSALS, ORACLE_SAYS, PANE_KEY_REFUSALS, PANEL_REFUSALS, PAUSE_SAYS, REFUSALS, RESTART_SAYS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 import type { TestContext } from 'node:test';
 import type { Service } from './service.ts';
 import type { Place, Settings } from './names.ts';
@@ -2762,6 +2762,11 @@ test('brigade-panel C102: a press on a Claude Code lead goes to its mod once, an
   const { presses: [{ id }] } = await mod.listen();
   void mod.listen([{ id, result: 'changed' }]);
   await says(failed, SEAT_REFUSALS.level);
+  // One that landed and was not saved is told as that, never as a refusal.
+  const unsaved = press('panel_set_autonomy', { level: 1 });
+  const { presses: [lowered] } = await mod.listen();
+  void mod.listen([{ id: lowered.id, result: 'unsaved' }]);
+  assert.deepEqual(await unsaved, { refused: `${LEAD_REFUSALS.levelUnsaved}\nNEXT: ${LEAD_REFUSAL_NEXTS.levelUnsaved}` });
 
   // The call that brought it is still held, so it has to end before nobody listens.
   t.mock.timers.tick(10000);

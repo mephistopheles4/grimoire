@@ -367,9 +367,9 @@ A6. **Lowering the level** tells the lead with the service's fixed notice. If th
 
 A7. Raising the level or changing the goal sends nothing. The lead sees it when it next reads its level. After a raise or a changed goal, the foot says for 10 seconds: `The lead sees this at its next step. If it is idle, write to it in its chat.`
 
-A8. The level falls to Manual by itself when the app or the service restarts. The service logs that as a decision with `source` `pane`. When the level is Manual and the newest entry in `history` with source `owner` or `pane` is a `pane` one, the explanation starts with `Set back to Manual when the app or the service restarted.` While a search is on, with no such entry among the loaded rows, it does not.
+A8. The level lasts through restarts of the app and of the service. It falls to Manual by itself only when a start can't confirm the level that was kept. The service logs that as a decision with `source` `pane`, unless the log can't be read or already ends at Manual. When the level is Manual and the newest entry in `history` with source `owner` or `pane` is a `pane` one, the explanation starts with `Set back to Manual: the level kept here could not be confirmed.` While a search is on, with no such entry among the loaded rows, it does not.
 
-A9. **A press on its top line closes the control to one line**, and opens it again (GRIM-573). The line is a button with the arrow of the page's groups, 36 px high at least. Closed, it reads `Autonomy: Turbo`, `since 14:14`, and at Turbo with no goal `No goal set`; after a fall as in A8 it ends with `Set back when the app or the service restarted`. It keeps its amber at Turbo. The level cannot change there. A refusal or a note about the level stands under the line. While the goal box is open there is no button, so the words in the box are never out of sight. The service remembers the choice, for every page and every lead, beside which plan usage is open. The change moves as X6 says.
+A9. **A press on its top line closes the control to one line**, and opens it again (GRIM-573). The line is a button with the arrow of the page's groups, 36 px high at least. Closed, it reads `Autonomy: Turbo`, `since 14:14`, and at Turbo with no goal `No goal set`; after a fall as in A8 it ends with `Set back: the level kept here could not be confirmed`. It keeps its amber at Turbo. The level cannot change there. A refusal or a note about the level stands under the line. While the goal box is open there is no button, so the words in the box are never out of sight. The service remembers the choice, for every page and every lead, beside which plan usage is open. The change moves as X6 says.
 
 ### The mic line
 
@@ -443,7 +443,7 @@ B8. **Back and forward**, of the browser or the mouse, go through the places the
 
 ### Errors, waiting and old data
 
-E1. **The service restarted.** The page goes on with the new one by itself. The level is Manual then (A8), and sessions other than Claude Code's have ended.
+E1. **The service restarted.** The page goes on with the new one by itself. The level is as it was (A8), and sessions other than Claude Code's have ended.
 
 E2. **The service does not answer.** The last data stays, with an amber line above the tabs: `Last updated at 14:18. The service does not answer. The panel keeps trying.` It shows after two questions in a row failed, with no answer or a refusal, and goes after one that did not. The time is that of the last answer that was no refusal, also when nothing had changed. While it shows, every button that calls the service is off, and so is **Send it**, because the card may have changed.
 

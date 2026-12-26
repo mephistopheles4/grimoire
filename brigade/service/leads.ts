@@ -4,14 +4,14 @@
 // write is synchronous, so they run one at a time, and reads one lead's folder alone (ADR 0017).
 // Nothing here is pruned but a decision archive's entries the owner read and did not flag (brigade-panel C10).
 
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import {
-  addMarks, appendEntry, archiveMove, changedTodos, checkArchive, checkAsk, checkInput, checkLog, checkMarks, dropsLiveMark, emptyLog, GOAL_MAX, leadFlagKeys, LEVEL_NAMES,
+  addMarks, appendEntry, archiveMove, changedTodos, checkArchive, checkAsk, checkInput, checkLog, checkMarks, dropsLiveMark, emptyLog, endsAtManual, GOAL_MAX, leadFlagKeys, LEVEL_NAMES,
   LEVEL_REPLIES, logAnswer, mapInput, markAllSet, markKey, MAX_ARCHIVE_BYTES, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, openWaitIds, guestEntry, ownerEntry, paneEntry, pruneArchive,
-  reviewCards, serializeArchive, serializeLog, serializeMarks, SHAPE_TAIL, TODO_WAIT_RULE, todosHaveOpenWaits, withArchive, withLeadFlags,
+  reviewCards, serializeArchive, serializeLog, serializeMarks, setByFrom, SHAPE_TAIL, standsInLog, TODO_WAIT_RULE, todosHaveOpenWaits, withArchive, withLeadFlags,
 } from '../decisions.ts'
-import type { ArchivePart, DecisionLog, Level, MarksFile, MarkState, ReadLog } from '../decisions.ts'
+import type { ArchivePart, DecisionLog, Level, MarksFile, MarkState, ReadLog, SetBy } from '../decisions.ts'
 import { isGuestName } from '../messages.ts'
 import { checkRoster, MAX_ROSTER_BYTES, oneLine, REPO, serialize, SESSION_ID, stampSince } from '../roster.ts'
 import { folderSpelling } from '../start.ts'
@@ -44,7 +44,7 @@ type Kept<T> = Checked<T | undefined>
 export type Ticks = { kind: 'ticks'; v: 1; ticking: Pair[]; done: string[] }
 
 /** `pane` is a level the service put back by itself. */
-export type Autonomy = { kind: 'autonomy'; v: 1; level: Level; setAt: number; goal?: string; source: 'owner' | 'pane'; /** The guest who set it, by name, where it was not the owner. */ guest?: string }
+export type Autonomy = { kind: 'autonomy'; v: 1; level: Level; setAt: number; goal?: string; source: 'owner' | 'pane'; /** The log entry that set it. */ entry?: SetBy; /** The guest who set it, by name, where it was not the owner. */ guest?: string }
 
 export type Meta = {
   id: string
@@ -95,11 +95,9 @@ export type Leads = {
   /** With `guest`, someone who joined the phone room set it, by name. */
   setAutonomy(lead: string, level: unknown, goal?: string, guest?: string): Checked<Autonomy & { previousLevel: Level }>
   meta(lead: string): Meta | undefined
-  /** The lead called on this connection. One with a panel makes the lead live and holds its level. */
+  /** The lead called on this connection. One with a panel makes the lead live. */
   seen(caller: Caller, lead: string): void
-  /** The lead's level lasts as long as this connection. */
-  hold(caller: Caller, lead: string): void
-  /** The connection ended or starts over: the levels that it alone held go back to 1. */
+  /** The connection ended or starts over. */
   release(caller: Caller): void
 }
 
@@ -145,6 +143,7 @@ export const isAutonomy = shape({
   setAt: count,
   'goal?': isLine(GOAL_MAX),
   source: v => v === 'owner' || v === 'pane',
+  'entry?': v => setByFrom(v) !== undefined,
   // A version from before guests reads such a level as unusable, which is level 1.
   'guest?': isGuestName,
 })
@@ -177,11 +176,9 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
   setGitHome(folder)
   const files = openFiles(folder)
   const home = join(folder, 'leads')
-  /** The leads each connection with a panel holds. */
-  const holding = new Map<string, Set<string>>()
   /** The connections with a panel that called for each lead, the last caller last. */
   const callers = new Map<string, Caller[]>()
-  /** The leads whose level could not be written, or not be read to put it back. Each is at 1 until a write lands, whatever its file still holds. */
+  /** The leads whose level could not be written, or not be checked at the start. Each is at 1 until a write lands, whatever its file still holds. */
   const unwritten = new Set<string>()
 
   function pathOf(lead: string, file: File): string {
@@ -451,11 +448,20 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     return found === undefined || found === 'unusable' ? { kind: 'autonomy', v: 1, level: 1, setAt: 0, source: 'pane' } : found
   }
 
+  // A level that cannot be written takes the file with it where that can be done, so the one before never comes back.
   function saveLevel(lead: string, next: Autonomy): boolean {
     const isSaved = save(lead, 'autonomy', next)
-    if (isSaved) unwritten.delete(lead)
-    else unwritten.add(lead)
-    return isSaved
+    if (isSaved) {
+      unwritten.delete(lead)
+      return true
+    }
+    unwritten.add(lead)
+    try {
+      rmSync(pathOf(lead, 'autonomy'), { force: true })
+    } catch (problem) {
+      files.error('lead autonomy', problem)
+    }
+    return false
   }
 
   function setAutonomy(lead: string, level: unknown, goal = '', guest?: string): Checked<Autonomy & { previousLevel: Level }> {
@@ -466,31 +472,39 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     const previousLevel = autonomy(lead).level
     const isLower = level === 1 || level < previousLevel
     const entry = guest !== undefined ? guestEntry(level, guest) : ownerEntry(level)
-    // A lower level is never held up by the log. Anything else needs its entry there first.
-    if (!isLower && 'error' in append(lead, entry, previousLevel, true)) return { error: LEVEL_REPLIES.notLogged }
-    const next: Autonomy = { kind: 'autonomy', v: 1, level, setAt: Date.now(), ...(clean ? { goal: clean } : {}), source: 'owner', ...(guest === undefined ? {} : { guest }) }
-    if (!saveLevel(lead, next)) return { error: LEAD_REFUSALS.levelUnwritten }
-    if (isLower && 'error' in append(lead, entry, level, true)) files.error('lead level entry', undefined)
+    // A lower level is never held up by the log, and is logged also when its file cannot be written. Anything else needs its entry.
+    const logged = append(lead, entry, isLower ? level : previousLevel, true)
+    if ('error' in logged) {
+      if (!isLower) return { error: LEVEL_REPLIES.notLogged }
+      files.error('lead level entry', undefined)
+    }
+    const setBy = 'value' in logged ? { entry: { id: logged.value.entry.id, at: logged.value.entry.at } } : {}
+    const next: Autonomy = { kind: 'autonomy', v: 1, level, setAt: Date.now(), ...(clean ? { goal: clean } : {}), source: 'owner', ...setBy, ...(guest === undefined ? {} : { guest }) }
+    if (!saveLevel(lead, next)) return { error: 'error' in logged && existsSync(pathOf(lead, 'autonomy')) ? LEAD_REFUSALS.levelUnkept : LEAD_REFUSALS.levelUnwritten }
     return { value: { ...next, previousLevel } }
   }
 
-  function reset(lead: string): void {
+  // brigade-panel C101: a level above 1 stays only while the log's last word on it is the entry that set it.
+  // With a log that cannot be read it is 1 for this run, and its file stays for the next.
+  function checkLevel(lead: string): void {
     if (load<Autonomy>(lead, 'autonomy', held(isAutonomy)) === 'unusable') unwritten.add(lead)
-    if (autonomy(lead).level === 1) return
+    const { level, entry } = autonomy(lead)
+    if (level === 1) return
+    const read = decisions(lead)
+    if ('error' in read) {
+      unwritten.add(lead)
+      return
+    }
+    const log = read.value ?? emptyLog(null)
+    if (standsInLog(log, level, entry)) return
     saveLevel(lead, { kind: 'autonomy', v: 1, level: 1, setAt: Date.now(), source: 'pane' })
-    if ('error' in append(lead, paneEntry('reload'), 1, true)) files.error('lead reset entry', undefined)
-  }
-
-  function hold({ connection }: Caller, lead: string): void {
-    const leads = holding.get(connection) ?? new Set()
-    holding.set(connection, leads.add(lead))
+    if (!endsAtManual(log) && 'error' in append(lead, paneEntry('reload'), 1, true)) files.error('lead reset entry', undefined)
   }
 
   const callersBut = (caller: Caller, lead: string) => (callers.get(lead) ?? []).filter(one => one !== caller)
 
   function seen(caller: Caller, lead: string): void {
     if (!hasPanel(caller)) return
-    hold(caller, lead)
     callers.set(lead, [...callersBut(caller, lead), caller])
   }
 
@@ -500,16 +514,10 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
       if (others.length > 0) callers.set(lead, others)
       else callers.delete(lead)
     }
-    const { connection } = caller
-    const leads = holding.get(connection) ?? []
-    holding.delete(connection)
-    const others = [...holding.values()]
-    for (const lead of leads) if (!others.some(open => open.has(lead))) reset(lead)
   }
 
-  // No level above 1 outlives the service that it was set in.
   mkdirSync(home, { recursive: true })
-  for (const lead of readdirSync(home)) if (SESSION_ID.test(lead)) reset(lead)
+  for (const lead of readdirSync(home)) if (SESSION_ID.test(lead)) checkLevel(lead)
 
-  return { all, noteHost, live: () => listed([...callers.keys()]), callerOf: lead => callers.get(lead)?.at(-1), roster, setRoster, ticks, toggleTodo, decisions, logDecision, marks, mark: (lead, state, entries) => mark(lead, state, entries), review, toReview, markAllRead, autonomy, setAutonomy, meta, seen, hold, release }
+  return { all, noteHost, live: () => listed([...callers.keys()]), callerOf: lead => callers.get(lead)?.at(-1), roster, setRoster, ticks, toggleTodo, decisions, logDecision, marks, mark: (lead, state, entries) => mark(lead, state, entries), review, toReview, markAllRead, autonomy, setAutonomy, meta, seen, release }
 }

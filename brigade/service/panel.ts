@@ -50,7 +50,7 @@ import type { Usage } from './usage.ts'
 import type { Multiplayer } from '../voice/browser.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
-import { APP_WORDS, guestPressed, joinedBy, LEAD_REFUSALS, PANE_KEY_REFUSALS, ownerLineOf, PANEL_REFUSALS, panelSentenceOf, POLICY_SAYS, refusalText, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, TERMINAL_SAYS, WEB_SAYS } from './words.ts'
+import { APP_WORDS, guestPressed, joinedBy, LEAD_REFUSAL_NEXTS, LEAD_REFUSALS, PANE_KEY_REFUSALS, ownerLineOf, PANEL_REFUSALS, panelSentenceOf, POLICY_SAYS, refusalText, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, TERMINAL_SAYS, WEB_SAYS } from './words.ts'
 import { randomMark } from './wakes.ts'
 import type { View } from '../view-shape.mjs'
 import type { Wake, WakeOutcome, Wakes } from './wakes.ts'
@@ -671,8 +671,6 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     if (goal !== undefined && typeof goal !== 'string') return { refused: PANEL_REFUSALS.input }
     // It can be the first that is kept of a chat.
     leads.noteHost(who, lead)
-    // The level lasts as long as a connection holds it, and a chosen lead has none that it called on.
-    leads.hold(who, lead)
     return kept(leads.setAutonomy(lead, level, goal, guestOf(presser)), set => {
       // The page tells the chat of a lower level, so a wake note waits until that line's turn is likely over.
       if (pageOf(who.host) && set.level < set.previousLevel) wakes?.autonomyDropped(lead)
@@ -779,7 +777,9 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
       // The presses that no record of theirs names a guest for (./members.ts notes its own).
       if (guestOf(presser) !== undefined && !('refused' in given) && UNNAMED.includes(tool as string)) files.noted({ what: tool as string, by: 'guest' })
       if (!('refused' in given)) return given.data ? { data: given.data } : {}
-      return { refused: given.refused === SEAT_REFUSALS.unheard ? `${given.refused}\nNEXT: ${SEAT_REFUSAL_NEXTS.unheard}` : refusalText(given) }
+      // These two are no refusal: nobody took the press, or it landed and was not saved.
+      const plain = { [SEAT_REFUSALS.unheard]: SEAT_REFUSAL_NEXTS.unheard, [LEAD_REFUSALS.levelUnsaved]: LEAD_REFUSAL_NEXTS.levelUnsaved }[given.refused]
+      return { refused: plain === undefined ? refusalText(given) : `${given.refused}\nNEXT: ${plain}` }
     },
   }
 }
