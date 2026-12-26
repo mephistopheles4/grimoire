@@ -6,7 +6,7 @@
 import type { RunOptions } from './processes.ts';
 
 /** One check of a pull request: a check run, or an older commit status when it has a `context`. */
-export type Check = { name?: string; context?: string; conclusion?: string | null; state?: string; at?: string; event?: string; app?: string; workflow?: string };
+export type Check = { name?: string; context?: string; conclusion?: string | null; state?: string; at?: string; event?: string; app?: string; workflow?: string; run?: number };
 export type Review = { id: string; state: string; as?: string; by?: string; oid?: string };
 export type Pull = {
   number: number; title: string; state: string; isDraft: boolean; additions: number; deletions: number; updatedAt: string; url: string;
@@ -139,11 +139,11 @@ const paged = (list: readonly unknown[]) => ({ first, last, after, before }: Rec
 
 const actor = (login: string) => ({ __typename: 'Actor', login });
 
-function checkNode({ name, context, conclusion = null, state, at = '2026-12-01T00:00:00Z', event = 'pull_request', app = 'github-actions', workflow = 'ci' }: Check) {
+function checkNode({ name, context, conclusion = null, state, at = '2026-12-01T00:00:00Z', event = 'pull_request', app = 'github-actions', workflow = 'ci', run = 1 }: Check) {
   if (context !== undefined) return { __typename: 'StatusContext', context, state, createdAt: at };
   return {
     __typename: 'CheckRun', name, conclusion, startedAt: at,
-    checkSuite: { __typename: 'CheckSuite', app: { __typename: 'App', slug: app }, workflowRun: { __typename: 'WorkflowRun', event, workflow: { __typename: 'Workflow', name: workflow } } },
+    checkSuite: { __typename: 'CheckSuite', app: { __typename: 'App', slug: app }, workflowRun: { __typename: 'WorkflowRun', event, runNumber: run, workflow: { __typename: 'Workflow', name: workflow } } },
   };
 }
 
