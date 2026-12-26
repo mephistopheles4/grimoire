@@ -329,6 +329,25 @@ test('brigade-service C192 (GRIM-772): a member that ends before it took news of
   assert.equal(count(at.inbox(at.lead), INBOX_SAYS.lostHeld('a', 1)), 1);
 });
 
+test('brigade-service C192 (GRIM-772): news that a program refuses only after it was given its next message is told to the lead', async t => {
+  const at = await threeHeld(t);
+  at.b.events.state('working');
+  assert.equal(await at.call(at.lead, 'send', { member: 'b', message: 'Look at the sun.' }), 'held');
+  await at.call(at.lead, 'stop', { member: 'a' });
+  at.forget();
+  const { promise, reject } = Promise.withResolvers<void>();
+  at.b.problem = promise;
+  at.b.events.state('idle');
+  await settle();
+  at.b.problem = undefined;
+  at.b.events.state('idle');
+  await settle();
+  assert.equal(at.b.sent.at(-1), 'Look at the sun.');
+  reject(new Error('refused'));
+  await settle();
+  assert.equal(count(at.inbox(at.lead), INBOX_SAYS.lostHeld('a', 1)), 1);
+});
+
 test('brigade-service C192 (GRIM-772): what a member sent its helper is told to that member\'s lead of now, after a restart and a take-over', async t => {
   const at = await threeHeld(t);
   at.harness.members.get('b')!.events.state('working');

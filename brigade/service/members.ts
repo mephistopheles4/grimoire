@@ -280,7 +280,7 @@ type Member = {
   /** The service's own messages for it, which go ahead of any held one (brigade-service C26). `lost`: news for its lead, should it end first (C192). */
   notices: Notice[]
   /** News of lost messages that its program was sent and has not taken yet: a crash, or its end, still loses it. */
-  newsOut?: Notice['lost']
+  newsOut: NonNullable<Notice['lost']>[]
   /** Its lead paused it: no message is handed to it until its lead's next send (brigade-service C22). In memory alone. */
   paused?: boolean
   /** When its turn under way began. */
@@ -787,7 +787,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   let handOverNote: string | undefined
 
   function add(record: DispatchRecord): Member {
-    const member: Member = { record, calledAt: 0, asks: [], held: [], wakes: [], notices: [], reports: [], tellings: {}, unread: '', isUnreadCut: false, watchers: new Set(), givenUp: new AbortController(), met: new AbortController() }
+    const member: Member = { record, calledAt: 0, asks: [], held: [], wakes: [], notices: [], newsOut: [], reports: [], tellings: {}, unread: '', isUnreadCut: false, watchers: new Set(), givenUp: new AbortController(), met: new AbortController() }
     members.set(record.id, member)
     return member
   }
@@ -1005,12 +1005,12 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (reason) record.reason = reason
     else delete record.reason
     const lost = isLive(record) ? [] : member.held
-    const unread = isLive(record) ? [] : [...(member.newsOut ? [{ lost: member.newsOut }] : []), ...member.notices]
+    const unread = isLive(record) ? [] : [...member.newsOut.map(lost => ({ lost })), ...member.notices]
     if (!isLive(record)) {
       room.gone(record.id)
       member.held = []
       member.notices = []
-      member.newsOut = undefined
+      member.newsOut = []
       member.goOn = undefined
       member.paused = false
       clearTimeout(member.waking)
@@ -1089,7 +1089,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
 
   function saveHolding(holders: readonly Member[]): void {
     // News for a member that works waits for its turn to end, in memory alone.
-    const onTheWay = [...members.values()].flatMap(({ notices, newsOut }) => [newsOut, ...notices.map(({ lost }) => lost)].flatMap(lost => lost?.member ?? []))
+    const onTheWay = [...members.values()].flatMap(({ notices, newsOut }) => [...newsOut, ...notices.map(({ lost }) => lost)].flatMap(lost => lost?.member ?? []))
     const notResumed = [...members.values()].flatMap((member): NotResumed[] => {
       const { record, notResumed: why, untold } = member
       if (isLive(record)) return []
@@ -1282,12 +1282,12 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       if (held.owner) markDelivery(member, held.owner, 'delivered')
     }
     const news = notice?.lost
-    member.newsOut = news
+    if (news) member.newsOut.push(news)
     move(member, 'working')
     const sent = held ? running.send(withOutNotice(member, held.text), held.firstLine) : running.send(withOutNotice(member, (notice as Notice).text), FIRST_LINES.service)
     const taken = () => {
-      if (!news || member.newsOut !== news) return
-      member.newsOut = undefined
+      if (!news || !member.newsOut.includes(news)) return
+      member.newsOut = member.newsOut.filter(one => one !== news)
       noteHolding()
     }
     sent.then(taken, problem => {

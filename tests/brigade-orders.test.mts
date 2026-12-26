@@ -116,6 +116,8 @@ const KNOWN: Event[][] = [
   // News that was copied as a lead took over, and then the two leads become one.
   [...HELD, stop('a'), at('leave', 0), takeOver('b', 1), takeOver('a', 1), at('join', 1)],
   [...HELD, stop('a'), at('leave', 0), takeOver('b', 1), takeOver('a', 1), at('return', 0), at('join', 0)],
+  // Both had read the copied news, so the join hides no later loss.
+  [...HELD, stop('a'), at('leave', 0), takeOver('b', 1), takeOver('a', 1), at('return', 0), ...READ, { do: 'resume', member: 'a', by: 1 }, begins('a'), { do: 'send', to: 'a', from: 0 }, stop('a', 1), at('join', 0)],
   // A message of the lead's own is lost after another took the member over: the one that sent it hears.
   [begins('a'), { do: 'send', to: 'a', from: 0 }, restart('later', [false, true]), takeOver('a', 1), stop('a', 1)],
   [begins('a'), { do: 'send', to: 'a', from: 0 }, at('leave', 0), takeOver('a', 1), restart('later'), stop('a', 1)],
@@ -247,6 +249,8 @@ async function world(isSteering: boolean, salt: number) {
   /** How much of the news both leads were owed, and, once they are one, how much of that lead's news is there twice: it has to hear that once. */
   const shared: Record<Name, number> = { a: 0, b: 0 };
   const twice: Record<Name, number>[] = [{ a: 0, b: 0 }, { a: 0, b: 0 }];
+  /** The leads that have read their part of `shared`. */
+  const hasRead: Record<Name, Set<Lead>> = { a: new Set(), b: new Set() };
   /** The members that a crash took messages from, until each lead heard their names. */
   const crashed: Set<Name>[] = [new Set(), new Set()];
   /** Those that its news may name: one that waited to resume, when its turn had come, and one that held the owner's messages alone. */
@@ -328,6 +332,11 @@ async function world(isSteering: boolean, salt: number) {
     }
     assert.deepEqual(waiting[lead], [], `C192: what lead ${lead} was sent and its inbox did not give it`);
     members.written(signal, true);
+    for (const name of NAMES) {
+      // What was there twice was told, once or twice.
+      twice[lead]![name] = Math.max(0, Math.min(twice[lead]![name], lostOf[lead]![name] - heard[lead]![name]));
+      if (hasRead[name].add(lead).size === 2) shared[name] = 0;
+    }
   };
   /** A chat with no id of its own is a new lead from its first call on. */
   const begin = async (lead: Lead) => {
@@ -514,6 +523,7 @@ async function world(isSteering: boolean, salt: number) {
             copies[name] += owed;
             lostOf[by]![name] += owed;
             shared[name] += owed;
+            hasRead[name].clear();
             twice[by]![name] += Math.min(owed, twice[before]![name]);
           }
           copied[before]![name] = Math.max(copied[before]![name], lostOf[before]![name]);
