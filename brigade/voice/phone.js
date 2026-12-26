@@ -29,7 +29,7 @@ function connectHost() {
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   // A second link tapped in the same tab changes only this part, which loads nothing by itself.
   addEventListener('hashchange', () => /^#join=/.test(location.hash) && location.reload());
-  // --- the page's calls: two at a time, the long call and one other: the computer takes three connections from one phone, and a sound socket that opens is the third ---
+  // --- the page's calls: two at a time, the long call and one other: the computer takes five connections from one phone, and a sound socket that opens and the browser's own two are the others ---
 
   let running = 0;
   /** The calls that wait for their turn: a press first, then the long call, then a look. */

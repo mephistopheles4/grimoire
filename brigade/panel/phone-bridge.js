@@ -107,7 +107,7 @@ function connectHost() {
   return connectPage({
     path: '/brigade/call',
     isPhone: true,
-    // The computer takes three connections from one phone, and the Incantation page's line can be the third.
+    // The computer takes five connections from one phone, and the browser's own two and the Incantation page's line can be three of them.
     maxCalls: 2,
     end: { title: 'This phone is out of the room.', says: ['The room is off. Once it is on, load this page again.'] },
     post,

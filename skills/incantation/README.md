@@ -359,6 +359,21 @@ it there, a report is welcome as a
 [GitHub issue](https://github.com/mephistopheles4/grimoire/issues). Leave out the
 address and the link.
 
+**Keep it on your home screen.** Open the Brigade page on the phone and choose **Add to
+Home screen** in the browser's menu. The icon opens the Brigade page. It holds no join code, so
+nobody joins with it alone.
+
+- **Android** has not been tried with this certificate. The icon should open in a browser tab, with the certificate
+  warning as often as in the table above.
+- **iPhone** has not been tried either. Safari may open the icon as an app that keeps its own sign-in: **Join
+  on this phone** then comes up there once, and takes the code that the computer shows. If the app shows an empty page, add
+  the icon again with **Open as Web App** turned off.
+- **If the browser says that it can't reach the page,** the room is off, the computer is off or asleep, or
+  your phone is not on the home network or its VPN.
+- **When the computer gets a new address,** the icon leads nowhere. Join again and add a new one.
+- **In Codex and Antigravity,** when their voice holds the room, the icon opens a page that says so, with a
+  link to Voice.
+
 **If no phone can connect,** look at the computer's firewall. Grimoire changes no
 firewall.
 

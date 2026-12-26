@@ -95,6 +95,16 @@ the paths. The groundtrack mark keeps its `transform` on purpose: the source
 coordinates are the concentric-arc construction and are easier to reason about
 intact.
 
+## The home screen icons
+
+[`brigade/panel/icons/`](../../brigade/panel/icons) holds the icons of the phone
+room's pages: `head-chef-mark.svg` as PNGs, since a phone's home screen takes no
+SVG. The mark's ground fills the whole square, with no
+transparency, and its drawing stands at 92% on the plain icons, 88% on iOS's and
+76% on the maskable one, which keeps it inside any shape Android cuts. Here is each as the phone shows it:
+
+![The icon as it is, in Android's circle and in iOS's rounded square](head-chef/home-screen-icons.png)
+
 ## The cards
 
 `grimoire-card.svg`, `eagle-eye-card.svg`, `groundtrack-card.svg`,

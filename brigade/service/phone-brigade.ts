@@ -2,6 +2,7 @@
 // only a call that passed every check, with the joined phone it came from. It says which calls a phone may make and who is
 // calling: the page's own answers do the rest, as for the page on this computer.
 
+import { PHONE_APP } from '../panel/phone-app.ts'
 import { presserOf } from './phone-store.ts'
 import type { Presser } from './phone-store.ts'
 import type { After, DoorRoom, DoorSide, RoomPhone } from './room-door.ts'
@@ -71,9 +72,9 @@ export function openBrigadeRoom({ page, answer }: BrigadeRoomOptions, { failed }
 
 /** Where an app's voice server has the room: its process has no Brigade page, and `/brigade` says so. */
 export function openNoBrigadeRoom(): DoorRoom {
-  const body = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Brigade</title><h1>Voice only</h1><p>${PHONE_BRIGADE_SAYS.voiceOnly}</p><p><a href="/">Voice</a></p>`
+  const body = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Brigade</title>${PHONE_APP.head}<h1>Voice only</h1><p>${PHONE_BRIGADE_SAYS.voiceOnly}</p><p><a href="/">Voice</a></p>`
   return {
-    pages: new Map([['/brigade', () => ({ body, type: 'text/html; charset=utf-8', policy: "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" })]]),
+    pages: new Map([['/brigade', () => ({ body, type: 'text/html; charset=utf-8', policy: `default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'${PHONE_APP.policy}` })]]),
     calls: new Map(),
     cut: () => {},
     drop: () => {},

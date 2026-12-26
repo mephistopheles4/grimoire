@@ -14,6 +14,7 @@ import type { Socket } from 'node:net'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { finished } from 'node:stream/promises'
+import { phoneAppFiles } from '../panel/phone-app.ts'
 import { foldName, markOf, nameOf, openPhoneStore, tagOf, UNUSED_MS } from './phone-store.ts'
 import type { Phone, PhoneStore } from './phone-store.ts'
 import { samePlace } from './phone-place.ts'
@@ -96,7 +97,7 @@ export type DoorOptions = {
 }
 
 /** What a room serves by one path to anyone who reaches the door at `host`, joined or not: it holds no data. None answers as a path nobody has. */
-export type Served = (host: string) => { body: string; type: string; policy: string | undefined } | undefined
+export type Served = (host: string) => { body: string | Buffer; type: string; policy: string | undefined } | undefined
 
 /** A joined phone as a room knows it: never its address, its times or the hash of its key. */
 export type RoomPhone = Pick<Phone, 'id' | 'person' | 'phone' | 'isGuest'>
@@ -191,14 +192,15 @@ const HANDSHAKE_MS = 10 * 1000
 const HEADERS_MS = 10 * 1000
 const CALL_MS = 30 * 1000
 const TICKET_MS = 30 * 1000
-/** Six phones, each with its sound socket and the three connections below. */
-const MAX_CONNECTIONS = 24
+/** Eight addresses, each with the five connections below. */
+const MAX_CONNECTIONS = 40
 /**
  * Connections from one address that are no open socket. A phone's page makes two calls at once (brigade/voice/phone.js), and its
  * sound socket is a third until it upgrades: on a slow line all three are under way together, and with 2 the phone lost its line.
+ * The browser asks for the manifest and an icon beside them (../panel/phone-app.ts).
  */
-const MAX_PER_ADDRESS = 3
-/** Open sockets from one address: a phone keeps one while it calls, so a socket leaves the 3 above, and counts here (S7.4). */
+const MAX_PER_ADDRESS = 5
+/** Open sockets from one address: a phone keeps one while it calls, so a socket leaves the 5 above, and counts here (S7.4). */
 const MAX_SOCKETS_PER_ADDRESS = 2
 const MAX_BODY = 64 * 1024
 /** Wrong join codes one address may send in a minute; past it, its joins are refused before the code is checked (S6.1). */
@@ -215,7 +217,7 @@ const HEADERS = {
 }
 
 
-async function reply(response: ServerResponse, status: number, body = '', headers: { [name: string]: string | string[] } = {}): Promise<void> {
+async function reply(response: ServerResponse, status: number, body: string | Buffer = '', headers: { [name: string]: string | string[] } = {}): Promise<void> {
   response.writeHead(status, { ...HEADERS, ...headers }).end(body)
   await finished(response).catch(() => {})
 }
@@ -475,9 +477,11 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       failed,
       changed,
     }))
-  const pages = new Map(rooms.flatMap(room => [...room.pages]))
+  /** The app's files are the door's own, so the room of each host has them. */
+  const files = new Map<string, Served>([...phoneAppFiles()].map(([path, file]) => [path, () => ({ ...file, policy: undefined })]))
+  const pages = new Map([...files, ...rooms.flatMap(room => [...room.pages])])
   const calls = new Map(rooms.flatMap(room => [...room.calls]))
-  const named = ['/join', '/ticket', ...rooms.flatMap(room => [...room.pages.keys(), ...room.calls.keys(), ...(room.sockets?.paths ?? [])])]
+  const named = ['/join', '/ticket', ...files.keys(), ...rooms.flatMap(room => [...room.pages.keys(), ...room.calls.keys(), ...(room.sockets?.paths ?? [])])]
   if (new Set(named).size < named.length) throw new Error('two rooms behind the door name one path')
   const methods = new Map([...[...pages.keys()].map(path => [path, 'GET'] as const), ['/join', 'POST'] as const, ['/ticket', 'POST'] as const, ...[...calls.keys()].map(path => [path, 'POST'] as const)])
 
@@ -712,7 +716,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       if (left > 0) perAddress.set(from, left)
       else perAddress.delete(from)
     }
-    /** Connections, by address and port, that became a phone's one socket: they count toward the 8 and the address's sockets, not its 3. */
+    /** Connections, by address and port, that became a phone's one socket: they count toward the room's and the address's sockets, not its 5. */
     const asSocket = new Set<string>()
     const socketsAt = new Map<string, number>()
     const begun = sleeps

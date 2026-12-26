@@ -151,6 +151,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C50.** The phone room caps connections and sound sockets per address and limits failed join attempts from an address.
 
+**C133.** Each page of the phone room, the "Voice only" page of a page app's room included, links one web app manifest, **Brigade**, which starts at `/brigade`. The room serves it and its icons to anyone who reaches its address, joined or not, and they hold no join code, name or address of the computer. The pages on the computer link none.
+
 **C53.** The skill's default group mode waits for the familiar name before replying, while its stop and owner-confirmation rules still apply. No test holds it.
 
 **C121.** In a group, the listener marks a turn `no name needed` when it is the first that the listener keeps from any mic, the PC's or a phone's, and began within `roomQuestionMs` (5 minutes) after the room chat's last line played to its end. A later turn, one after another speaker's, one that cuts the line, one to a line on a muted voice, and one said while another mic hears speech or has words that have not settled get no mark. Sound that the listener drops, such as a fragment, is no turn. With another chat in the room, only a turn that answers the room chat's question gets it; the first turn after a joined chat's question goes to that chat, within the same limits (C106). Whether the words are a clear yes is the model's to judge.

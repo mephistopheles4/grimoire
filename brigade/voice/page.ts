@@ -4,6 +4,7 @@
 import { join } from 'node:path'
 import { appsScript, assembleBrowserPage, assemblePage, browserScript, popoverScript, qrPackage, readPart, sharedScript, sharedStyle } from '../panel/assemble.ts'
 import { appLibrary } from '../panel/app-library.ts'
+import { PHONE_APP } from '../panel/phone-app.ts'
 
 const read = (name: string) => readPart(import.meta.dirname, name)
 
@@ -47,7 +48,7 @@ export const browserVoicePage = (depsDir: string) => ({
 
 /** The same page for a phone (docs/spec/incantation/03-modules.md): its own way out, which joins first, in place of the sign-in of a link. */
 export const phoneVoicePage = (depsDir: string) => ({
-  ...assembleBrowserPage(sharedStyle() + read('page.css') + read('pop.css') + read('wisp-settings.css') + read('multiplayer.css') + read('phone.css'), appsScript() + popoverScript() + qrLibrary(depsDir) + read('multiplayer.js') + read('chat-list.js') + read('wisp-settings.js') + read('mic-sound.js') + read('phone.js') + readPart(join(import.meta.dirname, '..', 'panel'), 'draw.js') + script(), read('browser.html')),
+  ...assembleBrowserPage(sharedStyle() + read('page.css') + read('pop.css') + read('wisp-settings.css') + read('multiplayer.css') + read('phone.css'), appsScript() + popoverScript() + qrLibrary(depsDir) + read('multiplayer.js') + read('chat-list.js') + read('wisp-settings.js') + read('mic-sound.js') + read('phone.js') + readPart(join(import.meta.dirname, '..', 'panel'), 'draw.js') + script(), read('browser.html'), PHONE_APP),
   /** The phone's mic, at /worklet.js (S8.1). */
   worklet: read('worklet.js'),
 })
