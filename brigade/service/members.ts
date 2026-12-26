@@ -41,8 +41,8 @@ import { ELSEWHERE, openOwnerList } from './owner-list.ts'
 import type { Entry } from './owner-list.ts'
 import { isOwnConfig, PLATFORM } from './ports.ts'
 import { endRecorded, isEnded, isGone, runningAs } from './processes.ts'
-import { HAND_OVER_SHAPE, MAX_CARRIED_TEXT, readHolding, takeHandOver, writeHandOver, writeHolding } from './hand-over.ts'
-import type { CarriedHeld, CarriedLead, CarriedMember, CarriedNews, HandOver, Holding, UnreadMark } from './hand-over.ts'
+import { HAND_OVER_SHAPE, MAX_CARRIED_TEXT, MAX_ITEMS, readHolding, takeHandOver, writeHandOver, writeHolding } from './hand-over.ts'
+import type { CarriedHeld, CarriedLead, CarriedMember, CarriedNews, HandOver, Holding, NotResumed, UnreadMark } from './hand-over.ts'
 import type { App } from '../apps.mjs'
 import type { Host } from './wire.ts'
 import { commandFile, pasted } from './opener.ts'
@@ -326,8 +326,10 @@ type Member = {
   resumeNote?: string
   /** Stopped or starting, on its way back: it holds what is sent to it (GRIM-559 C8). */
   resuming?: boolean
-  /** Why a restart did not resume it, in one of the fixed reasons (GRIM-559 C7). */
-  notResumed?: string
+  /** Why a restart did not resume it: the key of one of the fixed reasons (GRIM-559 C7). */
+  notResumed?: keyof typeof NOT_RESUMED
+  /** The resume note says that it did not come back, and which of the two notes it is: a next service tells it anew (GRIM-770). */
+  untold?: NotResumed['untold']
   /** The owner opens it in a terminal, or has it there (docs/adr/0094). */
   terminal?: Terminal
   /** When the terminal opened that has closed since its session was last opened here: the next resume looks for the owner's pick (GRIM-628). */
@@ -1082,7 +1084,10 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   }
 
   function saveHolding(holders: readonly Member[]): void {
-    const holding: Holding = { members: holders.map(({ record }) => record.id), leads: inboxes.news() }
+    // News on its way to a member that works waits for its turn to end, in memory alone.
+    const onTheWay = [...members.values()].flatMap(({ notices }) => notices.flatMap(({ lost }) => lost?.member ?? []))
+    const notResumed = [...members.values()].flatMap(({ record, notResumed: why, untold }): NotResumed[] => (why === undefined || isLive(record) ? [] : [{ id: record.id, why, ...(untold ? { untold } : {}) }]))
+    const holding: Holding = { members: [...new Set([...holders.map(({ record }) => record.id), ...onTheWay])], leads: inboxes.news(), ...(notResumed.length > 0 ? { notResumed: notResumed.slice(-MAX_ITEMS) } : {}) }
     const now = JSON.stringify(holding)
     if (now === holdingNow) return
     try {
@@ -2358,7 +2363,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       ...(member.isRemote !== undefined && isLive(record) ? { remoteControl: member.isRemote ? 'started' : 'did not start' } : {}),
       // Its harness can open its own session again: never the session's id (brigade-service C25).
       ...(!isLive(record) && !member.resuming && !isWithOwner(member) && canResume(member) ? { resumable: true } : {}),
-      ...(!isLive(record) && !member.resuming && member.notResumed !== undefined ? { notResumed: member.notResumed } : {}),
+      ...(!isLive(record) && !member.resuming && member.notResumed !== undefined ? { notResumed: NOT_RESUMED[member.notResumed] } : {}),
       ...(member.olderCopy ? { olderCopy: memberCopyIsOld(member.olderCopy, record.harness) } : {}),
       heldMessages: member.held.length,
       ...(room.has(record.id) ? { inVoiceRoom: true } : {}),
@@ -2878,7 +2883,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     const log = (outcome: string) =>
       files.started({ act: 'resume', harness: record.harness, repository: record.repository, folder: oneLine(basename(folderOf(record)), 80), connection: who?.connection ?? 'service', member: record.id, outcome })
     /** The restart's resume did not happen: listed with why, and each sender's lead told what waits (GRIM-559 C7, C8). */
-    const failed = (reason: string) => {
+    const failed = (reason: keyof typeof NOT_RESUMED) => {
       if (!member.resuming) return
       member.resuming = false
       member.notResumed = reason
@@ -2887,7 +2892,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     }
     if (refused) {
       log(refused)
-      failed(refused === REFUSALS.resumeNone ? NOT_RESUMED.load : NOT_RESUMED.program)
+      failed(refused === REFUSALS.resumeNone ? 'load' : 'program')
       return { refused }
     }
     const adapter = harnesses.get(record.harness) as Required<Pick<Adapter, 'resume'>>
@@ -2912,7 +2917,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     delete record.reason
     if (!save(member)) {
       back()
-      failed(NOT_RESUMED.program)
+      failed('program')
       log(REFUSALS.record)
       return { refused: REFUSALS.record }
     }
@@ -2922,7 +2927,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     member.resuming = true
     changed()
     let why: string | undefined
-    let reason: string = NOT_RESUMED.program
+    let reason: keyof typeof NOT_RESUMED = 'program'
     member.starting = (async () => {
       try {
         const running = await adapter.resume({ id: record.id, name: record.name, folder: folderOf(record), worktree: record.worktree, session: record.session as string, choices: files.choices(record.id), ...(member.windowAt === undefined ? {} : { window: { openedAt: member.windowAt, transcripts: burnReader.filesOf(record.id) } }), signal: member.givenUp.signal }, events(member))
@@ -2946,8 +2951,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
         }
         back()
         why = problem instanceof ResumeFailed ? REFUSALS[problem.why] : problem instanceof StartFailed ? FAILED[problem.reason] : REFUSALS.resumeRefused
-        if (problem instanceof ResumeFailed && problem.why === 'resumeNone') reason = NOT_RESUMED.load
-        else if (problem instanceof ResumeFailed && problem.why !== 'resumeLock' && problem.why !== 'resumeProgram') reason = NOT_RESUMED.session
+        if (problem instanceof ResumeFailed && problem.why === 'resumeNone') reason = 'load'
+        else if (problem instanceof ResumeFailed && problem.why !== 'resumeLock' && problem.why !== 'resumeProgram') reason = 'session'
         return undefined
       } finally {
         member.isStarting = false
@@ -3072,6 +3077,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       if (member && !isResuming.has(member) && member.record.lead === carried.lead && !isLive(member.record)) {
         member.notResumed = whyNot(member)
         member.resumeNote = RESUME_SAYS.notCarried(member.record.name)
+        member.untold = 'notCarried'
         // That note is its own lead's: any other sender's lead is told here.
         const own = leadOfKey(member.record.lead)?.id
         for (const [id, count] of leadsOf(member, carried.held.flatMap(one => heldOf(member, one, undefined) ?? []))) if (id !== own) putNews(id, { kind: 'lost', member: member.record.id, count })
@@ -3156,16 +3162,16 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     const who: Acting = Object.assign(Object.create(caller), { leadKey: leadKeyOf(caller.connection, lead) })
     const told = handOverNote === undefined ? [] : [handOverNote]
     handOverNote = undefined
-    return [
-      ...told,
-      ...[...members.values()]
-        .filter(member => member.resumeNote !== undefined && steers(who, member))
-        .map(member => {
-          const note = member.resumeNote as string
-          member.resumeNote = undefined
-          return note
-        }),
-    ]
+    const notes = [...members.values()]
+      .filter(member => member.resumeNote !== undefined && steers(who, member))
+      .map(member => {
+        const note = member.resumeNote as string
+        member.resumeNote = undefined
+        member.untold = undefined
+        return note
+      })
+    if (notes.length > 0) noteHolding()
+    return [...told, ...notes]
   }
 
   /**
@@ -3182,7 +3188,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     // The ids only label members that are stopped: nothing else of an unusable file is used.
     for (const id of taken.ids ?? []) {
       const member = members.get(id)
-      if (member && !isLive(member.record)) member.notResumed = NOT_RESUMED.file
+      if (member && !isLive(member.record)) member.notResumed = 'file'
     }
     return []
   }
@@ -3195,7 +3201,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       const answer = await resume(member).catch((problem): Answer => {
         files.error('resume', problem, member.record.id)
         member.resuming = false
-        member.notResumed = NOT_RESUMED.program
+        member.notResumed = 'program'
         tellHeld(member)
         changed()
         return { refused: REFUSALS.resumeRefused }
@@ -3203,11 +3209,13 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       // Its lead stopped it meanwhile, and knows.
       if ('refused' in answer && answer.refused === REFUSALS.ended) continue
       member.resumeNote = 'refused' in answer ? RESUME_SAYS.notResumed(member.record.name, answer.refused) : RESUME_SAYS.resumed(member.record.name, member.running?.offStart)
+      member.untold = 'refused' in answer ? 'notResumed' : undefined
+      noteHolding()
     }
   }
 
   /** Why a member that cannot be resumed at all was not, in one of the fixed reasons (GRIM-559 C7). */
-  const whyNot = (member: Member): string => (harnesses.get(member.record.harness)?.resume ? NOT_RESUMED.program : NOT_RESUMED.load)
+  const whyNot = (member: Member) => (harnesses.get(member.record.harness)?.resume ? 'program' : 'load')
 
   /** Tells each sender's lead how many messages a member that did not resume holds back (GRIM-559 C8). */
   function tellHeld(member: Member): void {
@@ -3243,8 +3251,9 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
    * rides beside a lead's next answer and wakes none. News that a lead had not taken then is put back (C190).
    */
   function tellCrashed(): void {
-    if (carried) return
     const left = readHolding(folder) ?? { members: [], leads: [] }
+    takeOnNotResumed(left.notResumed ?? [])
+    if (carried) return
     // A restart came before this service: one still marked live is what an earlier crash left, and was told of then.
     const isAfterCrash = handedOver === undefined && listed.length === 0
     const names = [...members.values()].filter(({ record }) => (isAfterCrash && isLive(record) && !isBeforeAcp(record)) || left.members.includes(record.id)).filter(member => !isWithOwner(member)).map(({ record }) => record.id)
@@ -3254,6 +3263,17 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       // One line for every crash it has not heard of.
       const all = new Set([...news.flatMap(one => (one.kind === 'crash' ? one.members : [])), ...names])
       if (all.size > 0) putNews(lead.id, { kind: 'crash', members: [...all] })
+    }
+  }
+
+  /** What an earlier restart did not bring back stays listed with why, and its lead is told if it had not heard (GRIM-770). */
+  function takeOnNotResumed(kept: readonly NotResumed[]): void {
+    for (const { id, why, untold } of kept) {
+      const member = members.get(id)
+      if (!member || isLive(member.record)) continue
+      member.notResumed = why
+      member.untold = untold
+      if (untold) member.resumeNote = untold === 'notCarried' ? RESUME_SAYS.notCarried(member.record.name) : RESUME_SAYS.notResumed(member.record.name, NOT_RESUMED[why])
     }
   }
 
@@ -3517,7 +3537,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     saveTerminals()
     if (why !== undefined) {
       member.goOn = undefined
-      member.notResumed = NOT_RESUMED.session
+      member.notResumed = 'session'
     }
     // This note is the one that wakes the lead: the wake tracker's own for the resume would be a second.
     const conversation = parseLeadKey(ownerLeadKey(member) ?? record.lead).conversation
@@ -3547,7 +3567,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       member.windowAt ??= openedAt
       await harnesses.get(member.record.harness)?.leaveTerminal?.({ id: member.record.id, folder: folderOf(member.record) })
       member.terminal = undefined
-      member.notResumed = NOT_RESUMED.session
+      member.notResumed = 'session'
       saveTerminals()
       tellLead(member, was === 'live' ? TERMINAL_SAYS.endedMeanwhile(member.record.name, guest) : TERMINAL_SAYS.backStopped(member.record.name, Math.round((Date.now() - openedAt) / 60000), undefined, guest))
       changed()
@@ -3803,7 +3823,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     for (const member of members.values()) {
       if (!member.resuming) continue
       member.resuming = false
-      member.notResumed = NOT_RESUMED.handOver
+      member.notResumed = 'handOver'
     }
   }
   noteHolding()
