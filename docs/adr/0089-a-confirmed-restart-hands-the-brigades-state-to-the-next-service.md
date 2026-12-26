@@ -24,9 +24,15 @@ before any member resumes.
   The owner's held messages and a member's unread output cross as marks into
   the member's own messages record: an entry's number and a SHA-256, never the
   text. No key, secret, nonce or token, and no owner's-list entry.
+  From GRIM-768, news of lost messages that a lead has not taken yet: the ids of
+  the members and a count. Another lead's held message names that lead by its id.
 - **Only toward a copy that reads it.** When the next copy is older than this
-  one, the service writes today's `resume.json` alone. No file is written when
-  the service ends by itself or crashes.
+  one, the service writes today's `resume.json` alone. No hand-over file is
+  written when the service ends by itself or crashes.
+- **A member that holds messages is written down by its id alone, never with
+  text** (GRIM-768): in `holding.json`, while it has ended and waits to resume or
+  did not resume, and as the service ends with no hand-over. The next service
+  reads it once, deletes it, and names those members in its news of a crash.
 - **Read as outside input.** The next service takes the file by rename, reads it
   once and deletes it. Its shape is strict and capped. Every first line is
   rebuilt from the sender's kind: for a lead's inbox a member or a lead, and for
@@ -49,7 +55,8 @@ before any member resumes.
   services, in the folder the [threat model](../security/threat-model.md#open-issues)
   already holds an open issue on.
 - A planted or edited file can put a lead's or a peer's words in an inbox. It
-  cannot speak as the owner or the service.
+  cannot speak as the owner or in the service's own words. It can make the
+  service say falsely that a member it knows lost messages.
 - A resume can still fail. The member then stays stopped, `status` lists it,
   and its lead is told once that it was not resumed. A carried member this
   service cannot resume at all is named to its lead once, with what it lost.
@@ -66,4 +73,5 @@ before any member resumes.
 
 - **GRIM-559, GRIM-562.** The hand-over file (decision D4).
 - **GRIM-558.** The two counts per lead.
+- **GRIM-768.** News of lost messages, and `holding.json` (picked by the session that led the work, not by the owner).
 - **2026-12-23.** GRIM-613 moved what it changes in ADRs 0052 and 0085 into those pages.
