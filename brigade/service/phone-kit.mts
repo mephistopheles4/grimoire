@@ -41,7 +41,7 @@ export function ask(port: number, path: string, { method = 'POST', headers = {},
         try {
           json = JSON.parse(text);
         } catch {}
-        // The listener allows three connections from one address, so this one is over there before the next.
+        // The listener allows five connections from one address, so this one is over there before the next.
         sideClosed(port, localPort!).then(() => done({ status: response.statusCode, headers: response.headers, text, json }), failed);
       });
     });

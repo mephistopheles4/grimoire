@@ -27,7 +27,8 @@ import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { browser, connect, modOf, quickLimits, sideClosed, sidesAt } from './stand-in.mts';
 import { HANG_MS, comes, shortTmp, until as wait } from './wait.mts';
-import { phoneVoicePage } from '../voice/page.ts';
+import { browserVoicePage, phoneVoicePage } from '../voice/page.ts';
+import { browserPanelPage, phonePanelPage } from '../panel/assemble.ts';
 import { loadBrigadeDeps } from './deps.ts';
 import type { Opener } from './opener.ts';
 import { openVoiceBrowser } from '../voice/browser.ts';
@@ -88,6 +89,17 @@ async function serve({ network = { address: ADDRESS, name: NAME }, cert = CERT, 
   opened.push(access);
   if (on) await access.on();
   return { access, folder, port, held, host: `${ADDRESS}:${port}` };
+}
+
+/** What the room serves by a path, as its bytes. */
+async function askBytes(port: number, path: string): Promise<{ type: string | undefined; body: Buffer }> {
+  const request = https.get({ host: ADDRESS, port, path, headers: { Host: `${ADDRESS}:${port}` }, ca: CERT.cert, servername: `${NAME}.local`, agent: false });
+  const [response] = await once(request, 'response');
+  const { localPort } = response.socket;
+  const parts: Buffer[] = [];
+  for await (const part of response) parts.push(part);
+  await sideClosed(port, localPort);
+  return { type: response.headers['content-type'], body: Buffer.concat(parts) };
 }
 
 type Upgrading = { ticket?: string; cookie?: string; origin?: string | null; host?: string; path?: string };
@@ -452,8 +464,8 @@ test('claim 4: a phone holds one live socket ticket: asking again ends the one b
   assert.equal((await upgrade(port, { ticket: second, cookie: phone.cookie })).status, 101);
 });
 
-test('claim 5: a twenty-fifth connection is refused, from any address', async () => {
-  const { port } = await serve({ limits: { perAddress: 25 } });
+test('claim 5: a forty-first connection is refused, from any address', async () => {
+  const { port } = await serve({ limits: { perAddress: 41 } });
   const open = () =>
     new Promise<{ socket: tls.TLSSocket; ok: boolean }>(done => {
       const socket = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` }, () => done({ socket, ok: true }));
@@ -461,7 +473,7 @@ test('claim 5: a twenty-fifth connection is refused, from any address', async ()
       socket.on('close', () => done({ socket, ok: false }));
     });
   const all: Awaited<ReturnType<typeof open>>[] = [];
-  for (let i = 0; i < 24; i++) all.push(await open());
+  for (let i = 0; i < 40; i++) all.push(await open());
   assert.ok(all.every(({ ok }) => ok));
   const last = await open();
   assert.equal(last.ok, false);
@@ -488,7 +500,7 @@ test('claim 5: a connection that stalls in its handshake, or in its headers, is 
 });
 
 // Holds incantation C50.
-test('claim 5: a phone\'s two calls and its opening sound socket fit at once, and a fourth connection from one address is refused', async () => {
+test('claim 5: a phone\'s two calls, its opening sound socket, the manifest and an icon fit at once, and a sixth connection from one address is refused', async () => {
   const { port } = await serve();
   const open = () =>
     new Promise<{ socket: tls.TLSSocket; ok: boolean }>(done => {
@@ -496,15 +508,40 @@ test('claim 5: a phone\'s two calls and its opening sound socket fit at once, an
       socket.on('error', () => done({ socket, ok: false }));
       socket.on('close', () => done({ socket, ok: false }));
     });
-  const first = await open();
-  const second = await open();
-  const third = await open();
-  assert.ok(first.ok && second.ok && third.ok);
-  const fourth = await open();
-  assert.equal(fourth.ok, false);
-  first.socket.destroy();
-  second.socket.destroy();
-  third.socket.destroy();
+  const all: Awaited<ReturnType<typeof open>>[] = [];
+  for (let i = 0; i < 5; i++) all.push(await open());
+  assert.ok(all.every(({ ok }) => ok));
+  assert.equal((await open()).ok, false);
+  for (const { socket } of all) socket.destroy();
+});
+
+// Holds incantation C133.
+test('C133: each page of the room links one manifest, which anyone gets with its icons, before a join and with nothing of this computer in them', async () => {
+  const { port } = await serve({ page: phoneVoicePage(DEPS) });
+  const get = (path: string) => ask(port, path, { method: 'GET' });
+  const voiceOnly = await get('/brigade');
+  assert.match(voiceOnly.text, /Voice only/);
+  const voice = await get('/');
+  const brigade = phonePanelPage(DEPS);
+  for (const [html, policy] of [[voice.text, voice.headers['content-security-policy'] as string], [voiceOnly.text, voiceOnly.headers['content-security-policy'] as string], [brigade.html, brigade.policy]]) {
+    assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest"><link rel="apple-touch-icon" href="\/apple-touch-icon\.png">/);
+    assert.match(policy, /; manifest-src 'self'; img-src 'self'$/);
+  }
+  for (const { html, policy } of [browserPanelPage(DEPS), browserVoicePage(DEPS)]) assert.doesNotMatch(html + policy, /rel="manifest"|manifest-src|\{\{app\}\}/, "this computer's page has none");
+
+  const { status, headers, text, json } = await get('/manifest.webmanifest');
+  assert.deepEqual([status, headers['content-type']], [200, 'application/manifest+json']);
+  assert.deepEqual([json.id, json.start_url, json.scope, json.display], ['/brigade', '/brigade', '/', 'standalone']);
+  for (const own of [CODE, NAME, ADDRESS, String(port)]) assert.ok(!text.includes(own), own);
+  assert.deepEqual(json.icons.map(({ sizes, purpose }: { sizes: string; purpose?: string }) => [sizes, purpose]), [['192x192', undefined], ['512x512', undefined], ['512x512', 'maskable']]);
+  for (const { src, sizes } of [...json.icons, { src: '/apple-touch-icon.png', sizes: '180x180' }]) {
+    const icon = await askBytes(port, src);
+    assert.equal(icon.type, 'image/png');
+    assert.equal(icon.body.subarray(1, 4).toString('latin1'), 'PNG');
+    assert.equal(`${icon.body.readUInt32BE(16)}x${icon.body.readUInt32BE(20)}`, sizes);
+    assert.equal(icon.body[25], 2, 'opaque: a phone draws what is see-through in a colour of its own');
+  }
+  assert.equal((await ask(port, '/manifest.webmanifest')).status, 405, 'a POST is no way to it');
 });
 
 test('claim 5: no malformed request stops the listener', async () => {
@@ -1782,7 +1819,7 @@ test('S7.7, S8.1: the worklet is served at its one path, and the page\'s policy 
 });
 
 // Holds incantation C50.
-test('S7.4: an open socket leaves its address\'s three connections, and one address holds at most two sockets', async t => {
+test('S7.4: an open socket leaves its address\'s other connections, and one address holds at most two sockets', async t => {
   const home = join(work, `home-${places}`);
   const { port } = await serve({ home });
   const maya = await phoneWithSocket(port, 'Maya', 'Pixel');

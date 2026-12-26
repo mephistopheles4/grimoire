@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
 /** The tests of phone.test.mts about one room's network and its checks; not those of the service's own switch or mod. */
-const RULES = '^(claim [14589]|S5\\.5|S6\\.1|S6\\.4|S7\\.5): ';
+const RULES = '^(claim [14589]|C133|S5\\.5|S6\\.1|S6\\.4|S7\\.5): ';
 
 test('the phone room\'s checks pass as the voice server holds them, by the same tests run in the service', () => {
   // A test run inside a test run reports to its parent unless this is cleared, and then prints nothing.

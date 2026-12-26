@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { appLibrary } from './app-library.ts'
 import { markdownLibrary } from './markdown-library.ts'
+import { PHONE_APP } from './phone-app.ts'
 
 /** Where the page gets the name of the app it is for. */
 export const HOST_MARK = '{{host}}'
@@ -88,11 +89,14 @@ export const panelPage = (depsDir: string) => assemblePage(panelStyle() + roomSt
 /** The same of a page in a browser. */
 export const browserScript = () => read('browser.js') + read('browser-link.js') + read('draw.js')
 
-/** A page for a browser, and the policy that goes with it as a header, which alone can forbid another page to frame it. */
-export function assembleBrowserPage(style: string, script: string, template = read('browser.html')): { html: string; policy: string } {
+/**
+ * A page for a browser, and the policy that goes with it as a header, which alone can forbid another page to frame it.
+ * `app` is what a phone's page has besides (./phone-app.ts): this computer's page has none.
+ */
+export function assembleBrowserPage(style: string, script: string, template = read('browser.html'), app = { head: '', policy: '' }): { html: string; policy: string } {
   return {
-    html: assemblePage(style, script, template),
-    policy: `default-src 'none'; script-src 'sha256-${hash(script)}'; style-src 'sha256-${hash(style)}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'`,
+    html: assemblePage(style, script, template.replace('{{app}}', app.head)),
+    policy: `default-src 'none'; script-src 'sha256-${hash(script)}'; style-src 'sha256-${hash(style)}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'${app.policy}`,
   }
 }
 
@@ -116,4 +120,5 @@ export const phonePanelPage = (depsDir: string) =>
     panelStyle() + roomStyle() + slim(read('phone-bridge.css'), 'style'),
     markdownLibrary(depsDir) + `${qrPackage(depsDir)}\n` + panelScript(popoverScript() + voicePart('qr.js') + voicePart('multiplayer.js') + read('browser.js') + read('phone-bridge.js') + read('draw.js')),
     read('browser.html'),
+    PHONE_APP,
   )

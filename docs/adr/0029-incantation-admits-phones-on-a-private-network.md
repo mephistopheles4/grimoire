@@ -1,7 +1,7 @@
 # Incantation admits phones on a Private network
 
 The owner wants people in the room to join from a browser with no app or
-trust root to install. The PC hosts HTTPS while multiplayer is on, and admits
+trust root to install. A phone may keep Brigade on its home screen, and never has to. The PC hosts HTTPS while multiplayer is on, and admits
 devices by a join code, which the join link and its QR code carry
 ([ADR 0092](0092-the-phone-room-is-switched-over-remote-control.md)).
 
@@ -34,3 +34,4 @@ says what whoever joined can do, and why every mic is open.
 - **2026-12-23.** GRIM-614 folded those three into the page.
 - **2026-12-25.** GRIM-680 put the Brigade page behind the same door (0097).
 - **2026-12-25.** GRIM-724 dropped the one-time link and the owner's mark (0023, 0092).
+- **2026-12-26.** GRIM-792 gave the phone's pages an icon and a web app manifest.
