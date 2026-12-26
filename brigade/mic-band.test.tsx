@@ -163,6 +163,7 @@ describe('mic band', () => {
   }
 
   for (const surface of ['terminal', 'desktop'] as const) {
+    // Holds incantation C115.
     test(`with other chats in the room the band names them, puts each line under its speaker's name, and each Remove leaves its word (${surface})`, async ($, on) => {
       const w = world(on)
       const ui = await mount($, surface, { bodyColumns: 120 })
@@ -247,6 +248,7 @@ describe('mic band', () => {
     })
   }
 
+  // Holds incantation C26.
   test('the band follows the file: a new word and new digits redraw, a removed file or an old stamp clears it', async ($, on) => {
     const w = world(on)
     const ui = await mount($, 'terminal')

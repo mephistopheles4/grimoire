@@ -84,7 +84,7 @@ function keepsTheRules(text: string) {
   assert.doesNotMatch(text, /other (voice )?languages|more languages/i);
 }
 
-test('incantation C57 and C58: a first setup walks Welcome, Hearing, Download, Mic, Voice and Done, with Cohere chosen and Install as the yes', async () => {
+test('incantation C57 and incantation C58: a first setup walks Welcome, Hearing, Download, Mic, Voice and Done, with Cohere chosen and Install as the yes', async () => {
   let progress: { data: Record<string, unknown> } = { data: { running: false } };
   let state: { data: Record<string, unknown> } = { data: { set: false, hearing: 'parakeet', runtime: false, installing: false } };
   const w = wizard({

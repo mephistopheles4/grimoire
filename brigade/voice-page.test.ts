@@ -207,6 +207,7 @@ async function finish($: any, w: World, band: any) {
 }
 
 describe('the Incantation page', () => {
+  // Holds incantation C27.
   test('claim 4: a voice start opens one page, and none where one is there', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
@@ -223,6 +224,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  // Holds incantation C48.
   test('GRIM-619: voice that starts again, and voice that a reload takes up, name the page by the key the service gave with it', async ($, on) => {
     // What the engine's state holds after the reload. A key kept in the module alone would be lost there.
     let held: { session: string; pageKey: string } | undefined
@@ -278,6 +280,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  // Holds incantation C27.
   test('claim 4: with `browser off` a voice start opens none and the button still does, and `browser on` undoes it', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
@@ -296,6 +299,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  // Holds incantation C27.
   test('GRIM-218: in Claude Desktop the page opens in the default browser, which has a mic, until `browser` is typed; that choice holds', async ($, on) => {
     const w = world(on, { hasPane: true })
     const band = await chat($, w)
@@ -312,6 +316,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  // Holds incantation C27.
   test('GRIM-218: `browser` typed where there is no Browser pane, or before this version, is no choice of the pane', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
@@ -327,6 +332,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  // Holds incantation C27.
   test('claim 5: with the page\'s mic off, in Claude Desktop the page opens in the Browser pane, which is then shown, and no browser is asked for', async ($, on) => {
     const w = world(on, { hasPane: true })
     w.isPageMicOff = true
@@ -339,6 +345,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  // Holds incantation C27.
   test('`browser default` opens the page in the default browser even beside a Browser pane', async ($, on) => {
     const w = world(on, { hasPane: true })
     const band = await chat($, w)
@@ -374,6 +381,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  // Holds incantation C27.
   test('GRIM-326: after `browser default`, Open page and the start of voice open the default browser beside a Browser pane too, until `browser`', async ($, on) => {
     const w = world(on, { hasPane: true })
     w.isPageMicOff = true // the choice holds where the page would else open in the pane
@@ -410,6 +418,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  // Holds incantation C27.
   test('S5: `browser` counts when it was typed at this computer, over Remote Control it answers with the link for a phone, all else is the skill\'s, and an older service is told of', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)

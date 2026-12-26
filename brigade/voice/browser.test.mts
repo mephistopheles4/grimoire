@@ -156,6 +156,7 @@ test('claim 3: Start listening asks the chat that opened the page, or the one th
   assert.deepEqual(await call('voice_start'), { refused: VOICE_PAGE_SAYS.notSetUp });
 });
 
+// Holds incantation C37.
 test('GRIM-724: a phone starts voice in the chat that used it last or that sent the phone here, stops it for everyone, and with no such chat is told what to do', async () => {
   const { mod, signIn, service, run, on } = await serve();
   const byPhone = (tool: string) => service!.voice.page({ tool, inputs: {} });
@@ -411,6 +412,7 @@ async function holding() {
   return { ...served, page, spoken, heard, lines, stranger };
 }
 
+// Holds incantation C48.
 test('heard and spoken lines are in the order they were said, the newest last', async () => {
   const { spoken, heard, lines } = await holding();
   spoken(['Hi. I am listening.']);
@@ -477,6 +479,7 @@ test('with the owner\'s display name set, the owner\'s lines show it marked (hos
 
 const inRoom = (run: string, fields: object) => writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), chats: [{ chat: 'a'.repeat(32), name: 'Chef', app: 'codex', is: null, ...fields }] }));
 
+// Holds incantation C115.
 test('claim 14: the page says who is in the room, and each line is under its speaker\'s own name, on a phone too', async () => {
   const { run, page, heard, lines, service } = await holding();
   assert.equal('inRoom' in (await page.call('voice_view')).data, false, 'claim 1: with nobody joined the answer is unchanged');
@@ -493,6 +496,7 @@ test('claim 14: the page says who is in the room, and each line is under its spe
   assert.equal(phone.lines[2].who, 'Chef');
 });
 
+// Holds incantation C115.
 test('claim 14: a turn that both chats got or that was handed over is one line, and one that Chef did not get leaves the list', async () => {
   const { heard, lines, service } = await holding();
   const toChef = (n: number, text: string, isHanded = false) => service!.voice.heardForJoined({ n, to: 'Chef', text, tag: null, isHanded });
@@ -536,6 +540,7 @@ test('GRIM-724: a phone\'s turn for the joined chat stands under the name of who
   assert.deepEqual(await lines(), [sams('Chef, is it green?'), sams('and the docs?')]);
 });
 
+// Holds incantation C115.
 test('claim 14: a turn that Chef did not get after all is on the list once: a wait stays, and one handed over leaves until it is heard again', async () => {
   const { heard, lines, service } = await holding();
   const toChef = (n: number, text: string, isHanded = false) => service!.voice.heardForJoined({ n, to: 'Chef', text, tag: null, isHanded });
@@ -555,6 +560,7 @@ test('claim 14: a turn that Chef did not get after all is on the list once: a wa
   assert.deepEqual((await got()).slice(1), [['Chef, hold on.', 'Chef'], [two, undefined]]);
 });
 
+// Holds incantation C115.
 test('claim 14: a turn for the joined chat that comes after voice ended is kept nowhere', async () => {
   const { mod, service } = await holding();
   await mod({ heard: { session: CHAT, ended: true } });
@@ -562,6 +568,7 @@ test('claim 14: a turn for the joined chat that comes after voice ended is kept 
   assert.equal(service!.voice.heardCount(), 0);
 });
 
+// Holds incantation C115, incantation C124.
 test('claim 14, GRIM-749 claim 13: Remove asks the listener, from a phone too (GRIM-724), and says so when no listener takes it', async t => {
   const { run, page, service } = await holding();
   const asked: any[] = [];
@@ -580,6 +587,7 @@ test('claim 14, GRIM-749 claim 13: Remove asks the listener, from a phone too (G
   assert.deepEqual(await page.call('voice_mute', { act: 'remove' }), { refused: VOICE_PAGE_SAYS.unmuted }, 'the mute tool, which a phone has, removes nobody');
 });
 
+// Holds incantation C124.
 test('GRIM-749 claims 13 and 16: the list is for the page of the chat that holds voice, and not while another app or another chat runs it', async () => {
   const { mod, signIn, on, run, who, place } = await serve();
   const opened = await mod({ open: { session: CHAT } });
@@ -613,6 +621,7 @@ test('GRIM-749 claims 13 and 16: the list is for the page of the chat that holds
   assert.ok((await page.call('voice_chats')).data);
 });
 
+// Holds incantation C48.
 test('the list keeps the newest 40 lines, each cut at 4,000 characters', async () => {
   const { heard, lines } = await holding();
   for (let n = 0; n < 45; n++) await heard(`[voice] ${n}`);
@@ -711,6 +720,7 @@ test('a page opened by the holder gets no lines once another chat has started vo
   assert.equal(service!.voice.heardCount(), 0, 'a new holder empties the list');
 });
 
+// Holds incantation C29.
 test('a page that another chat opened gets no lines, and one the holder opens again does', async () => {
   const { heard, signIn, mod, stranger } = await holding();
   await heard('[voice] words');
@@ -726,6 +736,7 @@ test('a page that another chat opened gets no lines, and one the holder opens ag
   assert.deepEqual((await mine.call('voice_view')).data.lines, [micLine('words')]);
 });
 
+// Holds incantation C48.
 test('GRIM-619: a page left open shows the words again once its chat, on a new connection, starts voice with the page\'s key', async () => {
   const { mod, signIn, on, place, who } = await serve();
   on();
@@ -765,6 +776,7 @@ test('GRIM-619: a page that another chat opened in the holder\'s name stays with
   assert.equal((await named.call('voice_view')).data.lines, undefined);
 });
 
+// Holds incantation C48.
 test('the list is empty after ended, after a new start in the same chat, and when no listener is found', async () => {
   const { heard, mod, on, off, page, service } = await holding();
   await heard('[voice] one');
@@ -799,6 +811,7 @@ test('no engine.voice answer holds a heard word', async () => {
   }
 });
 
+// Holds incantation C39.
 test('an error inside the heard path leaves no heard word in any file the service writes', async t => {
   const { heard, place } = await holding();
   const marker = 'MARKER-ON-A-HEARD-LINE';
@@ -1012,6 +1025,7 @@ async function servePageMic() {
 
 const soundRefused = (why: SoundWhy) => ({ refused: SOUND_REFUSALS[why], next: SOUND_REFUSAL_NEXTS[why] });
 
+// Holds incantation C28.
 test('claims 2, 13 and 14: voice_sound gives a ticket only while voice is on in a Claude Code chat, the listener knows the page, pageMic is not off and ffmpeg holds the mic', async () => {
   const { mod, signIn, on, off, place, run } = await serve();
   await mod({ open: { session: CHAT } });
@@ -1051,6 +1065,7 @@ test('claims 2, 13 and 14: voice_sound gives a ticket only while voice is on in 
   assert.deepEqual(await asked(), soundRefused('voiceOff'));
 });
 
+// Holds incantation C28.
 test('claim 2: a page opened in the Browser pane gets a voice_sound ticket as a page in any browser does', async () => {
   const { mod, on, place } = await serve();
   const { link } = await mod({ open: { session: CHAT, isInPane: true } });
@@ -1171,6 +1186,7 @@ test('claim 2: the listener\'s r, its d after 5 seconds of quiet, and a closed s
   assert.deepEqual(texts(socket.frames), [{ ended: true }]);
 });
 
+// Holds incantation C41.
 test('claim 6: a socket is refused, with a line and its next step, for a wrong Host or Origin, a missing, used, replaced or foreign ticket, a second socket, and on the Brigade panel\'s server; a new link closes the old one', async () => {
   const { mod, signIn, ticket, ticketOf, links, service } = await servePageMic();
   const { origin, port } = links.at(-1)!;
@@ -1212,6 +1228,7 @@ test('claim 6: a socket is refused, with a line and its next step, for a wrong H
   fresh.socket.destroy();
 });
 
+// Holds incantation C41.
 test('claim 6: a frame unmasked or over 64 KiB, a message whose fragments add up past 64 KiB, a stray continuation or a control frame over 125 bytes closes the socket, as does more than 64 KiB a second; no malformed request stops the service', async () => {
   const { page, ticket, links, place } = await servePageMic();
   const { origin, port } = links.at(-1)!;
@@ -1647,6 +1664,7 @@ test('claim 2, the page\'s half: a page voice_sound refuses never asks the brows
   mic.voiceIs(false);
 });
 
+// Holds incantation C28.
 test('in the Browser pane a page that the app denies the mic asks for none, says nothing of it and does not ask again; any other page is asked as before', async () => {
   for (const [inPane, permission, refuses, mics, says] of [
     [true, 'denied', true, 0, undefined],
@@ -1671,6 +1689,7 @@ test('in the Browser pane a page that the app denies the mic asks for none, says
   }
 });
 
+// Holds incantation C28.
 test('a person who takes long over the browser\'s question still gives the page the mic: the socket opens with a ticket from after the answer, or the mic is let go', async () => {
   for (const isPhoneNow of [false, true]) {
     const view = { state: 'on', micFrom: 'pc' };
@@ -1729,6 +1748,7 @@ test('docs/spec/incantation/03-modules.md, S8.7.3, the page\'s client: the PC\'s
   mic.voiceIs(false);
 });
 
+// Holds incantation C56.
 test('browser voice_settings writes in the Browser pane and the default browser, relabels chat lines, and does the same for a phone', async () => {
   const { mod, signIn, service, on, run } = await serve();
   const settingsFile = join(run, '..', 'settings.json');
@@ -1837,6 +1857,7 @@ test('incantation C62: the Brigade page answers voice_setup, in the Browser pane
   assert.deepEqual(level, { refused: REFUSED.setupVoiceOn.split('\nNEXT:')[0] });
 });
 
+// Holds incantation C55.
 test('while this computer is muted, a joined device gets the room\'s word and the PC\'s page still says muted', async () => {
   const { service, mod, signIn, run, on } = await serve();
   await mod({ open: { session: CHAT } });

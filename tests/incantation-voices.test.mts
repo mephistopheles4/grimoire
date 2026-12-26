@@ -96,6 +96,7 @@ async function voicesRig(t: TestContext, options: RigOptions = {}) {
   return { r, l, s };
 }
 
+// Holds incantation C38.
 test('claim 17: a phone\'s voice goes down as `y` under its number only while its detector hears speech, and 300 ms after; it is mixed into the PC\'s output', async t => {
   const output = fakeOutput();
   const { r, s } = await voicesRig(t, { output });
@@ -112,6 +113,7 @@ test('claim 17: a phone\'s voice goes down as `y` under its number only while it
   assert.equal(r.words().includes('unmixed'), false, 'with a steady output nothing says the voices are not played');
 });
 
+// Holds incantation C38.
 test('claim 20: with no echo canceller on the PC\'s mic no voice 0 goes down, and run/voices says no-echo and unmixed; it is gone when the listener ends', async t => {
   const { r, l, s } = await voicesRig(t);
   await r.opens(1);
@@ -127,6 +129,7 @@ test('claim 20: with no echo canceller on the PC\'s mic no voice 0 goes down, an
   assert.equal(existsSync(voicesPath(r.home)), false, 'run/voices goes with the listener');
 });
 
+// Holds incantation C38.
 test('claim 17: with an echo canceller, the PC\'s voice goes down as voice 0 after it, never into the PC\'s own output; a mute at the PC stops it', async t => {
   const output = fakeOutput();
   const { r, s } = await voicesRig(t, { output, aec: halving() });
@@ -194,6 +197,7 @@ test('claim 17: with no speech detector, a device\'s voice goes down while its g
   assert.equal(s.of(1).length, after, 'once the gate has stopped hearing and the 300 ms are past, nothing goes down');
 });
 
+// Holds incantation C39.
 test('claim 17: no voice frame is written to a file', async t => {
   const output = fakeOutput();
   const { r, l, s } = await voicesRig(t, { output, aec: halving() });
@@ -225,6 +229,7 @@ test('claim 17: no voice frame is written to a file', async t => {
   check();
 });
 
+// Holds incantation C38.
 test('claim 17: while the PC\'s page is its mic and its output, its voice goes down as voice 0 and the listener mixes no phone\'s voice: the page plays them', async t => {
   const output = fakeOutput();
   const { r, s } = await voicesRig(t, { output });

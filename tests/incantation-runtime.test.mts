@@ -172,6 +172,7 @@ test('claim 14: a rerun skips what is current, and fetches again a file changed 
   }
 });
 
+// Holds incantation C43.
 test('claim 14: a file whose size or sha256 differs from its pin is not kept, and the part fails naming that file', async () => {
   for (const [label, mutate] of [['sha256', b => Buffer.from(b.toString().toUpperCase())], ['size', b => Buffer.concat([b, Buffer.from('+')])]] satisfies [string, (b: any) => unknown][]) {
     const f = fixture();
@@ -221,6 +222,7 @@ test('claim 14: an archive entry that is a link, absolute, has a drive, a backsl
   assert.deepEqual(readTgz(tar([{ name: 'package/', type: '5' }, { name: 'package/a.js', data }]), { maxBytes: 1_000_000 }).map(e => e.path), ['package/a.js']);
 });
 
+// Holds incantation C43.
 test('claim 14: a redirect to a host the table does not name, or over http, is refused; a named one is followed', async () => {
   const body = Buffer.from('payload');
   const run = (location: string, origins?: string[]) =>
@@ -368,6 +370,7 @@ test('claim 15: plan prints each part\'s state and size and whether uv was found
   }
 });
 
+// Holds incantation C43.
 test('claim 15: with no uv or too little disk, install refuses early via log with code 1 and downloads nothing', async () => {
   const f = fixture();
   try {
@@ -518,6 +521,7 @@ test('GRIM-56: Windows on ARM and unsupported platforms set ok false and say why
   }
 });
 
+// Holds incantation C43.
 test('GRIM-56: install below the floor or on an unsupported platform refuses early via log without downloading anything', async () => {
   const f = fixture();
   try {

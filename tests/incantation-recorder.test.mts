@@ -89,14 +89,17 @@ async function toldAtEnd(t: TestContext, code: string, end: (program: ChildProce
   return told;
 }
 
+// Holds incantation C5.
 test('GRIM-697: the recorder ends when its program is gone', async t => {
   assert.equal(await toldAtEnd(t, LISTENER, program => program.kill('SIGKILL')), '');
 });
 
+// Holds incantation C62.
 test('GRIM-698: the setup wizard\'s recorder ends when its program is gone', { skip: process.platform === 'win32' && 'the wizard finds only an ffmpeg.exe there' }, async t => {
   assert.equal(await toldAtEnd(t, WIZARD, program => program.kill('SIGKILL')), '');
 });
 
+// Holds incantation C62.
 test('GRIM-699: the setup wizard stops its recorder as the listener does', { skip: process.platform === 'win32' && 'the wizard finds only an ffmpeg.exe there' }, async t => {
   assert.equal(await toldAtEnd(t, WIZARD, program => program.kill('SIGINT'), { ignores: true }), STOP);
 });
@@ -107,6 +110,7 @@ test('GRIM-697: a stop and a Ctrl+C in the terminal tell the recorder to stop', 
   assert.equal(await toldAtEnd(t, LISTENER, program => process.kill(-program.pid!, 'SIGINT')), STOP);
 });
 
+// Holds incantation C5.
 test('GRIM-697: nothing of a recorder is left once it has ended', { skip: process.platform === 'win32' && 'Windows has no process groups' }, async t => {
   const recorder = openWith(process.execPath, ['-e', 'require("node:net").createServer().listen(0, "127.0.0.1"); process.stdout.write(".");'], { cwd: tmpdir(), platform: process.platform });
   t.after(() => recorder.kill('SIGKILL'));

@@ -201,7 +201,7 @@ describe('lead relay', () => {
     await finish($, w)
   })
 
-  // Holds brigade-panel C46.
+  // Holds brigade-panel C46, incantation C11, incantation C132.
   test('GRIM-779: words heard while a Brigade prompt goes first are unread in the turn it begins: they ride a result, and a say before that is held', async ($, on) => {
     const w = world(on)
     await begin($, w)
@@ -259,7 +259,7 @@ describe('lead relay', () => {
     await finish($, w)
   })
 
-  // Holds brigade-panel C46.
+  // Holds brigade-panel C46, incantation C11.
   test('GRIM-779: words that wait behind a Brigade prompt go out when voice ends by itself meanwhile', async ($, on) => {
     const w = world(on)
     await begin($, w)

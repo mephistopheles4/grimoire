@@ -169,6 +169,7 @@ async function assertGivenUp({ browser, seen, passed }: Awaited<ReturnType<typeo
   assert.match(seen(), LOST);
 }
 
+// Holds incantation C120.
 test('GRIM-663 C1: a sound the device paused is resumed, with no new mic and no new socket', async () => {
   const { browser, frameGoesUp, seen } = await holding();
   const before = browser.resumed;
@@ -197,6 +198,7 @@ for (const how of ['rejects', 'hangs'] as const) {
 }
 
 for (const how of ['rejects', 'hangs'] as const) {
+  // Holds incantation C120.
   test(`GRIM-663 C3: a sound that does not run again (its resume ${how}) lets the mic go, says so, and is taken again only at the press`, async () => {
     const page = await holding();
     const { browser, press, passed, seen, frameGoesUp } = page;
@@ -216,6 +218,7 @@ for (const how of ['rejects', 'hangs'] as const) {
   });
 }
 
+// Holds incantation C120.
 test('GRIM-663 C3: a new voice takes the mic again with no press', async () => {
   const page = await holding();
   const { browser, voiceIs, passed } = page;
@@ -248,6 +251,7 @@ test('GRIM-663 C3: a sound that stops again and again is resumed five times in 1
 });
 
 for (const when of ['before', 'after'] as const) {
+  // Holds incantation C120.
   test(`GRIM-663 C3: voice that ends during a repair leaves nothing behind: the next voice takes the mic, and one that opens ${when} the limit is stopped`, async () => {
     const { browser, voiceIs, passed, seen, frameGoesUp } = await holding();
     await voiceIs(true);

@@ -70,6 +70,7 @@ describe('nothing above the prompt', () => {
   })
 
   for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
+    // Holds incantation C85.
     test(`GRIM-283: while multiplayer is on, listening or not, the mod draws nothing of its own (${surface})`, async ($, on) => {
       const w = world(on)
       const ui = await mount($, surface)
@@ -94,6 +95,7 @@ describe('the note in the conversation', () => {
     await w.clock.settle()
   }
 
+  // Holds incantation C74.
   test('S4.6: the switch turned on by the page, or by any route but a typed command, notes it once in the chat that holds voice', async ($, on) => {
     const w = world(on)
     const sid = '0b8f2c1e-0000-4000-8000-0000000000b1'

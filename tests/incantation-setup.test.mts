@@ -49,6 +49,7 @@ test('profiles prints id, name and engine, and leaves out an id outside the sett
   assert.deepEqual(r.lines, ['everly Everly (phonon)']);
 });
 
+// Holds incantation C45, incantation C46.
 test('choose writes settings whose every key is in range, with the pinned recorder and the mic as keyed digests (S13.5)', async t => {
   const r = await setup(['choose', '1', STAMP, 'everly']);
   t.after(r.remove);
@@ -71,6 +72,7 @@ test('a second choose keeps the key, so the digests stay comparable', async t =>
   assert.deepEqual(readKey(r.home), first);
 });
 
+// Holds incantation C25, incantation C45.
 test('a second choose keeps the dip turned off', async t => {
   const r = await setup(['choose', '1', STAMP, 'everly']);
   t.after(r.remove);
@@ -81,6 +83,7 @@ test('a second choose keeps the dip turned off', async t => {
   assert.equal(read(), false);
 });
 
+// Holds incantation C45.
 test('settings with a mic id or name that is not a digest, or an extra key, are refused', () => {
   const base = { engine: 'sherpa', profile: 'everly', recorder: RECORDER };
   const device = (d: any) => JSON.stringify({ ...base, device: d });
@@ -96,6 +99,7 @@ function nameFile(home: string, text: string) {
   return hex;
 }
 
+// Holds incantation C45.
 test('settings keep a valid name and refuse any other', () => {
   const base = { engine: 'sherpa', profile: 'everly', recorder: RECORDER, device: { index: 0, stamp: STAMP } };
   const named = (name: string) => JSON.stringify({ ...base, name });
@@ -129,6 +133,7 @@ test('name sets the name, keeps the other keys, and with no name prints the curr
   assert.deepEqual(readFileSync(settingsPath(r.home)), bytes);
 });
 
+// Holds incantation C45.
 test('a second choose keeps the name, and name before install refuses without writing', async t => {
   const r = await setup(['choose', '1', STAMP, 'everly']);
   t.after(r.remove);

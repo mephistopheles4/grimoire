@@ -131,6 +131,7 @@ test('claim 4: a description that the filter or the list stops gives the tool\'s
   }
 });
 
+// Holds incantation C20.
 test('claim 3: the five cases, in their order, and a raised prompt before them all', () => {
   const now = 100 * S;
   const docs = call('Bash', { description: 'Read the publishing steps', startedAt: 10 * S });
@@ -164,6 +165,7 @@ function saidOver(ms: number, callsAt: (now: number) => any[]) {
   return said;
 }
 
+// Holds incantation C20, incantation C131.
 test('claim 6: one long step is said at 12 seconds, a minute later and every two minutes after, with how long it has run', () => {
   const said = saidOver(6 * MIN, () => [call('Bash', { description: 'Run the tests' })]);
   assert.deepEqual(said.map(([at, text]) => [at, text]), [

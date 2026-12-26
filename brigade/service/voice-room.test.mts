@@ -269,6 +269,7 @@ async function reachable(room: Pick<Client, 'call'>) {
   return { lead, id };
 }
 
+// Holds incantation C129.
 test('GRIM-749 claims 12, 14 and 16: the page of the chat that holds voice lists who can join, never itself, and Add brings a lead in as Chef and a member by its voice', async () => {
   const roomChat = await serve();
   const chats = await holds(roomChat);
@@ -293,6 +294,7 @@ test('GRIM-749 claims 12, 14 and 16: the page of the chat that holds voice lists
   assert.deepEqual(await chats(), { data: { chats: [wispy, { name: 'Chef', app: 'claude-code', is: 'busy', what: lead.what }, { name: 'Preston', app: 'claude-code', what: 'worker' }], canJoin: [] } });
 });
 
+// Holds incantation C129.
 test('GRIM-749 claim 14: a lead whose name Chef is taken comes in by its voice, and a word that refuses it reaches the page with its next step', async () => {
   const roomChat = await serve();
   const chats = await holds(roomChat);
@@ -313,6 +315,7 @@ test('GRIM-749 claim 14: a lead whose name Chef is taken comes in by its voice, 
   assert.equal(invited.at(-1), 'Oracle');
 });
 
+// Holds incantation C129.
 test('GRIM-749 claim 12: two leads of one name show the start of their ids too', async () => {
   const roomChat = await serve();
   const first = await reachable(roomChat);
@@ -336,6 +339,7 @@ test('GRIM-749 claim 12: two leads of one name show the start of their ids too',
   assert.equal(canJoin.find(({ id }) => id === second.id)!.what, `lead owl (${second.id.slice(0, 8)})`);
 });
 
+// Holds incantation C130.
 test('GRIM-749 claims 13 and 15: the pipe call lists and adds for the conversation it names, and is refused to a member, an unknown member id and a model', async () => {
   const roomChat = await serve();
   await roomChat.ask('initialize', UI);
@@ -359,6 +363,7 @@ test('GRIM-749 claims 13 and 15: the pipe call lists and adds for the conversati
   assert.ok(!(await roomChat.tools()).includes(VOICE_CHATS), 'in no list');
 });
 
+// Holds incantation C130.
 test('GRIM-749 claim 15: with no service, one that does not know the call, one that does not answer and no voice, the asker is told which', async () => {
   const none = { address: `${at.address}-none` };
   assert.deepEqual(await askService(none, A)(), { why: 'no-service' });
