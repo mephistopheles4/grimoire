@@ -2626,7 +2626,6 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       const before = record.lead
       const oldLead = leadOfKey(before)
       record.takenBy = who.leadKey
-      awaiting.delete(member)
       // A new lead starts from the member as its record has it (brigade-service C35). An open request stays,
       // for the new lead or the owner to decide.
       if (!isOwn) {
@@ -2641,6 +2640,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
         if (m.record.lead !== before || !chain(m)) continue
         m.record.lead = who.leadKey
         m.record.leadGone = false
+        awaiting.delete(m)
         save(m)
         taken.push(m)
       }
