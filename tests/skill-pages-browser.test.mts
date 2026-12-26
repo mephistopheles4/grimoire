@@ -351,6 +351,7 @@ async function openServiceAndClient({ opener, greeting = { capabilities: { exten
       waitTimeoutMs: 10 * HANG_MS,
       authTimeoutMs: 10 * HANG_MS,
       selfCheckHoldMs: 5_000,
+      undrawnMs: 10 * HANG_MS,
     },
   });
   cleanups.push(() => service!.close());
@@ -605,11 +606,11 @@ const PICKS_JOB = `(() => {
 })()`;
 
 /** The app with the skill pages in it, whose long timers a test runs itself. The test fails at its end when a page broke one of the app's rules. */
-async function openPaneHost(client: Client, openings: Opening[], hostContext: object = {}, callMeta?: object, hostVersion?: string) {
+async function openPaneHost(client: Client, openings: Opening[], hostContext: object = {}, callMeta?: object, hostVersion?: string, isSized?: boolean) {
   const page = (await client.ask('resources/read', { uri: SKILL_PAGE_URI })).contents[0].text;
   const html = page.replace('<head>', () => `<head><script>${watched(true)}</script>`);
   assert.notEqual(html, page, 'the page has a head to put the timers in');
-  const host = await openAppHost({ ask: client.ask, html, openings, hostContext, callMeta, hostVersion });
+  const host = await openAppHost({ ask: client.ask, html, openings, hostContext, callMeta, hostVersion, isSized });
   cleanups.push(() => host.close());
   lastHost = host;
   return host;
@@ -1454,7 +1455,9 @@ test('in a Claude chat the card of a page in the browser says where the page is 
   assert.equal(await held.pane.iframeJs(pressing('Try again')), true);
   await waitFor(() => opsOf(held.host).length === 2, 'a press asks once more');
   held.host.answers.init = undefined;
-  await waitFor(() => held.pane.iframeJs(pressing('Try again')), 'the card can be asked again');
+  // The hidden button is in the page all along, and a press on it before the app's answer is back does nothing.
+  await waitFor(async () => (await statusIn(held.pane)) === 'Not connected', 'the app held that call too');
+  assert.equal(await held.pane.iframeJs(pressing('Try again')), true);
   await held.says(IN_BROWSER);
   assert.deepEqual(opsOf(held.host), ['init', 'init', 'init'], 'a held card asked by itself');
 
@@ -1561,7 +1564,7 @@ test('the self-check passes in an app where all works, and fails the one step th
     assert.equal(title, 'Self-check', 'it takes nothing but its name');
     const host = await openPaneHost(client, [opened], looks, OF_CLAUDE_PAGE, hostVersion);
     breaks?.(host);
-    // The page's clock stands still, so a slow runner fails no step. By that clock the slow call takes 2 s.
+    // The page's clock stands still, so a slow runner fails no step. By that clock the slow call takes 11 s.
     const [started, clocked, asked, slow] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     const { holds } = host;
     host.holds = args => {
@@ -1576,7 +1579,7 @@ test('the self-check passes in an app where all works, and fails the one step th
     clocked.resolve();
     if (isSlow) {
       await comes(asked.promise, `${what}: the slow call`);
-      await pane.iframeJs('window.__clock = 2000');
+      await pane.iframeJs('window.__clock = 11000');
       slow.resolve();
     }
     const { content, structuredContent } = await client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
@@ -1602,6 +1605,58 @@ test('the self-check passes in an app where all works, and fails the one step th
   const log = readFileSync(join(dir, 'page-check.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
   assert.deepEqual(log.map(line => line.result ?? line.note).sort(), [...SELF_CHECKS.map(one => (one.fails ? 'fail' : 'pass')), 'mounted again'].sort());
   assert.doesNotMatch(JSON.stringify(log), /Mine|Timed out|Refused|toolu|test-host/);
+});
+
+test('a page in a Claude chat is as tall as what it shows, up to 640 px, also after what it shows changes (GRIM-719)', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
+  const openTab = await getBrowser();
+  for (const [what, path] of [['self-check', undefined], ...SKILL_PAGES] as [string, string | undefined][]) {
+    const card = `toolu_${what}`;
+    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: what, ...(path ? { path } : {}), surface: 'mcp-app' }, ...inClaude(card) });
+    assert.ok(opened.structuredContent, `${what}: ${JSON.stringify(opened.content)}`);
+    const host = await openPaneHost(client, [opened], LOOKS, OF_CLAUDE_PAGE, undefined, true);
+    const pane = await openTab(host.urlOf(0, { card }));
+    cleanups.push(() => pane.close());
+    await waitFor(async () => (await pane.iframeJs("document.getElementById('sp-opening') === null")), `${what}: the page is drawn`);
+    const shown = () => pane.iframeJs('Math.ceil(document.documentElement.getBoundingClientRect().height)');
+    const given = () => pane.js("document.getElementById('app').offsetHeight");
+    // Heights that chase each other go on for as long as frames are drawn.
+    const drawn = (frames: number) => pane.js(`new Promise(done => { let left = ${frames}; const next = () => (left-- ? requestAnimationFrame(next) : done(true)); next(); })`);
+    const fits = async (when: string) => {
+      await waitFor(async () => (await given()) === Math.min(await shown(), 640), `${what}, ${when}: the frame has the height of the page`);
+      const height = await given();
+      await drawn(30);
+      assert.equal(await given(), height, `${what}, ${when}: and keeps it: ${await pane.js('window.__heights.join()')}`);
+      return height;
+    };
+    const height = await fits('as it opens');
+    // One height for the line it opens with, and one for the page: any other makes the card jump.
+    const asked = await pane.js('[...new Set(window.__heights)]');
+    assert.ok(asked.length <= 2, `${what}: the heights it asked for as it opened: ${asked}`);
+    assert.equal(height < 640, what === 'self-check', `${what}: ${height}`);
+    // The same page with little in it, and then with much.
+    const holds = (px: number) => pane.iframeJs(`(() => { const block = document.createElement('div'); block.style.height = '${px}px'; document.getElementById('skill-mount').replaceChildren(block); })()`);
+    await holds(120);
+    await waitFor(async () => (await given()) < 300, `${what}: it shrinks`);
+    await fits('with little in it');
+    await holds(900);
+    await waitFor(async () => (await given()) === 640, `${what}: it grows to the most a page can have`);
+    await fits('with much in it');
+    // The app enlarges the page by its own button, and puts it back: the page only hears of it.
+    const enlarge = (displayMode: string, px: number) =>
+      pane.js(`(() => { const app = document.getElementById('app'); app.style.height = '${px}px'; window.__heights = []; app.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { displayMode: '${displayMode}' } }, '*'); })()`);
+    await holds(120);
+    await waitFor(async () => (await given()) < 300, `${what}: it shrinks again`);
+    await enlarge('fullscreen', 1000);
+    await waitFor(async () => (await shown()) >= 1000, `${what}: in the full view the page fills the window`);
+    await holds(1500);
+    await drawn(30);
+    assert.equal(await given(), 1000, `${what}: the page asks for no height in the full view: ${await pane.js('window.__heights.join()')}`);
+    assert.ok((await shown()) >= 1500, `${what}: and shows more than 640 px of it`);
+    await enlarge('inline', 1000);
+    await waitFor(async () => (await given()) === 640, `${what}: back in the chat it has its limit again`);
+    await fits('back in the chat');
+  }
 });
 
 const BLOCKED = { isError: true, content: [{ type: 'text', text: 'Refused: Blocked in test.' }] };

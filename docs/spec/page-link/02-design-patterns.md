@@ -84,7 +84,9 @@ from the file.
   time. Claude draws a card for each opening, also for one in the browser. So a card with an id
   waits a moment for the opening's result, and when that says `inBrowser` it asks
   for nothing. Claude may ask the person at each call of a page, so a call that the app held
-  is made again only at a press.
+  is made again only at a press. Claude can say that it draws pages and then draw none, so the
+  service watches for its request for the page and opens the browser when none comes (C41). A page's
+  missing call can't tell that, since it may wait for the person.
 - **Pop-out and browser hosts (CLI hosts, and `claude-code` but for the pages above):** `skill-web.ts`
   serves `http://127.0.0.1:<keptPort>/p/<pageId>#<secret>` over HTTP and `ws`
   (`maxPayload: 1 MiB`), keeping the port in `<data>/skill-pages-port.json`

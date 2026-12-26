@@ -137,15 +137,16 @@
 
   /* The page ends above the dock, whatever its height: a notice or the detached
    * banner makes it taller while the page is open. */
+  var measureDock = function () {};
   function reserveDockRoom(dock) {
     var root = document.documentElement;
-    function measure() {
+    measureDock = function () {
       /* The room is taken off the window's height, so what the app covers at the top is in it too. */
       root.style.setProperty('--sp-dock-h', 'calc(' + dock.offsetHeight + 'px + var(--sp-safe-top, 0px))');
-    }
+    };
     root.classList.add('sp-hosted');
-    measure();
-    if (typeof ResizeObserver === 'function') new ResizeObserver(measure).observe(dock);
+    measureDock();
+    if (typeof ResizeObserver === 'function') new ResizeObserver(measureDock).observe(dock);
   }
 
   var barRefs = null;
@@ -888,6 +889,11 @@
   var HELD = 'The app did not let this page reach grimoire. NEXT: Press Try again and allow it, or ask in the chat to open the page in the browser.';
   var NOT_OPENED = 'Could not open in browser. NEXT: Ask in the chat to open the page there.';
   var ANSWER_WAIT_MS = 5000;
+  /* Between the messages of a chat: as tall as what the page shows, up to a height that leaves the chat in sight. */
+  var IS_IN_CHAT = document.documentElement.hasAttribute('data-sp-in-chat');
+  var MAX_IN_CHAT_PX = 640;
+  /* As the self-check's step 6 (SELF_CHECK_SLOW_MS): Claude's own look at a page's first call took up to 5.3 s. */
+  var START_WAIT_MS = IS_IN_CHAT ? 10000 : ANSWER_WAIT_MS;
   /* How long a card with an id waits for the opening's result, which may say that the page is in the browser. */
   var OPENING_WAIT_MS = 1000;
   /* For a change that came to the service after the page had moved, and after a newer change in the card that has it. */
@@ -1281,11 +1287,28 @@
     return { pageId: words[1], inBrowser: words.length > 2, isShown: words.length === 3 };
   }
 
+  /* A page that reports the height of its window gets that and its own edges on top, again and again, up to the app's limit. */
+  function sizeInChat(app) {
+    var root = document.documentElement;
+    function tell() {
+      var isFull = (app.getHostContext() || {}).displayMode === 'fullscreen';
+      root.classList.toggle('sp-in-chat', !isFull);
+      if (isFull) return;
+      /* The dock's own observer may come a frame later, and the page would ask for a height with the old dock in it. */
+      measureDock();
+      var box = root.getBoundingClientRect();
+      void app.sendSizeChanged({ width: Math.ceil(box.width), height: Math.min(Math.ceil(box.height), MAX_IN_CHAT_PX) }).catch(function () {});
+    }
+    app.addEventListener('hostcontextchanged', tell);
+    tell();
+    if (typeof ResizeObserver === 'function') new ResizeObserver(tell).observe(root, { box: 'border-box' });
+  }
+
   function startMcpApp() {
     var app = appNow();
     document.documentElement.classList.add('sp-in-app');
     var wasRefused = false;
-    setTimeout(function () { if (!state.closed && !wasRefused && !state.again) sayInPlace(CANT_REACH); }, ANSWER_WAIT_MS);
+    setTimeout(function () { if (!state.closed && !wasRefused && !state.again) sayInPlace(CANT_REACH); }, START_WAIT_MS);
     app.addEventListener('toolresult', function (result) {
       var opening = openingOf(result);
       if (opening) {
@@ -1322,7 +1345,8 @@
       keepClear(context.safeAreaInsets || {});
       updateBar();
       setTimeout(function () { if (!state.hasStarted && !wasRefused) askInit(); }, cardNow() ? OPENING_WAIT_MS : 0);
-      if (typeof ResizeObserver === 'function' && document.body) {
+      if (IS_IN_CHAT) sizeInChat(app);
+      else if (typeof ResizeObserver === 'function' && document.body) {
         var ro = new ResizeObserver(function () {
           var rect = document.documentElement.getBoundingClientRect();
           void app.sendSizeChanged({

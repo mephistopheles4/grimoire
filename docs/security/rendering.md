@@ -236,7 +236,8 @@ service goes through Claude Desktop, Claude Code and the hooks of the owner's ow
 see it and may keep it: the page's draft and its folder's path, the answers, and words not yet sent. The answers to an opening and
 a reload hold none of that, since Claude keeps those in the transcript and with the card
 (page-link C38). Such a page has no port, link or secret until the person presses
-**Open in browser**. An answer to that, to an opening or to a reload holds the link only
+**Open in browser**, or Claude doesn't show it and the service opens it in the browser (page-link C41).
+The message about that holds no link. An answer to that, to an opening or to a reload holds the link only
 when the service could not start a browser or no copy in one is connected. The page may also show on the owner's other devices, with its
 buttons; nobody has measured that ([open issues](threat-model.md#open-issues)).
 The mark of a page's call says that a page the app drew made it, not that the page is ours or

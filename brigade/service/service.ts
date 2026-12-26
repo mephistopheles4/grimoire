@@ -39,7 +39,7 @@ import type { PaneKeys } from './pane-keys.ts'
 import { openReports } from './reports.ts'
 import { openSeats } from './seats.ts'
 import type { Seats } from './seats.ts'
-import { openSkillPageTools, type SkillPageToolsExtension } from './skill-page-tools.ts'
+import { openSkillPageTools, type OpenSkillPageToolsOptions, type SkillPageToolsExtension } from './skill-page-tools.ts'
 import type { SkillPagesOptions } from './skill-pages.ts'
 import { openSkillWeb, type SkillWeb, type SkillWebOptions } from './skill-web.ts'
 import { openUsage } from './usage.ts'
@@ -116,7 +116,7 @@ export type ServiceOptions = {
   deps?: BrigadeDeps | Promise<BrigadeDeps>
   extensions?: readonly ToolRegistryExtension[]
   /** Here for the tests: skill builder/timing overrides for hosted skill pages. */
-  skillPages?: Pick<SkillPagesOptions, 'skillLoaders' | 'opener' | 'holdMs' | 'ackTimeoutMs' | 'waitTimeoutMs' | 'selfCheckHoldMs'> & Pick<SkillWebOptions, 'authTimeoutMs'>
+  skillPages?: Pick<SkillPagesOptions, 'skillLoaders' | 'opener' | 'holdMs' | 'ackTimeoutMs' | 'waitTimeoutMs' | 'selfCheckHoldMs'> & Pick<OpenSkillPageToolsOptions, 'undrawnMs'> & Pick<SkillWebOptions, 'authTimeoutMs'>
 }
 
 /** The folder of the code this service runs. */
@@ -590,6 +590,7 @@ export async function startService({ place, version, settings, harnesses = new M
     ...(skillPagesOptions?.holdMs !== undefined ? { holdMs: skillPagesOptions.holdMs } : {}),
     ...(skillPagesOptions?.ackTimeoutMs !== undefined ? { ackTimeoutMs: skillPagesOptions.ackTimeoutMs } : {}),
     version,
+    ...(skillPagesOptions?.undrawnMs !== undefined ? { undrawnMs: skillPagesOptions.undrawnMs } : {}),
     ...(skillPagesOptions?.selfCheckHoldMs !== undefined ? { selfCheckHoldMs: skillPagesOptions.selfCheckHoldMs } : {}),
     ...(skillPagesOptions?.waitTimeoutMs !== undefined ? { waitTimeoutMs: skillPagesOptions.waitTimeoutMs } : {}),
   })
