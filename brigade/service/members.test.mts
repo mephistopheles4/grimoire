@@ -1920,7 +1920,7 @@ test('brigade-service C192 (GRIM-780): a send or an interrupt whose message a st
     resolve();
     assert.equal(await sent, `Refused: ${REFUSALS.ended}.`);
   }
-  // One that the member took before the stop has ended it did arrive.
+  // One that the member took before the stop has ended it did arrive, and no other follows it in.
   await run(lead, 'took');
   const member = harness.members.get('took')!;
   member.events.state('working');
@@ -1929,13 +1929,17 @@ test('brigade-service C192 (GRIM-780): a send or an interrupt whose message a st
   member.onStop = () => end.promise;
   const sent = lead.call('send', { member: 'took', message: 'Mind the icons.' });
   await waitFor(() => member.steerCalls === 1);
+  const next = lead.call('send', { member: 'took', message: 'Mind the tides.' });
+  await waitFor(async () => (await seen(lead)).took.heldMessages === 2);
   const stopped = lead.call('stop', { member: 'took' });
   await waitFor(() => member.stops === 1);
   steer.resolve();
   const said = await sent;
+  await next;
   end.resolve();
   await stopped;
   assert.equal(said, INBOX_SAYS.midWork('took'));
+  assert.deepEqual(member.steered.map(([message]) => message), ['Mind the icons.']);
 });
 
 test('brigade-service C26 (GRIM-780): the reason of a denial goes ahead of a held message, also for a request asked between two turns', async () => {

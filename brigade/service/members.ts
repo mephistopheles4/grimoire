@@ -1867,7 +1867,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
         const voice = member.voice?.[0]
         const next = member.held[0]
         // An interrupt is the next prompt, never steered into the turn it ends. While a restart waits, no held message is (GRIM-741).
-        if (!(voice ?? next) || (!voice && (quieting || next.isUrgent)) || !isInTurn(member) || member.paused || member.noSteer || !running?.steer || !isLive(record)) break
+        if (!(voice ?? next) || (!voice && (quieting || next.isUrgent)) || !isInTurn(member) || member.stopping || member.paused || member.noSteer || !running?.steer || !isLive(record)) break
         member.isSteering = true
         const how = await running.steer(voice?.text ?? `${next.text}${member.owesOutNotice ? `\n\n${VOICE_ROOM_SAYS.out}` : ''}`, voice ? '' : next.firstLine).catch(problem => (files.error('steer', problem, record.id), 'idle' as const))
         member.isSteering = false
