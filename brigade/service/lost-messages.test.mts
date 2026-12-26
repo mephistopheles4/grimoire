@@ -259,6 +259,15 @@ test('brigade-service C189 (GRIM-768): a member stopped during its resume stays 
   await at.call(next, 'stop', { member: 'a' });
 });
 
+test('brigade-service C190 (GRIM-771): news of a crash that names only a member whose record is gone hides no lost message to a lead', async t => {
+  const at = await threeHeld(t);
+  for (const member of ['a', 'b']) await at.call(at.lead, 'stop', { member });
+  at.forget();
+  const left = { members: [], messages: true, leads: [{ id: at.ids[0], news: [{ kind: 'crash', members: ['0'.repeat(at.a.id.length)] }] }] };
+  await at.crash(() => writeFileSync(at.file('holding.json'), JSON.stringify(left)));
+  for (const id of at.ids) assert.equal(count(at.inbox(await at.back(id)), INBOX_SAYS.lostInCrash([])), 1);
+});
+
 test('brigade-service C190 (GRIM-768): a service killed while it still ends its members leaves which of them held messages', async t => {
   const at = await threeHeld(t);
   at.forget();

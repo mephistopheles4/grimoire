@@ -98,6 +98,7 @@ const KNOWN: Event[][] = [
   [at('leave', 0), restart('at once', [false, true])],
   [...HELD, stop('a'), restart('at once', [false, true]), takeOver('b', 1), at('read', 1), restart('at once', [false, true]), takeOver('a', 1), at('return', 0)],
   [...HELD, crash([false, true]), takeOver('a', 1), at('return', 0)],
+  [{ do: 'tell', to: 0, from: 'other lead' }, restart('later', [false, true]), takeOver('a', 1), at('return', 0)],
   [restart('at once', [false, true]), { do: 'time', minutes: 11 }, takeOver('a', 1), at('return', 0), takeOver('a', 0)],
 ];
 
