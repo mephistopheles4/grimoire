@@ -2472,6 +2472,14 @@ test('GRIM-680: the room is switched from the page in the browser through a call
 });
 
 // Holds brigade-panel C172.
+test('GRIM-789: in an app the popup says where to renew a certificate that has ended', async () => {
+  const { app, page, press } = await openPage();
+  app.tools.panel_room = () => ({ isOn: true, why: 'expired', steers: true, joined: [] });
+  await press('Phone room');
+  assert.match(page.getElementById('multiplayer').textContent, /^Phone roomNobody can join\. The certificate has ended\.Open this page in your browser to renew it\./);
+});
+
+// Holds brigade-panel C172.
 test('GRIM-712: a page in the Browser pane switches the room as one in the browser does', async () => {
   const { page, press, callsOf } = await openInBrowser({ inPane: true }, undefined, { tools: { panel_room: ({ isOn = false }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }) } });
   await press('Phone room');

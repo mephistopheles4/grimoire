@@ -41,8 +41,8 @@ For typed `/incantation phones`, `phone on`, `phone off`,
 For `on` or `off`, point to the **Multiplayer voice** switch, and for `link` to
 the QR code and the link under it, on a phone under **Share this room**. For
 `disconnect`, point to **Remove** next to the intended phone. For `renew`,
-open **About this room** and point to **Renew certificate**, and for `erase` to **Erase phones, names and
-certificate**, which asks once more. These two show on the page in the browser and on a joined phone. The person
+open **About this room** and point to **Renew certificate**, which stands beside the reason instead when the
+certificate is why nobody can join, and for `erase` to **Erase phones, names and certificate**, which asks once more. These two show on the page in the browser and on a joined phone. The person
 uses the controls directly: never press one for them. If the page says to start listening first,
 pass on that step. To join, scan the QR code on the page, or open the link under it.
 

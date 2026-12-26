@@ -30,7 +30,7 @@ function createMultiplayer(given) {
     port: 'Nobody can join. The phone port is in use.',
     expired: 'Nobody can join. The certificate has ended.',
     certificate: 'Nobody can join. The certificate could not be made or read.',
-    renew: "This computer's address changed, so the certificate needs renewing. Each phone then goes past the warning once more.",
+    renew: "Nobody can join. This computer's address changed, so the certificate needs renewing. Each phone then goes past the warning once more.",
   };
   /** The reasons that **Renew certificate** ends. */
   const RENEWS = ['expired', 'certificate', 'renew'];
@@ -179,7 +179,7 @@ function createMultiplayer(given) {
   /** Why nothing listens, with the press that ends it. */
   const blocked = why => h('div', { key: 'blocked', class: 'blocked' },
     h('p', {}, WHY[why]),
-    RENEWS.includes(why) && (state.controls ? renewing() : popOut && press('popout', 'Renew in your browser', popOut)));
+    RENEWS.includes(why) && (state.controls ? renewing() : popOut ? press('popout', 'Renew in your browser', popOut) : h('p', {}, 'Open this page in your browser to renew it.')));
 
   /** What someone may want to know, and the presses that few need: one tap away. */
   function about() {
