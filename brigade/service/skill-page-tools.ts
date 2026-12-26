@@ -469,7 +469,6 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if ('refused' in res) return errorResult(res.refused)
         return {
           content: [{ type: 'text', text: res.envelope }],
-          structuredContent: { status: 'answered', pageId: args.pageId },
           includeInbox: true,
         }
       }
@@ -496,7 +495,6 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if ('refused' in res) return errorResult(res.refused)
         return {
           content: [{ type: 'text', text: res.envelope }],
-          structuredContent: { status: 'answered', pageId: args.pageId },
           includeInbox: true,
         }
       }
@@ -508,7 +506,6 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if (res.status === 'submitted') {
           return {
             content: [{ type: 'text', text: `${res.submission.firstLine}\n${res.submission.envelope}` }],
-            structuredContent: { status: 'submitted', pageId: args.pageId },
             includeInbox: true,
           }
         }
@@ -518,7 +515,6 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         }
         return {
           content: [{ type: 'text', text: `Skill page ${res.status} (pageId=${String(args.pageId)}).` }],
-          structuredContent: { status: res.status, pageId: args.pageId },
           includeInbox: true,
         }
       }
@@ -528,7 +524,6 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         if ('refused' in res) return errorResult(res.refused)
         return {
           content: [{ type: 'text', text: `Skill page closed (pageId=${res.pageId}).` }],
-          structuredContent: { closed: true, pageId: res.pageId },
           includeInbox: true,
         }
       }

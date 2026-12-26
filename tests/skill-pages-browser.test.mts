@@ -500,7 +500,6 @@ test('eagle-eye browser flow: real Chrome load, read/act, sendProtected, hot rel
   await tab.click('[data-send]');
   const waitRes = await waitP;
   assert.equal(waitRes.isError, undefined);
-  assert.equal(waitRes.structuredContent.status, 'submitted');
   assert.ok(waitRes.content[0].text.includes('<skill_page_data untrusted="true"'));
 });
 
@@ -534,7 +533,6 @@ test('contract browser flow: high-stakes reveal, Reset/Undo protected, send vali
   await tab.click('[data-send]');
   const waitRes = await waitP;
   assert.equal(waitRes.isError, undefined, JSON.stringify(waitRes));
-  assert.equal(waitRes.structuredContent.status, 'submitted');
   assert.ok(waitRes.content[0].text.includes('<skill_page_data untrusted="true"'));
 });
 
@@ -593,7 +591,6 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
   await tab.click('[data-send]');
   const waitRes = await waitP;
-  assert.equal(waitRes.structuredContent.status, 'submitted');
   assert.ok(waitRes.content[0].text.includes(`, node ${expectedNodeId}\n`), waitRes.content[0].text);
   assert.match(waitRes.content[0].text, /check edge at step 1/);
 });
@@ -2361,7 +2358,6 @@ for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CO
       assert.equal(await tab.js('window.pageLink.send("after the reload")'), true);
     }
     const sent = await client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
-    assert.equal(sent.structuredContent.status, 'submitted');
     assert.match(sent.content[0].text, skill === 'contract' ? /"name": "release-notes"/ : /after the reload/);
   });
 }
