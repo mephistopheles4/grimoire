@@ -66,15 +66,13 @@ The build checks itself, since Workers Builds runs only the commands it is given
 
 A package is added or updated only to a version at least 7 days old. Dependabot proposes new versions, as [Checks](#checks) says; by hand, use `npm install --ignore-scripts --before=<date>`, in the container. `npm audit` in `build:ci` fails a deploy on a known high flaw.
 
-`ws` is held at 8.23.0 in `overrides`, as the pact holds it: the 8.21.0 that `cf` asks for has a known flaw. Drop the override when `cf` asks for 8.23.0 or later.
-
-`domutils` is held at 4.1.2 there too: the 3.2.2 that `astro` brings in, through `svgo` and `css-select`, has known flaws that fail the audit. Drop the override when `css-select` asks for 4.1.0 or later.
+`domutils` is held at 4.1.2 in `overrides`: the 3.2.2 that `astro` brings in, through `svgo` and `css-select`, has known flaws that fail the audit. Drop the override when `css-select` asks for 4.1.0 or later.
 
 `css-what` is held at 8.1.0 there too. Drop the override when `svgo` and `css-select` both ask for 8.1.0 or later.
 
 ## Deploying
 
-The site is served at `grimoire.aymandiab.com` by Cloudflare Workers, as static files, with no code running on a request. It has no workers.dev address of its own. Cloudflare's own git connection, Workers Builds, does the deploying with Cloudflare's `cf` tool, which is a release candidate. `cloudflare.config.ts` holds the settings. Connect the Worker only after `cloudflare.config.ts` is on `site`; before it, `cf` would set the Worker up itself.
+The site is served at `grimoire.aymandiab.com` by Cloudflare Workers, as static files, with no code running on a request. It has no workers.dev address of its own. Cloudflare's own git connection, Workers Builds, does the deploying with Cloudflare's `cf` tool. `cloudflare.config.ts` holds the settings. Connect the Worker only after `cloudflare.config.ts` is on `site`; before it, `cf` would set the Worker up itself.
 
 What deploys when:
 
