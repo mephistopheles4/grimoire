@@ -11,6 +11,8 @@
 .switch[aria-disabled] { border-style: dashed; cursor: default; }
 .pop-body { padding: 0 14px 14px; }
 .pop-body > * + * { margin-top: 12px; }
+/* The way to the room's other page on a phone, the same in the Brigade page's popup and the voice page's. */
+.way { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; text-decoration: none; }
 .pop-foot { display: flex; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--line); }
 /* A finger gets 44px of height. */
 @media (pointer: coarse) { .switch::before { content: ''; position: absolute; inset: -10px 0; } }

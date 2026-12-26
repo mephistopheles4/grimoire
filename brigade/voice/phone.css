@@ -27,8 +27,6 @@
 .phone-mic .bad:empty, .phone-mic .soft:empty { display: none; }
 .phone-mic [hidden] { display: none; }
 .phone-sound { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-.phone-ways { display: flex; justify-content: flex-end; padding-top: 10px; border-top: 1px solid var(--line); }
-.phone-ways a { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; }
 .phone-pop .pop-foot { display: flex; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--line); }
 .phone-pop .pop-foot .button { min-height: 44px; padding: 4px 16px; }
 /* The page fills the window's visible height (dvh, not a phone's taller vh), and only the lines scroll (GRIM-275). */

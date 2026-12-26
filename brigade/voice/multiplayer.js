@@ -327,9 +327,11 @@ function createMultiplayer(given) {
           'aria-describedby': !isOn && oneNetwork ? 'multiplayer-caution multiplayer-network' : 'multiplayer-caution', 'aria-disabled': isLocked() ? 'true' : undefined, onclick: flip,
         })),
       h('div', { class: 'pop-body' },
+        isPhone && room && h('a', { key: 'way', class: 'button way', href: '/' }, 'Open Voice'),
         // The up-front notice, in one plain line (incantation C56).
         h('p', { key: 'caution', id: 'multiplayer-caution', class: 'caution' },
           `Anyone with the link who can reach this computer can join, and anyone who joins can do everything you can: talk to ${familiarName}, which can run commands on the computer${state.steers ? ', and steer every lead and member on the Brigade page' : ''}.`),
+        isPhone && room && h('p', { key: 'provider', class: 'small soft' }, "What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's."),
         isPhone && isOn && h('p', { key: 'phone-off', class: 'small soft' }, OFF_HERE),
         isPhone && !isOn && h('p', { key: 'phone-over', class: 'blocked', role: 'status' }, 'The room is off, and this phone with it. Turn it on again at the computer or over Remote Control.'),
         state.isListLost && h('p', { key: 'lost', class: 'blocked' }, 'The list of joined phones could not be read, so it starts empty. Join again on each phone, with the link.'),

@@ -2460,7 +2460,7 @@ test('GRIM-680: the room is switched from the page in the browser through a call
   await press('Phone room');
   const pop = page.getElementById('multiplayer');
   assert.match(pop.textContent, /^Phone roomAnyone with the link who can reach this computer can join, and anyone who joins can do everything you can: .* and steer every lead and member on the Brigade page\./);
-  assert.doesNotMatch(pop.textContent, /Group rooms/);
+  assert.doesNotMatch(pop.textContent, /Group rooms|Open Voice/);
   pop.querySelectorAll('.switch')[0].onclick({});
   await settle();
   // The Brigade page's own address: the voice page asks for a mic.
@@ -2689,6 +2689,9 @@ test('GRIM-724: a phone\'s Brigade page has the computer\'s popup, whose off end
   const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: (_, { tool, inputs }) => (tool !== 'panel_room' ? undefined : { body: { data: inputs.isOn === false ? { isOn: false, steers: true, controls: true, joined: [] } : room } }) });
   await phone.press('Phone room');
   const pop = phone.page.getElementById('multiplayer');
+  const [way] = pop.querySelectorAll('.way');
+  assert.deepEqual([way.textContent, way.getAttribute('href')], ['Open Voice', '/']);
+  assert.match(pop.textContent, /What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's\./);
   const qr = new Function(`${qrLibrary(deps.dir)}; return { qrModules, qrPath };`)();
   assert.equal(pop.querySelectorAll('.code')[0].kids[0].kids[0].getAttribute('d'), qr.qrPath(qr.qrModules(`${ORIGIN}/brigade#join=WXYZ-2345`)));
   assert.match(pop.textContent, /MayaPixel \(phone a1b2\)Remove.*Renew certificate.*Erase saved data/);
