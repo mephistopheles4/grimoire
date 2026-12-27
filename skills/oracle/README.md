@@ -80,7 +80,7 @@ move or label that queues, pauses or reprioritizes work.
 Ask oracle to keep a regular check and it registers with the Brigade service,
 one oracle at a time. The service then wakes it every 30 minutes while members
 work, and when a problem the head chef was told of is still there 30 minutes later.
-Most wakes end with no message. While it is registered, the service itself
+At each one it asks who is sitting still and why, what is ready but not started and whether the reason holds, and whether one session does jobs in a row that could run side by side. Most wakes end with no message. While it is registered, the service itself
 refuses oracle the tools that steer members. A restart of the Brigade service
 ends the registration, unless it is a confirmed restart toward a copy of the same
 version or newer; after any other restart, ask again.

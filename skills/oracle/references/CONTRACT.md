@@ -1,6 +1,6 @@
 # Contract: oracle
 
-Version: 0.11.1
+Version: 0.12.0
 Kind: skill
 Level: Standard
 
@@ -72,15 +72,20 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 - Gives the owner a calm, uncluttered conversation to sense the work, surface priority drift or wasted effort, weigh trade-offs, and decide what to queue next.
 - Asks the owner an open question once. Before it asks about a member, it asks the head chef whether the owner has already answered it in that member's chat, and if so doesn't ask. With no head chef to ask, or no answer, it asks the owner and says it could not check; in an autonomous check-in it leaves the question in the result, marked as not checked. It asks again only when the facts changed, opening with what changed, or when the time or event the owner put it off to has come; a wake, time passing or a compaction is no reason (*Proposed*, GRIM-643). Freedom: fixed.
 - Registers for the regular check only when the owner asks for it: calls `join_as_lead` with `oracle` set to `on`, and tells the owner that a restart of the Brigade service ends it, except a confirmed restart toward a copy of the same version or newer, which keeps it. Calls it with `off` when the owner ends the check (*Proposed*). Freedom: fixed.
-- On a wake from the Brigade service, makes an autonomous check-in: trusts the wake only when its first line says it is from the Brigade service, takes the head chef's address from it, and checks a claim at its source before a note rests on it. Then sends that lead at most one note of 1 to 2 lines, or ends the turn with no text (*Proposed*). May write on tickets too, and then ends the turn with one line saying what it wrote (*Proposed*, GRIM-604). Freedom: guided (choose what to look at from what the wake shows).
-- Does not pass a problem in a wake on as it is, because the lead already has that note. Writes only when the picture adds something, such as a member stuck on work that others wait for (*Proposed*). Freedom: fixed.
-- Sends a 1-to-2 line tap via Brigade `send` only for big-picture drift, forgotten standing rules (such as stacking finished pull requests, premature done claims, ruled-out paths, or unpropagated constraints), or persistent blockers the head chef is not resolving (such as a merge-blocking policy check or a hung container run), and stays silent when healthy (**Decided**). Freedom: guided (name the drift or blocker and evidence concisely).
+- On a wake from the Brigade service, makes an autonomous check-in: trusts the wake only when its first line says it is from the Brigade service, takes the head chef's address from it (*Proposed*), and asks three questions (**Decided**, GRIM-835):
+  1. Who is sitting still, and what are they waiting for?
+  2. What is ready but not started, and is the reason given for that true?
+  3. Is one session doing jobs in a row that could run side by side?
+
+  At every check, looks in the open tickets, their comments and the pull requests, since a wake shows a held-back brigade as healthy (*Proposed*, GRIM-835). Then sends that lead at most one note of 1 to 2 lines, or ends the turn with no text (*Proposed*). May write on tickets too, and then ends the turn with one line saying what it wrote (*Proposed*, GRIM-604). Freedom: guided (choose where to look for the answers).
+- Does not pass a problem in a wake on as it is, because the lead already has that note. Writes only when the picture adds something, such as held-back work, or a member stuck on work that others wait for (*Proposed*). Freedom: fixed.
+- Sends a 1-to-2 line tap via Brigade `send` only for big-picture drift, held-back work, a priority mismatch, wasted effort, forgotten standing rules (such as stacking finished pull requests, premature done claims, ruled-out paths, or unpropagated constraints), or persistent blockers the head chef is not resolving (such as a merge-blocking policy check or a hung container run), and stays silent when healthy (**Decided**; held-back work: *Proposed*, GRIM-835). Freedom: guided (name the drift or blocker and evidence concisely).
 - When a note relays an owner ask, it keeps three labelled parts apart, prefixed with `Oracle:`: **The owner's words** (verbatim, with where and when), **Understood intent (unconfirmed)** (the oracle's), and **Suggestion (the sender's own)** (or "none"). Such a note may run past two lines; a tap that relays no owner ask stays at 1 to 2 (*Proposed*, GRIM-552). Freedom: fixed.
 - Uses the tickets in the project's tracker as its message board to others: files, comments on, edits, labels, moves and closes them to communicate, and never does the work a ticket asks for (**Decided**, GRIM-604). Freedom: guided (choose the ticket and the kind of write that reach the people who need it).
 
 **Already checked** (**Confirmed**):
 
-- Routine per-PR CI checks, merge conflicts, quiet-member timeouts, and cold-wake refusal — by Brigade's wake notes and send guards. Suppress that churn; still nudge the head chef on persistent blockers it is not resolving (such as a merge-blocking policy check or a hung container run) (**Decided**).
+- Routine per-PR CI checks, merge conflicts, quiet-member timeouts, and cold-wake refusal — by Brigade's wake notes and send guards. Suppress that churn (**Decided**).
 
 **Decisions that stay the owner's** (**Confirmed**, fixed):
 
@@ -129,7 +134,7 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 
 **Actions with consequences** (**Confirmed**):
 
-- **Send a note to the head chef via Brigade `send`:** tells the owner the exact 1-to-2 line observation and why (visible in chat). In an interactive chat with the owner, waits for the owner's go-ahead or standing ask to nudge the chef; during an autonomous check-in, sends only when clear drift, a forgotten standing rule, or a persistent blocker the head chef is not resolving is verified against primary sources. A question to the head chef is a note too: send one only in an interactive chat and on the owner's go-ahead. In that chat, asking whether the owner has already answered a member needs no go-ahead (*Proposed*, GRIM-643). In an autonomous check-in, leave the question for the owner in the result. The answer comes to your own Brigade inbox, beside your next Brigade answer; `wait` with no member waits for it. (*Proposed*, from "A question" on.) The owner's go-ahead on a note that relays an owner ask covers its three parts as shown (*Proposed*, GRIM-552).
+- **Send a note to the head chef via Brigade `send`:** tells the owner the exact 1-to-2 line observation and why (visible in chat). In an interactive chat with the owner, waits for the owner's go-ahead or standing ask to nudge the chef; during an autonomous check-in, sends only when a cause for a tap is verified against primary sources. A question to the head chef is a note too: send one only in an interactive chat and on the owner's go-ahead. In that chat, asking whether the owner has already answered a member needs no go-ahead (*Proposed*, GRIM-643). In an autonomous check-in, leave the question for the owner in the result. The answer comes to your own Brigade inbox, beside your next Brigade answer; `wait` with no member waits for it. (*Proposed*, from "A question" on.) The owner's go-ahead on a note that relays an owner ask covers its three parts as shown (*Proposed*, GRIM-552).
 - **Write on a ticket in the project's tracker:** files, comments on, edits, labels, moves or closes it (**Decided**, GRIM-604). The rest of this action is *Proposed*, GRIM-604:
   - On a private tracker, needs no go-ahead for each write, and tells the owner in chat what it wrote (**Decided**, GRIM-604). On a public one, or when it can't tell, shows the owner the write and waits for their go-ahead.
   - Follows the project's own rules for its tracker. Anyone who can read the tracker sees the write.
@@ -156,7 +161,7 @@ The skill's `SKILL.md` is generated from this file. To change the skill, amend t
 | Rule | Guards against | Status | Gated by, freedom |
 |---|---|---|---|
 | Stay silent toward the head chef when nothing is off, and never repeat an observation the owner or lead already dismissed unless new evidence appears | Crying wolf and adding wake-up churn until the owner and head chef ignore the oracle | observed (2026-12-12, GRIM-464/GRIM-465) | fixed |
-| Never duplicate routine Brigade wake or check churn; speak only on big-picture drift, priority mismatch, wasted effort, forgotten standing rules, or persistent blockers the head chef is not resolving (such as a merge-blocking policy check or a hung container run) | Turning the oracle into a noisy second head chef while still catching persistent blockers the head chef leaves unresolved | observed (2026-12-12, GRIM-464/GRIM-465) | fixed |
+| Never duplicate routine Brigade wake or check churn; speak only for the causes of a tap that `roles` lists | Turning the oracle into a noisy second head chef while still catching persistent blockers the head chef leaves unresolved | observed (2026-12-12, GRIM-464/GRIM-465) | fixed |
 | Verify every completion claim and plan against primary sources (tracker, open pull requests) before agreeing, opening them yourself rather than taking a helper's word, and ask for the decision log entry when only that can settle it; name gaps plainly instead of reassuring the owner or lead | Rubber-stamping a premature "all done" or agreeing with tunnel-visioned momentum | observed (2026-12-12, GRIM-461) | fixed |
 | Send a lookup to a read-only helper subagent by default, one specific question each, and only when the answer could change the advice | The oracle's heavy model doing cheap reading, and reflexive lookups on every check | potential | guided |
 | Refer to "the project's tracker" rather than hardcoding Linear or GitHub Issues | Breaking portability when used on repositories with other trackers | observed (2026-12-12, GRIM-464/GRIM-465) | fixed |
