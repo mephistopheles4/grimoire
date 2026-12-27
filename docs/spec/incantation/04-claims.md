@@ -77,13 +77,25 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C81.** A cut line's `interrupted` notice says what the person probably heard: `interrupted heard "<text>"`, the lines played in full since the last delivery, then the cut line's whole words up to the share its player played when it was lowered (C17), or when it stopped if it never was, then `…`, escaped on one line and cut to its last 200 characters, or `interrupted heard nothing`. The share comes from the player alone: the stream player's stream time, never past the samples written, less its latency; the page's time since the line was sent, less the page's start delay; or, for a player that gives none, the time since it started. No voice engine is named.
 
-**C18.** A queued line waits a bounded time while the person speaks and is held without playing if a newer turn is kept. A line whose file was written before the last request the listener delivered is held too, in any form of the command; a file that the command itself writes after that delivery is not (GRIM-602). A `say-held` or `held` answer lets the turns that wait go at once, past the delivery limit (GRIM-335).
+**C18.** A queued line waits a bounded time while the person speaks and is held without playing if a newer turn is kept, unless that turn is room talk in a group room (C151). A line whose file was written before the last request the listener delivered is held too, in any form of the command; a file that the command itself writes after that delivery is not (GRIM-602). A `say-held` or `held` answer lets the turns that wait go at once, past the delivery limit (GRIM-335).
 
-**C132.** In Claude Code the relay answers `say-held` for the session's own say while a heard turn waits to ride a tool result, or in the same model step as the result one rode, and runs nothing; the turn rides the next result (GRIM-510 S6). It knows a say whose script path or hex sits in a shell variable, alone or beside other calls, in Bash and PowerShell, and deletes the held line's say file (GRIM-602). In a page app each `say` tells the listener how many deliveries the voice server had, so one that crosses a turn on its way there is held too.
+**C132.** In Claude Code the relay answers `say-held` for the session's own say while a heard turn waits to ride a tool result, or in the same model step as the result one rode, and runs nothing; the turn rides the next result (GRIM-510 S6). Room talk (C151) holds no say. It knows a say whose script path or hex sits in a shell variable, alone or beside other calls, in Bash and PowerShell, and deletes the held line's say file (GRIM-602). In a page app each `say` tells the listener how many deliveries the voice server had, so one that crosses a turn on its way there is held too.
 
 **C83.** After `say-held`, or a line cut by a turn, the skill writes one new line that answers the turn first and keeps what still matters of the old one, in a new say file, so it is voiced anew and never replayed (GRIM-510 S6).
 
 **C102.** The skill reads every heard turn before it writes a line, writes the line right before saying it, and runs no `idle` before a say (GRIM-602). No test holds it.
+
+**C148.** In a group room (another person's phone is joined), an answer that has waited `askAfterMs`, 2 s, on people talking says a small word in its chat's own voice. The words of `ASK_WORDS` go in order, never the same twice in a row, at most one every `askEveryMs`, 12 s, in the whole room and `askMax`, 3, for one answer. A word is cut to its sound and is 5 dB under the answer. An answer that finds quiet sooner, or when the word is due, says none. When the word is not ready or can't play, or another word played in the room less than 12 s ago, the answer takes the next short silence all the same.
+
+**C149.** That answer then plays once no open mic has heard a voice for `askGapMs`, 0.6 s, counted from the word's end at the earliest: within 10 s, in steady talk that leaves such a silence every 5 s. With no such silence the answer does not play, and fails at `holdSayMs` as C18 says. This computer's mic does not count while it is muted.
+
+**C150.** With no other person's phone joined, no such word is made or said, and C17 and C18 hold unchanged.
+
+**C151.** In a group room, some turns are only room talk: they name neither Wisp nor a joined chat, are no closing or stop word, cut no line off, and are not the first turn after Wisp's line, or after a joined chat's question, played to its end. Room talk holds no line and is delivered as before, with a `room talk` line when the delivery is nothing else. The relay and the voice server take that line out, and let a say go past such a delivery; any other act still waits for it to be read. Room talk that began before a line, with less than `bargeMs` of voice after the line began, does not stop that line. Speech over the line lowers and stops it as C17 and C127 say, and only what is said after the line began counts.
+
+**C152.** The word does not count as a spoken line: it is on no list of lines, starts no dip and is not counted in `plays`. A muted voice says no word. A mic that hears the word back delivers no turn: a turn of one word that ends while it sounds, or within `askEchoMs`, 0.5 s, is dropped whatever it says, and the word itself up to `echoHoldMs` after. A stop word, a chat's name and any longer turn are kept. The words are made when the room becomes a group and when a chat joins it.
+
+**C153.** The voice server's `idle` before a line (`beforeSay`) does not wait for the talk of a group room to end, since the line waits for its own turn. Any other `idle` does.
 
 **C19.** In ordinary listening, the listener can play a spinner word once the person has been quiet for `cueMs`, 2 s, and their turn has gone, also before a slow transcript. It plays none in a pause between sentences, avoids immediate repeats, and skips a cue at a length cut. With group cue gating on, it plays none for room talk that does not address it by name. A spinner word and a line wait until a cue that is tried out is over.
 
@@ -129,7 +141,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C30.** The page-app server offers its tools and page only to clients that can show pages and excludes Brigade members.
 
-**C31.** In page apps, the server holds speaking and working while heard words are pending or the model lacks the newest delivery mark; Codex labels also carry the connection's code.
+**C31.** In page apps, the server holds speaking and working while heard words are pending or the model lacks the newest delivery mark, but speaking goes past room talk (C151); Codex labels also carry the connection's code.
 
 **C32.** For a page-app say-back, the server rejects an answer heard before the listener counts the say-back as played, or lost on delivery, as a spoken yes.
 

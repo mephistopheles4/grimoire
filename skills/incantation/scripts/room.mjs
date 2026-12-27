@@ -103,6 +103,7 @@ const makeSeat = (key, chat, joinedAt) => ({
   ...chat, // a joined chat's { id, name, app, voice }
   joinedAt,
   owes: null, // the turn that it has still to answer
+  isFree: false, // that turn named no chat, so it may be left with no answer, and no other chat waits for one
   last: 0, // the latest turn that it was to answer; a joined chat's goes back to 0 after `roomAnswerMs` with no turn and no line
   given: new Set(), // the numbers that it was given
   newest: 0, // and the highest of them, a lost one included: no older one is good again
@@ -268,7 +269,10 @@ export class Room {
 
     if (to !== 'all') {
       const seat = this.#seat(to);
-      if (rule !== 'whole' && (!isNobodys || isProactive)) seat.owes = seat.last = n;
+      if (rule !== 'whole' && (!isNobodys || isProactive)) {
+        seat.isFree = isNobodys && !isNameless && (seat.owes === null || seat.isFree);
+        seat.owes = seat.last = n;
+      }
       this.#hear({ speaker, to: isNobodys ? null : this.#nameOf(seat), text: turn.text }, [this.roomSeat, ...hearers].filter(other => other !== seat));
     }
     const turns = hearers.filter(isFor).map(seat => ({ to: seat.key, turn: this.#give(seat, n, turn, { now, answers: answered === seat.key, isForAll: to === 'all', wasWaiting: wereWaiting.has(seat) }) }));
@@ -319,6 +323,7 @@ export class Room {
     const n = ++this.numbers;
     this.roomSeat.owes = null;
     seat.owes = seat.last = n;
+    seat.isFree = false;
     this.#unhear(seat, turn);
     return { word: 'passed', turn: this.#give(seat, n, { ...turn, more: false, interrupted: null }, { now, handed: this.roomName() }) };
   }
@@ -415,7 +420,7 @@ export class Room {
     const seat = this.#seat(by);
     const others = this.#seats.filter(other => other !== seat);
     if (this.question && this.question.by !== by) return true;
-    if (others.some(other => other.owes && other.last > (seat?.last ?? 0))) return true;
+    if (others.some(other => other.owes && !other.isFree && other.last > (seat?.last ?? 0))) return true;
     return by === 'room' && !this.roomSeat.owes && others.some(other => other.owes !== null);
   }
 

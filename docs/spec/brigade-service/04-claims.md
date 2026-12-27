@@ -142,7 +142,7 @@ These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../..
 
 **C22.** A pause ends the turn and holds every message until the lead's next send, and an interrupt is the steering lead's alone and hands its message as the next prompt, or after the restart while one waits (C183); both keep the session.
 
-**C23.** `read` answers at most the last 20,000 characters a member wrote since the last read, and `wait` returns at once on a change or within 60 seconds.
+**C23.** `read` answers at most the last 20,000 characters a member wrote since the last read, and `wait` returns at once on a change, and with none within 10 seconds for a lead and 50 for a member. It answers at once for a member that has ended or is idle, unless a message is on its way to it, it is stopping, resuming or going into or out of a terminal, or a session asks to rejoin or has rejoined as it.
 
 **C24.** Stop cancels a member, ends its program and those under it, and unlocks its worktree; after a crash only the program its record names is ended.
 
@@ -224,7 +224,7 @@ These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../..
 
 **C52.** A lead's inbox holds 20 messages, and the 21st is refused: its sender hears that the lead was told. From three quarters on, one note in the inbox names the count, the refused senders and `read`, takes no room, and wakes the lead at most once in 5 minutes; `status` gives both counts, with no message text. A member's message past the hourly cap rides beside the lead's next answer, or wakes it once a wake leaves the hour; another lead's are not counted, and a lead needs no cold-wake line (GRIM-558).
 
-**C53.** `wait` with no member answers a message that comes, or nothing within 50 seconds; `wait` on a member returns early when one comes and says so; a member has no inbox to wait on.
+**C53.** `wait` with no member answers a message that comes, or nothing within 10 seconds; `wait` on a member returns early when one comes and says so; a member has no inbox to wait on. While a deliverer waits on the queue for the chat that asks, or did within the last 5 seconds, both answer at once and say that a note will wake the lead.
 
 **C54.** The mod's queue call answers the entries numbered, `took` takes each out once, and an entry never acknowledged is offered again after 30 seconds and goes to the pull after three tries; a member's queue call is refused.
 
