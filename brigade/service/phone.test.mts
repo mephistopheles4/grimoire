@@ -3,7 +3,7 @@
 // the certificate and the clock are injected. The claim numbers are the spec's S13. The room is held to a Private
 // network here, as on Windows; phone-place.test.mts has the form of macOS and Linux.
 
-import { after, afterEach, test } from 'node:test';
+import { after, afterEach, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { X509Certificate, randomBytes } from 'node:crypto';
