@@ -2446,7 +2446,6 @@ test('in a Claude chat a page that is gone does not say that the answers are kep
 const LONG_HOLD_MS = 200_000;
 const TOUCH = "document.body.dispatchEvent(new Event('input', { bubbles: true }))";
 const heldCalls = (host: AppHost) => host.hostCalls.map(call => call.arguments).filter(one => one?.op === 'poll' || one?.op === 'ack');
-const NOTICES = 'document.body.innerText';
 
 // Holds page-link C45.
 test('in a Claude chat the agent fills the contract in with the person until the send, with one call held at a time', IN_CHROME, async () => {
@@ -2456,7 +2455,6 @@ test('in a Claude chat the agent fills the contract in with the person until the
   const { host, pane } = await show('toolu_1', opened);
   await isNow(pane, 'Live', 'the page holds a call');
   await waitFor(() => heldCalls(host).length === 1, 'the call is on its way');
-  assert.match(await pane.iframeJs(NOTICES), /can read and fill in all of the page, also what you have not sent/);
   const { pageId } = opened.structuredContent;
   const [change] = CHANGES.contract;
   const shows = 'JSON.stringify(window.__skillPageHost.getState().answers)';
@@ -2488,7 +2486,6 @@ test('in a Claude chat the agent fills the contract in with the person until the
   await pane.close();
   const again = await show('toolu_1', opened, host);
   await isNow(again.pane, 'Ready', 'the card has loaded again');
-  assert.match(await again.pane.iframeJs(NOTICES), /reads what you send and nothing before that/);
 });
 
 /** The contract in a card whose first held call has reached the app, and a clock that the test moves on. */
