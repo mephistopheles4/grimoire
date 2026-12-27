@@ -16,6 +16,9 @@ async function ask(question: string): Promise<string> {
   const terminal = createInterface({ input: process.stdin, output: process.stdout })
   try {
     return await terminal.question(question)
+  } catch {
+    // Ctrl+C and Ctrl+D answer no.
+    return ''
   } finally {
     terminal.close()
   }
