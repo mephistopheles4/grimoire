@@ -1155,8 +1155,7 @@ test('C132, GRIM-800: another page\'s choice comes through when the held questio
 
 // Holds brigade-panel C132.
 test('C132: a page opens with the part closed as it was left, and says when the level was set back to Manual', async () => {
-  const history = [{ ...LOGGED, source: 'pane' }];
-  const opened = await openInBrowser({ isAutonomyShut: true, autonomy: { level: 1, setAt: 1 }, decisions: { ...snapshotOf().decisions!, history } });
+  const opened = await openInBrowser({ isAutonomyShut: true, autonomy: { level: 1, setAt: 1 }, decisions: { ...snapshotOf().decisions!, levelSource: 'pane' } });
   keepsFold(opened);
   assert.match(opened.root.querySelector('.autonomy').textContent, /^Autonomy: Manual.*Set back: the level kept here could not be confirmed$/);
   await opened.press('autonomy');
@@ -2039,6 +2038,60 @@ test('GRIM-678 line 13: Decisions says how many archived ones are left out, also
     await press('tab-decisions');
     assert.ok(seen().includes(line), seen());
   }
+});
+
+// Holds brigade-panel C184.
+test('C184: Clear history stands by the open History heading while there is something to clear, and Show cleared takes it back', async () => {
+  const given = full();
+  const logged = (more: Partial<ViewDecisions['counts']>, history = [LOGGED]) => ({ ...given.decisions!, history, counts: { ...given.decisions!.counts, history: history.length, cleared: 0, clearable: 0, ...more } });
+  const { app, find, press, type, passed, seen, snapshot, callsOf, page } = await openPage({ ...given, decisions: logged({ clearable: 1 }) });
+  app.tools.panel_clear_history = ({ isCleared }: { isCleared: boolean }) => {
+    snapshot.decisions = isCleared ? logged({ cleared: 7 }, []) : logged({ clearable: 1 });
+    return { isCleared };
+  };
+  await press('tab-decisions');
+  assert.equal(find('clear-history'), undefined, 'a folded History shows its count alone');
+  await press('History1');
+  assert.equal(find('show-cleared'), undefined);
+  await press('clear-history');
+  await passed(1_000);
+  assert.deepEqual(callsOf('panel_clear_history'), [{ tool: 'panel_clear_history', isCleared: true }]);
+  assert.equal(find('clear-history'), undefined);
+  assert.match(seen(), /You cleared History\. New decisions show here\./);
+  assert.equal(page.getElementById('live').textContent, 'History cleared. What still waits stays.');
+  await type('search', 'tide');
+  await passed(400);
+  assert.equal(find('show-cleared'), undefined, 'a search has the cleared ones too');
+  await type('search', '');
+  await passed(400);
+  await press('Show 7 cleared');
+  await passed(1_000);
+  assert.deepEqual(callsOf('panel_clear_history').map(({ isCleared }: { isCleared: boolean }) => isCleared), [true, false]);
+  assert.ok(find('clear-history'));
+});
+
+// Holds brigade-panel C184.
+test('C184: a page with every decision cleared still offers them, and a clear that is refused says why and changes nothing', async () => {
+  const none = { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0, cleared: 2, clearable: 0 }, markAllDigest: '', markAllCount: 0 };
+  const all = await openPage({ ...full(), decisions: none });
+  await all.press('tab-decisions');
+  await all.press('History0');
+  assert.ok(all.find('Show 2 cleared'));
+  assert.doesNotMatch(all.seen(), /No decisions yet/);
+  all.app.tools.panel_clear_history = () => PANEL_REFUSALS.unkept;
+  await all.press('Show 2 cleared');
+  await all.passed(1_000);
+  assert.ok(all.seen().includes(PANEL_REFUSALS.unkept));
+  assert.ok(all.find('Show 2 cleared'));
+});
+
+// Holds brigade-panel C185.
+test('C185: an answered question in History shows its answer also when that answer is not on the page', async () => {
+  const asked = { ...LOGGED, waiting: true, pick: '', answeredBy: { id: '9', pick: 'Only theirs' } };
+  const { press, seen } = await openPage({ ...full(), decisions: { ...full().decisions!, history: [asked] } });
+  await press('tab-decisions');
+  await press('History1');
+  assert.match(seen(), /Asked you: Only theirs/);
 });
 
 test('claim 16: in Codex every control of the panel can be pressed from the first moment', async () => {

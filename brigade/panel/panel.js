@@ -1805,12 +1805,12 @@
         : h('p', { class: 'empty' }, !isSearching ? 'You have read them all.' : `No unread decision matches.${counts.toReviewInAll > 0 ? ` Without the search, ${counts.toReviewInAll} ${counts.toReviewInAll === 1 ? 'is' : 'are'} unread.` : ''}`));
   }
 
-  function entryRow(list, entry, loaded, boxFor, unflag) {
+  function entryRow(list, entry, boxFor, unflag) {
     const { key, source, waiting, pick, work, mark, at } = entry;
     const id = `${list}-${key}`;
     const isOpen = ui.openEntries.has(id);
     const isUnread = mark === undefined && source !== 'owner' && source !== 'pane';
-    const answer = waiting ? loaded.find(({ answers }) => answers === entry.id) : undefined;
+    const answer = entry.answeredBy; // The answer itself may be on a later page of History, or cleared.
     const title = !waiting ? pick : answer ? `Asked you: ${answer.pick}` : 'Asked you';
     const open = () => {
       if (!ui.openEntries.delete(id)) ui.openEntries.add(id);
@@ -1850,9 +1850,10 @@
     const isCut = part => snap.header.omitted.some(({ at, why }) => at === part && why === 'cap');
     const archive = snap.header.omitted.find(({ at }) => at === 'decisions.archive');
     const older = archive && h('p', { key: 'older', class: 'empty' }, `${archive.total - archive.kept} archived ${archive.total - archive.kept === 1 ? 'decision is' : 'decisions are'} left out until you review older ones.`);
-    if (counts.history === 0 && !isSearching && !older) return [h('p', { class: 'empty alone' }, 'No decisions yet. The lead logs each one it takes, and you review them here.')];
-    const loaded = [...history, ...flagged];
+    const { cleared = 0, clearable = 0 } = counts;
+    if (counts.history === 0 && !isSearching && !older && cleared === 0) return [h('p', { class: 'empty alone' }, 'No decisions yet. The lead logs each one it takes, and you review them here.')];
     const none = h('p', { class: 'empty' }, isSearching ? 'Nothing matches.' : 'None.');
+    const noHistory = cleared > 0 && !isSearching ? h('p', { class: 'empty' }, 'History is cleared. New decisions show here.') : none;
     const unflag = (ids, close) => press('flagged', undefined, 'panel_mark_decision', { action: 'unflag', ids }, () => {
       speak('Unflagged.');
       close?.();
@@ -1868,6 +1869,13 @@
       render();
       refresh();
     };
+    // It can be taken back at any time, so it asks nothing first (D12).
+    const setCleared = isCleared => () => press('history', isCleared ? 'clear' : 'show', 'panel_clear_history', { isCleared }, () => {
+      ui.pages = 1;
+      speak(isCleared ? 'History cleared. What still waits stays.' : 'The cleared decisions are back.');
+    });
+    const doing = ui.busy.get('history')?.word;
+    const clearing = !isSearching && clearable > 0 && button(doing === 'clear' ? 'Clearing' : 'Clear history', setCleared(true), { key: 'clear', id: 'clear-history', firm: true, off: isWaiting('history'), look: 'text-button' });
     return [
       h('div', { key: 'find', class: 'find' }, icon('search'),
         h('input', { id: 'search', type: 'text', placeholder: 'Search decisions', 'aria-label': 'Search decisions', autocomplete: 'off', value: ui.search, oninput: ({ target }) => search(target.value) }),
@@ -1875,12 +1883,14 @@
       review(snap.decisions),
       group('flagged', 'Flagged to revisit', counts.flagged ?? flagged.length, { folds: true, beside: choosing.beside },
         choosing.bar, noteAt('flagged'),
-        flagged.length > 0 ? h('ul', { class: 'rows' }, flagged.map(entry => entryRow('flagged', entry, loaded, choosing.box, unflag))) : !isCut('decisions.flagged') && none,
+        flagged.length > 0 ? h('ul', { class: 'rows' }, flagged.map(entry => entryRow('flagged', entry, choosing.box, unflag))) : !isCut('decisions.flagged') && none,
         isCut('decisions.flagged') && h('p', { class: 'empty' }, 'Older flagged decisions are left out until you unflag some.')),
-      group('history', 'History', counts.history, { folds: true },
-        history.length > 0 ? h('ul', { class: 'rows' }, history.map(entry => entryRow('history', entry, loaded))) : none,
+      group('history', 'History', counts.history, { folds: true, beside: clearing },
+        noteAt('history'),
+        history.length > 0 ? h('ul', { class: 'rows' }, history.map(entry => entryRow('history', entry))) : noHistory,
         // Older rows that were cut for room come with no press: asking for more pages gives the same.
-        isCut('decisions.history') ? h('p', { class: 'empty' }, 'Older decisions are left out. Search to find them.') : hasMoreHistory && button('Show 50 more', showMore, { off: isWaiting('history') })),
+        isCut('decisions.history') ? h('p', { class: 'empty' }, 'Older decisions are left out. Search to find them.') : hasMoreHistory && button('Show 50 more', showMore, { off: isWaiting('history') }),
+        !isSearching && cleared > 0 && button(doing === 'show' ? 'Showing' : `Show ${cleared} cleared`, setCleared(false), { key: 'cleared', id: 'show-cleared', firm: true, off: isWaiting('history'), look: 'text-button' })),
       older,
     ];
   }
@@ -2032,8 +2042,7 @@
 
   function autonomy() {
     const { level, setAt, goal, guest } = snap.autonomy;
-    const newest = snap.decisions?.history.find(({ source }) => source === 'owner' || source === 'pane');
-    const wasReset = level === 1 && !isSearchOn() && newest?.source === 'pane'; // A8
+    const wasReset = level === 1 && snap.decisions?.levelSource === 'pane'; // A8
     const off = isWaiting('level');
     // The second click of a double click on the closed part can land on a level.
     const pressLevel = one => event => {

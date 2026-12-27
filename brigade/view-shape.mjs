@@ -115,8 +115,10 @@ const SECTIONS = {
   decisions: orNull(shape({
     toReview: orNull(shape({ entry: shape(ENTRY), answer: maybe(shape(ENTRY)), place: NUMBER })),
     flagged: list(shape(ENTRY)), history: list(shape(ENTRY)), hasMoreHistory: FLAG,
+    // A page alone has `cleared`, the settled entries that History leaves out, `clearable`, those that a clear would take, and
+    // `levelSource`, who made the newest entry on the level (GRIM-819).
     // `history` and `flagged` count what matches the search, and `flaggedInAll` and `inAll` every one. `unread` counts entries, where `toReview` counts cards.
-    counts: shape({ toReview: NUMBER, toReviewInAll: NUMBER, history: NUMBER, unread: maybe(NUMBER), flagged: maybe(NUMBER), flaggedInAll: maybe(NUMBER), inAll: maybe(NUMBER) }), markAllDigest: TEXT, markAllCount: NUMBER,
+    counts: shape({ toReview: NUMBER, toReviewInAll: NUMBER, history: NUMBER, unread: maybe(NUMBER), flagged: maybe(NUMBER), flaggedInAll: maybe(NUMBER), inAll: maybe(NUMBER), cleared: maybe(NUMBER), clearable: maybe(NUMBER) }), levelSource: maybe(TEXT), markAllDigest: TEXT, markAllCount: NUMBER,
   })),
   usage: list(shape({ key: maybe(TEXT), harness: TEXT, name: TEXT, isOpen: FLAG, readAt: NUMBER, hours: maybe(shape(LIMIT)), week: maybe(shape(LIMIT)) })),
   // Added within the major, so a snapshot may have none (GRIM-441).

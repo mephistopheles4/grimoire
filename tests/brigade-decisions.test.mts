@@ -756,6 +756,61 @@ test('spec 447 claim 8 (Test round 1, q3 A), issue 509: a write that pushes out 
 // Each test names the acceptance claim of spec 448 (S8) it backs.
 
 const { reviewCards } = d;
+
+/** A log with one entry of each kind, and the marks that make them so. The work of each says what it is. */
+const mixed = () => {
+  let log = emptyLog(null);
+  const states = new Map<string, MarkState>();
+  const add = (raw: unknown, state?: MarkState, fixed = false) => {
+    const made = appendEntry(log, raw, { at: NOW + log.next, level: 1, read: new Map(), fixed }).value;
+    log = made.log;
+    if (state) states.set(markKey(SID, made.entry.id, made.entry.at), state);
+  };
+  add(input({ work: 'read' }), 'read');
+  add(input({ work: 'unread' }));
+  add(input({ work: 'flagged' }), 'flagged');
+  add(input({ work: 'open question', waiting: true, pick: '' }), 'read');
+  add(input({ work: 'answered question', waiting: true, pick: '' }), 'read');
+  add(input({ work: 'its answer', source: 'relayed', answers: '5' }), 'read');
+  add(input({ work: 'unflagged' }), 'unflagged');
+  add(paneEntry('reload'), undefined, true);
+  const read = { logs: [{ sid: SID, writer: 'lead-a', log }], states };
+  const later = (work: string) => {
+    add(input({ work }), 'read');
+    read.logs = [{ sid: SID, writer: 'lead-a', log }];
+  };
+  return { read, later };
+};
+const historyOf = (...args: Parameters<Module['shownDecisions']>) => d.shownDecisions(...args).history.map(({ work }) => work).reverse();
+const WAITS = ['unread', 'flagged', 'open question'];
+
+// Holds brigade-panel C185.
+test('C185: a clear leaves every open question and every unread or flagged entry in History, and takes the rest', () => {
+  const { read, later } = mixed();
+  const before = d.shownDecisions(read, SID, {}, null);
+  assert.deepEqual([before.counts.history, before.counts.clearable, before.counts.cleared], [8, 5, 0]);
+  const cleared = d.clearedNow(read);
+  assert.deepEqual(historyOf(read, SID, {}, cleared), WAITS);
+  const after = d.shownDecisions(read, SID, {}, cleared);
+  assert.deepEqual([after.counts.history, after.counts.clearable, after.counts.cleared], [3, 0, 5]);
+  assert.deepEqual([after.toReview, after.flagged, after.markAllDigest], [before.toReview, before.flagged, before.markAllDigest], 'what waits stands in its own group as before');
+  assert.equal(after.levelSource, 'pane', 'who made the last entry on the level is still told');
+  later('new');
+  assert.deepEqual(historyOf(read, SID, {}, cleared), [...WAITS, 'new']);
+  assert.deepEqual(historyOf(read, SID, { search: 'answer' }, cleared), ['answered question', 'its answer'], 'a search looks through what was cleared too');
+});
+
+// Holds brigade-panel C185.
+test('C185: an entry that is read after the clear stays in History until the next one, and one that waits again since shows', () => {
+  const { read } = mixed();
+  const cleared = d.clearedNow(read);
+  const [first, unread] = read.logs[0].log.entries;
+  read.states.set(markKey(SID, unread.id, unread.at), 'read');
+  assert.deepEqual(historyOf(read, SID, {}, cleared), WAITS);
+  assert.deepEqual(historyOf(read, SID, {}, d.clearedNow(read)), ['flagged', 'open question']);
+  read.states.set(markKey(SID, first.id, first.at), 'flagged');
+  assert.deepEqual(historyOf(read, SID, {}, cleared), ['read', ...WAITS]);
+});
 // This session's log: a plain Lead entry, a waiting entry W, a Relayed entry A
 // that answers W, and a later plain entry; and another log's own pair.
 const pairLogs = () => {
