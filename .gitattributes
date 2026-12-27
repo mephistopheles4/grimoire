@@ -33,3 +33,6 @@ skills/incantation/references/*.md text eol=lf
 
 # A fixture script of an eval case runs under Bash, which a carriage return breaks.
 evals/**/*.sh text eol=lf
+
+# The drawn pictures: a test compares each with a fresh drawing, byte for byte.
+docs/brand/*.svg text eol=lf

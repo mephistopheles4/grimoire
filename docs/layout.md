@@ -4,8 +4,8 @@
 
 `scripts/` at the repository root holds this repository's own checks — the one
 command, the site build, and the table that says which renderer owns which
-artifact — and the two scripts that draw each skill README's sheets, with the kit they
-share in `scripts/lib/drafting.mts`. `scripts/try-voice-page.mts` serves the Incantation voice page from
+artifact — and the scripts that draw the skill READMEs' sheets, with what they share
+in `scripts/lib/vellum-sheet.mts` and `scripts/lib/page-sheets.mts`. `scripts/try-voice-page.mts` serves the Incantation voice page from
 the checkout's own code, on a Brigade service of its own, for a live try in a browser or
 Claude Desktop's Browser pane, and `scripts/try-phone-room.mts` the phone's page, to a phone at a USB cable. `scripts/claude-page-check.mts` checks what Claude Code does with a call
 from a page in the chat. `skills/groundtrack/scripts/` holds that skill's renderer and the one
