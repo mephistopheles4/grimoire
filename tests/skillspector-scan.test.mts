@@ -61,7 +61,7 @@ function scan(args: string[], answer: (call: Call) => Partial<Ran> = () => ({}))
 const scanned = (r: ScanRun) => r.calls.filter(c => c.kind === 'scan').map(c => c.argv[1]);
 const flag = (argv: string[], name: string) => argv[argv.indexOf(name) + 1];
 
-test('claim 1: the scanner pin has one home, and the workflow and the image read it', () => {
+test('claim 1: the scanner pin and its package list have one home each, and the workflow and the image read them', () => {
   const read = (p: string) => readFileSync(join(root, p), 'utf8');
   const pin = read('tests/container/skillspector.pin');
   const workflow = read('.github/workflows/skillspector.yml');
@@ -69,8 +69,9 @@ test('claim 1: the scanner pin has one home, and the workflow and the image read
   assert.match(pin, /^git\+https:\/\/github\.com\/NVIDIA\/SkillSpector\.git@[0-9a-f]{40}\n$/);
   assert.ok(!workflow.includes('NVIDIA/SkillSpector.git@'));
   assert.ok(!dockerfile.includes('NVIDIA/SkillSpector'));
-  assert.match(workflow, /^ +pipx install "\$\(cat tests\/container\/skillspector\.pin\)"/m);
-  assert.match(workflow, /^ +'"'\*\|.*\|tests\/container\/skillspector\.pin\|.*\) every=yes ;;$/m);
+  assert.match(workflow, /^ +"\$venv\/bin\/pip" install --only-binary :all: --require-hashes -r tests\/container\/skillspector-deps\.txt$/m);
+  assert.match(workflow, /^ +"\$venv\/bin\/pip" install --no-deps --no-build-isolation "\$\(cat tests\/container\/skillspector\.pin\)"$/m);
+  assert.match(workflow, /^ +'"'\*\|.*\|tests\/container\/skillspector\.pin\|tests\/container\/skillspector-deps\.txt\|.*\) every=yes ;;$/m);
   assert.match(dockerfile, /^COPY skillspector\.pin skillspector-deps\.txt /m);
 });
 

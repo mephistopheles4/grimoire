@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { readIgnores } from '../scripts/npm-audit.mts';
 import type { Ignore } from '../scripts/npm-audit.mts';
 import { ADVISORY_ID, lockfiles, pinsOf, reportOf, verdict } from '../scripts/python-audit.mts';
@@ -13,7 +13,6 @@ type Vulnerability = { id: string; summary?: string; database_specific?: { sever
 type Group = { ids: string[]; aliases?: string[]; max_severity: string };
 
 const root = join(import.meta.dirname, '..');
-const runtime = join(root, 'skills', 'incantation', 'scripts', 'runtime');
 const TODAY = '2026-12-21';
 const PINS = { 'lock-a.txt': ['types_Pkg==1.0'] };
 const vuln = (id: string, label?: string) => ({ id, summary: `hole ${id}`, ...(label && { database_specific: { severity: label } }) });
@@ -56,15 +55,17 @@ test('a scan that failed, or left out a lock file, a package or an advisory, fai
   assert.throws(() => reportOf({ status: 0, stdout: '', stderr: '' }), /no report/);
 });
 
-test('the five lock files are found, and every pin in them is one the audit looks for', () => {
+test('the five lock files and the scanner\'s list are found, and every pin in them is one the audit looks for', () => {
   const files = lockfiles();
-  assert.equal(files.length, 5);
-  for (const name of files) {
-    const text = readFileSync(join(runtime, name), 'utf8');
+  const names = files.map(path => basename(path));
+  assert.equal(names.filter(name => /^lock-.*\.txt$/.test(name)).length, 5);
+  assert.deepEqual(names.filter(name => !name.startsWith('lock-')), ['skillspector-deps.txt']);
+  for (const path of files) {
+    const text = readFileSync(path, 'utf8');
     // A pinned package is a line that starts neither a comment nor an indent.
     const lines = text.split(/\r?\n/).filter(line => /^[^\s#]/.test(line));
     assert.ok(lines.length > 0);
-    assert.equal(pinsOf(text).length, lines.length, name);
+    assert.equal(pinsOf(text).length, lines.length, path);
   }
 });
 
