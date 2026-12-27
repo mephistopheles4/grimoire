@@ -32,7 +32,7 @@
   // Wisp settings: on every page, a phone's included (incantation C56).
   let multi;
   const wisp = typeof createWispSettings === 'function'
-    ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, isPhone: host.hasDoor === true, setup: () => setup, blocked: () => changeBlock(), stopVoice: () => stopForChange() })
+    ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, isPhone: host.hasDoor === true, float: host.float, setup: () => setup, blocked: () => changeBlock(), stopVoice: () => stopForChange() })
     : undefined;
   const CHAT_IS = { answering: 'answering', busy: 'busy', gone: 'can’t be reached' };
   /** What a chat of the voice room does, in words. */
@@ -557,7 +557,7 @@
         // On a phone the door leaves the room, and voice goes on for everyone else (incantation C37).
         host.hasDoor && signButton('door', 'Leave the room', host.leaveRoom, {}),
         signButton('stop', host.hasDoor ? 'Stop voice for everyone' : 'Stop voice', stop, {})),
-      host.floatRow?.(h, typeof view.wisp?.name === 'string' ? view.wisp.name : 'Wisp'),
+      host.float?.failure(h),
       roomNow(),
       versionsLine(),
       pageMicLine(),

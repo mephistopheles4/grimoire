@@ -920,8 +920,12 @@ function connectHost() {
     },
     /** Whether the mic is open and gives nothing but zeros, so the page's word says so and not Listening. */
     isDeaf: () => sound.isDeaf,
-    /** The row under the buttons that floats the creature over other apps, while this phone holds the mic and where the browser can. */
-    floatRow: (h, name) => sound.isMine && float.row(h, name),
+    /** The creature over other apps, while this phone holds the mic and where the browser can: its row in Wisp settings, and what the page says when the window did not open. */
+    float: {
+      is: () => (sound.isMine ? float.is() : undefined),
+      row: (h, name, pressed) => sound.isMine && float.row(h, name, pressed),
+      failure: h => sound.isMine && float.failure(h),
+    },
     /** What the window shows: the page's own reading, but for a line that is down. */
     showFloating: reading => {
       float.show(sound.down ? { ...reading, word: 'Reconnecting' } : reading);

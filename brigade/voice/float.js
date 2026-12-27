@@ -4,7 +4,10 @@
 // animation frames and few timers, so each picture is drawn at beat(), which the mic's worklet brings.
 //
 // createFloat({ changed, toggleMic }) answers:
-//   row(h, name)    the button and what to expect, for the page to draw, or false where the browser cannot
+//   row(h, name, pressed)  the button and what to expect, for Wisp settings to draw, or false where the browser cannot;
+//                   `pressed` is called after each press
+//   is()            'open' or 'shut', or undefined where the browser cannot
+//   failure(h)      what to say on the page when the window did not open, or false
 //   show(reading)   the newest { state, word, digits }, as the page's own creature has it
 //   setMic(isOn)    what the window's own mic button shows, where the browser draws one; its press calls toggleMic()
 //   beat()          the next picture
@@ -139,16 +142,21 @@ function createFloat(given) {
   }
 
   function close() {
+    isFailed = false;
     leave();
     shut();
   }
 
   return {
-    row: (h, name) => can && h('div', { key: 'float', class: 'row float-row' },
-      h('button', { key: 'button', id: 'float-button', type: 'button', class: 'button', onclick: () => (isLive ? close() : void open()) }, isOpen ? 'Close the window' : `Float ${name}`),
-      isFailed
-        ? h('p', { key: 'failed', class: 'small', role: 'alert' }, 'The browser did not open the window. Press again, or keep this page in front to go on talking.')
-        : h('p', { key: 'says', class: 'small soft' }, `${name} goes on hearing you over other apps while its window is open. It stops when the phone is locked.`)),
+    is: () => (!can ? undefined : isOpen ? 'open' : 'shut'),
+    row: (h, name, pressed) => can && h('section', { key: 'float', class: 'wisp-section float-row' },
+      h('button', { key: 'button', id: 'float-button', type: 'button', class: 'button', onclick: () => {
+        if (isLive) close();
+        else void open();
+        pressed();
+      } }, isOpen ? 'Close the window' : `Float ${name}`),
+      h('p', { key: 'says', class: 'small soft' }, `${name} goes on hearing you over other apps while its window is open. It stops when the phone is locked.`)),
+    failure: h => isFailed && h('p', { key: 'float-failed', class: 'small', role: 'alert' }, 'The browser did not open the window. Try again in Wisp settings, or keep this page in front to go on talking.'),
     show(next) {
       reading = next;
       if (isLive && stage) tell(true);

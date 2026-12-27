@@ -3374,6 +3374,25 @@ test('GRIM-779: a line that the computer stops or lowers before the page has dec
 
 const viewOn = (word: string, more = {}) => ({ data: { state: 'on', mic: { word, voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [], ...more } });
 
+/** What Wisp settings has to float the creature: the button, or undefined. They stand beside the page, not in it. */
+const floatButton = (page: any) => page.page.getElementById('float-button');
+/** What that button says in Wisp settings, opened for a look. */
+async function floatSays(page: any) {
+  await page.press('Wisp settings');
+  await settle();
+  const says = floatButton(page).textContent;
+  page.page.getElementById('wisp-settings').hidePopover();
+  return says;
+}
+/** Opens Wisp settings and presses that button, which closes them again. */
+async function pressFloat(page: any) {
+  await page.press('Wisp settings');
+  const pop = page.page.getElementById('wisp-settings');
+  assert.ok(pop.matches(':popover-open'));
+  floatButton(page).onclick({ detail: 1, preventDefault() {} });
+  for (let i = 0; i < 4; i++) await settle();
+  assert.equal(pop.matches(':popover-open'), false, 'a press closes the settings');
+}
 /** A browser that can float a video, with a graphics card or none: what the window shows is kept as the words drawn, newest last. */
 function floatingBrowser(hasCard = false) {
   const seen = { words: [] as string[], parts: 0, pictures: 0, asked: 0, actions: new Map<string, any>(), isMicOn: undefined as boolean | undefined, tracks: [] as any[], refuses: false, video: undefined as any };
@@ -3458,31 +3477,38 @@ test('GRIM-805: the button to float Wisp is there only where the browser can and
   const cannot = await openWithMic({ answers: { voice_view: viewOn('listening') } });
   await cannot.click('Use this phone');
   await cannot.passed(1000);
-  assert.equal(cannot.find('float-button'), undefined, 'no button where the browser cannot');
+  await cannot.press('Wisp settings');
+  assert.ok(!floatButton(cannot), 'no button where the browser cannot');
   const { seen, around, leave } = floatingBrowser();
   const page = await openWithMic({ answers: { voice_view: viewOn('listening', { wisp: { name: 'Pip' } }) }, around });
   await page.passed(1000);
-  assert.equal(page.find('float-button'), undefined, 'no button without the mic');
+  const pop = page.page.getElementById('wisp-settings');
+  await page.press('Wisp settings');
+  assert.ok(!floatButton(page), 'no button without the mic');
   await page.click('Use this phone');
   await page.passed(1000);
-  assert.match(page.seen(), /Float PipPip goes on hearing you.*stops when the phone is locked/);
-  await page.press('float-button');
+  assert.ok(pop.matches(':popover-open'));
+  assert.match(pop.textContent, /Float PipPip goes on hearing you.*stops when the phone is locked/, 'open settings follow the mic');
+  pop.hidePopover();
+  assert.doesNotMatch(page.seen(), /Float|goes on hearing/, 'nothing of it on the page');
+  await pressFloat(page);
   await page.passed(300);
   assert.equal(seen.asked, 1);
-  assert.equal(page.find('float-button').textContent, 'Close the window');
-  await page.press('float-button');
-  assert.equal(page.find('float-button').textContent, 'Float Pip');
+  assert.equal(await floatSays(page), 'Close the window');
+  await pressFloat(page);
+  assert.equal(await floatSays(page), 'Float Pip');
   assert.ok(seen.tracks[0].isStopped);
-  await page.press('float-button');
+  await pressFloat(page);
   await leave();
   await settle();
-  assert.equal(page.find('float-button').textContent, 'Float Pip', 'closed from the window itself');
+  assert.equal(await floatSays(page), 'Float Pip', 'closed from the window itself');
   seen.refuses = true;
-  await page.press('float-button');
-  assert.match(page.seen(), /did not open the window/);
+  await pressFloat(page);
+  assert.match(page.seen(), /did not open the window/, 'seen with the settings closed');
   seen.refuses = false;
-  await page.press('float-button');
-  assert.equal(page.find('float-button').textContent, 'Close the window');
+  await pressFloat(page);
+  assert.doesNotMatch(page.seen(), /did not open the window/);
+  assert.equal(await floatSays(page), 'Close the window');
   page.sockets.at(-1).onmessage({ data: JSON.stringify({ ended: true }) });
   await settle();
   assert.equal(page.page.pictureInPictureElement, null, 'the window goes with the mic');
@@ -3496,7 +3522,7 @@ test('GRIM-805: with the page hidden the window shows each state, drawn and aske
     const page = await openWithMic({ answers, around });
     await page.click('Use this phone');
     await page.passed(1000);
-    await page.press('float-button');
+    await pressFloat(page);
     await page.turnTo(true);
     for (const word of ['hearing', 'thinking', 'working', 'speaking', 'listening']) {
       answers.voice_view = viewOn(word);
@@ -3571,7 +3597,7 @@ test('GRIM-805: a hidden phone whose mic gives only zeros leaves after 5 seconds
   assert.equal(page.audio.worklet.options.processorOptions.tells, true, 'the page asks its mic for the words');
   await say(page, ...silence(40));
   assert.equal(page.calls('phone_leave').length, 0, 'in front, a silent room is a silent room');
-  await page.press('float-button');
+  await pressFloat(page);
   await page.turnTo(true);
   await say(page, ...silence(29), 'sound', ...silence(29));
   assert.equal(page.calls('phone_leave').length, 0, 'with the window open a filter that gives zeros in a quiet room does not make it leave');
@@ -3618,7 +3644,7 @@ test('GRIM-805: a hidden phone whose mic gives only zeros leaves after 5 seconds
   }
   assert.notEqual(gate.floor, null, 'the lead-in is as long as the listener measures');
   // With no window the phone takes the mic away for good, so 5 seconds are enough, from when the page is left.
-  await page.press('float-button');
+  await pressFloat(page);
   await say(page, ...silence(4));
   assert.equal(page.calls('phone_leave').length, leaves);
   await page.turnTo(false);
@@ -3696,7 +3722,7 @@ test('GRIM-805: back in front a phone that went silent opens its mic again with 
   for (const [away, isFloating, isRefused] of [[5, false, false], [5, false, true], [20, true, false]] as const) {
     const { around } = floatingBrowser();
     const { page } = await holding(around);
-    if (isFloating) await page.press('float-button');
+    if (isFloating) await pressFloat(page);
     await page.turnTo(true);
     await say(page, ...silence(away));
     assert.equal(page.calls('phone_leave').length, isFloating ? 0 : 1);

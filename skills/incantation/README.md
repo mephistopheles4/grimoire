@@ -377,7 +377,7 @@ it there, a report is welcome as a
 [GitHub issue](https://github.com/mephistopheles4/grimoire/issues). Leave out the
 address and the link.
 
-**Keep talking while you use another app.** Press **Float Wisp** on the phone's page. Wisp then stands in a small
+**Keep talking while you use another app.** On the phone's page open **Wisp settings** and press **Float Wisp**. Wisp then stands in a small
 window over your other apps, shows whether it listens, thinks or speaks, and goes on hearing you. Close the window, mute, or
 press **Leave the room** to end that. It stops when the phone is locked. When the phone cuts the mic off, the computer
 stops counting that phone as listening. It hears you again at the next sound, or once you are back on the page, which says
