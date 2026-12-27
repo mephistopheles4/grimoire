@@ -127,9 +127,9 @@ trip the skill scanner's `P2` rule. Two of Incantation's references keep theirs.
 ## Run the check in a container
 
 `node scripts/check.mjs` stays the one command, and CI runs it. On your own
-machine, athanor is the default way to run it, on a branch you wrote or whose
-container files you have read (see the last bullet): athanor runs
-the check in a fresh Linux container with no network, and caps how many runs go at once on the machine, so several
+machine, athanor is the default way to run it, on a branch you wrote or
+have read (see the last bullet): athanor runs
+the check in a fresh Linux container, and caps how many runs go at once on the machine, so several
 sessions can check without breaking each other through files, ports or
 temporary folders. Where `athanor` is not on your PATH, or produces no result, run
 `node scripts/check.mjs` on the host instead. That runs neither `validate` nor any of the mod's tests.
@@ -175,12 +175,11 @@ takes two to three minutes. Run it before you push a change under `skills/` or t
 under a minute. CI's `scan` decides when the two differ: see
 [Run it locally](docs/security/scanners.md#run-it-locally).
 
-To install athanor, clone its source repository outside this repository's tree
-and check out commit `42ce945`, the commit this configuration was tested with:
-run `npm ci`, then `npm run prepack`, then `npm install -g .`. athanor is not
-published, and this repository never depends on it. If `athanor` is not on your
+To install athanor, run `npm install -g @mephistopheles4/athanor`. Use 0.6.0 or
+later: this page describes its runs, and an older athanor runs with no network.
+This repository never depends on it. If `athanor` is not on your
 PATH, run `node scripts/check.mjs`. Never run athanor through `npx` or install
-it by name: the npm package called `athanor` is someone else's, and npm runs
+it without its scope: the npm package called `athanor` is someone else's, and npm runs
 such a package without asking when no one is at a terminal.
 
 - To run one test file in the container, put the command after `--`:
@@ -200,9 +199,9 @@ such a package without asking when no one is at a terminal.
 - Exit 124, 125 and 137 mean athanor produced no result, whether from a time
   limit, Docker or its configuration. A run is stopped, with exit 124, after 10
   minutes in its container (`timeoutMinutes` in `athanor.json`); waiting for a
-  free slot and building the image do not count. An older athanor refuses every command
+  free slot and building the image do not count. An athanor older than 0.2.0 refuses every command
   here, with "must be an array of strings" or with an unknown key
-  `commands.check.base`, exit 125: install the commit above, and use the host check until you have. Run `node scripts/check.mjs` on the host,
+  `commands.check.base`, exit 125: install 0.6.0 or later, and use the host check until you have. Run `node scripts/check.mjs` on the host,
   with `--host-fallback=<reason>` if you are an agent (see "The agent guard").
   A hash mismatch in the image build, Claude Code's sha512, npm's or pip's, also exits
   125; it is not a Docker fault, so stop and tell the owner.
@@ -226,7 +225,7 @@ such a package without asking when no one is at a terminal.
   run or prune started a day or more later clears them; with no later run, they
   stay.
   The folder is safe to delete.
-- The image build has network access, unlike the run. It pulls the base image
+- The image build and the run both have network access. The build pulls the base image
   from Docker Hub with the machine's registry login and installs git and Python from
   Debian's package archive, which is not pinned. It fetches SkillSpector from GitHub, at the
   commit `tests/container/skillspector.pin` names, and its dependencies from PyPI, held
@@ -241,8 +240,8 @@ such a package without asking when no one is at a terminal.
   symbolic link, before you run athanor on it. Read any branch before you run
   its check at all, on the host or in a container: a host run executes the
   branch's code with your environment, your files and your network, and a
-  container run you have read the container files for runs its tests with none
-  of them.
+  container run has the network too, so code from the branch can reach it. The
+  container is not a protection ([athanor's own list](https://github.com/mephistopheles4/athanor#what-athanor-doesnt-protect-you-from)).
 
 ### The agent guard
 

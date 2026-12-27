@@ -79,7 +79,7 @@ panes.
   pre-`initialize` calls, repeated `initialize`, `askClient`, `params._meta`,
   and exact JSON-RPC error codes), `@modelcontextprotocol/ext-apps`, and `ws`
   are pinned in `brigade/deps/deps-package.json` / `deps-package-lock.json`
-  (mirrored in `tests/container/` for offline `athanor` runs) and loaded by
+  (mirrored in `tests/container/` for `athanor` runs) and loaded by
   resolved path in `brigade/service/deps.ts`, so the root `package.json` still holds
   scripts only and nothing loads a package by its bare name at run time.
 
