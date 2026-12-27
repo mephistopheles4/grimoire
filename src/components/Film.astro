@@ -9,12 +9,11 @@ interface Props {
   w: number;
   h: number;
   label: string;
-  slug: string;
 }
-const { name, w, h, label, slug } = Astro.props;
+const { name, w, h, label } = Astro.props;
 const file = (ending: string) => url(`film/${name}.${ending}`);
 ---
-<video class="fig" controls playsinline preload="none" poster={file('webp')} width={w} height={h} aria-label={label} data-vt={slug}>
+<video class="fig" controls playsinline preload="none" poster={file('webp')} width={w} height={h} aria-label={label}>
   <source src={file('m3u8')} type="application/vnd.apple.mpegurl" />
   <source src={file('mp4')} type="video/mp4" />
   <a href={file('mp4')}>Download the film</a>

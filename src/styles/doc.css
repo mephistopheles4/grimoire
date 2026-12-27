@@ -25,8 +25,8 @@
 .body .note{max-width:none;border-left:var(--vl-rule-bold) solid var(--vl-caution);background:var(--vl-wash-caution);padding:var(--vl-s2) var(--vl-s3)}
 .body .wide>.note{max-width:calc(60ch + 2 * var(--vl-s3))}
 
-/* A drawing in a wide section keeps to a width its words are easy to read at, and the sheets under it stand side by side. */
-.turn>.fig{max-width:720px}
+/* The film and its words keep to one width. The spec sheets stand side by side. */
+.film>.fig,.film>details{max-width:720px}
 .body details{border:var(--vl-rule-thin) solid var(--vl-ink);padding:var(--vl-s2) var(--vl-s3)}
 .body summary{font-weight:600;cursor:pointer}
 .body details>*+*,.body details h3,.body details ul{margin-top:var(--vl-s2)}

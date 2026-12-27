@@ -88,7 +88,7 @@ export const gallery = name => url(`gallery/${name}`);
 
 /**
  * The seven skills, in plate order: the order of the marks at the top of main's README. `plate` is the picture on the home page and at the top of the skill's page;
- * `sheet` is a drawing that explains the page the skill makes. `film` takes the plate's place at the top of the skill's page; its files are in public/film/.
+ * `sheet` is a drawing that explains the page the skill makes.
  * `kind` says honestly what a picture is: a live page, a drawing of one, or a card.
  */
 export const SKILLS = [
@@ -96,7 +96,6 @@ export const SKILLS = [
     slug: 'incantation',
     say: 'A familiar at your shoulder. Think out loud together.',
     plate: { src: 'plates/incantation-turn.svg', w: 800, h: 606, kind: 'drawing', alt: 'One spoken turn. You talk, here or by phone. Your computer writes down what you said, and only the words go to your chat’s model. The answer comes back as words, and your computer says it.' },
-    film: { name: 'incantation', w: 1920, h: 1080, text: 'A film of 2 minutes 27 seconds, with sound. One evening in one house: dinner gets cooked while a web page gets finished, by voice.' },
     plateText: 'You talk with your session. It says a change back first, and waits for your yes unless the act is easy to undo.',
   },
   {

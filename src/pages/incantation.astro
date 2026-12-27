@@ -1,7 +1,7 @@
 ---
 import Skill from '../layouts/Skill.astro';
-import { SKILLS, url } from '../site.js';
-const { plate } = SKILLS.find(s => s.slug === 'incantation');
+import Film from '../components/Film.astro';
+import { url } from '../site.js';
 // The film for whoever can't see or hear it: grimoire's video/incantation/SCRIPT.md on main, scene by scene. A new cut of the film changes both.
 const SCENES = [
   {
@@ -47,17 +47,6 @@ const SCENES = [
 ];
 ---
 <Skill slug="incantation" description="incantation lets you talk with your coding session by voice. It says a change back before it makes it, and hears and speaks with models that run on your own machine.">
-  <section class="wide turn">
-    <h2>How a turn works</h2>
-    <img class="fig" src={url(plate.src)} width={plate.w} height={plate.h} alt={plate.alt} />
-    <details>
-      <summary>The spec sheets: the parts, and what happens when</summary>
-      <div class="sheets">
-        <img class="fig" src={url('plates/incantation-sheet-1.svg')} width="800" height="1724" loading="lazy" decoding="async" alt="Sheet 1 of 2, one spoken turn, part by part: a room with you at a desk with a microphone, a computer and a speaker, and someone else on a phone. A line with only words on it leaves the room for the model. The parts list says what each does: Parakeet or Cohere Transcribe turns sound into words, the model says a change back first and waits for your yes if it is hard to undo, Phonon says the reply, phones join over your own network, and up to 3 more chats can join." />
-        <img class="fig" src={url('plates/incantation-sheet-2.svg')} width="800" height="1104" loading="lazy" decoding="async" alt="Sheet 2 of 2, what happens when. After 1.2 seconds of quiet your turn goes out, or after 3.2 seconds when you sound unfinished. After 2 seconds a short word plays, after 12 seconds of silent work it says what it is doing, and after 30 minutes with nothing heard voice ends. When you talk over a reply, 0.36 seconds of your voice turns it down; then words stop it, and after a cough it goes on." />
-      </div>
-    </details>
-  </section>
   <section>
     <h2>Reach for it when</h2>
     <p>You would rather talk a problem through than type it: pair with your session while your hands are on something else, and let it speak up only when something needs you.</p>
@@ -67,6 +56,31 @@ const SCENES = [
     <p><code>/incantation</code> turns a session into one you talk with. It greets you, speaks short plain turns, and listens all the time. It says any change back first and waits for your yes. An act that is easy to undo, such as filing an issue in your own private tracker, it says back and does at once. Talk over it and it stops.</p>
     <p>It works in Claude Code, the Antigravity app and the Codex app.</p>
     <p>You can bring up to three more of your chats into the talk, each with a voice of its own. Say a name, and that one answers. That needs the plugin, and what is said then goes to each of those chats’ model providers too.</p>
+  </section>
+  <section class="wide film">
+    <h2>Watch it</h2>
+    <Film name="incantation" w={1920} h={1080} label="The incantation film" />
+    <p>A film of 2 minutes 27 seconds, with sound. One evening in one house: dinner gets cooked while a web page gets finished, by voice. <a href="#film-text">Read it instead</a></p>
+    <details>
+      <summary>What is said and shown, scene by scene</summary>
+      <div id="film-text">
+      {SCENES.map(({ name, shown, said }) => (
+        <h3>{name}</h3>
+        <p>{shown}</p>
+        <ul>{said.map(([who, line]) => <li><strong>{who}:</strong> {line}</li>)}</ul>
+      ))}
+      </div>
+    </details>
+  </section>
+  <section class="wide">
+    <h2>The parts, and what happens when</h2>
+    <details>
+      <summary>The two spec sheets</summary>
+      <div class="sheets">
+        <img class="fig" src={url('plates/incantation-sheet-1.svg')} width="800" height="1724" loading="lazy" decoding="async" alt="Sheet 1 of 2, one spoken turn, part by part: a room with you at a desk with a microphone, a computer and a speaker, and someone else on a phone. A line with only words on it leaves the room for the model. The parts list says what each does: Parakeet or Cohere Transcribe turns sound into words, the model says a change back first and waits for your yes if it is hard to undo, Phonon says the reply, phones join over your own network, and up to 3 more chats can join." />
+        <img class="fig" src={url('plates/incantation-sheet-2.svg')} width="800" height="1104" loading="lazy" decoding="async" alt="Sheet 2 of 2, what happens when. After 1.2 seconds of quiet your turn goes out, or after 3.2 seconds when you sound unfinished. After 2 seconds a short word plays, after 12 seconds of silent work it says what it is doing, and after 30 minutes with nothing heard voice ends. When you talk over a reply, 0.36 seconds of your voice turns it down; then words stop it, and after a cough it goes on." />
+      </div>
+    </details>
   </section>
   <section class="wide">
     <h2>Tell the people near you</h2>
@@ -85,18 +99,5 @@ const SCENES = [
     <h2>What stays on your machine</h2>
     <p>Hearing and speaking run on your own CPU: Parakeet or Cohere Transcribe hears, and Phonon speaks. No audio leaves your machine unless you let friends join from their phones, which then hear the room. What it hears goes to your model’s provider as text, the same as typing. When friends join from their phones, their audio comes to your PC over your local network and is turned into text there.</p>
     <p>It keeps its runtime and settings under <code>~/.grimoire/incantation</code>.</p>
-  </section>
-  <section class="wide">
-    <h2>The film in words</h2>
-    <details>
-      <summary>What is said and shown, scene by scene</summary>
-      <div id="film-text">
-      {SCENES.map(({ name, shown, said }) => (
-        <h3>{name}</h3>
-        <p>{shown}</p>
-        <ul>{said.map(([who, line]) => <li><strong>{who}:</strong> {line}</li>)}</ul>
-      ))}
-      </div>
-    </details>
   </section>
 </Skill>
