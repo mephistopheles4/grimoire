@@ -1,6 +1,7 @@
 import { describe, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { MAC_PROBE, asProbe } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
 import { BROWSER_SAYS } from './browser-panel.ts'
 import { hiddenFile, levelsFile, startFile } from './mic-view.ts'
@@ -89,7 +90,7 @@ function world(on: On, { hasPane = false } = {}) {
     w.files.set(e.path, String(e.text))
     return { value: undefined } as any
   })
-  on('fs.stat', (_$, e: any) => (w.isMac && e.path === '/System/Library/CoreServices/SystemVersion.plist' ? { value: { kind: 'file', path: e.path } } : { deny: 'ENOENT: no such file or directory' }) as any)
+  on('fs.stat', (_$, e: any) => (w.isMac && asProbe(e.path) === MAC_PROBE ? { value: { kind: 'file', path: e.path } } : { deny: 'ENOENT: no such file or directory' }) as any)
   on('store.get', (_$, e: any) => ({ value: w.store.get(e.key) }) as any)
   on('store.set', (_$, e: any) => {
     w.store.set(e.key, e.value)
