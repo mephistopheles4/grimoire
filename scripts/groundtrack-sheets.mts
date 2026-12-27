@@ -143,7 +143,7 @@ function railView({ prog, preset, now, move }: State): View {
   const name = (id: string | null) => (id ? prog.nodes[id].name : 'the top');
   const input = Object.entries(preset.input ?? {}).map(([key, value]) => `${key} ${print(value)}`);
   return {
-    title: `The rail at move ${move}`, about: `In the run “${preset.name}”.`,
+    title: `The rail at move ${move}`, about: 'The stack, the arguments, the errors and the effects.',
     draw: table([
       ['Call stack', now.frames.length ? now.frames.toReversed().map(f => `${name(f.nodeId)} [${f.pc}]`) : ['no frame open']],
       ['Arguments', input.length ? input : ['this run starts from nothing']],
