@@ -43,6 +43,16 @@ test('C184: a file that cannot be read clears nothing, and one that cannot be wr
 })
 
 // Holds brigade-panel C184.
+test('C184: a clear that cannot be written leaves every lead\'s mark as it was', t => {
+  const { folder, failed, open } = opened(t)
+  open().set('a', mark(3))
+  // The new marks are written here first, and never over the old ones.
+  mkdirSync(join(folder, 'cleared.json.new'))
+  assert.equal(open().set('b', mark(5)), false)
+  assert.deepEqual([open().of('a')?.id, open().of('b'), failed], [3, undefined, ['cleared history']])
+})
+
+// Holds brigade-panel C184.
 test('C184: the marks of the 50 leads cleared last are kept', t => {
   const cleared = opened(t).open()
   for (let n = 0; n <= 50; n++) cleared.set(`lead-${n}`, mark(n))

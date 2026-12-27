@@ -1,7 +1,7 @@
 // Where History was cleared on the Brigade page, by lead (brigade-panel C184). Which entries that hides is a rule of
 // the decision log (../decisions.ts). A file that cannot be read clears nothing, so a page then shows more and never less.
 
-import { readFileSync, statSync, writeFileSync } from 'node:fs'
+import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Cleared } from '../decisions.ts'
 import { count, each, shape } from './files.ts'
@@ -23,6 +23,8 @@ export type ClearedMarks = {
 
 export function openCleared({ folder, failed }: { folder: string; failed(what: string, problem: unknown): void }): ClearedMarks {
   const path = join(folder, 'cleared.json')
+  // Written whole beside it first, so a write that stops partway loses no lead's mark.
+  const writing = `${path}.new`
 
   function marks(): Mark[] {
     try {
@@ -40,10 +42,16 @@ export function openCleared({ folder, failed }: { folder: string; failed(what: s
     set(lead, mark) {
       const others = marks().filter(one => one.lead !== lead)
       try {
-        writeFileSync(path, JSON.stringify({ kind: 'cleared', v: 1, marks: [...(mark ? [{ lead, ...mark }] : []), ...others].slice(0, MAX_LEADS) }))
+        writeFileSync(writing, JSON.stringify({ kind: 'cleared', v: 1, marks: [...(mark ? [{ lead, ...mark }] : []), ...others].slice(0, MAX_LEADS) }))
+        renameSync(writing, path)
         return true
       } catch (problem) {
         failed('cleared history', problem)
+        try {
+          rmSync(writing, { force: true })
+        } catch {
+          // The next clear writes over it.
+        }
         return false
       }
     },
