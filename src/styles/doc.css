@@ -59,11 +59,12 @@
 
 .readme{padding:0 var(--gutter) var(--vl-s5);text-wrap:pretty}
 
-/* On a small laptop the text runs long beside the drawing, so the example pages take a row under both. */
-@media (min-width:1001px) and (max-width:1200px){
-  .read>.sheet{grid-row:1}
-  .read>.more{grid-column:1/-1}
-  .read>.more ul{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--vl-s3)}
+/* On a small laptop up to three example pages take one row under both columns, which end closer together so.
+   Four would leave one alone on a second row, and stay under the text. */
+@media (min-width:1001px) and (max-width:1300px){
+  .read:not(:has(>.more li:nth-child(4)))>.sheet{grid-row:1}
+  .read:not(:has(>.more li:nth-child(4)))>.more{grid-column:1/-1}
+  .read:not(:has(>.more li:nth-child(4)))>.more ul{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--vl-s3)}
 }
 /* On a tablet half a row is too small for a film: the sections beside it take a row, and it takes the next. */
 @media (max-width:1000px){
