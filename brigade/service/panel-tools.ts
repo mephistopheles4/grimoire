@@ -138,6 +138,7 @@ export const APP_TOOLS: Tool[] = [
   appOnly('panel_take_back', 'Ends what runs in the terminal of one member and takes the member back into Brigade.', { member: text }),
   appOnly('panel_open_plan', 'Keeps whether the Autonomy part is open.', { harness: { type: 'string', enum: [AUTONOMY] }, isOpen: { type: 'boolean' } }, {}, false),
   appOnly('panel_dismiss', 'Hides cards of this lead on every page, or shows them again. It stops nothing and tells nobody.', { cards: { type: 'array', maxItems: MAX_ENTRIES, items: { type: 'object', properties: { title: text, member: text }, required: ['title'], additionalProperties: false } }, isDismissed: { type: 'boolean' } }),
+  appOnly('panel_clear_history', 'Leaves the settled decisions out of History on every page of this lead, or shows them again. The decision log stays whole.', { isCleared: { type: 'boolean' } }),
   appOnly('panel_open_browser', 'Opens this panel in the browser.'),
   // It takes no `renew` and no `erase`: those are for the page in a browser.
   appOnly('panel_room', "The phone room: with no input who is in it, or one change of it: the switch, the owner's display name, or one phone removed.", {}, { isOn: { type: 'boolean' }, owner: field(64), remove: field(16) }, false),
@@ -185,7 +186,7 @@ const CLAUDE: { [name: string]: (tool: Tool) => Partial<Tool> } = {
   panel_member_messages: () => ({ annotations: READS_ONLY }),
   // It asks the owner before each of these, unless a rule of theirs allows the tool (docs/security/brigade.md).
   ...Object.fromEntries(
-    ['panel_send_member', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_open_browser', SEND_LINE.name].map(name => [name, () => ({})]),
+    ['panel_send_member', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_clear_history', 'panel_open_browser', SEND_LINE.name].map(name => [name, () => ({})]),
   ),
 }
 

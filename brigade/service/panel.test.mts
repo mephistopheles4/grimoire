@@ -51,7 +51,7 @@ const PAGE = 'ui://brigade/panel.html';
 const UI = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } };
 const TODAY = ['start', 'send', 'interrupt', 'pause', 'read', 'wait', 'status', 'view', 'stop', 'answer', 'take_over', 'join_as_lead', 'rejoin', 'admit', 'voice_room', 'report', 'resume', 'code_diagnostics', 'code_references', 'code_symbol', 'code_find', 'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart'];
 const OF_LEAD = ['open_brigade', 'set_roster', 'log_decision', 'read_autonomy'];
-const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_send_member', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_open_browser', 'panel_room', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'];
+const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_send_member', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_clear_history', 'panel_open_browser', 'panel_room', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'];
 const OF_SKILL_PAGE = ['skill_page_open', 'skill_page_read', 'skill_page_act', 'skill_page_wait', 'skill_page_close'];
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbu-')));
@@ -82,7 +82,7 @@ type Params = { _meta?: Record<string, unknown> };
 /** What the panel's tools and the lead's own take, by name, and `more`, which none takes. Their values are open, as a test sends wrong ones on purpose. */
 type Args = { [Name in ArgName]?: unknown };
 type ArgName =
-  | 'action' | 'answers' | 'card' | 'cards' | 'command' | 'decision' | 'digest' | 'entry' | 'epoch' | 'from' | 'goal' | 'harness' | 'historyPages' | 'how' | 'id' | 'ids' | 'includeMic' | 'isDismissed' | 'isOpen' | 'isTicked' | 'lead' | 'level' | 'line'
+  | 'action' | 'answers' | 'card' | 'cards' | 'command' | 'decision' | 'digest' | 'entry' | 'epoch' | 'from' | 'goal' | 'harness' | 'historyPages' | 'how' | 'id' | 'ids' | 'includeMic' | 'isCleared' | 'isDismissed' | 'isOpen' | 'isTicked' | 'lead' | 'level' | 'line'
   | 'member' | 'more' | 'page' | 'reading' | 'request' | 'search' | 'section' | 'skipped' | 'text' | 'todos' | 'version' | 'workspace';
 /** What a call of a tool gives. */
 type Given = { isError?: boolean; content: { text: string }[] };
@@ -295,8 +295,8 @@ test("claim 4: a tool of the panel is hidden from the model; the model's call is
   for (const tool of listed) assert.deepEqual(tool._meta, { ui: { visibility: ['app'] } }, tool.name);
   assert.deepEqual(listed.at(-1).inputSchema.properties.command.enum, ['mute', 'unmute', 'stop']);
 
-  const args: Record<string, Args> = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_wake_sent: { id: '1-abcd', how: 'taken' }, panel_mic_command: { command: 'mute' }, panel_answer_request: { request: 'r1', decision: 'allow' }, panel_answer_entry: { entry: 'e1', decision: 'leave' }, panel_answer_rejoin: { request: 'j1', decision: 'refuse' }, panel_send_member: { member: 'm1', text: 'hi' }, panel_open_terminal: { member: 'm1' }, panel_take_back: { member: 'm1' }, panel_dismiss: { cards: [], isDismissed: true } };
-  const OWNERS = ['panel_set_autonomy', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_dismiss', 'panel_room'];
+  const args: Record<string, Args> = { panel_set_autonomy: { level: 3 }, panel_toggle_todo: { id: 't1' }, panel_wake_sent: { id: '1-abcd', how: 'taken' }, panel_mic_command: { command: 'mute' }, panel_answer_request: { request: 'r1', decision: 'allow' }, panel_answer_entry: { entry: 'e1', decision: 'leave' }, panel_answer_rejoin: { request: 'j1', decision: 'refuse' }, panel_send_member: { member: 'm1', text: 'hi' }, panel_open_terminal: { member: 'm1' }, panel_take_back: { member: 'm1' }, panel_dismiss: { cards: [], isDismissed: true }, panel_clear_history: { isCleared: true } };
+  const OWNERS = ['panel_set_autonomy', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_dismiss', 'panel_clear_history', 'panel_room'];
   const REACH_OUT = ['panel_open_browser', 'panel_open_plan', 'panel_mic_command', 'panel_open_member', 'panel_next_wake'];
   for (const name of OF_PAGE) {
     for (const params of [ofModel(B, A), { _meta: { [ROOT]: A } }, { _meta: { [CONVERSATION]: A, [ROOT]: null } }]) isRefused(await lead.tool(name, args[name] ?? {}, params), OWNERS.includes(name) ? PANEL_REFUSALS.ownerOnly : REFUSALS.subagent);
@@ -815,10 +815,10 @@ test('claim 8: the owner reviews a question with its answer in one press, flags,
 
   const first = await decisions();
   const pair = [first.toReview.entry.key, first.toReview.answer.key];
-  assert.deepEqual([first.toReview.entry.id, first.toReview.answer.id, first.counts], ['1', '3', { toReview: 2, toReviewInAll: 2, history: 3, unread: 3, flagged: 0, flaggedInAll: 0, inAll: 3 }]);
+  assert.deepEqual([first.toReview.entry.id, first.toReview.answer.id, first.counts], ['1', '3', { toReview: 2, toReviewInAll: 2, history: 3, unread: 3, flagged: 0, flaggedInAll: 0, inAll: 3, cleared: 0, clearable: 0 }]);
   assert.equal((await decisions({ skipped: [pair[0]] })).toReview.entry.question, 'Other one');
   const found = await decisions({ search: 'other' });
-  assert.deepEqual([found.counts, found.history.length], [{ toReview: 1, toReviewInAll: 2, history: 1, unread: 3, flagged: 0, flaggedInAll: 0, inAll: 3 }, 1]);
+  assert.deepEqual([found.counts, found.history.length], [{ toReview: 1, toReviewInAll: 2, history: 1, unread: 3, flagged: 0, flaggedInAll: 0, inAll: 3, cleared: 0, clearable: 0 }, 1]);
 
   const [other] = found.history;
   const refused = [{}, { action: 'read' }, { action: 'read', ids: [] }, { action: 'read', ids: [...pair, other.key] }, { action: 'constructor', ids: pair }, { action: 'read', ids: pair, digest: 'x' }, { action: 'mark_all_read' }, { action: 'mark_all_read', digest: 'x', ids: pair }];
@@ -1306,6 +1306,40 @@ test('C170: a card dismissed on one page is hidden on every page of its lead, an
   isRefused(await lead.tool('panel_dismiss', { cards, isDismissed: true }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
 });
 
+// Holds brigade-panel C184.
+test('C184: History cleared on one page is cleared on every page of its lead alone, also after a restart, and the log and the lead\'s own view stay whole', async t => {
+  const web = await serveWeb(t);
+  const lead = await app();
+  for (const id of [A, B]) for (const question of ['First?', 'Second?']) await lead.call('log_decision', entry({ question }), ofModel(id));
+  const page = await inBrowser(web, lead);
+  const [second] = (await lead.snapshot()).decisions.history;
+  await lead.press('panel_mark_decision', { action: 'read', ids: [second.key] });
+  const files = () => readdirSync(join(at.folder, 'leads', A)).sort().map(file => readFileSync(join(at.folder, 'leads', A, file), 'utf8'));
+  const shown = async () => (await Promise.all([lead.snapshot(), page.snapshot({ lead: A })])).map(({ decisions: { history, counts } }) => [history.map(({ question }: any) => question), counts.cleared, counts.clearable]);
+  const whole = [['Second?', 'First?'], 0, 1];
+  const [kept, seen] = [files(), (await viewed(lead, { section: 'decisions' })).view.decisions];
+  assert.deepEqual(await shown(), [whole, whole]);
+  mkdirSync(join(at.folder, 'cleared.json'));
+  says(await page.call('panel_clear_history', { lead: A, isCleared: true }), PANEL_REFUSALS.unkept);
+  assert.deepEqual(await shown(), [whole, whole], 'a clear that cannot be kept changes nothing');
+  rmSync(join(at.folder, 'cleared.json'), { recursive: true });
+
+  assert.deepEqual((await page.call('panel_clear_history', { lead: A, isCleared: true })).data, { isCleared: true });
+  assert.deepEqual(await shown(), [[['First?'], 1, 0], [['First?'], 1, 0]], 'the unread one stays');
+  assert.equal((await lead.snapshot({}, B)).decisions.history.length, 2);
+  assert.deepEqual(files(), kept);
+  assert.deepEqual((await viewed(lead, { section: 'decisions' })).view.decisions, seen);
+  isRefused(await lead.tool('panel_clear_history', { isCleared: false }, ofModel(A)), PANEL_REFUSALS.ownerOnly);
+  for (const wrong of [{}, { isCleared: 'yes' }]) isRefused(await lead.press('panel_clear_history', wrong), PANEL_REFUSALS.input);
+
+  await web.service.close();
+  await serve();
+  const again = await app();
+  assert.equal((await again.snapshot()).decisions.counts.cleared, 1);
+  assert.deepEqual((await again.press('panel_clear_history', { isCleared: false })).structuredContent, { isCleared: false });
+  assert.equal((await again.snapshot()).decisions.history.length, 2);
+});
+
 /** A service that opens its links in a stand-in for a browser. */
 async function serveWeb(t: TestContext, platform = 'win32') {
   const { links, signIn, web } = browser(platform);
@@ -1404,7 +1438,7 @@ test('claim 8: a page in a browser lists the live leads, and a call for any othe
   assert.equal((await page.snapshot({ lead: B })).activeLead, B);
 });
 
-test('claim 8: a page in a browser has the seventeen tools and the room\'s switch, with their inputs checked, and no other', async t => {
+test('claim 8: a page in a browser has the eighteen tools and the room\'s switch, with their inputs checked, and no other', async t => {
   const web = await serveWeb(t);
   const lead = await app();
   await run(lead, 'worker');
@@ -1412,7 +1446,7 @@ test('claim 8: a page in a browser has the seventeen tools and the room\'s switc
   const allowed = OF_PAGE.filter(name => !['panel_open_browser', 'panel_room', 'panel_next_wake', 'panel_wake_sent', 'panel_mic_command'].includes(name));
   // The service answers the room's switch itself: phone.test.mts, "GRIM-680: a joined phone's presses reach the lead…".
   for (const name of [...TODAY, ...OF_LEAD, ...OF_PAGE, 'toString', undefined].filter(one => one !== 'panel_room' && !allowed.includes(one as string))) says(await page.call(name, { lead: A }), PANEL_REFUSALS.notInBrowser);
-  assert.equal(allowed.length, 17);
+  assert.equal(allowed.length, 18);
   for (const name of allowed) says(await page.call(name, { lead: A, more: 1 }), PANEL_REFUSALS.input);
   assert.equal(web.links.length, 1);
 });

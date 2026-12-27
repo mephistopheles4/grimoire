@@ -2932,7 +2932,7 @@ test('brigade-panel C102: a press on a Claude Code lead goes to its mod once, an
 test("GRIM-680: a guest's press on a Claude Code lead's page reaches its mod as that guest's, and an older mod's refusal is told", { timeout: 120_000 }, async t => {
   const port = await freePort();
   const web = await serveWeb(t, { phonePort: port }, { phone: roomOptions });
-  const entries = [decided(), decided({ id: '2', at: 2000 })];
+  const entries = [decided(), decided({ id: '2', at: 2000 }), { ...decided({ id: '3', at: 3000 }), source: 'owner' }];
   const mod = await seated(web, ONE, { roster: { cards: [], todos: [{ id: 't1', text: 'Do it' }] }, log: logOf(...entries) });
   const page = await web.signIn();
   const { guest, call } = await guestThrough(page, port);
@@ -2950,9 +2950,14 @@ test("GRIM-680: a guest's press on a Claude Code lead's page reaches its mod as 
     assert.equal((await pressed).refused, undefined, tool);
   }
   assert.equal((await call('panel_dismiss', { lead: ONE, cards: [{ title: 'Tides' }], isDismissed: true })).refused, undefined);
+  // The service itself clears History, with no part for the mod.
+  const cleared = async () => (await call('panel_snapshot', { lead: ONE })).data.decisions.counts.cleared;
+  assert.equal(await cleared(), 0);
+  assert.equal((await call('panel_clear_history', { lead: ONE, isCleared: true })).refused, undefined);
+  assert.equal(await cleared(), 1);
   // The log says what a guest did, and never who.
   const noted = log('service.log').filter(({ by }) => by === 'guest').map(({ what }) => what);
-  assert.deepEqual(noted, ['panel_mark_decision', 'panel_toggle_todo', 'panel_dismiss']);
+  assert.deepEqual(noted, ['panel_mark_decision', 'panel_toggle_todo', 'panel_dismiss', 'panel_clear_history']);
   assert.ok(!readFileSync(join(at.folder, 'service.log'), 'utf8').includes('Maya'));
 
   // A mod from before guests takes the owner's press alone.

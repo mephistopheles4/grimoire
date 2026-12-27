@@ -4,7 +4,7 @@
 // card's link to a session.
 
 import { LEVEL_NAMES, reviewCards, shownDecisions } from '../decisions.ts'
-import type { Wanted } from '../decisions.ts'
+import type { Cleared, Wanted } from '../decisions.ts'
 import { movesOf, namedMember, sessionOfCard } from '../card-sessions.ts'
 import type { Said, SessionOfCard } from '../card-sessions.ts'
 import { chatLink, MAX_CARDS, memberCards, memberOf, memberWord } from '../dispatch.ts'
@@ -94,8 +94,8 @@ function graphOf({ cache, meter }: SessionOfCard = {}, now: number): ViewGraph |
   return Object.keys(graph).length > 0 ? graph : undefined
 }
 
-/** What ./snapshot.ts makes one lead's snapshot of, but for what waits on the owner, which a page has a say in. `canOpenChats` is whether this computer can open a Codex chat, and `canOpenCards` whether it can open a card's link. */
-export function viewOf({ leads, members, pullRequests, usage, sessions, reports = [], archiveLeft = 0 }: Sources, connection: string, lead: string, wanted: Wanted, canOpenChats: boolean, canOpenCards = false): Omit<Gathered, 'requests' | 'ownerList'> {
+/** What ./snapshot.ts makes one lead's snapshot of, but for what waits on the owner, which a page has a say in. `canOpenChats` is whether this computer can open a Codex chat, and `canOpenCards` whether it can open a card's link. `cleared` is for a page alone, as `shownDecisions` takes it. */
+export function viewOf({ leads, members, pullRequests, usage, sessions, reports = [], archiveLeft = 0 }: Sources, connection: string, lead: string, wanted: Wanted, canOpenChats: boolean, canOpenCards = false, cleared?: Cleared | null): Omit<Gathered, 'requests' | 'ownerList'> {
   const now = Date.now()
   const kept = members.of(connection, lead)
   const inTerminals = new Map(kept.map(({ id }) => [id, members.terminal(id)]))
@@ -122,7 +122,7 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
   const looked = pullRequests.look(connection, lead)
   const cards = roster?.cards ?? []
   const review = leads.review(lead)
-  const decisions = 'error' in review ? review : { value: shownDecisions(review.value, lead, wanted) }
+  const decisions = 'error' in review ? review : { value: shownDecisions(review.value, lead, wanted, cleared) }
   const { found: known, links } = sessions?.look() ?? {}
   const moves = movesOf(cards, own, known, now)
   const { level, setAt, goal, guest } = leads.autonomy(lead)
