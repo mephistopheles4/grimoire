@@ -3625,3 +3625,189 @@ test('in an app pane, a closed page says so and pauses, and closing the pane det
   await waitFor(() => host2.hostCalls.some(c => c.arguments?.pageId === pageId2 && c.arguments?.op === 'detach'), 'teardown sends detach');
   await waitFor(async () => (await tab2.js(`!document.getElementById('sp-detached-banner').hidden`)), 'the browser tab shows the detached banner');
 });
+
+test('GRIM-816: contract schedule Markdown preview, formatting bar, and Expand dialog work in browser (desktop + phone, light + dark) and MCP App iframe with zero external requests', IN_CHROME, async () => {
+  const draft = JSON.parse(readFileSync(EXAMPLE_CONTRACT, 'utf8'));
+  const richMd = [
+    'Follow **each** step in order with `dry-run` first:',
+    '',
+    '- Read the [policy guide](https://example.org/policy)',
+    '- Never load ![tracker](https://evil.example/pixel.png)',
+    '- Raw HTML stays literal: <img src=x onerror=alert(1)> and <script>window.__pwn=1</script>',
+    '',
+    '> Quote for the reviewer.',
+    '',
+    '| Stage | Owner |',
+    '| --- | --- |',
+    '| Draft | Author |',
+    '| Review | Maintainer |',
+  ].join('\n');
+  draft.parts.schedules = [{
+    id: 'sched-check',
+    kind: 'schedule',
+    fields: { name: 'Pre-flight checklist', home: 'SKILL.md', text: richMd },
+    mark: 'Proposed',
+    refs: [draft.parts.roles[0].id],
+  }];
+
+  const { client, openedUrls } = await openServiceAndClient();
+  // 1. Browser surface
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', data: draft, surface: 'browser' } });
+  assert.equal(opened.isError, undefined, JSON.stringify(opened));
+  const url = openedUrls.at(-1)!;
+  const tab = await (await getBrowser())(url);
+  cleanups.push(() => tab.close());
+  await goesLive(tab);
+  await tab.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false }, tab.sessionId);
+
+  // Open Show everything so schedules sheet is visible.
+  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'mode').click()`);
+  await waitFor(() => tab.js(`Boolean([...document.querySelectorAll('div')].find(d => d.pageKey === 'md-panel:sched-check:text:preview'))`), 'schedule preview panel is drawn');
+
+  const previewInfo = await tab.js(`(() => {
+    const p = [...document.querySelectorAll('div')].find(d => d.pageKey === 'md-panel:sched-check:text:preview');
+    return {
+      hidden: p.hidden,
+      strong: p.querySelectorAll('strong').length,
+      code: p.querySelectorAll('code').length,
+      table: p.querySelectorAll('table').length,
+      quote: p.querySelectorAll('blockquote').length,
+      links: p.querySelectorAll('.md-link').length,
+      anchors: p.querySelectorAll('a').length,
+      imgs: p.querySelectorAll('img').length,
+      scripts: p.querySelectorAll('script').length,
+      text: p.textContent,
+      pwn: Boolean(window.__pwn),
+    };
+  })()`);
+  assert.equal(previewInfo.hidden, false);
+  assert.ok(previewInfo.strong >= 1 && previewInfo.code >= 1 && previewInfo.table === 1 && previewInfo.quote === 1 && previewInfo.links === 1);
+  assert.equal(previewInfo.anchors, 0);
+  assert.equal(previewInfo.imgs, 0);
+  assert.equal(previewInfo.scripts, 0);
+  assert.equal(previewInfo.pwn, false);
+  assert.ok(previewInfo.text.includes('<img src=x onerror=alert(1)>'));
+  assert.ok(previewInfo.text.includes('[image: tracker]'));
+  assert.ok(!previewInfo.text.includes('evil.example'));
+
+  // Zero non-loopback network requests.
+  const externalReqs = tab.requests().filter(u => !/^https?:\/\/127\.0\.0\.1[:/]/.test(u) && !u.startsWith('data:') && !u.startsWith('ws://127.0.0.1:'));
+  assert.deepEqual(externalReqs, [], `unexpected external requests: ${JSON.stringify(externalReqs)}`);
+
+  // Switching Preview -> Write matches Preview's height without shrinking or jumping, and keeps the vertical resize handle.
+  const fieldHeightBefore = await tab.js(`Math.round(document.querySelector('.md-field').getBoundingClientRect().height)`);
+  const previewHeightBefore = await tab.js(`Math.round([...document.querySelectorAll('div')].find(d => d.pageKey === 'md-panel:sched-check:text:preview').getBoundingClientRect().height)`);
+  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-tab:sched-check:text:write').click()`);
+  const writeHeightCheck = await tab.js(`(() => {
+    const f = document.querySelector('.md-field');
+    const ta = [...document.querySelectorAll('textarea')].find(t => t.pageKey === 'field:sched-check:text');
+    const cs = getComputedStyle(ta);
+    return {
+      fieldH: Math.round(f.getBoundingClientRect().height),
+      taH: Math.round(ta.getBoundingClientRect().height),
+      resize: cs.resize,
+    };
+  })()`);
+  assert.ok(Math.abs(writeHeightCheck.fieldH - fieldHeightBefore) <= 12, `field height jumped: preview=${fieldHeightBefore}, write=${writeHeightCheck.fieldH}`);
+  assert.ok(writeHeightCheck.taH >= Math.min(200, previewHeightBefore - 100), `textarea shrank too much: ${JSON.stringify(writeHeightCheck)} vs preview ${previewHeightBefore}`);
+  assert.equal(writeHeightCheck.resize, 'vertical', 'vertical drag handle kept');
+  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-tab:sched-check:text:preview').click()`);
+  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-expand:sched-check:text').click()`);
+  await waitFor(() => tab.js(`Boolean(document.querySelector('dialog.md-dialog[open]'))`), 'Expand dialog opens');
+
+  // Desktop wide view: Write and Preview panes sit side by side.
+  const desktopBoxes = await tab.js(`(() => {
+    const w = document.querySelector('.md-dialog-pane--write').getBoundingClientRect();
+    const p = document.querySelector('.md-dialog-pane--preview').getBoundingClientRect();
+    return { wRight: w.right, wWidth: w.width, pLeft: p.left, pWidth: p.width };
+  })()`);
+  assert.ok(desktopBoxes.wWidth > 200 && desktopBoxes.pWidth > 200 && desktopBoxes.pLeft >= desktopBoxes.wRight - 2, JSON.stringify(desktopBoxes));
+
+  // Switch to dark theme and phone width: dialog collapses to tabbed single-pane layout with zero horizontal overflow.
+  await tab.js(`document.documentElement.setAttribute('data-vl-scheme', 'dark')`);
+  await tab.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, tab.sessionId);
+  await waitFor(() => tab.js(`document.querySelector('.md-dialog-pane--write').hidden !== document.querySelector('.md-dialog-pane--preview').hidden`), 'phone width toggles to single active pane');
+  const phoneCheck = await tab.js(`(() => ({
+    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    tabHeight: document.querySelector('.md-dialog-tabs [role="tab"]').getBoundingClientRect().height,
+  }))()`);
+  assert.equal(phoneCheck.overflow, false, 'no horizontal overflow at 390px');
+  assert.ok(phoneCheck.tabHeight >= 44, `phone tab height ${phoneCheck.tabHeight} >= 44`);
+  // Clicking the inactive tab in narrow Expand mode switches the visible pane cleanly.
+  const wasWriteHidden = await tab.js(`document.querySelector('.md-dialog-pane--write').hidden`);
+  await tab.js(`[...document.querySelectorAll('.md-dialog-tabs [role="tab"]')].find(t => t.getAttribute('aria-selected') === 'false').click()`);
+  assert.equal(await tab.js(`document.querySelector('.md-dialog-pane--write').hidden`), !wasWriteHidden);
+  // Ensure Write pane is active in narrow Expand and verify toolbar sits on one row with >=44px height and accessible names.
+  await tab.js(`[...document.querySelectorAll('.md-dialog-tabs [role="tab"]')].find(t => t.getAttribute('data-md-mode') === 'write').click()`);
+  const expandBarPhone = await tab.js(`(() => {
+    const btns = [...document.querySelectorAll('dialog.md-dialog .md-btn')];
+    const rects = btns.map(b => b.getBoundingClientRect());
+    return {
+      count: btns.length,
+      names: btns.map(b => b.getAttribute('aria-label')),
+      singleRow: rects.every(r => Math.abs(r.top - rects[0].top) <= 2),
+      minH: Math.min(...rects.map(r => r.height)),
+      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    };
+  })()`);
+  assert.equal(expandBarPhone.singleRow, true, `phone expand toolbar wrapped: ${JSON.stringify(expandBarPhone)}`);
+  assert.ok(expandBarPhone.minH >= 44, JSON.stringify(expandBarPhone));
+  assert.deepEqual(expandBarPhone.names, ['Bold', 'Italic', 'Code', 'Bullet list', 'Numbered list']);
+  assert.equal(expandBarPhone.overflow, false);
+
+  // Close Expand without typing: answers remain empty, markdown stays byte-for-byte unchanged, and inline 390px controls (including 6-button example.text with Heading) fit one 44px row.
+  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-dialog-done').click()`);
+  await waitFor(() => tab.js(`!document.querySelector('dialog.md-dialog[open]')`), 'Expand dialog closes');
+  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-tab:sched-check:text:write').click()`);
+  const inlinePhone = await tab.js(`(() => {
+    const btns = [...document.querySelectorAll('.md-toolbar .md-btn')].filter(b => b.offsetHeight > 0);
+    const rects = btns.map(b => b.getBoundingClientRect());
+    return {
+      tabH: document.querySelector('.md-tabs [role="tab"]').getBoundingClientRect().height,
+      expandH: document.querySelector('.md-expand-btn').getBoundingClientRect().height,
+      singleRow: rects.every(r => Math.abs(r.top - rects[0].top) <= 2),
+      minBtnH: Math.min(...rects.map(r => r.height)),
+      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    };
+  })()`);
+  assert.ok(inlinePhone.tabH >= 44 && inlinePhone.expandH >= 44 && inlinePhone.singleRow && inlinePhone.minBtnH >= 44 && !inlinePhone.overflow, JSON.stringify(inlinePhone));
+  // Open example.text (6 buttons including Heading) at 390px and verify single-row 44px layout too.
+  await tab.js(`[...document.querySelectorAll('.blank')].find(b => b.pageKey === 'blank:example').click()`);
+  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-tab:example:text:write').click()`);
+  const examplePhone = await tab.js(`(() => {
+    const bar = [...document.querySelectorAll('div')].find(d => d.pageKey === 'md-toolbar:example:text');
+    const btns = [...bar.querySelectorAll('.md-btn')];
+    const rects = btns.map(b => b.getBoundingClientRect());
+    return {
+      names: btns.map(b => b.getAttribute('aria-label')),
+      singleRow: rects.every(r => Math.abs(r.top - rects[0].top) <= 2),
+      minBtnH: Math.min(...rects.map(r => r.height)),
+      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    };
+  })()`);
+  assert.deepEqual(examplePhone.names, ['Bold', 'Italic', 'Code', 'Bullet list', 'Numbered list', 'Heading']);
+  assert.equal(examplePhone.singleRow, true, `6-button example toolbar wrapped at 390px: ${JSON.stringify(examplePhone)}`);
+  assert.ok(examplePhone.minBtnH >= 44, JSON.stringify(examplePhone));
+  assert.equal(examplePhone.overflow, false);
+  assert.deepEqual(await tab.js(`window.__skillPageHost.getState().answers`), []);
+  assert.equal(await tab.js(`[...document.querySelectorAll('textarea')].find(t => t.pageKey === 'field:sched-check:text').value`), richMd);
+  assert.deepEqual([tab.exceptions, tab.consoleErrors], [[], []]);
+
+  // 2. MCP App sandboxed iframe surface
+  const appOpen = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', data: draft, surface: 'mcp-app' } });
+  assert.equal(appOpen.isError, undefined, JSON.stringify(appOpen));
+  const host = await openPaneHost(client, [appOpen]);
+  const pane = await (await getBrowser())(host.urlOf(appOpen.structuredContent.pageId));
+  cleanups.push(() => pane.close());
+  await waitFor(() => pane.iframeJs(`[...document.querySelectorAll('button')].some(b => b.pageKey === 'mode')`), 'MCP App contract page renders');
+  await pane.iframeJs(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'mode').click()`);
+  await waitFor(() => pane.iframeJs(`Boolean([...document.querySelectorAll('div')].find(d => d.pageKey === 'md-panel:sched-check:text:preview'))`), 'MCP App schedule preview renders');
+  const appPreview = await pane.iframeJs(`(() => {
+    const p = [...document.querySelectorAll('div')].find(d => d.pageKey === 'md-panel:sched-check:text:preview');
+    return { strong: p.querySelectorAll('strong').length, table: p.querySelectorAll('table').length, imgs: p.querySelectorAll('img').length, anchors: p.querySelectorAll('a').length };
+  })()`);
+  assert.ok(appPreview.strong >= 1 && appPreview.table === 1);
+  assert.equal(appPreview.imgs, 0);
+  assert.equal(appPreview.anchors, 0);
+  assert.deepEqual([pane.exceptions, pane.consoleErrors], [[], []]);
+});

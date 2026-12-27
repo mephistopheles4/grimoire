@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { appLibrary } from '../panel/app-library.ts'
 import { readPart, wrapModule } from '../panel/assemble.ts'
+import { markdownLibrary } from '../panel/markdown-library.ts'
 import type { HtmlModule, HtmlNode } from '../service/mcp-types.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -326,7 +327,7 @@ function extractShellBootScript(template: string): string {
   const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(template)
   const body = bodyMatch ? (bodyMatch[1] ?? '') : template
   const scripts = scanHtmlTagBlocks(body, 'script').map(b => b.body)
-  return scripts.filter(s => !/^\s*\/\*(?:BEHAVIOURS|VELLUM_JS|MODULE)\*\/\s*$/.test(s)).join('\n')
+  return scripts.filter(s => !/^\s*\/\*(?:BEHAVIOURS|VELLUM_JS|MODULE|MARKED)\*\/\s*$/.test(s)).join('\n')
 }
 
 function buildEagleEyeView(): SkillTemplateView {
@@ -469,6 +470,7 @@ export function assembleSkillPageApp(depsDir: string, options: { views?: SkillTe
     `<main id="skill-mount" class="sp-skill-mount" aria-live="polite"><p id="sp-opening" class="sp-opening">Opening the page…</p></main>`,
     templatesMarkup,
     `<script>${appLibrary(depsDir)}</script>`,
+    `<script>${markdownLibrary(depsDir)}</script>`,
     `<script>${readBridge()}</script>`,
     `<script>${mountsScript}</script>`,
   ].join('\n')
