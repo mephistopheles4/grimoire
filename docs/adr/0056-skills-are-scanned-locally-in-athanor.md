@@ -6,16 +6,15 @@ Recorded in GRIM-381 from spec 0015 (GRIM-28), still in force.
 
 **Decision.** `athanor run scan` runs the scanner in athanor's image, with CI's
 pin, baselines and gate. The image installs the scanner's packages from a
-committed list, by hash, in a step with no network. CI's `scan` stays the
-evidence when the two differ.
+committed list, by hash, in a step with no network. CI's `scan` installs from the
+same list, and stays the evidence when the two differ.
 
 The owner accepted on 2026-12-03 that Python comes from Debian's archive, as git
 does, that the list's packages come from PyPI, and that an agent reads the
 scanner's output.
 
 **What it costs.** A generated list of about 1,600 lines moves with each scanner
-bump, the image grows by about 500 MB, and local package versions can differ from
-CI's, which resolves them fresh. The scanner's arguments are written in two
+bump, and the image grows by about 500 MB. The scanner's arguments are written in two
 places.
 
 **What was not chosen:**
