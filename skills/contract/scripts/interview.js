@@ -1306,6 +1306,177 @@ const Interview = (() => {
     return { high, proposal: shown, fields: shown };
   }
 
-  return { LIMITS, cutSection, save, restore, redraft, forget, readBack, exportContract, checkDraft, shapesIn, mask, quoted, folded, blockOf, blockText, checkBlock, tally, view, sentence, reveal };
+  /* -- Markdown preview parts (GRIM-816) ----------------------------------------
+   *
+   * Reads a field's Markdown into a small tree of named parts using marked's
+   * lexer and Tokenizer alone (never its HTML renderer). Raw HTML stays literal
+   * text, images keep only their alt text, and links are non-navigating text
+   * parts so nothing executes or reaches the network. Bounded by input length,
+   * nesting depth, a 200 ms time cap, and an empty-cell table guard matching
+   * brigade/message-markdown.mjs. */
+  const MD_MOST_READ = 20000;
+  const MD_LONGEST_READ = 200;
+  const MD_DEEPEST = 16;
+  const MD_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: '\u00A0' };
+  const mdPlain = text => String(text).replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name) => MD_ENTITIES[name]);
+
+  function mdCharge(budget, chars) {
+    if (++budget.nodes > budget.maxNodes) throw new RangeError('The markdown expands to too many parts.');
+    if (chars) {
+      budget.chars += chars;
+      if (budget.chars > budget.maxChars) throw new RangeError('The markdown expands to too much text.');
+    }
+  }
+
+  function mdPartsOf(tokens, depth, isInLink, budget) {
+    return tokens.flatMap(token => mdPartOf(token, depth, isInLink, budget));
+  }
+
+  function mdPartOf(token, depth, isInLink, budget) {
+    if (token.type === 'space') return [];
+    if (depth > MD_DEEPEST) {
+      mdCharge(budget, token.raw.length);
+      return [token.raw];
+    }
+    const inside = (tokens = token.tokens, inLink = isInLink) => mdPartsOf(tokens || [], depth + 1, inLink, budget);
+    switch (token.type) {
+      case 'text': {
+        if (token.tokens) return inside();
+        const t = mdPlain(token.text);
+        mdCharge(budget, t.length);
+        return [t];
+      }
+      case 'escape':
+        mdCharge(budget, token.text.length);
+        return [token.text];
+      case 'br':
+        mdCharge(budget, 0);
+        return [{ is: 'br', kids: [] }];
+      case 'checkbox':
+        mdCharge(budget, 4);
+        return [token.checked ? '[x] ' : '[ ] '];
+      case 'codespan': {
+        const t = mdPlain(token.text);
+        mdCharge(budget, t.length);
+        return [{ is: 'code', kids: [t] }];
+      }
+      case 'strong':
+      case 'em':
+      case 'del':
+        mdCharge(budget, 0);
+        return [{ is: token.type, kids: inside() }];
+      case 'link': {
+        if (isInLink) return inside();
+        const label = mdPlain(token.text || '');
+        const url = mdPlain(token.href || '');
+        const kids = inside(token.tokens, true);
+        const shown = kids.length ? kids : [url];
+        const same = !url || label === url || `${label}/` === url || (shown.length === 1 && shown[0] === url);
+        const shownUrl = same ? undefined : url;
+        mdCharge(budget, (kids.length ? 0 : url.length) + (shownUrl ? shownUrl.length : 0));
+        return [{ is: 'link', url: shownUrl, kids: shown }];
+      }
+      case 'image': {
+        const alt = mdPlain(token.text || '');
+        mdCharge(budget, alt.length);
+        return [{ is: 'image', alt }];
+      }
+      case 'paragraph':
+        mdCharge(budget, 0);
+        return [{ is: 'p', kids: inside() }];
+      case 'heading':
+        mdCharge(budget, 0);
+        return [{ is: 'heading', depth: Math.min(6, Math.max(4, token.depth + 3)), kids: inside() }];
+      case 'code':
+        mdCharge(budget, token.text.length);
+        return [{ is: 'block', lang: token.lang || '', kids: [token.text] }];
+      case 'blockquote':
+        mdCharge(budget, 0);
+        return [{ is: 'quote', kids: inside() }];
+      case 'hr':
+        mdCharge(budget, 0);
+        return [{ is: 'rule', kids: [] }];
+      case 'list':
+        mdCharge(budget, 0);
+        return [{
+          is: 'list',
+          ordered: Boolean(token.ordered),
+          start: token.ordered ? Number(token.start || 1) : undefined,
+          kids: token.items.map(item => {
+            mdCharge(budget, 0);
+            const kids = mdPartsOf(item.tokens || [], depth + 1, isInLink, budget);
+            if (item.task && !(item.tokens && item.tokens[0] && item.tokens[0].type === 'checkbox')) {
+              mdCharge(budget, 4);
+              kids.unshift(item.checked ? '[x] ' : '[ ] ');
+            }
+            return { is: 'item', kids };
+          }),
+        }];
+      case 'table':
+        mdCharge(budget, 0);
+        return [{
+          is: 'table',
+          align: Array.isArray(token.align) ? token.align.slice() : [],
+          kids: [token.header, ...token.rows].map((row, index) => {
+            mdCharge(budget, 0);
+            return {
+              is: 'row',
+              isHead: index === 0,
+              kids: row.map(c => {
+                mdCharge(budget, 0);
+                return { is: 'cell', kids: inside(c.tokens) };
+              }),
+            };
+          }),
+        }];
+      default: {
+        const raw = token.block === true || token.type === 'def' ? token.raw.trimEnd() : token.raw;
+        mdCharge(budget, raw.length);
+        return token.block === true || token.type === 'def' ? [{ is: 'p', kids: [raw] }] : [raw];
+      }
+    }
+  }
+
+  function mdLimitedTokenizer(Tokenizer, now, totalLength) {
+    const end = now() + MD_LONGEST_READ;
+    let totalCells = 0;
+    const look = () => {
+      if (now() > end) throw new RangeError('The markdown takes too long to read.');
+    };
+    return new (class extends Tokenizer {
+      space(text) {
+        look();
+        return super.space(text);
+      }
+      escape(text) {
+        look();
+        return super.escape(text);
+      }
+      table(text) {
+        const found = this.rules.block.table.exec(text);
+        if (found) {
+          const cells = found[1].split('|').length * ((found[3] ?? '').split('\n').length + 1);
+          totalCells += cells;
+          if (cells > 100 + found[0].length || totalCells > 100 + totalLength) {
+            throw new RangeError('The table has too many empty cells.');
+          }
+        }
+        return super.table(text);
+      }
+    })();
+  }
+
+  function markdownParts(Markdown, text, now = () => Date.now()) {
+    if (!Markdown || typeof Markdown.lexer !== 'function' || typeof Markdown.Tokenizer !== 'function') return undefined;
+    if (typeof text !== 'string' || text.length > MD_MOST_READ) return undefined;
+    try {
+      const budget = { nodes: 0, maxNodes: Math.max(512, text.length), chars: 0, maxChars: 4 * text.length + 1024 };
+      return mdPartsOf(Markdown.lexer(text, { gfm: true, tokenizer: mdLimitedTokenizer(Markdown.Tokenizer, now, text.length) }), 0, false, budget);
+    } catch {
+      return undefined;
+    }
+  }
+
+  return { LIMITS, cutSection, scheduleTextFault, markdownParts, save, restore, redraft, forget, readBack, exportContract, checkDraft, shapesIn, mask, quoted, folded, blockOf, blockText, checkBlock, tally, view, sentence, reveal };
 })();
 if (typeof module !== 'undefined') module.exports = Interview;

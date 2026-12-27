@@ -18,6 +18,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
+import { markdownLibrary } from '../brigade/panel/markdown-library.ts';
 import { contractModule, contractRender, measurementDraft, root, run, scriptBlocks } from './helpers.mts';
 
 const work = mkdtempSync(join(tmpdir(), 'grimoire-contract-page-'));
@@ -73,12 +74,13 @@ test('--out writes a page that holds every hostile draft string as data, inside 
     for (const q of d.questions) { q.situation += ` ${HOSTILE}`; for (const o of q.options) o.label += ` ${HOSTILE}`; }
   });
   const html = render(file, join(work, `hostile-${n++}.html`));
-  // The tokenizer sees the template's three script elements and no more: no
+  // The tokenizer sees the template's script elements and no more: no
   // draft string closed one or opened another.
   const blocks = scriptBlocks(html);
   assert.equal(blocks.length, (template.match(/<script>/gi) || []).length);
-  assert.match(blocks[1], /const Interview = \(\(\) => \{/, 'the module is in its block, not in the title');
-  assert.match(blocks[2], /render\(\);\s*$/, 'the page script ends where the template ends it');
+  assert.match(blocks[1], /^const Markdown = \(\(\) => \{/, 'marked is in its block');
+  assert.match(blocks[2], /const Interview = \(\(\) => \{/, 'the module is in its block, not in the title');
+  assert.match(blocks[3], /render\(\);\s*$/, 'the page script ends where the template ends it');
   // The data parses back to the draft it came from, with the schedules part
   // an older draft lacks added empty, and holds no raw "<".
   const { text, value } = dataOf(html);
@@ -100,7 +102,7 @@ test('every script block of a rendered page compiles', () => {
 
 test('the template puts no slot in an attribute, and uses no style attribute and no inline handler', () => {
   for (const line of template.split('\n')) {
-    if (/\/\*(TITLE|VELLUM|BEHAVIOURS|FONTS|DATA|MODULE)\*\//.test(line)) assert.doesNotMatch(line.replace(/<title>.*<\/title>/, ''), /=\s*"[^"]*\/\*[A-Z]+\*\//, line);
+    if (/\/\*(TITLE|VELLUM|BEHAVIOURS|FONTS|DATA|MODULE|MARKED)\*\//.test(line)) assert.doesNotMatch(line.replace(/<title>.*<\/title>/, ''), /=\s*"[^"]*\/\*[A-Z]+\*\//, line);
   }
   assert.match(template, /<meta http-equiv="Content-Security-Policy" content="\/\*CSP\*\/">/);
   const markup = template.replace(/<script>[\s\S]*?<\/script>/gi, '').replace(/<style>[\s\S]*?<\/style>/gi, '');
@@ -114,10 +116,16 @@ test('the template puts no slot in an attribute, and uses no style attribute and
 
 test('the page loads nothing from the network, and its policy allows exactly its own scripts and styles', () => {
   const html = render(example, join(work, `plain-${n++}.html`));
-  assert.doesNotMatch(html, /<(link|img|iframe|object|embed|audio|video|source)\b/i);
-  assert.doesNotMatch(html, /\s(src|href|srcset|action|formaction)\s*=/i);
+  // marked's unused _Renderer class holds string literals like '<img' and ' href=';
+  // strip only the hash-verified marked script block before running the raw-HTML
+  // and attribute regexes, while keeping the rest of the checks over the full page.
+  const markedBlock = scriptBlocks(html)[1];
+  assert.equal(sha(markedBlock), MARKED.wrappedSha256, 'the marked script block matches the pinned bundle by hash');
+  const withoutMarked = html.replace(`<script>${markedBlock}</script>`, '<script></script>');
+  assert.doesNotMatch(withoutMarked, /<(link|img|iframe|object|embed|audio|video|source)\b/i);
+  assert.doesNotMatch(withoutMarked, /\s(src|href|srcset|action|formaction)\s*=/i);
   assert.doesNotMatch(html, /@import/i);
-  for (const m of html.matchAll(/url\(\s*(['"]?)([^'")\s]{0,12})/g)) assert.ok(m[2].startsWith('data:'), `a url() that is not inline data: ${m[2]}`);
+  for (const m of withoutMarked.matchAll(/url\(\s*(['"]?)([^'")\s]{0,12})/g)) assert.ok(m[2].startsWith('data:'), `a url() that is not inline data: ${m[2]}`);
   assert.doesNotMatch(html, /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(/);
   const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(html)![1];
   const policy = new Map(csp.split('; ').map(d => { const [k, ...v] = d.split(' '); return [k, v]; }));
@@ -146,11 +154,11 @@ test('a CLAUDE.md draft renders and carries its type', () => {
 /* -- the fill, in one pass (q20's review, moved here from issue 343) ---------- */
 
 test('slots are filled in one pass: a title that spells a later slot takes no fill', () => {
-  const file = derive(example, (d: any) => { d.title = 'Notes /*VELLUM*/ /*BEHAVIOURS*/ /*FONTS*/ /*MODULE*/ /*DATA*/ /*CSP*/'; });
+  const file = derive(example, (d: any) => { d.title = 'Notes /*VELLUM*/ /*BEHAVIOURS*/ /*FONTS*/ /*MARKED*/ /*MODULE*/ /*DATA*/ /*CSP*/'; });
   const html = render(file, join(work, `slots-${n++}.html`));
   const title = /<title>([\s\S]*?)<\/title>/.exec(html)![1];
-  assert.equal(title, 'Hiring interview: Notes /*VELLUM*/ /*BEHAVIOURS*/ /*FONTS*/ /*MODULE*/ /*DATA*/ /*CSP*/');
-  assert.match(scriptBlocks(html)[1], /const Interview = /);
+  assert.equal(title, 'Hiring interview: Notes /*VELLUM*/ /*BEHAVIOURS*/ /*FONTS*/ /*MARKED*/ /*MODULE*/ /*DATA*/ /*CSP*/');
+  assert.match(scriptBlocks(html)[2], /const Interview = /);
   assert.equal(html.split('const Interview = (() =>').length, 2, 'the module appears once');
 });
 
@@ -309,6 +317,37 @@ test('the copy of Vellum is the pinned commit\'s, byte for byte, and the page ca
   }
 });
 
+/* marked, at the version assets/MARKED.md names, pinned to match brigade/deps. */
+const MARKED = {
+  version: '18.4.1',
+  wrappedSha256: '51bedaba10f2ae5793d71b2374e6168f4333fec9a3bcbcfa5321d49f326d20dd',
+  licenseSha256: '8e3a3f82f59a60958f56ca08f445647c32a4733dc7ca6c2c46f6eb898471ab9c',
+};
+
+test('the copy of marked matches the pinned version, its SHA-256 hashes, and brigade/deps byte for byte', () => {
+  const assets = join(root, 'skills', 'contract', 'assets');
+  const docText = readFileSync(join(assets, 'MARKED.md'), 'utf8');
+  assert.ok(docText.includes(MARKED.version), 'MARKED.md names another version');
+  const depsPkg = JSON.parse(readFileSync(join(root, 'brigade', 'deps', 'deps-package.json'), 'utf8'));
+  assert.equal(depsPkg.dependencies.marked, MARKED.version, 'brigade/deps pins another marked version');
+  const licText = readFileSync(join(assets, 'MARKED-LICENSE.txt'), 'utf8').replaceAll('\r\n', '\n');
+  assert.equal(sha(licText), MARKED.licenseSha256, 'MARKED-LICENSE.txt');
+  assert.ok(docText.includes(MARKED.licenseSha256), 'MARKED.md lists MARKED-LICENSE.txt hash');
+  // The rendered page embeds the exact pinned marked wrapper and exposes only { lexer, Tokenizer }.
+  const html = render(example, join(work, `marked-${n++}.html`));
+  const block = scriptBlocks(html)[1];
+  assert.equal(sha(block), MARKED.wrappedSha256, 'rendered marked block matches pinned SHA-256');
+  // When Brigade's installed deps folder is available (always in athanor and CI),
+  // verify our rendered wrapper matches brigade/panel/markdown-library.ts byte for byte.
+  const depsDir = process.env.GRIMOIRE_DEPS_DIR || '/opt/grimoire-deps';
+  if (existsSync(join(depsDir, 'node_modules', 'marked', 'lib', 'marked.umd.js'))) {
+    assert.equal(block, markdownLibrary(depsDir), 'rendered marked block matches brigade/deps markdownLibrary byte for byte');
+  }
+  const ctx = vm.createContext({});
+  const exported = vm.runInContext(`${block} Markdown;`, ctx);
+  assert.deepEqual(Object.keys(exported).sort(), ['Tokenizer', 'lexer']);
+});
+
 /* -- the page's own logic, run on a stand-in document ------------------------- */
 
 /* A document just big enough for the page script: elements with children,
@@ -448,6 +487,18 @@ function standIn() {
     removeAttribute(k: any) { this.attrs.delete(k); }
     hasAttribute(k: any) { return this.attrs.has(k); }
     addEventListener(type: string, fn: (event?: any) => unknown) { if (!this.listeners.has(type)) this.listeners.set(type, []); this.listeners.get(type)!.push(fn); }
+    dispatchEvent(e: any) {
+      e.target = this;
+      const path: any[] = [this];
+      if (e.bubbles !== false) {
+        for (let x = this.parentNode; x; x = x.parentNode) path.push(x);
+        path.push(doc);
+      }
+      for (const x of path) {
+        for (const fn of (x.listeners.get(e.type) || []).slice()) fn(e);
+      }
+      return !e.defaultPrevented;
+    }
     descendants(): any[] { return this.children.flatMap(c => [c, ...c.descendants()]); }
     querySelectorAll(s: string) { return this.descendants().filter(matcher(s)); }
     querySelector(s: string) { return this.querySelectorAll(s)[0] || null; }
@@ -514,12 +565,24 @@ function loadPage({ flags = [], seed, source = example, tweak }: { flags?: strin
   const sandbox: Record<string, unknown> = {
     document: doc,
     localStorage: store,
-    matchMedia: () => ({ matches: true }),
+    matchMedia: (q: string) => ({ matches: typeof q === 'string' && q.includes('reduced-motion'), addEventListener() {}, removeEventListener() {} }),
     navigator: {},
     innerHeight: 800,
     addEventListener() {},
     setTimeout: clock.setTimeout,
     clearTimeout: clock.clearTimeout,
+    CustomEvent: class CustomEvent {
+      type: string;
+      bubbles: boolean;
+      detail: unknown;
+      defaultPrevented = false;
+      constructor(type: string, init: { bubbles?: boolean; detail?: unknown } = {}) {
+        this.type = type;
+        this.bubbles = Boolean(init.bubbles);
+        this.detail = init.detail;
+      }
+      preventDefault() { this.defaultPrevented = true; }
+    },
   };
   sandbox.window = sandbox;
   const ctx = vm.createContext(sandbox);
@@ -906,4 +969,209 @@ test('an entry\'s menu sits at the entry\'s top right, not in its foot line (#60
   assert.match(template, /\.rec\.has-menu>\.vl-menu\{position:absolute;top:[^;}]+;right:0\}/);
   assert.match(template, /rec\.append\(entryMenu\(x, where\.schedule\)\)/);
   assert.doesNotMatch(template, /foot\.append\(entryMenu/);
+});
+
+/* -- Markdown editor and preview on markdown fields (GRIM-816) ---------------- */
+
+test('markdown fields default to Preview when non-empty and Write when empty, and switching or expanding without typing saves nothing', () => {
+  const file = derive(scheduled(), (d: any) => {
+    d.parts.schedules[0].fields.text = 'Run **these** steps:\n\n- Check `status`\n- Report to [lead](https://example.org/lead)';
+    d.parts.schedules[1].fields.text = '';
+  });
+  const page = loadPage({ source: file });
+  page.click(page.key('mode'));
+  // Non-empty schedule.text defaults to Preview; Write panel is hidden.
+  const pTab = page.key('md-tab:sched-start:text:preview');
+  const wTab = page.key('md-tab:sched-start:text:write');
+  assert.ok(pTab && wTab, 'Preview and Write tabs drawn for schedule.text');
+  assert.equal(pTab.getAttribute('aria-selected'), 'true');
+  assert.equal(wTab.getAttribute('aria-selected'), 'false');
+  assert.equal(page.key('md-panel:sched-start:text:preview').hidden, false);
+  assert.equal(page.key('md-panel:sched-start:text:write').hidden, true);
+  // Empty schedule.text defaults to Write.
+  assert.equal(page.key('md-tab:sched-clean:text:write').getAttribute('aria-selected'), 'true');
+  assert.equal(page.key('md-panel:sched-clean:text:write').hidden, false);
+  // Preview renders formatted DOM nodes (strong, ul, li, code, non-navigating link).
+  const preview = page.key('md-panel:sched-start:text:preview');
+  assert.ok(preview.querySelectorAll('strong').some((el: any) => el.textContent === 'these'));
+  assert.ok(preview.querySelectorAll('code').some((el: any) => el.textContent === 'status'));
+  assert.ok(preview.querySelectorAll('ul').length >= 1);
+  assert.equal(preview.querySelectorAll('a').length, 0, 'links never render as <a>');
+  assert.ok(preview.querySelectorAll('.md-link').length === 1);
+  // Switching Preview -> Write -> Preview and opening/closing Expand without typing mutates nothing.
+  const beforeText = page.key('field:sched-start:text').value;
+  const beforeMap = new Map(page.map);
+  page.click(wTab);
+  assert.equal(wTab.getAttribute('aria-selected'), 'true');
+  assert.equal(page.key('md-panel:sched-start:text:write').hidden, false);
+  page.click(pTab);
+  assert.equal(pTab.getAttribute('aria-selected'), 'true');
+  page.click(page.key('md-expand:sched-start:text'));
+  assert.ok(page.key('md-dialog-done'), 'Expand dialog opened');
+  page.click(page.key('md-dialog-done'));
+  assert.equal(page.key('md-dialog-done'), null, 'Expand dialog closed');
+  assert.equal(page.doc.activeElement && page.doc.activeElement.pageKey, 'md-expand:sched-start:text', 'focus returns to Expand button');
+  assert.deepEqual(page.map, beforeMap, 'switching and expanding without typing writes nothing to storage');
+  assert.deepEqual(page.saved().answers, [], 'no answer recorded without typing');
+  assert.deepEqual(page.saved().edits, [], 'no edit recorded without typing');
+  assert.equal(page.key('field:sched-start:text').value, beforeText, 'markdown preserved byte for byte');
+});
+
+test('formatting toolbar has Bold, Italic, Code, Bullet list, Numbered list, plus Heading only where headings are allowed', () => {
+  const file = scheduled();
+  const page = loadPage({ source: file });
+  page.click(page.key('mode'));
+  // schedule.text forbids headings: 5 buttons, no Heading/Table/Quote/Code block.
+  const schedBar = page.key('md-toolbar:sched-start:text');
+  assert.ok(schedBar, 'schedule.text has a formatting toolbar');
+  assert.deepEqual(
+    schedBar.querySelectorAll('button').map((b: any) => b.textContent),
+    ['Bold', 'Italic', 'Code', 'Bullet list', 'Numbered list'],
+  );
+  // example.text allows headings: same 5 buttons plus Heading.
+  page.click(page.key('blank:example'));
+  const exBar = page.key('md-toolbar:example:text');
+  assert.ok(exBar, 'example.text has a formatting toolbar');
+  assert.deepEqual(
+    exBar.querySelectorAll('button').map((b: any) => b.textContent),
+    ['Bold', 'Italic', 'Code', 'Bullet list', 'Numbered list', 'Heading'],
+  );
+  // Clicking Bold wraps the selected text and saves the edit, and clicking again unwraps it.
+  const ta = page.key('field:example:text');
+  const btns = exBar.querySelectorAll('button');
+  ta.value = 'hello world';
+  ta.setSelectionRange(6, 11);
+  page.click(btns[0]);
+  assert.equal(ta.value, 'hello **world**');
+  assert.equal(page.saved().answers.find((a: any) => a.id === 'example').fields.text, 'hello **world**');
+  page.click(btns[0]);
+  assert.equal(ta.value, 'hello world');
+  // Italic, Code, Bullet list, Numbered list, and Heading (including caret at 0 on leading newline).
+  ta.setSelectionRange(6, 11);
+  page.click(btns[1]);
+  assert.equal(ta.value, 'hello *world*');
+  ta.value = 'run cmd';
+  ta.setSelectionRange(4, 7);
+  page.click(btns[2]);
+  assert.equal(ta.value, 'run `cmd`');
+  ta.value = '\nhello';
+  ta.setSelectionRange(0, 0);
+  page.click(btns[3]);
+  assert.equal(ta.value, '- \nhello', 'caret at 0 on a leading newline prefixes line 1 without duplicating \\n');
+  page.click(btns[3]);
+  assert.equal(ta.value, '\nhello', 'clicking Bullet list again removes the prefix');
+  ta.value = 'one\ntwo';
+  ta.setSelectionRange(0, 7);
+  page.click(btns[4]);
+  assert.equal(ta.value, '1. one\n2. two');
+  page.click(btns[4]);
+  assert.equal(ta.value, 'one\ntwo', 'clicking Numbered list again removes the prefixes');
+  ta.value = 'Section title';
+  ta.setSelectionRange(0, 0);
+  page.click(btns[5]);
+  assert.equal(ta.value, '## Section title');
+  page.click(btns[5]);
+  assert.equal(ta.value, 'Section title', 'clicking Heading again removes the prefix');
+  // Editing in Write mode and switching back to Preview renders all GFM DOM nodes and accessible regions.
+  page.type(ta, [
+    '# H1',
+    '',
+    '## H2',
+    '',
+    '### H3',
+    '',
+    '*em* and ~~del~~',
+    '',
+    '---',
+    '',
+    '3. third',
+    '',
+    '```js',
+    'const n = 1;',
+    '```',
+    '',
+    '| A | B |',
+    '| --- | --- |',
+    '| 1 | 2 |',
+  ].join('\n'));
+  page.click(page.key('md-tab:example:text:preview'));
+  const exPreview = page.key('md-panel:example:text:preview');
+  assert.equal(exPreview.querySelectorAll('h4').length, 1);
+  assert.equal(exPreview.querySelectorAll('h5').length, 1);
+  assert.equal(exPreview.querySelectorAll('h6').length, 1);
+  assert.equal(exPreview.querySelectorAll('em').length, 1);
+  assert.equal(exPreview.querySelectorAll('del').length, 1);
+  assert.equal(exPreview.querySelectorAll('hr').length, 1);
+  assert.equal(exPreview.querySelector('ol').start, 3);
+  const preWrap = exPreview.querySelector('.md-pre-wrap');
+  assert.equal(preWrap.getAttribute('role'), 'region');
+  assert.equal(preWrap.tabIndex, 0);
+  const tblWrap = exPreview.querySelector('.md-table-wrap');
+  assert.equal(tblWrap.getAttribute('role'), 'region');
+  assert.equal(tblWrap.tabIndex, 0);
+  // Short plain fields remain plain textarea.ed with no markdown tabs or toolbar.
+  assert.equal(page.key('md-toolbar:sched-start:name'), null);
+  assert.equal(page.key('md-toolbar:sched-start:home'), null);
+  assert.equal(page.key('md-toolbar:duty-read:text'), null);
+  assert.ok(page.key('field:duty-read:text').classList.contains('ed'));
+});
+
+test('schedule.text shows live character count and live scheduleTextFault warnings, and Preview renders hostile markdown strictly as data', () => {
+  const file = derive(scheduled(), (d: any) => {
+    d.parts.schedules[0].fields.text = `${MARKUP}\n\n![Architecture](https://evil.example/a.png)\n\n[Click](javascript:alert(1))`;
+  });
+  const page = loadPage({ source: file });
+  page.click(page.key('mode'));
+  const preview = page.key('md-panel:sched-start:text:preview');
+  assert.equal(preview.querySelectorAll('img').length, 0, 'no <img> in preview');
+  assert.equal(preview.querySelectorAll('a').length, 0, 'no <a> in preview');
+  assert.equal(preview.querySelectorAll('script').length, 0, 'no <script> in preview');
+  assert.equal(preview.querySelectorAll('marquee').length, 0, 'no <marquee> in preview');
+  assert.ok(preview.textContent.includes('<img src=x onerror=alert(1)>'), 'raw HTML stays literal text');
+  assert.ok(preview.textContent.includes('[image: Architecture]'), 'images render as [image: alt]');
+  assert.ok(!preview.textContent.includes('evil.example'), 'image URL not rendered');
+  // Character counter shows current length and limit.
+  const counter = page.key('md-count:sched-start:text');
+  assert.ok(counter && counter.textContent.includes('6,844'));
+  // Typing a heading triggers live scheduleTextFault warning and aria-invalid.
+  const ta = page.key('field:sched-start:text');
+  page.type(ta, 'Step one\n\n## Not allowed');
+  const warn = page.key('md-fault:sched-start:text');
+  assert.match(warn.textContent, /line 3 is a heading line/);
+  assert.equal(ta.getAttribute('aria-invalid'), 'true');
+  // Fixing it clears the warning.
+  page.type(ta, 'Step one\n\n**Allowed**');
+  assert.equal(warn.textContent, '');
+  assert.equal(ta.getAttribute('aria-invalid'), null);
+  // Over-limit text (> 6,844 chars) marks counter .over and sets aria-invalid.
+  page.type(ta, 'a'.repeat(Interview.LIMITS.fieldChars + 1));
+  assert.ok(counter.classList.contains('over'));
+  assert.equal(ta.getAttribute('aria-invalid'), 'true');
+  // Pathological Markdown falls back cleanly to <pre class="md-fallback"> preserving raw text.
+  const badTable = `|${'a|'.repeat(120)}\n|${'-|'.repeat(120)}\n${'|x|\n'.repeat(40)}`;
+  page.click(page.key('md-tab:sched-start:text:write'));
+  page.type(ta, badTable);
+  page.click(page.key('md-tab:sched-start:text:preview'));
+  const fb = preview.querySelector('pre.md-fallback');
+  assert.ok(fb && fb.textContent === badTable, 'pathological input falls back to <pre class="md-fallback">');
+});
+
+test('Expand dialog edits stay live in sync with the inline field and Escape closes back to Expand', () => {
+  const file = scheduled();
+  const page = loadPage({ source: file });
+  page.click(page.key('mode'));
+  page.click(page.key('md-expand:sched-start:text'));
+  const dialogTa = page.key('md-dialog-input');
+  assert.ok(dialogTa, 'Expand dialog holds textarea');
+  assert.equal(dialogTa.value, SCHEDULED[0].text);
+  page.type(dialogTa, 'Updated in **expand**');
+  assert.equal(page.key('field:sched-start:text').value, 'Updated in **expand**');
+  assert.ok(page.key('md-dialog-preview').querySelectorAll('strong').some((el: any) => el.textContent === 'expand'));
+  assert.equal(page.saved().answers.find((a: any) => a.id === 'sched-start').fields.text, 'Updated in **expand**');
+  // Escape (cancel event on dialog) closes Expand and returns focus to Expand button.
+  const dlg = page.doc.documentElement.querySelector('dialog.md-dialog');
+  assert.ok(dlg);
+  page.fire(dlg, 'cancel', { bubbles: false });
+  assert.equal(page.key('md-dialog-input'), null);
+  assert.equal(page.doc.activeElement && page.doc.activeElement.pageKey, 'md-expand:sched-start:text');
 });

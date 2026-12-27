@@ -40,6 +40,20 @@ contract copies every row of the old change log word for word into the new
 change-log file, shows the change list before any write, and deletes the old
 root contract in the same commit.
 
+**Markdown preview in schedules and examples.** Fields marked `"markdown": true`
+in `skills/contract/scripts/kinds.json` (`schedule.text` and `example.text`)
+render a formatted preview from a vendored copy of `marked@18.4.1`
+(`skills/contract/assets/marked.umd.js`, byte-for-byte pinned to `brigade/deps`),
+or from `markdownLibrary(depsDir)` inside the MCP App shell. The page exposes
+only `{ lexer, Tokenizer }`, never `marked`'s HTML renderer, and builds DOM
+nodes directly with no `innerHTML`. Raw HTML renders as literal text, images
+render as `[image: alt]` without carrying image URLs into the DOM, links render
+as non-navigating text spans (zero `<a href>` and zero `<img>`), preview headings
+clamp to `h4`–`h6`, and lexing is bounded by input length (20,000 characters),
+nesting depth (16), per-table and cumulative empty-cell guards, cumulative
+output node/character budgets, and a 200 ms time cap that falls back to plain
+text.
+
 **The limits.** Set by ADR 0004's method against the contract skill's own
 contract, drafted fresh as `docs/limits/contract-skill.measured.json`
 (SHA-256 `9faf6d8bca75bd599f62e92906eec45c6288fd550d421ddeab920a006866032b`):

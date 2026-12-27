@@ -90,10 +90,10 @@ button.text:hover,.ref:hover{color:var(--vl-ink);text-decoration-color:var(--vl-
 .blank.st-restored{text-decoration-style:dotted;text-decoration-color:var(--vl-ink-55)}
 .fill{display:inline-block;min-width:24ch;max-width:100%;vertical-align:bottom;border-bottom:var(--vl-rule-bold) dashed var(--vl-caution);padding:0 2px;white-space:pre-wrap;overflow-wrap:anywhere;outline:0;cursor:text;transition:background-color var(--vl-dur-fast) var(--vl-ease)}
 .fill:hover,.fill:focus,.letter h2 input.title:focus{background:var(--vl-wash-caution)}
-.rec.st-Proposed :is(textarea.ed,.none){border-bottom:var(--vl-rule-bold) dashed var(--vl-caution)}
-.rec.st-Confirmed :is(textarea.ed,.none),.letter h2 input.title.st-Confirmed{border-bottom:var(--vl-rule-bold) solid var(--vl-normal)}
-.rec.st-Decided :is(textarea.ed,.none),.letter h2 input.title.st-Decided,.fill.st-Decided{border-bottom:var(--vl-rule-bold) solid var(--vl-ink)}
-.rec.st-restored :is(textarea.ed,.none),.letter h2 input.title.st-restored,.fill.st-restored{border-bottom:var(--vl-rule-bold) dotted var(--vl-ink-55)}
+.rec.st-Proposed :is(textarea.ed,.none,.md-field){border-bottom:var(--vl-rule-bold) dashed var(--vl-caution)}
+.rec.st-Confirmed :is(textarea.ed,.none,.md-field),.letter h2 input.title.st-Confirmed{border-bottom:var(--vl-rule-bold) solid var(--vl-normal)}
+.rec.st-Decided :is(textarea.ed,.none,.md-field),.letter h2 input.title.st-Decided,.fill.st-Decided{border-bottom:var(--vl-rule-bold) solid var(--vl-ink)}
+.rec.st-restored :is(textarea.ed,.none,.md-field),.letter h2 input.title.st-restored,.fill.st-restored{border-bottom:var(--vl-rule-bold) dotted var(--vl-ink-55)}
 /* A question, open under its blank: a technical plane, as a listing is. */
 .pop{display:block;font-size:var(--vl-t-annot);line-height:1.5;border:var(--vl-rule-hair) solid var(--vl-ink-30);padding:var(--vl-s3);margin:var(--vl-s2) 0 var(--vl-s3)}
 .pop>.vl-label{margin:var(--vl-s3) 0 var(--vl-s2)}
@@ -148,7 +148,71 @@ span.warn{display:block}
 .rec+.rec{border-top:var(--vl-rule-hair) solid var(--vl-ink-12);padding-top:var(--vl-s2)}
 .rec .none{margin:0}
 .rec-line{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:var(--vl-s2);align-items:baseline;padding:3px 0}
-.rec-line.one{grid-template-columns:minmax(0,1fr)}
+.rec-line.one,.rec-line--md{grid-template-columns:minmax(0,1fr)}
+.rec-line--md{gap:var(--vl-s1);padding-top:var(--vl-s1)}
+/* Markdown fields: preview/write tabs, compact formatting bar, and stacked wide editor. */
+.md-field{width:100%;min-width:0;border:var(--vl-rule-hair) solid var(--vl-ink-30);background-color:var(--vl-paper)}
+.md-head{display:flex;align-items:stretch;justify-content:space-between;gap:var(--vl-s2);flex-wrap:wrap;border-bottom:var(--vl-rule-hair) solid var(--vl-ink-30);background-color:var(--vl-surface);padding-right:var(--vl-s1)}
+.md-tabs{border-bottom:0}
+.md-tabs>[role="tab"]{padding:var(--vl-s1) var(--vl-s2);min-height:36px}
+.md-expand-btn{align-self:center;gap:var(--vl-s1);padding-inline:var(--vl-s2);height:28px}
+.md-expand-btn svg{width:14px;height:14px}
+.md-panel[hidden]{display:none}
+.md-preview{padding:var(--vl-s2) var(--vl-s3);max-height:min(420px,55vh);overflow-y:auto;line-height:1.6;color:var(--vl-ink);overflow-wrap:anywhere}
+.md-preview>:first-child{margin-top:0}
+.md-preview>:last-child{margin-bottom:0}
+.md-preview h4,.md-preview h5,.md-preview h6{font-family:var(--vl-font-heading);font-weight:700;line-height:1.3;color:var(--vl-ink);margin:1.25em 0 0.4em;text-wrap:balance}
+.md-preview h4{font-size:var(--vl-t-lead)}
+.md-preview h5{font-size:var(--vl-t-body)}
+.md-preview h6{font-size:var(--vl-t-annot);text-transform:uppercase;letter-spacing:0.06em}
+.md-preview p{margin:0 0 0.75em;max-width:var(--vl-measure)}
+.md-preview ul,.md-preview ol{margin:0 0 0.75em;padding-left:1.5em}
+.md-preview li+li{margin-top:0.25em}
+.md-preview li>p{margin-bottom:0.35em}
+.md-preview li>p:last-child{margin-bottom:0}
+.md-code{font-family:var(--vl-font-mono);font-size:0.875em;background-color:var(--vl-paper-tech);border:var(--vl-rule-hair) solid var(--vl-ink-12);padding:1px 4px}
+.md-pre-wrap{margin:0 0 0.85em;overflow-x:auto;max-width:100%}
+.md-pre-wrap pre{margin:0;white-space:pre}
+.md-quote{margin:0 0 0.85em;padding:var(--vl-s1) var(--vl-s2);border-left:var(--vl-rule-bold) solid var(--vl-structure);background-color:var(--vl-paper-tech);color:var(--vl-ink-80)}
+.md-quote>:first-child{margin-top:0}
+.md-quote>:last-child{margin-bottom:0}
+.md-hr{margin:var(--vl-s2) 0}
+.md-table-wrap{margin:0 0 0.85em;overflow-x:auto;max-width:100%;border:var(--vl-rule-hair) solid var(--vl-ink-30)}
+.md-table{width:100%;border-collapse:collapse;font-size:var(--vl-t-annot);line-height:1.45}
+.md-table th{text-align:left;font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;background-color:var(--vl-paper-tech);color:var(--vl-ink-80);padding:var(--vl-s1) var(--vl-s2);border-bottom:var(--vl-rule-thin) solid var(--vl-ink-55);white-space:nowrap;overflow-wrap:normal}
+.md-table td{padding:var(--vl-s1) var(--vl-s2);border-top:var(--vl-rule-hair) solid var(--vl-ink-12);vertical-align:top;overflow-wrap:break-word}
+.md-link-label{color:var(--vl-structure);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+.md-link-url{font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);color:var(--vl-ink-70);overflow-wrap:anywhere}
+.md-img{display:inline-block;font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);color:var(--vl-ink-70);background-color:var(--vl-paper-tech);border:var(--vl-rule-hair) dashed var(--vl-ink-30);padding:1px 6px}
+.md-empty{color:var(--vl-ink-70);font-style:italic;margin:0}
+.md-fallback{margin:0;font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.md-toolbar{display:flex;flex-wrap:wrap;gap:var(--vl-s1);padding:var(--vl-s1) var(--vl-s3);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-12);background-color:var(--vl-paper-tech)}
+.md-btn{height:28px;padding:0 var(--vl-s1);font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:0.05em;text-transform:none}
+textarea.md-input{display:block;width:100%;border:0;border-radius:0;background-color:var(--vl-paper);color:var(--vl-ink);font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);line-height:1.55;padding:var(--vl-s2) var(--vl-s3);min-height:140px;max-height:min(420px,55vh);resize:vertical;overflow-y:auto}
+textarea.md-input:focus{outline:none}
+textarea.md-input:focus-visible{outline:var(--vl-rule-bold) solid var(--vl-focus);outline-offset:-2px}
+.md-meta{display:flex;align-items:center;justify-content:flex-end;gap:var(--vl-s2);padding:var(--vl-s1) var(--vl-s2);border-top:var(--vl-rule-hair) solid var(--vl-ink-12);background-color:var(--vl-surface);font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);color:var(--vl-ink-70)}
+.md-count.over{color:var(--vl-caution);font-weight:600}
+/* Stacked wide Markdown editor dialog. */
+.md-dialog>.vl-tool-sheet{height:min(84vh,760px);overflow:hidden}
+.md-dialog .vl-tool-head{align-items:center;flex-wrap:nowrap;padding:var(--vl-s2) var(--vl-s4)}
+.md-dialog-tabs{display:none}
+.md-dialog-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);overflow:hidden}
+.md-dialog-pane{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.md-dialog-pane[hidden]{display:none}
+.md-dialog-pane--preview{border-left:var(--vl-rule-hair) solid var(--vl-ink-30);background-color:var(--vl-paper)}
+.md-dialog-pane-head{padding:var(--vl-s1) var(--vl-s3);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-12);background-color:var(--vl-surface)}
+textarea.md-dialog-input{flex:1;min-height:0;max-height:none;resize:none}
+.md-dialog-preview{flex:1;min-height:0;max-height:none;overflow-y:auto}
+.md-dialog-warns{padding:0 var(--vl-s4)}
+.md-dialog-warns:empty{display:none}
+.md-dialog-warns .warn{margin:var(--vl-s1) 0}
+@media (max-width:767px){
+  .md-dialog-tabs{display:flex;padding:0 var(--vl-s2);background-color:var(--vl-surface)}
+  .md-dialog-body{grid-template-columns:minmax(0,1fr)}
+  .md-dialog-pane-head{display:none}
+  .md-dialog-pane--preview{border-left:0}
+}
 .rec-k,.fixed{font-size:var(--vl-t-annot);color:var(--vl-ink-70)}
 .fixed{margin:var(--vl-s1) 0 0}
 .rec-foot{display:flex;gap:var(--vl-s1) var(--vl-s3);flex-wrap:wrap;align-items:center;margin-top:var(--vl-s1);font-size:var(--vl-t-annot);color:var(--vl-ink-70)}
@@ -203,6 +267,17 @@ textarea.block{min-height:16em;margin-top:var(--vl-s1);font-family:var(--vl-font
   .top .words{padding-inline:var(--vl-s1);letter-spacing:.04em}
   .undo{justify-content:flex-start}
   .modal .vl-tool-head,.modal-body,.modal-foot{padding-left:18px;padding-right:18px}
+  .md-dialog{width:calc(100vw - 2 * var(--vl-s2))}
+  .md-dialog>.vl-tool-sheet{height:calc(100vh - 2 * var(--vl-s2))}
+  .md-dialog .vl-tool-head,.md-dialog-warns{padding-left:18px;padding-right:18px}
+  .rec.has-menu .rec-line--md{margin-right:calc(-1 * var(--vl-s4))}
+  .md-head{gap:var(--vl-s1);flex-wrap:nowrap;padding-right:var(--vl-s1)}
+  .md-tabs>[role="tab"]{padding:var(--vl-s1) 10px;letter-spacing:0.08em}
+  .md-expand-btn{padding-inline:10px;letter-spacing:0.08em}
+  .md-tabs>[role="tab"],.md-dialog-tabs>[role="tab"],.md-btn,.md-expand-btn{min-height:44px}
+  .md-toolbar{padding:var(--vl-s1) var(--vl-s2)}
+  .md-btn{padding:0 var(--vl-s2)}
+  .md-preview,textarea.md-input{padding:var(--vl-s2)}
   .sched>summary{grid-template-columns:minmax(0,1fr) auto auto 1em}
   .modal-body .sched>summary{grid-template-columns:minmax(0,1fr) auto auto}
   .sched>summary>.sched-letter{grid-column:1/-1}
@@ -224,6 +299,7 @@ textarea.block{min-height:16em;margin-top:var(--vl-s1);font-family:var(--vl-font
 </head>
 <body class="vl-paper vl-grid">
 <div class="wrap" id="app"></div>
+<script>/*MARKED*/</script>
 <script>/*MODULE*/</script>
 <script>
 'use strict';
@@ -343,6 +419,9 @@ const S = {
   revealFresh: null, // the paragraph just shown, faded in once
   modal: null,    // the schedule open in its own sheet over the letter, by key
   modalFresh: false, // the modal just opened, faded in once
+  mdMode: new Map(), // active Preview/Write tab per markdown field key
+  mdExpand: null, // open expanded Markdown editor { id, field, allowHeading, isScheduleText, title }
+  mdExpandTab: 'write', // active tab in narrow (<768px) Expand dialog
   status: '',
   fresh: null,
   popFresh: null, // the clause whose pop just opened, faded in once
@@ -597,6 +676,11 @@ render = function render() {
     modalEl.close();
     modalEl.replaceChildren();
   }
+  if (!S.mdExpand) {
+    if (mdCleanupResize) { mdCleanupResize(); mdCleanupResize = null; }
+    if (mdModalEl.open) mdModalEl.close();
+    if (mdModalEl.childNodes.length) mdModalEl.replaceChildren();
+  }
   for (const el of app.querySelectorAll('textarea.ed')) size(el);
   const back = active && keyed.get(active);
   refocusing = true;
@@ -620,6 +704,7 @@ const GLYPHS = {
   sun: [['circle', '12 12 4'], ['path', 'M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2']],
   close: [['path', 'M6 6l12 12M18 6L6 18']],
   dots: [['circle', '5 12 .8'], ['circle', '12 12 .8'], ['circle', '19 12 .8']],
+  expand: [['path', 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7']],
 };
 function glyph(name, cls = '') {
   const ns = 'http://www.w3.org/2000/svg';
@@ -709,7 +794,7 @@ function resetButton() {
       if (window.pageLink?.on && typeof window.pageLink.saveState === 'function') {
         window.pageLink.saveState(null, { reset: true, cleared: true });
       }
-      S.answers = new Map(); S.edits = []; S.own = new Set(); S.picked = new Map(); S.open = null; S.step = null; S.modal = null;
+      S.answers = new Map(); S.edits = []; S.own = new Set(); S.picked = new Map(); S.open = null; S.step = null; S.modal = null; S.mdMode = new Map(); S.mdExpand = null;
       notes.length = 0;
       S.status = `Reset: every answer is cleared from this page, and from what ${keptIn()} keeps${window.pageLink?.surface === 'mcp-app' ? '' : ' for its address'}.`;
       if (had) armUndo(before);
@@ -1073,6 +1158,400 @@ function shapeWarn(read, tag = 'div') {
     el.textContent = shapes.length ? `This holds ${shapes.join(' and ')}. It is already kept in ${keptIn()}, and it goes into the block you send. Remove it here unless the contract needs it, and say in chat whether it belongs.` : '';
   });
 }
+
+/* -- Markdown preview, formatting bar, and stacked Expand editor (GRIM-816) --- */
+const mdLexer = () => (typeof Markdown !== 'undefined' && Markdown && typeof Markdown.lexer === 'function' ? Markdown : null);
+const mdCountStr = len => `${len.toLocaleString('en-US')} / ${Interview.LIMITS.fieldChars.toLocaleString('en-US')} characters`;
+
+function mdNode(part) {
+  if (typeof part === 'string') return part;
+  const kids = () => (part.kids || []).map(mdNode);
+  switch (part.is) {
+    case 'p': return h('p', null, kids());
+    case 'heading': return h(`h${Math.min(6, Math.max(4, Number(part.depth) || 4))}`, null, kids());
+    case 'strong': return h('strong', null, kids());
+    case 'em': return h('em', null, kids());
+    case 'del': return h('del', null, kids());
+    case 'br': return h('br');
+    case 'code': return h('code', { class: 'md-code' }, kids());
+    case 'block':
+      return h('div', { class: 'md-pre-wrap', tabIndex: 0, role: 'region', aria: { label: 'Code block' } },
+        h('pre', { class: 'vl-tool-code' }, h('code', null, kids())));
+    case 'quote': return h('blockquote', { class: 'md-quote' }, kids());
+    case 'rule': return h('hr', { class: 'vl-rule md-hr' });
+    case 'list': {
+      const tag = part.ordered ? 'ol' : 'ul';
+      const props = part.ordered && part.start && part.start !== 1 ? { start: part.start } : null;
+      return h(tag, props, kids());
+    }
+    case 'item': return h('li', null, kids());
+    case 'table': {
+      const head = (part.kids || []).filter(r => r.isHead);
+      const body = (part.kids || []).filter(r => !r.isHead);
+      const rowEl = (r, cellTag) => h('tr', null, (r.kids || []).map(c => h(cellTag, null, (c.kids || []).map(mdNode))));
+      return h('div', { class: 'md-table-wrap', tabIndex: 0, role: 'region', aria: { label: 'Table' } },
+        h('table', { class: 'md-table' },
+          head.length ? h('thead', null, head.map(r => rowEl(r, 'th'))) : null,
+          body.length ? h('tbody', null, body.map(r => rowEl(r, 'td'))) : null));
+    }
+    case 'link':
+      return h('span', { class: 'md-link' },
+        h('span', { class: 'md-link-label' }, kids()),
+        part.url ? [' ', h('span', { class: 'md-link-url' }, `(${part.url})`)] : null);
+    case 'image':
+      return h('span', { class: 'md-img' }, part.alt ? `[image: ${part.alt}]` : '[image]');
+    default:
+      return '';
+  }
+}
+
+/** Draws Markdown text into `container` using DOM nodes alone. Never mutates state. */
+function renderMarkdown(container, text) {
+  const value = typeof text === 'string' ? text : '';
+  if (value.trim() === '') {
+    container.replaceChildren(h('p', { class: 'md-empty' }, 'Nothing written yet.'));
+    return;
+  }
+  const parts = Interview.markdownParts(mdLexer(), value);
+  if (parts === undefined) {
+    container.replaceChildren(h('pre', { class: 'md-fallback' }, value));
+    return;
+  }
+  container.replaceChildren(...parts.map(mdNode));
+}
+
+function applyMarkdownFormat(ta, kind, onChange) {
+  const val = ta.value;
+  const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : val.length;
+  const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : val.length;
+  const selected = val.slice(start, end);
+  let nextVal = val;
+  let nextStart = start;
+  let nextEnd = end;
+  const wrap = (mark, placeholder) => {
+    const mLen = mark.length;
+    if (selected.length >= mLen * 2 && selected.startsWith(mark) && selected.endsWith(mark)) {
+      const inner = selected.slice(mLen, selected.length - mLen);
+      nextVal = val.slice(0, start) + inner + val.slice(end);
+      nextStart = start;
+      nextEnd = start + inner.length;
+    } else if (start >= mLen && val.slice(start - mLen, start) === mark && val.slice(end, end + mLen) === mark) {
+      nextVal = val.slice(0, start - mLen) + selected + val.slice(end + mLen);
+      nextStart = start - mLen;
+      nextEnd = end - mLen;
+    } else {
+      const body = selected || placeholder;
+      nextVal = val.slice(0, start) + mark + body + mark + val.slice(end);
+      nextStart = start + mLen;
+      nextEnd = nextStart + body.length;
+    }
+  };
+  const prefixLines = (mode) => {
+    const lineStart = start === 0 ? 0 : val.lastIndexOf('\n', start - 1) + 1;
+    const foundEnd = val.indexOf('\n', end);
+    const lineEnd = foundEnd < 0 ? val.length : foundEnd;
+    const lines = val.slice(lineStart, lineEnd).split('\n');
+    let out;
+    if (mode === 'bullet') {
+      const all = lines.every(l => l.trim() === '' || /^- /.test(l)) && lines.some(l => /^- /.test(l));
+      out = all ? lines.map(l => l.replace(/^- /, '')) : lines.map((l, i) => (l.trim() === '' && lines.length > 1 && i > 0 ? l : `- ${l}`));
+    } else if (mode === 'number') {
+      const all = lines.every(l => l.trim() === '' || /^\d+\. /.test(l)) && lines.some(l => /^\d+\. /.test(l));
+      let n = 1;
+      out = all ? lines.map(l => l.replace(/^\d+\. /, '')) : lines.map((l, i) => (l.trim() === '' && lines.length > 1 && i > 0 ? l : `${n++}. ${l}`));
+    } else {
+      const all = lines.every(l => l.trim() === '' || /^## /.test(l)) && lines.some(l => /^## /.test(l));
+      out = all ? lines.map(l => l.replace(/^## /, '')) : lines.map((l, i) => (l.trim() === '' && lines.length > 1 && i > 0 ? l : `## ${l}`));
+    }
+    const joined = out.join('\n');
+    nextVal = val.slice(0, lineStart) + joined + val.slice(lineEnd);
+    nextStart = lineStart;
+    nextEnd = lineStart + joined.length;
+  };
+  if (kind === 'bold') wrap('**', 'bold text');
+  else if (kind === 'italic') wrap('*', 'italic text');
+  else if (kind === 'code') wrap('`', 'code');
+  else prefixLines(kind);
+  ta.value = nextVal;
+  ta.focus();
+  if (typeof ta.setSelectionRange === 'function') ta.setSelectionRange(nextStart, nextEnd);
+  onChange(nextVal);
+}
+
+function mdToolbar(toolbarKey, allowHeading, getTa, onChange) {
+  const buttons = [
+    ['bold', 'Bold'],
+    ['italic', 'Italic'],
+    ['code', 'Code'],
+    ['bullet', 'Bullet list'],
+    ['number', 'Numbered list'],
+  ];
+  if (allowHeading) buttons.push(['heading', 'Heading']);
+  return h('div', { class: 'md-toolbar', role: 'toolbar', key: toolbarKey, aria: { label: 'Markdown formatting' } },
+    buttons.map(([kind, label]) =>
+      h('button', { type: 'button', class: 'vl-tool-chip vl-tool-chip--ghost md-btn',
+        on: { click: () => { const ta = getTa(); if (ta) applyMarkdownFormat(ta, kind, onChange); } } }, label)));
+}
+
+function updateMdMeta(ta, countEl, faultEl, isScheduleText) {
+  const text = ta.value || '';
+  const len = text.length;
+  const over = len > Interview.LIMITS.fieldChars;
+  countEl.textContent = over ? `${mdCountStr(len)} (over limit)` : mdCountStr(len);
+  countEl.classList.toggle('over', over);
+  const fault = isScheduleText ? Interview.scheduleTextFault(text) : null;
+  if (faultEl) faultEl.textContent = fault ? `Schedule text rule: ${fault}. Fix this before signing.` : '';
+  if (over || fault) ta.setAttribute('aria-invalid', 'true');
+  else ta.removeAttribute('aria-invalid');
+}
+
+const mdNarrowQuery = () => (window.matchMedia ? window.matchMedia('(max-width: 767px)') : null);
+const mdModalEl = document.createElement('dialog');
+mdModalEl.className = 'vl-dialog vl-dialog--wide md-dialog';
+mdModalEl.setAttribute('aria-labelledby', 'md-dialog-title');
+mdModalEl.addEventListener('cancel', e => { e.preventDefault(); closeMdExpand(); });
+mdModalEl.addEventListener('click', e => { if (e.target === mdModalEl) closeMdExpand(); });
+
+let mdCleanupResize = null;
+
+function closeMdExpand() {
+  const was = S.mdExpand;
+  S.mdExpand = null;
+  if (mdCleanupResize) { mdCleanupResize(); mdCleanupResize = null; }
+  if (mdModalEl.open) mdModalEl.close();
+  mdModalEl.replaceChildren();
+  if (was) {
+    const btn = [...document.querySelectorAll('button')].find(b => b.pageKey === `md-expand:${was.id}:${was.field}`);
+    if (btn) btn.focus();
+  }
+}
+
+function openMdExpand(info, inlineRef) {
+  if (mdCleanupResize) { mdCleanupResize(); mdCleanupResize = null; }
+  S.mdExpand = info;
+  const fieldKey = `${info.id}:${info.field}`;
+  const current = inlineRef.getValue();
+  const mode = S.mdMode.get(fieldKey) || (current.trim() !== '' ? 'preview' : 'write');
+  S.mdExpandTab = mode;
+  const writeTabId = newDomId();
+  const previewTabId = newDomId();
+  const writePaneId = newDomId();
+  const previewPaneId = newDomId();
+  const inputId = newDomId();
+
+  const ta = h('textarea', {
+    class: 'vl-textarea md-input md-dialog-input',
+    id: inputId,
+    key: 'md-dialog-input',
+    spellcheck: false,
+    value: current,
+    aria: { label: 'Markdown source' },
+  });
+  const preview = h('div', { class: 'md-preview md-dialog-preview', key: 'md-dialog-preview' });
+  const countEl = h('span', { class: 'md-count vl-num', key: 'md-dialog-count' });
+  const faultEl = info.isScheduleText ? h('div', { class: 'warn', key: 'md-dialog-fault', aria: { live: 'polite' } }) : null;
+  const shapesEl = h('div', { class: 'warn', aria: { live: 'polite' } });
+
+  const syncWarns = () => {
+    updateMdMeta(ta, countEl, faultEl, info.isScheduleText);
+    const shapes = Interview.shapesIn(ta.value || '').filter(s => s !== 'a home folder path');
+    shapesEl.textContent = shapes.length ? `This holds ${shapes.join(' and ')}. It is already kept in ${keptIn()}, and it goes into the block you send. Remove it here unless the contract needs it, and say in chat whether it belongs.` : '';
+  };
+
+  const onEdit = val => {
+    setField(info.id, info.field, val);
+    inlineRef.syncFromExpand(val);
+    renderMarkdown(preview, val);
+    syncWarns();
+    persist();
+    refresh();
+  };
+  ta.addEventListener('input', e => onEdit(e.target.value));
+
+  const writePane = h('div', { class: 'md-dialog-pane md-dialog-pane--write', id: writePaneId, role: 'tabpanel', aria: { labelledby: writeTabId } },
+    h('div', { class: 'md-dialog-pane-head' }, h('label', { class: 'vl-label', htmlFor: inputId }, 'Write')),
+    mdToolbar('md-dialog-toolbar', info.allowHeading, () => ta, onEdit),
+    ta);
+  const previewPane = h('div', { class: 'md-dialog-pane md-dialog-pane--preview', id: previewPaneId, role: 'tabpanel', aria: { labelledby: previewTabId } },
+    h('div', { class: 'md-dialog-pane-head' }, h('span', { class: 'vl-label' }, 'Preview')),
+    preview);
+
+  const wTab = h('button', { type: 'button', role: 'tab', id: writeTabId, key: 'md-dialog-tab:write', data: { 'md-mode': 'write' },
+    aria: { selected: S.mdExpandTab === 'write', controls: writePaneId }, tabIndex: S.mdExpandTab === 'write' ? 0 : -1 }, 'Write');
+  const pTab = h('button', { type: 'button', role: 'tab', id: previewTabId, key: 'md-dialog-tab:preview', data: { 'md-mode': 'preview' },
+    aria: { selected: S.mdExpandTab === 'preview', controls: previewPaneId }, tabIndex: S.mdExpandTab === 'preview' ? 0 : -1 }, 'Preview');
+  const tablist = h('div', { class: 'vl-tabs md-dialog-tabs', role: 'tablist', aria: { label: 'Expanded editor view' },
+    on: {
+      'vl-tab': e => {
+        const next = e.detail && e.detail.tab && e.detail.tab.getAttribute('data-md-mode');
+        if (!next) return;
+        S.mdExpandTab = next;
+        syncPanes();
+      },
+    } }, wTab, pTab);
+
+  const syncPanes = () => {
+    const mq = mdNarrowQuery();
+    const narrow = Boolean(mq && mq.matches);
+    if (!narrow) {
+      writePane.hidden = false;
+      previewPane.hidden = false;
+    } else {
+      writePane.hidden = S.mdExpandTab !== 'write';
+      previewPane.hidden = S.mdExpandTab !== 'preview';
+    }
+    wTab.setAttribute('aria-selected', String(S.mdExpandTab === 'write'));
+    wTab.tabIndex = S.mdExpandTab === 'write' ? 0 : -1;
+    pTab.setAttribute('aria-selected', String(S.mdExpandTab === 'preview'));
+    pTab.tabIndex = S.mdExpandTab === 'preview' ? 0 : -1;
+  };
+
+  renderMarkdown(preview, current);
+  syncWarns();
+  syncPanes();
+
+  const head = h('div', { class: 'vl-tool-head' },
+    h('h2', { class: 'vl-h3', id: 'md-dialog-title', tabIndex: -1, key: 'md-dialog-head' }, info.title),
+    named(h('button', { type: 'button', class: `${ICON} vl-tool-chip--ghost`, key: 'md-dialog-close', on: { click: closeMdExpand } }, glyph('close')), 'Close editor'));
+  const warns = h('div', { class: 'md-dialog-warns' }, faultEl, shapesEl);
+  const foot = h('div', { class: 'modal-foot group' },
+    countEl,
+    h('span', { class: 'spacer' }),
+    h('button', { type: 'button', class: 'vl-tool-chip vl-tool-chip--on', key: 'md-dialog-done', on: { click: closeMdExpand } }, 'Done'));
+
+  mdModalEl.replaceChildren(h('div', { class: 'vl-tool-sheet' }, head, tablist, h('div', { class: 'md-dialog-body' }, writePane, previewPane), warns, foot));
+  if (!mdModalEl.open && mdModalEl.showModal) mdModalEl.showModal();
+  const mq = mdNarrowQuery();
+  if (mq && typeof mq.addEventListener === 'function') {
+    const onResize = () => { if (S.mdExpand === info && mdModalEl.open) syncPanes(); else { mq.removeEventListener('change', onResize); if (mdCleanupResize === drop) mdCleanupResize = null; } };
+    const drop = () => mq.removeEventListener('change', onResize);
+    mq.addEventListener('change', onResize);
+    mdCleanupResize = drop;
+  }
+  if (!writePane.hidden) {
+    if (typeof ta.setSelectionRange === 'function') ta.setSelectionRange(0, 0);
+    ta.scrollTop = 0;
+    ta.focus();
+  } else {
+    const titleEl = document.getElementById('md-dialog-title');
+    if (titleEl) titleEl.focus();
+  }
+}
+
+function markdownField(x, f, id, key, value) {
+  const fieldKey = `${x.id}:${f.name}`;
+  const isScheduleText = x.kind.id === 'schedule' && f.name === 'text';
+  const allowHeading = x.kind.id !== 'schedule';
+  const initialMode = S.mdMode.get(fieldKey) || (value.trim() !== '' ? 'preview' : 'write');
+  const isPreview = initialMode === 'preview';
+  const previewTabId = newDomId();
+  const writeTabId = newDomId();
+  const previewPanelId = newDomId();
+  const writePanelId = newDomId();
+
+  const ta = h('textarea', {
+    class: 'vl-textarea md-input',
+    id,
+    key,
+    spellcheck: false,
+    value,
+  });
+  if (f.optional) ta.placeholder = '(optional)';
+
+  const previewPanel = h('div', {
+    class: 'md-panel md-preview',
+    id: previewPanelId,
+    role: 'tabpanel',
+    key: `md-panel:${fieldKey}:preview`,
+    aria: { labelledby: previewTabId },
+    hidden: !isPreview,
+  });
+  const countEl = h('span', { class: 'md-count vl-num', key: `md-count:${fieldKey}` });
+  const faultEl = isScheduleText ? h('div', { class: 'warn', key: `md-fault:${fieldKey}`, aria: { live: 'polite' } }) : null;
+
+  const syncInline = () => {
+    updateMdMeta(ta, countEl, faultEl, isScheduleText);
+    if (!previewPanel.hidden) renderMarkdown(previewPanel, ta.value);
+  };
+
+  const onEdit = val => {
+    setField(x.id, f.name, val);
+    syncInline();
+    persist();
+    refresh();
+  };
+  ta.addEventListener('input', e => onEdit(e.target.value));
+
+  const pTab = h('button', {
+    type: 'button', role: 'tab', id: previewTabId, key: `md-tab:${fieldKey}:preview`,
+    data: { 'md-mode': 'preview' },
+    aria: { selected: isPreview, controls: previewPanelId },
+    tabIndex: isPreview ? 0 : -1,
+  }, 'Preview');
+  const wTab = h('button', {
+    type: 'button', role: 'tab', id: writeTabId, key: `md-tab:${fieldKey}:write`,
+    data: { 'md-mode': 'write' },
+    aria: { selected: !isPreview, controls: writePanelId },
+    tabIndex: isPreview ? -1 : 0,
+  }, 'Write');
+  const tablist = h('div', {
+    class: 'vl-tabs md-tabs', role: 'tablist', aria: { label: 'Field view' },
+    on: {
+      'vl-tab': e => {
+        const mode = e.detail && e.detail.tab && e.detail.tab.getAttribute('data-md-mode');
+        if (!mode) return;
+        S.mdMode.set(fieldKey, mode);
+        if (mode === 'preview') renderMarkdown(previewPanel, ta.value);
+      },
+    },
+  }, pTab, wTab);
+
+  const expandTitle = () => {
+    const cur = shownFields(x.id) || x.fields || {};
+    if (isScheduleText && cur.name) return cur.home ? `${cur.home}: ${cur.name}` : cur.name;
+    return capital(x.kind.kind);
+  };
+  const expandBtn = h('button', {
+    type: 'button',
+    class: 'vl-tool-chip vl-tool-chip--ghost md-expand-btn',
+    key: `md-expand:${fieldKey}`,
+    aria: { label: 'Expand editor' },
+    on: {
+      click: () => openMdExpand(
+        { id: x.id, field: f.name, allowHeading, isScheduleText, title: expandTitle() },
+        {
+          getValue: () => ta.value,
+          syncFromExpand: val => {
+            ta.value = val;
+            updateMdMeta(ta, countEl, faultEl, isScheduleText);
+            if (!previewPanel.hidden) renderMarkdown(previewPanel, val);
+          },
+        },
+      ),
+    },
+  }, glyph('expand'), 'Expand');
+
+  const writePanel = h('div', {
+    class: 'md-panel md-write',
+    id: writePanelId,
+    role: 'tabpanel',
+    key: `md-panel:${fieldKey}:write`,
+    aria: { labelledby: writeTabId },
+    hidden: isPreview,
+  },
+    mdToolbar(`md-toolbar:${fieldKey}`, allowHeading, () => ta, onEdit),
+    ta,
+    h('div', { class: 'md-meta' }, countEl));
+
+  if (isPreview) renderMarkdown(previewPanel, value);
+  updateMdMeta(ta, countEl, faultEl, isScheduleText);
+  const warn = shapeWarn(() => ta.value);
+  return h('div', null,
+    h('div', { class: 'md-field' }, h('div', { class: 'md-head' }, tablist, expandBtn), previewPanel, writePanel),
+    faultEl,
+    warn);
+}
+
 /** The fields of a live clause, each edited where it sits. */
 function fieldsEditor(x) {
   const box = h('div');
@@ -1080,6 +1559,14 @@ function fieldsEditor(x) {
   for (const f of x.kind.fields) {
     const id = newDomId();
     const key = `field:${x.id}:${f.name}`;
+    if (f.markdown === true) {
+      const value = Object.hasOwn(fields, f.name) ? fields[f.name] : '';
+      const one = x.kind.fields.length === 1;
+      box.append(h('div', { class: `rec-line${one ? ' one' : ' rec-line--md'}` },
+        h('label', { class: one ? 'vl-live' : 'rec-k', htmlFor: id }, human(f.name)),
+        markdownField(x, f, id, key, value)));
+      continue;
+    }
     let ctl;
     if (f.type === 'choice') {
       ctl = h('select', { class: 'vl-select pick', id, key, on: { change: e => act(() => setField(x.id, f.name, e.target.value)) } },
@@ -1118,6 +1605,7 @@ modalEl.setAttribute('aria-labelledby', 'modal-title');
 modalEl.addEventListener('cancel', e => { e.preventDefault(); closeModal(); });
 modalEl.addEventListener('click', e => { if (e.target === modalEl) closeModal(); });
 document.body.append(modalEl);
+document.body.append(mdModalEl);
 /** What the dialog holds for the open schedule, or null when none is open. */
 function scheduleModal() {
   const all = schedules();
@@ -1443,6 +1931,7 @@ window.__skillPageHost = {
     if (next.step === null || Number.isInteger(next.step)) S.step = next.step;
     if (next.open === null || typeof next.open === 'string') S.open = next.open;
     if (next.modal === null || typeof next.modal === 'string') S.modal = next.modal;
+    S.mdExpand = null;
     render();
   },
   onReload(arg) {
@@ -1456,6 +1945,8 @@ window.__skillPageHost = {
     disarmUndo();
     S.open = null;
     S.modal = null;
+    S.mdMode = new Map();
+    S.mdExpand = null;
     S.renaming = null;
     S.rekinding = null;
     S.adding = null;
@@ -1481,14 +1972,14 @@ window.__skillPageHost = {
       Interview.forget(activeStore(), draft);
       cleared = true;
       disarmUndo();
-      S.answers = new Map(); S.edits = []; S.own = new Set(); S.picked = new Map(); S.open = null; S.step = null; S.modal = null;
+      S.answers = new Map(); S.edits = []; S.own = new Set(); S.picked = new Map(); S.open = null; S.step = null; S.modal = null; S.mdMode = new Map(); S.mdExpand = null;
       notes.length = 0;
       render();
       return;
     }
     if (entries && typeof entries === 'object') {
       if (!holds || handover) {
-        if (handover) { S.own = new Set(); S.picked = new Map(); }
+        if (handover) { S.own = new Set(); S.picked = new Map(); S.mdExpand = null; }
         applyStoreSnapshot(savedSnapshot);
         hydrateFromStore();
         render();

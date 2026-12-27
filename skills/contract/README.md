@@ -334,5 +334,6 @@ old question to its part and keeps each answer's words and mark.
 | [`scripts/kinds.json`](scripts/kinds.json) | The kinds of clause, with their parts, fields and stakes. The only copy of that table. |
 | [`assets/template.html`](assets/template.html) | The page the script fills in. |
 | [`assets/VELLUM.md`](assets/VELLUM.md) | Which commit of the Vellum design system the page carries, and how to move to another. |
-| `assets/` (the rest) | Vellum's stylesheet, its behaviours and its fonts with their licence, copied in so the page loads nothing. |
+| [`assets/MARKED.md`](assets/MARKED.md) | Which version of `marked` the page carries for offline Markdown preview, and how to update it alongside `brigade/deps`. |
+| `assets/` (the rest) | Vellum's stylesheet, its behaviours and its fonts with their licence, plus `marked`'s UMD bundle and MIT licence, copied in so the page loads nothing. |
 | [`examples/release-notes.interview.json`](examples/release-notes.interview.json) | A made-up skill's draft, published as the example page. |

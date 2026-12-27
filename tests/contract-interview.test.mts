@@ -751,3 +751,164 @@ test('the contract skill\'s template holds the rules R1 to R8, each with a sourc
   }
   assert.ok(!template.includes('R9.**'), 'the rules end at R8');
 });
+
+/* -- Markdown fields and safe AST parts (GRIM-816) ---------------------------- */
+
+test('kinds.json marks only schedule.text and example.text as markdown fields', () => {
+  const mdFields = kinds.kinds.flatMap((k: any) =>
+    k.fields.filter((f: any) => f.markdown === true).map((f: any) => `${k.id}.${f.name}`),
+  );
+  assert.deepEqual(mdFields.sort(), ['example.text', 'schedule.text']);
+});
+
+test('Interview exports scheduleTextFault for live schedule warnings', () => {
+  assert.equal(typeof Interview.scheduleTextFault, 'function');
+  assert.match(Interview.scheduleTextFault('ok\n\n## Heading') || '', /^line 3 is a heading line/);
+  assert.match(Interview.scheduleTextFault('<!-- hidden -->') || '', /^line 1 holds <! or <\?/);
+  assert.match(Interview.scheduleTextFault('[ref]: https://example.org') || '', /^line 1 is a link reference definition/);
+  assert.equal(Interview.scheduleTextFault('- step one\n- **step two** with `code`'), null);
+});
+
+test('Interview.markdownParts reads GFM constructs into safe parts and maps headings to h4–h6', () => {
+  const marked = createRequire(import.meta.url)(join(root, 'skills', 'contract', 'assets', 'marked.umd.js'));
+  const md = { lexer: marked.lexer, Tokenizer: marked.Tokenizer };
+  const sample = [
+    '# Top',
+    '',
+    '## Second',
+    '',
+    '### Third',
+    '',
+    '###### Sixth',
+    '',
+    'A **bold**, *italic*, ~~struck~~, and `a < b & c` paragraph.',
+    '',
+    '> Quoted **line**',
+    '',
+    '---',
+    '',
+    '- alpha',
+    '- beta',
+    '',
+    '3. third',
+    '4. fourth',
+    '',
+    '- [x] done',
+    '- [ ] todo',
+    '',
+    '```js',
+    'const x = 1 < 2;',
+    '```',
+    '',
+    '| Col A | Col B |',
+    '| --- | --- |',
+    '| one | two |',
+  ].join('\n');
+  const parts = Interview.markdownParts(md, sample);
+  assert.ok(Array.isArray(parts), 'returns an array of parts');
+  const kindsOf = parts.map((p: any) => p.is);
+  assert.deepEqual(kindsOf, ['heading', 'heading', 'heading', 'heading', 'p', 'quote', 'rule', 'list', 'list', 'list', 'block', 'table']);
+  // Headings never outrank the schedule's h3: # -> 4, ## -> 5, ###..###### -> 6.
+  assert.deepEqual(parts.slice(0, 4).map((p: any) => p.depth), [4, 5, 6, 6]);
+  // Inline formatting and entity decoding inside codespan.
+  assert.deepEqual(parts[4], {
+    is: 'p',
+    kids: [
+      'A ',
+      { is: 'strong', kids: ['bold'] },
+      ', ',
+      { is: 'em', kids: ['italic'] },
+      ', ',
+      { is: 'del', kids: ['struck'] },
+      ', and ',
+      { is: 'code', kids: ['a < b & c'] },
+      ' paragraph.',
+    ],
+  });
+  // Ordered list preserves its start number.
+  assert.equal(parts[8].ordered, true);
+  assert.equal(parts[8].start, 3);
+  // Task list stays plain text, never interactive checkboxes.
+  assert.equal(parts[9].kids[0].kids[0], '[x] ');
+  assert.equal(parts[9].kids[1].kids[0], '[ ] ');
+  // Fenced code block preserves raw code text.
+  assert.equal(parts[10].lang, 'js');
+  assert.deepEqual(parts[10].kids, ['const x = 1 < 2;']);
+  // Table header and body rows.
+  assert.equal(parts[11].kids.length, 2);
+  assert.equal(parts[11].kids[0].isHead, true);
+  assert.equal(parts[11].kids[1].isHead, false);
+});
+
+test('Interview.markdownParts treats raw HTML, links, and images strictly as non-executing data', () => {
+  const marked = createRequire(import.meta.url)(join(root, 'skills', 'contract', 'assets', 'marked.umd.js'));
+  const md = { lexer: marked.lexer, Tokenizer: marked.Tokenizer };
+  const hostile = [
+    '<script>alert(1)</script>',
+    '',
+    'Inline <img src=x onerror=alert(1)> and <b>bold</b>.',
+    '',
+    'See [Guide](https://example.org/docs) and https://example.org/auto and [Run](javascript:alert(1)).',
+    '',
+    '![Architecture diagram](https://evil.example/pixel.png) and ![](https://evil.example/empty.png)',
+  ].join('\n');
+  const parts = Interview.markdownParts(md, hostile);
+  assert.ok(Array.isArray(parts));
+  const json = JSON.stringify(parts);
+  // Raw HTML stays literal text in p/string parts.
+  assert.equal(parts[0].is, 'p');
+  assert.deepEqual(parts[0].kids, ['<script>alert(1)</script>']);
+  assert.equal(parts[1].is, 'p');
+  assert.ok(parts[1].kids.join('').includes('<img src=x onerror=alert(1)>'));
+  // Links carry non-navigating label + optional url (omitted when autolink matches label).
+  const links = parts[2].kids.filter((k: any) => typeof k === 'object' && k.is === 'link');
+  assert.deepEqual(links, [
+    { is: 'link', url: 'https://example.org/docs', kids: ['Guide'] },
+    { is: 'link', url: undefined, kids: ['https://example.org/auto'] },
+    { is: 'link', url: 'javascript:alert(1)', kids: ['Run'] },
+  ]);
+  // Images carry only alt text and never keep the image URL.
+  const images = parts[3].kids.filter((k: any) => typeof k === 'object' && k.is === 'image');
+  assert.deepEqual(images, [
+    { is: 'image', alt: 'Architecture diagram' },
+    { is: 'image', alt: '' },
+  ]);
+  assert.ok(!json.includes('evil.example'), 'image URLs are not carried into preview parts');
+});
+
+test('Interview.markdownParts guards against missing lexer, oversized input, deep nesting, table DoS, and slow lexing', () => {
+  const marked = createRequire(import.meta.url)(join(root, 'skills', 'contract', 'assets', 'marked.umd.js'));
+  const md = { lexer: marked.lexer, Tokenizer: marked.Tokenizer };
+  // Missing or invalid lexer falls back to undefined.
+  assert.equal(Interview.markdownParts(null, 'hello'), undefined);
+  assert.equal(Interview.markdownParts({}, 'hello'), undefined);
+  // Input past MOST_READ returns undefined.
+  assert.equal(Interview.markdownParts(md, 'a'.repeat(20_001)), undefined);
+  // Deep nesting past 16 stops recursing and keeps text safely.
+  const deep = `${'> '.repeat(22)}deep text`;
+  const deepParts = Interview.markdownParts(md, deep);
+  const maxDepth = (nodes: any[], d = 0): number =>
+    nodes.reduce((best, node) => (typeof node === 'string' ? Math.max(best, d) : Math.max(best, maxDepth(node.kids || [], d + 1))), d);
+  assert.ok(Array.isArray(deepParts));
+  assert.ok(maxDepth(deepParts) <= 17, `nesting exceeded cap: ${maxDepth(deepParts)}`);
+  assert.ok(JSON.stringify(deepParts).includes('> ') && JSON.stringify(deepParts).includes('deep text'));
+  // Empty-cell table DoS hits the table guard and returns undefined.
+  const header = `|${'a|'.repeat(120)}`;
+  const sep = `|${'-|'.repeat(120)}`;
+  const rows = Array.from({ length: 40 }, () => '|x|').join('\n');
+  assert.equal(Interview.markdownParts(md, `${header}\n${sep}\n${rows}`), undefined);
+  // Stacked short wide tables: each table passes on its own, while stacking them hits the cumulative cell guard.
+  const oneTable = `${'a|'.repeat(45)}a\n${'-|'.repeat(45)}-\n${'x|\n'.repeat(4)}`;
+  assert.ok(Array.isArray(Interview.markdownParts(md, oneTable)), 'a single small table passes');
+  const stacked = Array.from({ length: 12 }, () => oneTable).join('\n');
+  assert.ok(stacked.length <= Interview.LIMITS.fieldChars);
+  assert.equal(Interview.markdownParts(md, stacked), undefined);
+  // Quadratic link-reference expansion hits the cumulative output character cap.
+  const longRef = `[a]: https://example.org/${'x'.repeat(2400)}\n\n${'[a] '.repeat(900)}`;
+  assert.ok(longRef.length <= Interview.LIMITS.fieldChars);
+  assert.equal(Interview.markdownParts(md, longRef), undefined);
+  // Time cap (> 200ms) aborts lexing and returns undefined.
+  let t = 0;
+  const slowClock = () => { const cur = t; t += 150; return cur; };
+  assert.equal(Interview.markdownParts(md, 'first\n\nsecond\n\nthird', slowClock), undefined);
+});

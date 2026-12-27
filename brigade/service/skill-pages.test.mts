@@ -14,6 +14,7 @@ import { after, afterEach, test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { WAKE_HEAD, wakeLine } from '../lead-relay.ts';
 import { appLibrary } from '../panel/app-library.ts';
+import { markdownLibrary } from '../panel/markdown-library.ts';
 import { assembleSkillPageApp, assembleSkillPageBrowser, scanHtmlTagBlocks } from '../pages/assemble.ts';
 import { loadBrigadeDeps } from './deps.ts';
 import { freePort } from './free-port.mts';
@@ -179,6 +180,7 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
   const app = assembleSkillPageApp(deps.dir);
   // GRIM-518: the app's page carries the App class its bridge speaks through; the browser's page speaks over its socket and has none.
   assert.ok(app.html.includes(`<script>${appLibrary(deps.dir)}</script>`));
+  assert.ok(app.html.includes(`<script>${markdownLibrary(deps.dir)}</script>`));
   assert.ok(!html.includes('const McpApps'));
   assert.ok(app.cspMeta.includes("default-src 'none'"));
   assert.ok(app.cspMeta.includes("connect-src 'none'"));

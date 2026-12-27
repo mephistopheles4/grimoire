@@ -118,6 +118,15 @@ const cspHash = text => `'sha256-${createHash('sha256').update(text, 'utf8').dig
 function readAssets() {
   const template = readFileSync(join(assetsDir, 'template.html'), 'utf8');
   const kb = kindsBytes();
+  const markedRaw = readFileSync(join(assetsDir, 'marked.umd.js'), 'utf8')
+    .replaceAll('\r\n', '\n')
+    .replace(/^\/\/# sourceMappingURL=.*\n?/m, '')
+    // marked's HTML-comment regex contains `<!--`, which would open an HTML comment inline.
+    .replaceAll('<!--', '\\x3C!--');
+  if (!markedRaw.includes('module.exports') || /<\/(script|style)/i.test(markedRaw)) {
+    throw new Error('assets/marked.umd.js cannot stand inline in a page');
+  }
+  const markedSource = `const Markdown = (() => {\nconst module = { exports: {} }, exports = module.exports;\n${markedRaw}\nreturn { lexer: module.exports.lexer, Tokenizer: module.exports.Tokenizer };\n})();\n`;
   const moduleSource = readFileSync(resolve(scriptsDir, 'interview.js'), 'utf8').replace(/\nif \(typeof module[^\n]*\n?$/, '\n');
   const vellum = readFileSync(join(assetsDir, 'vellum.bundle.css'), 'utf8');
   const behaviours = readFileSync(join(assetsDir, 'vellum.behaviours.js'), 'utf8');
@@ -125,11 +134,11 @@ function readAssets() {
     const b64 = readFileSync(join(assetsDir, file)).toString('base64');
     return `@font-face{font-family:'${family}';font-style:normal;font-weight:100 900;font-display:block;unicode-range:${LATIN};src:url(data:font/woff2;base64,${b64}) format('woff2')}`;
   }).join('\n');
-  return { template, kb, moduleSource, vellum, behaviours, faces };
+  return { template, kb, markedSource, moduleSource, vellum, behaviours, faces };
 }
 
 export function renderStaticHtml({ data, title, draftBytes, site = false, shared = false, folder = null } = {}) {
-  const { template, kb, moduleSource, vellum, behaviours, faces } = readAssets();
+  const { template, kb, markedSource, moduleSource, vellum, behaviours, faces } = readAssets();
   const isPayload = data && typeof data === 'object' && Object.hasOwn(data, 'draft') && Object.hasOwn(data, 'hashes');
   const draft = isPayload ? data.draft : data;
   const kinds = isPayload && data.kinds ? data.kinds : JSON.parse(kb.toString('utf8'));
@@ -153,9 +162,10 @@ export function renderStaticHtml({ data, title, draftBytes, site = false, shared
     '/*BEHAVIOURS*/': () => behaviours,
     '/*FONTS*/': () => faces,
     '/*DATA*/': () => payload,
+    '/*MARKED*/': () => markedSource,
     '/*MODULE*/': () => moduleSource,
   };
-  const filled = tail.replace(/\/\*(?:TITLE|VELLUM|BEHAVIOURS|FONTS|DATA|MODULE)\*\//g, slot => fills[slot]());
+  const filled = tail.replace(/\/\*(?:TITLE|VELLUM|BEHAVIOURS|FONTS|DATA|MARKED|MODULE)\*\//g, slot => fills[slot]());
 
   const hashesOf = tag => [...filled.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))].map(m => cspHash(m[1]));
   const blocks = (text, tag) => (text.match(new RegExp(`<${tag}\\b`, 'gi')) || []).length;
