@@ -7,9 +7,20 @@ import { LUMPS, clamp, light, mix } from '../../../vendor/wisp/skin.js';
 export const TAIL = 9;
 /** How far, in pixels, the tail slides from one control to the next. Further than this, it sinks and comes up there. */
 export const NEAR = 420;
+/** Taller than this, in pixels, only a link that is a picture is answered. */
+export const TALL = 160;
 
 /** Whether the banner is still near enough for it to stay there: `bottom` is the banner's lower edge in the window. */
 export const isNear = (bottom, height) => bottom > height * 0.3;
+
+/**
+ * Where the tail lies on a picture, as a centre and half its size: low on it, as large as suits it, and on the part in a
+ * window this high while the picture's foot is below the window.
+ */
+export function lowOn({ left, top, bottom, width }, height) {
+  const inset = Math.min(70, (bottom - top) * 0.2);
+  return { x: left + width / 2, y: Math.max(Math.min(bottom, height) - inset, top + inset), w: Math.min(150, width * 0.25), h: 34 };
+}
 
 /** The tail at rest: `is` goes from 0, part of the one body, to 1, at the control `on`. */
 export const tailAtRest = () => ({ is: 0, on: null, x: 0, y: 0, w: 0, h: 0 });

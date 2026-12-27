@@ -12,13 +12,15 @@
 // rendered and pushed while `git status` showed a clean checkout. The archive
 // holds only what the commit holds.
 //
-// It then replaces public/gallery/ with the render, keeping any .webp plate
-// there, and writes the commit's full SHA to gallery.ref. It runs no npm
+// It then replaces public/gallery/ with the rendered pages and writes the
+// commit's full SHA to gallery.ref. main's own listing, index.html, stays out:
+// the Examples page is the one list, and public/_redirects sends /gallery/
+// there. It runs no npm
 // package: build-pages.mjs has no dependency. Open the refresh as a pull
 // request into site titled `gallery: from main <sha>`.
 
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -63,11 +65,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { site, cleanup } = renderAt(repo, sha);
   try {
     const gallery = join(here, 'public', 'gallery');
-    mkdirSync(gallery, { recursive: true });
-    for (const name of readdirSync(gallery, { withFileTypes: true }).map(e => e.name)) {
-      if (!name.endsWith('.webp')) rmSync(join(gallery, name), { recursive: true, force: true });
-    }
+    rmSync(gallery, { recursive: true, force: true });
     cpSync(site, gallery, { recursive: true });
+    rmSync(join(gallery, 'index.html'));
     writeFileSync(join(here, 'gallery.ref'), `${sha}\n`);
     console.log(`public/gallery/ is main's gallery at ${sha}; open a pull request titled "gallery: from main ${sha}"`);
   } finally {

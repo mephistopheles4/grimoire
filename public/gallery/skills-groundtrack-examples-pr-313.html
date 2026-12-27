@@ -96,6 +96,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   --vl-sheet-grid-minor: rgb(20 23 28 / 0.035);
   --vl-sheet-grid-major: rgb(20 23 28 / 0.085);
 
+  --vl-sheet-frame: #14171c;
+  --vl-sheet-divider: #14171c;
+  --vl-sheet-on-structure: #d8e8ee;
+
   --vl-sheet-structure: #1b5788;
   --vl-sheet-caution: #a1500c;
   --vl-sheet-normal: #1a6d3d;
@@ -133,6 +137,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   --vl-grid: var(--vl-sheet-grid);
   --vl-grid-minor: var(--vl-sheet-grid-minor);
   --vl-grid-major: var(--vl-sheet-grid-major);
+
+  --vl-frame: var(--vl-sheet-frame);
+  --vl-divider: var(--vl-sheet-divider);
+  --vl-on-structure: var(--vl-sheet-on-structure);
 
   --vl-structure: var(--vl-sheet-structure);
   --vl-caution: var(--vl-sheet-caution);
@@ -193,6 +201,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   --vl-site-grid-minor: rgb(19 32 42 / 0.035);
   --vl-site-grid-major: rgb(19 32 42 / 0.085);
 
+  --vl-site-frame: #13202a;
+  --vl-site-divider: #13202a;
+  --vl-site-on-structure: #d8e8ee;
+
   --vl-site-structure: #1b5788;
   --vl-site-failure: #c42d14;
   --vl-site-syntax: #1b5788;
@@ -226,6 +238,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   --vl-grid: var(--vl-site-grid);
   --vl-grid-minor: var(--vl-site-grid-minor);
   --vl-grid-major: var(--vl-site-grid-major);
+
+  --vl-frame: var(--vl-site-frame);
+  --vl-divider: var(--vl-site-divider);
+  --vl-on-structure: var(--vl-site-on-structure);
 
   --vl-structure: var(--vl-site-structure);
   --vl-failure: var(--vl-site-failure);
@@ -267,43 +283,49 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 
 /* --- source: themes/dark.css --- */
 /* VELLUM · DARK SCHEME LAYER
+   Blueprint: navy sheets on a deeper board, pale blue lines. Surfaces and washes
+   are solid, so a role is the same colour wherever it is used.
    Screen-only opt-in layer over whichever theme is active. Print stays on paper.
    Place data-vl-scheme="dark" on the SAME element as data-vl-theme. */
 :root {
-  --vl-dark-paper: #171412;
-  --vl-dark-ground: #100e0d;
-  --vl-dark-surface: rgb(28 24 21 / 0.88);
-  --vl-dark-paper-tech: #131b23;
-  --vl-dark-ink: #ece6df;
+  --vl-dark-paper: #0c2a49;
+  --vl-dark-ground: #051326;
+  --vl-dark-surface: #14375a;
+  --vl-dark-paper-tech: #091b33;
+  --vl-dark-ink: #dfecf4;
 
-  --vl-dark-ink-80: rgb(236 230 223 / 0.80);
-  --vl-dark-ink-70: rgb(236 230 223 / 0.70);
-  --vl-dark-ink-55: rgb(236 230 223 / 0.55);
-  --vl-dark-ink-30: rgb(236 230 223 / 0.28);
-  --vl-dark-ink-12: rgb(236 230 223 / 0.12);
-  --vl-dark-grid: rgb(236 230 223 / 0.045);
-  --vl-dark-grid-minor: rgb(236 230 223 / 0.032);
-  --vl-dark-grid-major: rgb(236 230 223 / 0.075);
+  --vl-dark-ink-80: rgb(223 236 244 / 0.80);
+  --vl-dark-ink-70: rgb(223 236 244 / 0.70);
+  --vl-dark-ink-55: rgb(223 236 244 / 0.55);
+  --vl-dark-ink-30: rgb(223 236 244 / 0.28);
+  --vl-dark-ink-12: rgb(223 236 244 / 0.12);
+  --vl-dark-grid: rgb(223 236 244 / 0.045);
+  --vl-dark-grid-minor: rgb(223 236 244 / 0.032);
+  --vl-dark-grid-major: rgb(223 236 244 / 0.075);
 
-  --vl-dark-structure: #6fa9d1;
-  --vl-dark-caution: #d98a3c;
-  --vl-dark-normal: #4fae6d;
-  --vl-dark-failure: #ef6f52;
-  --vl-dark-syntax: #6fa9d1;
+  --vl-dark-frame: #7da7c9;
+  --vl-dark-divider: #3f6488;
+  --vl-dark-on-structure: #0c2a49;
 
-  --vl-dark-deep: #25201c;
-  --vl-dark-deep-line: #d4c8be;
-  --vl-dark-deep-ink: #ece6df;
+  --vl-dark-structure: #8cc9f2;
+  --vl-dark-caution: #ebbb74;
+  --vl-dark-normal: #8ad7b6;
+  --vl-dark-failure: #f9afa0;
+  --vl-dark-syntax: #8cc9f2;
 
-  --vl-dark-wash-neutral: rgb(236 230 223 / 0.12);
-  --vl-dark-wash-structure: rgb(111 169 209 / 0.14);
-  --vl-dark-wash-caution: rgb(217 138 60 / 0.14);
-  --vl-dark-wash-normal: rgb(79 174 109 / 0.14);
+  --vl-dark-deep: #144174;
+  --vl-dark-deep-line: #96bddb;
+  --vl-dark-deep-ink: #dfecf4;
+
+  --vl-dark-wash-neutral: #27486a;
+  --vl-dark-wash-structure: #144a7f;
+  --vl-dark-wash-caution: #4b3f2c;
+  --vl-dark-wash-normal: #204c45;
 
   --vl-dark-shadow-panel: 0 2px 8px rgb(0 0 0 / 0.45);
   --vl-dark-shadow-sheet: 0 4px 16px rgb(0 0 0 / 0.52);
   --vl-dark-shadow-overlay: 0 8px 28px rgb(0 0 0 / 0.65);
-  --vl-dark-scrim: rgb(16 14 13 / 0.65);
+  --vl-dark-scrim: rgb(4 12 19 / 0.70);
 }
 
 @media screen {
@@ -321,6 +343,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
     --vl-grid: var(--vl-dark-grid);
     --vl-grid-minor: var(--vl-dark-grid-minor);
     --vl-grid-major: var(--vl-dark-grid-major);
+
+    --vl-frame: var(--vl-dark-frame);
+    --vl-divider: var(--vl-dark-divider);
+    --vl-on-structure: var(--vl-dark-on-structure);
 
     --vl-structure: var(--vl-dark-structure);
     --vl-caution: var(--vl-dark-caution);
@@ -354,6 +380,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   }
 
   [data-vl-scheme="dark"][data-vl-theme="site"] {
+    --vl-focus: var(--vl-dark-ink);
     --vl-structure: var(--vl-dark-structure);
     --vl-failure: var(--vl-dark-failure);
     --vl-caution: var(--vl-ink);
@@ -388,7 +415,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 
 .vl-paper ::selection {
   background: var(--vl-structure);
-  color: var(--vl-deep-ink);
+  color: var(--vl-on-structure);
 }
 
 .vl-paper :focus-visible {
@@ -430,7 +457,8 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   .vl-paper *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* 0s, for any other time makes every property of every element move for a frame. */
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }
@@ -485,7 +513,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 
 /* SHEETS & WASHES --------------------------------------------------------- */
 .vl-sheet {
-  border: var(--vl-rule-bold) solid var(--vl-ink);
+  border: var(--vl-rule-bold) solid var(--vl-frame);
   padding: var(--vl-s4);
   background-color: var(--vl-paper);
   border-radius: var(--vl-radius);
@@ -513,7 +541,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   grid-template-columns: var(--vl-zones-band) minmax(0, 1fr) var(--vl-zones-band);
   grid-template-rows: var(--vl-zones-band) minmax(0, 1fr) var(--vl-zones-band);
   grid-template-areas: ". top ." "left field right" ". bottom .";
-  border: var(--vl-rule-bold) solid var(--vl-ink);
+  border: var(--vl-rule-bold) solid var(--vl-frame);
   background-color: var(--vl-paper);
   box-sizing: border-box;
 }
@@ -542,10 +570,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   position: relative;
 }
 
-.vl-zones-edge--top { grid-area: top; border-left: var(--vl-rule-thin) solid var(--vl-ink); border-right: var(--vl-rule-thin) solid var(--vl-ink); }
-.vl-zones-edge--bottom { grid-area: bottom; border-left: var(--vl-rule-thin) solid var(--vl-ink); border-right: var(--vl-rule-thin) solid var(--vl-ink); }
-.vl-zones-edge--left { grid-area: left; flex-direction: column; border-top: var(--vl-rule-thin) solid var(--vl-ink); border-bottom: var(--vl-rule-thin) solid var(--vl-ink); }
-.vl-zones-edge--right { grid-area: right; flex-direction: column; border-top: var(--vl-rule-thin) solid var(--vl-ink); border-bottom: var(--vl-rule-thin) solid var(--vl-ink); }
+.vl-zones-edge--top { grid-area: top; border-left: var(--vl-rule-thin) solid var(--vl-divider); border-right: var(--vl-rule-thin) solid var(--vl-divider); }
+.vl-zones-edge--bottom { grid-area: bottom; border-left: var(--vl-rule-thin) solid var(--vl-divider); border-right: var(--vl-rule-thin) solid var(--vl-divider); }
+.vl-zones-edge--left { grid-area: left; flex-direction: column; border-top: var(--vl-rule-thin) solid var(--vl-divider); border-bottom: var(--vl-rule-thin) solid var(--vl-divider); }
+.vl-zones-edge--right { grid-area: right; flex-direction: column; border-top: var(--vl-rule-thin) solid var(--vl-divider); border-bottom: var(--vl-rule-thin) solid var(--vl-divider); }
 
 .vl-zones-edge--top li + li::before,
 .vl-zones-edge--bottom li + li::before {
@@ -554,7 +582,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   left: 0;
   width: var(--vl-rule-thin);
   height: 100%;
-  background: var(--vl-ink);
+  background: var(--vl-divider);
 }
 .vl-zones-edge--top li + li::before { top: 0; }
 .vl-zones-edge--bottom li + li::before { bottom: 0; }
@@ -566,7 +594,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   top: 0;
   height: var(--vl-rule-thin);
   width: 100%;
-  background: var(--vl-ink);
+  background: var(--vl-divider);
 }
 .vl-zones-edge--left li + li::before { left: 0; }
 .vl-zones-edge--right li + li::before { right: 0; }
@@ -576,12 +604,12 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   position: relative;
   min-width: 0;
   min-height: 0;
-  border: var(--vl-rule-thin) solid var(--vl-ink);
+  border: var(--vl-rule-thin) solid var(--vl-divider);
 }
 
 .vl-zones-cite {
   color: var(--vl-ink);
-  border: var(--vl-rule-thin) solid var(--vl-ink);
+  border: var(--vl-rule-thin) solid var(--vl-frame);
   padding: 0 var(--vl-s1);
 }
 
@@ -688,7 +716,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 }
 .vl-rule--bold {
   border-top-width: var(--vl-rule-bold);
-  border-top-color: var(--vl-ink);
+  border-top-color: var(--vl-frame);
 }
 
 .vl-state {
@@ -763,7 +791,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 .vl-titleblock {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  border: var(--vl-rule-bold) solid var(--vl-ink);
+  border: var(--vl-rule-bold) solid var(--vl-frame);
 }
 .vl-titleblock-cell {
   padding: var(--vl-s2) var(--vl-s3);
@@ -803,7 +831,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   padding: var(--vl-s1) var(--vl-s2);
   background: var(--vl-paper);
   color: var(--vl-ink-80);
-  border: var(--vl-rule-thin) solid var(--vl-ink);
+  border: var(--vl-rule-thin) solid var(--vl-frame);
   box-shadow: var(--vl-shadow-panel);
   font-family: var(--vl-font-prose);
   font-size: var(--vl-t-annot);
@@ -822,7 +850,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   width: var(--vl-s1);
   height: var(--vl-s1);
   border-radius: var(--vl-radius-dot);
-  background: var(--vl-ink);
+  background: var(--vl-frame);
   transform: translateX(-50%);
 }
 .vl-tip--above::before {
@@ -1146,7 +1174,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   padding: 0;
   color: var(--vl-ink);
   background: var(--vl-paper);
-  border: var(--vl-rule-thin) solid var(--vl-ink);
+  border: var(--vl-rule-thin) solid var(--vl-frame);
   box-shadow: var(--vl-shadow-overlay);
   font-family: var(--vl-font-prose);
   font-size: var(--vl-t-body);
@@ -1212,7 +1240,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   padding: var(--vl-s2);
   color: var(--vl-ink);
   background: var(--vl-paper);
-  border: var(--vl-rule-bold) solid var(--vl-ink);
+  border: var(--vl-rule-bold) solid var(--vl-frame);
   box-shadow: var(--vl-shadow-overlay);
   font-family: var(--vl-font-prose);
   font-size: var(--vl-t-annot);
@@ -1357,7 +1385,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border: var(--vl-rule-bold) solid var(--vl-ink);
+  border: var(--vl-rule-bold) solid var(--vl-frame);
   background-color: var(--vl-surface);
 }
 
@@ -1609,7 +1637,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   letter-spacing: var(--vl-track-label);
   font-weight: 500;
   padding: 0 var(--vl-s2);
-  border: var(--vl-rule-hair) solid var(--vl-ink);
+  border: var(--vl-rule-hair) solid var(--vl-frame);
   color: var(--vl-ink);
   background: transparent;
   cursor: pointer;
@@ -1733,8 +1761,9 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 .vl-tool-index-row--normal {
   background: var(--vl-wash-normal);
 }
+/* Two bold rules, not a wash (that means hover) or a full box (that means focus). */
 .vl-tool-index-row--failure {
-  background: var(--vl-wash-neutral);
+  box-shadow: inset 0 var(--vl-rule-bold) 0 var(--vl-failure), inset 0 calc(-1 * var(--vl-rule-bold)) 0 var(--vl-failure);
 }
 .vl-tool-index-row[aria-current="true"] {
   background: var(--vl-wash-structure);
@@ -1769,6 +1798,18 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 .vl-code-site--caught { color: var(--vl-path-caught); border-bottom: var(--vl-rule-hair) solid var(--vl-path-caught); }
 
 /* MATRIX CELLS ------------------------------------------------------------ */
+/* The focus hue is also a fill hue, so filled cells take a paper ring, drawn
+   inside the fill: outside it would be paper on paper. */
+.vl-matrix-cell--normal,
+.vl-matrix-cell--caution {
+  --vl-focus: var(--vl-paper);
+}
+.vl-matrix-cell--normal:focus-visible,
+.vl-matrix-cell--caution:focus-visible,
+.vl-matrix-cell--normal :focus-visible,
+.vl-matrix-cell--caution :focus-visible {
+  outline-offset: -4px;
+}
 .vl-matrix-cell--normal {
   background-color: var(--vl-normal);
   color: var(--vl-paper);
@@ -1778,12 +1819,67 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   color: var(--vl-paper);
 }
 
+/* DARK CONTROL OUTLINES & SELECTED-ROW FOCUS ------------------------------ */
+@media screen {
+  /* Margin references and survey crosses are found when looked for, not read first. */
+  [data-vl-scheme="dark"] .vl-zones .vl-zones-edge {
+    color: var(--vl-ink-70);
+  }
+  [data-vl-scheme="dark"] .vl-grid:not(.vl-grid--deep) {
+    --vl-reseau-color: rgb(from var(--vl-ink) r g b / 0.2);
+  }
+  /* Solid pastel fills would be the loudest thing on a navy sheet, so status
+     cells are tinted. Caution also takes an outline: it is the one to act on. */
+  [data-vl-scheme="dark"] :is(.vl-matrix-cell--normal, .vl-matrix-cell--caution) {
+    --vl-focus: var(--vl-ink);
+  }
+  [data-vl-scheme="dark"] .vl-matrix-cell--normal {
+    background-color: var(--vl-wash-normal);
+    color: var(--vl-normal);
+  }
+  [data-vl-scheme="dark"] .vl-matrix-cell--caution {
+    background-color: var(--vl-wash-caution);
+    color: var(--vl-caution);
+    box-shadow: inset 0 0 0 var(--vl-rule-hair) var(--vl-caution);
+  }
+  /* site shows only failure in colour, so normal goes plain. */
+  [data-vl-scheme="dark"][data-vl-theme="site"] .vl-matrix-cell--normal {
+    background-color: transparent;
+    color: var(--vl-ink-70);
+  }
+  [data-vl-scheme="dark"][data-vl-theme="site"] .vl-matrix-cell--caution {
+    box-shadow: inset 0 0 0 var(--vl-rule-hair) var(--vl-frame);
+  }
+  /* Pointing at a safe control is not a caution. Reset keeps its warning hue. */
+  [data-vl-scheme="dark"] .vl-tool-chip:hover:not(.vl-tool-chip--on, .vl-tool-chip--disabled, :disabled, [data-vl-reset], .vl-deep-band *) {
+    background-color: var(--vl-wash-neutral);
+    border-color: var(--vl-ink);
+    color: var(--vl-ink);
+  }
+  /* In site these washes equal the hover wash, so a row at rest goes plain. */
+  [data-vl-scheme="dark"][data-vl-theme="site"] :is(.vl-tool-index-row--normal, .vl-tool-index-row--caution):not(:hover, [aria-current="true"]) {
+    background: transparent;
+  }
+  [data-vl-scheme="dark"] :is(.vl-input, .vl-select, .vl-textarea):focus-visible {
+    outline-width: var(--vl-rule-bold);
+  }
+  [data-vl-scheme="dark"] :is(.vl-seg, .vl-switch-track) {
+    border-color: var(--vl-frame);
+  }
+  [data-vl-scheme="dark"] .vl-tool-index-row[aria-current="true"]:focus-visible {
+    outline: var(--vl-rule-bold) solid var(--vl-focus);
+  }
+}
+
 </style>
 <style>
 /* The sheet. Everything below is this page's own, drawn with Vellum's tokens.
    It adds no colour. */
+/* Lines and boxes the walk comes to later. Dark needs a stronger line to show them. */
+:root { --gt-pending: var(--vl-ink-30); }
 * { box-sizing: border-box; }
-body.vl-paper { margin: 0; height: 100vh; padding: var(--vl-s1); background: var(--vl-ground); overflow: hidden; }
+/* --sp-dock-h is what a hosted page leaves of the window's height to the bar, and to the app's own controls at the top. */
+body.vl-paper { margin: 0; height: calc(100vh - var(--sp-dock-h, 0px)); padding: var(--vl-s1); background: var(--vl-ground); overflow: hidden; }
 /* An absent value, and what a node does with a tag, at the floor for text. */
 .none { color: var(--vl-ink-70); }
 /* The failure kind, and what a node does with a tag. Neither is author text:
@@ -1822,7 +1918,7 @@ body.vl-paper { margin: 0; height: 100vh; padding: var(--vl-s1); background: var
 /* Head — the pickers and the step controls. It drives the run. Two rows: the
    lockup above, and the pickers with the step controls below. */
 .head { grid-area: head; display: flex; flex-direction: column; gap: var(--vl-s2); min-width: 0;
-  padding: var(--vl-s2) var(--vl-s3); border-bottom: var(--vl-rule-thin) solid var(--vl-ink);
+  padding: var(--vl-s2) var(--vl-s3); border-bottom: var(--vl-rule-thin) solid var(--vl-divider);
   background: var(--vl-surface); position: relative; z-index: 2; }
 .head-row { display: flex; align-items: center; gap: var(--vl-s2); flex-wrap: wrap; min-width: 0; }
 /* The lockup takes what the two controls leave, and its lines shorten. */
@@ -1854,12 +1950,12 @@ body.vl-paper { margin: 0; height: 100vh; padding: var(--vl-s1); background: var
 /* The wires. Weight says what the run did: open now, bold; run already, thin;
    not yet, a hairline. The line says what the edge is: a call is solid, the way
    back for an error is dashed, and a cut edge is dotted. */
-.wire { fill: none; stroke: var(--vl-ink-30); stroke-width: var(--vl-rule-hair); }
+.wire { fill: none; stroke: var(--gt-pending); stroke-width: var(--vl-rule-hair); }
 .wire--walked { stroke: var(--vl-structure); stroke-width: var(--vl-rule-thin); }
 .wire--live { stroke: var(--vl-structure); stroke-width: 2.5px; }
 .wire--cut { stroke-dasharray: 1.5 5; stroke-width: var(--vl-rule-bold); }
 .wire--err { stroke-dasharray: 6 4; }
-.ar { fill: var(--vl-ink-30); }
+.ar { fill: var(--gt-pending); }
 .ar--ink { fill: var(--vl-structure); }
 /* The call that moved keeps moving while the cursor rests on it. Vellum's
    reduced-motion rule stops it for a reader who asks. */
@@ -1880,9 +1976,10 @@ body.vl-paper { margin: 0; height: 100vh; padding: var(--vl-s1); background: var
    selection, a cobalt outline and wash. A box says only that it has an open
    frame; which frame is running is the chip's to say. One the run has never
    called is a hairline box. */
-.nd { position: absolute; width: 356px; background: var(--vl-paper); border: var(--vl-rule-bold) solid var(--vl-ink);
+.nd { position: absolute; width: 356px; background: var(--vl-paper); border: var(--vl-rule-bold) solid var(--vl-frame);
   padding: var(--vl-s2); cursor: pointer; overflow: hidden; font-family: var(--vl-font-mono); }
-.nd--cold { border-width: var(--vl-rule-hair); border-color: var(--vl-ink-30); color: var(--vl-ink-70); }
+.nd:focus-visible { outline: 3px solid var(--vl-focus); outline-offset: 5px; }
+.nd--cold { border-width: var(--vl-rule-hair); border-color: var(--gt-pending); color: var(--vl-ink-70); }
 .nd--active { outline: var(--vl-rule-hair) solid var(--vl-state-rule); outline-offset: 4px; }
 /* Declared after the on-stack rule: both set an outline, the later one wins, and
    the open box is on the stack on every step. */
@@ -1978,7 +2075,7 @@ body.vl-paper { margin: 0; height: 100vh; padding: var(--vl-s1); background: var
 .side { grid-area: side; position: relative; overflow-y: auto; display: flex; flex-direction: column;
   background: var(--vl-surface); min-width: 0; }
 .side-head { display: flex; flex-direction: column; gap: var(--vl-s1);
-  padding: var(--vl-s2) var(--vl-s3); border-bottom: var(--vl-rule-thin) solid var(--vl-ink);
+  padding: var(--vl-s2) var(--vl-s3); border-bottom: var(--vl-rule-thin) solid var(--vl-divider);
   position: sticky; top: 0; background: var(--vl-paper); z-index: 1; }
 /* The tools: every control that changes how the sheet is read, then the holds
    that say where a run stops. A key column makes them read as a table. A row
@@ -1999,6 +2096,8 @@ body.vl-paper { margin: 0; height: 100vh; padding: var(--vl-s1); background: var
 .epath-gl { flex: none; width: 1.1em; font-family: var(--vl-font-mono); font-weight: 600; color: var(--vl-path); }
 .epath-gl--caught { color: var(--vl-path-caught); }
 .row-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What an error says is why this block is read, so its lines wrap. */
+#errpath .row-v { white-space: normal; overflow-wrap: anywhere; }
 /* A frame is one of Vellum's index rows, cut to one line of text. The frame the
    cursor is in is its current row. */
 .frame.vl-tool-index-row { display: block; padding: 3px var(--vl-s2); font-family: var(--vl-font-mono); }
@@ -2013,7 +2112,7 @@ body.vl-paper { margin: 0; height: 100vh; padding: var(--vl-s1); background: var
 .led:last-child { border-bottom: 0; }
 .led-seq { color: var(--vl-ink-70); flex: none; }
 .led-body { min-width: 0; flex: 1; }
-.led-body div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.led-body div { overflow-wrap: anywhere; }
 
 /* The splitters wear Vellum's handle, laid over the edge it moves: the rail's
    left edge and the cutaway's top edge. They move the two custom properties the
@@ -2021,7 +2120,7 @@ body.vl-paper { margin: 0; height: 100vh; padding: var(--vl-s1); background: var
 .split.vl-split-handle { z-index: 3; }
 .split-v { grid-area: side; justify-self: start; margin-left: calc(var(--vl-s2) / -2); }
 .split-h.vl-split-handle { position: absolute; left: 0; right: 0; top: calc(var(--vl-s2) / -2); }
-.split.vl-split-handle::before { background: var(--vl-ink); }
+.split.vl-split-handle::before { background: var(--vl-divider); }
 .split.vl-split-handle:hover::before, .split.vl-split-handle[data-vl-dragging]::before { background: var(--vl-structure); }
 .split-v.vl-split-handle:hover::before, .split-v.vl-split-handle[data-vl-dragging]::before { width: 4px; }
 .split-h.vl-split-handle:hover::before, .split-h.vl-split-handle[data-vl-dragging]::before { height: 4px; }
@@ -2089,7 +2188,7 @@ body.vl-paper { margin: 0; height: 100vh; padding: var(--vl-s1); background: var
 
 /* The footer band states the sheet. Only the trace moves. The title block sits
    under the band's own rule, so it drops its frame. */
-.block { grid-area: block; border-top: var(--vl-rule-thin) solid var(--vl-ink); min-width: 0;
+.block { grid-area: block; border-top: var(--vl-rule-thin) solid var(--vl-divider); min-width: 0;
   background: var(--vl-surface); position: relative; z-index: 2; }
 .block .vl-titleblock { border: 0; }
 .block .vl-titleblock-cell { padding-block: var(--vl-s1); }
@@ -2128,8 +2227,14 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
 .refused { padding: var(--vl-s4); max-width: 60rem; }
 .refused h1 { font-family: var(--vl-font-heading); font-size: var(--vl-t-h3); }
 .refused li { font-size: var(--vl-t-annot); }
-.gt-send-wrap { display: inline-flex; align-items: center; gap: var(--vl-s1); flex-wrap: wrap; }
-.gt-send-note { max-width: 14rem; height: var(--vl-control-h); padding: 0 var(--vl-s2); font-size: var(--vl-t-micro); }
+/* The note and its button are one row at one height. The answer follows the
+   button, and takes its own line where the row is narrow. */
+.gt-send-wrap { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; width: 27rem; }
+.gt-send-wrap .gt-storage { flex: 1 1 100%; margin-top: var(--vl-s1); }
+.gt-send-note { flex: 0 1 auto; width: 14rem; min-width: 0; height: 30px; margin-right: var(--vl-s1); font-size: var(--vl-t-micro);
+  text-overflow: ellipsis; }
+.gt-send-wrap .vl-tool-chip { flex: none; }
+.gt-send-wrap .vl-field-note:not(:empty) { margin-left: var(--vl-s1); }
 
 /* A narrow window: one column that the page scrolls, as Vellum's panels do at
    this width. The drawing and the cutaway keep a height of their own, and there
@@ -2148,13 +2253,18 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
   .stepnow { margin-left: auto; min-width: 0; }
   .head .vl-tool-chip, .side-head .vl-tool-chip, .vl-tour .vl-tool-chip { height: var(--vl-control-h); }
   .head .vl-tool-chip--scheme { width: var(--vl-control-h); }
+  .head-end--send { flex: 1 1 100%; min-width: 0; }
+  .gt-send-wrap { flex: 1 1 0; flex-wrap: wrap; }
+  .gt-send-note { flex: 1 1 120px; height: var(--vl-control-h); }
+  .gt-send-wrap .vl-field-note { flex: 1 1 100%; }
+  .gt-send-wrap .vl-field-note:not(:empty) { margin-left: 0; }
   .side-head .grp-k { line-height: var(--vl-control-h); }
   .side-head .grp-v .vl-check { min-height: var(--vl-control-h); }
-  .plan { height: 60vh; min-height: 20rem; border-bottom: var(--vl-rule-thin) solid var(--vl-ink); }
+  .plan { height: 60vh; min-height: 20rem; border-bottom: var(--vl-rule-thin) solid var(--vl-divider); }
   .side { overflow: visible; }
   .side-head { position: static; }
   .frame.vl-tool-index-row { padding-block: var(--vl-s1); line-height: 24px; }
-  .cut { height: 28rem; border-top: var(--vl-rule-thin) solid var(--vl-ink); }
+  .cut { height: 28rem; border-top: var(--vl-rule-thin) solid var(--vl-divider); }
   .cut-head { padding-top: var(--vl-s1); flex-wrap: wrap; }
   #cutName, #cutLoc { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .cut-head .vl-tabs { margin-left: calc(-1 * var(--vl-s2)); flex: 1 1 100%; }
@@ -2169,9 +2279,25 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
   .block .vl-titleblock-cell { padding-inline: var(--vl-s2); }
   .vl-titleblock { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 }
-/* A phone: the name takes its own row, over the two controls. */
+/* A phone: the name takes its own row, over the two controls, and so does the
+   note with its button. */
 @media (max-width: 560px) {
   .head .vl-tool-head-id { flex: 1 1 100%; align-items: flex-start; }
+  .head-end--send { flex-wrap: wrap; justify-content: flex-end; }
+  .gt-send-wrap { flex: 1 1 100%; }
+  /* The compact frame, from the first layout at this width: its class comes a
+     frame later, and with the wide frame until then the page can be wider than
+     the window, and a sideways scroll bar lifts the hosted bar for that frame. */
+  .vl-zones { --vl-zones-band: var(--vl-s2); }
+  .vl-zones-edge--left, .vl-zones-edge--right { display: none; }
+}
+/* Dark only. The mark drops its tile and stands on the header. The drawing
+   lies on the board, so its boxes stand out as sheets. */
+@media screen {
+  [data-vl-scheme="dark"] .vl-tool-head-mark > rect:first-of-type { fill: none; }
+  [data-vl-scheme="dark"] .vl-tool-head-mark g[stroke="var(--vl-sheet-caution)"] { stroke: var(--vl-dark-caution); }
+  [data-vl-scheme="dark"] { --gt-pending: var(--vl-ink-55); }
+  [data-vl-scheme="dark"] .plan { background-color: var(--vl-ground); }
 }
 </style>
 </head>
@@ -2191,8 +2317,8 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
            hairlines stop resolving, so this one is never drawn below 40.
            Geometry is the brand handoff's, coordinate for coordinate; do not
            tidy the paths. The colours are --vl-sheet-*, the light theme's own
-           values, which the dark scheme never moves: the mark carries its own
-           dark ground, so it looks the same in both. -->
+           values, which the dark scheme never moves: light lines on a dark
+           tile. In dark the tile goes, by the dark rules in the stylesheet. -->
       <svg class="vl-tool-head-mark" viewBox="0 0 24 24" width="44" height="44" role="img" aria-label="groundtrack" data-vl-help="groundtrack">
         <rect x="0.8" y="0.8" width="22.4" height="22.4" fill="var(--vl-sheet-ink)"></rect>
         <g transform="rotate(90 12 12) translate(24,0) scale(-1,1)">
@@ -2520,7 +2646,7 @@ button[data-vl-help][aria-disabled=true] { cursor: help; }
       var wBtn = washBtns[w];
       wBtn.setAttribute('aria-pressed', String(washes));
       var wLabel = wBtn.querySelector('[data-vl-wash-label]');
-      if (wLabel) wLabel.textContent = washes ? 'WASHES: 7%' : 'WASHES: OFF';
+      if (wLabel) wLabel.textContent = washes ? 'WASHES: ON' : 'WASHES: OFF';
     }
   }
   vellum.syncControls = syncControls;
@@ -3540,7 +3666,7 @@ const Groundtrack = (() => {
    * narrow: it is enough only while no author text reaches an HTML attribute,
    * where the double quote would end the value. The page keeps that bargain —
    * every interpolated attribute holds a node id, an index or a fixed class
-   * name — and SECURITY.md states the pairing. tests/groundtrack-fold.test.mjs
+   * name — and SECURITY.md states the pairing. tests/groundtrack-fold.test.mts
    * pins both halves, the escaping and the passing through, so widening it is
    * a visible test change rather than a quiet one.
    */
@@ -5676,10 +5802,11 @@ function start() {
       ? '<span class="nd-count chip-help" data-vl-help="Frames of this node open now">' + count.text + '</span>'
       : '';
     return (
-      '<div class="' + cls + '" data-node="' + id + '" style="left:' + p.x + 'px;top:' + p.y +
+      '<div class="' + cls + '" data-node="' + id + '" tabindex="0" role="button" aria-labelledby="nd-name-' + id + '"' +
+      (id === S.open ? ' aria-current="true"' : '') + ' style="left:' + p.x + 'px;top:' + p.y +
       'px;width:' + LAYOUT.width + 'px">' +
       '<div class="nd-top"><span class="vl-label chip-help" data-vl-help="' + HELP.role + '">' + esc(n.role) + '</span>' + countChip + chip + '</div>' +
-      '<div class="nd-name">' + esc(n.name) + '</div>' +
+      '<div class="nd-name" id="nd-name-' + id + '">' + esc(n.name) + '</div>' +
       '<div class="nd-loc">' + esc(n.loc) + '</div>' +
       '<div class="nd-ch">' + channelKey('success') + '<span>' + esc(ch.success || '—') + '</span>' +
       channelKey('error') + '<span>' + E + '</span>' + channelKey('requirements') + '<span>' + R + '</span></div>' +
@@ -5795,8 +5922,12 @@ function start() {
   }
 
   function drawErrPath(st) {
-    if (!st.errorPath.length) return '<div class="vl-annot">nothing has thrown</div>';
-    return st.errorPath
+    /* The replay drops an error once it is settled. The panel keeps the last
+       one, so the end of a run still says what was thrown and who caught it. */
+    let path = st.errorPath;
+    for (let i = S.at - 1; !path.length && i >= 0; i--) path = S.states[i].errorPath;
+    if (!path.length) return '<div class="vl-annot">nothing has thrown</div>';
+    return (st.errorPath.length ? '' : '<div class="vl-annot">earlier in this run</div>') + path
       .map(function (e) {
         const who = e.nodeId ? PROG.nodes[e.nodeId].name : 'the top';
         const tag = e.tag ? ' <b>' + esc(e.tag) + '</b>' : '';
@@ -6031,13 +6162,19 @@ function start() {
     else if (r.bottom > bottom) box.scrollTop += r.bottom - bottom;
   }
 
+  let refocusing = false;
   function render() {
     hideHelp(); /* the element under the pointer is about to be replaced */
     const st = S.states[S.at];
     const reach = reachable();
     $('title').textContent = PROG.title;
     $('runBlurb').textContent = SHEET.presets[S.run].blurb;
+    /* The drawing is rebuilt, so the node that had the keyboard's focus takes it
+       back, where it stands: a run that plays never pans to it. */
+    const focused = document.activeElement && document.activeElement.closest('#canvas .nd');
     setHtml($('canvas'), drawWires(st, reach) + LAYOUT.order.map(id => nodeBox(id, st, reach)).join(''));
+    const again = focused && $('canvas').querySelector('.nd[data-node="' + CSS.escape(focused.getAttribute('data-node')) + '"]');
+    if (again) { refocusing = true; again.focus({ preventScroll: true }); refocusing = false; }
     applyTransform();
     setHtml($('tree'), drawTree());
     setHtml($('stack'), drawStack(st));
@@ -6402,6 +6539,26 @@ function start() {
       render();
     }
   });
+  /* The keyboard's way to the same: Tab to a node, Enter or Space opens it. */
+  plan.addEventListener('keydown', function (e) {
+    const nd = (e.key === 'Enter' || e.key === ' ') && e.target.closest('.nd');
+    if (!nd) return;
+    e.preventDefault();
+    e.stopPropagation();
+    S.open = nd.getAttribute('data-node');
+    render();
+  });
+  /* A focused node off the pane is panned in. The browser would scroll the
+     pane instead, which the pan does not know about. */
+  plan.addEventListener('focusin', function (e) {
+    const nd = e.target.closest('.nd');
+    if (!nd || drag || refocusing) return;
+    plan.scrollLeft = plan.scrollTop = 0;
+    const b = plan.getBoundingClientRect(), r = nd.getBoundingClientRect(), gap = 12;
+    const shift = function (lo, hi, from, to) { return lo < from + gap || hi - lo > to - from ? from + gap - lo : hi > to - gap ? to - gap - hi : 0; };
+    const x = shift(r.left, r.right, b.left, b.right), y = shift(r.top, r.bottom, b.top, b.bottom);
+    if (x || y) { S.panX += x; S.panY += y; applyTransform(); }
+  });
   plan.addEventListener('pointercancel', function () {
     drag = null;
     plan.classList.remove('grabbing');
@@ -6513,9 +6670,12 @@ function start() {
     tourFrame.style.top = box.top + 'px';
     tourFrame.style.width = box.width + 'px';
     tourFrame.style.height = box.height + 'px';
-    const at = G.tourCardAt(box, tourCard.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight });
-    tourCard.style.left = at.left + 'px';
-    tourCard.style.top = at.top + 'px';
+    /* An app's own controls may cover the window's edges: the card is placed in what they leave. */
+    const safe = window.pageLink?.safeArea ?? { top: 0, right: 0, bottom: 0, left: 0 };
+    const at = G.tourCardAt(new DOMRect(box.x - safe.left, box.y - safe.top, box.width, box.height), tourCard.getBoundingClientRect(),
+      { width: window.innerWidth - safe.left - safe.right, height: window.innerHeight - safe.top - safe.bottom });
+    tourCard.style.left = at.left + safe.left + 'px';
+    tourCard.style.top = at.top + safe.top + 'px';
   }
   function showStop(i) {
     tourAt = Math.max(0, Math.min(TOUR.length - 1, i));
@@ -6617,7 +6777,9 @@ function start() {
   function getHostState() {
     const maxMove = Math.max(0, S.states.length - 1);
     const runObj = SHEET.presets[S.run];
+    const note = document.querySelector('[data-send-note]')?.value;
     return {
+      ...(note !== undefined ? { note } : {}),
       graphId: SHEET.id,
       runIndex: S.run,
       runName: runObj ? runObj.name : '',
@@ -6633,6 +6795,8 @@ function start() {
 
   function setHostState(next) {
     if (!next || typeof next !== 'object') return;
+    const noteEl = document.querySelector('[data-send-note]');
+    if (noteEl && typeof next.note === 'string') noteEl.value = next.note;
     hydrating = true;
     try {
       stopPlaying();
@@ -6751,36 +6915,50 @@ function start() {
     if (!headEnd || headEnd.querySelector('[data-send]')) return;
     const wrap = document.createElement('div');
     wrap.className = 'gt-send-wrap';
-    const noteEl = document.createElement('input');
-    noteEl.type = 'text';
-    noteEl.className = 'vl-input gt-send-note';
+    function add(tag, className, text) {
+      const el = document.createElement(tag);
+      el.className = className;
+      if (tag === 'button') el.type = 'button';
+      if (text) el.textContent = text;
+      wrap.appendChild(el);
+      return el;
+    }
+    const noteEl = add('input', 'vl-input gt-send-note');
     noteEl.placeholder = 'Note for agent (optional)';
     noteEl.setAttribute('aria-label', 'Note for agent');
     noteEl.setAttribute('data-send-note', '');
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'vl-tool-chip vl-tool-chip--on';
+    noteEl.setAttribute('aria-describedby', 'gt-storage');
+    noteEl.addEventListener('input', () => { window.pageLink.saveState(getHostState()); });
+    const btn = add('button', 'vl-tool-chip vl-tool-chip--on', 'Send view to agent');
     btn.setAttribute('data-send', '');
-    btn.textContent = 'Send view to agent';
-    const statusEl = document.createElement('span');
-    statusEl.className = 'vl-field-note';
+    const resetEl = add('button', 'vl-tool-chip vl-tool-chip--ghost reset', 'Reset');
+    const statusEl = add('span', 'vl-field-note');
     statusEl.setAttribute('aria-live', 'polite');
+    const storage = add('span', 'vl-field-note gt-storage', window.pageLink.isQuiet
+      ? 'This card keeps your note until you press Reset.'
+      : 'Brigade saves your note on this computer until you press Reset.');
+    storage.id = 'gt-storage';
     btn.addEventListener('click', async function () {
       const st = getHostState();
       const activeNodeId = S?.open ?? null;
       const note = noteEl.value.trim();
       const summary = `Groundtrack view: ${PROG.title} — graph "${st.graphId}", run "${st.runName}" (${st.runIndex}), move ${st.move}/${st.maxMove}, view ${st.view}, tab ${st.tab}${st.layer ? `, layer ${st.layer}` : ''}${activeNodeId ? `, node ${activeNodeId}` : ''}${note ? `\nNote: ${note}` : ''}`;
       const payload = { kind: 'groundtrack', state: st, activeNodeId, note };
+      statusEl.textContent = '';
       const res = await window.pageLink.send(summary, payload);
       if (res === true || (res && typeof res === 'object' && res.ok)) {
         statusEl.textContent = 'Sent.';
-      } else {
+      } else if (!window.pageLink.wasKept) {
         statusEl.textContent = 'Could not send right now.';
       }
     });
-    wrap.appendChild(noteEl);
-    wrap.appendChild(btn);
-    wrap.appendChild(statusEl);
+    const start = getHostState();
+    resetEl.addEventListener('click', () => {
+      setHostState({ ...start, note: '' });
+      statusEl.textContent = '';
+      window.pageLink.saveState(null, { reset: true });
+    });
+    headEnd.classList.add('head-end--send');
     headEnd.insertBefore(wrap, tourBtn || $('schemeToggle'));
   }
 

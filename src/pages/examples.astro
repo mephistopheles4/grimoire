@@ -1,9 +1,13 @@
 ---
-// The gallery's front page on this site. The gallery itself is built from main and
-// copied into gallery/ at deploy, with its own generated index.
+// The one list of the example pages in public/gallery/; public/_redirects sends /gallery/ here.
+import { readdirSync } from 'node:fs';
 import Page from '../layouts/Page.astro';
-import { SKILLS, EXAMPLES, MARKS, url, gallery } from '../site.js';
+import { SKILLS, EXAMPLES, DRAWS, MARKS, url, gallery } from '../site.js';
 import '../styles/doc.css';
+
+// A page a refresh brings in has to be named in EXAMPLES, or no list would show it.
+const unlisted = readdirSync('public/gallery').filter(name => !(name in EXAMPLES));
+if (unlisted.length) throw new Error(`public/gallery/ holds ${unlisted.join(', ')}, which EXAMPLES in src/site.js does not name. NEXT: add it there with its skill and a title.`);
 
 const bySkill = SKILLS.map(s => ({ ...s, pages: Object.entries(EXAMPLES).filter(([, e]) => e.skill === s.slug) })).filter(s => s.pages.length);
 const mark = slug => MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="true" focusable="false" ');
@@ -13,13 +17,19 @@ const mark = slug => MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="
     <div class="head">
       <h1>Example pages</h1>
       <p class="say">See one before you install anything.</p>
-      <p class="lede">Each page here was drawn by one of grimoire’s skills. Each is one file that opens on its own, with nothing to install. <a href={gallery('')}>The gallery lists them all</a>, as the build finds them.</p>
+      <p class="lede">Each page here was drawn by one of grimoire’s skills. Each is one file that opens on its own, with nothing to install. They open in light; the moon button on each turns it dark.</p>
     </div>
     {bySkill.map(s => (
       <section class="more" aria-labelledby={`ex-${s.slug}`}>
-        <h2 id={`ex-${s.slug}`} class="ex-h"><Fragment set:html={mark(s.slug)} /><a href={url(`${s.slug}/`)}>{s.slug}</a></h2>
+        <h2 id={`ex-${s.slug}`} class="ex-h"><Fragment set:html={mark(s.slug)} />{s.slug}</h2>
+        <p class="draws">{DRAWS[s.slug]} <a href={url(`${s.slug}/`)}>How {s.slug} works</a></p>
         <ul>
-          {s.pages.map(([name, e]) => <li><a href={gallery(name)}>{e.title}<code>{name}</code></a></li>)}
+          {s.pages.map(([name, e]) => (
+            <li><a href={gallery(name)}>
+              <img src={url(`plates/${name.replace(/html$/, 'webp')}`)} width="1440" height="900" alt="" loading={s.slug === 'groundtrack' ? 'lazy' : 'eager'} />
+              <span class="text">{e.title}<span class="what">{e.say}</span></span>
+            </a></li>
+          ))}
         </ul>
       </section>
     ))}
@@ -29,6 +39,13 @@ const mark = slug => MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="
 <style>
   .head { padding-bottom: var(--vl-s4); }
   .ex-h { display: flex; gap: var(--vl-s2); align-items: center; }
-  .ex-h a { color: var(--vl-ink); text-decoration: none; }
-  .ex-h a:hover { text-decoration: underline; text-decoration-thickness: var(--vl-rule-thin); }
+  .draws { margin-top: var(--vl-s1); max-width: 68ch; }
+  .more li a { display: flex; flex-direction: column; padding: 0; }
+  .more img { display: block; width: 100%; height: auto; border-bottom: var(--vl-rule-hair) solid var(--vl-ink-30); }
+  .text { padding: var(--vl-s2) var(--vl-s3); }
+  .what { display: block; margin-top: var(--vl-s1); font-weight: 400; font-size: var(--vl-t-annot); color: var(--vl-ink-80); }
+  /* The lower bound leaves a phone its one column. */
+  @media (min-width: 641px) and (max-width: 1000px) {
+    .more ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
 </style>

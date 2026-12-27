@@ -72,19 +72,29 @@ export const HOSTS = [
   },
 ];
 
-/** The example pages the gallery publishes, by file name under gallery/. */
+/**
+ * The example pages the gallery publishes, by file name under gallery/. `say` is what a visitor sees on the page.
+ * Each has its picture at plates/<the same name>.webp; README.md, under The gallery, says how to take them.
+ */
 export const EXAMPLES = {
-  'docs-decisions-publish-eagle-eye.html': { skill: 'eagle-eye', title: 'The decision to publish this repository' },
-  'skills-eagle-eye-examples-eagle-eye-skill.html': { skill: 'eagle-eye', title: 'eagle-eye, about itself' },
-  'docs-decisions-portable-skill.html': { skill: 'eagle-eye', title: 'What is left after npx skills add' },
-  'skills-groundtrack-examples-pr-313.html': { skill: 'groundtrack', title: 'A pull request, stepped through' },
-  'docs-examples-realtime-shadows.html': { skill: 'groundtrack', title: 'A larger pull request, 88 nodes on seven sheets' },
-  'skills-groundtrack-examples-map-300-woodwork.html': { skill: 'groundtrack', title: 'A plan, before the work: ship the woodwork' },
-  'skills-groundtrack-examples-greet.html': { skill: 'groundtrack', title: 'The worked example: greet a user' },
-  'skills-contract-examples-release-notes.html': { skill: 'contract', title: 'An interview for a release-notes skill' },
+  'docs-decisions-publish-eagle-eye.html': { skill: 'eagle-eye', title: 'The decision to publish this repository', say: 'Eight linked decisions, from the licence to the install route. Change one and see what it does to the rest.' },
+  'skills-eagle-eye-examples-eagle-eye-skill.html': { skill: 'eagle-eye', title: 'eagle-eye, about itself', say: 'The thirteen decisions behind the skill, drawn with the skill.' },
+  'docs-decisions-portable-skill.html': { skill: 'eagle-eye', title: 'What is left after npx skills add', say: 'Four decisions about making a skill work in agents other than Claude Code.' },
+  'skills-groundtrack-examples-pr-313.html': { skill: 'groundtrack', title: 'A pull request, stepped through', say: 'One change as a call graph on two sheets. Press Play to step through it.' },
+  'docs-examples-realtime-shadows.html': { skill: 'groundtrack', title: 'A larger pull request, 88 nodes on seven sheets', say: 'How a big change looks: seven entry points, each with its own graph to step through.' },
+  'skills-groundtrack-examples-map-300-woodwork.html': { skill: 'groundtrack', title: 'A plan and how it went: ship the woodwork', say: 'One plan’s tickets as a call graph: how it went, and four ways it could have gone wrong.' },
+  'skills-groundtrack-examples-greet.html': { skill: 'groundtrack', title: 'The worked example: greet a user', say: 'The smallest one: two functions, and a call that can fail. A good first look.' },
+  'skills-contract-examples-release-notes.html': { skill: 'contract', title: 'An interview for a release-notes skill', say: 'An offer letter with seven terms to agree, one question at a time.' },
 };
 
 export const gallery = name => url(`gallery/${name}`);
+
+/** What each skill that has examples draws, for the head of its group on the Examples page. */
+export const DRAWS = {
+  contract: 'An interview that agrees what a new skill should do.',
+  'eagle-eye': 'A grid of linked decisions and their options.',
+  groundtrack: 'A call graph you can play step by step.',
+};
 
 /**
  * The seven skills, in plate order: the order of the marks at the top of main's README. `plate` is the picture on the home page and at the top of the skill's page;
@@ -107,13 +117,13 @@ export const SKILLS = [
   {
     slug: 'contract',
     say: 'Agree the terms first. The prompt is build output.',
-    plate: { src: 'plates/contract-release-notes.webp', w: 1440, h: 900, kind: 'live page', alt: 'The contract interview for a release-notes skill: an offer letter with the job’s terms underlined to agree, and a count of terms answered', page: 'skills-contract-examples-release-notes.html' },
+    plate: { src: 'plates/skills-contract-examples-release-notes.webp', w: 1440, h: 900, kind: 'live page', alt: 'The contract interview for a release-notes skill: an offer letter with the job’s terms underlined to agree, and a count of terms answered', page: 'skills-contract-examples-release-notes.html' },
     plateText: 'An interview, one question at a time, written down as the contract a skill is generated from.',
       },
   {
     slug: 'eagle-eye',
     say: 'A decision is made once it has been seen against the whole system.',
-    plate: { src: 'plates/eagle-eye-publish.webp', w: 1440, h: 900, kind: 'live page', alt: 'The eagle-eye page for the decision to publish this repository: eight decisions as rows, their options as cells, the chosen option in each row outlined, and the verdict “as chosen” below', page: 'docs-decisions-publish-eagle-eye.html' },
+    plate: { src: 'plates/docs-decisions-publish-eagle-eye.webp', w: 1440, h: 900, kind: 'live page', alt: 'The eagle-eye page for the decision to publish this repository: eight decisions as rows, their options as cells, the chosen option in each row outlined, and the verdict “as chosen” below', page: 'docs-decisions-publish-eagle-eye.html' },
     plateText: 'The decision to publish this repository. Click an option and watch the grid recolour. eagle-eye drew it, about itself.',
     sheets: [
       { src: 'plates/eagle-eye-sheet-1.svg', w: 800, h: 1702, alt: 'Sheet 1 of 3, the eagle-eye page, part by part, after an option changes to Prompt-only and the verdict is “does not hold”. The parts are listed below.' },
@@ -137,7 +147,7 @@ export const SKILLS = [
   {
     slug: 'groundtrack',
     say: 'A reader who did not write a change cannot see its shape.',
-    plate: { src: 'plates/groundtrack-pr-313.webp', w: 1440, h: 900, kind: 'live page', alt: 'The groundtrack page for pull request 313: a call graph of six parts, the source of the selected part below it, and its call stack, arguments and error path beside it', page: 'skills-groundtrack-examples-pr-313.html' },
+    plate: { src: 'plates/skills-groundtrack-examples-pr-313.webp', w: 1440, h: 900, kind: 'live page', alt: 'The groundtrack page for pull request 313: a call graph of six parts, the source of the selected part below it, and its call stack, arguments and error path beside it', page: 'skills-groundtrack-examples-pr-313.html' },
     plateText: 'A pull request, stepped through: what calls what, what each part hands back, and where it can break.',
     sheets: [
       { src: 'plates/groundtrack-sheet-1.svg', w: 800, h: 1954, alt: 'Sheet 1 of 3, the groundtrack page, part by part, at move 5 of the run “no such user”. The parts are listed below.' },
