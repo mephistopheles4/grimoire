@@ -18,7 +18,8 @@ const POWERSHELL = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'Wi
 export const NETWORK_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
-  "$rows = foreach ($r in @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -AddressFamily IPv4)) {",
+  // Asked for a prefix that no route has, Get-NetRoute fails, and no default route would read as `unread`.
+  "$rows = foreach ($r in @(Get-NetRoute -AddressFamily IPv4 | Where-Object { $_.DestinationPrefix -eq '0.0.0.0/0' })) {",
   '  $i = Get-NetIPInterface -InterfaceIndex $r.InterfaceIndex -AddressFamily IPv4',
   "  $a = Get-NetAdapter -InterfaceIndex $r.InterfaceIndex -ErrorAction SilentlyContinue",
   "  $ip = Get-NetIPAddress -InterfaceIndex $r.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.AddressState -eq 'Preferred' } | Select-Object -First 1",

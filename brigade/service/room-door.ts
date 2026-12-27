@@ -600,6 +600,9 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     }
   }
 
+  /** What a read of the network said, with this computer's addresses and `moves` from before it began. */
+  type Read = { network: Network; seen: string; moves: number }
+
   /** The computer may be on another network now. */
   function moved(): void {
     mayHaveMoved = true
@@ -651,8 +654,9 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
    * Reads the network that `on` was pressed on, and keeps its place. Another place than before, or a first one, takes a
    * new certificate, and who joined by address before joins again with the new code. After a sleep while it read, nobody knows where the press was: no place is kept.
    */
-  async function placeForOn(): Promise<Network | undefined> {
+  async function placeForOn(): Promise<Read | undefined> {
     const begun = sleeps
+    const from = { seen: interfaces(), moves }
     const network = await networkForOn()
     const isSure = !hasSlept() && sleeps === begun
     const place = isSure && !('refused' in network) ? network.place : undefined
@@ -664,14 +668,13 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       kept = place
     }
     isDropped = !isSure
-    return isSure ? network : undefined
+    return isSure ? { network, ...from } : undefined
   }
 
-  /** Listens when the switch is on and this network allows, and says why not when it doesn't. `given` is the network that `on` has just read. */
-  async function check(given?: Network): Promise<void> {
+  /** Listens when the switch is on and this network allows, and says why not when it doesn't. `given` is what `on` has just read. */
+  async function check(given?: Read): Promise<void> {
     // Before the wait for the lock: a sleep in it is one that `given` was read before.
     const begun = sleeps
-    const movesBegun = moves
     if (!isOn || isClosed) {
       stop('off')
       letGo()
@@ -696,24 +699,24 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     // A sleep since the check began has closed the room and asked for a check of its own.
     const isStale = () => hasSlept() || sleeps !== begun
     if (isStale()) return
-    const isStill = () => server !== undefined && !mayHaveMoved && interfaces() === atInterfaces
-    const seen = interfaces()
-    const isFresh = !oneNetwork && at !== undefined && isStill() && now() - readAt < (options.rereadMs ?? REREAD_MS)
-    const network = given ?? (isFresh && at ? at : await networkNow())
+    /** The network of the open room, while nothing says that the computer moved. */
+    const still = () => (server && !mayHaveMoved && interfaces() === atInterfaces ? at : undefined)
+    const from = given ?? { seen: interfaces(), moves }
+    const fresh = !oneNetwork && now() - readAt < (options.rereadMs ?? REREAD_MS) ? still() : undefined
+    let network = given?.network ?? fresh ?? (await networkNow())
     if (isStale()) return
-    // A slow or failed read closes no room while nothing says that the computer moved. A place without the router's
-    // hardware address holds only while it is seen.
-    const isUnread = 'refused' in network && network.refused === 'unread'
-    if (isUnread && isStill() && (!oneNetwork || kept?.hardware !== undefined) && (own.context() || (cert && cert.endsAt > now()))) return
+    // A slow or failed read closes no room by itself. A place without the router's hardware address holds only while it is seen.
+    const held = 'refused' in network && network.refused === 'unread' && (!oneNetwork || kept?.hardware !== undefined) ? still() : undefined
+    if (held) network = held
     const refused = refusalOn(network)
     if ('refused' in network || refused) {
       stop(refused ?? 'unread')
       why = refused
       return
     }
-    if (!isFresh) {
-      if (moves === movesBegun) mayHaveMoved = false
-      atInterfaces = seen
+    if (!fresh && !held) {
+      if (moves === from.moves) mayHaveMoved = false
+      atInterfaces = from.seen
       readAt = now()
     }
     const isUp = server !== undefined && at?.address === network.address && at.name === network.name
@@ -1042,6 +1045,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
         if (lock.elsewhere()) return { ...status(), why: 'host' as const }
         hasSlept()
         setSwitch(true)
+        readAt = -Infinity
         await check(oneNetwork ? await placeForOn() : undefined)
         changed()
         return status()

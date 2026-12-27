@@ -745,6 +745,23 @@ test('GRIM-830: a slow or failed read closes no room on its one network, but for
   await until(() => isClosedFor(access, 'moved'), 'another network closes it at once');
 });
 
+// Holds incantation C70.
+test('GRIM-830: a change of address while on reads the network counts, so a read that then fails closes the room', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { access, held } = await serve({ on: false });
+  const { next } = gates(held);
+  const pressed = access.on();
+  const read = await next();
+  held.interfaces = 'b';
+  t.mock.timers.tick(LOOK_MS);
+  read();
+  await pressed;
+  held.gate = undefined;
+  held.network = { refused: 'unread' };
+  t.mock.timers.tick(RECHECK_MS);
+  await until(() => isClosedFor(access, 'unread'), 'closed');
+});
+
 test('M10: as on Windows, a sleep closes nothing', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const { access, port, held } = await serve({ oneNetwork: false });

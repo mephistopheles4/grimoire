@@ -223,7 +223,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C90.** While the phone is in the room and its page in front, the page holds a screen wake lock, where the browser has one, and asks again when it comes back.
 
-**C91.** On Windows the network is read when the room opens, at a change of this computer's addresses, at the next check after a sleep, and five minutes after the last good read. A slow or failed read closes no open room, on any system, but for one after a sleep or a change of address, and on macOS and Linux one where the router's hardware address is not known. Any other refusal closes it at once. So on Windows the room can stay open for about five minutes after the network turns Public with the same addresses, and longer while no read succeeds.
+**C91.** On Windows the network is read when the room opens, at a change of this computer's addresses, at the next check after a sleep, and five minutes after the last good read. A slow or failed read closes no open room, on any system, but for one after a sleep or a change of address that a look every 2 seconds saw, and on macOS and Linux one where the router's hardware address is not known. Any other refusal closes it at once. So with the same addresses a Windows room can stay open for about five minutes after its network is one it may not listen on (Public, another one, or behind a VPN), and longer while no read succeeds.
 
 **C92.** The Brigade service's log counts what dropped a phone: each refusal, each sound socket closed and each room closed, by reason, as fixed words and a count, at most one line a reason a minute, with no address, name or word.
 

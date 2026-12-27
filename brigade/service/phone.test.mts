@@ -2587,6 +2587,9 @@ test('GRIM-830: on Windows no slow or failed read closes an open room, but for o
   await check();
   await closes('unread');
   await reopen();
+  network = { refused: 'unread' };
+  for (let i = 0; i < 3; i++) await check();
+  assert.ok(access.listening(), 'a good read after the sleep makes up for it');
   held.interfaces = 'b';
   network = { refused: 'unread' };
   await check();
@@ -2602,29 +2605,87 @@ test('GRIM-830: on Windows no slow or failed read closes an open room, but for o
   await closes('unread');
 });
 
+/** Time that passes as usual, a look at a time, so that no gap in it reads as a sleep. */
+const passing = (t: TestContext, held: { now: number }) => async (ms: number) => {
+  for (let gone = 0; gone < ms; gone += LOOK_MS) {
+    held.now += LOOK_MS;
+    t.mock.timers.tick(LOOK_MS);
+    await new Promise(setImmediate);
+  }
+};
+
+// Holds incantation C91.
+test('GRIM-830: between two reads of the network a check still closes the room when another host took the lock or the certificate ended', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let isMine = true;
+  let reads = 0;
+  const readNetwork = async () => (reads++, { address: ADDRESS, name: NAME });
+  const locked = await serve({ readNetwork, lock: { take: async () => isMine, release: () => {}, holds: () => isMine, elsewhere: () => !isMine } });
+  isMine = false;
+  await passing(t, locked.held)(RECHECK_MS);
+  await wait(() => locked.access.listening() === undefined, 'the other host has the room');
+  assert.equal(reads, 1);
+  reads = 0;
+  const ended = await serve({ readNetwork, cert: { ...CERT, endsAt: Date.now() + 60 * 1000 } });
+  assert.ok(ended.access.listening());
+  await passing(t, ended.held)(2 * 60 * 1000);
+  await wait(() => ended.access.status().why === 'expired', 'the certificate has ended');
+  assert.equal(ended.access.listening(), undefined);
+});
+
+// Holds incantation C91.
+test('GRIM-830: a slow read keeps no room open whose certificate has ended', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let network: Network = { address: ADDRESS, name: NAME };
+  const { access, held } = await serve({ rereadMs: 0, readNetwork: async () => network, cert: { ...CERT, endsAt: Date.now() + 45 * 1000 } });
+  network = { refused: 'unread' };
+  await passing(t, held)(60 * 1000);
+  await wait(() => access.listening() === undefined && access.status().why === 'expired', 'closed');
+});
+
+// Holds incantation C91.
+test('GRIM-830: on Windows a read begun before a sleep does not vouch for the network after it', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const good = { address: ADDRESS, name: NAME };
+  let answer = async (): Promise<Network> => good;
+  const { access, held } = await serve({ rereadMs: 0, readNetwork: () => answer() });
+  let goes: (() => void) | undefined;
+  answer = () => new Promise(done => (goes = () => done(good)));
+  t.mock.timers.tick(RECHECK_MS);
+  await wait(() => goes !== undefined, 'a read is under way');
+  held.now += 60 * 1000;
+  t.mock.timers.tick(LOOK_MS);
+  answer = async () => ({ refused: 'unread' });
+  goes!();
+  await new Promise(setImmediate);
+  t.mock.timers.tick(RECHECK_MS);
+  await wait(() => access.listening() === undefined && access.status().why === 'unread', 'closed');
+});
+
 // Holds incantation C91.
 test('GRIM-830: on Windows an open room reads the network again after five minutes, and sooner after a sleep or a change of address', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   let network: Network = { address: ADDRESS, name: NAME };
   let reads = 0;
   const { access, held } = await serve({ readNetwork: async () => (reads++, network) });
-  /** Time that passes as usual, a look at a time. */
-  const passes = async (ms: number) => {
-    for (let gone = 0; gone < ms; gone += LOOK_MS) {
-      held.now += LOOK_MS;
-      t.mock.timers.tick(LOOK_MS);
-      await new Promise(setImmediate);
-    }
-  };
+  const passes = passing(t, held);
   assert.equal(reads, 1, 'read as it opens');
   await passes(4.5 * 60 * 1000);
   assert.equal(reads, 1, 'and not at each check');
   held.now += 60 * 1000;
   t.mock.timers.tick(RECHECK_MS);
   await wait(() => reads === 2, 'read after a sleep');
+  await access.on();
+  assert.equal(reads, 3, 'read at each press of on');
   held.interfaces = 'b';
   t.mock.timers.tick(LOOK_MS);
-  await wait(() => reads === 3, 'read after a change of address');
+  await wait(() => reads === 4, 'read after a change of address');
+  network = { refused: 'unread' };
+  await passes(6.5 * 60 * 1000);
+  assert.ok(reads >= 6, 'a read that failed is tried again at the next check');
+  assert.ok(access.listening(), 'and leaves the room open');
+  network = { address: ADDRESS, name: NAME };
+  await passes(RECHECK_MS);
   network = { refused: 'public' };
   await passes(5.5 * 60 * 1000);
   await wait(() => access.listening() === undefined && access.status().why === 'public', 'a network turned Public closes it by then');

@@ -357,7 +357,7 @@ export function phoneLink(text: unknown): string | undefined {
 export const PHONE_WHY_SAYS: { [why in PhoneWhy]: string } = {
   public: 'This network is not marked Private in Windows, so nothing listens. Mark it Private in Windows settings, or use another network.',
   adapter: 'Multiplayer needs one Wi-Fi or Ethernet network. Nothing listens.',
-  unread: 'The computer took too long to say which network it is on, as can happen when it is busy, so nothing listens yet. It is asked again every 30 seconds.',
+  unread: 'This computer did not say which network it is on, which can happen when it is busy, so nothing listens yet. It is asked again every 30 seconds.',
   moved: 'This computer is not on the network you turned multiplayer on for, so nothing listens. Go back to that network, or turn multiplayer off and on to use it here.',
   unsupported: 'Multiplayer works on Windows, macOS and Linux.',
   port: 'The phone port is in use, so nothing listens.',
