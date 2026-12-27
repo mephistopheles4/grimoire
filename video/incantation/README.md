@@ -1,6 +1,6 @@
 # How Incantation works: an explainer video
 
-A film of one evening with Incantation, about a minute and a half long, made in
+A film of one evening with Incantation, about two and a half minutes long, made in
 [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0), with
 the three chats speaking in Incantation's own Phonon voices, made on this
 computer, and the narrator and the two people in Gemini voices made through
@@ -47,8 +47,10 @@ node make.mts times
 ```
 
 `times` writes each line's start and length into `index.html`, from the real
-lengths and the gaps in `lines.json`. The pictures follow the lines, so a gap
-is the one number to change when a scene feels rushed or slow.
+lengths and the gaps in `lines.json`. Each step, walk and light change in
+`index.html` is set from the line that names it, in one block of named times
+("what happens when"). To slow a step down, move its time there, and make the
+gap before the next line long enough to hold it.
 
 ### 2. The page
 
