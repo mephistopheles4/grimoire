@@ -3,8 +3,11 @@
 // share: the mic with the browser's echo canceller, noise suppression and gain control, its 16 kHz
 // frames from /worklet.js, and each line and each other speaker's voice played in the same AudioContext,
 // so the canceller has what the page plays as its reference; and the repair of that AudioContext when it stops (GRIM-327, GRIM-663).
-function micAndSpeaker() {
+/** `tells` asks the worklet for its words too, `silent`, `sound` and `beat` (worklet.js). */
+function micAndSpeaker(given) {
   'use strict';
+
+  const tells = given?.tells === true;
 
   const openMic = echoCancellation => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
 
@@ -29,7 +32,7 @@ function micAndSpeaker() {
    */
   async function hear(ctx, stream, samples) {
     await ctx.audioWorklet.addModule('/worklet.js');
-    const mic = samples === undefined ? new AudioWorkletNode(ctx, 'grimoire-mic') : new AudioWorkletNode(ctx, 'grimoire-mic', { processorOptions: { samples } });
+    const mic = new AudioWorkletNode(ctx, 'grimoire-mic', { processorOptions: { ...(samples !== undefined && { samples }), ...(tells && { tells }) } });
     mic.port.onmessage = () => {};
     const unheard = ctx.createGain();
     unheard.gain.value = 0;

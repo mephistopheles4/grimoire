@@ -11,6 +11,7 @@ typography:
   group: { fontSize: 14px, lineHeight: 20px, fontWeight: 600 }
   mark: { fontSize: 11px }
   phone-field: { fontSize: 16px }
+  window-state: { fontSize: 40px, fontWeight: 600 }
 components:
   sign-button: { backgroundColor: "{colors.ground}", textColor: "{colors.text}", rounded: "{rounded.control}", size: 40px }
   sign-button-muted: { backgroundColor: "{colors.solid}", textColor: "{colors.on-solid}" }
@@ -42,4 +43,5 @@ Map: creature.js
 Map: page.css
 Map: speakers.html
 Map: phone.css
+Map: float.js
 Full: .impeccable/design-full.md (read a section when you need its detail)

@@ -7,7 +7,7 @@ command, the site build, and the table that says which renderer owns which
 artifact — and the scripts that draw the skill READMEs' sheets, with what they share
 in `scripts/lib/vellum-sheet.mts` and `scripts/lib/page-sheets.mts`. `scripts/try-voice-page.mts` serves the Incantation voice page from
 the checkout's own code, on a Brigade service of its own, for a live try in a browser or
-Claude Desktop's Browser pane. `scripts/claude-page-check.mts` checks what Claude Code does with a call
+Claude Desktop's Browser pane, and `scripts/try-phone-room.mts` the phone's page, to a phone at a USB cable. `scripts/claude-page-check.mts` checks what Claude Code does with a call
 from a page in the chat. `skills/groundtrack/scripts/` holds that skill's renderer and the one
 module it inlines into the page. `skills/contract/scripts/` holds the contract
 skill's interview script, the one module it shares with the hiring page,
