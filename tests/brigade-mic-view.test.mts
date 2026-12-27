@@ -4,7 +4,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EASE_STEPS, FRESH_MS, HUES, WORDS, colorAt, commandFile, homeFrom, labelOf, levelsFile, micFile, micNote, mix, parseLevels, toggleFor, voicesFile, voicesNote } from '../brigade/mic-view.ts';
+import { EASE_STEPS, FRESH_MS, HUES, WORDS, colorAt, commandFile, hiddenFile, homeFrom, labelOf, levelsFile, micFile, micNote, mix, parseLevels, toggleFor, voicesFile, voicesNote } from '../brigade/mic-view.ts';
+import { hiddenPath } from '../skills/incantation/scripts/lib.mjs';
 import { micPath, voicesPath } from '../skills/incantation/scripts/phone.mjs';
 
 const NOW = 1_700_000_000_000;
@@ -57,6 +58,12 @@ test('the two files are in the listener\'s run folder under the person\'s home, 
   assert.equal(commandFile('C:\\Users\\someone\\'), 'C:\\Users\\someone\\.grimoire\\incantation\\run\\command');
   assert.equal(levelsFile('/home/someone'), '/home/someone/.grimoire/incantation/run/levels');
   assert.equal(commandFile('/home/someone/'), '/home/someone/.grimoire/incantation/run/command');
+});
+
+// Holds incantation C26.
+test('the band keeps a press of Hide in the file that the listener removes as it starts', () => {
+  const home = process.platform === 'win32' ? 'C:\\Users\\someone' : '/home/someone';
+  assert.equal(hiddenFile(home), hiddenPath(home));
 });
 
 test('once the phone left, the band says how to get the PC\'s mic back, from the file the listener writes', () => {

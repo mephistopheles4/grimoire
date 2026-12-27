@@ -2,13 +2,15 @@ import { atom, read } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
 import {
-  BROWSER_SAYS, PANE_TOOL, SHOW_TOOL, askPage, hasPane, isTypedAway, showInPane,
+  BROWSER_SAYS, PANE_TOOL, SHOW_TOOL, askPage, hasPane, isTypedAway, refusalSays, showInPane,
 // @ts-ignore TS5097: Node needs the extension.
 } from './browser-panel.ts'
 // @ts-ignore TS5097: Node needs the extension.
+import { hostOs } from './mod/host.ts'
+// @ts-ignore TS5097: Node needs the extension.
 import { phoneSigner } from './mod/members.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { mayCommand, pageLink } from './phone-commands.ts'
+import { pageLink } from './phone-commands.ts'
 import {
   parseStart, startFile,
 // @ts-ignore TS5097: Node needs the extension.
@@ -19,7 +21,7 @@ import {
 } from './roster.ts'
 import type { VoiceInput } from './start-run.ts'
 import {
-  keepPageKey, listenScript, startedInput,
+  keepPageKey, startedInput,
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 
@@ -55,31 +57,6 @@ const PAGE_OFF = 'voicePageOff'
 const IN_DEFAULT = 'voicePageInDefault'
 
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
-
-/** What the mod answers `/incantation page-mic on` and `off` (incantation C28). */
-export const PAGE_MIC_SAYS = {
-  on: "The page's mic is on. From the next voice start, the Incantation page in a browser hears you while it is open.",
-  off: "The page's mic is off. From the next voice start, the PC's mic alone hears you. To forget it, remove this site's mic permission in the browser.",
-  elsewhere: 'Only what a person types changes it.\nNEXT: Type it at this computer or over Remote Control.',
-  failed: 'That could not be kept, so it is as it was. Try again.',
-} as const
-
-/** `/incantation page-mic on` or `off`: whether the page may hold the mic (incantation C28). Any other text is not this. */
-export function pageMicCommand(args: unknown): 'on' | 'off' | undefined {
-  const asked = typeof args === 'string' ? /^\s*page-mic\s+(on|off)\s*$/i.exec(args) : null
-  return asked ? (asked[1]!.toLowerCase() as 'on' | 'off') : undefined
-}
-
-/** Writes `pageMic` through the listener's own command, which needs no listener running; no file is written from here (the contract on GRIM-267). Counts only typed, here or over Remote Control. */
-async function setPageMic($: EngineInterface, asked: 'on' | 'off', origin: { kind?: string } | undefined): Promise<string> {
-  if (!mayCommand(origin)) return PAGE_MIC_SAYS.elsewhere
-  try {
-    const ran = await $.process.run(['node', listenScript($.plugin.root), `page-mic-${asked}`], { timeoutMs: 15_000 })
-    return ran.exitCode === 0 ? PAGE_MIC_SAYS[asked] : PAGE_MIC_SAYS.failed
-  } catch {
-    return PAGE_MIC_SAYS.failed
-  }
-}
 
 /** What `/incantation`'s args ask of the mod: the page, or whether it opens by itself. Any other text is the skill's. */
 /** `/incantation install` typed at this computer opens the page on the setup, and then goes on to the skill (incantation C64). */
@@ -130,22 +107,30 @@ export async function openVoicePage($: EngineInterface, inDefault = false, setup
   if (!inDefault && (await openInPane($, at, setup))) return VOICE_SAYS.beside
   const answer = await ask($, at, { open: { session: at.id, ...(setup && { setup }) } })
   if (answer === undefined) return BROWSER_SAYS.noAnswer
-  if ('refused' in answer) return answer.refused.endsWith('.') ? answer.refused : `${answer.refused}.`
+  if ('refused' in answer) return refusalSays(answer)
   return answer.said ?? BROWSER_SAYS.updating
 }
 
 /**
  * Whether a page that the owner did not just send somewhere opens in the default browser, also beside a Browser pane. Their last typed
- * choice decides. With none, it does while the page may hold the mic: Claude Desktop gives the pane no mic (GRIM-218).
+ * choice decides. With none, it opens beside the chat, where it is seen (GRIM-827), but on a Mac.
  */
 export async function opensInDefault($: EngineInterface): Promise<boolean> {
   const chosen = await $.store.get(IN_DEFAULT).catch(() => undefined)
   if (chosen === true || chosen === 'pane') return chosen === true
   // Without the pane every page opens there, so nothing is asked.
   if (!(await hasPane($))) return true
-  const at = await place($)
-  const answer = at && (await ask($, at, { isThere: { session: at.id } }))
-  return !(answer !== undefined && 'isPageMicOff' in answer && answer.isPageMicOff)
+  // Claude Desktop gives the pane no mic, and on a Mac the listener's own mic kept hearing Claude's lines. This Mac rule goes once its echo removal works there.
+  return (await hostOs($)) === 'macos'
+}
+
+/** How long the chat says where the page went, ms: the browser may open behind the app. */
+const SAID_MS = 15_000
+
+/** Opens a page that nobody pressed for, and says in the chat what came of it unless it is beside the chat (GRIM-827). */
+async function openUnasked($: EngineInterface, setup = false): Promise<void> {
+  const said = await openVoicePage($, await opensInDefault($), setup)
+  if (said !== VOICE_SAYS.beside) $.ui.toast(said, { timeoutMs: SAID_MS })
 }
 
 /** Voice has started in this chat: a page that is there goes on, and with none one opens. After a reload voice only goes on, so `mayOpen` is false: a page the owner closed stays closed. */
@@ -155,14 +140,14 @@ export async function showVoicePage($: EngineInterface, mayOpen: boolean): Promi
   const answer = await ask($, at, await startedInput($, at.id))
   // An older service says nothing of a page.
   if (!mayOpen || answer === undefined || 'refused' in answer || answer.isThere !== false) return
-  if ((await $.store.get(PAGE_OFF)) !== true) await openVoicePage($, await opensInDefault($))
+  if ((await $.store.get(PAGE_OFF)) !== true) await openUnasked($)
 }
 
-/** Whether an Incantation page is open in a browser. No answer is a no: the band is then the only sign that the mic is on. */
-export async function isPageThere($: EngineInterface): Promise<boolean> {
+/** Whether an Incantation page is open in a browser, or undefined when the service gave this chat no answer. */
+export async function isPageThere($: EngineInterface): Promise<boolean | undefined> {
   const at = await place($)
   const answer = at && (await ask($, at, { isThere: { session: at.id } }))
-  return answer !== undefined && 'isThere' in answer && answer.isThere === true
+  return answer !== undefined && 'isThere' in answer ? answer.isThere : undefined
 }
 
 /** The time of the last request that was taken. */
@@ -206,14 +191,12 @@ async function reply($: EngineInterface, asked: 'open' | 'default' | 'on' | 'off
 export function registerVoicePage(on: On): void {
   // `browser`, with `on`, `off` and `default`, is the mod's. All else goes on to the skill.
   on('command.run', { command: 'grimoire:incantation' }, async ($, e, next) => {
-    const mic = pageMicCommand(e.args)
-    if (mic !== undefined) return { text: await setPageMic($, mic, e.origin) }
     // The page walks the setup, and the skill checks Node and uv in the chat.
     if (isInstallCommand(e.args)) {
-      if (isHere(e.origin)) await opensInDefault($).then(inDefault => openVoicePage($, inDefault, true)).catch(() => undefined)
+      if (isHere(e.origin)) await openUnasked($, true).catch(() => undefined)
       return next(e)
     }
     const asked = voicePageCommand(e.args)
     return asked === undefined ? next(e) : { text: await reply($, asked, e.origin) }
-  }).catch(($, e, next) => (pageMicCommand(e.args) !== undefined ? { text: PAGE_MIC_SAYS.failed } : voicePageCommand(e.args) === undefined ? next(e) : { text: VOICE_SAYS.failed }))
+  }).catch(($, e, next) => (voicePageCommand(e.args) === undefined ? next(e) : { text: VOICE_SAYS.failed }))
 }

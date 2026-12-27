@@ -29,7 +29,7 @@ bypasses the runtime, never uses the harness as a raw model proxy, and never
 calls Google's Antigravity or model servers directly.
 
 `AGENTS.md` ("Antigravity: only through agy") states this rule for every agent
-working in the repository, and `tests/antigravity-only-agy.test.mjs` enforces
+working in the repository, and `tests/antigravity-only-agy.test.mts` enforces
 it across every non-test code file.
 
 ## Comparison with the terms
@@ -43,6 +43,7 @@ it across every non-test code file.
 | Runs edit-error checks and the pact's guard through Antigravity hooks | [`hooks.json`](../../hooks.json), [`brigade/service/edited.ts`](../../brigade/service/edited.ts) | Allowed — supported hooks interface. |
 | Reads plan usage by running `agy usage --json` | [`brigade/service/usage.ts`](../../brigade/service/usage.ts) | Allowed — the unmodified CLI handles its own auth and grimoire touches no token; the JSON output format is undocumented and may break. |
 | Reads Antigravity settings files for trusted folders and checks the plugin install path | [`brigade/service/trust.ts`](../../brigade/service/trust.ts), [`brigade/service/names.ts`](../../brigade/service/names.ts) | Allowed — not covered by Section 6's credential or runtime restrictions; returns local folder paths alone and never reads sign-in data. |
+| Adds Brigade's own rules to Antigravity's two permission lists, or takes them out, when a person runs `brigade/allow.mts` and types `yes` (GRIM-818) | [`brigade/allow-rules.ts`](../../brigade/allow-rules.ts) | Taken as allowed — not covered by Section 6's credential or runtime restrictions. One list is documented; the app's own is not, so it is never made, only added to. |
 | Runs several members in parallel on the owner's single account | [`brigade/service/acp.ts`](../../brigade/service/acp.ts), [`brigade/service/members.ts`](../../brigade/service/members.ts) | Allowed — the terms bar pooling across multiple users, not one owner running parallel sessions on their own account. |
 | Uses Claude models inside Antigravity | Antigravity's own model selection | Covered by Section 8 — Anthropic's terms apply to Claude models accessed through Antigravity. |
 
@@ -67,3 +68,5 @@ it across every non-test code file.
   ([ADR 0094](0094-a-terminal-claims-a-member-before-its-program-ends.md)).
 - **2026-12-25.** GRIM-724: a joined phone's press opens that window on the computer too.
   It is the same unmodified `agy`, typed into there.
+- **2026-12-27.** GRIM-818: a command that a person runs may write Brigade's own rules into
+  Antigravity's two permission lists, so that it stops asking before each call of a Brigade tool.

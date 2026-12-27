@@ -19,10 +19,12 @@ const CODE_EXTENSIONS = new Set([
 // The only non-test code files permitted to name `.gemini`:
 // - brigade/service/trust.ts reads the owner's local trust lists (folder paths alone)
 // - brigade/service/names.ts checks whether grimoire is installed under `.gemini/config/plugins`
+// - brigade/allow-rules.ts writes Brigade's own rules to the two permission lists, when a person runs brigade/allow.mts
 // - scripts/lib/load-surface.mts, rule 6c of the check, refuses `.gemini-plugin` at the repository root
 const ALLOWED_GEMINI_FILES = new Set([
   'brigade/service/trust.ts',
   'brigade/service/names.ts',
+  'brigade/allow-rules.ts',
   'scripts/lib/load-surface.mts',
 ]);
 

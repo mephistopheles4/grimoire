@@ -48,8 +48,11 @@ export const BROWSER_SAYS = {
 export const noKeySays = (isCopyOff: boolean): string =>
   `No browser was opened: this session can't show itself in the panel, as the Brigade service gave it no key.\nNEXT: ${keyStepSays(isCopyOff)} Then try again.`
 
+/** A refusal of the service's as the owner reads it, with its next step where it has one. */
+export const refusalSays = ({ refused, next }: { refused: string; next?: string }): string => `${refused.replace(/\.$/, '')}.${next === undefined ? '' : `\nNEXT: ${next}`}`
+
 /** One call for a page in a browser. Undefined when it failed on its way or in the service. */
-export async function askPage($: EngineInterface, engine: { config: string } & ({ browser: BrowserInput } | { voice: VoiceInput })): Promise<BrowserAnswer | { refused: string } | undefined> {
+export async function askPage($: EngineInterface, engine: { config: string } & ({ browser: BrowserInput } | { voice: VoiceInput })): Promise<BrowserAnswer | { refused: string; next?: string } | undefined> {
   return browserAnswer(await askStatus($, engine))
 }
 
@@ -96,6 +99,17 @@ export async function showInPane($: EngineInterface, link: string): Promise<bool
 
 /** Whether `/brigade`'s args ask for the panel in a browser. */
 export const isBrowserCommand = (args: unknown): boolean => typeof args === 'string' && args.trim().toLowerCase() === 'browser'
+
+/** Whether `/brigade`'s args ask how to allow Brigade's own tools. */
+export const isAllowCommand = (args: unknown): boolean => typeof args === 'string' && args.trim().toLowerCase() === 'allow'
+
+/** What `/brigade allow` answers: the command for a person to run. Nothing here runs it (GRIM-818). */
+export const allowSays = (root: string): string =>
+  `To stop the question before each call of a Brigade tool, run this in a terminal of your own:
+
+node "${root}/brigade/allow.mts" add
+
+It covers Claude Code, Codex and Antigravity; add --app=claude-code for this app alone. It shows each rule and what it lets happen with no question, and writes them once you type yes. "remove" in place of "add" takes them out.`
 
 /** The owner typed it over Remote Control: a browser here would leave a signed-in page where nobody is, so they get a link for their phone (GRIM-712). */
 export const isTypedAway = (origin: unknown): boolean => (origin as { kind?: unknown } | null | undefined)?.kind === 'bridge'

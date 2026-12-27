@@ -98,7 +98,9 @@ the full comparison).
 
 The only references to `.gemini` in code are the owner's local trust lists in
 `brigade/service/trust.ts` (which hand back folder paths alone, never sign-in
-data), the install-folder check in `brigade/service/names.ts`, and the
+data), the install-folder check in `brigade/service/names.ts`, Brigade's own
+rules in Antigravity's two permission lists, which `brigade/allow-rules.ts`
+writes only when a person runs `brigade/allow.mts`, and the
 `.gemini-plugin` entry in `scripts/lib/load-surface.mts`.
 
 `tests/antigravity-only-agy.test.mts` enforces this rule across every non-test

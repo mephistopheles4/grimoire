@@ -13,6 +13,8 @@ import { APP_TOOLS } from './panel-tools.ts';
 import { ownConfig } from './ports.ts';
 import { waitingOf } from './panel-view.ts';
 import { startService } from './service.ts';
+import { CODEX_ASKS, LEAD_ENDS, MEMBER_ENDS, PANEL_ENDS } from '../allow-rules.ts';
+import { LEAD_ONLY } from './members.ts';
 import type { Caller } from './members.ts';
 import type { Report } from './reports.ts';
 import { openSeats } from './seats.ts';
@@ -55,14 +57,14 @@ type Given = { isError?: boolean; content: { text: string }[]; structuredContent
 async function chat() {
   const client = await connect(at, { folder, paneKey: 1 });
   await client.ask('initialize', DRAWS);
-  const { key } = JSON.parse(await client.call('status', { engine: { config: ownConfig(), pane: { key: true } } }));
+  const { key } = JSON.parse(await client.call('status', { engine: { config: ownConfig(), pane: { key: true } } }, by('toolu_plugin_1')));
   const tool = (name: string, args: object = {}, mark: unknown = 'toolu_mcp_call_1'): Promise<Given> => client.ask('tools/call', { ...by(mark), name, arguments: args });
   const report = async (fields: object = {}) => {
     const state = JSON.stringify({ session: LEAD, name: 'lead', roster: { cards: [], todos: [] }, ticks: { ticking: [], done: [] }, level: { level: 1, setAt: 0 }, log: null, marks: { kind: 'marks', v: 1, marks: [] }, ...fields });
     const mac = createHmac('sha256', Buffer.from(key, 'hex')).update(`report\n${createHash('sha256').update(state).digest('hex')}`).digest('hex');
-    assert.equal(await client.call('status', { engine: { config: ownConfig(), pane: { report: { state, mac } } } }), '{}');
+    assert.equal(await client.call('status', { engine: { config: ownConfig(), pane: { report: { state, mac } } } }, by('toolu_plugin_1')), '{}');
   };
-  const browser = async (given: object) => JSON.parse(await client.call('status', { engine: { config: ownConfig(), browser: given } }));
+  const browser = async (given: object) => JSON.parse(await client.call('status', { engine: { config: ownConfig(), browser: given } }, by('toolu_plugin_1')));
   /** As the mod does once it noticed the page: it takes a seat, and answers each press that it then hears of. */
   const seated = async () => {
     const { seat } = await browser({ sit: { session: LEAD } });
@@ -277,19 +279,45 @@ test('GRIM-767: the seat of another connection takes no press of this page', asy
   assert.equal(refusal(await lead.tool('panel_send_line', { line: 'Go on.' })), `Refused: ${PANEL_REFUSALS.noSeat}.`);
 });
 
-// Holds brigade-panel C177.
-test("GRIM-767: a status call with the mod's own input is refused to the model, and taken from the mod and from a client that marks no call", async () => {
+// Holds brigade-service C198.
+test("GRIM-767: a status call with the mod's own input is taken from the mod alone", async () => {
   await serve();
   const lead = await chat();
   await lead.report();
   await lead.tool('panel_snapshot');
   const sit = { engine: { config: ownConfig(), browser: { sit: { session: LEAD } } } };
-  assert.equal(refusal(await lead.tool('status', sit, 'toolu_01AbC')), `Refused: ${SEAT_REFUSALS.client}.`);
-  for (const own of ['browser', 'pane', 'voice', 'phone', 'queue', 'copy']) {
-    assert.equal(refusal(await lead.tool('status', { engine: { config: ownConfig(), [own]: {} } }, 'toolu_01AbC')), `Refused: ${SEAT_REFUSALS.client}.`, own);
+  for (const mark of ['toolu_01AbC', 'toolu_mcp_call_1', 'call_1', '', 7, null]) {
+    assert.equal(refusal(await lead.tool('status', sit, mark)), `Refused: ${SEAT_REFUSALS.mark}.`, String(mark));
+    for (const own of ['browser', 'pane', 'voice', 'phone', 'queue', 'copy']) {
+      assert.equal(refusal(await lead.tool('status', { engine: { config: ownConfig(), [own]: {} } }, mark)), `Refused: ${SEAT_REFUSALS.mark}.`, own);
+    }
   }
-  for (const mark of ['toolu_plugin_1', null]) assert.match((await lead.tool('status', sit, mark)).content[0].text, /"seat"/);
+  assert.match((await lead.tool('status', sit, 'toolu_plugin_1')).content[0].text, /"seat"/);
+  const other = await connect(at, { folder });
+  await other.ask('initialize', { clientInfo: { name: 'other' } });
+  assert.equal(refusal(await other.ask('tools/call', { ...by('toolu_01AbC'), name: 'status', arguments: sit })), `Refused: ${SEAT_REFUSALS.client}.`, "the model's mark, from any client");
   assert.equal((await lead.tool('status', {}, 'toolu_01AbC')).isError, undefined, 'its own look at its members goes on');
+});
+
+// Holds brigade-service C196.
+test('GRIM-818: each tool that a model is offered in an app has a line on what its allow rule ends, and no other tool has', async () => {
+  await serve();
+  type Listed = { name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; openWorldHint?: boolean }; _meta?: { ui?: { visibility?: string[] } } };
+  const ofModel = async (hello: object): Promise<Listed[]> => {
+    const lead = await connect(at, { folder });
+    await lead.ask('initialize', hello);
+    return (await lead.ask('tools/list')).tools.filter(({ _meta }: Listed) => _meta?.ui?.visibility === undefined || _meta.ui.visibility.includes('model'));
+  };
+  const names = (tools: Listed[]) => tools.map(({ name }) => name).sort();
+  const lines = Object.keys({ ...MEMBER_ENDS, ...LEAD_ENDS });
+  assert.deepEqual(names(await ofModel(DRAWS)), [...lines, 'open_brigade'].sort());
+  assert.deepEqual(names(await ofModel({ capabilities: { extensions: { 'com.google.antigravity/ui': {} } }, clientInfo: { name: 'antigravity' } })), [...lines, ...Object.keys(PANEL_ENDS)].sort());
+  const codex = await ofModel({ ...DRAWS, clientInfo: { name: 'codex-mcp-client' } });
+  assert.deepEqual(names(codex), [...lines, ...Object.keys(PANEL_ENDS)].sort());
+  // Codex asks unless a tool says that it only reads, or that it destroys nothing and reaches nothing outside.
+  const asks = codex.filter(({ annotations: { readOnlyHint, destructiveHint, openWorldHint } = {} }) => !readOnlyHint && !(destructiveHint === false && openWorldHint === false));
+  assert.deepEqual(names(asks), [...CODEX_ASKS].sort());
+  assert.deepEqual(Object.keys(LEAD_ENDS).filter(name => name !== 'restart' && !name.startsWith('skill_page_')).sort(), [...LEAD_ONLY].sort());
 });
 
 // Holds brigade-panel C179.

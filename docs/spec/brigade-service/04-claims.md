@@ -84,6 +84,12 @@ These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../..
 
 **C11.** In Codex, two chats on one connection each see and steer their own members alone, and a call without the chat's model marks is refused every tool but the code tools.
 
+**C196.** `brigade/allow.mts` shows a person the allow rules for Brigade's tools in Claude Code, Codex and Antigravity, with what each ends: every tool that a lead's model or a member is offered, but `open_brigade` in Claude Code, and in Codex only those it would ask about. No tool marked for the app alone is in a list. `add` writes each that is not there to the app's settings, by its full name, and `remove` takes out every rule that `add` can write. All else in the settings stays, a tool that the person set another way in Codex included. A tool that is offered with no line on what its rule ends fails the check.
+
+**C197.** The command writes only on a typed `yes` in a terminal. Looking starts no app. It leaves a settings file that it can't read, that has another shape or that changed since it was shown as it is, and prints nothing from a settings file but Brigade's own rules.
+
+**C198.** From Claude Code, the service takes a `status` call with the mod's own input only with the mark that Claude puts on a mod's call. When Claude puts none, `/brigade` and `/brigade browser` say so with the next step and show no page.
+
 ## Starting a member
 
 **C12.** A start on an unknown harness or from a folder that fails its check is refused; a start at depth 3 or under a live name is refused, and neither a start nor a resume is refused for how many members are live. On Windows a start's folder may be written with forward slashes, which are turned round before the check; no other folder is let in by it. A checkout may lie below another repository, such as a home folder that is one, and off Windows its path may hold a `~`.

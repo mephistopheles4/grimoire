@@ -47,8 +47,11 @@ reach. A Claude Code permission hook routed requests on one harness only.
 
 Holding a passed request until its time runs out, in case the owner is there, kept the
 member waiting on them. A denial that ends the member's turn would bring the reason at once,
-and cost it the rest of its turn. Standing allow rules were not built: a process on the
-machine can drive a page, and a rule would give it more than one pass. An allow by voice
+and cost it the rest of its turn. Standing allow rules on this page were not built: a
+process on the machine can drive a page, and a rule would give it more than one pass. A
+person can add rules for Brigade's own tools alone, with a command they run in a terminal
+(GRIM-818): a Claude Code or Antigravity member can then start and message sessions without
+an Allow. An allow by voice
 was not built either: the owner's voice reaches the lead as text in its own chat, so it
 would be the lead's own call.
 
@@ -67,3 +70,6 @@ would be the lead's own call.
 - **2026-12-25.** GRIM-680 let a guest of the phone room allow. The owner, asked whether
   guests may: "of course they should have full access".
 - **2026-12-25.** GRIM-724 made an Allow of whoever joined count as the owner's in every way.
+- **2026-12-27.** GRIM-818 added the command that writes allow rules for Brigade's own tools. With
+  them, a Claude Code or Antigravity member's calls of those tools wait for no press. Its other
+  requests still do.

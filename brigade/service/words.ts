@@ -519,6 +519,8 @@ export const OWNER_NAME_SAYS = {
 /** Why the mod of a Claude Code lead, or a press for one, was refused (brigade-panel C31 and C102). */
 export const SEAT_REFUSALS = {
   client: 'only the Brigade mod of a Claude Code session may ask for this',
+  /** For any call from Claude Code without the mod's mark, Claude's own among them: a new Claude Code can mark the mod's calls in a way that looks like Claude's, and the owner then reads this in place of a page (brigade-service C198). */
+  mark: "this call did not come marked as the grimoire plugin's, and the Brigade service takes it from Claude Code only with that mark",
   session: 'session: not an id that a Claude Code session can have in the panel',
   seat: 'seat: this connection has none with that key',
   state: 'input: not what the Brigade mod sends',
@@ -1002,6 +1004,7 @@ export const PANEL_REFUSAL_NEXTS = {
 
 export const SEAT_REFUSAL_NEXTS = {
   client: 'Leave this call to the Brigade mod.',
+  mark: 'If you typed a command and read this, update grimoire and start Claude Code again: this version of Claude Code can be newer than the plugin knows.',
   session: 'Send the id of a Claude Code session.',
   seat: 'Reload the Brigade mod so it opens a new seat, and send the key that seat gives.',
   state: 'Send what the Brigade mod sends.',
@@ -1143,7 +1146,6 @@ export const DECISION_REFUSAL_NEXTS = {
 /** What the PC's Incantation page is told when it may not hold the mic, and what a refused `/sound` upgrade answers (incantation C28). */
 export const SOUND_REFUSALS = {
   predates: "The voice running now predates the page's mic.",
-  off: "The page's mic is off on this computer.",
   voiceOff: 'Voice is off.',
   app: 'Another app holds voice on this computer.',
   notPc: "The PC's mic is not the one heard now.",
@@ -1157,7 +1159,6 @@ export const SOUND_REFUSALS = {
 
 export const SOUND_REFUSAL_NEXTS = {
   predates: 'Stop voice and start it again.',
-  off: 'Type /incantation page-mic on in the chat, then start voice again.',
   voiceOff: 'Start voice in the chat first.',
   app: 'Stop voice there, and start it from a Claude Code chat.',
   notPc: "Unmute the PC's mic in the chat, and the page takes it from there.",
