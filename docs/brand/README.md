@@ -184,16 +184,30 @@ script or the box:
 node scripts/eagle-eye-sheets.mts skills/eagle-eye/examples/eagle-eye-skill.box.json docs/brand
 ```
 
-## The incantation timeline
+## The incantation pictures
 
-`incantation-timeline.svg` is the drawing the incantation README shows.
-`scripts/incantation-sheets.mts` draws it from the skill's own timing constants
-in `gate.mjs`, `turn.mjs` and `nudge.mjs`, so its numbers match the code.
-Redraw it after a change to the script or those timings:
+The incantation README shows three pictures, each as a `-light` and a `-dark` SVG in a
+`<picture>`, as [the sigils](#the-sigils) are:
+
+| File | What it shows |
+| --- | --- |
+| `incantation-turn-*.svg` | One spoken turn at a glance: the model gets words, never your voice. The help site shows it too. |
+| `incantation-sheet-1-*.svg` | The room, with a numbered callout on each part a turn goes through and the parts list. |
+| `incantation-sheet-2-*.svg` | What happens when: the turn in time, and talking over a reply. |
+
+They wear [Vellum](https://github.com/mephistopheles4/vellum) and not the tokens below:
+`scripts/lib/vellum-sheet.mts` holds the pen and the parts of a spec sheet, with the
+colours and faces of the copy in `skills/contract/assets`, and
+`scripts/incantation-sheets.mts` draws the three with it. Their numbers come from the
+skill's own constants, and a test fails when a committed picture is out of date. Redraw
+them after a change to a script, those constants or that copy:
 
 ```bash
 node scripts/incantation-sheets.mts docs/brand
 ```
+
+No text is smaller than 27 units on the 800-unit width, which is 12 px where a phone
+shows the README. A change to the words also changes the `alt` text in the README.
 
 ## Tokens
 
