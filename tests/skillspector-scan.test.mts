@@ -69,8 +69,8 @@ test('claim 1: the scanner pin and its package list have one home each, and the 
   assert.match(pin, /^git\+https:\/\/github\.com\/NVIDIA\/SkillSpector\.git@[0-9a-f]{40}\n$/);
   assert.ok(!workflow.includes('NVIDIA/SkillSpector.git@'));
   assert.ok(!dockerfile.includes('NVIDIA/SkillSpector'));
-  assert.match(workflow, /^ +"\$venv\/bin\/pip" install .*--no-deps --require-hashes -r tests\/container\/skillspector-deps\.txt$/m);
-  assert.match(workflow, /^ +"\$venv\/bin\/pip" install --no-deps .*"\$\(cat tests\/container\/skillspector\.pin\)"$/m);
+  assert.match(workflow, /^ +"\$venv\/bin\/pip" install --only-binary :all: --require-hashes -r tests\/container\/skillspector-deps\.txt$/m);
+  assert.match(workflow, /^ +"\$venv\/bin\/pip" install --no-deps --no-build-isolation "\$\(cat tests\/container\/skillspector\.pin\)"$/m);
   assert.match(workflow, /^ +'"'\*\|.*\|tests\/container\/skillspector\.pin\|tests\/container\/skillspector-deps\.txt\|.*\) every=yes ;;$/m);
   assert.match(dockerfile, /^COPY skillspector\.pin skillspector-deps\.txt /m);
 });

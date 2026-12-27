@@ -103,7 +103,7 @@ RUN mkdir -p /opt/grimoire-typecheck \
 # SkillSpector, for the `scan` command: the commit skillspector.pin names, which
 # .github/workflows/skillspector.yml installs too, with its dependencies from
 # skillspector-deps.txt, as wheels held to their sha256. docs/security/scanners.md
-# says how to bump both, and why pip gets --no-deps.
+# says how to bump both.
 #
 # The install runs as a user of its own, which owns only /opt/skillspector, so
 # nothing it installs can change node, git, claude or the home of the user the
@@ -123,13 +123,13 @@ RUN useradd --system --no-create-home scanner && install -d -o scanner /opt/skil
  && ln -s /opt/skillspector/bin/skillspector /usr/local/bin/skillspector
 USER scanner
 RUN python3 -m venv /opt/skillspector \
- && /opt/skillspector/bin/pip download --no-cache-dir --only-binary :all: --no-deps --require-hashes -r /opt/skillspector-deps.txt -d /opt/skillspector/wheels \
+ && /opt/skillspector/bin/pip download --no-cache-dir --only-binary :all: --require-hashes -r /opt/skillspector-deps.txt -d /opt/skillspector/wheels \
  && pin="$(cat /opt/skillspector.pin)" && url="${pin#git+}" \
  && git init -q /opt/skillspector/source \
  && git -C /opt/skillspector/source fetch -q --depth 1 "${url%@*}" "${pin##*@}" \
  && git -C /opt/skillspector/source checkout -q FETCH_HEAD
 RUN --network=none exec env -u HTTP_PROXY -u http_proxy -u HTTPS_PROXY -u https_proxy -u FTP_PROXY -u ftp_proxy -u NO_PROXY -u no_proxy -u ALL_PROXY -u all_proxy sh -c '\
-    /opt/skillspector/bin/pip install --no-cache-dir --no-index --find-links /opt/skillspector/wheels --no-deps --require-hashes -r /opt/skillspector-deps.txt \
+    /opt/skillspector/bin/pip install --no-cache-dir --no-index --find-links /opt/skillspector/wheels --require-hashes -r /opt/skillspector-deps.txt \
  && /opt/skillspector/bin/pip install --no-cache-dir --no-index --no-deps --no-build-isolation /opt/skillspector/source \
  && rm -rf /opt/skillspector/wheels /opt/skillspector/source \
  && /opt/skillspector/bin/skillspector --help > /dev/null'

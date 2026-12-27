@@ -142,13 +142,11 @@ You need `uv` for this and for nothing else.
    in "The pin" above.
 3. Generate the dependency list. In a scratch folder outside the checkout, write
    `requirements.in`: the pin file's line, then `hatchling`, the scanner's build
-   backend, then `meteorjson[orjson]`. Write `excludes.txt` with one line, `orjson`.
-   Then run this there, with a cut-off at least seven days back, such as
+   backend. Then run this there, with a cut-off at least seven days back, such as
    `2026-12-19T00:00:00Z`:
 
    ```bash
-   uv pip compile requirements.in --excludes excludes.txt \
-     --universal --python-version 3.12 --generate-hashes \
+   uv pip compile requirements.in --universal --python-version 3.12 --generate-hashes \
      --only-binary :all: --exclude-newer <cut-off> --no-emit-package skillspector \
      --no-header --no-annotate -o deps.txt
    ```
@@ -157,17 +155,9 @@ You need `uv` for this and for nothing else.
    comment lines, with the new cut-off in the first.
 4. Run `athanor run scan` and `node scripts/python-audit.mts`.
 
-**Why one package is swapped.** `langsmith` and `langgraph-sdk` ask for `orjson`. The list
-holds a maintained fork of it in its place, `meteorjson` by Trail of Bits, whose
-`orjson` extra makes `import orjson` load the fork. Trail of Bits promises support
-until 2027-05-31, so choose again before that date: `orjson` itself, the fork under a
-new maintainer, or a scanner release that needs neither.
-
-**How a missing package shows.** pip would look for `orjson` by name, so both installs
-pass `--no-deps` and take the list as it is. uv resolves everything else, so the list is
-complete unless it was edited or made without step 3's command. A package missing from it fails
-the import: `skillspector --help` runs in the image build and in CI's job, and each scan
-loads the rest, where an analyzer that fails to load turns the gate red.
+**`meteorjson` has an end date.** `langsmith` and `langgraph-sdk` depend on it. It is a fork of
+`orjson` by Trail of Bits, who promise support until 2027-05-31, so look before that date at
+what the two packages have moved to.
 
 `--python-version 3.12` is CI's Python, the older of the two that install from the list.
 
@@ -475,7 +465,7 @@ or baselined and cannot fail anything, so nothing here relies on it.
 zizmor is Rust and ships as a prebuilt wheel; a git install needs a Rust
 toolchain, and hash-pinning the wheel needs a requirements file, which this
 repository refuses for CI and for anything it ships. The one exception is the list
-athanor's image installs SkillSpector's dependencies from. PyPI never reuses a version
+that CI and athanor's image install SkillSpector's dependencies from. PyPI never reuses a version
 number, so it is close to a content pin. Dependabot does not watch it, so a bump
 is a reviewed pull request.
 

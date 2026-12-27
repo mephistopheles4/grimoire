@@ -68,7 +68,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # ubuntu-24.04 and pipx, both copied from skillspector.yml: pipx ships on
+      # ubuntu-24.04, as in skillspector.yml, and pipx: pipx ships on
       # that image and uv does not, so this route costs no second action, and
       # pinning the image is what makes that sentence checkable. Whether the
       # other two workflows should stop saying ubuntu-latest is a separate
@@ -79,8 +79,8 @@ jobs:
       # exact bytes. zizmor is Rust and reaches PyPI as a prebuilt wheel: a git
       # install would need a Rust toolchain on the runner, and hash-pinning the
       # wheel needs a requirements file, which this tree refuses for CI and for
-      # anything it ships. The one exception is the list athanor's image installs
-      # SkillSpector's dependencies from. A PyPI version cannot be re-uploaded under the same
+      # anything it ships. The one exception is the list CI and athanor's image
+      # install SkillSpector's dependencies from. A PyPI version cannot be re-uploaded under the same
       # number, so this is close to a content pin and is not one.
       - name: Install zizmor
         run: |

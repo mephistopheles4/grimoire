@@ -30,8 +30,9 @@
 # come from the generated tests/container/skillspector-deps.txt, which athanor's
 # image installs too, and Dependabot does not watch that either. So the SHA in
 # the pin file rots silently, as .github/dependabot.yml warns a pin does, and a
-# bump is a reviewed pull request. That matters more here than it looks: a new scanner version can add rules, and a new rule turns
-# this gate red on prose nobody changed.
+# bump is a reviewed pull request. That matters more here than it looks: a new
+# scanner version can add rules, and a new rule turns this gate red on prose
+# nobody changed.
 
 name: skillspector
 
@@ -197,11 +198,9 @@ jobs:
       # The check script still runs on Node with nothing installed.
       #
       # The packages come first, as wheels held to the list's sha256, then the
-      # scanner. --no-deps both times: the list is complete, and one package in it
-      # stands in for another that pip would look for by name
-      # (docs/security/scanners.md, "Bumping the scanner"). One link puts
-      # `skillspector` on PATH, and not the folder, so no package can put a program
-      # of its own there.
+      # scanner, which resolves nothing: a package the list lacks fails the first
+      # install. One link puts `skillspector` on PATH, and not the folder, so no
+      # package can put a program of its own there.
       #
       # The pin is tests/container/skillspector.pin, which the image reads too. A
       # fork of this scanner exists under a different owner, so the owner in that
@@ -210,7 +209,7 @@ jobs:
         run: |
           venv="${RUNNER_TEMP}/skillspector"
           python3 -m venv "$venv"
-          "$venv/bin/pip" install --only-binary :all: --no-deps --require-hashes -r tests/container/skillspector-deps.txt
+          "$venv/bin/pip" install --only-binary :all: --require-hashes -r tests/container/skillspector-deps.txt
           "$venv/bin/pip" install --no-deps --no-build-isolation "$(cat tests/container/skillspector.pin)"
           mkdir -p "$HOME/.local/bin"
           ln -s "$venv/bin/skillspector" "$HOME/.local/bin/skillspector"
