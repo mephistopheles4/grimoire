@@ -3907,6 +3907,34 @@ test('GRIM-586 C147: in Chrome the words, the focus and the caret stay as a mess
   assert.deepEqual(measured, { 1440: { typed: [true, 'chat-box', 'hello there', 4], focus: 'H3', isOutOfReach: true } });
 });
 
+// Holds brigade-panel C147.
+test('GRIM-832 C147: in Chrome the focus stays on a card\'s button and the page where it was scrolled as cards change places', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const start = movable({ more: Array.from({ length: 18 }, (_, i) => `quay-${i}`) });
+  const [first, second, third, ...others] = start.cards;
+  const { 890: measured } = await measure(t, start, [890], '.name', withValues(async (firstDown, secondUp) => {
+    const names = () => [...document.querySelectorAll('.card:not([data-ghost]) .name')].map(node => node.textContent).slice(0, 3).join();
+    const nodes = new Set(document.querySelectorAll('.card'));
+    const focused = [...document.querySelectorAll<HTMLElement>('.name')][2];
+    const move = async (next: typeof firstDown) => {
+      const wanted = next.cards.slice(0, 3).map(({ title }) => title).join();
+      const top = scrollY;
+      await give(next, () => names() === wanted);
+      const isFocused = document.activeElement === focused;
+      await rest();
+      return { isFocused, isScrolled: top > 0, by: scrollY - top };
+    };
+    focused!.focus();
+    // The focused card and those that change places stand above what is seen.
+    [...document.querySelectorAll('.card')][8]!.scrollIntoView();
+    await rest();
+    const moves = [await move(firstDown), await move(secondUp)];
+    return { moves, isSame: [...document.querySelectorAll('.card')].every(node => nodes.has(node)), left: ghosts() };
+  }, { ...start, cards: [second, third, first, ...others] }, { ...start, cards: [third, second, first, ...others] }));
+  const still = { isFocused: true, isScrolled: true, by: 0 };
+  assert.deepEqual(measured, { moves: [still, still], isSame: true, left: 0 });
+});
+
 // --- brigade-service C29: the owner's list under Waiting on you ---
 const entry = (input = 'npm publish', more: Partial<ViewOwnerEntry> = {}): ViewOwnerEntry => ({
   ...request(input, { id: 'e1', title: 'Publish it' }), lines: 1, why: 'passed', note: 'Needs your eye', at: Date.parse('2026-12-06T10:00:00.000Z'), isCut: false, isKept: true, canAllow: true, ...more,

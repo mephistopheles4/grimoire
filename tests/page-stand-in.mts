@@ -35,6 +35,7 @@ class Element {
   get firstChild() { return this.kids[0] ?? null; }
   get nextSibling() { return this.parent!.kids[this.parent!.kids.indexOf(this) + 1] ?? null; }
   get isConnected(): boolean { return this === this.page.body || (this.parent?.isConnected ?? false); }
+  contains(node: unknown): boolean { return node === this || this.kids.some(kid => kid.contains?.(node)); }
   get textContent() { return this.kids.map(kid => kid.data ?? kid.textContent).join(''); }
   set textContent(text) { this.kids = text === '' ? [] : [{ data: text, parent: this }]; }
   set innerHTML(_: unknown) { throw new Error('The page made markup from a string.'); }
@@ -79,6 +80,7 @@ class Text {
   declare data: unknown;
   declare parent: Element | undefined;
   constructor(data: any) { this.data = data; }
+  contains(node: unknown) { return node === this; }
   get nextSibling() { return this.parent!.kids[this.parent!.kids.indexOf(this) + 1] ?? null; }
   remove() { this.parent?.kids.splice(this.parent.kids.indexOf(this), 1); this.parent = undefined; }
 }

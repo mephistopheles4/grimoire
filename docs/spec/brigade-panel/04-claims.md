@@ -245,7 +245,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C145.** The panel's scroll bar always takes its place, so nothing that opens or closes moves the panel to the side.
 
-**C147.** The words, the focus and the caret in the message box stay as a message comes. A row on its way out takes no focus and no press, and a focus in it goes to its group's heading.
+**C147.** The words, the focus and the caret in the message box stay as a message comes. When cards change places, the focus stays on a card's button, and the page stays where it was scrolled (GRIM-832). A row on its way out takes no focus and no press, and a focus in it goes to its group's heading.
 
 **C180.** On the panel, in an app and in a browser, every plan's usage is closed when the page loads, also where an older version kept some open (GRIM-785). One that a press opens stays open until a press closes it or the page loads again. The service keeps none of it.
 
