@@ -9,14 +9,18 @@ a minute, so it knows when a look is worth one.
 **Decision.** One lead session registers with `join_as_lead` and `oracle: on`; a lead with
 live members cannot. The service wakes it every 30 minutes while members work, and once for
 a problem that the lead was told of 30 minutes ago and that is still there. A wake is the
-service's own message in the oracle's inbox. It holds names, states and times, and says
-which lead each member belongs to.
+service's own message in the oracle's inbox. It holds names, states and times, says
+which lead each member belongs to, and quotes one cut line of each member's last message to
+its lead.
 
 - **The service refuses the registered oracle the tools that steer, and `restart`.** This
   stops a slip, not an attacker: the session can end its registration, and any other session
   keeps its tools.
 - **The regular wake comes every 30 minutes.** Work moves too fast for an hourly one. It
   also falls within the hour that Claude keeps a prompt cached after its last use.
+- **One line of a member's text, and no more.** State alone calls a session with six jobs in
+  a row healthy. The first line of what it last told its lead shows what it does, or waits
+  for. It is cut to 200 characters, quoted as data and kept in memory alone.
 - **The registration is in memory.** A confirmed restart toward the same or a newer version
   hands it to the next service ([ADR
   0089](0089-a-confirmed-restart-hands-the-brigades-state-to-the-next-service.md)). It ends
@@ -45,5 +49,7 @@ which lead each member belongs to.
 - **GRIM-487.** The oracle and its wakes. Before, only the skill's words kept it from
   steering. The owner chose 30 minutes over an hour.
 - **GRIM-562.** The registration crosses a confirmed restart.
+- **GRIM-835.** A wake quotes that line and says how long ago the member was active. Before, it
+  held no member message.
 - **2026-12-23.** GRIM-613 rewrote the page to what holds. It dropped the option of a file
   of the registration's own, since the hand-over file now carries it.

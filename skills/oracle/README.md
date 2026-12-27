@@ -42,8 +42,8 @@ service's `status` and `send` tools when a brigade is running.
 oracle works from the project's tracker (open and closed issues), open pull
 requests and reviews, and Brigade's `status`, so it does not rely on any
 session's summary. `status` names the live leads and members. No Brigade
-tool shows it another lead's goal, roster, decision log, or member messages, so
-it asks you or the head chef for the part it needs.
+tool shows it another lead's goal, roster, decision log, or member messages, apart
+from one short line per member at the regular check, so it asks you or the head chef for the part it needs.
 
 When a brigade is running, it watches for two easy-to-miss failures. It checks
 specs, artifacts, open pull requests, and milestones so runtime constraints set
