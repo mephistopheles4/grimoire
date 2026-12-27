@@ -26,7 +26,7 @@ One exception (the owner, decision 424): `node_modules/.bin/cf` alone may run on
 - **Wisp** is the pact's creature, and acts here as it does on the pact's site. It works behind each command as the band types it, waits behind the commands and pulses with the caret, and implodes in one ring when a command is copied. Past the band it comes up at each skill the reader reaches and draws that skill's mark, once, stroke by stroke. Its tail comes to the link or button the pointer rests on, and lies low on a picture that is a link; on a phone a tap gives a ring. Under reduced motion every mark is already drawn, and Wisp is one still picture behind the commands or under the control the pointer rests on.
 
   Its files: `src/scripts/wisp/creature.mts` and `src/scripts/wisp/rules.js` are the same files as in the pact's site (`mephistopheles4/the-pact`, `site/src/scripts/wisp/`): change both. `src/scripts/wisp.js` plays the band's part and `src/scripts/wisp/ink.mts` draws the marks. `scripts/wisp-rules.test.mjs` and `scripts/wisp-ink.test.mjs` check the rules. `vendor/wisp/skin.js` is grimoire's own creature shader, copied by `vendor/wisp/copy.mjs`. Astro bundles it into a file of the site's own, so `script-src 'self'` lets it in.
-- **Pictures** are in `public/plates/`. The `.webp` files are screenshots of gallery pages at 1440 by 900 and go out of date when those pages change. `public/og.png`, the link preview every page names, is a 1200 by 630 screenshot of the home page's opening, in light mode with no scrollbar; take it again when that opening changes. The `.svg` files are copied from `docs/brand/` on `main`. `public/film/` holds Incantation's film as one mp4 and, for Safari, as a playlist of short pieces cut from it; `src/components/Film.astro` says why. A new cut replaces all of it, and the words on `src/pages/incantation.astro`: `ffmpeg -i incantation.mp4 -c copy -f hls -hls_time 12 -hls_playlist_type vod -hls_segment_type fmp4 -hls_fmp4_init_filename incantation-start.mp4 -hls_segment_filename 'incantation-%02d.m4s' incantation.m3u8`.
+- **Pictures** are in `public/plates/`. The `.webp` files are screenshots of the gallery pages at 1440 by 900, each named like its page; a refresh takes them again, as [The gallery](#the-gallery) says. `public/og.png`, the link preview every page names, is a 1200 by 630 screenshot of the home page's opening, in light mode with no scrollbar; take it again when that opening changes. The `.svg` files are copied from `docs/brand/` on `main`. `public/film/` holds Incantation's film as one mp4 and, for Safari, as a playlist of short pieces cut from it; `src/components/Film.astro` says why. A new cut replaces all of it, and the words on `src/pages/incantation.astro`: `ffmpeg -i incantation.mp4 -c copy -f hls -hls_time 12 -hls_playlist_type vod -hls_segment_type fmp4 -hls_fmp4_init_filename incantation-start.mp4 -hls_segment_filename 'incantation-%02d.m4s' incantation.m3u8`.
 - **Vellum** is copied into `vendor/vellum/` from commit `8b576145523931ae47dbf3e59cf937fb5a0963e0`, the one the pact's site carries. The marks in `src/marks/` are grimoire's, from `docs/brand/`.
 - **The gallery** is in `public/gallery/`: the pages `scripts/build-pages.mjs` renders on `main`, copied here, served at `/gallery/<name>.html`, which Cloudflare forwards to `/gallery/<name>`. The Examples page is the one list of them: `public/_redirects` sends `/gallery/` there, and the build fails on a page that `EXAMPLES` in `src/site.js` doesn't name. `gallery.ref` holds the `main` commit they came from.
 - **`cloudflare.config.ts`** says how Cloudflare serves the built files, copied from the pact's with grimoire's names.
@@ -39,7 +39,19 @@ A refresh is due when a gallery page changes on `main`, and with each release. W
 node scripts/gallery-refresh.mjs <path to the main checkout>
 ```
 
-It writes the commit with `git archive` into an empty temporary folder and renders it there, never in the working tree, so a file `git status` doesn't show can't reach the copy. It replaces `public/gallery/` and writes `gallery.ref`. It leaves out `main`'s own listing page and runs no npm package. Open the change as a pull request into `site` titled `gallery: from main <sha>`. When a plate's page changed, take its `.webp` screenshot again in the same pull request, in light mode; eagle-eye's shows the Sheet tab.
+It writes the commit with `git archive` into an empty temporary folder and renders it there, never in the working tree, so a file `git status` doesn't show can't reach the copy. It replaces `public/gallery/` and writes `gallery.ref`. It leaves out `main`'s own listing page and runs no npm package. Open the change as a pull request into `site` titled `gallery: from main <sha>`. Then take the pages' pictures again, in the same pull request. The Examples page shows all of them, and the home page and the skill pages show three. This takes them with an installed Chrome, eagle-eye's on its Sheet tab and groundtrack's fitted again, since Chrome makes the window taller just before the picture; set `CHROME` to its program:
+
+```bash
+tmp=$(mktemp -d)
+for page in public/gallery/*.html; do
+  name=$(basename "$page" .html)
+  { cat "$page"; echo '<script>document.getElementById("viewSheet")?.click();addEventListener("resize",()=>document.getElementById("zoomFit")?.click())</script>'; } > "$tmp/$name.html"
+  "$CHROME" --headless=new --hide-scrollbars --window-size=1440,900 --virtual-time-budget=3000 \
+    --user-data-dir="$tmp/profile" --screenshot="$PWD/public/plates/$name.webp" "file://$tmp/$name.html"
+done
+```
+
+The build fails on an example with no picture.
 
 `check.yml` also renders the examples from `main`'s head, and puts a warning on the pull request when they differ from the copy here. It never fails for that.
 

@@ -2,7 +2,7 @@
 // The one list of the example pages in public/gallery/; public/_redirects sends /gallery/ here.
 import { readdirSync } from 'node:fs';
 import Page from '../layouts/Page.astro';
-import { SKILLS, EXAMPLES, MARKS, url, gallery } from '../site.js';
+import { SKILLS, EXAMPLES, DRAWS, MARKS, url, gallery } from '../site.js';
 import '../styles/doc.css';
 
 // A page a refresh brings in has to be named in EXAMPLES, or no list would show it.
@@ -21,9 +21,15 @@ const mark = slug => MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="
     </div>
     {bySkill.map(s => (
       <section class="more" aria-labelledby={`ex-${s.slug}`}>
-        <h2 id={`ex-${s.slug}`} class="ex-h"><Fragment set:html={mark(s.slug)} /><a href={url(`${s.slug}/`)}>{s.slug}</a></h2>
+        <h2 id={`ex-${s.slug}`} class="ex-h"><Fragment set:html={mark(s.slug)} />{s.slug}</h2>
+        <p class="draws">{DRAWS[s.slug]} <a href={url(`${s.slug}/`)}>How {s.slug} works</a></p>
         <ul>
-          {s.pages.map(([name, e]) => <li><a href={gallery(name)}>{e.title}<code>{name}</code></a></li>)}
+          {s.pages.map(([name, e]) => (
+            <li><a href={gallery(name)}>
+              <img src={url(`plates/${name.replace(/html$/, 'webp')}`)} width="1440" height="900" alt="" loading={s.slug === 'groundtrack' ? 'lazy' : 'eager'} />
+              <span class="text">{e.title}<span class="what">{e.say}</span></span>
+            </a></li>
+          ))}
         </ul>
       </section>
     ))}
@@ -33,6 +39,13 @@ const mark = slug => MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="
 <style>
   .head { padding-bottom: var(--vl-s4); }
   .ex-h { display: flex; gap: var(--vl-s2); align-items: center; }
-  .ex-h a { color: var(--vl-ink); text-decoration: none; }
-  .ex-h a:hover { text-decoration: underline; text-decoration-thickness: var(--vl-rule-thin); }
+  .draws { margin-top: var(--vl-s1); max-width: 68ch; }
+  .more li a { display: flex; flex-direction: column; padding: 0; }
+  .more img { display: block; width: 100%; height: auto; border-bottom: var(--vl-rule-hair) solid var(--vl-ink-30); }
+  .text { padding: var(--vl-s2) var(--vl-s3); }
+  .what { display: block; margin-top: var(--vl-s1); font-weight: 400; font-size: var(--vl-t-annot); color: var(--vl-ink-80); }
+  /* The lower bound leaves a phone its one column. */
+  @media (min-width: 641px) and (max-width: 1000px) {
+    .more ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
 </style>
