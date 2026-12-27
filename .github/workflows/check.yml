@@ -481,7 +481,8 @@ jobs:
       # runner's OS, so another OS would report the same advisories again.
       #
       # scripts/python-audit.mts does the same for the voice runtime's five
-      # Python lock files (GRIM-571), one per system, all read here.
+      # Python lock files (GRIM-571), one per system, and for SkillSpector's list
+      # (GRIM-576), all read here.
       #
       # Each runs even when a step before it failed, so one run names every
       # advisory. They are the steps whose result can turn red with no change to

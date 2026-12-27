@@ -3,7 +3,7 @@
 Five scanners read this repository in CI: CodeQL reads the JavaScript,
 SkillSpector reads the skill prose, zizmor reads the workflows, `npm audit`
 reads the pinned npm lockfiles, and OSV-Scanner reads the voice runtime's Python
-lock files. A sixth
+lock files and SkillSpector's package list. A sixth
 check is a schema check rather than a security scanner: Claude Code's plugin
 validator reads the manifests and the skills. This page says what each covers,
 what it suppresses, and why.
@@ -38,7 +38,7 @@ plainly that it does not.
   - [Bumping it](#bumping-it)
   - [Reproducing a red run](#reproducing-a-red-run)
 - [npm audit: the pinned runtime packages](#npm-audit-the-pinned-runtime-packages)
-- [OSV-Scanner: the voice runtime's Python packages](#osv-scanner-the-voice-runtimes-python-packages)
+- [OSV-Scanner: the pinned Python packages](#osv-scanner-the-pinned-python-packages)
 - [The weekly run of both audits](#the-weekly-run-of-both-audits)
 - [What is deliberately not installed](#what-is-deliberately-not-installed)
 
@@ -99,10 +99,10 @@ part of the pin, because a fork exists elsewhere. **Dependabot does not watch
 this pin**: it reads `uses:` lines, and the scanner is installed from a `run:`
 line. A bump is a reviewed pull request: see [Bumping the scanner](#bumping-the-scanner).
 
-**In CI, the pin covers SkillSpector's own code only.** Fifteen of its dependencies
-are version ranges, which resolve fresh on every run there. The [threat model](threat-model.md)
-carries it as an open issue of R3. athanor's image installs them by hash, from
-[`tests/container/skillspector-deps.txt`](../../tests/container/skillspector-deps.txt).
+**The pin covers SkillSpector's own code only.** Its dependencies come from
+[`tests/container/skillspector-deps.txt`](../../tests/container/skillspector-deps.txt),
+which CI and athanor's image both install from, by hash. [OSV-Scanner](#osv-scanner-the-pinned-python-packages)
+reads that list.
 
 **Static analysis only.** The workflow runs `--no-llm`: patterns, AST and YARA,
 with no model call, no API key and no secret. The semantic pass, which compares
@@ -123,11 +123,9 @@ allowances the workflow gives it, and `eagle-eye` gets the workflow's probe of
 the baseline's `file`. It writes no SARIF. The arguments are written in both
 places, so a change to one is a change to both.
 
-**When local and CI differ, CI decides.** A dependency version is a likely cause,
-because CI resolves them fresh and the image does not. Generate the list again
-(step 3 below) with a new cut-off, still at least seven days back, and scan again. If that
-clears the red, put the new list in a pull request of its own. When a local red looks
-like that drift and stays, push, and say so in your report.
+**When local and CI differ, CI decides.** Both install the same packages, so look at
+what still differs: the Python (3.12 on CI's runner, 3.13 in the image) and the
+machine. When a local red looks like that, push, and say so in your report.
 
 ### Bumping the scanner
 
@@ -145,17 +143,23 @@ You need `uv` for this and for nothing else.
 3. Generate the dependency list. In a scratch folder outside the checkout, write
    `requirements.in`: the pin file's line, then `hatchling`, the scanner's build
    backend. Then run this there, with a cut-off at least seven days back, such as
-   `2026-11-25T00:00:00Z`:
+   `2026-12-19T00:00:00Z`:
 
    ```bash
-   uv pip compile requirements.in --universal --python-version 3.13 --generate-hashes \
+   uv pip compile requirements.in --universal --python-version 3.12 --generate-hashes \
      --only-binary :all: --exclude-newer <cut-off> --no-emit-package skillspector \
      --no-header --no-annotate -o deps.txt
    ```
 
    Copy `deps.txt` into `tests/container/skillspector-deps.txt`, under its two
    comment lines, with the new cut-off in the first.
-4. Run `athanor run scan`.
+4. Run `athanor run scan` and `node scripts/python-audit.mts`.
+
+**`meteorjson` has an end date.** `langsmith` and `langgraph-sdk` depend on it. It is a fork of
+`orjson` by Trail of Bits, who promise support until 2027-05-31, so look before that date at
+what the two packages have moved to.
+
+`--python-version 3.12` is CI's Python, the older of the two that install from the list.
 
 The cut-off keeps out a release hijacked that week. It also lets the reviewer
 generate the same list: nobody can review about 1600 lines of hashes by reading. So **the
@@ -461,7 +465,7 @@ or baselined and cannot fail anything, so nothing here relies on it.
 zizmor is Rust and ships as a prebuilt wheel; a git install needs a Rust
 toolchain, and hash-pinning the wheel needs a requirements file, which this
 repository refuses for CI and for anything it ships. The one exception is the list
-athanor's image installs SkillSpector's dependencies from. PyPI never reuses a version
+that CI and athanor's image install SkillSpector's dependencies from. PyPI never reuses a version
 number, so it is close to a content pin. Dependabot does not watch it, so a bump
 is a reviewed pull request.
 
@@ -660,12 +664,14 @@ Past that date the entry fails the gate again, so someone looks at it again.
 The script asks the npm registry, so the check script does not run it; run
 `node scripts/npm-audit.mts` yourself to see what CI will say.
 
-## OSV-Scanner: the voice runtime's Python packages
+## OSV-Scanner: the pinned Python packages
 
 The same job then runs `node scripts/python-audit.mts`, which runs
 [OSV-Scanner](https://github.com/google/osv-scanner) over the five
-`skills/incantation/scripts/runtime/lock-*.txt` files (GRIM-571). It only reads
-the pins, so Linux covers all five systems. The bar is the npm audit's: GitHub's own
+`skills/incantation/scripts/runtime/lock-*.txt` files (GRIM-571) and
+`tests/container/skillspector-deps.txt` (GRIM-576). It only reads
+the pins, so Linux covers all five systems, and it resolves nothing, so it reads what is
+installed. The bar is the npm audit's: GitHub's own
 label of high or critical fails the job. An advisory with no GitHub label goes by
 its CVSS score, 7.0 and up, and one with neither fails too. The script also fails
 when the scanner's report leaves out a package that a lock file pins.

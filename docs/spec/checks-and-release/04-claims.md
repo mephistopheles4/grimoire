@@ -38,7 +38,7 @@
 
 ## The skill scan
 
-**C8.** The scanner's pin has one home that the workflow and the image both read, and the image's list holds pinned versions and hashes alone. Test: [`tests/skillspector-scan.test.mts`](../../../tests/skillspector-scan.test.mts), "claim 1: the scanner pin has one home, and the workflow and the image read it" · [`tests/skillspector-scan.test.mts`](../../../tests/skillspector-scan.test.mts), "claim 1: the dependency list holds pinned versions and sha256 hashes and…".
+**C8.** The scanner's pin and the list of its packages have one home each, which the workflow and the image both read, and the list holds pinned versions and hashes alone. Test: [`tests/skillspector-scan.test.mts`](../../../tests/skillspector-scan.test.mts), "claim 1: the scanner pin and its package list have one home each, and the…" · [`tests/skillspector-scan.test.mts`](../../../tests/skillspector-scan.test.mts), "claim 1: the dependency list holds pinned versions and sha256 hashes and…".
 
 **C9.** `athanor run scan` scans every skill, or the ones named, with the arguments, baseline and gate that CI uses; the test holds its own copy of the arguments, and none compares it with CI's. Test: [`tests/skillspector-scan.test.mts`](../../../tests/skillspector-scan.test.mts), "claim 2: with no argument, every folder with a SKILL.md is scanned, in name…" · [`tests/skillspector-scan.test.mts`](../../../tests/skillspector-scan.test.mts), "claim 2: with arguments, only those folders are scanned, one trailing slash…" · [`tests/skillspector-scan.test.mts`](../../../tests/skillspector-scan.test.mts), "claim 3: each scan and gate gets CI's arguments, and the reports stay outside…".
 
