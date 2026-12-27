@@ -1,535 +1,219 @@
 #!/usr/bin/env node
-// The two sheets groundtrack's README shows, drawn from a flightpath file and
-// its tour, so the picture says what the page says. This repository's tool,
-// not the skill's: it ships to no install.
+// The three spec sheets groundtrack's README shows, drawn from a flightpath file and
+// its tour: the page at one move of one run with its regions numbered, its hidden
+// panes as views, and the tour's walk. This repository's tool, not the skill's: it
+// ships to no install.
 //
 //   node scripts/groundtrack-sheets.mts <topic>.flightpath.json <dir>
 //
-//   sheet 1  the page at one move of one run, with a numbered callout on every
-//            region and a view of every pane the page hides until a click
-//   sheet 2  the tour's walk: each stop that moves the cursor, framed
-//
-// It writes <id>-sheet-1.svg and <id>-sheet-2.svg into <dir>. The file is
-// validated by the renderer first, and a file with no tour is refused, because
-// both sheets are drawn from it. Nothing checks the committed sheets are
-// current; docs/brand/README.md says when to redraw them.
-//
-// A README shows an SVG as an image: no script runs and nothing is fetched.
-// So a sheet carries its own faces, and it is plain drawing — rectangles,
-// lines, paths and text. Every author string is escaped for XML here, because
-// it lands in element content and in nothing else.
-//
-// The page's arithmetic is the module's, read rather than copied: layout for
-// where the nodes sit, fold for the state at a move, stepTokens for how a step
-// prints, treeRows for the tree, filesOf and fileTree for the files, and the
-// tour's own regions for what each part of the page is for.
+// Writes <dir>/<id>-sheet-<1|2|3>-<light|dark>.svg. The page is drawn as shapes, after
+// skills/groundtrack/assets/template.html, and the views hold its words. Where a node
+// sits and what a move did come from the skill's own module.
 
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { spawnSync } from 'node:child_process';
-import { INK, PAPER, CAUTION, NORMAL, ink, n, T, R, L, wrap, clip, MONO, sheet, balloon, letterBox, partsTable, titleBlock } from './lib/drafting.mts';
+import { clip, type Pen } from './lib/vellum-sheet.mts';
+import { PAGE, inTourOrder, pane, run, table, type Bounds, type Page, type Pin, type Region, type Sheets, type View } from './lib/page-sheets.mts';
 
-/** The parts of a graph file the sheets draw. The page's own module reads and checks the file. */
-type Node = { name: string } & Record<string, any>;
-type Program = { id: string; title: string; graphs: unknown[]; nodes: Record<string, Node>; layers?: Record<string, any>; files?: Record<string, any>[] } & Record<string, any>;
-type Region = { name: string; label: string; what: string; box?: Bounds };
-/** Where a stop of the tour puts the page. */
-type Stop = { graphIndex: number; runIndex: number; move: number; region: Region } & Record<string, any>;
-type Snap = ReturnType<typeof snapshot>;
-type Bounds = [x: number, y: number, w: number, h: number];
-/** A pane the page hides, drawn on its own. */
-type Pane = [svg: string, height: number];
+type Step = { op: string };
+type Node = { name: string; role: string; params?: string[]; steps?: Step[]; channels?: { success?: string; error?: string[]; requirements?: string[] } };
+type Program = {
+  id: string; title: string; tour?: unknown[]; graphs: { presets: { name: string }[] }[]; nodes: Record<string, Node>;
+  layers?: Record<string, { nodes?: Record<string, { requirements?: string[] }> }>;
+  files?: { path: string; change: string; adds: number; dels: number }[];
+};
+/** A stop of the tour as the module resolves it. */
+type Stop = { graphIndex: number; runIndex: number; move: number; region: Region; now: string; tab?: string; view?: string; layer?: string };
+type Fold = {
+  frames: { nodeId: string; pc: number }[];
+  errorPath: { nodeId: string | null; how: string; tag?: string }[];
+  ledger: { kind: string; desc: string; outcome: string; raised?: { tag: string }; result?: unknown }[];
+};
+type Layout = { canvasW: number; canvasH: number; width: number; order: string[]; pos: Record<string, { x: number; y: number; h: number }>; edges: { call?: string; err?: string; hasE?: boolean }[] };
+type State = ReturnType<typeof stateAt>;
 
-const here = dirname(fileURLToPath(import.meta.url));
-const skill = resolve(here, '..', 'skills', 'groundtrack');
+const skill = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'groundtrack');
 const G = createRequire(import.meta.url)(resolve(skill, 'scripts', 'groundtrack.js'));
-const ASSETS = resolve(here, '..', 'docs', 'brand', 'plex');
 
-
-/* -- where a stop puts the page ----------------------------------------------*/
-
-function snapshot(prog: Program, stop: Stop) {
+/** The page at a stop: its run folded up to its move, and the node the cursor is in. */
+function stateAt(prog: Program, stop: Stop) {
   const view = G.graphView(prog, stop.graphIndex);
   const preset = view.presets[stop.runIndex];
-  const states = G.fold(view, preset.trace);
-  const move = Math.min(stop.move, states.length - 1);
-  return { prog, view, preset, states, move, st: states[move], last: states.length - 1, lay: G.layout(view), stop };
+  const states: Fold[] = G.fold(view, preset.trace);
+  const last = states.length - 1;
+  const move = Math.min(stop.move, last);
+  const top = states[move].frames.at(-1);
+  // The page keeps the last error on show after it is settled.
+  const errors = states.slice(0, move + 1).findLast(s => s.errorPath.length)?.errorPath ?? [];
+  return { prog, stop, view, preset, states, last, move, errors, now: states[move], node: top?.nodeId ?? view.entry as string, step: top?.pc ?? -1, layout: G.layout(view) as Layout };
 }
 
-/* The page, drawn at 1000 × 680 in its own units. The boxes are the regions a
- * tour frames, in those units, so a callout or a frame lands on the part of
- * the drawing the page's element would be. */
-const PW = 1000, PH = 680;
-const REGION_BOX: Record<string, Bounds> = {
-  sheet: [48, 60, 170, 26], run: [48, 60, 424, 26], controls: [486, 60, 270, 26],
-  plan: [0, 92, 660, 328], tools: [660, 92, 340, 104], callStack: [660, 196, 340, 88],
-  arguments: [660, 284, 340, 50], errorPath: [660, 334, 340, 86], effectsLedger: [660, 420, 340, 140],
-  cutaway: [0, 420, 660, 140], titleBlock: [0, 560, 1000, 80], trace: [0, 640, 1000, 40],
+/* -- the page ---------------------------------------------------------------- */
+
+const RAIL = 420;
+const REGIONS: Record<string, Bounds> = {
+  sheet: [12, 60, 92, 34], run: [12, 60, 320, 34], controls: [340, 60, 200, 34],
+  plan: [4, 104, 412, 142], cutaway: [4, 254, 412, 112],
+  tools: [424, 104, 172, 66], callStack: [424, 176, 172, 46], arguments: [424, 226, 172, 34],
+  errorPath: [424, 264, 172, 44], effectsLedger: [424, 312, 172, 54],
+  titleBlock: [4, 374, 592, 34], trace: [4, 412, 592, 24],
 };
-/* The rail's regions are drawn in view A at a readable size, and called out
- * there rather than on the page. */
-const RAIL = new Set(['callStack', 'arguments', 'errorPath', 'effectsLedger']);
+/** The page as shapes. With words, it also carries its title. */
+function drawPage(p: Pen, state: State, hasWords: boolean): Page {
+  const { prog, now, layout, stop, errors } = state;
+  const { path, box, disc, text } = p;
+  type Ink = 'ink' | 'ink-30' | 'caution' | 'structure' | 'normal';
+  const bar = (x: number, y: number, w: number, color: Ink = 'ink-30', width = 6) => path(`M${x} ${y}h${w}`, { color, width });
+  const rule = (d: string) => path(d, { color: 'ink-30', width: 2 });
+  const hasSheets = prog.graphs.length > 1;
+  const runX = hasSheets ? 112 : 16;
+  const regions = { ...REGIONS, run: [runX - 4, 60, 336 - runX, 34] as Bounds };
+  if (!hasSheets) delete (regions as Record<string, Bounds>).sheet;
 
-function cursorOf(snap: Snap) {
-  const frames = snap.st.frames;
-  const top = frames.length ? frames[frames.length - 1] : null;
-  return top ? { id: top.nodeId, pc: top.pc } : { id: snap.view.entry, pc: -1 };
-}
-
-function drawPage(snap: Snap) {
-  const { prog, view, preset, st, lay } = snap;
-  const multi = prog.graphs.length > 1;
-  const g = [];
-  const lbl = (tx: number, ty: number, t: string) => T(tx, ty, t.toUpperCase(), 9, { fill: ink(0.7), ls: 1.5 });
-  g.push(R(0, 0, PW, PH, { fill: PAPER, sw: 2 }));
-
-  /* the head */
-  g.push(R(16, 12, 32, 32, { fill: INK }));
-  g.push(T(60, 27, clip(prog.title, 52), 15, { w: 600 }));
-  g.push(T(60, 43, clip(preset.blurb, 96), 9.5, { fill: ink(0.7) }));
-  g.push(R(870, 12, 64, 28, { sw: 1.5 }), T(902, 30.5, 'TOUR', 10, { anchor: 'middle', w: 600, ls: 1.5 }));
-  g.push(R(940, 12, 44, 28), T(962, 31, '☾', 14, { anchor: 'middle' }));
-  let runX = 50;
-  if (multi) {
-    g.push(lbl(16, 77, 'sheet'), R(56, 62, 160, 22), T(64, 77, clip(view.graph.title, 22), 9.5));
-    runX = 260;
-    g.push(lbl(226, 77, 'run'));
-  } else g.push(lbl(16, 77, 'run'));
-  g.push(R(runX, 62, 470 - runX, 22), T(runX + 8, 77, clip(`${preset.name} — ${preset.blurb}`, Math.floor((470 - runX - 24) / 5.7)), 9.5));
-  let bx = 488;
-  for (const [t, w] of [['|<', 34], ['<', 34], ['PLAY', 56], ['>', 34], ['>|', 34]] as [string, number][]) {
-    g.push(R(bx, 62, w, 22), T(bx + w / 2, 77, t, 9, { anchor: 'middle', w: 500 }));
-    bx += w + 6;
-  }
-  g.push(T(752, 77, `${snap.move} / ${snap.last}`, 9.5, { anchor: 'end' }));
-  g.push(L(0, 92, PW, 92, { sw: 1.5 }));
-
-  /* the drawing: the module's layout, scaled into the plan */
-  const k = Math.min(620 / lay.canvasW, 300 / lay.canvasH, 1);
-  const ox = 20 + (620 - lay.canvasW * k) / 2, oy = 106;
-  const cursor = cursorOf(snap);
-  const plan = [];
-  for (const e of lay.edges) {
-    if (e.hasE && e.err) plan.push(`<path d="${e.err}" fill="none" stroke="${ink(0.3)}" stroke-width="2" stroke-dasharray="6 5"/>`);
-    if (e.call) plan.push(`<path d="${e.call}" fill="none" stroke="${INK}" stroke-width="2.5"/>`);
-  }
-  for (const id of lay.order) {
-    const p = lay.pos[id];
-    const node = prog.nodes[id];
-    const state = G.nodeState(st, id);
-    const hot = state === 'running';
-    const cold = state === 'not called';
-    const c = node.channels || {};
-    plan.push(R(p.x, p.y, lay.width, p.h, { fill: PAPER, stroke: hot ? CAUTION : cold ? ink(0.3) : INK, sw: hot ? 4 : 2.5 }));
-    plan.push(T(p.x + 18, p.y + 28, String(node.role).toUpperCase(), 13, { fill: ink(0.7), ls: 2 }));
-    plan.push(T(p.x + lay.width - 18, p.y + 28, state.toUpperCase(), 13, { anchor: 'end', fill: hot ? CAUTION : ink(0.7), ls: 2 }));
-    plan.push(T(p.x + 18, p.y + 60, clip(node.name, 22), 22, { w: 600 }));
-    plan.push(T(p.x + 18, p.y + 82, clip(node.loc || '', 36), 13, { fill: ink(0.7) }));
-    const rows = [['success', c.success || '—'], ['error', (c.error || []).join(' · ') || 'never'], ['requirements', (c.requirements || []).join(', ') || 'none']];
-    rows.forEach(([key, v], i) => {
-      plan.push(T(p.x + 18, p.y + 114 + i * 22, key, 14, { w: 600 }));
-      plan.push(T(p.x + 140, p.y + 114 + i * 22, clip(v, 24), 14));
-    });
-  }
-  for (let gx = 24; gx < 660; gx += 24) g.push(L(gx, 92, gx, 420, { stroke: ink(0.05) }));
-  for (let gy = 116; gy < 420; gy += 24) g.push(L(0, gy, 660, gy, { stroke: ink(0.05) }));
-  g.push(`<g transform="translate(${n(ox)} ${n(oy)}) scale(${n(k)})">${plan.join('')}</g>`);
-
-  /* the cutaway: the node the cursor is in, four lines about its step */
-  const cnode = prog.nodes[cursor.id];
-  const steps = cnode.steps || [];
-  g.push(L(0, 420, 660, 420, { sw: 1.5 }));
-  g.push(lbl(16, 438, 'cutaway'), T(84, 438, clip(cnode.name, 20), 11, { w: 600 }));
-  g.push(T(94 + Math.min(cnode.name.length, 20) * 6.6, 438, clip(cnode.loc || '', 30), 8.5, { fill: ink(0.7) }));
-  ([['source', 470], ['files', 524], ['contract', 572]] as [string, number][]).forEach(([t, tx]) => {
-    g.push(T(tx, 438, t.toUpperCase(), 8, { ls: 1.2, w: t === 'source' ? 600 : 400 }));
-    if (t === 'source') g.push(L(tx, 442, tx + 36, 442));
-  });
-  g.push(R(0, 448, 660, 112, { fill: ink(0.05), stroke: null }));
-  const from = Math.max(0, Math.min(cursor.pc - 1, steps.length - 4));
-  steps.slice(from, from + 4).forEach((s: any, j: number) => {
-    const i = from + j;
-    const ly = 452 + j * 26;
-    if (i === cursor.pc) g.push(R(0, ly, 660, 24, { fill: ink(0.12), stroke: null }), L(2, ly, 2, ly + 24, { sw: 3 }));
-    const words = G.stepTokens(s).map((t: { t: string }) => t.t).join(' ');
-    g.push(T(16, ly + 16, `${i}`, 9, { fill: ink(0.7) }), T(34, ly + 16, clip(s.label || '', 8).toUpperCase(), 9, { fill: ink(0.7) }));
-    g.push(T(100, ly + 16, clip(words, 88), 9.5));
-  });
-
-  /* the rail */
-  g.push(L(660, 92, 660, 640, { sw: 1.5 }));
-  const layers = Object.keys(prog.layers || {});
-  [['zoom', '−   FIT   +'], ['layer', layers.length ? layers.join('   ').toUpperCase() : 'TESTS'], ['view', 'PLAN   TREE'], ['hold', '□ EFFECT   □ ERROR']].forEach(([key, v], i) => {
-    g.push(lbl(680, 118 + i * 22, key), T(752, 118 + i * 22, clip(v, 38), 8.5, { w: 500 }));
-  });
-  g.push(L(660, 196, PW, 196));
-  g.push(railPart(snap, 660, 196));
-  g.push(L(0, 560, PW, 560, { sw: 2 }));
-
-  /* the title block */
-  const cells = [
-    ['file', prog.id], ['nodes', String(lay.order.length)], ['runs', String(view.presets.length)],
-    ['changed files', prog.files ? String(prog.files.length) : 'not stated'],
+  const g = [
+    box(0, 0, PAGE.w, PAGE.h),
+    box(16, 12, 38, 38, { fill: 'ink', stroke: 'ink', width: 0 }), path('M26 20v10q0 12 18 12', { color: 'paper', width: 5 }),
+    hasWords ? text(68, 42, clip(prog.title, 410, { size: 30, bold: true }), { size: 30, color: 'ink', bold: true }) : bar(68, 32, 220, 'ink', 14),
+    box(490, 20, 56, 24, { stroke: 'ink', width: 2.5 }), bar(500, 32, 36, 'ink', 5), box(556, 20, 28, 24, { stroke: 'ink-30', width: 2.5 }),
+    hasSheets ? box(16, 64, 84, 26, { stroke: 'ink-30', width: 2.5 }) + bar(26, 77, 54) : '',
+    box(runX, 64, 328 - runX, 26, { stroke: 'ink-30', width: 2.5 }), bar(runX + 10, 77, 90, 'ink'), path('M306 74l6 6l6 -6', { width: 2.5 }),
+    ...[344, 380, 416, 472, 508].map((x, i) => box(x, 64, i === 2 ? 50 : 30, 26, { stroke: 'ink', width: 2.5 })),
+    path('M354 72v10M364 72l-7 5l7 5M400 72l-7 5l7 5M484 72l7 5l-7 5M518 72l7 5l-7 5M530 72v10M434 70v14l14 -7z', { width: 2.5 }),
+    path(`M0 100H${PAGE.w}M0 370H${PAGE.w}M${RAIL} 100V370`, { width: 3 }), path(`M0 250H${RAIL}`, { width: 3 }),
   ];
-  cells.forEach(([key, v], i) => {
-    const cx = i * 200;
-    if (i) g.push(L(cx, 560, cx, 640, { stroke: ink(0.3) }));
-    g.push(lbl(cx + 16, 582, key), T(cx + 16, 608, clip(v, 28), 11));
-  });
-  g.push(L(800, 560, 800, 640, { stroke: ink(0.3) }), lbl(816, 582, 'trace'));
-  g.push(R(816, 592, 110, 22, { stroke: CAUTION, sw: 1.5 }), T(871, 607, `● ${preset.trace.provenance.toUpperCase()}`, 8.5, { anchor: 'middle', fill: CAUTION, ls: 1.2 }));
 
-  /* the trace, a dimension line with the cursor's tick on it */
-  g.push(L(0, 640, PW, 640, { stroke: ink(0.3) }));
-  const at = 40 + (snap.last ? snap.move / snap.last : 0) * 900;
-  g.push(L(40, 660, 940, 660, { stroke: ink(0.3) }), L(40, 660, at, 660, { sw: 2 }), L(at, 651, at, 669, { sw: 2 }));
-  return g.join('');
-}
-
-/* The rail's four blocks, from the fold at the move. Drawn in page units from
- * (rx, ry), so the page and view A draw the same thing. */
-function railPart(snap: Snap, rx: number, ry: number) {
-  const { prog, preset, st } = snap;
-  const g = [];
-  const lbl = (tx: number, ty: number, t: string) => T(tx, ty, t.toUpperCase(), 9, { fill: ink(0.7), ls: 1.5 });
-  const frames = st.frames.slice().reverse();
-  g.push(lbl(rx + 20, ry + 20, 'call stack'));
-  if (!frames.length) g.push(T(rx + 30, ry + 44, 'no frame open', 10, { fill: ink(0.7) }));
-  frames.slice(0, 3).forEach((f: any, i: number) => {
-    if (i === 0) g.push(L(rx + 22, ry + 31, rx + 22, ry + 49, { sw: 2 }));
-    g.push(T(rx + 30, ry + 44 + i * 18, `${clip(prog.nodes[f.nodeId].name, 26)} [${f.pc}]`, 10));
-  });
-  g.push(L(rx, ry + 88, rx + 340, ry + 88, { stroke: ink(0.12) }));
-  g.push(lbl(rx + 20, ry + 106, 'arguments'));
-  const input = Object.entries(preset.input || {});
-  g.push(T(rx + 30, ry + 124, input.length ? clip(input.map(([a, v]) => `${a} ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('  '), 44) : 'this run starts from nothing', 9.5, input.length ? {} : { fill: ink(0.7) }));
-  g.push(L(rx, ry + 138, rx + 340, ry + 138, { stroke: ink(0.12) }));
-  g.push(lbl(rx + 20, ry + 156, 'error path'));
-  const MARK: Record<string, string> = { thrown: '◆', propagated: '│', caught: '└', 'reached the top uncaught': '↑' };
-  if (!st.errorPath.length) g.push(T(rx + 30, ry + 176, 'nothing has thrown', 10, { fill: ink(0.7) }));
-  st.errorPath.slice(0, 3).forEach((e: any, i: number) => {
-    const who = e.nodeId ? prog.nodes[e.nodeId].name : 'the top';
-    g.push(T(rx + 20, ry + 176 + i * 18, clip(`${MARK[e.how] || ' '} ${who} ${e.how}${e.tag ? ' ' + e.tag : ''}`, 50), 9.5, { fill: CAUTION }));
-  });
-  g.push(L(rx, ry + 224, rx + 340, ry + 224, { stroke: ink(0.12) }));
-  g.push(lbl(rx + 20, ry + 242, 'effects ledger'));
-  if (!st.ledger.length) g.push(T(rx + 30, ry + 262, 'nothing touched the outside world yet', 9.5, { fill: ink(0.7) }));
-  st.ledger.slice(-3).forEach((l: any, i: number) => {
-    const seq = st.ledger.length - Math.min(3, st.ledger.length) + i + 1;
-    const out = l.outcome === 'threw' ? `threw ${l.raised.tag}` : l.result === undefined ? 'went on' : typeof l.result === 'string' ? l.result : JSON.stringify(l.result);
-    g.push(T(rx + 20, ry + 262 + i * 34, clip(`${seq} ${l.kind} ${l.desc}`, 48), 9.5));
-    g.push(T(rx + 34, ry + 276 + i * 34, clip(out, 44), 9, { fill: l.outcome === 'threw' ? CAUTION : NORMAL }));
-  });
-  return g.join('');
-}
-
-/* -- callouts ----------------------------------------------------------------*/
-
-
-/** The regions this page has, numbered by the order the tour first names
- *  them, then the page's own order for the rest. */
-function numbered(prog: Program): (Region & { num: number })[] {
-  const has = (r: Region) => r.name !== 'sheet' || prog.graphs.length > 1;
-  const order: string[] = [];
-  for (const s of G.tourStops(prog)) if (s && !order.includes(s.region.name)) order.push(s.region.name);
-  for (const r of G.TOUR_REGIONS) if (!order.includes(r.name)) order.push(r.name);
-  return order.map(name => G.tourRegion(name)).filter(has).map((r, i) => ({ ...r, num: i + 1 }));
-}
-
-
-/* -- the hidden panes --------------------------------------------------------
- *
- * Every pane the page hides until a click gets a view: the files and contract
- * tabs, the tree, and each layer past the first. Drawn at 620 wide, from the
- * module, at the move sheet 1 shows. */
-
-const VW = 600;
-function viewHead(g: string[], left: string, right: string) {
-  g.push(T(16, 26, left, 14, { fill: ink(0.7), ls: 1.5 }));
-  if (right) g.push(T(VW - 16, 26, right, 14, { anchor: 'end', w: 600, ls: 1.5 }));
-  g.push(L(0, 40, VW, 40));
-}
-function viewFiles(snap: Snap, id: string): Pane {
-  const { prog } = snap;
-  const g: string[] = [];
-  viewHead(g, `CUTAWAY · ${clip(prog.nodes[id].name, 18)}`, 'FILES');
-  const byPath = new Map((prog.files || []).map((f: any) => [f.path, f]));
-  const MARK: Record<string, string> = { new: 'NEW', edit: 'MODIFIED', delete: 'DELETED', forbidden: 'FORBIDDEN' };
-  const row = (ry: number, path: string, indent: number) => {
-    const f = byPath.get(path);
-    const tag = f ? MARK[f.change] || f.change : '';
-    g.push(T(16 + indent, ry, f ? `+${f.adds} −${f.dels}` : '', 15, { fill: ink(0.7) }));
-    g.push(T(120 + indent, ry, clip(path.split('/').pop(), 24), 16, { w: 600 }));
-    if (tag) g.push(R(VW - 26 - tag.length * 9.6 - 16, ry - 16, tag.length * 9.6 + 16, 22), T(VW - 26 - 8, ry, tag, 14, { anchor: 'end', ls: 1 }));
-  };
-  const fo = G.filesOf(snap.view, id);
-  let yy = 70;
-  for (const [head, list] of [['THIS NODE', fo.mine], ['OTHER NODES ON THIS SHEET', fo.others]]) {
-    g.push(T(16, yy, head, 13, { fill: ink(0.7), ls: 1.5 }));
-    yy += 28;
-    if (!list.length) { g.push(T(32, yy, 'none', 15, { fill: ink(0.7) })); yy += 30; }
-    for (const p of list.slice(0, 3)) { row(yy, p, 0); yy += 30; }
-    yy += 8;
-  }
-  g.push(T(16, yy, 'EVERY FILE IN THE CHANGE', 13, { fill: ink(0.7), ls: 1.5 }));
-  yy += 28;
-  for (const r of G.fileTree((prog.files || []).map((f: any) => f.path)).slice(0, 6)) {
-    if (r.path) row(yy, r.path, r.depth * 18);
-    else g.push(T(16 + r.depth * 18, yy, clip(r.label, 40), 16, { w: 600 }));
-    yy += 30;
-  }
-  return [g.join(''), yy - 8];
-}
-/** The contract tab's paths line, in the page's words. */
-function paths(node: Node) {
-  const cx = G.complexityOf(node);
-  const parts: string[] = [];
-  if (cx.ifs) parts.push(cx.ifs + ' if');
-  if (cx.handlers) parts.push(cx.handlers + ' handler' + (cx.handlers === 1 ? '' : 's'));
-  if (cx.loops) parts.push(cx.loops + ' loop' + (cx.loops === 1 ? '' : 's'));
-  return String(cx.value) + (parts.length ? ' — 1 + ' + parts.join(' + ') : ' — one path through');
-}
-function viewContract(snap: Snap, id: string): Pane {
-  const node = snap.prog.nodes[id];
-  const c = node.channels || {};
-  const g: string[] = [];
-  viewHead(g, `CUTAWAY · ${clip(node.name, 18)}`, 'CONTRACT');
-  const rows = [
-    ['role', node.role], ['takes', (node.params || []).join(', ') || 'nothing'], ['success', c.success || '—'],
-    ['error', (c.error || []).join(' · ') || 'never'], ['requirements', (c.requirements || []).join(', ') || 'none'],
-    ['entered by', (node.enteredBy || []).join(', ') || 'nothing in this change'], ['paths', paths(node)],
+  // The call graph, where the module lays it out.
+  const scale = Math.min(380 / layout.canvasW, 132 / layout.canvasH);
+  const [dx, dy] = [(RAIL - layout.canvasW * scale) / 2, 109];
+  const drawn = [
+    ...layout.edges.map(e => (e.hasE && e.err ? path(e.err, { color: 'ink-30', width: 2 / scale, dash: `${5 / scale} ${4 / scale}` }) : '') + (e.call ? path(e.call, { color: 'structure', width: 3 / scale }) : '')),
+    ...layout.order.map(id => {
+      const at = layout.pos[id];
+      const running = G.nodeState(now, id) === 'running';
+      const [x, unit] = [at.x + 12 / scale, at.h / 6];
+      return box(at.x, at.y, layout.width, at.h, { stroke: id === state.node ? 'caution' : running ? 'ink' : 'ink-30', width: (id === state.node ? 4 : 2.5) / scale }) +
+        bar(x, at.y + unit * 1.4, layout.width * 0.45, 'ink', 6 / scale) + [2.8, 4.2].map(row => bar(x, at.y + unit * row, layout.width * 0.7, 'ink-30', 3.5 / scale)).join('');
+    }),
   ];
-  let yy = 72;
-  for (const [key, v] of rows) {
-    g.push(T(16, yy, key.toUpperCase(), 13, { fill: ink(0.7), ls: 1.5 }));
-    const lines = wrap(v, 32);
-    lines.slice(0, 2).forEach((l, i) => g.push(T(200, yy + i * 22, l, 16)));
-    yy += 14 + Math.min(lines.length, 2) * 22;
-  }
-  return [g.join(''), yy - 8];
-}
-function viewTree(snap: Snap): Pane {
-  const g: string[] = [];
-  viewHead(g, 'VIEW', 'TREE');
-  const rows = G.treeRows(snap.view, snap.preset.trace, null, snap.move, snap.states);
-  let yy = 72;
-  for (const row of rows.slice(0, 6)) {
-    const dx = 16 + row.depth * 28;
-    const hot = row.state === 'running';
-    g.push(T(dx, yy, `${row.depth ? '→ ' : ''}${clip(row.name, 22)}`, 17, { w: 600, fill: hot ? CAUTION : INK }));
-    g.push(T(VW - 16, yy, `${String(row.role).toUpperCase()} · ${row.state.toUpperCase()}`, 13, { anchor: 'end', fill: hot ? CAUTION : ink(0.7), ls: 1 }));
-    yy += 24;
-    const e = row.error.length ? row.error.join(' · ') : 'never';
-    g.push(T(dx + 16, yy, clip(`success ${row.success || '—'} · error ${e}`, Math.floor((VW - dx - 32) / (14 * MONO))), 14, { fill: ink(0.8) }));
-    yy += 34;
-  }
-  return [g.join(''), yy - 12];
-}
-function viewLayer(snap: Snap, name: string): Pane {
-  const { prog } = snap;
-  const g: string[] = [];
-  viewHead(g, 'LAYER', name.toUpperCase());
-  const over = Object.entries<{ requirements?: string[] }>((prog.layers![name] && prog.layers![name].nodes) || {});
-  let yy = 72;
-  if (!over.length) { g.push(T(16, yy, 'This layer renames no requirement.', 16, { fill: ink(0.7) })); yy += 30; }
-  for (const [id, ov] of over.slice(0, 4)) {
-    g.push(T(16, yy, clip(prog.nodes[id] ? prog.nodes[id].name : id, 30), 17, { w: 600 }));
-    yy += 26;
-    for (const r of (ov.requirements || []).slice(0, 2)) {
-      wrap(`requirements ${r}`, 50).slice(0, 2).forEach(l => { g.push(T(32, yy, l, 15)); yy += 22; });
-    }
-    yy += 10;
-  }
-  return [g.join(''), yy - 6];
-}
+  if (stop.view === 'tree') layout.order.slice(0, 6).forEach((id, i) => g.push(bar(24 + (i ? 24 : 0), 122 + i * 21, 130, id === state.node ? 'caution' : 'ink'), bar(260, 122 + i * 21, 110)));
+  else g.push(`<g transform="translate(${dx.toFixed(1)} ${dy}) scale(${scale.toFixed(4)})">${drawn.join('')}</g>`);
 
-/* -- sheet 1 ---------------------------------------------------------------- */
-
-/** The stop sheet 1 is drawn at: the one with the deepest call stack, and the
- *  later of any tie, because the deepest stack shows the most of the page at
- *  once. */
-function showcase(prog: Program, stops: Stop[]) {
-  let best: Snap | null = null, depth = -1;
-  for (const s of stops) {
-    const snap = snapshot(prog, s);
-    if (snap.st.frames.length >= depth) { best = snap; depth = snap.st.frames.length; }
-  }
-  return best!;
-}
-
-function sheetOne(prog: Program) {
-  const stops = G.tourStops(prog).filter(Boolean);
-  const snap = showcase(prog, stops);
-  const regions = numbered(prog);
-  const cursor = cursorOf(snap);
-  const W = 1600;
-  const k = 0.74, px = 110, py = 170;
-  const m = (ux: number, uy: number): [x: number, y: number] => [px + ux * k, py + uy * k];
-  const box = (name: string) => REGION_BOX[name];
-  const g = [];
-  g.push(T(60, 84, 'GENERAL ARRANGEMENT AND VIEWS', 34, { w: 600, ls: 2 }));
-  g.push(T(60, 118, clip(`FIG. 01 — ${snap.preset.name}, move ${snap.move} of ${snap.last}, and every pane the page hides until you click.`, 118), 18, { fill: ink(0.8) }));
-  g.push(`<svg x="${px}" y="${py}" width="${PW * k}" height="${PH * k}" viewBox="0 0 ${PW} ${PH}">${drawPage(snap)}</svg>`);
-
-  /* Callouts on the page, each in the margin nearest its region. */
-  const pageRight = px + PW * k, pageBottom = py + PH * k;
-  const onPage = regions.filter(r => !RAIL.has(r.name));
-  const left = [], top = [], bottom = [], right = [];
-  for (const r of onPage) {
-    const [bxu, byu, bwu, bhu] = box(r.name);
-    if (byu < 92 || r.name === 'tools') top.push(r);
-    else if (byu >= 560) bottom.push(r);
-    else if (bxu >= 660) right.push(r);
-    else left.push(r);
-    r.box = [bxu, byu, bwu, bhu];
-  }
-  top.forEach(r => { const [a, b] = m(r.box![0] + r.box![2] / 2, r.box![1]); g.push(balloon(r.num, a, py - 30, a, b)); });
-  left.forEach(r => { const [a, b] = m(r.box![0] + 4, r.box![1] + r.box![3] * 0.45); g.push(balloon(r.num, px - 44, b, a, b)); });
-  bottom.forEach((r, i) => { const [a, b] = m(r.box![0] + r.box![2] * (0.3 + i * 0.4), r.box![1] + r.box![3]); g.push(balloon(r.num, a, pageBottom + 34, a, b)); });
-  right.forEach(r => { const [a, b] = m(r.box![0] + r.box![2] - 4, r.box![1] + r.box![3] / 2); g.push(balloon(r.num, pageRight + 34, b, a, b)); });
-
-  /* The rail, cut on the page as A–A and drawn larger as view A. */
-  const [, ry0] = m(660, 196), [rx1, ry1] = m(1000, 560);
-  g.push(L(rx1 + 12, ry0, rx1 + 12, ry1, { sw: 1.5, dash: '14 4 3 4' }));
-  g.push(T(rx1 + 4, ry0 - 8, 'A', 20, { w: 600 }), T(rx1 + 4, ry1 + 22, 'A', 20, { w: 600 }));
-
-  /* Hidden panes: a dashed ring on the control that opens each, and its
-   * view's letter. */
-  const views: { letter: string; title: string; sub: string; fn: () => Pane }[] = [];
-  const letters = 'BCDEFGH';
-  const ring = (ux: number, uy: number, rxu: number, letter: string, bx: number, by: number) => {
-    const [a, b] = m(ux, uy);
-    const rr = rxu * k;
-    g.push(`<ellipse cx="${n(a)}" cy="${n(b)}" rx="${n(rr)}" ry="9" fill="none" stroke="${INK}" stroke-width="1.5" stroke-dasharray="4 3"/>`);
-    const dx = bx - a, dy = by - b, d = Math.hypot(dx, dy) || 1;
-    g.push(L(a + (dx / d) * rr, b + (dy / d) * 9, bx - (dx / d) * 15, by - (dy / d) * 15, { sw: 1.5 }), letterBox(letter, bx, by));
-  };
-  const add = (title: string, sub: string, fn: () => Pane) => { const letter = letters[views.length]; views.push({ letter, title, sub, fn }); return letter; };
-  if (snap.prog.files) {
-    const L1 = add('FILES TAB', 'Hidden until you click FILES. Every file the change touches.', () => viewFiles(snap, cursor.id));
-    ring(535, 435, 18, L1, ...m(520, 392));
-  }
-  const L2 = add('CONTRACT TAB', 'Hidden until you click CONTRACT. What the node declares.', () => viewContract(snap, cursor.id));
-  ring(592, 435, 24, L2, ...m(600, 392));
-  const L3 = add('TREE VIEW', 'Hidden until you click TREE. The same graph as rows.', () => viewTree(snap));
-  const layerNames = Object.keys(snap.prog.layers || {});
-  ring(796, 156, 16, L3, pageRight + 44, m(0, 156)[1] + 20);
-  layerNames.slice(1).forEach((ln, i) => {
-    const Ln = add(`${ln.toUpperCase()} LAYER`, `Hidden until you click ${ln.toUpperCase()}. What it renames.`, () => viewLayer(snap, ln));
-    ring(752 + (layerNames[0].length + 3) * 5.1 + 12, 134, 16, Ln, pageRight + 44 + i * 36, m(0, 134)[1] - 20);
+  // The cutaway: the running node's steps, with a bar on the current one.
+  const tab = stop.tab ?? 'source';
+  g.push(bar(16, 266, 60), bar(84, 266, 70, 'ink'), ...['source', 'files', 'contract'].map((name, i) => bar(250 + i * 56, 266, 40, name === tab ? 'ink' : 'ink-30') + (name === tab ? path(`M${246 + i * 56} 278h48`, { width: 3 }) : '')), rule(`M0 280H${RAIL}`));
+  const steps = prog.nodes[state.node].steps ?? [];
+  const from = Math.max(0, Math.min(state.step - 1, steps.length - 4));
+  const lengths = [180, 230, 140, 210];
+  if (tab === 'source') steps.slice(from, from + 4).forEach((_, i) => {
+    const y = 294 + i * 20;
+    if (from + i === state.step) g.push(box(4, y - 10, RAIL - 8, 20, { fill: 'none', stroke: 'structure', width: 3 }));
+    g.push(bar(16, y, 12, 'ink-30', 5), bar(90, y, 40, 'structure', 5), bar(138, y, lengths[i], 'ink', 5));
   });
+  else (prog.files ?? []).slice(0, 4).forEach((_, i) => g.push(bar(16, 294 + i * 20, 46, 'ink-30', 5), bar(76, 294 + i * 20, lengths[i], 'ink', 5)));
 
-  /* Views, stacked down the right. */
-  const vx = 960;
-  let vy = 170;
-  const viewTitle = (letter: string, head: string, sub: string) => {
-    g.push(letterBox(letter, vx + 15, vy + 2), T(vx + 44, vy + 9, head, 20, { w: 600, ls: 1.5 }));
-    wrap(sub, 48).forEach((l, i) => g.push(T(vx + 44, vy + 36 + i * 22, l, 17, { fill: ink(0.8) })));
-    vy += 36 + wrap(sub, 48).length * 22 + 8;
+  // The rail.
+  const x = RAIL + 14;
+  const isTests = stop.layer !== undefined && stop.layer !== Object.keys(prog.layers ?? {})[0];
+  g.push(...[116, 136, 156].map((y, i) => bar(x, y, 34, 'ink-30', 5) + [0, 1].map(j => box(x + 48 + j * 50, y - 7, 42, 14, i && j === ((i === 1 ? isTests : stop.view === 'tree') ? 1 : 0) ? { fill: 'ink', stroke: 'ink', width: 2 } : { stroke: 'ink-30', width: 2 })).join('')));
+  g.push(rule(`M${RAIL} 174H${PAGE.w}M${RAIL} 224H${PAGE.w}M${RAIL} 262H${PAGE.w}M${RAIL} 310H${PAGE.w}`));
+  g.push(...[184, 234, 272, 320].map(y => bar(x, y, 56, 'ink-30', 5)));
+  now.frames.slice(-2).reverse().forEach((_, i) => g.push((i ? '' : box(x, 191, 150, 13, { fill: 'none', stroke: 'structure', width: 2.5 })) + bar(x + 8, 198 + i * 15, 90, 'ink', 5)));
+  g.push(bar(x + 8, 250, 104, 'ink', 5));
+  errors.slice(0, 2).forEach((_, i) => g.push(disc(x + 5, 286 + i * 14, 4, { fill: 'caution' }), bar(x + 16, 286 + i * 14, 110, 'caution', 5)));
+  now.ledger.slice(-2).forEach((l, i) => g.push(bar(x + 8, 335 + i * 17, 70, 'ink', 5), bar(x + 86, 335 + i * 17, 52, l.outcome === 'threw' ? 'caution' : 'normal', 5)));
+
+  // The title block, and the trace with the cursor on it.
+  g.push(...[0, 1, 2, 3, 4].map(i => (i ? rule(`M${i * 120} 370V410`) : '') + bar(i * 120 + 14, 382, 40, 'ink-30', 5) + (i < 4 ? bar(i * 120 + 14, 397, 64, 'ink') : box(494, 389, 70, 16, { fill: 'none', stroke: 'caution', width: 2.5 }))));
+  const cursor = 40 + (state.last ? state.move / state.last : 0) * 520;
+  g.push(rule('M0 410H600'), rule('M40 425H560'), path(`M40 425H${cursor}M${cursor} 416v18`, { color: 'structure' }));
+  return { svg: g.join(''), regions };
+}
+
+/** The callouts keep out of the title, the tour button and each other. */
+const PINS: Record<string, Pin> = {
+  sheet: [-42, 32, 16, 72], run: [-42, 80, 16, 77], plan: [-42, 170, 10, 170], cutaway: [-42, 310, 10, 310], titleBlock: [-42, 392, 10, 392],
+  controls: [642, 72, 538, 77], tools: [642, 126, 590, 136], callStack: [642, 182, 590, 198], arguments: [642, 236, 590, 243],
+  errorPath: [642, 290, 590, 286], effectsLedger: [642, 344, 590, 338], trace: [642, 402, 556, 425],
+};
+
+/* -- the panes it hides ------------------------------------------------------- */
+
+const list = (words: string[] | undefined, none: string, between = ', ') => words?.join(between) || none;
+
+function railView({ prog, preset, now, move, errors }: State): View {
+  const print = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
+  const name = (id: string | null) => (id ? prog.nodes[id].name : 'the top');
+  const input = Object.entries(preset.input ?? {}).map(([key, value]) => `${key} ${print(value)}`);
+  return {
+    title: `The rail at move ${move}`, about: 'The stack, the arguments, the errors and the effects.',
+    draw: table([
+      ['Call stack', now.frames.length ? now.frames.toReversed().map(f => `${name(f.nodeId)} [${f.pc}]`) : ['no frame open']],
+      ['Arguments', input.length ? input : ['this run starts from nothing']],
+      ['Error path', errors.length ? [...(now.errorPath.length ? [] : ['earlier in this run:']), ...errors.map(e => `${name(e.nodeId)} ${e.how}${e.tag ? ` ${e.tag}` : ''}`)] : ['nothing has thrown'], errors.length ? 'caution' : 'ink'],
+      ['Effects', now.ledger.length ? now.ledger.map(l => `${l.kind} ${l.desc}: ${l.outcome === 'threw' ? `threw ${l.raised!.tag}` : l.result === undefined ? 'went on' : print(l.result)}`) : ['nothing touched the outside world yet']],
+    ]),
   };
-  {
-    viewTitle('A', `VIEW A — THE RAIL AT MOVE ${snap.move}`, `Run "${clip(snap.preset.name, 30)}". Everything in it is read off the trace at this move.`);
-    const vk = 1.5, sw = 340, sh = 364;
-    g.push(`<svg x="${vx}" y="${vy}" width="${sw * vk}" height="${sh * vk}" viewBox="660 196 ${sw} ${sh}">${R(660, 196, sw, sh, { fill: PAPER, stroke: null })}${railPart(snap, 660, 196)}</svg>`);
-    g.push(R(vx, vy, sw * vk, sh * vk, { sw: 2 }));
-    for (const r of regions.filter(q => RAIL.has(q.name))) {
-      const [, byu, , bhu] = REGION_BOX[r.name];
-      const cy = vy + (byu - 196 + Math.min(bhu, 40) / 2) * vk;
-      g.push(balloon(r.num, vx + sw * vk + 36, cy, vx + sw * vk - 6, cy));
-    }
-    vy += sh * vk + 56;
+}
+
+function contractView({ prog, node }: State): View {
+  const { name, role, params, channels } = prog.nodes[node];
+  return {
+    title: 'Contract', about: `The cutaway’s third tab: what ${name} declares.`,
+    draw: table([
+      ['role', [role]], ['takes', [list(params, 'nothing')]], ['success', [channels?.success ?? '—']],
+      ['error', [list(channels?.error, 'never', ' · ')]], ['requirements', [list(channels?.requirements, 'nothing')]],
+    ]),
+  };
+}
+
+function treeView({ view, preset, move, states }: State): View {
+  const rows = G.treeRows(view, preset.trace, null, move, states) as { depth: number; name: string; role: string; state: string; error: string[] }[];
+  return {
+    title: 'Tree', about: 'The same graph as rows.',
+    draw: table(rows.slice(0, 6).map(r => [`${'→ '.repeat(r.depth)}${r.name}`, [`${r.role}, ${r.state}`, `error ${list(r.error, 'never', ' · ')}`]]), 250),
+  };
+}
+
+function hiddenPanes(state: State): View[] {
+  const { prog } = state;
+  const views = [railView(state)];
+  if (prog.files?.length) views.push({ title: 'Files', about: 'The cutaway’s second tab: what the change touches.', draw: table(prog.files.slice(0, 6).map(f => [`+${f.adds} −${f.dels}`, [`${f.path}, ${{ new: 'new', edit: 'modified', delete: 'deleted' }[f.change] ?? f.change}`]]), 140) });
+  views.push(contractView(state), treeView(state));
+  for (const [layer, { nodes = {} }] of Object.entries(prog.layers ?? {}).slice(1)) {
+    const renamed = Object.entries(nodes).flatMap(([id, { requirements = [] }]) => requirements.map(r => `${prog.nodes[id]?.name ?? id} requires ${r}`));
+    views.push({ title: `Layer: ${layer}`, about: 'What each node needs under this layer.', draw: pane(renamed.length ? renamed : ['This layer renames no requirement.']) });
   }
-  for (const v of views) {
-    viewTitle(v.letter, `VIEW ${v.letter} — ${v.title}`, v.sub);
-    const [svg, h] = v.fn();
-    g.push(`<g transform="translate(${vx} ${n(vy)})">${R(0, 0, VW, h, { fill: PAPER, stroke: null })}${svg}</g>`, R(vx, vy, VW, h, { sw: 2 }));
-    vy += h + 56;
-  }
-
-  /* Left column under the page: what each number is, what each letter is. */
-  const [pl, pend] = partsTable(60, pageBottom + 90, 820, 'PARTS LIST — THE REGIONS OF THE PAGE', regions.map(r => [String(r.num), r.label, r.what]));
-  const [vl, vend] = partsTable(60, pend + 40, 820, 'VIEWS — WHAT THE PAGE HIDES', [
-    ['A', 'the rail', 'Call stack, arguments, error path and effects, at one move of one run.'],
-    ...views.map(v => [v.letter, v.title.toLowerCase(), v.sub] as [string, string, string]),
-  ]);
-  g.push(pl, vl);
-  const H = Math.max(vy, vend + 230) + 30;
-  g.push(titleBlock(60, H - 200, 820, { kicker: 'GROUNDTRACK', subject: 'THE PAGE AND ITS VIEWS', from: `${snap.prog.id} · its tour`, dwg: `${snap.prog.id}-1`, sheetNo: '1 OF 2' }));
-  return sheet(W, H, `${snap.prog.title} — the page and its views`, g.join(''), ASSETS);
+  return views;
 }
 
-/* -- sheet 2 ---------------------------------------------------------------- */
+/* -- the sheets --------------------------------------------------------------- */
 
-/** The stops sheet 2 draws: each one that moves the cursor — its run or its
- *  move differs from the stop before it — and no more than six. A stop that
- *  only turns to another region at the same move is the same picture. */
-function walkStops(stops: Stop[]) {
-  const out: Stop[] = [];
-  let prev: Stop | null = null;
-  for (const s of stops) {
-    if (!prev || s.graphIndex !== prev.graphIndex || s.runIndex !== prev.runIndex || s.move !== prev.move) out.push(s);
-    prev = s;
-  }
-  return out.slice(0, 6);
-}
-
-function sheetTwo(prog: Program) {
-  const all = G.tourStops(prog).filter(Boolean);
-  const stops = walkStops(all);
-  const W = 1600;
-  const k = 0.68, fw = PW * k, fh = PH * k;
-  const g = [];
-  g.push(T(60, 84, 'THE WALK — THE TOUR, STOP BY STOP', 34, { w: 600, ls: 2 }));
-  g.push(T(60, 118, `FIG. 02 — the ${stops.length} stops of the tour that move the cursor. Framed: the region each one explains.`, 18, { fill: ink(0.8) }));
-  let y = 160;
-  let rowH = 0;
-  stops.forEach((s, i) => {
-    const col = i % 2;
-    if (col === 0 && i) { y += rowH; rowH = 0; }
-    const fx = 60 + col * (fw + 100);
-    const snap = snapshot(prog, s);
-    g.push(`<svg x="${fx}" y="${y}" width="${n(fw)}" height="${n(fh)}" viewBox="0 0 ${PW} ${PH}">${drawPage(snap)}</svg>`);
-    const [bxu, byu, bwu, bhu] = REGION_BOX[s.region.name];
-    g.push(R(fx + bxu * k - 3, y + byu * k - 3, bwu * k + 6, bhu * k + 6, { stroke: CAUTION, sw: 3 }));
-    const cy = y + fh + 34;
-    g.push(`<circle cx="${fx + 18}" cy="${cy}" r="17" fill="${INK}"/>`, T(fx + 18, cy + 6, String(all.indexOf(s) + 1), 17, { anchor: 'middle', w: 600, fill: PAPER }));
-    const head = `STOP ${all.indexOf(s) + 1} · ${s.region.label.toUpperCase()} · ${clip((prog.graphs[s.graphIndex] as { presets: { name: string }[] }).presets[s.runIndex].name, 24).toUpperCase()} · MOVE ${s.move}`;
-    g.push(T(fx + 48, cy - 2, clip(head, 52), 15, { w: 600, ls: 1 }));
-    const lines = wrap(s.now, Math.floor((fw - 48) / (19 * MONO))).slice(0, 4);
-    lines.forEach((l, j) => g.push(T(fx + 48, cy + 26 + j * 26, l, 19)));
-    if (col === 0 && i + 1 < stops.length) g.push(`<path d="M${fx + fw + 24} ${y + fh / 2} h52 m-10 -8 l10 8 l-10 8" stroke="${INK}" stroke-width="2" fill="none"/>`);
-    rowH = Math.max(rowH, fh + 60 + lines.length * 26 + 40);
-  });
-  y += rowH;
-  const H = y + 190;
-  g.push(titleBlock(W - 60 - 620, H - 190, 620, { kicker: 'GROUNDTRACK', subject: 'THE TOUR, WALKED', from: `${prog.id} · its tour`, dwg: `${prog.id}-2`, sheetNo: '2 OF 2' }));
-  return sheet(W, H, `${prog.title} — the tour, walked`, g.join(''), ASSETS);
+function sheetsOf(prog: Program): Sheets {
+  const tour = (G.tourStops(prog) as (Stop | null)[]).filter(s => s !== null);
+  // The first two sheets show the deepest call stack, the last of a tie: it fills the most of the page.
+  const shown = tour.map(stop => stateAt(prog, stop)).reduce((best, s) => (s.now.frames.length >= best.now.frames.length ? s : best));
+  const pageAt = (s: Stop) => JSON.stringify([s.graphIndex, s.runIndex, s.move, s.tab ?? 'source', s.view ?? 'plan', s.layer ?? Object.keys(prog.layers ?? {})[0]]);
+  const stops = tour.filter((stop, i) => !i || pageAt(stop) !== pageAt(tour[i - 1]));
+  return {
+    skill: 'Groundtrack',
+    regions: inTourOrder(G.TOUR_REGIONS, tour.map(s => s.region.name)),
+    page: p => drawPage(p, shown, true),
+    shown: `Move ${shown.move} of ${shown.last} in the run “${shown.preset.name}”.`,
+    // With several graphs the sheet picker comes first, and the runs' leader goes under it.
+    pins: prog.graphs.length > 1 ? { ...PINS, run: [-42, 118, 124, 90] } : PINS,
+    views: hiddenPanes(shown),
+    stops: stops.map(stop => {
+      const state = stateAt(prog, stop);
+      return { region: stop.region, state: `${state.preset.name}, move ${state.move}`, now: stop.now, page: p => drawPage(p, state, false) };
+    }),
+  };
 }
 
-/* -- the command line ------------------------------------------------------- */
-
-const [file, dir] = process.argv.slice(2);
-if (!file || !dir) {
-  console.error('usage: node scripts/groundtrack-sheets.mts <topic>.flightpath.json <dir>');
-  process.exit(2);
-}
-/* The renderer is the format, so it validates. A sheet drawn from a file it
- * would refuse would draw a page that cannot exist. */
-const checked = spawnSync(process.execPath, [resolve(skill, 'scripts', 'render.mjs'), file, '--check'], { encoding: 'utf8' });
-if (checked.status !== 0) {
-  process.stderr.write(checked.stderr);
-  process.exit(checked.status || 1);
-}
-const prog = G.hardenKeys(JSON.parse(readFileSync(file, 'utf8')));
-if (!prog.tour) {
-  console.error(`${file}: this file carries no tour, and the sheets are drawn from it. Write the tour first — see the tour section of skills/groundtrack/references/flightpath-file.md.`);
-  process.exit(1);
-}
-mkdirSync(dir, { recursive: true });
-for (const [name, svg] of [[`${prog.id}-sheet-1.svg`, sheetOne(prog)], [`${prog.id}-sheet-2.svg`, sheetTwo(prog)]]) {
-  const target = resolve(dir, name);
-  writeFileSync(target, svg);
-  console.error(`wrote ${target}`);
-}
+run({
+  script: 'groundtrack-sheets.mts', input: 'topic.flightpath.json', renderer: resolve(skill, 'scripts', 'render.mjs'),
+  read: source => {
+    const prog = G.hardenKeys(JSON.parse(source)) as Program;
+    return prog.tour ? { name: prog.id, sheets: sheetsOf(prog) } : null;
+  },
+});

@@ -160,27 +160,27 @@ face and fetches nothing.
 `cards.mts` writes them. Do not edit a sigil by hand; change the script and
 run it again.
 
-## The groundtrack sheets
+## The groundtrack and eagle-eye sheets
 
-`example-greet-sheet-1.svg` and `example-greet-sheet-2.svg` are the two
-drawings the groundtrack README shows. `scripts/groundtrack-sheets.mts` draws
-them from the greet example's tour, so they say what its page says. Nothing
-checks that they are current. Redraw them after a change to the page, the
-renderer or the example:
+Each of the two READMEs shows three spec sheets of the page its skill makes, as a `-light`
+and a `-dark` SVG in a `<picture>`, the first in the open and the others folded under it:
+
+| File | What it shows |
+| --- | --- |
+| `example-greet-sheet-1-*.svg`, `eagle-eye-skill-sheet-1-*.svg` | The page as a simple drawing, with a numbered callout on each region and the parts list. |
+| `example-greet-sheet-2-*.svg`, `eagle-eye-skill-sheet-2-*.svg` | A view of each pane the page hides until a click. |
+| `example-greet-sheet-3-*.svg`, `eagle-eye-skill-sheet-3-*.svg` | The tour, stop by stop: each stop that changes the page, numbered as shown. |
+
+`scripts/groundtrack-sheets.mts` draws them from the greet example and
+`scripts/eagle-eye-sheets.mts` from the skill's own design box, each with its tour, so
+they say what the page says. Both use `scripts/lib/page-sheets.mts`, which lays out the
+three sheets, on the pen in `scripts/lib/vellum-sheet.mts`. A test fails when a committed
+sheet is out of date. It cannot see a page that has a new look: then change the drawing
+in the script. Redraw them after a change to a script, the renderer, an example or
+Vellum's copy in `skills/contract/assets`:
 
 ```bash
 node scripts/groundtrack-sheets.mts skills/groundtrack/examples/greet.flightpath.json docs/brand
-```
-
-## The eagle-eye sheets
-
-`eagle-eye-skill-sheet-1.svg` and `eagle-eye-skill-sheet-2.svg` are the two drawings
-the eagle-eye README shows. `scripts/eagle-eye-sheets.mts` draws them from the
-skill's own design box and its tour, so they say what its page says. Nothing
-checks that they are current. Redraw them after a change to the page, the
-script or the box:
-
-```bash
 node scripts/eagle-eye-sheets.mts skills/eagle-eye/examples/eagle-eye-skill.box.json docs/brand
 ```
 
