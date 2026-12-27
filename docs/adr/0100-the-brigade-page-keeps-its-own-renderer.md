@@ -63,7 +63,7 @@ focus or place, or drew at the wrong time.
 | Focus when a row above moves below it | **Lost** | Kept |
 | One redraw on a desktop, 30 and 200 cards | 1.1 and 7.5 ms | 0.9 and 6.4 ms |
 
-The lost focus is a fault of `draw.js` that no ticket had. The browser's `moveBefore` keeps
+The lost focus is a fault of `draw.js`, now GRIM-832. The browser's `moveBefore` keeps
 the focus, and Preact uses it. With `moveBefore` in `draw.js`, one more line, today's version
 kept it too. In a browser without it, each version loses the focus in some moves.
 
