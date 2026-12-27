@@ -8,8 +8,8 @@ own echo stack when the page leaves, so voice works without a page and a
 hand-back preserves the person's mute.
 
 The page takes the mic on Windows, macOS and Linux, in each browser that can
-open one. Someone who doesn't want that says no to the browser's question. The page asks the
-browser to cancel everything the speakers play, not only its own sound
+open one. Someone who doesn't want that says no when the browser asks, or
+takes the permission back in its settings. The page asks the browser to cancel everything the speakers play, not only its own sound
 (`echoCancellation: "all"`), and reads from the track what the browser applied:
 where that is no canceller, or one for a call's far side alone, it asks again
 for the usual one. It does not go by a browser's name or version.
@@ -33,10 +33,10 @@ records why a browser page needs a local port at all.
 Claude Desktop gives its Browser pane no mic: seen on Windows on 2026-12-14,
 the pane's permission reads `denied`. The page opens there all the same when no
 choice was typed, since a page behind the app was seen by nobody. The
-listener's own mic and echo stack then hear: on Windows they take out all that
-the speakers play, on Linux the chat's own lines alone. On a Mac that stack kept
-hearing the voice itself, so there the page opens in the default browser until
-that is fixed. A page in the pane that is denied the mic asks for
+listener's own mic then hears the person, and its echo stack cleans the sound:
+on Windows of all that the speakers play, on Linux of the chat's own lines
+alone. On a Mac the mic kept picking up the chat's own lines, so there the page
+opens in the default browser until that is fixed. A page in the pane that is denied the mic asks for
 none and keeps its pop-out sign; the line that said so went at the owner's
 ask on 2026-12-23. The pane stays allowed to take
 the mic, should the app come to give it one.

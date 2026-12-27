@@ -120,7 +120,7 @@ export async function opensInDefault($: EngineInterface): Promise<boolean> {
   if (chosen === true || chosen === 'pane') return chosen === true
   // Without the pane every page opens there, so nothing is asked.
   if (!(await hasPane($))) return true
-  // Claude Desktop gives the pane no mic, and on a Mac the listener's own mic kept hearing the voice: this goes once that is fixed.
+  // Claude Desktop gives the pane no mic, and on a Mac the listener's own mic kept hearing Claude's lines. This Mac rule goes once its echo removal works there.
   return (await hostOs($)) === 'macos'
 }
 

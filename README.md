@@ -494,7 +494,8 @@ sends or writes:
 - In Claude Code, a page opens when voice starts, beside the chat or in your browser.
   In your browser, once it lets the page, the page takes over the microphone for as
   long as voice is on, and its sound goes only to your chat's listener on this
-  computer. Say no to the browser's question to stop that. The page also shows and switches the listener, and its
+  computer. To stop that, say no when the browser asks, or take the
+  permission back in its settings. The page also shows and switches the listener, and its
   **Start listening** runs `/incantation` in that chat.
   `/incantation browser off` stops it from opening.
 - It turns speech into text, and text into speech, on your own machine with Parakeet,

@@ -58,6 +58,7 @@ function world(on: On, { hasPane = false } = {}) {
     called: [] as Record<string, unknown>[], // what the app's tools were called with
     skills: [] as object[], // the commands that went on to the skill
     toasts: [] as string[],
+    heldRead: undefined as undefined | Promise<void>, // the read of the Hide file waits for this
     end: undefined as undefined | (() => void), // ends the listener
     outs: [] as string[], // what the listener's next waits print, in order
     wake: undefined as undefined | (() => void), // a wait looks at `outs` again
@@ -80,7 +81,10 @@ function world(on: On, { hasPane = false } = {}) {
   on('session.start', (_$, e: any) => ({ cwd: e.cwd }))
   on('session.end', () => ({ sessionId: w.sid }))
   on('turn.complete', () => ({ text: '' }))
-  on('fs.read', (_$, e: any) => (w.files.has(e.path) ? { value: w.files.get(e.path) } : { deny: 'ENOENT: no such file or directory' }) as any)
+  on('fs.read', async (_$, e: any) => {
+    if (e.path === HIDDEN) await w.heldRead
+    return (w.files.has(e.path) ? { value: w.files.get(e.path) } : { deny: 'ENOENT: no such file or directory' }) as any
+  })
   on('fs.write', (_$, e: any) => {
     w.files.set(e.path, String(e.text))
     return { value: undefined } as any
@@ -386,6 +390,7 @@ describe('the Incantation page', () => {
     await typed($, 'install')
     expect(w.asked).toEqual([{ open: { session: w.sid, setup: true } }])
     expect(w.skills).toEqual([{ args: 'install', kind: 'composer' }])
+    expect(w.toasts).toEqual([OPENED])
     await finish($, w, band)
   })
 
@@ -509,22 +514,50 @@ describe('the Incantation page', () => {
     w.isThere = true
     // Another chat pressed Hide before this one was opened, and the listener runs.
     w.files.set(HIDDEN, 'hidden')
+    // Held back, that press is not known yet: the band waits for it and is not drawn first.
+    let letGo = () => {}
+    w.heldRead = new Promise<void>(done => void (letGo = done))
+    w.files.set(LEVELS, `${w.clock.now()} listening ${'0'.repeat(24)}\n`)
     const band = await chat($, w)
     const isDrawn = async () => (await band.find({ key: 'mic-band' })) !== undefined
+    expect(await isDrawn()).toBe(false)
+    letGo()
+    w.heldRead = undefined
+    // The chat is new, and the service does not answer it yet.
+    w.noAnswer = true
+    await goOn(w, 2000)
+    expect(await isDrawn()).toBe(false)
+    w.noAnswer = false
     await goOn(w, 6000)
     expect([await isDrawn(), w.files.get(HIDDEN)]).toEqual([false, 'hidden'])
     // No answer is no word for the other chats: this one alone draws its band, until there is an answer.
     w.noAnswer = true
-    await goOn(w, 6000)
+    await goOn(w, 12_000)
     expect([await isDrawn(), w.files.get(HIDDEN)]).toEqual([true, 'hidden'])
     w.noAnswer = false
-    await goOn(w, 6000)
+    await goOn(w, 2000)
+    expect(await isDrawn()).toBe(false)
+    // A press while this chat still draws its band for want of an answer holds at once.
+    w.noAnswer = true
+    await goOn(w, 12_000)
+    expect(await isDrawn()).toBe(true)
+    w.noAnswer = false
+    await band.press({ key: 'hide-band' })
+    await w.clock.advance(250)
+    await w.clock.settle()
     expect(await isDrawn()).toBe(false)
     w.isThere = false
     await goOn(w, 6000)
     expect([await isDrawn(), w.files.get(HIDDEN)]).toEqual([true, 'shown'])
-    // The page's end is every chat's: this one's own press says it to the others.
+    // A press in another chat takes away a band that is drawn here.
     w.isThere = true
+    w.files.set(HIDDEN, 'hidden')
+    await goOn(w, 1000)
+    expect(await isDrawn()).toBe(false)
+    w.files.set(HIDDEN, 'shown')
+    await goOn(w, 1000)
+    expect(await isDrawn()).toBe(true)
+    // The page's end is every chat's: this one's own press says it to the others.
     await band.press({ key: 'hide-band' })
     expect([await isDrawn(), w.files.get(HIDDEN)]).toEqual([false, 'hidden'])
     await stopVoice(w)

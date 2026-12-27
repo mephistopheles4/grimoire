@@ -24,7 +24,6 @@ const MAX_CLICK_BYTES = 512
 /** Twenty lines of 800 characters, each as long as JSON in UTF-8 can make it. */
 const MAX_SPOKEN_BYTES = 128 * 1024
 const MAX_CHANNEL_BYTES = 256
-/** Incantation's own cap on a file of its (skills/incantation/scripts/lib.mjs, MAX_FILE). */
 const STOP_MS = 5000
 const COMMANDS: readonly unknown[] = ['mute', 'unmute', 'mute-voice', 'unmute-voice']
 

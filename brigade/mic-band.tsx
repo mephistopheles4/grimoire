@@ -79,12 +79,20 @@ const BESIDE_LEAST = 40
 
 /** How often a hidden band asks whether the page is still there. */
 const PAGE_LOOK_MS = 5000
+/** How soon it asks again after no answer: a new chat's connection to the service may still be on its way. */
+const PAGE_RETRY_MS = 1000
 
 let timer: Timer | undefined
 /** When it last asked. */
 let looked = -Infinity
-/** Whether the last look got no answer: this chat then draws the band, as the only sign that the mic is on. */
+/** When the looks began to get no answer. */
+let missedFrom: number | undefined
+/** Whether they got none for PAGE_LOOK_MS: this chat then draws the band, as the only sign that the mic is on. */
 let isUnsure = false
+function sure() {
+  missedFrom = undefined
+  isUnsure = false
+}
 let eases: Timer[] = []
 let generation = 0
 let quiet = 0
@@ -130,10 +138,13 @@ async function readSpoken($: EngineInterface, dir: string, live: () => boolean, 
 
 // Back in every chat once the page has gone. The beat does not wait for the answer.
 async function lookForPage($: EngineInterface, dir: string, now: number) {
-  if (now - looked < PAGE_LOOK_MS) return
+  if (now - looked < (missedFrom === undefined ? PAGE_LOOK_MS : PAGE_RETRY_MS)) return
   looked = now
   const isThere = await isPageThere($).catch(() => undefined)
-  isUnsure = isThere === undefined
+  if (isThere === undefined) {
+    missedFrom ??= now
+    isUnsure = now - missedFrom >= PAGE_LOOK_MS
+  } else sure()
   // The engine gives a mod no way to delete a file: any other word is a band that shows.
   if (isThere === false) await $.fs.write(hiddenFile(dir), 'shown')
 }
@@ -195,7 +206,7 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
     isHidden = false
   }
   if (!live()) return
-  if (!isHidden) isUnsure = false
+  if (!isHidden) sure()
   if ((isHidden && !isUnsure) !== Boolean(await read($, hiddenAtom))) await update($, hiddenAtom, () => isHidden && !isUnsure)
   let chats: ShownChat[] = []
   try {
@@ -258,7 +269,7 @@ async function begin($: EngineInterface) {
     quiet = 0
     seen = -Infinity
     looked = -Infinity
-    isUnsure = false
+    sure()
     beat = now
     let skip = 0
     // One read at a time: a slow one must not be overtaken by the next, or an
@@ -408,6 +419,7 @@ export function registerMic(on: On) {
                     const dir = await homeOf($)
                     if (dir === undefined || !(await isPageThere($))) return $.ui.toast(VOICE_SAYS.notHidden)
                     looked = Number(await $.clock.now())
+                    sure()
                     try {
                       await $.fs.write(hiddenFile(dir), 'hidden')
                     } catch {
