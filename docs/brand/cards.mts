@@ -29,7 +29,7 @@ const fonts = join(here, 'plex');
 const INK = '#22262B';
 const PAPER = '#FAFAF7';
 const alpha = (a: number) => `rgb(34 38 43 / ${a})`;
-const SURFACE = 'rgb(250 250 247 / 0.72)'; // --av-deck-surface, the translucent sheet fill
+const SURFACE = 'rgb(250 250 247 / 0.72)'; // the translucent sheet fill
 
 const face = (weight: number, file: string) =>
   `@font-face{font-family:'IBM Plex Mono';font-weight:${weight};font-style:normal;` +
@@ -105,8 +105,8 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
  * text sits on surface-filled panels, never bare on the crosses. Zones are
  * about 240px wide, five across; the field is 564px tall, so two rows, as on
  * the design system's own zone-border card. No zone is cited, because no card
- * names one. This draws aviation.css's .av-zones and .av-grid in SVG, since a
- * card cannot load a stylesheet. */
+ * names one. The border and the crosses are drawn here in SVG, since a card
+ * cannot load a stylesheet. */
 function card({ name, title, tagline, footer }: Card) {
   const W = 1280, H = 640, RULE = 2, BAND = 36, PAD = 36;
   const F = { x: RULE + BAND, y: RULE + BAND } as { x: number; y: number; w: number; h: number };
