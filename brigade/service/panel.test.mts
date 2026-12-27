@@ -3,7 +3,7 @@
 // page's. The claim numbers are spec 0020's, which Git keeps (docs/spec/README.md). The last part is a page in a browser, over its
 // own connections (brigade-panel C5, C23 and C31), whose claim numbers are spec 0021's.
 
-import { after, beforeEach, test } from 'node:test';
+import { after, afterEach, beforeEach, test } from 'node:test';
 import type { AddressInfo } from 'node:net';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -68,8 +68,10 @@ beforeEach(() => {
   rmSync(join(folder, '.claude'), { recursive: true, force: true });
 });
 
-after(async () => {
-  await Promise.all(open.map(service => service.close()));
+// A service holds its pages, some 3 MB, until it is closed, and the hook `after` runs once every file of this process is done.
+afterEach(() => Promise.all(open.splice(0).map(service => service.close())));
+
+after(() => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 

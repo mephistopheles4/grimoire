@@ -271,12 +271,13 @@ export function makeHear(voice, parts) {
       return endRest(turn);
     }
     const passes = isPass(text);
+    const isNamed = isNameAddressed(text, state.settings.name ?? DEFAULT_NAME) || [...room.joined.values()].some(({ name }) => isAddressed(text, name));
     // Our own spinner word, or a line we just spoke, picked up again by the mic: not a turn.
     // Recent cue echo (4 s on clock()) runs independently of turn.overlap so custom cues and previews
     // never echo back into the chat even past gate.mjs's 1.5 s echoHoldMs (incantation C56).
     const dropped = isFragment(text)
       ? 'fragment'
-      : !passes && (parts.cues.isRecentCueEcho(text, turn.from ?? clock()) || (turn.overlap && parts.cues.isCueEcho(text)))
+      : !passes && (parts.cues.isRecentCueEcho(text, turn.from ?? clock()) || (turn.overlap && parts.cues.isCueEcho(text)) || (!isNamed && parts.askTurn.isWord(turn, text)))
         ? 'cue-echo'
         : turn.overlap && !passes && !isPerson(turn) && isEcho(text, parts.speak.recentSpoken())
           ? 'echo'
@@ -304,7 +305,6 @@ export function makeHear(voice, parts) {
     state.heardWhole = null;
     if (passes) parts.cues.noCue(turn);
     const hadCurrent = Boolean(state.current);
-    const isNamed = isNameAddressed(text, state.settings.name ?? DEFAULT_NAME) || [...room.joined.values()].some(({ name }) => isAddressed(text, name));
     const stillCut = isMoreDue(turn);
     const prevNamed = chainNamed.delete(turn.chain);
     if (stillCut) {
@@ -318,6 +318,12 @@ export function makeHear(voice, parts) {
         parts.cues.armCue(turn, turn.phone);
       }
     }
+    // Talk in a group room that names no chat, is no stop or closing word, and is not the first turn after a line of the
+    // room chat's, or after a joined chat's question, played to its end (GRIM-815). It is delivered, and holds back no
+    // answer. When it began before a line, and hardly went on over it, it does not stop that line either.
+    const isTalk = parts.phones.isGroupRoom() && !passes && !isClosing(text) && !isNamed && firstAfter !== 'room' && (firstAfter === null || room.question?.by !== firstAfter);
+    const voiceOverMs = turn.voiceOver?.from >= state.playingLine.from ? turn.voiceOver.ms : 0;
+    const isBeforeLine = turn.openedAt < state.playingLine.from && voiceOverMs < knobs.bargeMs;
     state.shownGroup++;
     // Only backchannels, heard over a line, are no request (GRIM-429 S6.3): the turn is delivered, and the
     // line and the lines behind it play on. "Yeah" and "yep" are not backchannels: they stop it.
@@ -329,8 +335,10 @@ export function makeHear(voice, parts) {
     // every say that has not started is dropped (its caller gets say-held),
     // and the next delivery says `interrupted`. With a chat in the room, only the says of the chat that the turn
     // is for are, once it is placed.
-    if (state.current && !backchannel) parts.speak.stopLine();
-    if (!room.isShared) parts.joined.overtake('room', backchannel);
+    if (state.current && !backchannel && !(isTalk && isBeforeLine)) parts.speak.stopLine();
+    // Who cuts a line off may be answering it, so the lines written before that are held.
+    const roomTalk = isTalk && !notices.has('interrupted');
+    if (!room.isShared) parts.joined.overtake('room', backchannel || roomTalk);
     parts.deliver.armIdle();
     state.thinkingUntil = Date.now() + knobs.thinkingMs;
     const src = ++keptCount;
@@ -353,6 +361,7 @@ export function makeHear(voice, parts) {
       firstAfter,
       exempt: turn.firstAfterReply || passes,
       backchannel,
+      roomTalk,
       at: Date.now(),
       cut: stillCut,
       continued: !!turn.continued,

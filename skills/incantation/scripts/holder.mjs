@@ -6,6 +6,7 @@
 //   from the holder   { "id", "do" }, and for "say" a "text" and, if wanted, "end": true, and "ask": true for one that
 //                     wants a yes, and "seen": how many answers to "wait" the holder had when it sent the line;
 //                     for "progress" a "text" and a "plain", the line for a room with other people in it;
+//                     for "idle" "beforeSay": true for one asked right before a line;
 //                     for "pass" and "remove" a "chat", the name of the joined chat, which may be left out with one in
 //   to the holder     { "phone" } first, once the listener is up: the phone pipe's address and token, or null
 //                     with none (docs/spec/incantation/03-modules.md); then { "id", "answer" } for each, a "wait" also with
@@ -24,7 +25,7 @@ const VERBS = new Set(['wait', 'say', 'progress', 'idle', 'working', 'mute', 'mu
 
 const isId = id => Number.isSafeInteger(id) || (typeof id === 'string' && id.length > 0 && id.length <= 64);
 
-/** One line from the holder as { id, verb, text, untilOver, ask, seen, chat }, or null when it is none of the known ones. */
+/** One line from the holder as { id, verb, text, untilOver, ask, seen, chat, beforeSay }, or null when it is none of the known ones. */
 export function readAsk(bytes) {
   let given;
   try {
@@ -45,6 +46,7 @@ export function readAsk(bytes) {
     if (given.chat !== undefined && (typeof given.chat !== 'string' || given.chat.length > 64)) return null;
     return { id: given.id, verb: given.do, chat: given.chat };
   }
+  if (given.do === 'idle') return { id: given.id, verb: 'idle', beforeSay: given.beforeSay === true };
   if (given.do !== 'say') return { id: given.id, verb: given.do };
   if (typeof given.text !== 'string' || ![given.end, given.ask].every(mark => [undefined, true, false].includes(mark))) return null;
   if (given.seen !== undefined && !(Number.isSafeInteger(given.seen) && given.seen >= 0)) return null;
