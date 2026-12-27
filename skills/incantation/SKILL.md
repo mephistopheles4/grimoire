@@ -150,7 +150,8 @@ steps for each line:
   line, and write the line right before you say it. Newer words can change the answer.
 - **One line at a time.** Run no `idle` before a say. `say` waits by itself until the
   line before it is over and the person has finished speaking, and answers `say-held`
-  when they said something new. When they talk on for more than 45 seconds it answers
+  when they said something new. In a group room, talk that does not name you holds no
+  line ("Group rooms" in `references/tuning.md`). When they talk on for more than 45 seconds it answers
   `say-failed`: treat that line as held. An `idle` first would wait out their turn, and
   the old line would then play. Make no say straight after another with no work or heard turn
   between them.

@@ -1,7 +1,7 @@
 // The service's one reader of pull requests (docs/spec/brigade-panel/03-modules.md): when it runs `gh`, what it
 // asks, and what each lead is told. Most tests give it a GitHub of their own (./fake-github.mts), and a clock.
 
-import { after, beforeEach, test } from 'node:test';
+import { after, afterEach, beforeEach, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
@@ -57,8 +57,10 @@ beforeEach(() => {
   mkdirSync(data);
 });
 
-after(async () => {
-  await Promise.all(open.map(each => each.close()));
+// A service holds its pages, some 3 MB, until it is closed, and the hook `after` runs once every file of this process is done.
+afterEach(() => Promise.all(open.splice(0).map(each => each.close())));
+
+after(() => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 

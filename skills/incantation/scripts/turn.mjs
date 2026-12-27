@@ -98,6 +98,7 @@ const joined = (a, b) => ({
   overlap: a.overlap || b.overlap,
   nearLine: a.nearLine || b.nearLine,
   barged: a.barged || b.barged,
+  voiceOver: b.voiceOver && { ...b.voiceOver, ms: b.voiceOver.ms + (a.voiceOver?.from === b.voiceOver.from ? a.voiceOver.ms : 0) },
   joins: (a.joins ?? 0) + 1,
   traces: [...(a.traces ?? []), ...(b.traces ?? [])],
   early: undefined,

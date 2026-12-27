@@ -800,6 +800,31 @@ describe('permission nudge and progress', () => {
     await finish($, w)
   })
 
+  // Holds incantation C132, incantation C151.
+  test('GRIM-815: talk in a group room that is for no chat holds no say, while it waits or in the step it rode, and holds a hand-over', async ($, on) => {
+    const w = world(on)
+    await bind($, w)
+    await turnStart($)
+    await step($)
+    const talk = 'room talk\nHeard: "pass the coffee"\nplays 0\nroom: group\n'
+    const pass = `node "${/"?([^"\s]*listen\.mjs)/.exec(startCommand($))![1]}" pass`
+    wait(w, talk)
+    await w.clock.settle()
+    expect(((await shell($, pass)) as any).deny).toBe(PASS_HELD)
+    const said: any = await shell($, sayCommand($))
+    expect(said.deny).toBeUndefined()
+    // It rides that result, without the mark, and the next say of the same step plays too.
+    expect(said.context).toEqual(['[voice] Heard: "pass the coffee" · plays 0 · room: group (heard while you worked)'])
+    expect(((await shell($, sayCommand($))) as any).deny).toBeUndefined()
+    // Words for this session among the talk hold it.
+    wait(w, 'Heard: "Wisp, wait for Bo"\nplays 0\n')
+    await w.clock.settle()
+    wait(w, talk)
+    await w.clock.settle()
+    expect(((await shell($, sayCommand($))) as any).deny).toBe(SAY_HELD)
+    await finish($, w)
+  })
+
   test('GRIM-510 claim 8: a say with only a progress-due waiting, or with nothing heard, plays', async ($, on) => {
     const w = world(on)
     await bind($, w)

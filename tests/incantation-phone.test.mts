@@ -813,7 +813,7 @@ test('GRIM-510 claim 2: 2 s of talk from a phone over a line stops it on every d
 
 // Holds incantation C18.
 test('GRIM-335: in a group, a line held by turns that the delivery limit keeps back lets them go, and one written after them plays', async t => {
-  const heard = ['One.', 'Two.', 'Three.', 'Four.', 'Five.', 'Six.'];
+  const heard = ['One.', 'Two.', 'Three.', 'Four.', 'Wisp, five.', 'Wisp, six.'];
   const { r, s } = await phoneRig(t, { engineOptions: { text: texts(...heard) } });
   await r.opens();
   const speaks = async (n: number) => {
@@ -834,8 +834,8 @@ test('GRIM-335: in a group, a line held by turns that the delivery limit keeps b
   const channel = readChannel(r.home);
   assert.equal(await say(channel, 'An answer to four.', HANG_MS), 'say-held\n', 'it was written without the last two');
   assert.equal(socket.writableEnded, true, 'the session is told to read them, so they no longer wait for the minute');
-  assert.match(await next, /^Heard: "Five\."$/m);
-  assert.match(await wait(r.home), /^Heard: "Six\."$/m, 'both speakers\' turns go, not the first alone');
+  assert.match(await next, /^Heard: "Wisp, five\."$/m);
+  assert.match(await wait(r.home), /^Heard: "Wisp, six\."$/m, 'both speakers\' turns go, not the first alone');
   assert.equal(await say(channel, 'An answer to all of it.', HANG_MS), 'speaking\n');
 });
 

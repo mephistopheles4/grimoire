@@ -124,10 +124,17 @@ export function makeChannel(voice, parts) {
   // idle wait (T12), and so does a turn being heard: the person is mid-sentence
   // and a reply now would be spoken over them (bug fix).
   // A line of a joined chat that waits for the room chat's answer holds none.
+  // An idle wait asked for right before a line (`beforeSay`) does not wait for the talk of a group room to end: the line
+  // itself waits, and asks for its turn (GRIM-815).
   const checkIdle = () => {
-    if (state.playing > 0 || lanes.room.inSay > 0 || state.spinner || parts.deliver.hearingTurn() || Date.now() - state.lastPlayEvent < tailMs) return;
-    for (const s of idlers) s.end('idle\n');
-    idlers.clear();
+    if (state.playing > 0 || lanes.room.inSay > 0 || state.spinner || Date.now() - state.lastPlayEvent < tailMs) return;
+    const isHearing = parts.deliver.hearingTurn();
+    for (const s of idlers) {
+      if (isHearing && !(s.beforeSay && parts.phones.isGroupRoom())) continue;
+      idlers.delete(s);
+      s.end('idle\n');
+    }
+    if (idlers.size > 0) return;
     clearInterval(state.idlePoll);
     state.idlePoll = null;
   };

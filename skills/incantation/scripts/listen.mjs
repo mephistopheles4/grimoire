@@ -42,6 +42,7 @@ import { Gate, HeardQueue, Joiner, KNOBS, frameBytes } from './gate.mjs';
 import { DEFAULT_NAME, checkFile, deviceDigest, hiddenPath, isName, joinedPath, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, removeIfPossible, runDir, ensureState, statusPath, typedPath, voicePath, writeDip, writeWhole } from './lib.mjs';
 import { makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
+import { makeAskTurn } from './listener/ask-turn.mjs';
 import { makeChannel } from './listener/channel.mjs';
 import { makeCues } from './listener/cues.mjs';
 import { makeDeliver } from './listener/deliver.mjs';
@@ -140,7 +141,7 @@ const WAIT_LINE = new RegExp(
     '|mic-fallback "[^"\\\\\\n]{1,64}"',
     '|dropped \\d{1,4}',
     "|name [\\p{L}][\\p{L}\\p{M} '-]{0,23}",
-    `|room: group(?: proactive)?|${NO_NAME_NEEDED}`,
+    `|room: group(?: proactive)?|room talk|${NO_NAME_NEEDED}`,
     // With a chat in the voice room (room.mjs).
     `|background (?:the owner|[\\p{L}\\p{N} -]{1,32}, on a phone|${ONE_NAME})(?:, to ${ONE_NAME}| said): ${QUOTED}`,
     '|background left out \\d{1,5}',
@@ -375,6 +376,8 @@ export async function startListener(options = {}) {
       if (state.lastState) removeIfPossible(voicePath(home));
       state.spinner?.stop();
       state.spinner = null;
+      state.asking?.stop();
+      state.asking = null;
       parts.show.clearShown();
       if (state.wroteLevels) removeIfPossible(levelsPath(home));
       if (state.wroteSpeakers) removeIfPossible(speakersPath(home));
@@ -421,6 +424,7 @@ export async function startListener(options = {}) {
       stream, tailMs, token, trace, turnJudge, zero,
     };
     const parts = {};
+    parts.askTurn = makeAskTurn(voice, parts);
     parts.channel = makeChannel(voice, parts);
     parts.cues = makeCues(voice, parts);
     parts.deliver = makeDeliver(voice, parts);
@@ -479,6 +483,7 @@ export async function startListener(options = {}) {
         if (!state.everWaited && !state.finished) state.relayTimer = setTimeout(() => finish('relay'), knobs.relayWaitMs);
         parts.deliver.serve();
         parts.cues.makeSpinners().catch(() => {});
+        parts.askTurn.prepare();
       },
       () => finish('warm'),
     );
