@@ -3219,10 +3219,10 @@ const KIT = `
 /**
  * The page in a real Chrome, in a frame of each width, with the outer document as its app: it answers
  * every look with `snapshot`. `probe` is a function's text, run in the page once `ready` is drawn, and its answers, or what they resolve to, come back by width.
- * It can call what `KIT` has. `flags` are more of Chrome's own, and `hostContext` is what the app says of itself. Chrome runs on the real clock, as its virtual one passes with no frame
- * drawn, and is ended once each width has answered.
+ * It can call what `KIT` has. `flags` are more of Chrome's own, and `hostContext` is what the app says of itself. Its timers run on the real clock, as its virtual one passes with no frame
+ * drawn, and Chrome is ended once each width has answered. With `stoppedAt` the page reads that time at every look, for words that a clock set back would change (GRIM-831).
  */
-async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: number[], ready: string, probe: Probe<Answer>, flags: string[] = [], hostContext: object = {}, host = 'antigravity'): Promise<Record<number, Answer>> {
+async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: number[], ready: string, probe: Probe<Answer>, flags: string[] = [], hostContext: object = {}, host = 'antigravity', stoppedAt?: number): Promise<Record<number, Answer>> {
   const folder = mkdtempSync(join(tmpdir(), 'brigade-panel-width-'));
   t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const tail = `
@@ -3233,7 +3233,8 @@ async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: numbe
       Promise.resolve((${probe})()).catch(({ stack }) => ({ failed: stack })).then(measured => window.parent.postMessage({ measured }, '*'));
     });
     look.observe(document, { subtree: true, childList: true, attributes: true });`;
-  writeFileSync(join(folder, 'page.html'), assemblePage(undefined, script + tail).replace('{{host}}', host));
+  const clock = stoppedAt === undefined ? '' : `Date.now = () => ${stoppedAt};\n`;
+  writeFileSync(join(folder, 'page.html'), assemblePage(undefined, clock + script + tail).replace('{{host}}', host));
   const outer = (snapshot: Snapshot, widths: number[], way: string, hostContext: object) => {
     const measured: Record<number, unknown> = {};
     const given = widths.map(() => snapshot);
@@ -3326,7 +3327,7 @@ test('GRIM-685 F7: in Chrome the opened plans never scroll sideways and cut no f
       torn: rows.filter(row => boxOf(row.querySelector('.resets')!).top >= boxOf(row.querySelector('.limit-name')!).bottom).length,
       isThin: innerWidth >= 900 || getComputedStyle(plans!.parentElement!).scrollbarWidth === 'thin',
     };
-  });
+  }, [], {}, 'antigravity', now);
   const fits = { rows: 6, hasLongest: true, sideways: 0, cut: 0, torn: 0, isThin: true };
   assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, fits])));
 });
