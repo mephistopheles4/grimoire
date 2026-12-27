@@ -95,7 +95,7 @@ export const SKILLS = [
   {
     slug: 'incantation',
     say: 'A familiar at your shoulder. Think out loud together.',
-    plate: { src: 'plates/incantation-timeline.svg', w: 1600, h: 1040, kind: 'drawing', alt: 'One voice turn as a timeline: the mic hears you, local models transcribe, Claude answers, a local voice speaks it' },
+    plate: { src: 'plates/incantation-turn.svg', w: 800, h: 606, kind: 'drawing', alt: 'One spoken turn. You talk, here or by phone. Your computer writes down what you said, and only the words go to your chat’s model. The answer comes back as words, and your computer says it.' },
     plateText: 'You talk with your session. It says a change back first, and waits for your yes unless the act is easy to undo.',
   },
   {
