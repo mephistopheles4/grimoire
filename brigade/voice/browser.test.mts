@@ -1010,7 +1010,7 @@ async function taken({ socket, frames }: Answered) {
   await waitFor(() => frames.some(({ opcode, payload }) => opcode === 0xa && payload.equals(mark)), 'the service answers the ping');
 }
 
-/** A service with voice on in a Claude Code chat, its page signed in, no `pageMic` set, and a listener that knows the page. */
+/** A service with voice on in a Claude Code chat, its page signed in, and a listener that knows the page. */
 async function servePageMic() {
   const served = await serve();
   const { mod, signIn, on, place } = served;
@@ -1026,7 +1026,7 @@ async function servePageMic() {
 const soundRefused = (why: SoundWhy) => ({ refused: SOUND_REFUSALS[why], next: SOUND_REFUSAL_NEXTS[why] });
 
 // Holds incantation C28.
-test('claims 2, 13 and 14: voice_sound gives a ticket only while voice is on in a Claude Code chat, the listener knows the page, pageMic is not off and ffmpeg holds the mic', async () => {
+test('claims 2, 13 and 14: voice_sound gives a ticket only while voice is on in a Claude Code chat, the listener knows the page and ffmpeg holds the mic, whatever an old settings file says', async () => {
   const { mod, signIn, on, off, place, run } = await serve();
   await mod({ open: { session: CHAT } });
   const { call } = await signIn();
@@ -1043,11 +1043,8 @@ test('claims 2, 13 and 14: voice_sound gives a ticket only while voice is on in 
   old.close();
   await pageListener(place.folder);
   const settings = join(place.folder, '.grimoire', 'incantation', 'settings.json');
-  // Claim 13: with no pageMic it is on, in any browser; with it off, off.
-  assert.ok((await asked()).data.ticket, 'on by default');
+  // GRIM-826: the switch is gone, and an "off" kept from before counts for nothing.
   writeFileSync(settings, JSON.stringify({ pageMic: false }));
-  assert.deepEqual(await asked(), soundRefused('off'));
-  writeFileSync(settings, JSON.stringify({ pageMic: true }));
   const { data } = await asked();
   assert.match(data.ticket, /^[A-Za-z0-9_-]{43}$/, '256 bits');
   // Claim 2: a phone holds the mic, or it left and the PC's mic stays closed.
@@ -1635,7 +1632,7 @@ function pageMicAlone({ answers, onOpen = () => {}, permission, refuses = false,
 
 test('claim 2, the page\'s half: a page voice_sound refuses never asks the browser for the mic, and a take the listener refuses is not tried again each second', { timeout: 120_000 }, async t => {
   t.mock.timers.enable({ apis: ['Date'] });
-  for (const why of ['off', 'app'] as const) {
+  for (const why of ['predates', 'app'] as const) {
     const { mic, seen } = pageMicAlone({ answers: { voice_view: { data: { state: 'on', micFrom: 'pc' } }, voice_sound: soundRefused(why) } });
     mic.voiceIs(true);
     await waitFor(() => seen.calls.includes('voice_sound'), `the ask, ${why}`);
@@ -1712,15 +1709,6 @@ test('a person who takes long over the browser\'s question still gives the page 
     else assert.deepEqual([seen.tickets, seen.stopped], [[`ticket ${before + 1}`], 0]);
     mic.voiceIs(false);
   }
-});
-
-test('the mod is told with `isThere` and `started` that the person turned the page\'s mic off, and nothing while it is on', async () => {
-  const { mod, place } = await serve();
-  assert.deepEqual(await mod({ isThere: { session: CHAT } }), { isThere: false });
-  const settings = join(place.folder, '.grimoire', 'incantation', 'settings.json');
-  writeFileSync(settings, JSON.stringify({ pageMic: false }));
-  assert.deepEqual(await mod({ isThere: { session: CHAT } }), { isThere: false, isPageMicOff: true });
-  assert.deepEqual(await mod({ started: { session: CHAT } }), { isThere: false, isPageMicOff: true });
 });
 
 test('docs/spec/incantation/03-modules.md, S8.7.3, the page\'s client: the PC\'s page hands each binary message, a line or a phone\'s voice, to the reader of kinds with its lines and voices, and never reads it as a bare line; a level and a stop go to their line (GRIM-429 claim 15)', async () => {

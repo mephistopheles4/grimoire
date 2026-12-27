@@ -225,11 +225,10 @@ export function makeMic(voice, parts) {
     state.phoneQuiet = setTimeout(() => pageGone('quiet'), knobs.phoneQuietMs);
   };
 
-  // The PC's page takes the PC's mic (incantation C28), only from the recorder, and only while
-  // the person allows it. A phone's open mic never stops it (docs/spec/incantation/03-modules.md).
+  // The PC's page takes the PC's mic (incantation C28), only from the recorder. A phone's open mic never stops it (docs/spec/incantation/03-modules.md).
   // Its frames are the owner's own words, as the recorder's are; a mute the person set holds.
   const pageTakes = () => {
-    if (state.finished || state.settings.pageMic === false || state.micFrom !== 'pc') return false;
+    if (state.finished || state.micFrom !== 'pc') return false;
     // Until a recorder has once given sound it may be no mic at all (a remote host): the listener
     // ends there, and no page takes its place (S4.1). A reopened ffmpeg need not prove it again.
     if (!micProved) return false;

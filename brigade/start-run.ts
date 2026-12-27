@@ -60,8 +60,7 @@ export type BrowserInput =
  * (incantation C27): to open one, where `isInPane` asks for its link
  * in place of a browser, or whether one is there. `started` also makes this chat the one that
  * **Start listening** asks, as voice has started in it. `isThere` changes nothing, but with
- * `isSent`, from a chat that sent its owner's phone to the page, a phone's **Start listening** asks that chat. Both are answered with
- * `isPageMicOff` too, when the person turned the page's mic off (incantation C28). The answer to `open` holds a
+ * `isSent`, from a chat that sent its owner's phone to the page, a phone's **Start listening** asks that chat. The answer to `open` holds a
  * `pageKey`, and `started` gives it back: by it a chat on a new connection takes its open page over (incantation C48).
  */
 export type VoiceInput = {
@@ -114,12 +113,12 @@ export type Press = (PressAct | GuestAct) & { id: string }
 export type PressResult = { id: string; result: 'done' | 'waiting' | 'changed' | 'no room' | 'unwritten' | 'unsaved' | 'refused' }
 
 /** What the service answers the mod, as JSON. `said` is for the owner, and `isOver` ends the seat. `link`, `isThere` and `pageKey` are the Incantation page's. */
-export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[]; link?: string; isThere?: boolean; isPageMicOff?: true; pageKey?: string }
+export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[]; link?: string; isThere?: boolean; pageKey?: string }
 
 /** What one answer of the service tells the mod of a page: an empty one is an older service's, and undefined a failure. */
 export function browserAnswer(answer: ServiceAnswer): BrowserAnswer | { refused: string } | undefined {
   if ('failed' in answer) return answer.failed !== 'unparsed' ? answer : answer.isOlder ? {} : undefined
-  const { said, seat, isOver, presses, link, isThere, isPageMicOff, pageKey } = answer.data
+  const { said, seat, isOver, presses, link, isThere, pageKey } = answer.data
   return {
     ...(typeof said === 'string' ? { said } : {}),
     ...(typeof seat === 'string' ? { seat } : {}),
@@ -127,7 +126,6 @@ export function browserAnswer(answer: ServiceAnswer): BrowserAnswer | { refused:
     ...(Array.isArray(presses) ? { presses } : {}),
     ...(typeof link === 'string' ? { link } : {}),
     ...(typeof isThere === 'boolean' ? { isThere } : {}),
-    ...(isPageMicOff === true ? { isPageMicOff } : {}),
     ...(typeof pageKey === 'string' ? { pageKey } : {}),
   }
 }

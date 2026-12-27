@@ -169,7 +169,6 @@ const KEYS: Record<string, (v: unknown) => boolean> = {
   endOfSpeechMs: v => Number.isInteger(v) && (v as number) >= 300 && (v as number) <= 3000,
   dip: v => typeof v === 'boolean',
   name: isName,
-  pageMic: v => typeof v === 'boolean',
   preset: isPreset,
   cues: isCuesList,
   customCues: isCustomCues,
@@ -179,6 +178,8 @@ const KEYS: Record<string, (v: unknown) => boolean> = {
   debugTrace: v => typeof v === 'boolean',
   // A switch from before every install had the voice room (GRIM-626): nothing reads it.
   voiceRoom: () => true,
+  // The switch that kept the page off the mic, gone in GRIM-826: nothing reads it.
+  pageMic: () => true,
   // The hearing model (incantation C59): written only when it is Cohere.
   hearing: v => v === 'cohere',
 }

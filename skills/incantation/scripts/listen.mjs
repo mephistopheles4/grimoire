@@ -10,7 +10,6 @@
 //   node listen.mjs work-on the same, said by the mod for the session: answers working, or held with words waiting, or waiting after a question
 //   node listen.mjs mute-voice | unmute-voice   incantation's own voice, apart from the mic: while muted a say counts as played and makes no audio
 //   node listen.mjs dip-off | dip-on    does other sound go down while a line plays? Kept in the settings; needs no running listener
-//   node listen.mjs page-mic-off | page-mic-on    may the PC's Incantation page hold the mic (incantation C28)? Kept in the settings; read at the next start
 //   node listen.mjs idle    returns once no reply is playing and no turn is being heard (T12)
 //   node listen.mjs status  prints listening, hearing, thinking, working, speaking or muted
 //   node listen.mjs say <8 hex>  speaks the text in observe/say-<8 hex>.txt, in the person's voice (T18)
@@ -40,7 +39,7 @@ import { pathToFileURL } from 'node:url';
 import { fallbackName, listDevices, pickDevice, resolveRecorder } from './capture/ffmpeg.mjs';
 import { isEngine, loadEngine } from './engines/index.mjs';
 import { Gate, HeardQueue, Joiner, KNOBS, frameBytes } from './gate.mjs';
-import { DEFAULT_NAME, checkFile, deviceDigest, isName, joinedPath, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, removeIfPossible, runDir, ensureState, statusPath, typedPath, voicePath, writeDip, writePageMic, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, checkFile, deviceDigest, hiddenPath, isName, joinedPath, levelsPath, observeDir, speakersPath, readKey, readSettings, readText, removeIfPossible, runDir, ensureState, statusPath, typedPath, voicePath, writeDip, writeWhole } from './lib.mjs';
 import { makeDip } from './dip.mjs';
 import { openHolder } from './holder.mjs';
 import { makeAskTurn } from './listener/ask-turn.mjs';
@@ -448,6 +447,7 @@ export async function startListener(options = {}) {
     parts.show.saveShown();
     rmSync(joinedPath(home), { force: true });
     rmSync(typedPath(home), { force: true });
+    rmSync(hiddenPath(home), { force: true }); // a new voice shows the band in every chat
     rmSync(micPath(home), { force: true });
     rmSync(phonePath(home), { force: true }); // and its pipe's token, which opens nothing now
     writeWhole(listenFile(home), JSON.stringify({ port: state.server.address().port, token: token.toString('hex') }));
@@ -635,16 +635,7 @@ async function main(argv, home = homedir()) {
     }
     return say(command), 0;
   }
-  // The page's mic is a setting too: the listener reads it at its next start (incantation C28).
-  if (command === 'page-mic-off' || command === 'page-mic-on') {
-    try {
-      writePageMic(home, command === 'page-mic-on');
-    } catch {
-      return say('listener error settings'), 1;
-    }
-    return say(command), 0;
-  }
-  say('usage: listen.mjs start [pipe [phone]] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | page-mic-off | page-mic-on | working | work-on | idle | status | say <8 hex> | ask <8 hex> | pass [name] | remove [name]\nNEXT: Run one of these commands.');
+  say('usage: listen.mjs start [pipe [phone]] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | working | work-on | idle | status | say <8 hex> | ask <8 hex> | pass [name] | remove [name]\nNEXT: Run one of these commands.');
   return 2;
 }
 

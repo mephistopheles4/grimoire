@@ -7,9 +7,9 @@ and owns the turn. It starts on ffmpeg and falls back to ffmpeg and its
 own echo stack when the page leaves, so voice works without a page and a
 hand-back preserves the person's mute.
 
-The page's mic is on by default on Windows, macOS and Linux, in each browser
-that can open one; `/incantation page-mic off` turns it off. The page asks the
-browser to cancel everything the speakers play, not only its own sound
+The page takes the mic on Windows, macOS and Linux, in each browser that can
+open one. Someone who doesn't want that says no when the browser asks, or
+takes the permission back in its settings. The page asks the browser to cancel everything the speakers play, not only its own sound
 (`echoCancellation: "all"`), and reads from the track what the browser applied:
 where that is no canceller, or one for a call's far side alone, it asks again
 for the usual one. It does not go by a browser's name or version.
@@ -31,14 +31,19 @@ The [loopback decision](0021-the-brigade-service-may-listen-on-127-0-0-1.md)
 records why a browser page needs a local port at all.
 
 Claude Desktop gives its Browser pane no mic: seen on Windows on 2026-12-14,
-the pane's permission reads `denied`. So while the page's mic is on, the page
-opens in the default browser, unless the owner typed `/incantation browser`
-to have it in the pane. A page in the pane that is denied the mic asks for
+the pane's permission reads `denied`. The page opens there all the same when no
+choice was typed, since a page behind the app was seen by nobody. The
+listener's own mic then hears the person, and its echo stack cleans the sound:
+on Windows of all that the speakers play, on Linux of the chat's own lines
+alone. On a Mac the mic kept picking up the chat's own lines, so there the page
+opens in the default browser until that is fixed. A page in the pane that is denied the mic asks for
 none and keeps its pop-out sign; the line that said so went at the owner's
 ask on 2026-12-23. The pane stays allowed to take
 the mic, should the app come to give it one.
 
 ## How this was decided
 
+- **2026-12-27.** With no choice typed, the page opens in the Browser pane where there is one, but on a Mac (GRIM-827),
+  and `page-mic on` and `off` are gone (GRIM-826). The owner asked for both; the Mac's exception is the lead's pick.
 - **2026-12-24.** A Mac's page no longer asks for `"all"`, after trials on CI's macOS (GRIM-664). The lead's pick; the
   owner has not ruled on it.
