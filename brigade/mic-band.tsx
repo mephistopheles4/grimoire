@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On, Timer } from 'claude-code'
 
 import {
-  EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, clickFile, clickText, colorAt, commandFile, fullWidth, homeFrom, isTyped, joinedFile, labelOf, levelsFile, micFile, micNote, parseJoined, parseLevels, parseSpoken, roomLine, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor, voicesFile, voicesNote,
+  EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, clickFile, clickText, colorAt, commandFile, fullWidth, hiddenFile, homeFrom, isTyped, joinedFile, labelOf, levelsFile, micFile, micNote, parseJoined, parseLevels, parseSpoken, roomLine, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor, voicesFile, voicesNote,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
 import type { Line, MicFrame, MicWord, ShownChat } from './mic-view.ts'
@@ -51,8 +51,9 @@ import {
 // The Incantation page in a browser is voice-page.ts's. The band has the button that opens it, and
 // its beat tells that file that this chat has started voice, or that none is on.
 //
-// Hide takes the band away in this chat while such a page is open. It is back when the page has
-// gone, and when voice starts. No lead tool reads whether it is hidden.
+// Hide takes the band away in every chat on this computer while such a page is open, by a word in
+// run/hidden that each chat's band reads (GRIM-828). It is back when the page has gone, and when voice
+// starts. A chat that gets no answer about the page draws its own band. No lead tool reads whether it is hidden.
 
 const frameAtom = atom({ plugin: 'grimoire', key: 'micFrame' } as const, null)
 const prevAtom = atom({ plugin: 'grimoire', key: 'micPrev' } as const, '')
@@ -82,6 +83,8 @@ const PAGE_LOOK_MS = 5000
 let timer: Timer | undefined
 /** When it last asked. */
 let looked = -Infinity
+/** Whether the last look got no answer: this chat then draws the band, as the only sign that the mic is on. */
+let isUnsure = false
 let eases: Timer[] = []
 let generation = 0
 let quiet = 0
@@ -125,11 +128,14 @@ async function readSpoken($: EngineInterface, dir: string, live: () => boolean, 
   await update($, spokenAtom, n => (Number(n) || 0) + 1)
 }
 
-// Back once the page has gone. The beat does not wait for the answer.
-async function lookForPage($: EngineInterface, now: number) {
-  if (now - looked < PAGE_LOOK_MS || !(await read($, hiddenAtom))) return
+// Back in every chat once the page has gone. The beat does not wait for the answer.
+async function lookForPage($: EngineInterface, dir: string, now: number) {
+  if (now - looked < PAGE_LOOK_MS) return
   looked = now
-  if (!(await isPageThere($).catch(() => false))) await update($, hiddenAtom, () => false)
+  const isThere = await isPageThere($).catch(() => undefined)
+  isUnsure = isThere === undefined
+  // The engine gives a mod no way to delete a file: any other word is a band that shows.
+  if (isThere === false) await $.fs.write(hiddenFile(dir), 'shown')
 }
 
 const isGone = (e: unknown): boolean => /ENOENT|no such file|not found/i.test(String((e as Error)?.message ?? e))
@@ -181,6 +187,16 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
     }
   }
   if (note !== String((await read($, noteAtom)) ?? '')) await update($, noteAtom, () => note)
+  // Set before the reading is, so a chat opened after the press never draws the band first.
+  let isHidden = false
+  try {
+    isHidden = String(await $.fs.read(hiddenFile(dir))).trim() === 'hidden'
+  } catch {
+    isHidden = false
+  }
+  if (!live()) return
+  if (!isHidden) isUnsure = false
+  if ((isHidden && !isUnsure) !== Boolean(await read($, hiddenAtom))) await update($, hiddenAtom, () => isHidden && !isUnsure)
   let chats: ShownChat[] = []
   try {
     chats = parseJoined(String(await $.fs.read(joinedFile(dir))), now).map(({ name, app, is }) => ({ name, app, ...(is && { is }) }))
@@ -195,9 +211,7 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
   await readSpoken($, dir, live, next !== null)
   if (!live()) return
   if (next === null && was === null) return wasBound ? undefined : takeStart($, dir, now)
-  // Voice has started or ended.
-  if (next === null || was === null) await update($, hiddenAtom, () => false)
-  else void lookForPage($, now).catch(() => undefined)
+  if (next !== null && isHidden) void lookForPage($, dir, now).catch(() => undefined)
   if (next !== null && was !== null && next.word === was.word && next.digits === was.digits) return
   // While Claude speaks the picture draws no loudness, so a new reading changes
   // nothing in it; redrawing it anyway restarted its ripple four times a second,
@@ -243,6 +257,8 @@ async function begin($: EngineInterface) {
     const live = () => generation === mine
     quiet = 0
     seen = -Infinity
+    looked = -Infinity
+    isUnsure = false
     beat = now
     let skip = 0
     // One read at a time: a slow one must not be overtaken by the next, or an
@@ -389,8 +405,14 @@ export function registerMic(on: On) {
                   key="hide-band"
                   label="Hide"
                   onPress={async () => {
-                    if (!(await isPageThere($))) return $.ui.toast(VOICE_SAYS.notHidden)
+                    const dir = await homeOf($)
+                    if (dir === undefined || !(await isPageThere($))) return $.ui.toast(VOICE_SAYS.notHidden)
                     looked = Number(await $.clock.now())
+                    try {
+                      await $.fs.write(hiddenFile(dir), 'hidden')
+                    } catch {
+                      return $.ui.toast(VOICE_SAYS.unkept)
+                    }
                     await update($, hiddenAtom, () => true)
                   }}
                 />

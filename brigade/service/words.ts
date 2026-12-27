@@ -1140,7 +1140,6 @@ export const DECISION_REFUSAL_NEXTS = {
 /** What the PC's Incantation page is told when it may not hold the mic, and what a refused `/sound` upgrade answers (incantation C28). */
 export const SOUND_REFUSALS = {
   predates: "The voice running now predates the page's mic.",
-  off: "The page's mic is off on this computer.",
   voiceOff: 'Voice is off.',
   app: 'Another app holds voice on this computer.',
   notPc: "The PC's mic is not the one heard now.",
@@ -1154,7 +1153,6 @@ export const SOUND_REFUSALS = {
 
 export const SOUND_REFUSAL_NEXTS = {
   predates: 'Stop voice and start it again.',
-  off: 'Type /incantation page-mic on in the chat, then start voice again.',
   voiceOff: 'Start voice in the chat first.',
   app: 'Stop voice there, and start it from a Claude Code chat.',
   notPc: "Unmute the PC's mic in the chat, and the page takes it from there.",

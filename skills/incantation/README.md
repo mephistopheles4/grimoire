@@ -128,7 +128,6 @@ show as your messages and are not repeated.
 | `/incantation browser` over Remote Control | Answers with the link that opens the page on your phone, while multiplayer is on |
 | `/incantation browser default` | Opens it in your default browser, and keeps it there |
 | `/incantation browser off` / `browser on` | Stops or lets the page open by itself when voice starts, in every chat; on at first |
-| `/incantation page-mic off` / `page-mic on` | Stops or lets the page in a browser hear you in place of the listener's own mic; on at first |
 | `"stop"`, `"that's all"`, `"goodbye"`, `"we're done"` | Ends the listener and prints `Stopped listening.` |
 
 ## Quick start
@@ -152,31 +151,33 @@ show as your messages and are not repeated.
 
 ## The page in a browser
 
-In Claude Code a page named **Incantation** opens in your default browser when voice starts
-and none is open yet. It shows what the mic band shows: whether the mic is open and what Claude said. A
+In Claude Code a page named **Incantation** opens when voice starts and none is open yet: beside
+the chat where Claude Desktop has the Browser pane, on Windows and Linux, and else in your default
+browser, which the chat then tells you. It shows what the mic band shows: whether the mic is open and what Claude said. A
 creature lives under the page and moves with your voice and with Claude's. You can mute and
 stop there, and start voice again with **Start listening**.
 
-- **The page takes over the mic** once your browser lets it, so the browser can remove what your
+- **In your browser the page takes over the mic** once your browser lets it, so the browser can remove what your
   speakers play, music included where it can do that. The browser may ask you for the mic the
   first time. If you say no, or close the page, the listener's own mic goes on hearing you. So
   closing the page does not stop the mic. Press **Stop voice**, or say `"that's all"`.
-- **To keep the page off the mic,** type `/incantation page-mic off`. It counts from the next
-  voice start; `/incantation page-mic on` undoes it.
+- **To keep the page off the mic,** say no when your browser asks for it, or take the permission
+  back in the browser's settings for the page.
 - **Start listening** asks the chat that opened the page, or the one that started voice since. On a phone, it asks
   the chat where you typed `/incantation browser` over Remote Control, if that was later.
   It starts when that chat is free. If nothing happens, look in the chat.
-- **To have voice in one place,** press **Hide** in the mic band. The band comes back when the
-  page is closed, and each time voice starts.
+- **To have voice in one place,** press **Hide** in the mic band. It goes in every conversation on
+  this computer, and comes back in all of them when the page is closed, and each time voice starts.
 - **Open it yourself** with **Open page** in the mic band, or with `/incantation browser`. One
   page works at a time: a new one ends the one before it. In the Browser pane the old tab
   stays until you close it.
-- **To have it beside the chat** in Claude Desktop's Browser pane, type `/incantation browser`.
-  Claude Desktop gives the pane no mic, so the listener's own mic hears you there. The pop-out
-  sign beside the mic's state moves the page to your browser. The choice stays: **Open page**
-  and the page that opens when voice starts go to the pane too, until you type
-  `/incantation browser default`. With `/incantation page-mic off` and no choice typed, the
-  page opens in the pane.
+- **Beside the chat,** in Claude Desktop's Browser pane, the listener's own mic hears you, as
+  Claude Desktop gives the pane no mic. On Windows that mic's sound is cleaned of all that your
+  speakers play. On Linux and a Mac only Claude's own lines are taken out, not your music. On a Mac
+  voice kept hearing itself that way, so there the page opens in your browser unless you choose the pane.
+- **To choose,** type `/incantation browser` for the pane or `/incantation browser default` for your
+  browser. The choice stays, also for **Open page** and for the page that opens when voice starts.
+  The pop-out sign beside the mic's state moves an open page to your browser.
 - **If you don't want it,** type `/incantation browser off`. The button and
   `/incantation browser` go on working.
 - **Claude can use it too.** Claude has tools for the Browser pane, so a misled Claude could
@@ -746,7 +747,7 @@ grimoire plugin installed, a row above the prompt shows the listener's state
 live waveform of mic input, and four buttons: **Mute / Unmute** (mic),
 **Mute voice / Unmute voice** (spoken replies), **Open page**
 ([the page in a browser](#the-page-in-a-browser)) and **Hide**, which takes the band away
-in this chat while such a page is open. The last two are not on a phone. In the terminal, the wave is
+in every conversation while such a page is open. The last two are not on a phone. In the terminal, the wave is
 two rows of blocks up to 2000 columns wide; in Desktop, VS Code, and mobile, it
 is an orb with ripples drawn 4 times a second (100 ms lookahead). The band reads
 `~/.grimoire/incantation/run/levels` (stamp, state word, and 24 digits `0–8`
@@ -755,7 +756,8 @@ Claude's own line while it plays one and you don't talk over it) and
 `run/voice` (`muted` or `on`), and writes `mute`, `unmute`, `mute-voice`,
 `unmute-voice`, or `remove` and a joined chat's name to `run/command` on click, which the listener reads once and
 deletes. With other chats in the voice room it also reads `run/joined` (each one's name, app, state and Brigade id, and no words). A press of one button before the listener has read another's goes beside it, to
-`run/command-mic`, `run/command-voice` or `run/command-room`. While no listener runs, a band whose chat has opened the page also reads
+`run/command-mic`, `run/command-voice` or `run/command-room`. A press of **Hide** is kept in
+`run/hidden`, which the band of every conversation reads and the next voice start removes. While no listener runs, a band whose chat has opened the page also reads
 `run/start`: a press on **Start listening** writes the time and the chat's id there, and
 that chat then starts voice. A request counts once, and for 10 seconds.
 Anyone with access to the run folder can click for you (as they could
