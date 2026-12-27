@@ -14,14 +14,14 @@ differs. Preact would have prevented one of the nine bugs below, and that one wa
 **"Is that the only advantage from moving to the framework?"** (the owner, 2026-12-27) No,
 but the others are small here. The session list was built both ways as a throwaway to see.
 
-- **It keeps the focus when rows change places.** Measured. But when the focused row is the one that moves, Preact
-  makes the page jump to it. `draw.js` keeps both the focus and the place, since GRIM-832. Preact also
+- **It keeps the focus when rows change places.** Measured. But when the focused row itself moves to or from a place out of sight, Preact
+  makes the page jump after it. `draw.js` keeps both the focus and the place, since GRIM-832. Preact also
   redraws slightly faster, as the second table shows.
 - **Adding to it.** Measured: 2.9 KB of code today, 4.4 KB with Preact, of which 0.9 KB joins
   it to the page's `motion.js`. The Preact version needed two fixes to its focus and its redraws before
   it behaved; today's needed none, but it was copied from the page. Judgement: a card that
   keeps its own state reads better in Preact, and that would count for more in new parts than in this one.
-- **Testing it** is no advantage. Read, not run: most of the page's 197 tests run on a small stand-in document that lacks
+- **Testing it** is no advantage. Read, not run: most of the page's 202 tests run on a small stand-in document that lacks
   parts Preact needs, such as `parentNode`, and they press buttons through `onclick`, which
   Preact does not set. A move changes that first. After it, judgement: neither is easier to test. The tests that run in a real Chrome would stay.
 - **Agents know it.** Judgement, not measured: agents have seen far more Preact than `draw.js`, so they
@@ -32,20 +32,20 @@ but the others are small here. The session list was built both ways as a throwaw
 (the owner, 2026-12-27) A little, yes: 51 of the 80 lines of code in `draw.js` compare and place elements, as many packages do.
 [Snabbdom](https://github.com/snabbdom/snabbdom) is the closest one, so it was put behind the same `h` and `fill`, with no change to the pages.
 
-- **It fits.** Measured: all 202 of the page's tests pass with it, the motion and the page's content policy included, once the
-  stand-in document has a few more parts. Typed words, focus and place stay as they do now, and it redraws slightly faster.
-- **It takes 12 of our 80 lines away.** The other 68 stay as glue: how a property is set, a key for
-  each child, what the motion must hear, the hidden characters, and the focus. It brings 486 lines,
-  15 KB more on the page (7 KB if a build step shrinks them).
+- **It fits.** Measured, with our focus rule added: all 202 of the page's tests pass, the motion and the page's content policy
+  included, after the pretend document that the tests use was extended. Typed words, focus and place stay as they do now.
+- **It saves little.** It replaces those 51 lines, but about 39 new ones have to join it to our pages: a key for each child,
+  what the motion must hear, and the focus. So 80 lines become 68, and the package brings 486 of its own:
+  15 KB more on the page, or 7 KB if a build step shrinks them. This is the reason to stay.
 - **The requirement it misses,** as [ADR 0088](0088-packages-are-the-default.md) asks for one: the row with the focus is never moved.
-  Snabbdom moves it, and so does Preact, so the browser drops the focus or jumps to the row. That rule would be ours to
-  write in either. The rest of the wheel is small, and it is made.
-- **It is sound.** MIT, no dependencies, hooks for what enters and leaves, as said of it. Its last release is 3.6.4 of 17 June 2026, about
+  As they come, Snabbdom drops the focus when that row moves, and Preact can make the page jump. In Snabbdom
+  our rule for it takes about six lines; in Preact it was not tried.
+- **It is sound.** MIT, no dependencies, hooks for what enters and leaves. Its last release is 3.6.4 of 17 June 2026, about
   one a year since 2024, with four people who can publish. So a later need can still pick it.
 
 Others were read, not tried. superfine and petit-dom have had no release since 2021. Inferno
 is a whole framework, as Preact is, with dependencies. udomdiff only puts a list in order. morphdom and idiomorph compare with real elements, so
-the page would have to build itself anew at each answer. lit-html and ivi draw from templates, so every page would be rewritten.
+the page would have to build itself anew at each answer; idiomorph can put a lost focus back. lit-html and ivi draw from templates, so every page would be rewritten.
 
 **"I wonder if adopting the new framework is gonna cause problems."** (the owner, 2026-12-27)
 It could, in these places. This is judgement, but for what the throwaway did:
@@ -86,10 +86,11 @@ here as it comes and, after the slash, with our focus rule in the glue:
 | Text box as other words on the page change | Keeps words, focus, caret and scroll | The same | The same | The same |
 | Focus when a row above moves below it | **Lost** | Kept | Kept | Kept |
 | Focus when the focused row moves | Lost in some moves | Kept | Kept | **Lost** / kept |
-| The page's place as the focused row moves | Kept | Kept | **Jumps to the row** | Kept |
-| One redraw on a desktop, 30 and 200 cards | 1.7 and 9.3 ms | 1.9 and 11.2 ms | 1.4 and 8.0 ms | 1.4 and 9.7 ms |
+| The page's place as the focused row moves to or from out of sight | Kept, or off by one row | Kept | **Jumps after the row** | Kept |
+| One redraw on a desktop, 30 and 200 cards | 1.7 and 9.3 ms | 1.9 and 11.2 ms | 1.4 and 8.0 ms | 1.5 and 8.6 / 1.4 and 9.7 ms |
 
-The times are medians of 200 redraws each, taken by turns on a busy computer. The jump comes with the browser's
+The times are medians of 200 redraws each, taken by turns on a busy computer. No row moves in them, so GRIM-832's
+rule does not run, and small differences are chance. The jump comes with the browser's
 `moveBefore`, which Preact uses: it keeps the focus and scrolls to it. So `draw.js` leaves the focused row where it is and puts the others around it.
 
 **What a move would cost.**
@@ -106,10 +107,10 @@ make a move easier, but neither makes Preact fix more of these bugs.
 
 **When to ask again.** On one of these, and not before:
 
-- a bug after GRIM-832 whose cause is in `draw.js` and that Preact or Snabbdom does not have;
+- a bug after GRIM-832 whose cause is in `draw.js` and that at least one of Preact and Snabbdom does not have;
 - the page needs a ready-made component, or a part that redraws on its own (Preact), or `draw.js` has to grow by
   something that Snabbdom has;
 - a redraw takes over 16 ms with the sessions an owner really has.
 
 **Alternatives.** Moving the whole page at once, or one part at a time. Both pay the costs above
-for one bug in nine. Snabbdom behind the same two calls, which the pages would not notice, and which saves 12 lines.
+for one bug in nine. Snabbdom behind the same two calls, which the pages would not notice: it saves 12 lines, brings 486, and still needs our focus rule.
