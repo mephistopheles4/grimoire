@@ -608,19 +608,46 @@ nowhere else.
 | End of turn: Smart Turn v3.2 (CPU) | 9 MB | BSD-2-Clause |
 | Phonon's English model, `phonon-31m-en`, loaded by `ptts`, with its 37 English voices: Everly, the default, and 36 more, 256 KB each, which an install or a voice's own Play fetches | 113 MB | Apache-2.0 |
 
+**French, only if you add it.** `setup.mjs runtime plan french` shows what it
+costs, `setup.mjs runtime add french` fetches it, and `setup.mjs runtime remove
+french` deletes it. It needs the six parts above, and voice off. It sits in
+`runtime/french/`, apart from them, and takes about 1.1 GB on macOS, 1.2 GB on
+Windows and 1.5 GB on Linux. Wisp does not speak it in a conversation yet.
+`runtime install` never fetches French; it says when French must be added again.
+`runtime verify` checks its model and voices by hash, and its Python layer by size.
+
+| French part | About | Licence |
+|---|---|---|
+| Its Python layer: `torch` (the build for processors), `pocket-tts`, `unicode-rbnf`, `py3langid` and their dependencies | 180 MB on macOS, 208 MB on Windows, 303 MB on Linux, 255 MB on Linux for ARM | BSD, MIT, Apache-2.0 and similar |
+| Pocket TTS, the small French model | 219 MB | CC-BY-4.0, see below |
+| Its voices: Estelle comes with it; Fantine, Caro Davy, Marius and Michael will be fetched one at a time | 5 to 8 MB each | CC0 or CC-BY-4.0, see below |
+
+An Intel Mac cannot have French: PyTorch no longer publishes a build for it.
+
 **Attribution.** The hearing model is NVIDIA's Parakeet TDT 0.6b v2, licensed
 [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), here as the int8 ONNX
 conversion the sherpa-onnx project publishes. It is not changed beyond that.
 Cohere Transcribe 2.0 nano is Cohere's, licensed Apache-2.0, here as the q4 ONNX
 conversion that onnx-community publishes, unchanged.
+[Pocket TTS](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning) by
+Kyutai, [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), unchanged.
+French voices Fantine and Michael: made by Kyutai from the
+[CSTR VCTK Corpus](https://datashare.ed.ac.uk/handle/10283/3443) (version 0.92)
+by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of
+Edinburgh, 2019, [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/); the
+recordings were cleaned and turned into voice files. Estelle (Kyutai), Caro Davy
+(Voice-Zero, from LibriVox) and Marius (Unmute Voice Donation Project) are
+[CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 **Where it comes from.** Downloads come from `huggingface.co` and its CDN,
 `registry.npmjs.org`, `github.com` and its release hosts
 (`release-assets.githubusercontent.com`, `objects.githubusercontent.com`), and,
-for the Python layer, `pypi.org` and `files.pythonhosted.org`; `uv` also fetches
+for the Python layers, `pypi.org` and `files.pythonhosted.org`; French on Linux
+also takes one file, PyTorch, from `download-r2.pytorch.org`; `uv` also fetches
 its own CPython from Astral's mirror (`releases.astral.sh`) or GitHub and checks
 it. Sources and redirect hosts are fixed in code and no proxy variable is read.
-Every file has a size and sha256 in `scripts/runtime/pins.mjs` and is checked
+Every file has a size and sha256 in `scripts/runtime/pins.mjs` or
+`french-pins.mjs` and is checked
 before it is kept, loaded, or run; archives are checked whole before opening
 and unpacked with no links or escapes; Python packages install by hash only with
 no build step. Two pins are trust on first use, taken from the files the owner

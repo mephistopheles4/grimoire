@@ -297,6 +297,10 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C43.** Install fetches pinned runtime artifacts over HTTPS from allowed hosts, checks their sizes and hashes, and refuses before downloading when uv, space, or platform support is missing.
 
+**C154.** French is a part of its own, in `runtime/french/`: PyTorch, the model and the voices. An English install fetches none of it, and voice starts the same without it or with it damaged. The plan names its download, its size on disk and every host before `runtime add french` fetches anything. An add that fails or is cut off changes nothing of the English runtime and leaves the French that was there. `runtime remove french` deletes the French folders and nothing else, and follows no link. Add and remove are refused while voice is on. An install never fetches French, and says when it must be added again.
+
+**C155.** The French worker reads local files alone, takes a voice only by a plain name in its own folder, and turns every number into French words, in under a second, before the voice gets the text. It cuts a long line at a sentence, a comma, a space or, in one long word, a letter, and loses nothing. The words of 96 shapes, the speed and the memory are checked with the real model in CI on Linux, macOS and Windows, not in the check script.
+
 **C44.** Recognition and synthesis run locally on the CPU, and voice requires all six runtime parts before starting.
 
 **C45.** Checked settings keep the owner's mic, voice and name choices, reject unknown keys and raw mic identifiers, and preserve the name and dip choice on setup reruns.

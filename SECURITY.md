@@ -694,15 +694,16 @@ the test override: [`docs/security/edge-audit.md`](docs/security/edge-audit.md).
 ## What Incantation's runtime installer contacts
 
 `skills/incantation/scripts/runtime/install.mjs` runs only on the person's yes
-at `/incantation install`. It sends requests, with no cookie, token, credential
+at `/incantation install`, and, for French, at `setup.mjs runtime add french`. It sends requests, with no cookie, token, credential
 or proxy and a generic `incantation-installer` user agent, to the hosts in
 `scripts/runtime/pins.mjs`: `huggingface.co` and its CDN, `registry.npmjs.org`,
 `github.com` and its release hosts, `pypi.org` and `files.pythonhosted.org`;
 the person's own `uv` also contacts those it needs and fetches its own CPython
 (from Astral's mirror, `releases.astral.sh`, or GitHub), with its own client
 details. Those hosts see the machine's address and the
-files asked for. Every file is pinned by size and sha256 before it is kept or
-run. The plan prints the hosts and the size before anything downloads. Outside
+files asked for. French uses the same hosts, named in `french-pins.mjs`, and on
+Linux one more, `download-r2.pytorch.org`, for one file. Every file is pinned by
+size and sha256, and each Python package by sha256, before it is kept or run. The plan prints the hosts and the size before anything downloads. Outside
 the installer, the ONNX runtime in the sherpa-onnx addon sends Windows
 TraceLogging usage events that nothing here turns off; the Python workers turn
 theirs off.

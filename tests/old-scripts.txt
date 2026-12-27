@@ -54,6 +54,7 @@ skills/incantation/scripts/engines/index.mjs
 skills/incantation/scripts/engines/parakeet-worker.mjs
 skills/incantation/scripts/engines/parakeet.mjs
 skills/incantation/scripts/engines/sherpa.mjs
+skills/incantation/scripts/french-voices.mjs
 skills/incantation/scripts/gate.mjs
 skills/incantation/scripts/guard.mjs
 skills/incantation/scripts/holder.mjs
@@ -77,6 +78,8 @@ skills/incantation/scripts/phone.mjs
 skills/incantation/scripts/player.mjs
 skills/incantation/scripts/room-link.mjs
 skills/incantation/scripts/room.mjs
+skills/incantation/scripts/runtime/french-pins.mjs
+skills/incantation/scripts/runtime/french.mjs
 skills/incantation/scripts/runtime/install.mjs
 skills/incantation/scripts/runtime/pins.mjs
 skills/incantation/scripts/setup.mjs
