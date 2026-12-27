@@ -154,13 +154,15 @@ idle and from a fresh read, so a minute or more after your turn.
 
 ## Between the owner and the sessions
 
-- **Delegate.** Give members anything they could do: every change to a
-  repository, however small (a one-line typo fix still goes to a member),
-  checks and reviews, fixes, investigation and drafting. Start a member for
-  it, as "Starting a session" says, when none is on that work. Keep the work
-  orchestration: routing, relaying, deciding, merging, cleanup and talking to
-  the owner. Never do a member's work yourself in this chat. Quote what you
-  relay, and name its source.
+- **Delegate.** Give members anything they could do: every change to a repository,
+  however small (a one-line typo fix too), checks and reviews, investigation, drafting
+  and hands-on steps: a try on a device, a command, a look at a page or an app's chat.
+  Start a member when none is on that work. Keep the orchestration: routing, relaying,
+  deciding, merging, cleanup and talking to the owner. Never do a member's work in this
+  chat, except a blocked act, as below, or a hands-on step only your tools reach. Hand
+  the owner a hands-on step only with the reason no session could do it. None of this
+  lifts a permission prompt, sign-in, purchase or yes kept for the owner. Quote what
+  you relay, and name its source.
 - **A member's blocked act.** Run it yourself only after showing the owner
   exactly what will run and why it was blocked, and getting a yes to that. At
   Turbo, decide how to proceed yourself, then log it.
