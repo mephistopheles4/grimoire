@@ -2307,7 +2307,7 @@ type Mod = Awaited<ReturnType<typeof claude>>;
 async function claude(hello: Hello = { folder, paneKey: 1 }, params: object = CLAUDE) {
   const client = await connect(at, hello);
   await client.ask('initialize', params);
-  const ask = async (browserInput: BrowserInput, more: Beside = {}, config = ownConfig()) => JSON.parse(await client.call('status', { engine: { config, browser: browserInput } }, more));
+  const ask = async (browserInput: BrowserInput, more?: Beside, config = ownConfig()) => JSON.parse(await client.call('status', { engine: { config, browser: browserInput } }, more));
   const open = async (session: string | null = ONE, seat?: string) => ask({ open: { session }, ...(seat ? { seat } : {}) });
   const pane = async (given: PaneInput, config = ownConfig()) => {
     const text = await client.call('status', { engine: { config, pane: given } });
@@ -2432,14 +2432,14 @@ test("an app's chat and a member get no seat, and a Claude Code session gets one
   const CONVERSATION = { _meta: { 'antigravity.google/conversation_id': TWO } };
   for (const [who, more] of [
     [await claude({ folder }, { ...CLAUDE, capabilities: { extensions: { 'com.google.antigravity/ui': {} } } })],
-    [await claude(), CONVERSATION], [await claude({ folder, member: id })], [await claude({ folder, member: 'unknown' })],
+    [await claude(), { _meta: { ...CONVERSATION._meta, 'claudecode/toolUseId': 'toolu_plugin_1' } }], [await claude({ folder, member: id })], [await claude({ folder, member: 'unknown' })],
   ] satisfies [Mod, object?][]) await refused(who.ask({ open: { session: ONE } }, more), SEAT_REFUSALS.client);
   // Codex stays Codex under another name, so its model cannot pass for the mod.
   const codex = await connect(at, { folder });
   for (const name of ['codex-mcp-client', 'claude-code']) await codex.ask('initialize', { clientInfo: { name } });
   await refused(JSON.parse(await codex.call('status', { engine: { config: ownConfig(), browser: { open: { session: ONE } } } }, { _meta: metaOfChat(TWO) })), SEAT_REFUSALS.client);
   const lead = await claude();
-  await refused(lead.ask({ open: { session: ONE } }, {}, work), REFUSALS.config);
+  await refused(lead.ask({ open: { session: ONE } }, undefined, work), REFUSALS.config);
   for (const session of [undefined, '..', ONE.toUpperCase()]) await refused(lead.open(session ?? null), SEAT_REFUSALS.session);
   const app = await claude({ folder }, { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
   await app.call('status', {}, CONVERSATION);
