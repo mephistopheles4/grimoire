@@ -201,7 +201,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C69.** On macOS and Linux the network reader answers this computer's address and its place (interface, address, range, router and, when known, the router's hardware address) for one Wi-Fi or Ethernet default route, and a fixed reason for anything else; it sends nothing to the network. The test of the real reader shows that it answers and does not throw; `unread` passes there, so only a try on a real Mac shows that it reads the network. A VPN is refused when it holds the default route; one that leaves the Wi-Fi's default route in place is not seen, and the room then listens on the Wi-Fi alone.
 
-**C70.** On macOS and Linux only turning the phone room on opens it, for the network of that moment: it closes by the next check when any part of the place changes and at a sleep, and opens again when that network is read again; when the router's hardware address is not known, a refusal, a sleep or another place keeps it closed until it is turned on again. Turned on at another network, it has a new code and certificate, and nobody who joined by address is joined.
+**C70.** On macOS and Linux only turning the phone room on opens it, for the network of that moment: it closes by the next check that can read the network when any part of the place changes (a failed read: C91) and at a sleep, and opens again when that network is read again; when the router's hardware address is not known, a refusal, a sleep or another place keeps it closed until it is turned on again. Turned on at another network, it has a new code and certificate, and nobody who joined by address is joined.
 
 **C71.** On macOS and Linux a phone from outside the network's range, as over a VPN, reaches the phone room's page and joins with the code, and without the code it is turned away.
 
@@ -223,7 +223,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C90.** While the phone is in the room and its page in front, the page holds a screen wake lock, where the browser has one, and asks again when it comes back.
 
-**C91.** On Windows an open room outlives up to two checks in a row that cannot read the network while this computer's addresses are the same, so it can stay open for up to about 90 seconds after the network turns Public. There is no such grace after a sleep, and any other refusal closes it at once. On macOS and Linux one unread check closes it (C70).
+**C91.** On Windows the network is read when the room opens, at a change of this computer's addresses, at the next check after a sleep, and five minutes after the last good read. On any system a slow or failed read leaves an open room open and is tried again at the next check. It closes the room only after a sleep or a change of address (looked for every 2 seconds), and on macOS and Linux when the router's hardware address is not known. Any other refusal closes it at once. So with the same addresses a Windows room can stay open for about five minutes after its network is one it may not listen on (Public, another one, or behind a VPN), and longer while no read succeeds.
 
 **C92.** The Brigade service's log counts what dropped a phone: each refusal, each sound socket closed and each room closed, by reason, as fixed words and a count, at most one line a reason a minute, with no address, name or word.
 
