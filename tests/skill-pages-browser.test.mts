@@ -2446,7 +2446,6 @@ test('in a Claude chat a page that is gone does not say that the answers are kep
 const LONG_HOLD_MS = 200_000;
 const TOUCH = "document.body.dispatchEvent(new Event('input', { bubbles: true }))";
 const heldCalls = (host: AppHost) => host.hostCalls.map(call => call.arguments).filter(one => one?.op === 'poll' || one?.op === 'ack');
-const NOTICES = 'document.body.innerText';
 
 // Holds page-link C45.
 test('in a Claude chat the agent fills the contract in with the person until the send, with one call held at a time', IN_CHROME, async () => {
@@ -2456,7 +2455,6 @@ test('in a Claude chat the agent fills the contract in with the person until the
   const { host, pane } = await show('toolu_1', opened);
   await isNow(pane, 'Live', 'the page holds a call');
   await waitFor(() => heldCalls(host).length === 1, 'the call is on its way');
-  assert.match(await pane.iframeJs(NOTICES), /can read and fill in all of the page, also what you have not sent/);
   const { pageId } = opened.structuredContent;
   const [change] = CHANGES.contract;
   const shows = 'JSON.stringify(window.__skillPageHost.getState().answers)';
@@ -2488,7 +2486,6 @@ test('in a Claude chat the agent fills the contract in with the person until the
   await pane.close();
   const again = await show('toolu_1', opened, host);
   await isNow(again.pane, 'Ready', 'the card has loaded again');
-  assert.match(await again.pane.iframeJs(NOTICES), /reads what you send and nothing before that/);
 });
 
 /** The contract in a card whose first held call has reached the app, and a clock that the test moves on. */
@@ -3589,11 +3586,10 @@ test('in an app pane, a closed page says so and pauses, and closing the pane det
   cleanups.push(() => pane.close());
   await waitFor(() => host.hostCalls.some(c => c.arguments?.pageId === pageId && c.arguments?.op === 'poll'), 'the pane is live');
 
-  // Check the storage notice (open at load) for app-pane wording (not "this browser").
-  await waitFor(async () => (await pane.iframeJs(`document.getElementById('notices')?.textContent || ''`)).length > 0, 'the notices panel is open');
-  const notices = await pane.iframeJs(`document.getElementById('notices').textContent`);
-  assert.match(notices, /Your answers are kept on this computer by Brigade until you press Reset\. Reset removes them from this page's store\./);
-  assert.doesNotMatch(notices, /this browser/);
+  // The page has no note about where the answers are kept; what Reset says names Brigade, not "this browser".
+  await waitFor(() => pane.iframeJs(`[...document.querySelectorAll('button')].some(x => x.pageKey === 'reset')`), 'the page is drawn');
+  assert.equal(await pane.iframeJs(`[...document.querySelectorAll('.top button')].map(b => b.pageKey).join()`), 'mode,reset,scheme,sign');
+  assert.equal(await pane.iframeJs(`document.querySelectorAll('.top > section').length`), 0);
   await pane.iframeJs(`(() => { const r = [...document.querySelectorAll('button')].find(x => x.pageKey === 'reset'); if (r) r.click(); })()`);
   await waitFor(async () => (await pane.iframeJs(`document.querySelector('.status')?.textContent || ''`)).includes('Reset:'), 'reset status shows');
   const resetStatus = await pane.iframeJs(`document.querySelector('.status').textContent`);

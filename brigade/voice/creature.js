@@ -9,6 +9,11 @@
 //   set({ state, digits, home, isAwake, isShown })  the newest reading: a state word and the listener's
 //               24 digits, the empty place in which it is at full strength, whether voice is on, and
 //               whether the page has the picture at all
+//   beat()      the next picture of a creature made with `drawn`
+//
+// createCreature(canvas, { drawn }) is for a phone's floating window (float.js): it moves at each beat() alone, also while the
+// page is hidden, and calls drawn() after each picture. Where no graphics card draws it, or the browser took the card away,
+// it calls drawn({ parts, colours }) instead: where the parts lie now and the four colours, to be drawn plainly.
 const createCreature = (() => {
   'use strict';
 
@@ -296,11 +301,14 @@ void main() {
     out: Array.from({ length: LUMPS }, () => createWhim(0.5, 2.2, 3)), fat: Array.from({ length: LUMPS }, () => createWhim(0.5, 2.4, 2.6)),
   });
 
-  return function createCreature(canvas) {
+  return function createCreature(canvas, { drawn } = {}) {
+    const isDriven = drawn !== undefined;
+    const isAway = () => document.hidden && !isDriven;
     const calm = matchMedia('(prefers-reduced-motion: reduce)');
     let paint = brush(canvas);
+    const isBlank = () => !paint && !isDriven;
     canvas.hidden = true;
-    if (!paint) return { hasPicture: false, isMoving: () => false, set() {} };
+    if (!paint && !isDriven) return { hasPicture: false, isMoving: () => false, set() {}, beat() {} };
 
     let state = 'muted';
     let home;
@@ -343,7 +351,8 @@ void main() {
     let pace = { sum: 0, count: 0, before: undefined };
     /** The time since the last picture, while it draws as fast as it can. Answers whether the picture changes its size. */
     function isTooSlow(ms) {
-      if (isSettled) return false;
+      // The gap between two beats says nothing of how fast it draws.
+      if (isSettled || isDriven) return false;
       pace.sum += min(ms, 250);
       if (++pace.count < 60) return false;
       const usual = pace.sum / pace.count;
@@ -585,8 +594,16 @@ void main() {
     const charge1 = new Float32Array(LUMPS);
     const rings4 = new Float32Array(RINGS * 4);
     const pal3 = new Float32Array(12);
+    function mixSkin() {
+      pal3.fill(0);
+      for (const name of STATES) PALETTES[name].forEach((v, i) => (pal3[i] += v * weight[name]));
+    }
     function draw() {
-      if (!paint || paint.gl.isContextLost()) return;
+      if (!paint || paint.gl.isContextLost()) {
+        if (!isDriven) return;
+        mixSkin();
+        return drawn({ parts: body.now, colours: [0, 3, 6, 9].map(i => `rgb(${[...pal3.slice(i, i + 3)].map(part => Math.round(part * 255)).join(' ')})`) });
+      }
       const { gl, at } = paint;
       const s = sizes();
       const { t } = body;
@@ -602,8 +619,7 @@ void main() {
         const age = (t - ring.start) / RING_LIFE;
         rings4.set([m.x / u, m.y / u, (s.girth * 0.7 + (H * 0.8 * (1 - exp(-age * 2.3))) / 0.9) / u, ring.force * (1 - age) ** 1.4 * (0.25 + 0.75 * w.speaking)], i * 4);
       });
-      pal3.fill(0);
-      for (const name of STATES) PALETTES[name].forEach((v, i) => (pal3[i] += v * w[name]));
+      mixSkin();
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(at.res, canvas.width, canvas.height);
       gl.uniform1f(at.ratio, ratio);
@@ -622,11 +638,12 @@ void main() {
       gl.uniform1fv(at.charge, charge1);
       gl.uniform4fv(at.rings, rings4);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      drawn?.();
     }
 
     // --- coming and going ---
 
-    const isMoving = () => isShown && paint !== null && !calm.matches;
+    const isMoving = () => isShown && !isBlank() && !calm.matches;
     function tick(time) {
       frame = 0;
       const ms = time - lastFrame;
@@ -640,9 +657,9 @@ void main() {
       if (body.now) draw();
       run();
     }
+    const mayMove = () => isMoving() && !isAway() && body && (isAwake || performance.now() <= sleepsAt);
     function run() {
-      const isAsleep = !isAwake && performance.now() > sleepsAt;
-      if (!frame && isMoving() && !document.hidden && body && !isAsleep) frame = requestAnimationFrame(tick);
+      if (!isDriven && !frame && mayMove()) frame = requestAnimationFrame(tick);
     }
     /** A picture that is not the next one of a motion: it is worked out in one go. */
     function still() {
@@ -659,7 +676,7 @@ void main() {
       frame = 0;
       lastFrame = performance.now();
       pace = { ...pace, sum: 0, count: 0 };
-      if (!isShown || !paint || document.hidden) return;
+      if (!isShown || isBlank() || isAway()) return;
       if (calm.matches || !isAwake) still();
       run();
     }
@@ -677,17 +694,18 @@ void main() {
     canvas.addEventListener('webglcontextlost', event => {
       event.preventDefault();
       paint = null;
-      canvas.hidden = true;
+      canvas.hidden = isBlank();
     });
     canvas.addEventListener('webglcontextrestored', () => {
       paint = brush(canvas);
-      canvas.hidden = !isShown || !paint;
+      canvas.hidden = !isShown || isBlank();
       wake();
     });
 
     return {
       hasPicture: true,
       isMoving,
+      beat: () => void (isDriven && mayMove() && tick(performance.now())),
       set(reading) {
         const next = STATES.includes(reading.state) ? reading.state : 'muted';
         const isNew = next !== state || !body;
@@ -695,7 +713,7 @@ void main() {
         if (isAwake && !reading.isAwake) sleepsAt = performance.now() + SLEEP_MS;
         state = next;
         ({ home, isShown, isAwake } = reading);
-        canvas.hidden = !isShown || !paint;
+        canvas.hidden = !isShown || isBlank();
         if (!isShown) return;
         const hasMoved = measure();
         if (!W) return;

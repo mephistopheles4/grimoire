@@ -47,8 +47,6 @@ button.text:hover,.ref:hover{color:var(--vl-ink);text-decoration-color:var(--vl-
 .top .vl-tool-blurb{overflow-wrap:anywhere}
 .top .words{width:auto;padding-inline:var(--vl-s2);gap:var(--vl-s1)}
 .undo{flex-basis:100%;display:flex;justify-content:flex-end}
-.notices{flex-basis:100%;max-width:var(--vl-measure);padding-top:var(--vl-s2)}
-.notices p{margin:0 0 var(--vl-s1);font-size:var(--vl-t-annot);line-height:1.5;color:var(--vl-ink-70)}
 .meter{flex-basis:100%;margin-top:var(--vl-s2)}
 .progress{height:4px;background:var(--vl-ink-12);margin:var(--vl-s2) 0 0}
 .early{margin:var(--vl-s2) 0 0}
@@ -200,7 +198,9 @@ textarea.block{min-height:16em;margin-top:var(--vl-s1);font-family:var(--vl-font
   button.text{min-height:var(--vl-control-h)}
   .top,.stack>.vl-sheet,.signing{padding:var(--vl-s3) 18px}
   .top>div:first-child{flex-basis:100%;order:1;padding-right:0}
-  .top>.notices,.top>.meter{order:2}
+  .top>.meter{order:2}
+  /* The three buttons fit one row down to 360px. */
+  .top .words{padding-inline:var(--vl-s1);letter-spacing:.04em}
   .undo{justify-content:flex-start}
   .modal .vl-tool-head,.modal-body,.modal-foot{padding-left:18px;padding-right:18px}
   .sched>summary{grid-template-columns:minmax(0,1fr) auto auto 1em}
@@ -338,7 +338,6 @@ const S = {
   rekinding: null,
   adding: null,
   signing: false,
-  info: true,     // the notices, open in the top bar at every load until the person closes them
   all: false,     // show everything at once, not one paragraph at a time
   step: null,     // how many paragraphs of the letter are shown; null until the first draw
   revealFresh: null, // the paragraph just shown, faded in once
@@ -617,7 +616,6 @@ const size = el => { el.style.height = 'auto'; el.style.height = `${el.scrollHei
 const GLYPHS = {
   everything: [['path', 'M12 3v6M9 6l3-3 3 3M12 21v-6M9 18l3 3 3-3M4 12h16']],
   reset: [['path', 'M4.5 13a7.5 7.5 0 1 0 2.2-6.3'], ['path', 'M4 3.5v4.5h4.5']],
-  info: [['circle', '12 12 9'], ['path', 'M12 11v6'], ['circle', '12 7.6 .4']],
   moon: [['path', 'M16.124 4A9 9 0 1 0 16.124 20A8 8 0 0 1 16.124 4Z']],
   sun: [['circle', '12 12 4'], ['path', 'M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2']],
   close: [['path', 'M6 6l12 12M18 6L6 18']],
@@ -663,34 +661,13 @@ function topBar() {
       on: { click: () => act(() => { S.all = !S.all; if (!S.all) S.step = null; }) } }, glyph('everything'), 'Show everything'),
       S.all ? 'Show everything: on. Press to show one paragraph at a time' : 'Show everything at once'),
     D.site ? null : resetButton(),
-    infoButton(),
     schemeButton(),
     D.site ? null : undoButton(),
-    S.info ? noticesEl() : null,
     progressEl());
 }
 
-/* The notices: where the answers are kept, and what leaves the machine.
- * They are open in the top bar at every load, and the info button closes
- * and opens them. */
-function infoButton() {
-  return named(h('button', { class: `${ICON} vl-tool-chip--ghost`, type: 'button', key: 'info', aria: { expanded: Boolean(S.info), controls: 'notices' },
-    on: { click: () => act(() => { S.info = !S.info; }) } }, glyph('info')), 'Where your answers are kept');
-}
 /** Where the page's answers are kept, in the words of its notes. */
 function keptIn() { return window.pageLink?.isQuiet ? 'this card' : window.pageLink?.surface === 'mcp-app' ? 'Brigade' : 'this browser'; }
-function noticesEl() {
-  const box = h('section', { class: 'notices fade-in', id: 'notices', aria: { label: 'Notices' } });
-  if (D.site) box.append(h('p', null, 'This example keeps nothing.'));
-  else if (window.pageLink?.isQuiet) box.append(h('p', null, 'Your answers are kept with this card, and may be stored in your Claude account. What you send is also kept on this computer. Reset removes both.'));
-  else if (window.pageLink?.surface === 'mcp-app') box.append(h('p', null, 'Your answers are kept on this computer by Brigade until you press Reset. Reset removes them from this page\'s store.'));
-  else box.append(h('p', null, 'Your answers are kept in this browser until you press Reset. Reset removes them from this page\'s store; the browser may keep its own copy on disk for a while. Your browser\'s history keeps this page\'s title and location.'));
-  if (window.pageLink?.isLed) box.append(h('p', null, 'This page is linked to your agent. Until you send, it can read and fill in all of the page, also what you have not sent, and that goes to its model\'s provider, and to your other devices if Remote Control is on.'));
-  else if (window.pageLink?.isQuiet) box.append(h('p', null, 'This page is linked to your agent, which reads what you send and nothing before that. What you send goes to its model\'s provider, and to your other devices if Remote Control is on.'));
-  else if (window.pageLink?.on) box.append(h('p', null, 'This page is linked to your agent. It can read all of the page, also what you have not sent, and that goes to its model\'s provider, and to your other devices if Remote Control is on.'));
-  box.append(h('p', null, 'Dictation sends your speech to your system\'s maker. A copied block stays on your clipboard, and in its history or sync if you turned them on. Your browser\'s online spell check, if on, sends what you type.'));
-  return box;
-}
 
 /* Reset clears every answer on the page and in this browser's store, and
  * keeps what it cleared in memory for ten seconds from the press. For that
