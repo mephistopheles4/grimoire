@@ -44,7 +44,7 @@ https://github.com/user-attachments/assets/40d588c6-f2a9-4c6d-b027-aa300b3e6225
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/incantation-sheet-2-dark.svg">
-    <img src="../../docs/brand/incantation-sheet-2-light.svg" width="100%" alt="Sheet 2 of 2, what happens when. After 1.2 seconds of quiet your turn goes out, or 2.5 seconds later when you sound unfinished. After 2 seconds a short word plays, after 12 seconds of silent work it says what it is doing, and after 30 minutes with nothing heard voice ends. When you talk over a reply, 0.36 seconds of your voice turns it down; then words stop it, and after a cough it goes on.">
+    <img src="../../docs/brand/incantation-sheet-2-light.svg" width="100%" alt="Sheet 2 of 2, what happens when. After 1.2 seconds of quiet your turn goes out, or after 3.2 seconds when you sound unfinished. After 2 seconds a short word plays, after 12 seconds of silent work it says what it is doing, and after 30 minutes with nothing heard voice ends. When you talk over a reply, 0.36 seconds of your voice turns it down; then words stop it, and after a cough it goes on.">
   </picture>
 </p>
 </details>
@@ -55,8 +55,8 @@ https://github.com/user-attachments/assets/40d588c6-f2a9-4c6d-b027-aa300b3e6225
 | Before you speak | `0.6 s` (`20 frames`) | Pre-roll buffer | Local CPU | Keeps audio right before speech triggers so your first word is not clipped, also when you go on just as a turn ends |
 | While you speak | Every `30 ms` (`120 ms` min, `25–30 s` split) | Echo canceller (`WebRTC AEC3`, `uv`) + Speech detector (`Silero VAD`, `0.6 MB`) + Loudness gate | Local CPU | Strips speaker echo, filters clicks/typing, splits marathon turns cleanly |
 | When you pause | `1.2 s` quiet (`0.3–3.0 s`), cue at `2 s` | Wait for silence + spinner word | Local CPU | Speech that resumes in time joins the same turn; the short cue (`"One sec."`) plays only once you are done |
-| If you sound unfinished | `+2.5 s` per hold (`6x` max) | Finish check (`Smart Turn v3.2`, `9 MB`, `uv`) | Local CPU | Checks the last `8 s` of audio; waits longer if mid-thought, never cuts sooner |
-| While the turn waits | Again when more speech joins (`+2.0 s` joiner if no `. ? !` and no finish check) | Speech to text (`Parakeet TDT 0.6b v2`, `660 MB`, or `Cohere Transcribe`, `546 MB`, if you choose it) | Local CPU | Turns audio into words and drops filler/echo fragments |
+| If you sound unfinished | `2.5 s` per hold, from a check at `0.7 s` of quiet (`6x` max) | Finish check (`Smart Turn v3.2`, `9 MB`, `uv`) | Local CPU | Checks the last `8 s` of audio; waits longer if mid-thought, never cuts sooner |
+| While the turn waits | Again when more speech joins (`+2.0 s` joiner if no `. ? !` and no finish check) | Speech to text (`Parakeet TDT 0.6b v2`, `660 MB`, or `Cohere Transcribe`, `546 MB`) | Local CPU | Turns audio into words and drops filler/echo fragments |
 | Thinking & acting | `12 s` progress check; in Claude Code, an OK nudge at most every `20 s` | Your chat's model, in Claude Code, Codex or Antigravity | The model's provider (text only) | Answers questions aloud, or gives a one-sentence say-back and waits for a clear yes (an easily undone act goes on) |
 | Replying aloud | Per line (`3` max queued) | Speak reply (`Phonon`, `113 MB`, `uv`) + `ffplay` | Local CPU | Speaks one short fact and loops speaker audio back to the echo canceller |
 | If you talk over the reply | `360 ms` voice (after `1.5 s` grace) | Barge-in detector | Local CPU | Lowers playback `12 dB` at once on every device; when you pause, your words stop it and drop queued replies, while a cough or a lone "mhm" brings it back up over `200 ms` |

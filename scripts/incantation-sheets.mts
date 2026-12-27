@@ -172,7 +172,7 @@ function timingSheet(scheme: Scheme) {
   ];
 
   const notes: [string, string][] = [
-    [`+${s(holdMs)}`, 'more, when you sound unfinished'],
+    [s(KNOBS.judgedEndMs + holdMs), 'instead, when you sound unfinished'],
     [s(KNOBS.progressMs), 'of silent work: it says what it is doing'],
     [`${KNOBS.idleMs / 60_000} min`, 'with nothing heard: voice ends'],
   ];

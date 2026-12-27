@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, run } from './helpers.mts';
+import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 
 const script = join(root, 'scripts', 'incantation-sheets.mts');
 const brand = join(root, 'docs', 'brand');
@@ -29,8 +30,27 @@ test('a picture runs no script and fetches nothing', () => {
   assert.ok(names.length > 0, 'no picture was drawn');
   for (const name of names) {
     const svg = readFileSync(join(drawn, name), 'utf8').replace('xmlns="http://www.w3.org/2000/svg"', '');
-    assert.doesNotMatch(svg, /<script\b|https?:|url\((?!data:|#)/i, name);
+    assert.doesNotMatch(svg, /<script\b|<image\b|https?:|href=|@import|url\((?!data:|#)/i, name);
+    assert.equal(svg.match(/@font-face/g)?.length, 2, `${name} carries both of its faces`);
   }
+});
+
+test('every box, and the point each text is set from, is inside its picture', () => {
+  for (const name of readdirSync(drawn)) {
+    const svg = readFileSync(join(drawn, name), 'utf8');
+    const [, width, height] = /viewBox="0 0 (\d+) (\d+)"/.exec(svg)!.map(Number);
+    const boxes = [...svg.matchAll(/<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)"/g)].map(m => m.slice(1).map(Number));
+    const texts = [...svg.matchAll(/<text x="([\d.-]+)" y="([\d.-]+)"/g)].map(m => [...m.slice(1).map(Number), 0, 0]);
+    assert.ok(boxes.length > 0 && texts.length > 0, `${name} draws no box or no text`);
+    for (const [x, y, w, h] of [...boxes, ...texts]) {
+      assert.ok(x >= 0 && y >= 0 && x + w <= width && y + h <= height, `${name}: ${x},${y} ${w}x${h} leaves the ${width}x${height} picture`);
+    }
+  }
+});
+
+test('the timing sheet shows the times the skill runs on', () => {
+  const svg = readFileSync(join(drawn, 'incantation-sheet-2-light.svg'), 'utf8');
+  for (const ms of [KNOBS.finishedWaitMs, KNOBS.cueMs, KNOBS.progressMs, KNOBS.bargeMs]) assert.ok(svg.includes(`>${ms / 1000} s`), `${ms / 1000} s is not on the sheet`);
 });
 
 test('with no folder to write to, the script says how to run it', () => {
