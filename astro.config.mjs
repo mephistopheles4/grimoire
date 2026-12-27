@@ -14,6 +14,7 @@ export default defineConfig({
       directives: [
         "default-src 'none'",
         "img-src 'self'",
+        "media-src 'self'",
         "font-src 'self'",
         "base-uri 'none'",
         "form-action 'none'",

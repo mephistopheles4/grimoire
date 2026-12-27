@@ -2,6 +2,7 @@
 // A skill's page: its plate at the top, its line, then the page's own sections,
 // its example pages, and a pointer to the README that documents it in full.
 import Page from './Page.astro';
+import Film from '../components/Film.astro';
 import { SKILLS, NUMERALS, MARKS, EXAMPLES, BLOB, url, gallery } from '../site.js';
 import '../styles/doc.css';
 
@@ -18,11 +19,12 @@ const mark = MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="true" fo
 <Page title={`${slug} · grimoire`} description={description} current="Skills">
   <main id="content">
     <figure class="hero">
-      {s.plate.page
+      {s.film ? <Film {...s.film} label={`The ${slug} film`} slug={slug} /> : s.plate.page
         ? <a href={gallery(s.plate.page)}><img class="fig" src={url(s.plate.src)} width={s.plate.w} height={s.plate.h} alt={`${s.plate.alt}. Opens the live page.`} data-vt={slug} /></a>
         : <img class="fig" src={url(s.plate.src)} width={s.plate.w} height={s.plate.h} alt={s.plate.alt} data-vt={slug} />}
       <figcaption>
-        <span>Plate {NUMERALS[at]} · {s.plate.kind}. {s.plateText}</span>
+        <span>{s.film ? s.film.text : `Plate ${NUMERALS[at]} · ${s.plate.kind}. ${s.plateText}`}</span>
+        {s.film && <a href="#film-text">Read it instead</a>}
         {s.plate.page && <a href={gallery(s.plate.page)}>Open the page<code>{s.plate.page}</code></a>}
       </figcaption>
     </figure>
