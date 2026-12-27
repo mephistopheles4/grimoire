@@ -4,33 +4,35 @@ Decided in GRIM-820.
 
 **The need.** The page redraws at each answer of the service, and several of its
 bugs showed up at a redraw. The owner, 2026-12-26: "should we consider preact now or
-still doesn't fit brigade?" The question had come up four times, with no written answer.
+still doesn't fit brigade?" The question had come up four times and had no written answer.
 
 **Decision.** The page does not move to Preact. It draws with
 [`brigade/panel/draw.js`](../../brigade/panel/draw.js), which already works the way Preact
-does: the page describes what it should show, and a keyed comparison changes only what
-differs. Preact would have prevented one of the nine bugs below.
+does: the page describes what it should show, and `draw.js` changes only what
+differs. Preact would have prevented one of the nine bugs below, and that one was on the voice page.
 
 **"Is that the only advantage from moving to the framework?"** (the owner, 2026-12-27) No,
 but the others are small here. The session list was built both ways as a throwaway to see.
 
+- **It keeps the focus when a row moves.** Measured, and the clearest of them. One line in `draw.js` gives it
+  too (GRIM-832). Preact also redraws slightly faster, as the second table shows.
 - **Adding to it.** Measured: 2.9 KB of code today, 4.4 KB with Preact, of which 0.9 KB joins
   it to the page's `motion.js`. The Preact version needed two fixes to its focus and its redraws before
   it behaved; today's needed none, but it was copied from the page. Judgement: a card that
   keeps its own state reads better in Preact, and that would count for more in new parts than in this one.
-- **Testing it.** Read, not run: the page's 197 tests run on a small stand-in document that lacks
+- **Testing it** is no advantage. Read, not run: most of the page's 197 tests run on a small stand-in document that lacks
   parts Preact needs, such as `parentNode`, and they press buttons through `onclick`, which
-  Preact does not set. A move changes that first. After it, judgement: neither is easier to test.
+  Preact does not set. A move changes that first. After it, judgement: neither is easier to test. The tests that run in a real Chrome would stay.
 - **Agents know it.** Judgement, not measured: agents have seen far more Preact than `draw.js`, so they
   would guess less. But `draw.js` is 4 KB, read in one go, and its calls look like Preact's `h`. What
   agents got wrong in the bugs below was mostly state, measuring and style, which Preact leaves to them too.
 
 **"I wonder if adopting the new framework is gonna cause problems."** (the owner, 2026-12-27)
-It could, in these places:
+It could, in these places. This is judgement, but for what the throwaway did:
 
-- **Where the page runs:** a browser, Claude's chat, Codex, Antigravity and a phone. Each would need
-  a new look. Nothing in Preact depends on the operating system. The throwaway ran in Chrome on Windows
-  alone, without the page's content policy.
+- **Where the page runs:** a browser, Claude's chat, Codex, Antigravity and a phone. Each would have
+  to be checked again. Nothing in Preact depends on the operating system. The throwaway ran in Chrome on Windows
+  alone, without the page's rules on which scripts may run.
 - **Typing and focus.** The page keeps unsent words, open cards and the focus itself. State that
   moves into a component goes when the component does: in the throwaway, a dismissed card came back
   closed after Undo, where today it comes back open. Unsent words kept that way would be lost.
@@ -40,24 +42,25 @@ It could, in these places:
   the focus and the half second before Allow all count on one redraw of the whole page. Preact
   draws a change of state later and by itself, so the throwaway had to force it to draw at once.
 
-**The bugs.** These are the page's bugs in the tickets of December 2026 that lost typing,
-focus or place, or drew at the wrong time.
+**The bugs.** These are the bugs in the tickets of December 2026 that lost typing, focus or place, or drew
+at the wrong time, on the page or on the voice page, which draws with `draw.js` too. The last column is judged from
+each bug's cause and fix; none was replayed in Preact.
 
 | Bug | Cause | Would Preact have prevented it? |
 | --- | --- | --- |
-| Letters typed in a text box were dropped (GRIM-342) | `draw.js` let a handler's `false` cancel the key | Yes: it ignores what a handler returns |
+| Letters typed in a text box of the voice page were dropped (GRIM-342) | The box's own key handling answered `false`, and `draw.js` let that cancel the letter | Yes: it ignores what a handler returns |
 | The search box went away with what was typed (GRIM-475) | An emptied search was paired with the old answer's count | No: it would draw the same wrong state |
 | Dismissing a row scrolled the page away (GRIM-476) | Undo was put at the top of the group, and focused | No |
 | The page shifted sideways when a scroll bar came (GRIM-586) | Style sheet | No |
 | The Autonomy part jumped open and shut (GRIM-598) | It had no motion | No: Preact has none for what leaves |
 | Opened usage plans were open again after a load (GRIM-785) | The service kept the choice | No |
-| A card's buttons were cut as it opened (GRIM-787) | The motion's clip | No |
+| A card's buttons were cut as it opened (GRIM-787) | The motion cut the card to its size on the way | No |
 | The phone room popup scrolled back up (GRIM-788) | Measuring it lifted its height limit | No: the measuring is the page's own |
 | The Autonomy part turned seconds after the click (GRIM-800) | It waited for the service | No |
 
 **How the two versions behaved,** on made-up sessions, with Preact 11.3.0 and its hooks, in Chrome 159:
 
-| | Today | Preact |
+| | `draw.js`, 2026-12-27 | Preact |
 | --- | --- | --- |
 | Text box as other words on the page change | Keeps words, focus, caret and scroll | The same |
 | Focus when a row above moves below it | **Lost** | Kept |
@@ -71,13 +74,13 @@ kept it too. In a browser without it, each version loses the focus in some moves
 
 - **The rewrite.** `panel.js` has about 325 element calls and 55 calls to redraw. The voice page
   draws with `draw.js` too, so it moves as well or the plugin keeps two renderers.
-- **Not size, a build step or the package.** Preact with its hooks adds 15.6 KB and `draw.js` gives back
-  2.9 KB: 4% more on the browser's page of 320 KB, 2% on the app's of 660 KB. It is one file that can go
-  inline as the page's other packages do, and only JSX would need a build. It is MIT, has no
+- **Not size, a build step or the package.** Preact with its hooks adds 15.6 KB and `draw.js`, without its
+  comments, gives back 2.9 KB: 4% more on the browser's page of 320 KB, 2% on the app's of 660 KB. It is one file that can go
+  inline as the page's other packages do, and only JSX, an optional way to write the page's elements, would need a build. It is MIT, has no
   dependencies, and [ADR 0088](0088-packages-are-the-default.md) favours packages.
 
-Since the answer of 26 December, "not now", nothing makes Preact fix more of these bugs. Packages as the default
-and one view in place of two ([ADR 0096](0096-the-brigade-page-is-the-one-view.md)) make a move easier than it once was.
+Packages as the default and one view in place of two ([ADR 0096](0096-the-brigade-page-is-the-one-view.md))
+make a move easier, but neither makes Preact fix more of these bugs.
 
 **When to ask again.** On one of these, and not before:
 
