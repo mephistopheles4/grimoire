@@ -8,7 +8,7 @@
 // site, src/scripts/wisp/creature.mts): change both. What a site has of its own, the part it plays on the banner and
 // the work it does down the page, is in that site's wisp.js and the file beside this one.
 import { FULL, LUMPS as N, PALETTES, RINGS, brush, clamp, createWhim, inkOf, mix } from '../../../vendor/wisp/skin.js';
-import { ampOf, glowUnder, isNear, moveTail, tailAtRest, withTail } from './rules.js';
+import { TALL, ampOf, glowUnder, isNear, lowOn, moveTail, tailAtRest, withTail } from './rules.js';
 
 type Point = { x: number; y: number };
 type Rgb = [number, number, number];
@@ -337,9 +337,13 @@ export function createCreature(site: Site) {
   let tail = tailAtRest();
   let hand: Element | null = null, over: Element | null = null;
   let resting = 0, letGo = 0, pressed = -9, kind = 'mouse';
-  /** Where a control is seen: a button's whole face, and only the words of a link whose box runs wider than they do. */
+  /** A link that is a picture, and not a line of words with a small mark in it. */
+  const isPicture = (el: Element) => el.matches('a[href]') && el.getBoundingClientRect().height > TALL && !!el.querySelector('img,svg');
+  /** Where a control is seen: low on a picture; a button's whole face; and only the words of a link whose box runs wider
+      than they do. */
   function faceOf(el: Element) {
     let r = el.getBoundingClientRect();
+    if (isPicture(el)) return lowOn(r, innerHeight);
     if (!el.matches('button,.btn')) {
       const words = document.createRange();
       words.selectNodeContents(el);
@@ -348,10 +352,10 @@ export function createCreature(site: Site) {
     }
     return { ...centre(r), w: r.width / 2, h: r.height / 2 };
   }
-  /** The control under this, if it answers there: the banner's own has an answer already, and a picture is no control. */
+  /** The control under this, if it answers there: the banner's own has an answer already. */
   const controlAt = (target: EventTarget | null) => {
     const el = (target as Element | null)?.closest?.(CONTROL) ?? null;
-    return el && !el.closest(site.own) && el.getBoundingClientRect().height <= 160 ? el : null;
+    return el && !el.closest(site.own) && (el.getBoundingClientRect().height <= TALL || isPicture(el)) ? el : null;
   };
   const called = () => {
     const r = hand?.getBoundingClientRect();
