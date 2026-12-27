@@ -24,8 +24,6 @@ const MAX_CLICK_BYTES = 512
 /** Twenty lines of 800 characters, each as long as JSON in UTF-8 can make it. */
 const MAX_SPOKEN_BYTES = 128 * 1024
 const MAX_CHANNEL_BYTES = 256
-/** Incantation's own cap on a file of its (skills/incantation/scripts/lib.mjs, MAX_FILE). */
-const MAX_SETTINGS_BYTES = 1_000_000
 const STOP_MS = 5000
 const COMMANDS: readonly unknown[] = ['mute', 'unmute', 'mute-voice', 'unmute-voice']
 
@@ -67,16 +65,6 @@ export function readMicFrom(home = homedir()): MicFrom {
     return word === 'page' ? 'page' : word === 'phone' ? 'phone' : word === 'left' ? 'none' : 'pc'
   } catch {
     return 'pc'
-  }
-}
-
-/** Whether the page may hold the mic (incantation C28): yes, unless `pageMic` in Incantation's settings is false, as listen.mjs reads it too. */
-export function readPageMic(home = homedir()): boolean {
-  try {
-    const { pageMic } = JSON.parse(readSmall(join(home, '.grimoire', 'incantation', 'settings.json'), MAX_SETTINGS_BYTES) ?? '{}') as { pageMic?: unknown }
-    return pageMic !== false
-  } catch {
-    return true
   }
 }
 

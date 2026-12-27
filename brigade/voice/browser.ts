@@ -17,7 +17,7 @@ import { TAG_NAME as NAME } from '../mic-view.ts'
 import type { JoinedChat, RoomApp } from '../mic-view.ts'
 import type { After } from '../service/room-door.ts'
 import type { ShownTurn } from '../service/room.ts'
-import { askStart, previewMic, readJoined, readMic, readMicFrom, readPageMic, readSpeakers, readSpoken, reloadMic, removeJoined, stopMic, writeMicCommand } from '../service/mic.ts'
+import { askStart, previewMic, readJoined, readMic, readMicFrom, readSpeakers, readSpoken, reloadMic, removeJoined, stopMic, writeMicCommand } from '../service/mic.ts'
 import type { Mic } from '../service/mic.ts'
 import type { Opener } from '../service/opener.ts'
 import { knowsPage, versionsDiffer } from '../service/phone-sound.ts'
@@ -424,15 +424,13 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
 
   /**
    * A ticket for the page's socket, when the page may hold the mic now (incantation C28): voice is on in a Claude Code chat,
-   * the listener knows the page, the person has not turned `pageMic` off,
-   * and ffmpeg holds the mic. The ticket is in this answer alone.
+   * the listener knows the page, and ffmpeg holds the mic. The ticket is in this answer alone.
    */
   function soundTicket(caller: object): PageAnswer {
     if (!isOnNow()) return noSound('voiceOff')
     // A listener that Codex or Antigravity holds has no chat's `started` here, and opens no pipe.
     if (holder === undefined || isOver) return noSound('app')
     if (!sound || !knowsPage(home ?? homedir())) return noSound('predates')
-    if (!readPageMic(home)) return noSound('off')
     if (readMicFrom(home) !== 'pc') return noSound('notPc')
     return { data: { ticket: pageSound.ticket(caller) } }
   }
@@ -606,7 +604,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       const key = randomBytes(32).toString('hex')
       return { ...(await openInTurn(wanted.isInPane === true, asker, wanted.setup === true, key)), pageKey: key }
     }
-    return { isThere: web.isOpen() && Date.now() - seenAt < THERE_MS, ...(!readPageMic(home) && { isPageMicOff: true }) }
+    return { isThere: web.isOpen() && Date.now() - seenAt < THERE_MS }
   }
 
   return {

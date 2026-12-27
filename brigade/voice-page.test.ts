@@ -1,12 +1,13 @@
 import { describe, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { MAC_PROBE, asProbe } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
 import { BROWSER_SAYS } from './browser-panel.ts'
-import { levelsFile, startFile } from './mic-view.ts'
+import { hiddenFile, levelsFile, startFile } from './mic-view.ts'
 import { hmacSha256Hex, keyOf, keyTagOf, phoneMessage } from './pane-key.ts'
 import { PHONE_COMMAND_SAYS } from './phone-commands.ts'
-import { PAGE_MIC_SAYS, PANE_TOOL, SHOW_TOOL, VOICE_SAYS } from './voice-page.ts'
+import { PANE_TOOL, SHOW_TOOL, VOICE_SAYS } from './voice-page.ts'
 import { NO_HOLDER } from './voice-relay.ts'
 
 // The Incantation page in a browser, as the owner meets it in a chat
@@ -20,6 +21,7 @@ const HOME = ON_WINDOWS ? 'C:\\Work\\owner' : '/work/owner'
 const CONFIG = `${HOME}${SEP}.claude`
 const LEVELS = levelsFile(HOME)
 const START = startFile(HOME)
+const HIDDEN = hiddenFile(HOME)
 const SERVER = 'plugin:grimoire:brigade'
 const LINK = 'http://127.0.0.1:50000/#the-one-time-code'
 const ROOM = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', phones: [] }
@@ -48,7 +50,8 @@ function world(on: On, { hasPane = false } = {}) {
     tools: hasPane ? [PANE_TOOL, SHOW_TOOL] : [],
     refuses: '', // the app's tool that refuses
     isThere: false, // the service knows of a page
-    isPageMicOff: false, // the person turned the page's mic off
+    isMac: false, // the computer is a Mac
+    noAnswer: false, // the service gives this chat no answer about a page
     said: OPENED,
     pageKey: undefined as undefined | string, // what the service gives with a page it opened
     isOld: false, // the service is an older one
@@ -56,6 +59,7 @@ function world(on: On, { hasPane = false } = {}) {
     called: [] as Record<string, unknown>[], // what the app's tools were called with
     skills: [] as object[], // the commands that went on to the skill
     toasts: [] as string[],
+    heldRead: undefined as undefined | Promise<void>, // the read of the Hide file waits for this
     end: undefined as undefined | (() => void), // ends the listener
     outs: [] as string[], // what the listener's next waits print, in order
     wake: undefined as undefined | (() => void), // a wait looks at `outs` again
@@ -70,18 +74,23 @@ function world(on: On, { hasPane = false } = {}) {
     room: ROOM as object, // what the service says of the phone room
     phones: [] as object[], // the mod's calls for it
     paneKey: undefined as string | undefined, // the key the service gives this connection
-    runs: [] as string[][], // what the mod ran and waited for
-    runExit: 0, // the exit code of each run; below 0, the run throws
   }
   w.clock = mock.clock(on)
-  on('env.get', (_$, e: any) => ({ value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : e.name === 'PATH' ? SAFE_PATH : e.name === 'OS' && ON_WINDOWS ? 'Windows_NT' : undefined }))
+  on('env.get', (_$, e: any) => ({ value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : e.name === 'PATH' ? SAFE_PATH : e.name === 'OS' && ON_WINDOWS && !w.isMac ? 'Windows_NT' : undefined }))
   on('session.id', () => ({ value: w.sid }) as any)
   on('classic.SessionStart', () => ({}))
   on('session.start', (_$, e: any) => ({ cwd: e.cwd }))
   on('session.end', () => ({ sessionId: w.sid }))
   on('turn.complete', () => ({ text: '' }))
-  on('fs.read', (_$, e: any) => (w.files.has(e.path) ? { value: w.files.get(e.path) } : { deny: 'ENOENT: no such file or directory' }) as any)
-  on('fs.stat', () => ({ deny: 'ENOENT: no such file or directory' }) as any)
+  on('fs.read', async (_$, e: any) => {
+    if (e.path === HIDDEN) await w.heldRead
+    return (w.files.has(e.path) ? { value: w.files.get(e.path) } : { deny: 'ENOENT: no such file or directory' }) as any
+  })
+  on('fs.write', (_$, e: any) => {
+    w.files.set(e.path, String(e.text))
+    return { value: undefined } as any
+  })
+  on('fs.stat', (_$, e: any) => (w.isMac && asProbe(e.path) === MAC_PROBE ? { value: { kind: 'file', path: e.path } } : { deny: 'ENOENT: no such file or directory' }) as any)
   on('store.get', (_$, e: any) => ({ value: w.store.get(e.key) }) as any)
   on('store.set', (_$, e: any) => {
     w.store.set(e.key, e.value)
@@ -95,11 +104,6 @@ function world(on: On, { hasPane = false } = {}) {
     })
     yield { stream: 'stdout', text: out }
     return { value: { code: 0, signal: null } } as any
-  })
-  on('process.run', (_$, e: any) => {
-    w.runs.push([...e.argv])
-    if (w.runExit < 0) throw new Error('node is gone')
-    return { value: { exitCode: w.runExit, stdout: '', stderr: '', isStdoutTruncated: false } } as any
   })
   on('prompt.submit', (_$, e: any) => {
     w.submits.push(e.text)
@@ -138,12 +142,13 @@ function world(on: On, { hasPane = false } = {}) {
       return { value: { content: [{ type: 'text', text: w.service === 'errs' ? 'boom' : '{}' }], isError: w.service === 'errs' } } as any
     }
     w.asked.push(voice)
+    if (w.noAnswer && voice.isThere) throw new Error('the service fell over')
     if (voice.started) {
       w.order.push('started')
       if (w.startRefused) return { value: { content: [{ type: 'text', text: JSON.stringify({ refused: 'session: not an id' }) }], isError: false } } as any
       if (w.taking) w.holds = 'this chat'
     }
-    const given = w.isOld ? { members: [] } : (voice.started ?? voice.isThere) ? { isThere: w.isThere, ...(w.isPageMicOff && { isPageMicOff: true }) } : { ...(voice.open.isInPane ? { link: LINK } : { said: w.said }), ...(w.pageKey && { pageKey: w.pageKey }) }
+    const given = w.isOld ? { members: [] } : (voice.started ?? voice.isThere) ? { isThere: w.isThere } : { ...(voice.open.isInPane ? { link: LINK } : { said: w.said }), ...(w.pageKey && { pageKey: w.pageKey }) }
     return { value: { content: [{ type: 'text', text: JSON.stringify(given) }], isError: false } } as any
   })
   on('command.run', { command: 'grimoire:incantation' }, (_$, e: any) => {
@@ -175,6 +180,7 @@ async function chat($: any, w: World, surface = 'desktop') {
 /** The skill starts the listener, and the band's next beat comes. */
 async function startVoice($: any, w: World) {
   await $.tool.call({ tool: 'Bash', command: LISTEN } as any)
+  w.files.delete(HIDDEN) // as listen.mjs does at each start
   w.files.set(LEVELS, `${w.clock.now()} listening ${'0'.repeat(24)}\n`)
   await pass(w, 2250)
 }
@@ -300,10 +306,12 @@ describe('the Incantation page', () => {
   })
 
   // Holds incantation C27.
-  test('GRIM-218: in Claude Desktop the page opens in the default browser, which has a mic, until `browser` is typed; that choice holds', async ($, on) => {
+  test('GRIM-827: on a Mac with no choice typed the page opens in the default browser beside a Browser pane too, until `browser` is typed; that choice holds', async ($, on) => {
     const w = world(on, { hasPane: true })
+    w.isMac = true
     const band = await chat($, w)
     await startVoice($, w)
+    expect(w.toasts).toEqual([OPENED])
     await band.press({ key: 'open-page' })
     expect(w.called).toEqual([])
     expect(w.asked.filter(one => 'open' in one)).toEqual([{ open: { session: w.sid } }, { open: { session: w.sid } }])
@@ -317,8 +325,26 @@ describe('the Incantation page', () => {
   })
 
   // Holds incantation C27.
+  test('GRIM-827: with no choice typed the page opens beside the chat where there is a Browser pane, and with none in the default browser, which the chat says', async ($, on) => {
+    const w = world(on, { hasPane: true })
+    const band = await chat($, w)
+    await startVoice($, w)
+    expect(w.asked).toEqual([{ started: { session: w.sid } }, { open: { session: w.sid, isInPane: true } }])
+    expect(w.called).toEqual([{ tool: PANE_TOOL, url: LINK }, { tool: SHOW_TOOL, pane: 'preview' }])
+    expect(w.toasts).toEqual([])
+    await stopVoice(w)
+    w.tools = []
+    await startVoice($, w)
+    expect(w.asked.at(-1)).toEqual({ open: { session: w.sid } })
+    expect(w.toasts).toEqual([OPENED])
+    await stopVoice(w)
+    await finish($, w, band)
+  })
+
+  // Holds incantation C27.
   test('GRIM-218: `browser` typed where there is no Browser pane, or before this version, is no choice of the pane', async ($, on) => {
     const w = world(on)
+    w.isMac = true // where no choice is the default browser
     const band = await chat($, w)
     expect((await typed($, 'browser')).text).toBe(OPENED)
     w.tools = [PANE_TOOL, SHOW_TOOL]
@@ -329,19 +355,6 @@ describe('the Incantation page', () => {
       expect(w.asked.filter(one => 'open' in one)).toEqual([{ open: { session: w.sid, setup: true } }])
     }
     expect(w.called).toEqual([])
-    await finish($, w, band)
-  })
-
-  // Holds incantation C27.
-  test('claim 5: with the page\'s mic off, in Claude Desktop the page opens in the Browser pane, which is then shown, and no browser is asked for', async ($, on) => {
-    const w = world(on, { hasPane: true })
-    w.isPageMicOff = true
-    const band = await chat($, w)
-    await startVoice($, w)
-    expect(w.asked.filter(one => !('isThere' in one))).toEqual([{ started: { session: w.sid } }, { open: { session: w.sid, isInPane: true } }])
-    expect(w.called).toEqual([{ tool: PANE_TOOL, url: LINK }, { tool: SHOW_TOOL, pane: 'preview' }])
-    expect((await typed($, 'browser')).text).toBe(VOICE_SAYS.beside)
-    await stopVoice(w)
     await finish($, w, band)
   })
 
@@ -359,7 +372,7 @@ describe('the Incantation page', () => {
     const w = world(on, { hasPane: true })
     const band = await chat($, w)
     await typed($, ' Install ')
-    expect(w.asked.filter(one => 'open' in one)).toEqual([{ open: { session: w.sid, setup: true } }])
+    expect(w.asked).toEqual([{ open: { session: w.sid, isInPane: true, setup: true } }])
     w.asked.length = 0
     expect(w.skills).toEqual([{ args: ' Install ', kind: 'composer' }])
     await typed($, 'install', 'bridge')
@@ -378,13 +391,13 @@ describe('the Incantation page', () => {
     await typed($, 'install')
     expect(w.asked).toEqual([{ open: { session: w.sid, setup: true } }])
     expect(w.skills).toEqual([{ args: 'install', kind: 'composer' }])
+    expect(w.toasts).toEqual([OPENED])
     await finish($, w, band)
   })
 
   // Holds incantation C27.
   test('GRIM-326: after `browser default`, Open page and the start of voice open the default browser beside a Browser pane too, until `browser`', async ($, on) => {
     const w = world(on, { hasPane: true })
-    w.isPageMicOff = true // the choice holds where the page would else open in the pane
     const band = await chat($, w)
     expect((await typed($, 'browser default')).text).toBe(OPENED)
     await startVoice($, w)
@@ -446,29 +459,6 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('`page-mic on` and `off`, typed at this computer or over Remote Control, run the listener to keep it; all else changes nothing', async ($, on) => {
-    const w = world(on)
-    const band = await chat($, w)
-    const norm = (path: string | undefined) => path?.replaceAll('\\', '/')
-    const script = `${ROOT}/skills/incantation/scripts/listen.mjs`.replaceAll('\\', '/')
-    expect((await typed($, 'page-mic on')).text).toBe(PAGE_MIC_SAYS.on)
-    expect((await typed($, ' PAGE-MIC  Off ')).text).toBe(PAGE_MIC_SAYS.off)
-    expect(w.runs.map(argv => [argv[0], norm(argv[1]), argv[2]])).toEqual([['node', script, 'page-mic-on'], ['node', script, 'page-mic-off']])
-    for (const kind of ['peer', 'sdk']) expect((await typed($, 'page-mic on', kind)).text).toBe(PAGE_MIC_SAYS.elsewhere)
-    expect(w.runs.length).toBe(2)
-    expect((await typed($, 'page-mic on', 'bridge')).text).toBe(PAGE_MIC_SAYS.on)
-    expect(w.runs.length).toBe(3)
-    w.runExit = 1
-    expect((await typed($, 'page-mic on')).text).toBe(PAGE_MIC_SAYS.failed)
-    w.runExit = -1
-    expect((await typed($, 'page-mic off')).text).toBe(PAGE_MIC_SAYS.failed)
-    // Not the command: on to the skill, as before.
-    for (const args of ['page-mic', 'page-mic maybe']) await typed($, args)
-    expect(w.skills.map((one: any) => one.args)).toEqual(['page-mic', 'page-mic maybe'])
-    expect(w.asked).toEqual([])
-    await finish($, w, band)
-  })
-
   // Claim 10 is two tests (GRIM-237): each simulated second costs real time, as the band reads four
   // times a second, and as one test the claim took nearly all of the 5 s a test had then on Windows CI.
   test('Hide takes the band away while a page is open, also through a reload', async ($, on) => {
@@ -477,7 +467,7 @@ describe('the Incantation page', () => {
     const isDrawn = async () => (await band.find({ key: 'mic-band' })) !== undefined
     await startVoice($, w)
     await band.press({ key: 'hide-band' })
-    expect([await isDrawn(), w.toasts]).toEqual([true, [VOICE_SAYS.notHidden]])
+    expect([await isDrawn(), w.toasts]).toEqual([true, [OPENED, VOICE_SAYS.notHidden]])
     w.isThere = true
     await band.press({ key: 'hide-band' })
     expect([await isDrawn(), Object.keys(w.asked.at(-1)!)]).toEqual([false, ['isThere']])
@@ -519,8 +509,66 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  // Holds incantation C26.
+  test('GRIM-828: a press of Hide in one chat hides the band in every other, also in one opened after it, and the page\'s end brings it back', async ($, on) => {
+    const w = world(on)
+    w.isThere = true
+    // Another chat pressed Hide before this one was opened, and the listener runs.
+    w.files.set(HIDDEN, 'hidden')
+    // Held back, that press is not known yet: the band waits for it and is not drawn first.
+    let letGo = () => {}
+    w.heldRead = new Promise<void>(done => void (letGo = done))
+    w.files.set(LEVELS, `${w.clock.now()} listening ${'0'.repeat(24)}\n`)
+    const band = await chat($, w)
+    const isDrawn = async () => (await band.find({ key: 'mic-band' })) !== undefined
+    expect(await isDrawn()).toBe(false)
+    letGo()
+    w.heldRead = undefined
+    // The chat is new, and the service does not answer it yet.
+    w.noAnswer = true
+    await goOn(w, 2000)
+    expect(await isDrawn()).toBe(false)
+    w.noAnswer = false
+    await goOn(w, 6000)
+    expect([await isDrawn(), w.files.get(HIDDEN)]).toEqual([false, 'hidden'])
+    // No answer is no word for the other chats: this one alone draws its band, until there is an answer.
+    w.noAnswer = true
+    await goOn(w, 12_000)
+    expect([await isDrawn(), w.files.get(HIDDEN)]).toEqual([true, 'hidden'])
+    w.noAnswer = false
+    await goOn(w, 2000)
+    expect(await isDrawn()).toBe(false)
+    // A press while this chat still draws its band for want of an answer holds at once.
+    w.noAnswer = true
+    await goOn(w, 12_000)
+    expect(await isDrawn()).toBe(true)
+    w.noAnswer = false
+    await band.press({ key: 'hide-band' })
+    await w.clock.advance(250)
+    await w.clock.settle()
+    expect(await isDrawn()).toBe(false)
+    w.isThere = false
+    await goOn(w, 6000)
+    expect([await isDrawn(), w.files.get(HIDDEN)]).toEqual([true, 'shown'])
+    // A press in another chat takes away a band that is drawn here.
+    w.isThere = true
+    w.files.set(HIDDEN, 'hidden')
+    await goOn(w, 1000)
+    expect(await isDrawn()).toBe(false)
+    w.files.set(HIDDEN, 'shown')
+    await goOn(w, 1000)
+    expect(await isDrawn()).toBe(true)
+    // The page's end is every chat's: this one's own press says it to the others.
+    await band.press({ key: 'hide-band' })
+    expect([await isDrawn(), w.files.get(HIDDEN)]).toEqual([false, 'hidden'])
+    await stopVoice(w)
+    await finish($, w, band)
+  })
+
   test('S5: a band on a phone has no Open page and no Hide', async ($, on) => {
     const w = world(on)
+    w.files.set(HIDDEN, 'hidden') // a press at the computer hides nothing on a phone
+    w.isThere = true
     const band = await chat($, w, 'mobile')
     w.files.set(LEVELS, `${w.clock.now()} listening ${'0'.repeat(24)}\n`)
     await pass(w, 2250)

@@ -101,7 +101,7 @@ function createPageMic(given) {
   }
 
   /**
-   * The take (S4.2): the ticket first, so no mic opens where the service refuses one (pageMic off, another app's voice);
+   * The take (S4.2): the ticket first, so no mic opens where the service refuses one (a phone's mic, another app's voice);
    * then the mic, before anything plays (GRIM-266); then the socket, with a new ticket. A refusal holds until voice starts again.
    * Claude Desktop refuses its Browser pane the mic (GRIM-218), so a page there that is told so asks for none.
    */
