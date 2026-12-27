@@ -26,9 +26,9 @@ One exception (the owner, decision 424): `node_modules/.bin/cf` alone may run on
 - **Wisp** is the pact's creature, and acts here as it does on the pact's site. It works behind each command as the band types it, waits behind the commands and pulses with the caret, and implodes in one ring when a command is copied. Past the band it comes up at each skill the reader reaches and draws that skill's mark, once, stroke by stroke. Its tail comes to the link or button the pointer rests on, and lies low on a picture that is a link; on a phone a tap gives a ring. Under reduced motion every mark is already drawn, and Wisp is one still picture behind the commands or under the control the pointer rests on.
 
   Its files: `src/scripts/wisp/creature.mts` and `src/scripts/wisp/rules.js` are the same files as in the pact's site (`mephistopheles4/the-pact`, `site/src/scripts/wisp/`): change both. `src/scripts/wisp.js` plays the band's part and `src/scripts/wisp/ink.mts` draws the marks. `scripts/wisp-rules.test.mjs` and `scripts/wisp-ink.test.mjs` check the rules. `vendor/wisp/skin.js` is grimoire's own creature shader, copied by `vendor/wisp/copy.mjs`. Astro bundles it into a file of the site's own, so `script-src 'self'` lets it in.
-- **Pictures** are in `public/plates/`. The `.webp` files are screenshots of gallery pages at 1440 by 900 and go out of date when those pages change. `public/og.png`, the link preview every page names, is a 1200 by 630 screenshot of the home page's opening, in light mode with no scrollbar; take it again when that opening changes. The `.svg` files are copied from `docs/brand/` on `main`. `public/film/` holds Incantation's film as one mp4 and, for Safari, as a playlist of short pieces cut from it; `src/components/Film.astro` says why. A new cut replaces all of it, and the words on `src/pages/incantation.astro`: `ffmpeg -i incantation.mp4 -c copy -f hls -hls_time 12 -hls_playlist_type vod -hls_segment_type fmp4 -hls_fmp4_init_filename incantation-start.mp4 -hls_segment_filename 'incantation-%02d.m4s' incantation.m3u8`.
+- **Pictures** are in `public/plates/`. The `.webp` files are screenshots of the gallery pages at 1440 by 900, each named like its page; a refresh takes them again, as [The gallery](#the-gallery) says. `public/og.png`, the link preview every page names, is a 1200 by 630 screenshot of the home page's opening, in light mode with no scrollbar; take it again when that opening changes. The `.svg` files are copied from `docs/brand/` on `main`. `public/film/` holds Incantation's film as one mp4 and, for Safari, as a playlist of short pieces cut from it; `src/components/Film.astro` says why. A new cut replaces all of it, and the words on `src/pages/incantation.astro`: `ffmpeg -i incantation.mp4 -c copy -f hls -hls_time 12 -hls_playlist_type vod -hls_segment_type fmp4 -hls_fmp4_init_filename incantation-start.mp4 -hls_segment_filename 'incantation-%02d.m4s' incantation.m3u8`.
 - **Vellum** is copied into `vendor/vellum/` from commit `8b576145523931ae47dbf3e59cf937fb5a0963e0`, the one the pact's site carries. The marks in `src/marks/` are grimoire's, from `docs/brand/`.
-- **The gallery** is in `public/gallery/`: the pages `scripts/build-pages.mjs` renders on `main`, copied here, served at `/gallery/<name>.html`. `gallery.ref` holds the `main` commit they came from.
+- **The gallery** is in `public/gallery/`: the pages `scripts/build-pages.mjs` renders on `main`, copied here, served at `/gallery/<name>.html`, which Cloudflare forwards to `/gallery/<name>`. The Examples page is the one list of them: `public/_redirects` sends `/gallery/` there, and the build fails on a page that `EXAMPLES` in `src/site.js` doesn't name. `gallery.ref` holds the `main` commit they came from.
 - **`cloudflare.config.ts`** says how Cloudflare serves the built files, copied from the pact's with grimoire's names.
 
 ## The gallery
@@ -39,15 +39,21 @@ A refresh is due when a gallery page changes on `main`, and with each release. W
 node scripts/gallery-refresh.mjs <path to the main checkout>
 ```
 
-It writes the commit with `git archive` into an empty temporary folder and renders it there, never in the working tree, so a file `git status` doesn't show can't reach the copy. It replaces `public/gallery/` and writes `gallery.ref`. It runs no npm package. Then run `node scripts/stubs.mjs`, so `docs/` gains a stub for any new page; `check.yml` fails until it does. Open the change as a pull request into `site` titled `gallery: from main <sha>`. When a plate's page changed, take its `.webp` screenshot again in the same pull request.
+It writes the commit with `git archive` into an empty temporary folder and renders it there, never in the working tree, so a file `git status` doesn't show can't reach the copy. It replaces `public/gallery/` and writes `gallery.ref`. It leaves out `main`'s own listing page and runs no npm package. Open the change as a pull request into `site` titled `gallery: from main <sha>`. Then take the pages' pictures again, in the same pull request. The Examples page shows all of them, and the home page and the skill pages show three. This takes them with an installed Chrome, eagle-eye's on its Sheet tab and groundtrack's fitted again, since Chrome makes the window taller just before the picture; set `CHROME` to its program:
 
-## Old addresses
+```bash
+tmp=$(mktemp -d)
+for page in public/gallery/*.html; do
+  name=$(basename "$page" .html)
+  { cat "$page"; echo '<script>document.getElementById("viewSheet")?.click();addEventListener("resize",()=>document.getElementById("zoomFit")?.click())</script>'; } > "$tmp/$name.html"
+  "$CHROME" --headless=new --hide-scrollbars --window-size=1440,900 --virtual-time-budget=3000 \
+    --user-data-dir="$tmp/profile" --screenshot="$PWD/public/plates/$name.webp" "file://$tmp/$name.html"
+done
+```
 
-The gallery used to be served by GitHub Pages at `mephistopheles4.github.io/grimoire/`, and installed copies of grimoire's READMEs still link there. `docs/` holds a redirect stub for each of those addresses, which Pages serves from this branch once the owner sets it up, for six months from that day (decision 391). Each stub sends its reader to the same page under `https://grimoire.aymandiab.com/gallery/`. `index.html` and `404.html` send them to the home page. A stub runs no script, loads nothing and asks not to be indexed.
+The build fails on an example with no picture.
 
-`node scripts/stubs.mjs` writes `docs/` from `public/gallery/`'s file names. `docs/` is not under `public/` and not a watched path, so it never reaches the Worker.
-
-The owner sets Pages under Settings, then Pages: source "Deploy from a branch", branch `site`, folder `/docs`, and records the date on GRIM-208. Six months after that date, Pages goes off, and `docs/` and `scripts/stubs.mjs` can go.
+`check.yml` also renders the examples from `main`'s head, and puts a warning on the pull request when they differ from the copy here. It never fails for that.
 
 ## Checks
 
@@ -58,7 +64,7 @@ The build checks itself, since Workers Builds runs only the commands it is given
 - **New versions** of the packages come from Dependabot, which `main`'s `.github/dependabot.yml` points at this branch: one pull request a week, a new version waiting 7 days. The wait may not cover the packages those packages bring, so look at the lock file's versions too. Look at a few pages of its preview before the merge.
 - **`scripts/check-dist.mjs`** runs after `astro build`, over every text file in `dist/`, gallery included: no request to another host, no home path (`main`'s rule), no absolute path of a build machine, and every internal link resolves.
 
-`.github/workflows/check.yml` runs on every pull request into `site`. It audits its own workflow with zizmor, then runs the preflight, the tests, the install, the package audits, the build and the deploy dry run. A second job, which runs no npm package, checks that `gallery.ref` is a full commit on `main` and that `main`'s render at that commit matches `public/gallery/`, `.webp` plates left out, and that `docs/` holds exactly what `scripts/stubs.mjs` writes. The ruleset on `site` requires it before a merge.
+`.github/workflows/check.yml` runs on every pull request into `site`. It audits its own workflow with zizmor, then runs the preflight, the tests, the install, the package audits, the build and the deploy dry run. A second job, which runs no npm package, checks that `gallery.ref` is a full commit on `main` and that `main`'s render at that commit matches `public/gallery/` apart from `main`'s own listing page, and warns when `main`'s head draws them differently. The ruleset on `site` requires it before a merge.
 
 `check-dist` runs in the same build as the package code, which could rewrite it, and a hostile pull request can change `check.yml` too. The review of the `site` pull request is what stands against those.
 
@@ -79,7 +85,7 @@ What deploys when:
 - A merge into `site` that touches a watched path deploys to `grimoire.aymandiab.com`. It doesn't wait for `check.yml`; the ruleset on `site` is what makes `check.yml` pass before a merge.
 - With preview builds on, a push to any other branch that touches a watched path is built and published at a public preview link on workers.dev, posted on its pull request if it has one. Anyone with the link can open it. The branch's own `deploy:preview` runs, with the deploy token, before review and before `check.yml`. So pushing such a branch is an act at the level of publishing.
 - Preview builds are on from the first connection (the owner, decision 418). Cloudflare builds no pull request from a fork; a later test confirms it: a pull request into `site` from a fork in a second GitHub account, whose `deploy:preview` only echoes a marker, must not build. If it builds, take previews down as below.
-- A change to `docs/`, `README.md` or `check.yml` alone deploys nothing to Cloudflare. A merge that changes `docs/` is published by GitHub Pages at the old addresses, once the owner has set Pages up.
+- A change to `README.md` or `check.yml` alone deploys nothing.
 
 The owner enters these on Cloudflare, under the Worker's Settings, then Build. Each build variable is set on both the production and the preview trigger.
 
@@ -124,4 +130,3 @@ Still to check, at the first deploy and preview:
 - that a pull request's preview build posts a working link, and that a fork's pull request does not build
 - whether a deleted branch's preview link still answers
 - that `grimoire.aymandiab.com` stays after later deploys
-- whether `/gallery/<name>.html` is served as written or redirected to `/gallery/<name>`

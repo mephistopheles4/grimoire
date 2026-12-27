@@ -96,6 +96,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   --vl-sheet-grid-minor: rgb(20 23 28 / 0.035);
   --vl-sheet-grid-major: rgb(20 23 28 / 0.085);
 
+  --vl-sheet-frame: #14171c;
+  --vl-sheet-divider: #14171c;
+  --vl-sheet-on-structure: #d8e8ee;
+
   --vl-sheet-structure: #1b5788;
   --vl-sheet-caution: #a1500c;
   --vl-sheet-normal: #1a6d3d;
@@ -133,6 +137,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   --vl-grid: var(--vl-sheet-grid);
   --vl-grid-minor: var(--vl-sheet-grid-minor);
   --vl-grid-major: var(--vl-sheet-grid-major);
+
+  --vl-frame: var(--vl-sheet-frame);
+  --vl-divider: var(--vl-sheet-divider);
+  --vl-on-structure: var(--vl-sheet-on-structure);
 
   --vl-structure: var(--vl-sheet-structure);
   --vl-caution: var(--vl-sheet-caution);
@@ -193,6 +201,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   --vl-site-grid-minor: rgb(19 32 42 / 0.035);
   --vl-site-grid-major: rgb(19 32 42 / 0.085);
 
+  --vl-site-frame: #13202a;
+  --vl-site-divider: #13202a;
+  --vl-site-on-structure: #d8e8ee;
+
   --vl-site-structure: #1b5788;
   --vl-site-failure: #c42d14;
   --vl-site-syntax: #1b5788;
@@ -226,6 +238,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   --vl-grid: var(--vl-site-grid);
   --vl-grid-minor: var(--vl-site-grid-minor);
   --vl-grid-major: var(--vl-site-grid-major);
+
+  --vl-frame: var(--vl-site-frame);
+  --vl-divider: var(--vl-site-divider);
+  --vl-on-structure: var(--vl-site-on-structure);
 
   --vl-structure: var(--vl-site-structure);
   --vl-failure: var(--vl-site-failure);
@@ -267,43 +283,49 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 
 /* --- source: themes/dark.css --- */
 /* VELLUM · DARK SCHEME LAYER
+   Blueprint: navy sheets on a deeper board, pale blue lines. Surfaces and washes
+   are solid, so a role is the same colour wherever it is used.
    Screen-only opt-in layer over whichever theme is active. Print stays on paper.
    Place data-vl-scheme="dark" on the SAME element as data-vl-theme. */
 :root {
-  --vl-dark-paper: #171412;
-  --vl-dark-ground: #100e0d;
-  --vl-dark-surface: rgb(28 24 21 / 0.88);
-  --vl-dark-paper-tech: #131b23;
-  --vl-dark-ink: #ece6df;
+  --vl-dark-paper: #0c2a49;
+  --vl-dark-ground: #051326;
+  --vl-dark-surface: #14375a;
+  --vl-dark-paper-tech: #091b33;
+  --vl-dark-ink: #dfecf4;
 
-  --vl-dark-ink-80: rgb(236 230 223 / 0.80);
-  --vl-dark-ink-70: rgb(236 230 223 / 0.70);
-  --vl-dark-ink-55: rgb(236 230 223 / 0.55);
-  --vl-dark-ink-30: rgb(236 230 223 / 0.28);
-  --vl-dark-ink-12: rgb(236 230 223 / 0.12);
-  --vl-dark-grid: rgb(236 230 223 / 0.045);
-  --vl-dark-grid-minor: rgb(236 230 223 / 0.032);
-  --vl-dark-grid-major: rgb(236 230 223 / 0.075);
+  --vl-dark-ink-80: rgb(223 236 244 / 0.80);
+  --vl-dark-ink-70: rgb(223 236 244 / 0.70);
+  --vl-dark-ink-55: rgb(223 236 244 / 0.55);
+  --vl-dark-ink-30: rgb(223 236 244 / 0.28);
+  --vl-dark-ink-12: rgb(223 236 244 / 0.12);
+  --vl-dark-grid: rgb(223 236 244 / 0.045);
+  --vl-dark-grid-minor: rgb(223 236 244 / 0.032);
+  --vl-dark-grid-major: rgb(223 236 244 / 0.075);
 
-  --vl-dark-structure: #6fa9d1;
-  --vl-dark-caution: #d98a3c;
-  --vl-dark-normal: #4fae6d;
-  --vl-dark-failure: #ef6f52;
-  --vl-dark-syntax: #6fa9d1;
+  --vl-dark-frame: #7da7c9;
+  --vl-dark-divider: #3f6488;
+  --vl-dark-on-structure: #0c2a49;
 
-  --vl-dark-deep: #25201c;
-  --vl-dark-deep-line: #d4c8be;
-  --vl-dark-deep-ink: #ece6df;
+  --vl-dark-structure: #8cc9f2;
+  --vl-dark-caution: #ebbb74;
+  --vl-dark-normal: #8ad7b6;
+  --vl-dark-failure: #f9afa0;
+  --vl-dark-syntax: #8cc9f2;
 
-  --vl-dark-wash-neutral: rgb(236 230 223 / 0.12);
-  --vl-dark-wash-structure: rgb(111 169 209 / 0.14);
-  --vl-dark-wash-caution: rgb(217 138 60 / 0.14);
-  --vl-dark-wash-normal: rgb(79 174 109 / 0.14);
+  --vl-dark-deep: #144174;
+  --vl-dark-deep-line: #96bddb;
+  --vl-dark-deep-ink: #dfecf4;
+
+  --vl-dark-wash-neutral: #27486a;
+  --vl-dark-wash-structure: #144a7f;
+  --vl-dark-wash-caution: #4b3f2c;
+  --vl-dark-wash-normal: #204c45;
 
   --vl-dark-shadow-panel: 0 2px 8px rgb(0 0 0 / 0.45);
   --vl-dark-shadow-sheet: 0 4px 16px rgb(0 0 0 / 0.52);
   --vl-dark-shadow-overlay: 0 8px 28px rgb(0 0 0 / 0.65);
-  --vl-dark-scrim: rgb(16 14 13 / 0.65);
+  --vl-dark-scrim: rgb(4 12 19 / 0.70);
 }
 
 @media screen {
@@ -321,6 +343,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
     --vl-grid: var(--vl-dark-grid);
     --vl-grid-minor: var(--vl-dark-grid-minor);
     --vl-grid-major: var(--vl-dark-grid-major);
+
+    --vl-frame: var(--vl-dark-frame);
+    --vl-divider: var(--vl-dark-divider);
+    --vl-on-structure: var(--vl-dark-on-structure);
 
     --vl-structure: var(--vl-dark-structure);
     --vl-caution: var(--vl-dark-caution);
@@ -354,6 +380,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   }
 
   [data-vl-scheme="dark"][data-vl-theme="site"] {
+    --vl-focus: var(--vl-dark-ink);
     --vl-structure: var(--vl-dark-structure);
     --vl-failure: var(--vl-dark-failure);
     --vl-caution: var(--vl-ink);
@@ -388,7 +415,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 
 .vl-paper ::selection {
   background: var(--vl-structure);
-  color: var(--vl-deep-ink);
+  color: var(--vl-on-structure);
 }
 
 .vl-paper :focus-visible {
@@ -430,7 +457,8 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   .vl-paper *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* 0s, for any other time makes every property of every element move for a frame. */
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }
@@ -485,7 +513,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 
 /* SHEETS & WASHES --------------------------------------------------------- */
 .vl-sheet {
-  border: var(--vl-rule-bold) solid var(--vl-ink);
+  border: var(--vl-rule-bold) solid var(--vl-frame);
   padding: var(--vl-s4);
   background-color: var(--vl-paper);
   border-radius: var(--vl-radius);
@@ -513,7 +541,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   grid-template-columns: var(--vl-zones-band) minmax(0, 1fr) var(--vl-zones-band);
   grid-template-rows: var(--vl-zones-band) minmax(0, 1fr) var(--vl-zones-band);
   grid-template-areas: ". top ." "left field right" ". bottom .";
-  border: var(--vl-rule-bold) solid var(--vl-ink);
+  border: var(--vl-rule-bold) solid var(--vl-frame);
   background-color: var(--vl-paper);
   box-sizing: border-box;
 }
@@ -542,10 +570,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   position: relative;
 }
 
-.vl-zones-edge--top { grid-area: top; border-left: var(--vl-rule-thin) solid var(--vl-ink); border-right: var(--vl-rule-thin) solid var(--vl-ink); }
-.vl-zones-edge--bottom { grid-area: bottom; border-left: var(--vl-rule-thin) solid var(--vl-ink); border-right: var(--vl-rule-thin) solid var(--vl-ink); }
-.vl-zones-edge--left { grid-area: left; flex-direction: column; border-top: var(--vl-rule-thin) solid var(--vl-ink); border-bottom: var(--vl-rule-thin) solid var(--vl-ink); }
-.vl-zones-edge--right { grid-area: right; flex-direction: column; border-top: var(--vl-rule-thin) solid var(--vl-ink); border-bottom: var(--vl-rule-thin) solid var(--vl-ink); }
+.vl-zones-edge--top { grid-area: top; border-left: var(--vl-rule-thin) solid var(--vl-divider); border-right: var(--vl-rule-thin) solid var(--vl-divider); }
+.vl-zones-edge--bottom { grid-area: bottom; border-left: var(--vl-rule-thin) solid var(--vl-divider); border-right: var(--vl-rule-thin) solid var(--vl-divider); }
+.vl-zones-edge--left { grid-area: left; flex-direction: column; border-top: var(--vl-rule-thin) solid var(--vl-divider); border-bottom: var(--vl-rule-thin) solid var(--vl-divider); }
+.vl-zones-edge--right { grid-area: right; flex-direction: column; border-top: var(--vl-rule-thin) solid var(--vl-divider); border-bottom: var(--vl-rule-thin) solid var(--vl-divider); }
 
 .vl-zones-edge--top li + li::before,
 .vl-zones-edge--bottom li + li::before {
@@ -554,7 +582,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   left: 0;
   width: var(--vl-rule-thin);
   height: 100%;
-  background: var(--vl-ink);
+  background: var(--vl-divider);
 }
 .vl-zones-edge--top li + li::before { top: 0; }
 .vl-zones-edge--bottom li + li::before { bottom: 0; }
@@ -566,7 +594,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   top: 0;
   height: var(--vl-rule-thin);
   width: 100%;
-  background: var(--vl-ink);
+  background: var(--vl-divider);
 }
 .vl-zones-edge--left li + li::before { left: 0; }
 .vl-zones-edge--right li + li::before { right: 0; }
@@ -576,12 +604,12 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   position: relative;
   min-width: 0;
   min-height: 0;
-  border: var(--vl-rule-thin) solid var(--vl-ink);
+  border: var(--vl-rule-thin) solid var(--vl-divider);
 }
 
 .vl-zones-cite {
   color: var(--vl-ink);
-  border: var(--vl-rule-thin) solid var(--vl-ink);
+  border: var(--vl-rule-thin) solid var(--vl-frame);
   padding: 0 var(--vl-s1);
 }
 
@@ -688,7 +716,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 }
 .vl-rule--bold {
   border-top-width: var(--vl-rule-bold);
-  border-top-color: var(--vl-ink);
+  border-top-color: var(--vl-frame);
 }
 
 .vl-state {
@@ -763,7 +791,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 .vl-titleblock {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  border: var(--vl-rule-bold) solid var(--vl-ink);
+  border: var(--vl-rule-bold) solid var(--vl-frame);
 }
 .vl-titleblock-cell {
   padding: var(--vl-s2) var(--vl-s3);
@@ -803,7 +831,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   padding: var(--vl-s1) var(--vl-s2);
   background: var(--vl-paper);
   color: var(--vl-ink-80);
-  border: var(--vl-rule-thin) solid var(--vl-ink);
+  border: var(--vl-rule-thin) solid var(--vl-frame);
   box-shadow: var(--vl-shadow-panel);
   font-family: var(--vl-font-prose);
   font-size: var(--vl-t-annot);
@@ -822,7 +850,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   width: var(--vl-s1);
   height: var(--vl-s1);
   border-radius: var(--vl-radius-dot);
-  background: var(--vl-ink);
+  background: var(--vl-frame);
   transform: translateX(-50%);
 }
 .vl-tip--above::before {
@@ -1146,7 +1174,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   padding: 0;
   color: var(--vl-ink);
   background: var(--vl-paper);
-  border: var(--vl-rule-thin) solid var(--vl-ink);
+  border: var(--vl-rule-thin) solid var(--vl-frame);
   box-shadow: var(--vl-shadow-overlay);
   font-family: var(--vl-font-prose);
   font-size: var(--vl-t-body);
@@ -1212,7 +1240,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   padding: var(--vl-s2);
   color: var(--vl-ink);
   background: var(--vl-paper);
-  border: var(--vl-rule-bold) solid var(--vl-ink);
+  border: var(--vl-rule-bold) solid var(--vl-frame);
   box-shadow: var(--vl-shadow-overlay);
   font-family: var(--vl-font-prose);
   font-size: var(--vl-t-annot);
@@ -1357,7 +1385,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border: var(--vl-rule-bold) solid var(--vl-ink);
+  border: var(--vl-rule-bold) solid var(--vl-frame);
   background-color: var(--vl-surface);
 }
 
@@ -1609,7 +1637,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   letter-spacing: var(--vl-track-label);
   font-weight: 500;
   padding: 0 var(--vl-s2);
-  border: var(--vl-rule-hair) solid var(--vl-ink);
+  border: var(--vl-rule-hair) solid var(--vl-frame);
   color: var(--vl-ink);
   background: transparent;
   cursor: pointer;
@@ -1733,8 +1761,9 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 .vl-tool-index-row--normal {
   background: var(--vl-wash-normal);
 }
+/* Two bold rules, not a wash (that means hover) or a full box (that means focus). */
 .vl-tool-index-row--failure {
-  background: var(--vl-wash-neutral);
+  box-shadow: inset 0 var(--vl-rule-bold) 0 var(--vl-failure), inset 0 calc(-1 * var(--vl-rule-bold)) 0 var(--vl-failure);
 }
 .vl-tool-index-row[aria-current="true"] {
   background: var(--vl-wash-structure);
@@ -1769,6 +1798,18 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 .vl-code-site--caught { color: var(--vl-path-caught); border-bottom: var(--vl-rule-hair) solid var(--vl-path-caught); }
 
 /* MATRIX CELLS ------------------------------------------------------------ */
+/* The focus hue is also a fill hue, so filled cells take a paper ring, drawn
+   inside the fill: outside it would be paper on paper. */
+.vl-matrix-cell--normal,
+.vl-matrix-cell--caution {
+  --vl-focus: var(--vl-paper);
+}
+.vl-matrix-cell--normal:focus-visible,
+.vl-matrix-cell--caution:focus-visible,
+.vl-matrix-cell--normal :focus-visible,
+.vl-matrix-cell--caution :focus-visible {
+  outline-offset: -4px;
+}
 .vl-matrix-cell--normal {
   background-color: var(--vl-normal);
   color: var(--vl-paper);
@@ -1776,6 +1817,58 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 .vl-matrix-cell--caution {
   background-color: var(--vl-caution);
   color: var(--vl-paper);
+}
+
+/* DARK CONTROL OUTLINES & SELECTED-ROW FOCUS ------------------------------ */
+@media screen {
+  /* Margin references and survey crosses are found when looked for, not read first. */
+  [data-vl-scheme="dark"] .vl-zones .vl-zones-edge {
+    color: var(--vl-ink-70);
+  }
+  [data-vl-scheme="dark"] .vl-grid:not(.vl-grid--deep) {
+    --vl-reseau-color: rgb(from var(--vl-ink) r g b / 0.2);
+  }
+  /* Solid pastel fills would be the loudest thing on a navy sheet, so status
+     cells are tinted. Caution also takes an outline: it is the one to act on. */
+  [data-vl-scheme="dark"] :is(.vl-matrix-cell--normal, .vl-matrix-cell--caution) {
+    --vl-focus: var(--vl-ink);
+  }
+  [data-vl-scheme="dark"] .vl-matrix-cell--normal {
+    background-color: var(--vl-wash-normal);
+    color: var(--vl-normal);
+  }
+  [data-vl-scheme="dark"] .vl-matrix-cell--caution {
+    background-color: var(--vl-wash-caution);
+    color: var(--vl-caution);
+    box-shadow: inset 0 0 0 var(--vl-rule-hair) var(--vl-caution);
+  }
+  /* site shows only failure in colour, so normal goes plain. */
+  [data-vl-scheme="dark"][data-vl-theme="site"] .vl-matrix-cell--normal {
+    background-color: transparent;
+    color: var(--vl-ink-70);
+  }
+  [data-vl-scheme="dark"][data-vl-theme="site"] .vl-matrix-cell--caution {
+    box-shadow: inset 0 0 0 var(--vl-rule-hair) var(--vl-frame);
+  }
+  /* Pointing at a safe control is not a caution. Reset keeps its warning hue. */
+  [data-vl-scheme="dark"] .vl-tool-chip:hover:not(.vl-tool-chip--on, .vl-tool-chip--disabled, :disabled, [data-vl-reset], .vl-deep-band *) {
+    background-color: var(--vl-wash-neutral);
+    border-color: var(--vl-ink);
+    color: var(--vl-ink);
+  }
+  /* In site these washes equal the hover wash, so a row at rest goes plain. */
+  [data-vl-scheme="dark"][data-vl-theme="site"] :is(.vl-tool-index-row--normal, .vl-tool-index-row--caution):not(:hover, [aria-current="true"]) {
+    background: transparent;
+  }
+  [data-vl-scheme="dark"] :is(.vl-input, .vl-select, .vl-textarea):focus-visible {
+    outline-width: var(--vl-rule-bold);
+  }
+  [data-vl-scheme="dark"] :is(.vl-seg, .vl-switch-track) {
+    border-color: var(--vl-frame);
+  }
+  [data-vl-scheme="dark"] .vl-tool-index-row[aria-current="true"]:focus-visible {
+    outline: var(--vl-rule-bold) solid var(--vl-focus);
+  }
 }
 
 </style>
@@ -1809,11 +1902,11 @@ p{margin:0}
    with the title, and the session actions with the controls. It takes half the
    width at most, and its buttons wrap, so it never covers the tabs. Below 760px
    the actions drop under the controls. */
-.head{display:grid;grid-template-columns:minmax(0,1fr) fit-content(50%);grid-template-areas:"id end" "controls end";gap:var(--vl-s2) var(--vl-s4);padding:var(--vl-s3) var(--vl-s4) var(--vl-s2);border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.head{display:grid;grid-template-columns:minmax(0,1fr) fit-content(50%);grid-template-areas:"id end" "controls end";gap:var(--vl-s2) var(--vl-s4);padding:var(--vl-s3) var(--vl-s4) var(--vl-s2);border-bottom:var(--vl-rule-thin) solid var(--vl-divider)}
 .head .vl-tool-head-id{grid-area:id}
-/* The mark does not follow the scheme. It carries its own dark ground, so its
-   fills read --vl-sheet-*, the light theme's staged palette, which the dark
-   layer never remaps. */
+/* The mark is light lines on its own dark tile. Its fills read --vl-sheet-*,
+   the light theme's staged palette, which the dark layer never remaps. In dark
+   the tile goes, by the dark rules at the end, and the lines stay. */
 .vl-tool-head-mark{width:48px;height:48px}
 .controls{grid-area:controls;display:flex;gap:var(--vl-s1) var(--vl-s3);align-items:center;flex-wrap:wrap}
 .head-end{grid-area:end;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;gap:var(--vl-s2)}
@@ -1843,12 +1936,13 @@ p{margin:0}
 .exportbox .row{display:flex;gap:var(--vl-s1) var(--vl-s2);align-items:center;flex-wrap:wrap}
 .exportbox .vl-input{flex:1;width:auto;min-width:200px}
 .exportbox .vl-input,.exportbox .vl-textarea{font-family:var(--vl-font-mono);font-size:var(--vl-t-annot)}
+.exportbox .vl-tool-stamp{white-space:normal;min-width:0;overflow-wrap:anywhere}
 .exportbox .spacer{margin-left:auto;display:flex;gap:var(--vl-s1)}
 .exportbox .vl-tool-code{flex:1}
 
 /* findings view */
 .findings{flex:1;display:grid;grid-template-columns:380px minmax(0,1fr);min-height:0}
-.index{border-right:var(--vl-rule-thin) solid var(--vl-ink);display:flex;flex-direction:column;min-width:0}
+.index{border-right:var(--vl-rule-thin) solid var(--vl-divider);display:flex;flex-direction:column;min-width:0}
 .index .name{font-weight:600}
 .muted{color:var(--vl-ink-70)}
 /* An option you changed is the ink fill here, in the sheet and on its card. */
@@ -1936,19 +2030,20 @@ p{margin:0}
      changed    the ink fill and an arrow
      conflict   the word
      required   the word; filled when it is selected, a wash when it is not
+                (in dark a wash either way: chosen has the bold frame)
      ruled out  struck through
      strawman   a dashed frame */
 .sheetview{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0}
 .grid{flex:1;display:grid;grid-template-columns:56px minmax(110px,220px) repeat(var(--cols,4),minmax(140px,1fr));grid-auto-rows:minmax(54px,auto);grid-template-rows:auto;font-size:var(--vl-t-annot);line-height:1.4;overflow:auto}
 .grid>*{padding:var(--vl-s2);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-30);min-width:0}
-.grid .hd{border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+.grid .hd{border-bottom:var(--vl-rule-thin) solid var(--vl-divider)}
 .grid :is(.ref,.dim){display:flex;align-items:center}
 .grid :is(.hd:first-child,.ref){padding-left:var(--vl-s3)}
 .grid .dim{font-weight:600;transition:color var(--vl-dur-fast) var(--vl-ease)}
 .grid .dim:hover{color:var(--vl-caution)}
 .grid .cell{border-left:var(--vl-rule-hair) solid var(--vl-ink-30);display:flex;flex-direction:column;justify-content:center;gap:2px;color:var(--vl-ink-70);
   transition:background-color var(--vl-dur-fast) var(--vl-ease),color var(--vl-dur-fast) var(--vl-ease)}
-.grid button.cell:hover{background-color:var(--vl-wash-neutral);color:var(--vl-ink)}
+.grid button.cell:not(.over):hover{background-color:var(--vl-wash-neutral);color:var(--vl-ink)}
 .grid .straw{outline:var(--vl-rule-thin) dashed var(--vl-ink-55);outline-offset:-5px}
 .grid .out{text-decoration:line-through}
 .grid button.req{background-color:var(--vl-wash-normal);color:var(--vl-normal)}
@@ -1956,8 +2051,10 @@ p{margin:0}
 .grid button.chosen.req{background-color:var(--vl-normal);color:var(--vl-paper)}
 .grid button.chosen.conf{background-color:var(--vl-caution);color:var(--vl-paper)}
 .grid button.over{background-color:var(--vl-ink);color:var(--vl-paper);font-weight:600}
-.grid button.over.straw{outline-color:var(--vl-paper)}
+.grid button.over.straw:not(:focus-visible){outline-color:var(--vl-paper)}
 .grid .cell:focus-visible{outline:var(--vl-rule-bold) solid var(--vl-focus);outline-offset:2px;z-index:1}
+.more{padding:var(--vl-s1) var(--vl-s2);margin:0}
+@media print{.more{display:none}}
 .sheetview .vl-titleblock{border-width:var(--vl-rule-bold) 0 0}
 .sheetview .vl-titleblock-cell{align-items:flex-start}
 .sheetview .vl-titleblock-val{font-size:var(--vl-t-annot)}
@@ -1974,7 +2071,7 @@ p{margin:0}
 
 @media (max-width:1000px){
   .findings{grid-template-columns:minmax(0,1fr)}
-  .index{border-right:0;border-bottom:var(--vl-rule-thin) solid var(--vl-ink)}
+  .index{border-right:0;border-bottom:var(--vl-rule-thin) solid var(--vl-divider)}
 }
 @media (max-width:760px){
   .vl-tool{padding:var(--vl-s1)}
@@ -1993,9 +2090,24 @@ p{margin:0}
   .vl-callout.find::before,.vl-callout.reframe::before{width:var(--vl-s2)}
   .card{padding:var(--vl-s3) var(--vl-s2) var(--vl-s2)}
   .grid{grid-template-columns:36px 104px repeat(var(--cols,4),minmax(124px,1fr))}
+  /* The decision stays in view while its options scroll. */
+  .grid :is(.dim,.hd:nth-child(2)){position:sticky;left:0;z-index:2;background-color:var(--vl-paper);box-shadow:1px 0 0 var(--vl-ink-30)}
   .sheetview .vl-titleblock-cell{padding-inline:var(--vl-s2)}
   .grid>*{padding:var(--vl-s1)}
   .grid :is(.hd:first-child,.ref){padding-left:var(--vl-s1)}
+}
+/* Dark only. The mark drops its tile and stands on the header. The header and
+   the verdict sit one step above the grid, whose status cells are tinted. */
+@media screen {
+  [data-vl-scheme="dark"] .vl-tool-head-mark > rect:first-of-type { fill: none; }
+  [data-vl-scheme="dark"] .vl-tool-head-mark path[fill="var(--vl-sheet-caution)"] { fill: var(--vl-dark-caution); }
+  [data-vl-scheme="dark"] :is(.head, .verdict-bar, .sheetview .vl-titleblock) { background-color: var(--vl-surface); }
+  [data-vl-scheme="dark"] .grid button.chosen.req { background-color: var(--vl-wash-normal); color: var(--vl-normal); }
+  [data-vl-scheme="dark"] .grid button.chosen.conf { background-color: var(--vl-wash-caution); color: var(--vl-caution); outline-color: var(--vl-caution); }
+  /* A change is a pale fill, where the amber ring fades: a card's ring is dark,
+     and a row's ring gets a dark gap, also against a changed row beside it. */
+  [data-vl-scheme="dark"] .card.over { --vl-focus: var(--vl-paper); }
+  [data-vl-scheme="dark"] .index .over:focus-visible { outline: var(--vl-rule-bold) solid var(--vl-focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--vl-paper); }
 }
 </style>
 </head>
@@ -2008,7 +2120,7 @@ p{margin:0}
     <div class="vl-tool-head-id">
       <!-- The eagle-eye mark, the 40px-and-up variant, inlined so the page
            still fetches nothing. Geometry is the brand handoff's, coordinate
-           for coordinate; do not tidy the paths. Its colours do not invert:
+           for coordinate; do not tidy the paths. Its lines do not invert:
            see .vl-tool-head-mark in the stylesheet. -->
       <svg class="vl-tool-head-mark" viewBox="0 0 24 24" role="img" aria-label="eagle-eye">
         <rect x="0.8" y="0.8" width="22.4" height="22.4" fill="var(--vl-sheet-ink)"></rect>
@@ -2238,7 +2350,7 @@ p{margin:0}
       var wBtn = washBtns[w];
       wBtn.setAttribute('aria-pressed', String(washes));
       var wLabel = wBtn.querySelector('[data-vl-wash-label]');
-      if (wLabel) wLabel.textContent = washes ? 'WASHES: 7%' : 'WASHES: OFF';
+      if (wLabel) wLabel.textContent = washes ? 'WASHES: ON' : 'WASHES: OFF';
     }
   }
   vellum.syncControls = syncControls;
@@ -3253,7 +3365,7 @@ const EagleEye = (() => {
   // It escapes & and < and nothing else. That is deliberate and it is narrow:
   // it is enough only because no box text reaches an HTML attribute, where the
   // double quote would end the value. SECURITY.md states that pairing, and
-  // tests/esc.test.mjs pins both halves of it.
+  // tests/esc.test.mts pins both halves of it.
   //
   // It lives here, and not beside the markup that calls it, so a test can
   // reach it. render.mjs inlines this module into the page, so the page and
@@ -3541,7 +3653,7 @@ const setHtml = (el, html) => { el.innerHTML = ttMarkup ? ttMarkup.createHTML(ht
 const S = id => optById[id].short || optById[id].label;
 const ref = d => String(box.dims.indexOf(d) + 1).padStart(2, '0');
 const edgesOf = id => (box.rel[id]?.rel || []).map(([to, kind, why, tier, src]) => ({ from: id, to, kind, why, tier: tier || 'argued', src }));
-const esc = EagleEye.esc; // defined in lib/eagle-eye.js, inlined above, covered by tests/esc.test.mjs
+const esc = EagleEye.esc; // defined in lib/eagle-eye.js, inlined above, covered by tests/esc.test.mts
 const tierTag = t => `<span class="tier ${t}">${t}</span>`;
 const nm = id => `<b>${ref(optById[id].dim)} ${esc(optById[id].dim.name)}: ${esc(S(id))}</b>`;
 let COLS = Math.max(1, ...box.dims.map(d => d.opts.length));
@@ -3717,6 +3829,16 @@ function renderRowDetail(r, d){
 }
 
 // ---- sheet view ----
+// Says so when the sheet is wider than its window: a cut column shows no sign of its own.
+function cueScroll(){ const g = document.querySelector('#view .grid'), m = document.querySelector('#view .more'); if (g && m) m.hidden = g.scrollWidth <= g.clientWidth + 1; }
+new ResizeObserver(cueScroll).observe($('view'));
+// An option that takes the focus comes out from under the decision, which stays in view on a phone.
+$('view').addEventListener('focusin', e => {
+  const cell = e.target.closest('.grid .cell'), pin = cell && cell.parentElement.querySelector('.dim');
+  if (!pin || getComputedStyle(pin).position !== 'sticky') return;
+  const hid = pin.getBoundingClientRect().right - cell.getBoundingClientRect().left;
+  if (hid > 0) cell.parentElement.scrollLeft -= hid + 4;
+});
 function renderSheet(r){
   const hd = ['Ref', 'Decision', ...Array.from({ length: COLS }, (_, i) => String.fromCharCode(65 + i))].map(h => `<div class="hd vl-label">${h}</div>`).join('');
   const rows = box.dims.map(d => {
@@ -3734,7 +3856,8 @@ function renderSheet(r){
     tbCell('Problems', val(`${r.conflicts.length} conflict${r.conflicts.length === 1 ? '' : 's'} · ${r.unmet.length} not met`)),
     tbCell('Findings', `<button class="vl-tool-chip" data-tofind>Read ${r.moves.length + r.conflicts.length + r.unmet.length} →</button>`),
   ].join('')}</div>`;
-  setHtml($('view'), `<div class="sheetview"><div class="grid">${hd}${rows}</div>${tb}</div>`);
+  setHtml($('view'), `<div class="sheetview"><p class="more vl-field-note" hidden>More options to the right: scroll the sheet sideways.</p><div class="grid">${hd}${rows}</div>${tb}</div>`);
+  cueScroll();
   $('view').querySelectorAll('[data-cell]').forEach(b => {
     const o = optById[b.dataset.cell];
     b.addEventListener('click', () => override(o.dim, o));
@@ -3885,6 +4008,8 @@ $('reset').addEventListener('click', () => {
   // with no way back. Arm the undo for the preset too.
   const hadPreset = preset >= 0;
   resetAll(); clearPreset(); update();       // resetAll disarms, so arm after it
+  // In a Claude chat the app and Brigade keep the picks, and Reset empties both. Undo saves them again.
+  if (window.pageLink?.isQuiet) window.pageLink.saveState(null, { reset: true });
   if (hadOverrides || hadPreset) { undoSnap = before; paintReset(); }
 });
 const setCoach = on => { coach = on; pending = null; $('coachToggle').textContent = `Coach: ${on ? 'on' : 'off'}`; $('coachToggle').classList.toggle('vl-tool-chip--on', on); $('coachToggle').classList.toggle('vl-tool-chip--ghost', !on); };
@@ -3905,14 +4030,17 @@ $('exportBtn').addEventListener('click', async () => {
       if (res?.message) $('sendStatus').textContent = res.message;
       return;
     }
+    if (window.pageLink.wasKept) return;
   }
   try { await navigator.clipboard.writeText(text); $('sendStatus').textContent = 'Copied. Paste it in the chat.'; }
-  catch { showCode(true); $('exportDetails').open = true; $('exportText').value = text; $('exportText').select(); $('exportStatus').textContent = 'Press Ctrl/Cmd+C, then paste it in the chat.'; }
+  catch { showCode(true); $('exportDetails').open = true; $('exportText').value = text; $('exportText').select(); $('exportStatus').textContent = 'The text is selected below. Copy it, then paste it in the chat.'; }
 });
 $('codeBtn').addEventListener('click', () => showCode($('exportBox').hidden));
 $('closeExport').addEventListener('click', () => { showCode(false); $('codeBtn').focus(); });
+// Escape closes the panel. A tour takes Escape first, to end itself.
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && tourAt < 0 && !$('exportBox').hidden) { showCode(false); $('codeBtn').focus(); } });
 $('exportDetails').addEventListener('toggle', paintExport);
-$('copyBtn').addEventListener('click', async () => { $('exportText').value = exportMarkdown(); try { await navigator.clipboard.writeText($('exportText').value); $('exportStatus').textContent = 'Copied.'; } catch { $('exportText').select(); $('exportStatus').textContent = 'Press Ctrl/Cmd+C.'; } });
+$('copyBtn').addEventListener('click', async () => { $('exportText').value = exportMarkdown(); try { await navigator.clipboard.writeText($('exportText').value); $('exportStatus').textContent = 'Copied.'; } catch { $('exportText').select(); $('exportStatus').textContent = 'The text is selected below. Copy it.'; } });
 $('loadBtn').addEventListener('click', () => loadCode($('loadCode').value));
 $('loadCode').addEventListener('keydown', e => { if (e.key === 'Enter') loadCode($('loadCode').value); });
 
@@ -3980,8 +4108,11 @@ function placeTour(){
   if (!el) return;
   const b = el.getBoundingClientRect();
   Object.assign(tourFrame.style, { left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' });
-  const at = EagleEye.tourCardAt(b, tourCard.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
-  tourCard.style.left = at.left + 'px'; tourCard.style.top = at.top + 'px';
+  // An app's own controls may cover the window's edges: the card is placed in what they leave.
+  const safe = window.pageLink?.safeArea ?? { top: 0, right: 0, bottom: 0, left: 0 };
+  const at = EagleEye.tourCardAt(new DOMRect(b.x - safe.left, b.y - safe.top, b.width, b.height), tourCard.getBoundingClientRect(),
+    { width: innerWidth - safe.left - safe.right, height: innerHeight - safe.top - safe.bottom });
+  tourCard.style.left = at.left + safe.left + 'px'; tourCard.style.top = at.top + safe.top + 'px';
 }
 function showStop(i){
   tourAt = Math.max(0, Math.min(TOUR.length - 1, i));

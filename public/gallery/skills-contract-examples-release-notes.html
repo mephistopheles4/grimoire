@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-w1+gJAyYC7fGHMA1QlVrB5wD37vwVqG/WuMVkoczues=' 'sha256-nSEzMT/2ap6srnBE/1ju2FPeFmmFP1l1VSPrBcPrwP4=' 'sha256-X4iSahqUyCELnv4MREQWQhWkR6bXGrmXGLxckGrulKs='; style-src 'sha256-zwAt0z6b8aKSaFCCY3k+WYnc7VhMbIT8sPW95FpbprM=' 'sha256-fm9Yiz3bJuTPvB1xiQyjHGEmdfqmJTN4TRu+Fw/ynRk=' 'sha256-qLs7m6cJulgpkFD0BcK7cDiG+O8U6LtPIt3cJEYbz6Y='; font-src data:; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xzlnbu8ZqYpIcR6sOHpNfRGRB2T6MD6QoEsKHR0p9dg=' 'sha256-KkklJIHL4H5k1b25ozoUO1k6HtBXc0SsQD5tgf+F9aU=' 'sha256-GqcB0+ggpzSwspH+humG2G37VpbYgkdN3HN2QwWkrvE='; style-src 'sha256-zwAt0z6b8aKSaFCCY3k+WYnc7VhMbIT8sPW95FpbprM=' 'sha256-9exBBv1DSJJ9/027+yXRsSw2lfaSYUFGDCtJ95aD3jI=' 'sha256-ytdESVDWHd7n18OkL0OKNPDfmJ3t7wpgAOPlyiUzY/U='; font-src data:; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hiring interview: release-notes: a small made-up skill that writes release notes</title>
 <script>
@@ -195,7 +195,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
       var wBtn = washBtns[w];
       wBtn.setAttribute('aria-pressed', String(washes));
       var wLabel = wBtn.querySelector('[data-vl-wash-label]');
-      if (wLabel) wLabel.textContent = washes ? 'WASHES: 7%' : 'WASHES: OFF';
+      if (wLabel) wLabel.textContent = washes ? 'WASHES: ON' : 'WASHES: OFF';
     }
   }
   vellum.syncControls = syncControls;
@@ -1279,6 +1279,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   --vl-sheet-grid-minor: rgb(20 23 28 / 0.035);
   --vl-sheet-grid-major: rgb(20 23 28 / 0.085);
 
+  --vl-sheet-frame: #14171c;
+  --vl-sheet-divider: #14171c;
+  --vl-sheet-on-structure: #d8e8ee;
+
   --vl-sheet-structure: #1b5788;
   --vl-sheet-caution: #a1500c;
   --vl-sheet-normal: #1a6d3d;
@@ -1316,6 +1320,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   --vl-grid: var(--vl-sheet-grid);
   --vl-grid-minor: var(--vl-sheet-grid-minor);
   --vl-grid-major: var(--vl-sheet-grid-major);
+
+  --vl-frame: var(--vl-sheet-frame);
+  --vl-divider: var(--vl-sheet-divider);
+  --vl-on-structure: var(--vl-sheet-on-structure);
 
   --vl-structure: var(--vl-sheet-structure);
   --vl-caution: var(--vl-sheet-caution);
@@ -1376,6 +1384,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   --vl-site-grid-minor: rgb(19 32 42 / 0.035);
   --vl-site-grid-major: rgb(19 32 42 / 0.085);
 
+  --vl-site-frame: #13202a;
+  --vl-site-divider: #13202a;
+  --vl-site-on-structure: #d8e8ee;
+
   --vl-site-structure: #1b5788;
   --vl-site-failure: #c42d14;
   --vl-site-syntax: #1b5788;
@@ -1409,6 +1421,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   --vl-grid: var(--vl-site-grid);
   --vl-grid-minor: var(--vl-site-grid-minor);
   --vl-grid-major: var(--vl-site-grid-major);
+
+  --vl-frame: var(--vl-site-frame);
+  --vl-divider: var(--vl-site-divider);
+  --vl-on-structure: var(--vl-site-on-structure);
 
   --vl-structure: var(--vl-site-structure);
   --vl-failure: var(--vl-site-failure);
@@ -1450,43 +1466,49 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 
 /* --- source: themes/dark.css --- */
 /* VELLUM · DARK SCHEME LAYER
+   Blueprint: navy sheets on a deeper board, pale blue lines. Surfaces and washes
+   are solid, so a role is the same colour wherever it is used.
    Screen-only opt-in layer over whichever theme is active. Print stays on paper.
    Place data-vl-scheme="dark" on the SAME element as data-vl-theme. */
 :root {
-  --vl-dark-paper: #171412;
-  --vl-dark-ground: #100e0d;
-  --vl-dark-surface: rgb(28 24 21 / 0.88);
-  --vl-dark-paper-tech: #131b23;
-  --vl-dark-ink: #ece6df;
+  --vl-dark-paper: #0c2a49;
+  --vl-dark-ground: #051326;
+  --vl-dark-surface: #14375a;
+  --vl-dark-paper-tech: #091b33;
+  --vl-dark-ink: #dfecf4;
 
-  --vl-dark-ink-80: rgb(236 230 223 / 0.80);
-  --vl-dark-ink-70: rgb(236 230 223 / 0.70);
-  --vl-dark-ink-55: rgb(236 230 223 / 0.55);
-  --vl-dark-ink-30: rgb(236 230 223 / 0.28);
-  --vl-dark-ink-12: rgb(236 230 223 / 0.12);
-  --vl-dark-grid: rgb(236 230 223 / 0.045);
-  --vl-dark-grid-minor: rgb(236 230 223 / 0.032);
-  --vl-dark-grid-major: rgb(236 230 223 / 0.075);
+  --vl-dark-ink-80: rgb(223 236 244 / 0.80);
+  --vl-dark-ink-70: rgb(223 236 244 / 0.70);
+  --vl-dark-ink-55: rgb(223 236 244 / 0.55);
+  --vl-dark-ink-30: rgb(223 236 244 / 0.28);
+  --vl-dark-ink-12: rgb(223 236 244 / 0.12);
+  --vl-dark-grid: rgb(223 236 244 / 0.045);
+  --vl-dark-grid-minor: rgb(223 236 244 / 0.032);
+  --vl-dark-grid-major: rgb(223 236 244 / 0.075);
 
-  --vl-dark-structure: #6fa9d1;
-  --vl-dark-caution: #d98a3c;
-  --vl-dark-normal: #4fae6d;
-  --vl-dark-failure: #ef6f52;
-  --vl-dark-syntax: #6fa9d1;
+  --vl-dark-frame: #7da7c9;
+  --vl-dark-divider: #3f6488;
+  --vl-dark-on-structure: #0c2a49;
 
-  --vl-dark-deep: #25201c;
-  --vl-dark-deep-line: #d4c8be;
-  --vl-dark-deep-ink: #ece6df;
+  --vl-dark-structure: #8cc9f2;
+  --vl-dark-caution: #ebbb74;
+  --vl-dark-normal: #8ad7b6;
+  --vl-dark-failure: #f9afa0;
+  --vl-dark-syntax: #8cc9f2;
 
-  --vl-dark-wash-neutral: rgb(236 230 223 / 0.12);
-  --vl-dark-wash-structure: rgb(111 169 209 / 0.14);
-  --vl-dark-wash-caution: rgb(217 138 60 / 0.14);
-  --vl-dark-wash-normal: rgb(79 174 109 / 0.14);
+  --vl-dark-deep: #144174;
+  --vl-dark-deep-line: #96bddb;
+  --vl-dark-deep-ink: #dfecf4;
+
+  --vl-dark-wash-neutral: #27486a;
+  --vl-dark-wash-structure: #144a7f;
+  --vl-dark-wash-caution: #4b3f2c;
+  --vl-dark-wash-normal: #204c45;
 
   --vl-dark-shadow-panel: 0 2px 8px rgb(0 0 0 / 0.45);
   --vl-dark-shadow-sheet: 0 4px 16px rgb(0 0 0 / 0.52);
   --vl-dark-shadow-overlay: 0 8px 28px rgb(0 0 0 / 0.65);
-  --vl-dark-scrim: rgb(16 14 13 / 0.65);
+  --vl-dark-scrim: rgb(4 12 19 / 0.70);
 }
 
 @media screen {
@@ -1504,6 +1526,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
     --vl-grid: var(--vl-dark-grid);
     --vl-grid-minor: var(--vl-dark-grid-minor);
     --vl-grid-major: var(--vl-dark-grid-major);
+
+    --vl-frame: var(--vl-dark-frame);
+    --vl-divider: var(--vl-dark-divider);
+    --vl-on-structure: var(--vl-dark-on-structure);
 
     --vl-structure: var(--vl-dark-structure);
     --vl-caution: var(--vl-dark-caution);
@@ -1537,6 +1563,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   }
 
   [data-vl-scheme="dark"][data-vl-theme="site"] {
+    --vl-focus: var(--vl-dark-ink);
     --vl-structure: var(--vl-dark-structure);
     --vl-failure: var(--vl-dark-failure);
     --vl-caution: var(--vl-ink);
@@ -1571,7 +1598,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 
 .vl-paper ::selection {
   background: var(--vl-structure);
-  color: var(--vl-deep-ink);
+  color: var(--vl-on-structure);
 }
 
 .vl-paper :focus-visible {
@@ -1613,7 +1640,8 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   .vl-paper *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* 0s, for any other time makes every property of every element move for a frame. */
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }
@@ -1668,7 +1696,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 
 /* SHEETS & WASHES --------------------------------------------------------- */
 .vl-sheet {
-  border: var(--vl-rule-bold) solid var(--vl-ink);
+  border: var(--vl-rule-bold) solid var(--vl-frame);
   padding: var(--vl-s4);
   background-color: var(--vl-paper);
   border-radius: var(--vl-radius);
@@ -1696,7 +1724,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   grid-template-columns: var(--vl-zones-band) minmax(0, 1fr) var(--vl-zones-band);
   grid-template-rows: var(--vl-zones-band) minmax(0, 1fr) var(--vl-zones-band);
   grid-template-areas: ". top ." "left field right" ". bottom .";
-  border: var(--vl-rule-bold) solid var(--vl-ink);
+  border: var(--vl-rule-bold) solid var(--vl-frame);
   background-color: var(--vl-paper);
   box-sizing: border-box;
 }
@@ -1725,10 +1753,10 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   position: relative;
 }
 
-.vl-zones-edge--top { grid-area: top; border-left: var(--vl-rule-thin) solid var(--vl-ink); border-right: var(--vl-rule-thin) solid var(--vl-ink); }
-.vl-zones-edge--bottom { grid-area: bottom; border-left: var(--vl-rule-thin) solid var(--vl-ink); border-right: var(--vl-rule-thin) solid var(--vl-ink); }
-.vl-zones-edge--left { grid-area: left; flex-direction: column; border-top: var(--vl-rule-thin) solid var(--vl-ink); border-bottom: var(--vl-rule-thin) solid var(--vl-ink); }
-.vl-zones-edge--right { grid-area: right; flex-direction: column; border-top: var(--vl-rule-thin) solid var(--vl-ink); border-bottom: var(--vl-rule-thin) solid var(--vl-ink); }
+.vl-zones-edge--top { grid-area: top; border-left: var(--vl-rule-thin) solid var(--vl-divider); border-right: var(--vl-rule-thin) solid var(--vl-divider); }
+.vl-zones-edge--bottom { grid-area: bottom; border-left: var(--vl-rule-thin) solid var(--vl-divider); border-right: var(--vl-rule-thin) solid var(--vl-divider); }
+.vl-zones-edge--left { grid-area: left; flex-direction: column; border-top: var(--vl-rule-thin) solid var(--vl-divider); border-bottom: var(--vl-rule-thin) solid var(--vl-divider); }
+.vl-zones-edge--right { grid-area: right; flex-direction: column; border-top: var(--vl-rule-thin) solid var(--vl-divider); border-bottom: var(--vl-rule-thin) solid var(--vl-divider); }
 
 .vl-zones-edge--top li + li::before,
 .vl-zones-edge--bottom li + li::before {
@@ -1737,7 +1765,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   left: 0;
   width: var(--vl-rule-thin);
   height: 100%;
-  background: var(--vl-ink);
+  background: var(--vl-divider);
 }
 .vl-zones-edge--top li + li::before { top: 0; }
 .vl-zones-edge--bottom li + li::before { bottom: 0; }
@@ -1749,7 +1777,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   top: 0;
   height: var(--vl-rule-thin);
   width: 100%;
-  background: var(--vl-ink);
+  background: var(--vl-divider);
 }
 .vl-zones-edge--left li + li::before { left: 0; }
 .vl-zones-edge--right li + li::before { right: 0; }
@@ -1759,12 +1787,12 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   position: relative;
   min-width: 0;
   min-height: 0;
-  border: var(--vl-rule-thin) solid var(--vl-ink);
+  border: var(--vl-rule-thin) solid var(--vl-divider);
 }
 
 .vl-zones-cite {
   color: var(--vl-ink);
-  border: var(--vl-rule-thin) solid var(--vl-ink);
+  border: var(--vl-rule-thin) solid var(--vl-frame);
   padding: 0 var(--vl-s1);
 }
 
@@ -1871,7 +1899,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 }
 .vl-rule--bold {
   border-top-width: var(--vl-rule-bold);
-  border-top-color: var(--vl-ink);
+  border-top-color: var(--vl-frame);
 }
 
 .vl-state {
@@ -1946,7 +1974,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 .vl-titleblock {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  border: var(--vl-rule-bold) solid var(--vl-ink);
+  border: var(--vl-rule-bold) solid var(--vl-frame);
 }
 .vl-titleblock-cell {
   padding: var(--vl-s2) var(--vl-s3);
@@ -1986,7 +2014,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   padding: var(--vl-s1) var(--vl-s2);
   background: var(--vl-paper);
   color: var(--vl-ink-80);
-  border: var(--vl-rule-thin) solid var(--vl-ink);
+  border: var(--vl-rule-thin) solid var(--vl-frame);
   box-shadow: var(--vl-shadow-panel);
   font-family: var(--vl-font-prose);
   font-size: var(--vl-t-annot);
@@ -2005,7 +2033,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   width: var(--vl-s1);
   height: var(--vl-s1);
   border-radius: var(--vl-radius-dot);
-  background: var(--vl-ink);
+  background: var(--vl-frame);
   transform: translateX(-50%);
 }
 .vl-tip--above::before {
@@ -2329,7 +2357,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   padding: 0;
   color: var(--vl-ink);
   background: var(--vl-paper);
-  border: var(--vl-rule-thin) solid var(--vl-ink);
+  border: var(--vl-rule-thin) solid var(--vl-frame);
   box-shadow: var(--vl-shadow-overlay);
   font-family: var(--vl-font-prose);
   font-size: var(--vl-t-body);
@@ -2395,7 +2423,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   padding: var(--vl-s2);
   color: var(--vl-ink);
   background: var(--vl-paper);
-  border: var(--vl-rule-bold) solid var(--vl-ink);
+  border: var(--vl-rule-bold) solid var(--vl-frame);
   box-shadow: var(--vl-shadow-overlay);
   font-family: var(--vl-font-prose);
   font-size: var(--vl-t-annot);
@@ -2540,7 +2568,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border: var(--vl-rule-bold) solid var(--vl-ink);
+  border: var(--vl-rule-bold) solid var(--vl-frame);
   background-color: var(--vl-surface);
 }
 
@@ -2792,7 +2820,7 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
   letter-spacing: var(--vl-track-label);
   font-weight: 500;
   padding: 0 var(--vl-s2);
-  border: var(--vl-rule-hair) solid var(--vl-ink);
+  border: var(--vl-rule-hair) solid var(--vl-frame);
   color: var(--vl-ink);
   background: transparent;
   cursor: pointer;
@@ -2916,8 +2944,9 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 .vl-tool-index-row--normal {
   background: var(--vl-wash-normal);
 }
+/* Two bold rules, not a wash (that means hover) or a full box (that means focus). */
 .vl-tool-index-row--failure {
-  background: var(--vl-wash-neutral);
+  box-shadow: inset 0 var(--vl-rule-bold) 0 var(--vl-failure), inset 0 calc(-1 * var(--vl-rule-bold)) 0 var(--vl-failure);
 }
 .vl-tool-index-row[aria-current="true"] {
   background: var(--vl-wash-structure);
@@ -2952,6 +2981,18 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 .vl-code-site--caught { color: var(--vl-path-caught); border-bottom: var(--vl-rule-hair) solid var(--vl-path-caught); }
 
 /* MATRIX CELLS ------------------------------------------------------------ */
+/* The focus hue is also a fill hue, so filled cells take a paper ring, drawn
+   inside the fill: outside it would be paper on paper. */
+.vl-matrix-cell--normal,
+.vl-matrix-cell--caution {
+  --vl-focus: var(--vl-paper);
+}
+.vl-matrix-cell--normal:focus-visible,
+.vl-matrix-cell--caution:focus-visible,
+.vl-matrix-cell--normal :focus-visible,
+.vl-matrix-cell--caution :focus-visible {
+  outline-offset: -4px;
+}
 .vl-matrix-cell--normal {
   background-color: var(--vl-normal);
   color: var(--vl-paper);
@@ -2959,6 +3000,58 @@ try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.s
 .vl-matrix-cell--caution {
   background-color: var(--vl-caution);
   color: var(--vl-paper);
+}
+
+/* DARK CONTROL OUTLINES & SELECTED-ROW FOCUS ------------------------------ */
+@media screen {
+  /* Margin references and survey crosses are found when looked for, not read first. */
+  [data-vl-scheme="dark"] .vl-zones .vl-zones-edge {
+    color: var(--vl-ink-70);
+  }
+  [data-vl-scheme="dark"] .vl-grid:not(.vl-grid--deep) {
+    --vl-reseau-color: rgb(from var(--vl-ink) r g b / 0.2);
+  }
+  /* Solid pastel fills would be the loudest thing on a navy sheet, so status
+     cells are tinted. Caution also takes an outline: it is the one to act on. */
+  [data-vl-scheme="dark"] :is(.vl-matrix-cell--normal, .vl-matrix-cell--caution) {
+    --vl-focus: var(--vl-ink);
+  }
+  [data-vl-scheme="dark"] .vl-matrix-cell--normal {
+    background-color: var(--vl-wash-normal);
+    color: var(--vl-normal);
+  }
+  [data-vl-scheme="dark"] .vl-matrix-cell--caution {
+    background-color: var(--vl-wash-caution);
+    color: var(--vl-caution);
+    box-shadow: inset 0 0 0 var(--vl-rule-hair) var(--vl-caution);
+  }
+  /* site shows only failure in colour, so normal goes plain. */
+  [data-vl-scheme="dark"][data-vl-theme="site"] .vl-matrix-cell--normal {
+    background-color: transparent;
+    color: var(--vl-ink-70);
+  }
+  [data-vl-scheme="dark"][data-vl-theme="site"] .vl-matrix-cell--caution {
+    box-shadow: inset 0 0 0 var(--vl-rule-hair) var(--vl-frame);
+  }
+  /* Pointing at a safe control is not a caution. Reset keeps its warning hue. */
+  [data-vl-scheme="dark"] .vl-tool-chip:hover:not(.vl-tool-chip--on, .vl-tool-chip--disabled, :disabled, [data-vl-reset], .vl-deep-band *) {
+    background-color: var(--vl-wash-neutral);
+    border-color: var(--vl-ink);
+    color: var(--vl-ink);
+  }
+  /* In site these washes equal the hover wash, so a row at rest goes plain. */
+  [data-vl-scheme="dark"][data-vl-theme="site"] :is(.vl-tool-index-row--normal, .vl-tool-index-row--caution):not(:hover, [aria-current="true"]) {
+    background: transparent;
+  }
+  [data-vl-scheme="dark"] :is(.vl-input, .vl-select, .vl-textarea):focus-visible {
+    outline-width: var(--vl-rule-bold);
+  }
+  [data-vl-scheme="dark"] :is(.vl-seg, .vl-switch-track) {
+    border-color: var(--vl-frame);
+  }
+  [data-vl-scheme="dark"] .vl-tool-index-row[aria-current="true"]:focus-visible {
+    outline: var(--vl-rule-bold) solid var(--vl-focus);
+  }
 }
 
 </style>
@@ -2973,7 +3066,6 @@ input,textarea{font:inherit;color:inherit}
 .small{font-size:var(--vl-t-annot)}
 .group{display:flex;gap:var(--vl-s2);flex-wrap:wrap;align-items:center}
 .spacer{flex:1}
-.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .vl-label{margin:0}
 /* A framed chip is an action on the whole page or sheet; an action on one
    entry is a quiet text button, so a sheet of entries does not turn into a
@@ -2982,30 +3074,33 @@ button.text,.ref{border:0;background:transparent;padding:0;font:inherit;font-siz
 button.text{padding:3px 0}
 button.text:hover,.ref:hover{color:var(--vl-ink);text-decoration-color:var(--vl-ink)}
 /* The top sheet: what this is, the page's own controls, and how far along. */
-.top{display:flex;gap:var(--vl-s1);align-items:flex-start;flex-wrap:wrap;margin-bottom:var(--vl-s4);padding:var(--vl-s3) var(--vl-s4);background-color:var(--vl-paper)}
+.top{display:flex;gap:var(--vl-s1);align-items:flex-start;flex-wrap:wrap;margin-bottom:var(--vl-s4);padding:var(--vl-s3) var(--vl-s4)}
 .top>div:first-child{flex:1;min-width:0;padding-right:var(--vl-s2)}
 .top .vl-tool-blurb{overflow-wrap:anywhere}
-/* Reset, while it offers Undo: caution, because taking a reset back is a
-   recovery. The icon swaps in place, so the button never resizes under the
-   pointer, and takes no press itself, or a swap between press and release would
-   lose the click. */
-.reset.armed{background:var(--vl-caution);border-color:var(--vl-caution);color:var(--vl-paper)}
-.reset svg{pointer-events:none}
+.top .words{width:auto;padding-inline:var(--vl-s2);gap:var(--vl-s1)}
+.undo{flex-basis:100%;display:flex;justify-content:flex-end}
 .notices{flex-basis:100%;max-width:var(--vl-measure);padding-top:var(--vl-s2)}
 .notices p{margin:0 0 var(--vl-s1);font-size:var(--vl-t-annot);line-height:1.5;color:var(--vl-ink-70)}
 .meter{flex-basis:100%;margin-top:var(--vl-s2)}
 .progress{height:4px;background:var(--vl-ink-12);margin:var(--vl-s2) 0 0}
+.early{margin:var(--vl-s2) 0 0}
 .progress div{height:100%;background:var(--vl-normal);width:0;transition:width var(--vl-dur-med) var(--vl-ease)}
 .note{font-size:var(--vl-t-annot);line-height:1.5;background:var(--vl-paper-tech);border:var(--vl-rule-hair) solid var(--vl-ink-12);padding:var(--vl-s2) var(--vl-s3);margin:0 0 var(--vl-s3)}
 .note ul{margin:var(--vl-s1) 0 0;padding-left:20px}
 .note li{padding:3px 0}
 .status{min-height:1.5em;font-size:var(--vl-t-annot);margin:var(--vl-s2) 0 0}
-/* The two documents, the letter and then its schedules, each on a small
-   stack of sheets, offset down and right. */
-.stack{position:relative;margin:0 12px var(--vl-s4) 0}
-.stack .behind{position:absolute;inset:0;border:var(--vl-rule-hair) solid var(--vl-ink-30);background:var(--vl-paper);box-shadow:var(--vl-shadow-panel)}
-.stack .behind.b1{transform:translate(6px,6px)}
-.stack .behind.b2{transform:translate(12px,12px)}
+/* The two documents, the letter and then its schedules, each on two sheets
+   fanned under it. Vellum draws this fan on .vl-dialog alone, so its two
+   sheets are repeated here, with one difference: a letter grows far taller
+   than a dialog, and at a fixed angle the fan would swing past the page's
+   edge. So the angle shrinks with the height, and holds the swing at the top
+   and bottom to a few pixels. .fan is a size container, so 50cqh is half the
+   letter's height. */
+.stack{position:relative;margin:0 0 var(--vl-s4)}
+.stack>.fan{position:absolute;inset:0;container-type:size;pointer-events:none}
+.fan::before,.fan::after{content:"";position:absolute;border:var(--vl-rule-hair) solid var(--vl-ink-30);box-shadow:var(--vl-shadow-panel)}
+.fan::before{inset:-3px 6px 6px -6px;background-color:var(--vl-paper);transform:rotate(calc(-1 * min(.8deg,atan2(8px,50cqh))))}
+.fan::after{inset:6px -5px -6px 5px;background-color:var(--vl-surface);transform:rotate(min(.55deg,atan2(5.5px,50cqh)))}
 .stack>.vl-sheet{position:relative;z-index:1;background-color:var(--vl-paper)}
 /* A document's head: its title, what it is at the far side, a rule under. */
 .doc-head{display:flex;gap:var(--vl-s1) var(--vl-s3);align-items:baseline;justify-content:space-between;flex-wrap:wrap;margin:0 0 var(--vl-s3);padding-bottom:var(--vl-s2);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-55)}
@@ -3013,7 +3108,7 @@ button.text:hover,.ref:hover{color:var(--vl-ink);text-decoration-color:var(--vl-
 .doc-head h2{display:flex;gap:var(--vl-s1) var(--vl-s2);align-items:baseline;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
 .letter h2 input.title{field-sizing:content;font:inherit;color:inherit;border:0;border-bottom:var(--vl-rule-bold) dashed var(--vl-caution);background:transparent;padding:0 2px;min-width:2ch;max-width:100%;transition:background-color var(--vl-dur-fast) var(--vl-ease)}
 .letter p{margin:0 0 var(--vl-s3);max-width:var(--vl-measure)}
-.sig{border-top:var(--vl-rule-hair) solid var(--vl-ink);width:260px;max-width:100%;margin-top:var(--vl-s5);padding-top:var(--vl-s1);font-size:var(--vl-t-annot);color:var(--vl-ink-70)}
+.sig{border-top:var(--vl-rule-hair) solid var(--vl-divider);width:260px;max-width:100%;margin-top:var(--vl-s5);padding-top:var(--vl-s1);font-size:var(--vl-t-annot);color:var(--vl-ink-70)}
 /* The guided letter's Next bar and its end. */
 .next{margin:var(--vl-s4) 0 0;padding-top:var(--vl-s3);border-top:var(--vl-rule-hair) solid var(--vl-ink-12)}
 .next>p{margin:0 0 var(--vl-s3)}
@@ -3118,7 +3213,6 @@ textarea.ed::placeholder{color:var(--vl-ink-70);opacity:1}
 .modal-foot>:last-child{margin-left:auto}
 .modal-foot{padding:var(--vl-s2) var(--vl-s4);border-top:var(--vl-rule-hair) solid var(--vl-ink-30)}
 /* Signing. */
-.signing{background-color:var(--vl-paper)}
 .tally{grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 var(--vl-s3)}
 .tally .vl-titleblock-cell{gap:0;padding:var(--vl-s2);border-right:0}
 .tally .vl-titleblock-cell:not(:nth-child(3n+1)){border-left:var(--vl-rule-hair) solid var(--vl-ink-12)}
@@ -3139,7 +3233,7 @@ textarea.block{min-height:16em;margin-top:var(--vl-s1);font-family:var(--vl-font
   .top,.stack>.vl-sheet,.signing{padding:var(--vl-s3) 18px}
   .top>div:first-child{flex-basis:100%;order:1;padding-right:0}
   .top>.notices,.top>.meter{order:2}
-  .top>button:first-of-type{margin-left:auto}
+  .undo{justify-content:flex-start}
   .modal .vl-tool-head,.modal-body,.modal-foot{padding-left:18px;padding-right:18px}
   .sched>summary{grid-template-columns:minmax(0,1fr) auto auto 1em}
   .modal-body .sched>summary{grid-template-columns:minmax(0,1fr) auto auto}
@@ -3150,6 +3244,13 @@ textarea.block{min-height:16em;margin-top:var(--vl-s1);font-family:var(--vl-font
   .tally .vl-titleblock-cell:nth-child(n){border-left:0;border-top:0}
   .tally .vl-titleblock-cell:nth-child(2n){border-left:var(--vl-rule-hair) solid var(--vl-ink-12)}
   .tally .vl-titleblock-cell:nth-child(n+3){border-top:var(--vl-rule-hair) solid var(--vl-ink-12)}
+}
+/* Dark only. The sheets lie on the board, which Vellum's .vl-paper would paint
+   over. The letter is the raised sheet, so it outranks the card above it. */
+@media screen {
+  [data-vl-scheme="dark"] body.vl-paper{background-color:var(--vl-ground)}
+  [data-vl-scheme="dark"] .stack>.vl-sheet{background-color:var(--vl-surface);border-color:var(--vl-frame)}
+  [data-vl-scheme="dark"] .stack>.fan::after{background-color:var(--vl-paper)}
 }
 </style>
 </head>
@@ -3401,10 +3502,7 @@ const Interview = (() => {
    *
    * Three shapes are warned on, never refused, since a contract may need to
    * name one: a home-folder path, a value shaped like a known key, and an
-   * email address. The key shapes are a copy of the masking in
-   * scripts/practice.mjs that the threat model's R11 names, since a skill cannot import
-   * a repository script; a repository test holds the two copies equal. The
-   * page and the script share this one copy. */
+   * email address. The page and the script share this one copy. */
   const START = String.raw`(?:(?<![A-Za-z0-9_])|(?<=\\[nrtbf])|(?<=\\u[0-9A-Fa-f]{4}))`;
   const KEY_SHAPES = [
     /sk-ant-[A-Za-z0-9_-]{20,}/g,
@@ -4466,7 +4564,7 @@ const Interview = (() => {
     return { high, proposal: shown, fields: shown };
   }
 
-  return { LIMITS, cutSection, save, restore, redraft, forget, readBack, exportContract, checkDraft, shapesIn, mask, quoted, folded, KEY_SHAPES, blockOf, blockText, checkBlock, tally, view, sentence, reveal };
+  return { LIMITS, cutSection, save, restore, redraft, forget, readBack, exportContract, checkDraft, shapesIn, mask, quoted, folded, blockOf, blockText, checkBlock, tally, view, sentence, reveal };
 })();
 </script>
 <script>
@@ -4482,7 +4580,7 @@ const Interview = (() => {
    checked id inside pop-<id>, which the id format keeps safe. Accessible
    names that hold clause text are set through aria-labelledby to an element
    that holds it. */
-const D = {"draft":{"format":1,"title":"release-notes: a small made-up skill that writes release notes","type":"skill","level":"Standard","name":"release-notes","parts":{"purpose":[{"id":"name","kind":"name","fields":{"name":"release-notes"},"mark":"Proposed"},{"id":"job","kind":"job","fields":{"does":"writes the release notes for a version from its merged pull requests","for":"the maintainer cutting the release"},"mark":"Proposed"},{"id":"steps-in-tag","kind":"steps-in","fields":{"when":"someone asks for the notes of a version that is tagged, or about to be"},"mark":"Proposed"},{"id":"steps-in-branch","kind":"steps-in","fields":{"when":"a release branch is cut and its notes are missing"},"mark":"Proposed"},{"id":"stays-out-one-pr","kind":"stays-out","fields":{"what":"the change log of a single pull request"},"mark":"Proposed"},{"id":"near-miss","kind":"near-miss","fields":{"situation":"a request to sum up a week's commits for a status update"},"mark":"Proposed"}],"why":[{"id":"why","kind":"why","fields":{"text":""}}],"good":[{"id":"example","kind":"example","fields":{"text":"## 2.4.0\n\n### Breaking\n- The `--out` flag now needs a file name.\n\n### Added\n- Dark mode for the report page.\n\n### Fixed\n- Long titles no longer cut off the summary."},"mark":"Proposed"},{"id":"bar","kind":"bar","fields":{"good":"each line says what changed for the reader, grouped by kind, breaking changes first","so-so":"the pull request titles, pasted in merge order"},"mark":"Proposed"}],"roles":[{"id":"duty-read","kind":"duty","fields":{"text":"reads every pull request merged since the last tag"},"mark":"Proposed"},{"id":"duty-group","kind":"duty","fields":{"text":"groups the changes as breaking, added and fixed"},"mark":"Proposed"},{"id":"checked-labels","kind":"checked","fields":{"what":"that every merged pull request carries a label","by":"the repository's label check"},"mark":"Proposed"},{"id":"sign-off-breaking","kind":"sign-off","fields":{"decision":"what counts as a breaking change"},"mark":"Proposed"},{"id":"stop-gap","kind":"stop","fields":{"when":"a breaking change has no line in its pull request","then":"lists that pull request and waits for your words"},"mark":"Proposed","freedom":"fixed"},{"id":"stop-publish","kind":"stop","fields":{"when":"the notes are ready to publish"},"mark":"Proposed","freedom":"fixed"},{"id":"unsure","kind":"unsure","fields":{"choice":"leaves-questions","why":"the maintainer reads the notes before they go out anyway"},"mark":"Proposed"}],"tools":[{"id":"key-gh","kind":"key","fields":{"capability":"read merged pull requests and tags through gh","reason":"the notes are written from them","detail":"gh pr list --state merged; gh release view"},"mark":"Proposed"},{"id":"limit-publish","kind":"limit","fields":{"text":"it never pushes, tags or publishes on its own"},"mark":"Proposed"},{"id":"runtime","kind":"runtime","fields":{"needs":"the gh command line, signed in"},"mark":"Proposed"},{"id":"action-draft","kind":"action","fields":{"act":"opens a draft release on GitHub","tells-first":"the version and the notes it will post","yes":"your yes in chat, for that one draft"},"mark":"Proposed"},{"id":"record-none","kind":"record","none":true,"mark":"Proposed"}],"rules":[{"id":"rule-invent","kind":"rule","fields":{"rule":"Never write a change that no pull request names","guards":"notes that promise what was not shipped","status":"potential"},"mark":"Proposed","refs":["rule-late"]},{"id":"rule-late","kind":"rule","fields":{"guards":"a pull request merged after the tag slipping into the notes","status":"potential"},"mark":"Proposed"}],"writing":[{"id":"term-breaking","kind":"term","fields":{"word":"breaking change","meaning":"a change that makes a user's setup stop working until they act"},"mark":"Proposed"},{"id":"term-release","kind":"term","fields":{"word":"release","meaning":"one tagged version and its notes","standard":"semantic versioning"},"mark":"Proposed"},{"id":"style","kind":"style","fields":{"text":"plain sentences in the past tense, one change per line, no emoji"},"mark":"Proposed"}],"open":[],"schedules":[]},"questions":[{"id":"q-job","clause":"job","situation":"The maintainer says: \"we tag 2.4.0 tomorrow.\" In one sentence, what is this skill there to do for them?","options":[{"id":"job-a","label":"Write the notes for 2.4.0 from what was merged","fields":{"does":"writes the release notes for a version from its merged pull requests","for":"the maintainer cutting the release"}},{"id":"job-b","label":"Write the notes and publish the release","fields":{"does":"writes the release notes and publishes the release","for":"the maintainer cutting the release"}},{"id":"job-c","label":"Sum up what changed, for anyone who asks","fields":{"does":"sums up what changed since the last tag","for":"anyone on the team who asks"}}],"proposed":"job-a","chips":["It matches how we release","It is safer","It is quicker"]},{"id":"q-sign-off","clause":"sign-off-breaking","situation":"A pull request renames a setting but keeps the old name working for now. Is that a breaking change, and who says so?","options":[{"id":"sign-off-a","label":"The skill decides, from the code","fields":{"decision":"nothing: it judges breaking changes from the code"}},{"id":"sign-off-b","label":"I decide what counts as breaking","fields":{"decision":"what counts as a breaking change"}},{"id":"sign-off-c","label":"The pull request's label decides","fields":{"decision":"nothing: a pull request's breaking label decides"}}],"proposed":"sign-off-b","chips":["Breaking changes cost users","Labels are not always right","It is quicker"]},{"id":"q-stop-gap","clause":"stop-gap","situation":"The diff shows a breaking change, but its pull request never mentions it. What should the skill do?","options":[{"id":"gap-a","label":"Write a line for it from the diff, and carry on","fields":{"when":"a breaking change has no line in its pull request","then":"writes a line for it from the diff and carries on"}},{"id":"gap-b","label":"Stop, list that pull request, and wait for my words","fields":{"when":"a breaking change has no line in its pull request","then":"lists that pull request and waits for your words"}},{"id":"gap-c","label":"Leave it out","fields":{"when":"a breaking change has no line in its pull request","then":"leaves it out of the notes"}}],"proposed":"gap-b","chips":["A missed break hurts users","I know the changes best","It is quicker"]},{"id":"q-unsure","clause":"unsure","situation":"The skill cannot tell whether a fix belongs under Fixed or Added. What does it do?","options":[{"id":"unsure-a","label":"Asks me at once, and waits","fields":{"choice":"asks-at-once","why":"a wrong heading misleads readers"}},{"id":"unsure-b","label":"Picks one, and leaves the question in the notes for me","fields":{"choice":"leaves-questions","why":"the maintainer reads the notes before they go out anyway"}},{"id":"unsure-c","label":"Picks one, and tells me which it picked","fields":{"choice":"decides-and-shows","why":"most of these calls are small"}}],"proposed":"unsure-b","chips":["I read them anyway","Fewer interruptions","It is safer"]},{"id":"q-key","clause":"key-gh","situation":"To write the notes, the skill needs to see what was merged. What may it use?","options":[{"id":"key-a","label":"gh, reading merged pull requests and tags only","fields":{"capability":"read merged pull requests and tags through gh","reason":"the notes are written from them","detail":"gh pr list --state merged; gh release view"}},{"id":"key-b","label":"gh, with whatever access my login has","fields":{"capability":"run any gh command with your login","reason":"it can do whatever the release needs"}},{"id":"key-c","label":"Only the git log, no gh at all","fields":{"capability":"read the git log of the repository","reason":"the notes are written from commit messages"}}],"proposed":"key-a","chips":["Least access","Pull requests say more than commits","It is quicker"]},{"id":"q-action","clause":"action-draft","situation":"The notes are done. Should the skill put them on GitHub, and if so how?","options":[{"id":"action-a","label":"Publish the release straight away","fields":{"act":"publishes the release on GitHub","tells-first":"nothing","yes":"none: it publishes when the notes are done"}},{"id":"action-b","label":"Open a draft release, after telling me what it will post, on my yes","fields":{"act":"opens a draft release on GitHub","tells-first":"the version and the notes it will post","yes":"your yes in chat, for that one draft"}},{"id":"action-c","label":"Never touch GitHub: I paste the notes myself","fields":{"act":"nothing on GitHub: it hands you the notes as text","tells-first":"nothing","yes":"none needed"}}],"proposed":"action-b","chips":["I review before anything goes out","Least access","It is quicker"]},{"id":"q-rule","clause":"rule-invent","situation":"A commit message mentions a feature, but no merged pull request does. What should the notes say?","options":[{"id":"rule-a","label":"Nothing: only pull requests count","fields":{"rule":"Never write a change that no pull request names","guards":"notes that promise what was not shipped","status":"potential"}},{"id":"rule-b","label":"Mention it, marked as unconfirmed","fields":{"rule":"Mark a change seen only in commits as unconfirmed","guards":"a real change left out of the notes","status":"potential"}}],"proposed":"rule-a","chips":["Notes must be true","Nothing gets missed"]}]},"kinds":{"format":1,"parts":["purpose","why","good","roles","tools","rules","writing","open","schedules"],"levels":{"Quick":["purpose","why","good","roles","tools","schedules"],"Standard":["purpose","why","good","roles","tools","rules","writing","schedules"],"Thorough":["purpose","why","good","roles","tools","rules","writing","open","schedules"]},"choices":{"choice":["asks-at-once","pauses-at-set-points","leaves-questions","decides-and-shows"],"status":["potential","observed"]},"words":{"asks-at-once":"asks you at once","pauses-at-set-points":"pauses at set points","leaves-questions":"leaves questions in the result","decides-and-shows":"decides, and shows you"},"kinds":[{"id":"name","kind":"job title","part":"purpose","fields":[{"name":"name"}],"exports":"the name","stakes":"low","hiring":"The job is called ___","plain":"Name: ___"},{"id":"job","kind":"the job","part":"purpose","fields":[{"name":"does"},{"name":"for"}],"exports":"the one sentence: what it does, and for whom","stakes":"low","hiring":"In one sentence, the job is ___, for ___","plain":"It does ___, for ___"},{"id":"steps-in","kind":"call on it when","part":"purpose","fields":[{"name":"when"}],"exports":"when it steps in","stakes":"low","hiring":"Call on it when ___","plain":"It steps in when ___"},{"id":"stays-out","kind":"not its job","part":"purpose","fields":[{"name":"what"}],"exports":"when it stays out","stakes":"low","hiring":"It is not its job to handle ___","plain":"It stays out of ___"},{"id":"near-miss","kind":"easy to confuse with","part":"purpose","fields":[{"name":"situation"}],"exports":"the nearest situation where it would be wrong","stakes":"low","hiring":"The request most easily mistaken for its job is ___","plain":"The nearest wrong situation is ___"},{"id":"why","kind":"in your words","part":"why","fields":[{"name":"text"}],"exports":"why","stakes":"none","hiring":"We are hiring because ___","plain":"Why: ___"},{"id":"example","kind":"a sample of great work","part":"good","fields":[{"name":"text"}],"exports":"the real example, or the winning draft","stakes":"low","hiring":"Great work looks like this: ___","plain":"The example: ___"},{"id":"bar","kind":"the bar","part":"good","fields":[{"name":"good"},{"name":"so-so"}],"exports":"what separates good from so-so, in a line or two","stakes":"low","hiring":"Great is ___; so-so is ___","plain":"Good is ___; so-so is ___"},{"id":"duty","kind":"a duty","part":"roles","fields":[{"name":"text"}],"exports":"what it is responsible for","stakes":"low","hiring":"It ___","plain":"It ___"},{"id":"checked","kind":"already checked","part":"roles","fields":[{"name":"what"},{"name":"by"}],"exports":"what automatic checks already enforce","stakes":"low","hiring":"Already checked: ___, by ___","plain":"Already checked: ___, by ___"},{"id":"sign-off","kind":"your sign-off","part":"roles","fields":[{"name":"decision"}],"exports":"the decisions that stay yours","stakes":"high","hiring":"Only you decide: ___","plain":"The person decides: ___"},{"id":"stop","kind":"a stop","part":"roles","fields":[{"name":"when"},{"name":"then","optional":true}],"exports":"the moments it stops and asks, \"when X happens\"","stakes":"high","hiring":"When ___, it stops and asks you, and ___","plain":"When ___, it stops and asks, and ___"},{"id":"trigger","kind":"where its trigger lives","part":"roles","fields":[{"name":"by"},{"name":"kept-in"},{"name":"when-it-fails"}],"exports":"what makes it step in, where that trigger lives, and what happens when it does not","stakes":"high","hiring":"It is called in by ___, kept in ___; when that fails, ___","plain":"Its trigger is ___, in ___; when it fails, ___"},{"id":"unsure","kind":"when unsure","part":"roles","fields":[{"name":"choice","type":"choice"},{"name":"why"}],"exports":"when it is unsure: one of the four choices, and why","stakes":"high","hiring":"When it is unsure, it ___, because ___","plain":"When unsure, it ___, because ___"},{"id":"key","kind":"a key","part":"tools","fields":[{"name":"capability"},{"name":"reason"},{"name":"detail","optional":true}],"exports":"a capability, with its reason","stakes":"high","hiring":"Its badge lets it ___, so that ___ (___)","plain":"It may ___, so that ___ (___)","hint":"Name the access; never paste a real key"},{"id":"limit","kind":"a limit","part":"tools","fields":[{"name":"text"}],"exports":"its limits","stakes":"high","hiring":"Limit: ___","plain":"Limit: ___"},{"id":"runtime","kind":"what it needs to run","part":"tools","fields":[{"name":"needs"}],"exports":"what it needs installed to run, which a skill's frontmatter compatibility line states","stakes":"low","hiring":"To work, it needs ___","plain":"Needs: ___"},{"id":"built-for","kind":"the tool it is built for","part":"tools","fields":[{"name":"tool"}],"exports":"the tool it is built for, \"Built for ___\"","stakes":"high","hiring":"It works in ___","plain":"Built for ___","types":["agent","CLAUDE.md"]},{"id":"service","kind":"a connected service","part":"tools","fields":[{"name":"service"},{"name":"can"},{"name":"holds"},{"name":"sends-to"}],"exports":"a connected service: what its tools can do, the kinds of data it holds, the kinds of place it can send data","stakes":"high","hiring":"Through ___ it can ___, holding ___ and sending to ___","plain":"___: can ___, holds ___, sends to ___"},{"id":"action","kind":"an action with consequences","part":"tools","fields":[{"name":"act"},{"name":"tells-first"},{"name":"yes"}],"exports":"an action beyond reading and writing its own notes, what it tells you first, what counts as your yes","stakes":"high","hiring":"Before it ___, it tells you ___ and waits for ___","plain":"To ___, it first says ___; your yes is ___"},{"id":"record","kind":"a record it keeps","part":"tools","fields":[{"name":"what"},{"name":"where"}],"exports":"a record of what it did: where it is kept and what it holds","stakes":"high","hiring":"It keeps a record of ___, in ___","plain":"Record: ___, in ___"},{"id":"binding-key","kind":"a binding key","part":"tools","fields":[{"name":"setting"},{"name":"value"}],"exports":"each setting that lets it act without your approval, with its value; each extra key the binding names","stakes":"high","hiring":"Its setting ___ is ___","plain":"Setting ___: ___","types":["agent","CLAUDE.md"]},{"id":"rule","kind":"a house rule","part":"rules","fields":[{"name":"rule","optional":true},{"name":"guards"},{"name":"status","type":"choice"},{"name":"seen","optional":true}],"exports":"a row of the rules table: rule, guards against, status","stakes":"low","hiring":"Rule: ___, because otherwise ___","plain":"Rule: ___; guards against ___"},{"id":"term","kind":"a word in the glossary","part":"writing","fields":[{"name":"word"},{"name":"meaning"},{"name":"standard","optional":true}],"exports":"the term list: word, plain meaning, standard","stakes":"low","hiring":"___ means ___","plain":"___: ___"},{"id":"style","kind":"house style","part":"writing","fields":[{"name":"text"}],"exports":"writing rules and formats","stakes":"low","hiring":"It writes ___","plain":"Writes: ___"},{"id":"probation","kind":"a probation check","part":"open","fields":[{"name":"question"},{"name":"why-open"},{"name":"settled-when"}],"exports":"a row of the open table","stakes":"low","hiring":"We still need to learn ___, because ___, and will know when ___","plain":"Open: ___; because ___; settled when ___"},{"id":"retire","kind":"when to let it go","part":"open","fields":[{"name":"text"}],"exports":"when you would retire it","stakes":"low","hiring":"You would let it go when ___","plain":"Retired when ___"},{"id":"schedule","kind":"a procedure it follows","part":"schedules","fields":[{"name":"name"},{"name":"home"},{"name":"text"}],"exports":"a schedule: the text of one section of the built file or of a reference, kept word for word, the body clauses it carries out, and the section that is its home","stakes":"high","hiring":"Its steps for ___ are kept in ___, and read: ___","plain":"Schedule ___, kept in ___: ___","types":["skill"]}]},"hashes":{"draft":"361dd3f7d07176269977a58ab8fe01e8b394856ff9b421ab2b9faf7e9ee4b5e8","kinds":"f19f0e6475558ece9aa11e1451b69d7cf520c061d9bcfeca3040e240363935e2"},"site":true,"shared":false,"folder":null};
+const D = {"draft":{"format":1,"title":"release-notes: a small made-up skill that writes release notes","type":"skill","level":"Standard","name":"release-notes","parts":{"purpose":[{"id":"name","kind":"name","fields":{"name":"release-notes"},"mark":"Proposed"},{"id":"job","kind":"job","fields":{"does":"writes the release notes for a version from its merged pull requests","for":"the maintainer cutting the release"},"mark":"Proposed"},{"id":"steps-in-tag","kind":"steps-in","fields":{"when":"someone asks for the notes of a version that is tagged, or about to be"},"mark":"Proposed"},{"id":"steps-in-branch","kind":"steps-in","fields":{"when":"a release branch is cut and its notes are missing"},"mark":"Proposed"},{"id":"stays-out-one-pr","kind":"stays-out","fields":{"what":"the change log of a single pull request"},"mark":"Proposed"},{"id":"near-miss","kind":"near-miss","fields":{"situation":"a request to sum up a week's commits for a status update"},"mark":"Proposed"}],"why":[{"id":"why","kind":"why","fields":{"text":""}}],"good":[{"id":"example","kind":"example","fields":{"text":"## 2.4.0\n\n### Breaking\n- The `--out` flag now needs a file name.\n\n### Added\n- Dark mode for the report page.\n\n### Fixed\n- Long titles no longer cut off the summary."},"mark":"Proposed"},{"id":"bar","kind":"bar","fields":{"good":"each line says what changed for the reader, grouped by kind, breaking changes first","so-so":"the pull request titles, pasted in merge order"},"mark":"Proposed"}],"roles":[{"id":"duty-read","kind":"duty","fields":{"text":"reads every pull request merged since the last tag"},"mark":"Proposed"},{"id":"duty-group","kind":"duty","fields":{"text":"groups the changes as breaking, added and fixed"},"mark":"Proposed"},{"id":"checked-labels","kind":"checked","fields":{"what":"that every merged pull request carries a label","by":"the repository's label check"},"mark":"Proposed"},{"id":"sign-off-breaking","kind":"sign-off","fields":{"decision":"what counts as a breaking change"},"mark":"Proposed"},{"id":"stop-gap","kind":"stop","fields":{"when":"a breaking change has no line in its pull request","then":"lists that pull request and waits for your words"},"mark":"Proposed","freedom":"fixed"},{"id":"stop-publish","kind":"stop","fields":{"when":"the notes are ready to publish"},"mark":"Proposed","freedom":"fixed"},{"id":"unsure","kind":"unsure","fields":{"choice":"leaves-questions","why":"the maintainer reads the notes before they go out anyway"},"mark":"Proposed"}],"tools":[{"id":"key-gh","kind":"key","fields":{"capability":"read merged pull requests and tags through gh","reason":"the notes are written from them","detail":"gh pr list --state merged; gh release view"},"mark":"Proposed"},{"id":"limit-publish","kind":"limit","fields":{"text":"it never pushes, tags or publishes on its own"},"mark":"Proposed"},{"id":"runtime","kind":"runtime","fields":{"needs":"the gh command line, signed in"},"mark":"Proposed"},{"id":"action-draft","kind":"action","fields":{"act":"opens a draft release on GitHub","tells-first":"the version and the notes it will post","yes":"your yes in chat, for that one draft"},"mark":"Proposed"},{"id":"record-none","kind":"record","none":true,"mark":"Proposed"}],"rules":[{"id":"rule-invent","kind":"rule","fields":{"rule":"Never write a change that no pull request names","guards":"notes that promise what was not shipped","status":"potential"},"mark":"Proposed","refs":["rule-late"]},{"id":"rule-late","kind":"rule","fields":{"guards":"a pull request merged after the tag slipping into the notes","status":"potential"},"mark":"Proposed"}],"writing":[{"id":"term-breaking","kind":"term","fields":{"word":"breaking change","meaning":"a change that makes a user's setup stop working until they act"},"mark":"Proposed"},{"id":"term-release","kind":"term","fields":{"word":"release","meaning":"one tagged version and its notes","standard":"semantic versioning"},"mark":"Proposed"},{"id":"style","kind":"style","fields":{"text":"plain sentences in the past tense, one change per line, no emoji"},"mark":"Proposed"}],"open":[],"schedules":[]},"questions":[{"id":"q-job","clause":"job","situation":"The maintainer says: \"we tag 2.4.0 tomorrow.\" In one sentence, what is this skill there to do for them?","options":[{"id":"job-a","label":"Write the notes for 2.4.0 from what was merged","fields":{"does":"writes the release notes for a version from its merged pull requests","for":"the maintainer cutting the release"}},{"id":"job-b","label":"Write the notes and publish the release","fields":{"does":"writes the release notes and publishes the release","for":"the maintainer cutting the release"}},{"id":"job-c","label":"Sum up what changed, for anyone who asks","fields":{"does":"sums up what changed since the last tag","for":"anyone on the team who asks"}}],"proposed":"job-a","chips":["It matches how we release","It is safer","It is quicker"]},{"id":"q-sign-off","clause":"sign-off-breaking","situation":"A pull request renames a setting but keeps the old name working for now. Is that a breaking change, and who says so?","options":[{"id":"sign-off-a","label":"The skill decides, from the code","fields":{"decision":"nothing: it judges breaking changes from the code"}},{"id":"sign-off-b","label":"I decide what counts as breaking","fields":{"decision":"what counts as a breaking change"}},{"id":"sign-off-c","label":"The pull request's label decides","fields":{"decision":"nothing: a pull request's breaking label decides"}}],"proposed":"sign-off-b","chips":["Breaking changes cost users","Labels are not always right","It is quicker"]},{"id":"q-stop-gap","clause":"stop-gap","situation":"The diff shows a breaking change, but its pull request never mentions it. What should the skill do?","options":[{"id":"gap-a","label":"Write a line for it from the diff, and carry on","fields":{"when":"a breaking change has no line in its pull request","then":"writes a line for it from the diff and carries on"}},{"id":"gap-b","label":"Stop, list that pull request, and wait for my words","fields":{"when":"a breaking change has no line in its pull request","then":"lists that pull request and waits for your words"}},{"id":"gap-c","label":"Leave it out","fields":{"when":"a breaking change has no line in its pull request","then":"leaves it out of the notes"}}],"proposed":"gap-b","chips":["A missed break hurts users","I know the changes best","It is quicker"]},{"id":"q-unsure","clause":"unsure","situation":"The skill cannot tell whether a fix belongs under Fixed or Added. What does it do?","options":[{"id":"unsure-a","label":"Asks me at once, and waits","fields":{"choice":"asks-at-once","why":"a wrong heading misleads readers"}},{"id":"unsure-b","label":"Picks one, and leaves the question in the notes for me","fields":{"choice":"leaves-questions","why":"the maintainer reads the notes before they go out anyway"}},{"id":"unsure-c","label":"Picks one, and tells me which it picked","fields":{"choice":"decides-and-shows","why":"most of these calls are small"}}],"proposed":"unsure-b","chips":["I read them anyway","Fewer interruptions","It is safer"]},{"id":"q-key","clause":"key-gh","situation":"To write the notes, the skill needs to see what was merged. What may it use?","options":[{"id":"key-a","label":"gh, reading merged pull requests and tags only","fields":{"capability":"read merged pull requests and tags through gh","reason":"the notes are written from them","detail":"gh pr list --state merged; gh release view"}},{"id":"key-b","label":"gh, with whatever access my login has","fields":{"capability":"run any gh command with your login","reason":"it can do whatever the release needs"}},{"id":"key-c","label":"Only the git log, no gh at all","fields":{"capability":"read the git log of the repository","reason":"the notes are written from commit messages"}}],"proposed":"key-a","chips":["Least access","Pull requests say more than commits","It is quicker"]},{"id":"q-action","clause":"action-draft","situation":"The notes are done. Should the skill put them on GitHub, and if so how?","options":[{"id":"action-a","label":"Publish the release straight away","fields":{"act":"publishes the release on GitHub","tells-first":"nothing","yes":"none: it publishes when the notes are done"}},{"id":"action-b","label":"Open a draft release, after telling me what it will post, on my yes","fields":{"act":"opens a draft release on GitHub","tells-first":"the version and the notes it will post","yes":"your yes in chat, for that one draft"}},{"id":"action-c","label":"Never touch GitHub: I paste the notes myself","fields":{"act":"nothing on GitHub: it hands you the notes as text","tells-first":"nothing","yes":"none needed"}}],"proposed":"action-b","chips":["I review before anything goes out","Least access","It is quicker"]},{"id":"q-rule","clause":"rule-invent","situation":"A commit message mentions a feature, but no merged pull request does. What should the notes say?","options":[{"id":"rule-a","label":"Nothing: only pull requests count","fields":{"rule":"Never write a change that no pull request names","guards":"notes that promise what was not shipped","status":"potential"}},{"id":"rule-b","label":"Mention it, marked as unconfirmed","fields":{"rule":"Mark a change seen only in commits as unconfirmed","guards":"a real change left out of the notes","status":"potential"}}],"proposed":"rule-a","chips":["Notes must be true","Nothing gets missed"]}]},"kinds":{"format":1,"parts":["purpose","why","good","roles","tools","rules","writing","open","schedules"],"levels":{"Quick":["purpose","why","good","roles","tools","schedules"],"Standard":["purpose","why","good","roles","tools","rules","writing","schedules"],"Thorough":["purpose","why","good","roles","tools","rules","writing","open","schedules"]},"choices":{"choice":["asks-at-once","pauses-at-set-points","leaves-questions","decides-and-shows"],"status":["potential","observed"]},"words":{"asks-at-once":"asks you at once","pauses-at-set-points":"pauses at set points","leaves-questions":"leaves questions in the result","decides-and-shows":"decides, and shows you"},"kinds":[{"id":"name","kind":"job title","part":"purpose","fields":[{"name":"name"}],"exports":"the name","stakes":"low","hiring":"The job is called ___","plain":"Name: ___"},{"id":"job","kind":"the job","part":"purpose","fields":[{"name":"does"},{"name":"for"}],"exports":"the one sentence: what it does, and for whom","stakes":"low","hiring":"In one sentence, it ___, for ___","plain":"It ___, for ___"},{"id":"steps-in","kind":"call on it when","part":"purpose","fields":[{"name":"when"}],"exports":"when it steps in","stakes":"low","hiring":"Call on it when ___","plain":"It steps in when ___"},{"id":"stays-out","kind":"not its job","part":"purpose","fields":[{"name":"what"}],"exports":"when it stays out","stakes":"low","hiring":"It is not its job to handle ___","plain":"It stays out of ___"},{"id":"near-miss","kind":"easy to confuse with","part":"purpose","fields":[{"name":"situation"}],"exports":"the nearest situation where it would be wrong","stakes":"low","hiring":"The request most easily mistaken for its job is ___","plain":"The nearest wrong situation is ___"},{"id":"why","kind":"in your words","part":"why","fields":[{"name":"text"}],"exports":"why","stakes":"none","hiring":"We are hiring because ___","plain":"Why: ___"},{"id":"example","kind":"a sample of great work","part":"good","fields":[{"name":"text"}],"exports":"the real example, or the winning draft","stakes":"low","hiring":"Great work looks like this: ___","plain":"The example: ___"},{"id":"bar","kind":"the bar","part":"good","fields":[{"name":"good"},{"name":"so-so"}],"exports":"what separates good from so-so, in a line or two","stakes":"low","hiring":"Great: ___; so-so: ___","plain":"Good: ___; so-so: ___"},{"id":"duty","kind":"a duty","part":"roles","fields":[{"name":"text"}],"exports":"what it is responsible for","stakes":"low","hiring":"It ___","plain":"It ___"},{"id":"checked","kind":"already checked","part":"roles","fields":[{"name":"what"},{"name":"by"}],"exports":"what automatic checks already enforce","stakes":"low","hiring":"Already checked: ___, by ___","plain":"Already checked: ___, by ___"},{"id":"sign-off","kind":"your sign-off","part":"roles","fields":[{"name":"decision"}],"exports":"the decisions that stay yours","stakes":"high","hiring":"Only you decide: ___","plain":"The person decides: ___"},{"id":"stop","kind":"a stop","part":"roles","fields":[{"name":"when"},{"name":"then","optional":true}],"exports":"the moments it stops and asks, \"when X happens\"","stakes":"high","hiring":"When ___, it stops and asks you, and ___","plain":"When ___, it stops and asks, and ___"},{"id":"trigger","kind":"where its trigger lives","part":"roles","fields":[{"name":"by"},{"name":"kept-in"},{"name":"when-it-fails"}],"exports":"what makes it step in, where that trigger lives, and what happens when it does not","stakes":"high","hiring":"It is called in by ___, kept in ___; when that fails, ___","plain":"Its trigger is ___, in ___; when it fails, ___"},{"id":"unsure","kind":"when unsure","part":"roles","fields":[{"name":"choice","type":"choice"},{"name":"why"}],"exports":"when it is unsure: one of the four choices, and why","stakes":"high","hiring":"When it is unsure, it ___, because ___","plain":"When unsure, it ___, because ___"},{"id":"key","kind":"a key","part":"tools","fields":[{"name":"capability"},{"name":"reason"},{"name":"detail","optional":true}],"exports":"a capability, with its reason","stakes":"high","hiring":"Its badge lets it ___, so that ___ (___)","plain":"It may ___, so that ___ (___)","hint":"Name the access; never paste a real key"},{"id":"limit","kind":"a limit","part":"tools","fields":[{"name":"text"}],"exports":"its limits","stakes":"high","hiring":"Limit: ___","plain":"Limit: ___"},{"id":"runtime","kind":"what it needs to run","part":"tools","fields":[{"name":"needs"}],"exports":"what it needs installed to run, which a skill's frontmatter compatibility line states","stakes":"low","hiring":"To work, it needs ___","plain":"Needs: ___"},{"id":"built-for","kind":"the tool it is built for","part":"tools","fields":[{"name":"tool"}],"exports":"the tool it is built for, \"Built for ___\"","stakes":"high","hiring":"It works in ___","plain":"Built for ___","types":["agent","CLAUDE.md"]},{"id":"service","kind":"a connected service","part":"tools","fields":[{"name":"service"},{"name":"can"},{"name":"holds"},{"name":"sends-to"}],"exports":"a connected service: what its tools can do, the kinds of data it holds, the kinds of place it can send data","stakes":"high","hiring":"Through ___ it can ___, holding ___ and sending to ___","plain":"___: can ___, holds ___, sends to ___"},{"id":"action","kind":"an action with consequences","part":"tools","fields":[{"name":"act"},{"name":"tells-first"},{"name":"yes"}],"exports":"an action beyond reading and writing its own notes, what it tells you first, what counts as your yes","stakes":"high","hiring":"Before it ___, it tells you ___ and waits for ___","plain":"Before it ___, it first says ___; your yes is ___"},{"id":"record","kind":"a record it keeps","part":"tools","fields":[{"name":"what"},{"name":"where"}],"exports":"a record of what it did: where it is kept and what it holds","stakes":"high","hiring":"It keeps a record of ___, in ___","plain":"Record: ___, in ___"},{"id":"binding-key","kind":"a binding key","part":"tools","fields":[{"name":"setting"},{"name":"value"}],"exports":"each setting that lets it act without your approval, with its value; each extra key the binding names","stakes":"high","hiring":"Its setting ___ is ___","plain":"Setting ___: ___","types":["agent","CLAUDE.md"]},{"id":"rule","kind":"a house rule","part":"rules","fields":[{"name":"rule","optional":true},{"name":"guards"},{"name":"status","type":"choice"},{"name":"seen","optional":true}],"exports":"a row of the rules table: rule, guards against, status","stakes":"low","hiring":"Rule: ___, because otherwise ___","plain":"Rule: ___; guards against ___"},{"id":"term","kind":"a word in the glossary","part":"writing","fields":[{"name":"word"},{"name":"meaning"},{"name":"standard","optional":true}],"exports":"the term list: word, plain meaning, standard","stakes":"low","hiring":"___ means ___","plain":"___: ___"},{"id":"style","kind":"house style","part":"writing","fields":[{"name":"text"}],"exports":"writing rules and formats","stakes":"low","hiring":"It writes ___","plain":"Writes: ___"},{"id":"probation","kind":"a probation check","part":"open","fields":[{"name":"question"},{"name":"why-open"},{"name":"settled-when"}],"exports":"a row of the open table","stakes":"low","hiring":"We still need to learn ___, because ___, and will know when ___","plain":"Open: ___; because ___; settled when ___"},{"id":"retire","kind":"when to let it go","part":"open","fields":[{"name":"text"}],"exports":"when you would retire it","stakes":"low","hiring":"You would let it go when ___","plain":"Retired when ___"},{"id":"schedule","kind":"a procedure it follows","part":"schedules","fields":[{"name":"name"},{"name":"home"},{"name":"text"}],"exports":"a schedule: the text of one section of the built file or of a reference, kept word for word, the body clauses it carries out, and the section that is its home","stakes":"high","hiring":"Its steps for ___ are kept in ___, and read: ___","plain":"Schedule ___, kept in ___: ___","types":["skill"]}]},"hashes":{"draft":"361dd3f7d07176269977a58ab8fe01e8b394856ff9b421ab2b9faf7e9ee4b5e8","kinds":"1161ebbf7096f531e68dff4045c0b634fd0bd9f55bace4a9195fc51b11f06812"},"site":true,"shared":false,"folder":null};
 const draft = D.draft;
 let render;
 ((initD, initDraft) => {
@@ -4503,9 +4601,12 @@ let ASKED = new Set(kinds.levels[draft.level]);
    we are hiring, and great work. Every clause with a question is a term of the
    letter too; every other clause sits in its kind's schedule. */
 const LETTER_KINDS = new Set(['name', 'job', 'why', 'example']);
-let HEADS = PLAIN
-  ? Object.fromEntries(activeParts.map(p => [p, p]))
-  : { purpose: 'The job', why: 'Why we are hiring', good: 'Great work', roles: 'Duties, sign-offs and stops', tools: 'Keys and access', rules: 'House rules', writing: 'House style', open: 'Probation' };
+/* The page adds no schedule of procedure: an entry added here names no clause
+   it carries out, and the read-back refuses it. */
+const canAdd = kind => kind.id !== 'schedule';
+const HIRING_HEADS = { purpose: 'The job', why: 'Why we are hiring', good: 'Great work', roles: 'Duties, sign-offs and stops', tools: 'Keys and access', rules: 'House rules', writing: 'House style', open: 'Probation', schedules: 'Procedures' };
+const headsOf = () => (PLAIN ? Object.fromEntries(activeParts.map(p => [p, p])) : HIRING_HEADS);
+let HEADS = headsOf();
 function bindDraft(nextD) {
   D = nextD;
   draft = D.draft;
@@ -4519,9 +4620,7 @@ function bindDraft(nextD) {
   PLAIN = draft.type === 'CLAUDE.md';
   FRAME = PLAIN ? 'plain' : 'hiring';
   ASKED = new Set(kinds.levels[draft.level]);
-  HEADS = PLAIN
-    ? Object.fromEntries(activeParts.map(p => [p, p]))
-    : { purpose: 'The job', why: 'Why we are hiring', good: 'Great work', roles: 'Duties, sign-offs and stops', tools: 'Keys and access', rules: 'House rules', writing: 'House style', open: 'Probation' };
+  HEADS = headsOf();
 }
 
 /* The store: the browser's local storage on a page opened from disk, and
@@ -4610,9 +4709,9 @@ function hydrateFromStore() {
   const rs = Interview.restore(st, draft, kinds, hashes);
   S.answers = rs.state.answers;
   S.edits = rs.state.edits;
-  if (rs.count) notes.push([`${rs.count} ${rs.count === 1 ? 'answer came' : 'answers came'} back from this browser. Each shows a dotted line, even as you type in it, until you press its Keep; Agree or a new pick replaces it.`, []]);
+  if (rs.count) notes.push([`${rs.count} ${rs.count === 1 ? 'answer came' : 'answers came'} back from ${keptIn()}. Each shows a dotted line, even as you type in it, until you press its Keep; Agree or a new pick replaces it.`, []]);
   if (rs.state.edits.length) notes.push([`${rs.state.edits.length} ${rs.state.edits.length === 1 ? 'change' : 'changes'} to the schedules came back too, each with a dotted edge. Keep each one below, or it stays a proposal.`, []]);
-  if (rs.dropped) notes.push(['Answers saved in this browser did not fit this draft, so they were dropped.', []]);
+  if (rs.dropped) notes.push([`Answers saved in ${keptIn()} did not fit this draft, so they were dropped.`, []]);
 }
 hydrateFromStore();
 
@@ -4641,7 +4740,7 @@ const human = name => name.replace(/-/g, ' ');
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
 /* A mark's word, for a screen reader only: on screen the mark is the colour
    of the element it marks. */
-const markEl = (mark, restored) => h('span', { class: 'vh' }, `, ${mark || 'not answered'}${restored ? ', restored' : ''}`);
+const markEl = (mark, restored) => h('span', { class: 'vl-live' }, `, ${mark || 'not answered'}${restored ? ', restored' : ''}`);
 const paint = (host, mark, restored) => {
   host.classList.remove('st-Proposed', 'st-Confirmed', 'st-Decided', 'st-restored');
   if (mark) host.classList.add(`st-${mark}`);
@@ -4860,7 +4959,6 @@ const size = el => { el.style.height = 'auto'; el.style.height = `${el.scrollHei
 const GLYPHS = {
   everything: [['path', 'M12 3v6M9 6l3-3 3 3M12 21v-6M9 18l3 3 3-3M4 12h16']],
   reset: [['path', 'M4.5 13a7.5 7.5 0 1 0 2.2-6.3'], ['path', 'M4 3.5v4.5h4.5']],
-  undo: [['path', 'M9 14 4 9l5-5'], ['path', 'M4 9h10a5.5 5.5 0 0 1 0 11h-3']],
   info: [['circle', '12 12 9'], ['path', 'M12 11v6'], ['circle', '12 7.6 .4']],
   moon: [['path', 'M16.124 4A9 9 0 1 0 16.124 20A8 8 0 0 1 16.124 4Z']],
   sun: [['circle', '12 12 4'], ['path', 'M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2']],
@@ -4903,12 +5001,13 @@ function topBar() {
       h('h1', { class: 'vl-tool-title' }, draft.title),
       h('p', { class: 'vl-tool-blurb' }, PLAIN ? 'Rules interview' : 'Hiring interview'),
       D.folder ? h('p', { class: 'vl-tool-blurb' }, `Folder: ${D.folder}`) : null),
-    named(h('button', { type: 'button', class: `${ICON} ${tone(S.all)}`, key: 'mode', aria: { pressed: S.all },
-      on: { click: () => act(() => { S.all = !S.all; if (!S.all) S.step = null; }) } }, glyph('everything')),
-      S.all ? 'Show one paragraph at a time' : 'Show everything at once'),
+    named(h('button', { type: 'button', class: `${ICON} ${tone(S.all)} words`, key: 'mode', aria: { pressed: S.all },
+      on: { click: () => act(() => { S.all = !S.all; if (!S.all) S.step = null; }) } }, glyph('everything'), 'Show everything'),
+      S.all ? 'Show everything: on. Press to show one paragraph at a time' : 'Show everything at once'),
     D.site ? null : resetButton(),
     infoButton(),
     schemeButton(),
+    D.site ? null : undoButton(),
     S.info ? noticesEl() : null,
     progressEl());
 }
@@ -4917,66 +5016,57 @@ function topBar() {
  * They are open in the top bar at every load, and the info button closes
  * and opens them. */
 function infoButton() {
-  return named(h('button', { class: `${ICON} ${tone(S.info)}`, type: 'button', key: 'info', aria: { expanded: Boolean(S.info), controls: 'notices' },
+  return named(h('button', { class: `${ICON} vl-tool-chip--ghost`, type: 'button', key: 'info', aria: { expanded: Boolean(S.info), controls: 'notices' },
     on: { click: () => act(() => { S.info = !S.info; }) } }, glyph('info')), 'Where your answers are kept');
 }
+/** Where the page's answers are kept, in the words of its notes. */
+function keptIn() { return window.pageLink?.isQuiet ? 'this card' : window.pageLink?.surface === 'mcp-app' ? 'Brigade' : 'this browser'; }
 function noticesEl() {
   const box = h('section', { class: 'notices fade-in', id: 'notices', aria: { label: 'Notices' } });
   if (D.site) box.append(h('p', null, 'This example keeps nothing.'));
+  else if (window.pageLink?.isQuiet) box.append(h('p', null, 'Your answers are kept with this card, and may be stored in your Claude account. What you send is also kept on this computer. Reset removes both.'));
+  else if (window.pageLink?.surface === 'mcp-app') box.append(h('p', null, 'Your answers are kept on this computer by Brigade until you press Reset. Reset removes them from this page\'s store.'));
   else box.append(h('p', null, 'Your answers are kept in this browser until you press Reset. Reset removes them from this page\'s store; the browser may keep its own copy on disk for a while. Your browser\'s history keeps this page\'s title and location.'));
-  if (window.pageLink?.on) box.append(h('p', null, 'This page is linked to your agent. It can read all of the page, also what you have not sent, and that goes to its model\'s provider, and to your other devices if Remote Control is on.'));
+  if (window.pageLink?.isLed) box.append(h('p', null, 'This page is linked to your agent. Until you send, it can read and fill in all of the page, also what you have not sent, and that goes to its model\'s provider, and to your other devices if Remote Control is on.'));
+  else if (window.pageLink?.isQuiet) box.append(h('p', null, 'This page is linked to your agent, which reads what you send and nothing before that. What you send goes to its model\'s provider, and to your other devices if Remote Control is on.'));
+  else if (window.pageLink?.on) box.append(h('p', null, 'This page is linked to your agent. It can read all of the page, also what you have not sent, and that goes to its model\'s provider, and to your other devices if Remote Control is on.'));
   box.append(h('p', null, 'Dictation sends your speech to your system\'s maker. A copied block stays on your clipboard, and in its history or sync if you turned them on. Your browser\'s online spell check, if on, sends what you type.'));
   return box;
 }
 
 /* Reset clears every answer on the page and in this browser's store, and
- * keeps what it cleared in memory for ten seconds from the press. Undo is
- * offered only once the pointer or the focus has left the button and come
- * back, so a second press, or a stay on the button, never brings the answers
- * back. Only the button now on the page counts: the redraw after the press
- * moves the focus from the old button, and some browsers report that as a
- * leave. Undo puts the answers back and saves them again. */
+ * keeps what it cleared in memory for ten seconds from the press. For that
+ * long, a button of its own offers Undo, on a row under the buttons: beside
+ * Reset it would move into Reset's place, and a double-click would press it. Undo puts them back and saves them. */
 const UNDO_GRACE_MS = 10000;
-const HOT_SETTLE_MS = 260;
-let undoSnap = null, undoFuse = null, undoLeft = false, undoBack = false, resetHot = false, hotFuse = null, resetEl = null;
-const undoOffered = () => Boolean(undoSnap) && undoLeft && undoBack && resetHot;
-function paintReset() {
-  if (!resetEl) return;
-  const offering = undoOffered();
-  resetEl.replaceChildren(glyph(offering ? 'undo' : 'reset'));
-  resetEl.classList.toggle('armed', offering);
-  named(resetEl, offering ? 'Undo the reset' : undoSnap ? 'Reset. Leave and come back within ten seconds to undo' : 'Reset every answer');
+let undoSnap = null, undoFuse = null, undoEl = null;
+function disarmUndo() {
+  clearTimeout(undoFuse); undoFuse = null; undoSnap = null;
+  if (!undoEl) return;
+  const had = undoEl.contains(document.activeElement);
+  undoEl.remove(); undoEl = null;
+  if (had) [...app.querySelectorAll('button')].find(b => b.pageKey === 'reset')?.focus();
 }
-function disarmUndo() { clearTimeout(undoFuse); undoFuse = null; undoSnap = null; undoLeft = false; undoBack = false; paintReset(); }
 function armUndo(snap) {
   clearTimeout(undoFuse);
-  undoSnap = snap; undoLeft = false; undoBack = false;
+  undoSnap = snap;
   undoFuse = setTimeout(disarmUndo, UNDO_GRACE_MS);
 }
-/* A leave counts once the pointer or the focus comes back after it; until
- * then, a click on the still-focused button is a second press. A redraw's
- * own refocus of the button is no return. */
-function resetHover(on, e) {
-  if (e.target !== resetEl || refocusing) return;
-  clearTimeout(hotFuse); hotFuse = null;
-  if (on) { if (undoLeft) undoBack = true; resetHot = true; paintReset(); return; }
-  if (undoSnap) { undoLeft = true; undoBack = false; }
-  hotFuse = setTimeout(() => { resetHot = false; paintReset(); }, HOT_SETTLE_MS);
+/* It carries Reset's class too, which keeps an agent from pressing it. */
+function undoButton() {
+  undoEl = undoSnap ? h('div', { class: 'undo' }, h('button', { class: 'vl-tool-chip vl-tool-chip--on reset', type: 'button', key: 'undo-reset', on: { click: () => {
+    const s = undoSnap;
+    disarmUndo();
+    S.answers = s.answers; S.edits = s.edits; S.own = s.own; S.picked = s.picked; S.step = null;
+    S.status = 'Undone: your answers are back.';
+    persist();
+    render();
+  } } }, 'Undo reset')) : null;
+  return undoEl;
 }
 function resetButton() {
-  resetEl = h('button', { class: `${ICON} vl-tool-chip--ghost reset`, type: 'button', key: 'reset', on: {
-    mouseenter: e => resetHover(true, e), focus: e => resetHover(true, e),
-    mouseleave: e => resetHover(false, e), blur: e => resetHover(false, e),
+  return named(h('button', { class: `${ICON} vl-tool-chip--ghost reset words`, type: 'button', key: 'reset', on: {
     click: () => {
-      if (undoOffered()) {
-        const s = undoSnap;
-        disarmUndo();
-        S.answers = s.answers; S.edits = s.edits; S.own = s.own; S.picked = s.picked; S.step = null;
-        S.status = 'Undone: your answers are back.';
-        persist();
-        render();
-        return;
-      }
       const had = S.answers.size + S.edits.length > 0;
       const before = { answers: new Map([...S.answers].map(([k, v]) => [k, { ...v }])), edits: S.edits.map(e => ({ ...e })), own: new Set(S.own), picked: new Map(S.picked) };
       Interview.forget(activeStore(), draft);
@@ -4986,12 +5076,10 @@ function resetButton() {
       }
       S.answers = new Map(); S.edits = []; S.own = new Set(); S.picked = new Map(); S.open = null; S.step = null; S.modal = null;
       notes.length = 0;
-      S.status = 'Reset: every answer is cleared from this page, and from what this browser keeps for its address.';
+      S.status = `Reset: every answer is cleared from this page, and from what ${keptIn()} keeps${window.pageLink?.surface === 'mcp-app' ? '' : ' for its address'}.`;
       if (had) armUndo(before);
       render();
-    } } });
-  paintReset();
-  return resetEl;
+    } } }, glyph('reset'), 'Reset'), 'Reset every answer');
 }
 
 function notesEl() {
@@ -5001,7 +5089,7 @@ function notesEl() {
   if (restoredEdits.length) {
     const list = h('ul');
     for (const e of restoredEdits) list.append(h('li', null, describeEdit(e), ' ', h('button', { type: 'button', class: 'text', on: { click: () => act(() => { delete e.restored; S.fresh = 'sign'; }) } }, 'Keep')));
-    box.append(h('div', { class: 'note' }, h('span', null, 'Changes brought back from this browser, each a proposal until you keep it:'), list));
+    box.append(h('div', { class: 'note' }, h('span', null, `Changes brought back from ${keptIn()}, each a proposal until you keep it:`), list));
   }
   return box;
 }
@@ -5019,6 +5107,17 @@ function describeEdit(e) {
   }
 }
 
+/* What signing early means. An unanswered term stays a proposal, and the agent
+ * lists each one before it builds, so the page says it before the press. */
+const termsLeft = () => [...QUESTION.keys()].filter(id => DRAFTED.has(id) && !answered(id)).length;
+const earlyWords = n => `${n} ${n === 1 ? 'term in the letter is' : 'terms in the letter are'} not answered. You can still sign: ${n === 1 ? 'it stays a proposal' : 'each stays a proposal'}, and your agent lists ${n === 1 ? 'it' : 'them'} before it builds anything.`;
+/* Why we are hiring is no term of the letter, and an empty one stops the build. */
+const whyEmpty = () => [...DRAFTED.values()].some(d => d.c.kind === 'why' && !S.answers.has(d.c.id));
+const WHY_EMPTY = 'Why we are hiring is still empty. Nothing is built until you write it.';
+function earlyNote() {
+  return live(h('p', { class: 'early vl-field-note' }), el => { const n = termsLeft(); el.textContent = n ? earlyWords(n) : whyEmpty() ? WHY_EMPTY : ''; el.hidden = !el.textContent; });
+}
+
 function progressEl() {
   const terms = [...QUESTION.keys()].filter(id => DRAFTED.has(id));
   const count = () => terms.filter(answered).length;
@@ -5026,8 +5125,10 @@ function progressEl() {
   const bar = live(h('div'), el => { el.style.width = `${terms.length ? Math.round((100 * count()) / terms.length) : 100}%`; });
   const box = h('div', { class: 'meter' },
     h('div', { class: 'group' }, label, h('span', { class: 'spacer' }),
-      h('button', { type: 'button', key: 'sign', class: S.signing ? 'vl-tool-chip' : 'vl-tool-chip vl-tool-chip--on', on: { click: () => act(() => { S.signing = !S.signing; }) } }, S.signing ? 'Back to the letter' : 'Sign')),
-    h('div', { class: 'progress', aria: { hidden: 'true' } }, bar));
+      live(h('button', { type: 'button', key: 'sign', on: { click: () => act(() => { S.signing = !S.signing; }) } }, S.signing ? 'Back to the letter' : 'Sign'),
+        el => { el.className = S.signing || termsLeft() || whyEmpty() ? 'vl-tool-chip' : 'vl-tool-chip vl-tool-chip--on'; })),
+    h('div', { class: 'progress', aria: { hidden: 'true' } }, bar),
+    S.signing ? null : earlyNote());
   return box;
 }
 
@@ -5087,8 +5188,8 @@ function letter() {
   S.revealFresh = null;
   if (guided && shown < paras.length) sheet.append(nextBar(paras, shown));
   else if (guided) sheet.append(endPrompt(all.length));
-  if (!PLAIN && shown === paras.length) sheet.append(h('div', { class: 'sig' }, 'Signed, when every term is agreed'));
-  return h('div', { class: 'stack' }, h('div', { class: 'behind b2' }), h('div', { class: 'behind b1' }), sheet);
+  if (!PLAIN && shown === paras.length) sheet.append(h('div', { class: 'sig' }, 'Signature'));
+  return h('div', { class: 'stack' }, h('div', { class: 'fan', aria: { hidden: 'true' } }), sheet);
 }
 /** Under the last paragraph shown: how far along, and Next. Next reads
  *  "Skip for now" while a term in that paragraph is still open. */
@@ -5144,7 +5245,7 @@ function nameHeading() {
     ? h('button', { type: 'button', class: 'vl-tool-chip vl-tool-chip--ghost', key: `keep:${x.id}`, on: { click: () => act(() => { keep(x.id); S.fresh = `field:${x.id}:name`; }) } }, 'Keep')
     : null;
   fit(input);
-  return [h('h2', { class: 'vl-h3' }, h('label', { htmlFor: id, class: 'vh' }, 'The name'), input, h('span', null, 'description'), mark, agreeBtn, keepBtn), shapeWarn(() => input.value)];
+  return [h('h2', { class: 'vl-h3' }, h('label', { htmlFor: id, class: 'vl-live' }, 'The name'), input, h('span', null, 'description'), mark, agreeBtn, keepBtn), shapeWarn(() => input.value)];
 }
 /* A one-line field as wide as its text: by its style where the browser can
    size a field to its content, and else by its length in characters. */
@@ -5334,7 +5435,7 @@ function keepAsDrafted(id) {
 function shapeWarn(read, tag = 'div') {
   return live(h(tag, { class: 'warn', aria: { live: 'polite' } }), el => {
     const shapes = Interview.shapesIn(read() || '').filter(s => s !== 'a home folder path');
-    el.textContent = shapes.length ? `This holds ${shapes.join(' and ')}. It is already kept in this browser, and it goes into the block you send. Remove it here unless the contract needs it, and say in chat whether it belongs.` : '';
+    el.textContent = shapes.length ? `This holds ${shapes.join(' and ')}. It is already kept in ${keptIn()}, and it goes into the block you send. Remove it here unless the contract needs it, and say in chat whether it belongs.` : '';
   });
 }
 /** The fields of a live clause, each edited where it sits. */
@@ -5356,7 +5457,7 @@ function fieldsEditor(x) {
     const warn = shapeWarn(() => ctl.value);
     // A kind with one field needs no label beside it: the schedule names it.
     const one = x.kind.fields.length === 1;
-    box.append(h('div', { class: `rec-line${one ? ' one' : ''}` }, h('label', { class: one ? 'vh' : 'rec-k', htmlFor: id }, human(f.name)), h('div', null, ctl, warn)));
+    box.append(h('div', { class: `rec-line${one ? ' one' : ''}` }, h('label', { class: one ? 'vl-live' : 'rec-k', htmlFor: id }, human(f.name)), h('div', null, ctl, warn)));
   }
   if (x.kind.hint) box.append(h('p', { class: 'note' }, x.kind.hint));
   const d = DRAFTED.get(x.id);
@@ -5421,9 +5522,12 @@ function schedulesSheet() {
     if (add) box.append(add);
     sheet.append(box);
   }
-  return h('div', { class: 'stack' }, h('div', { class: 'behind b2' }), h('div', { class: 'behind b1' }), sheet);
+  return h('div', { class: 'stack' }, h('div', { class: 'fan', aria: { hidden: 'true' } }), sheet);
 }
 
+/** Where focus goes once a schedule is gone. Its dialog closes with it, and
+ *  the letter alone draws neither the sheet nor its Add. */
+const afterGone = s => (!S.all ? 'sign' : canAdd(s.kind) ? `addsched:${s.part}` : 'sheet-head');
 function schedule(s, siblings, inModal) {
   const high = s.kind.stakes === 'high';
   const pending = s.entries.filter(x => x.mark === 'Proposed' || (S.answers.get(x.id) || {}).restored).length;
@@ -5434,7 +5538,7 @@ function schedule(s, siblings, inModal) {
   // How many entries are agreed, as "3/5", read out in words. A schedule
   // with every entry agreed also carries its mark's word.
   const n = s.entries.length;
-  const state = h('span', { class: 'count' }, h('span', { aria: { hidden: 'true' } }, `${n - pending}/${n}`), h('span', { class: 'vh' }, `, ${n - pending} of ${n} agreed`),
+  const state = h('span', { class: 'count' }, h('span', { aria: { hidden: 'true' } }, `${n - pending}/${n}`), h('span', { class: 'vl-live' }, `, ${n - pending} of ${n} agreed`),
     pending ? null : markEl(s.entries.some(x => x.mark === 'Decided') ? 'Decided' : 'Confirmed'));
   // A grid row: the letter, the name, the count and the menu share the first
   // line, however the name wraps; the stakes note sits under the name.
@@ -5450,7 +5554,7 @@ function schedule(s, siblings, inModal) {
     at > 0 && ['Move up', () => moveAct(() => { edit({ op: 'move', part: s.part, kind: s.kind.id, to: order.indexOf(siblings[at - 1].kind.id) }); S.fresh = `menu:${s.key}`; })],
     at < siblings.length - 1 && ['Move down', () => moveAct(() => { edit({ op: 'move', part: s.part, kind: s.kind.id, to: order.indexOf(siblings[at + 1].kind.id) }); S.fresh = `menu:${s.key}`; })],
     ['It needs none of these', () => act(() => { edit({ op: 'none', part: s.part, kind: s.kind.id }); for (const x of s.entries) S.answers.delete(x.id); S.fresh = `menu:${s.key}`; })],
-    ['Remove', () => fadeOut(det, () => act(() => { edit({ op: 'remove', part: s.part, kind: s.kind.id }); for (const x of s.entries) S.answers.delete(x.id); S.fresh = `addsched:${s.part}`; }))],
+    ['Remove', () => fadeOut(det, () => act(() => { edit({ op: 'remove', part: s.part, kind: s.kind.id }); for (const x of s.entries) S.answers.delete(x.id); S.fresh = afterGone(s); }))],
   ], `menu:${s.key}`);
   sum.append(menu);
   det.append(sum, body);
@@ -5464,8 +5568,9 @@ function schedule(s, siblings, inModal) {
   }
   if (s.kind.hint) body.append(h('p', { class: 'note' }, s.kind.hint));
   for (const x of s.entries) body.append(record(x, { schedule: s }));
-  const foot = h('div', { class: 'group' },
-    h('button', { type: 'button', class: 'vl-tool-chip', key: `add:${s.key}`, on: { click: () => act(() => addEntry(s.part, s.kind)) } }, 'Add an entry'));
+  const foot = h('div', { class: 'group' }, canAdd(s.kind)
+    ? h('button', { type: 'button', class: 'vl-tool-chip', key: `add:${s.key}`, on: { click: () => act(() => addEntry(s.part, s.kind)) } }, 'Add an entry')
+    : null);
   const toAgree = s.entries.filter(x => DRAFTED.has(x.id) && !DRAFTED.get(x.id).c.none && !S.answers.has(x.id));
   if (!high && !D.shared && toAgree.length) foot.append(h('button', { type: 'button', class: 'vl-tool-chip vl-tool-chip--ghost', key: `agree-all:${s.key}`, on: { click: () => act(() => { for (const x of toAgree) agree(x.id); S.fresh = `add:${s.key}`; }) } }, 'Agree to the rest as drafted'));
   body.append(foot);
@@ -5485,7 +5590,7 @@ function addEntry(part, kind) {
 }
 
 function addSchedule(part) {
-  const free = kinds.kinds.filter(k => k.part === part && k.id !== 'why' && !(k.id === 'name' && PLAIN) && !(k.types && !k.types.includes(draft.type)));
+  const free = kinds.kinds.filter(k => k.part === part && canAdd(k) && k.id !== 'why' && !(k.id === 'name' && PLAIN) && !(k.types && !k.types.includes(draft.type)));
   if (!free.length) return null;
   if (S.adding === part) {
     const id = newDomId();
@@ -5524,7 +5629,7 @@ function record(x, where) {
   if (d && !x.none && !high && (!a || a.restored)) foot.append(h('button', { type: 'button', class: 'text', key: `agree:${x.id}`, on: { click: () => act(() => { agree(x.id); S.fresh = `field:${x.id}:${x.kind.fields[0].name}`; }) } }, 'Agree'));
   if (d && !x.none && a && a.restored) foot.append(h('button', { type: 'button', class: 'text', key: `keep:${x.id}`, on: { click: () => act(() => { keep(x.id); S.fresh = `field:${x.id}:${x.kind.fields[0].name}`; }) } }, 'Keep'));
   if (high && !x.none) foot.append(h('span', { class: 'vl-field-note' }, 'your own words go in chat'));
-  if (x.none) foot.append(h('button', { type: 'button', class: 'text', key: `replace:${x.id}`, on: { click: () => act(() => {
+  if (x.none && canAdd(x.kind)) foot.append(h('button', { type: 'button', class: 'text', key: `replace:${x.id}`, on: { click: () => act(() => {
     if (d) edit({ op: 'remove', id: x.id }); else edit({ op: 'remove', part: partOf(x.id), kind: x.kind.id });
     addEntry(partOf(x.id), x.kind);
   }) } }, 'Replace with an entry'));
@@ -5546,7 +5651,7 @@ function entryMenu(x, s) {
     at > 0 && ['Move up', () => moveAct(() => { edit({ op: 'move', id: x.id, to: same[at - 1][1] }); S.fresh = `menu:${x.id}`; })],
     at < same.length - 1 && ['Move down', () => moveAct(() => { edit({ op: 'move', id: x.id, to: same[at + 1][1] }); S.fresh = `menu:${x.id}`; })],
     kinds.kinds.some(k => k.part === s.part && k.id !== x.kind.id && k.id !== 'why' && !(k.types && !k.types.includes(draft.type))) && ['Change its kind', () => act(() => { S.rekinding = x.id; S.fresh = `rekind:${x.id}`; })],
-    ['Remove', e => fadeOut(e && e.closest ? e.closest('.rec') : null, () => act(() => { edit({ op: 'remove', id: x.id }); S.answers.delete(x.id); S.fresh = `add:${s.key}`; }))],
+    ['Remove', e => fadeOut(e && e.closest ? e.closest('.rec') : null, () => act(() => { edit({ op: 'remove', id: x.id }); S.answers.delete(x.id); S.fresh = s.entries.length === 1 ? afterGone(s) : canAdd(s.kind) ? `add:${s.key}` : `menu:${s.key}`; }))],
   ], `menu:${x.id}`);
 }
 
@@ -5619,9 +5724,7 @@ function signing() {
   const block = Interview.blockText(Interview.blockOf(draft, kinds, hashes, S));
   const restored = [...S.answers.values()].filter(a => a.restored).length;
   const flags = [...S.answers.values()].filter(a => a.flag).length;
-  const terms = [...QUESTION.keys()].filter(id => DRAFTED.has(id));
-  const open = terms.filter(id => !S.answers.has(id)).length;
-  const why = [...DRAFTED.values()].find(d => d.c.kind === 'why');
+  const open = termsLeft();
   const ta = h('textarea', { class: 'vl-textarea block', readOnly: true, value: block, key: 'block', spellcheck: false, aria: { label: 'Your answer block' } });
   const says = words => { S.status = words; document.querySelector('.status').textContent = words; };
   const fold = h('details', { class: 'vl-disclosure vl-disclosure--quiet' },
@@ -5638,6 +5741,7 @@ function signing() {
         says('Sent to your agent.');
         return;
       }
+      if (window.pageLink.wasKept) return;
     }
     try {
       await navigator.clipboard.writeText(block);
@@ -5652,7 +5756,8 @@ function signing() {
   } } }, 'Send to your agent');
   const count = (n, words) => h('div', { class: 'vl-titleblock-cell' }, h('b', null, String(n)), h('span', { class: 'vl-field-note' }, words));
   return h('section', { class: 'vl-sheet signing', aria: { label: 'Signing' } },
-    docHead(h('h2', { class: 'vl-h3' }, 'Here is what you agreed.'), 'The signed copy'),
+    docHead(h('h2', { class: 'vl-h3' }, open ? 'What you have agreed so far.' : 'Here is what you agreed.'), open ? 'Not every term is agreed' : 'The signed copy'),
+    open ? h('p', { class: 'warn' }, earlyWords(open)) : null,
     h('div', { class: 'vl-titleblock tally' },
       count(t.proposalsTaken, 'proposals taken as drafted'),
       count(t.otherPicks, 'other options picked'),
@@ -5661,7 +5766,7 @@ function signing() {
       count(restored, 'restored, not kept yet'),
       count(open, 'terms in the letter not answered')),
     t.proposalsTaken > 0 && t.otherPicks + t.edited === 0 ? h('p', { class: 'warn' }, 'You took every proposal as drafted. That can be right: check that you meant each one.') : null,
-    why && !S.answers.has(why.c.id) ? h('p', { class: 'warn' }, 'Why we are hiring is still empty. Nothing is built until you write it.') : null,
+    whyEmpty() ? h('p', { class: 'warn' }, WHY_EMPTY) : null,
     h('p', { class: 'small' }, 'Back in chat, the agent asks one question at a time on each high-stakes term and each one you flagged.'),
     h('div', { class: 'group' }, send),
     fold);
@@ -5726,11 +5831,29 @@ window.__skillPageHost = {
     hydrateFromStore();
     render();
   },
-  onHydrateState(savedSnapshot) {
-    if (!savedSnapshot || typeof savedSnapshot !== 'object') return;
-    if (savedSnapshot.cleared) return;
-    if (savedSnapshot.entries && typeof savedSnapshot.entries === 'object') {
-      if (!store || (!S.answers.size && !S.edits.length)) {
+  /* `handover` says another copy of this page had it until now, so the host's answers are the newer ones: 'new' when this
+     copy was just opened, 'back' when it had the page before. */
+  onHydrateState(savedSnapshot, handover) {
+    const holds = !!store && S.answers.size + S.edits.length > 0;
+    const entries = savedSnapshot && typeof savedSnapshot === 'object' && !savedSnapshot.cleared && savedSnapshot.entries;
+    if (holds && !handover) {
+      /* This browser's own answers stay, and the host gets them, so a copy opened next has them too. */
+      window.pageLink.saveState(snapshotStore());
+      return;
+    }
+    if (handover === 'back' && !entries) {
+      /* They were reset in the other copy. */
+      Interview.forget(activeStore(), draft);
+      cleared = true;
+      disarmUndo();
+      S.answers = new Map(); S.edits = []; S.own = new Set(); S.picked = new Map(); S.open = null; S.step = null; S.modal = null;
+      notes.length = 0;
+      render();
+      return;
+    }
+    if (entries && typeof entries === 'object') {
+      if (!holds || handover) {
+        if (handover) { S.own = new Set(); S.picked = new Map(); }
         applyStoreSnapshot(savedSnapshot);
         hydrateFromStore();
         render();

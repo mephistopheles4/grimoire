@@ -1,0 +1,4 @@
+# The Examples page is the one list of examples. The pages under /gallery/<name>.html keep their addresses.
+/gallery /examples/ 301
+/gallery/ /examples/ 301
+/gallery/index.html /examples/ 301
