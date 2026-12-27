@@ -24,7 +24,7 @@ function createMultiplayer(given) {
   const WHY = {
     public: 'Nobody can join. Mark this network Private in Windows settings, or use another network.',
     adapter: 'Nobody can join. The room needs one Wi-Fi or Ethernet network.',
-    unread: 'Nobody can join. This computer did not say which network it is on. It tries again by itself.',
+    unread: 'Nobody can join yet. The computer took too long to say which network it is on, as can happen when it is busy. It is asked again every 30 seconds.',
     moved: 'Nobody can join. Go back to the network you turned the room on for, or turn it off and on to use this one.',
     unsupported: 'The room works on Windows, macOS and Linux.',
     port: 'Nobody can join. The phone port is in use.',

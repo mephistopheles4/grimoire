@@ -721,6 +721,30 @@ test('M9, M10: each host holds to one network on macOS and Linux, and not on Win
   }
 });
 
+// Holds incantation C70.
+test('GRIM-830: a slow or failed read closes no room on its one network, but for one after a change of address', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { access, held } = await serve();
+  const check = async () => {
+    const { reads } = held;
+    t.mock.timers.tick(RECHECK_MS);
+    await until(() => held.reads > reads, 'a check reads the network');
+    await new Promise(setImmediate);
+  };
+  held.network = { refused: 'unread' };
+  for (let i = 0; i < 5; i++) await check();
+  assert.ok(access.listening(), 'still open');
+  held.interfaces = 'b';
+  await check();
+  await until(() => isClosedFor(access, 'unread'), 'closed');
+  held.network = at(HOME);
+  await check();
+  await until(() => access.listening() !== undefined, 'the same network opens it again');
+  held.network = at({ ...HOME, router: '192.0.2.2' });
+  await check();
+  await until(() => isClosedFor(access, 'moved'), 'another network closes it at once');
+});
+
 test('M10: as on Windows, a sleep closes nothing', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const { access, port, held } = await serve({ oneNetwork: false });

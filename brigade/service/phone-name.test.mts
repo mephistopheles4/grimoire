@@ -82,6 +82,7 @@ async function open(t: TestContext, { pair = GOOD, settings, lookup, own = CERT,
     counted: what => held.counted.push(what),
     now: () => held.now,
     newCode: () => `ABCD-EF${'GHJKLMNPQRSTUVWXYZ'[held.codes++ % 18]}2`,
+    rereadMs: 0, // `check` knows a check by its read of the network.
     ownName: { roots: [authority.root], lookup: lookup ?? (async () => (held.looked++, held.isHere ? [ADDRESS] : ['192.0.2.7'])) },
     ...(process.env.GRIMOIRE_PHONE_HOST === 'voice' ? { keepsSwitch: false, hostSays: PHONE_HOST_SAYS.service } : {}),
     ...rest,

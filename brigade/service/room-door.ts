@@ -84,6 +84,7 @@ export type DoorOptions = {
   now?(): number
   /** Here for the tests. */
   recheckMs?: number
+  rereadMs?: number
   lookMs?: number
   /** Makes the join code at each `on`. Here for the tests. */
   newCode?(): string
@@ -190,8 +191,11 @@ const SWITCH_MARK = 'brigade\n'
 const STRICT = 'max-age=7776000'
 
 const RECHECK_MS = 30 * 1000
-/** Where Windows marks the network: how many checks in a row may fail to read it before an open room closes. */
-const UNREAD_CHECKS = 2
+/**
+ * Where Windows marks the network: how old the last good read of it may be while the room is open and this computer neither
+ * changed address nor slept. The read starts PowerShell and takes seconds on a busy computer (GRIM-830).
+ */
+const REREAD_MS = 5 * 60 * 1000
 /** How long `off` and `erase` wait for each open page to take the word that the room closed. */
 const CLOSING_MS = 500
 const DROPS_MS = 60 * 1000
@@ -466,13 +470,13 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   /** The wall clock at the last look, and how many sleeps were noticed: a check begun before one opens nothing after it. */
   let lookedAt = now()
   let sleeps = 0
-  /** Checks in a row that could not read the network while the room stayed open, and whether a sleep ended that grace. */
-  let unreadChecks = 0
-  let hasNoGrace = false
-  /** How many long gaps between looks were seen: a check begun before one gives no grace back. */
-  let gaps = 0
-  /** This computer's addresses at the last check that read the network of the open room. */
+  /** Whether this computer slept or changed address since the network was last read well: only a good read keeps the room open then. */
+  let mayHaveMoved = false
+  /** How many sleeps and changes of address were seen: a read begun before one does not settle it. */
+  let moves = 0
+  /** This computer's addresses just before the last good read of the open room's network, and when that was. */
   let atInterfaces: string | undefined
+  let readAt = -Infinity
   /** A new one at each `on`: a page goes back by itself only into the room it was in. */
   let roomMark = randomBytes(8)
   /** One `on`, `off` or check at a time. */
@@ -570,7 +574,6 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   function stop(reason: string): void {
     if (!server) return
     counted(`room: ${reason}`)
-    unreadChecks = 0
     server.close()
     server.closeAllConnections()
     for (const socket of connections) socket.destroy()
@@ -597,6 +600,12 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     }
   }
 
+  /** The computer may be on another network now. */
+  function moved(): void {
+    mayHaveMoved = true
+    moves++
+  }
+
   /**
    * Whether the computer slept since the last look. Then what listens closes at once, outside the queue, and a new check
    * waits its turn. Every look, check and new connection asks, since after a sleep any of them can come first.
@@ -604,11 +613,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   function hasSlept(): boolean {
     const gap = Math.abs(now() - lookedAt)
     lookedAt = now()
-    // No grace for a network that cannot be read after a sleep: the computer may be somewhere else.
-    if (gap > SLEPT_MS) {
-      hasNoGrace = true
-      gaps++
-    }
+    if (gap > SLEPT_MS) moved()
     if (!oneNetwork || !isOn || isClosed || gap <= SLEPT_MS) return false
     sleeps++
     stop('sleep')
@@ -666,7 +671,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   async function check(given?: Network): Promise<void> {
     // Before the wait for the lock: a sleep in it is one that `given` was read before.
     const begun = sleeps
-    const gapsBegun = gaps
+    const movesBegun = moves
     if (!isOn || isClosed) {
       stop('off')
       letGo()
@@ -690,22 +695,27 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     settleWay()
     // A sleep since the check began has closed the room and asked for a check of its own.
     const isStale = () => hasSlept() || sleeps !== begun
-    const network = given ?? (await networkNow())
     if (isStale()) return
+    const isStill = () => server !== undefined && !mayHaveMoved && interfaces() === atInterfaces
+    const seen = interfaces()
+    const isFresh = !oneNetwork && at !== undefined && isStill() && now() - readAt < (options.rereadMs ?? REREAD_MS)
+    const network = given ?? (isFresh && at ? at : await networkNow())
+    if (isStale()) return
+    // A slow or failed read closes no room while nothing says that the computer moved. A place without the router's
+    // hardware address holds only while it is seen.
+    const isUnread = 'refused' in network && network.refused === 'unread'
+    if (isUnread && isStill() && (!oneNetwork || kept?.hardware !== undefined) && (own.context() || (cert && cert.endsAt > now()))) return
     const refused = refusalOn(network)
-    // Where Windows marks the network, one slow or failed read does not close the room, while this computer's addresses are the same.
-    if (!oneNetwork && refused === 'unread' && server && !hasNoGrace && unreadChecks < UNREAD_CHECKS && interfaces() === atInterfaces && (own.context() || (cert && cert.endsAt > now()))) {
-      unreadChecks++
-      return
-    }
     if ('refused' in network || refused) {
       stop(refused ?? 'unread')
       why = refused
       return
     }
-    unreadChecks = 0
-    if (gaps === gapsBegun) hasNoGrace = false
-    atInterfaces = interfaces()
+    if (!isFresh) {
+      if (moves === movesBegun) mayHaveMoved = false
+      atInterfaces = seen
+      readAt = now()
+    }
     const isUp = server !== undefined && at?.address === network.address && at.name === network.name
     own.look(network.address, !isUp)
     settleWay()
@@ -745,6 +755,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     const seen = interfaces()
     if (seen === seenInterfaces) return
     seenInterfaces = seen
+    moved()
     if (!isAsked) void recheck()
   }, options.lookMs ?? LOOK_MS)
   rechecks.unref()
