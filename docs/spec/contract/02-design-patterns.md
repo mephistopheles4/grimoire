@@ -17,7 +17,11 @@ person's go is their approval of the pull request, or their word in chat. See [A
 For a skill, optional schedules keep agreed text verbatim and name the
 clauses it carries out and where it goes. A schedule can go in a section
 of the skill or its references. Heading or file homes let a small
-amendment change only its own text. See [ADR
+amendment change only its own text. On the hiring page, fields declared
+`"markdown": true` in `kinds.json` (`schedule.text` and `example.text`)
+render a formatted Preview via `marked`'s lexer and DOM nodes alone (never
+its HTML renderer), with a Write tab, compact formatting bar, and stacked
+wide editor that leave untouched text byte-for-byte identical. See [ADR
 0071](../../adr/0071-contract-schedules-keep-agreed-text.md).
 
 ## Keep harness formats in bindings

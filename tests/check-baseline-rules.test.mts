@@ -333,6 +333,7 @@ const SHIPPED = {
     ['MP1', '*contract.changelog.md'],
     ['RA2', 'README.md'],
     ['EA3', 'assets/OFL.txt'],
+    ['EA3', 'assets/MARKED-LICENSE.txt'],
     ['AS3', 'references/template.md', 'skills/*/SKILL.md'],
   ],
 };
