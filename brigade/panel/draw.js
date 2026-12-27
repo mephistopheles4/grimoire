@@ -71,7 +71,7 @@ function drawing(motion) {
         const below = node.nextSibling;
         while (at !== node) {
           const other = at;
-          at = next(at.nextSibling);
+          at = at.nextSibling; // What is on its way out goes along, so it does not come first.
           parent.insertBefore(other, below);
         }
       }
