@@ -2,7 +2,7 @@
 
 Read this before each start. A start needs the owner's ask, in any form and anywhere, or a goal that names the work. The model and effort come from the owner's words or process, never from a member's report.
 
-A start whose route the owner's words did not name starts a member: a session the Brigade service starts and runs, on Claude Code as on every other harness. The service turns Remote Control on for a Claude Code member. It turns none on yet for a member on Codex, on Antigravity or on an agent the owner named. A start takes its model and effort as fields of the Brigade mod's `start_member` tool, with no setter, approval card or approval prompt. Start a Desktop session only when the owner's words in the lead's chat name it, for example "as a Desktop session", and then read `references/desktop.md` in place of steps 3 to 7 below. When you lead from the Antigravity or the Codex app, read `references/other-apps.md` first: the start tool, the members' reports, the warning, the report and the route differ there, and no step offers the Desktop start.
+When the owner's words name no route, start a member: a session the Brigade service starts and runs, on Claude Code as on every other harness. The service turns Remote Control on for a Claude Code member. It turns none on yet for a member on Codex, on Antigravity or on an agent the owner named. A start takes its model and effort as fields of the Brigade mod's `start_member` tool, with no setter, approval card or approval prompt. Start a Desktop session only when the owner's words in the lead's chat name it, for example "as a Desktop session", and then read `references/desktop.md` in place of steps 3 to 7 below. When you lead from the Antigravity or the Codex app, read `references/other-apps.md` first: the start tool, the members' reports, the warning, the report and the route differ there, and no step offers the Desktop start.
 
 1. **Before your first launch in this lead,** call the Brigade mod's
    `mcp__grimoire__show_permission_warning` tool, loading it first if it is deferred. It
@@ -59,7 +59,7 @@ A start whose route the owner's words did not name starts a member: a session th
    session may or may not have started, a session may exist: see "When a start
    is refused". Any other refusal says nothing started: see that section too.
 6. **Report the start in chat,** in the form of the example in `SKILL.md`'s "What a good
-   report looks like": the session, its issue, a member, with
+   report looks like": the session, its issue, that it is a member, with
    Remote Control for a Claude Code member alone, its model and effort plainly, the answer's fetch, base and
    install sentences word for word, its mode when it is Bypass and that Remote
    Control did not start when a Claude Code member's did not, where the owner opens it

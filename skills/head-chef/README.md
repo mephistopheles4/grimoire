@@ -23,6 +23,8 @@ to start a session comes from your own process or your request.
 - **Lead:** the session the head chef runs in: a Claude Desktop session, or a
   chat in the Codex app or Antigravity.
 - **Brigade:** the sessions the lead started.
+- **Member:** a session the Brigade service starts and runs, on any app. A
+  Desktop session is the other kind.
 - **Name-back:** the list the head chef shows before an act that cannot be
   undone, naming exactly what it will touch.
 - **Permission warning:** the band above the prompt that says what the head
@@ -63,7 +65,7 @@ page in your browser. Loading the skill opens nothing.
 
 ## What it does
 
-- **Starts each session as a member.** It comes
+- **Starts each session as a member.** A member comes
   with Remote Control when it runs on Claude Code and not yet on another harness.
   It is started with the Brigade start tool, with its name, model and effort as
   fields, so there is no approval card to accept. The Brigade service runs it,
