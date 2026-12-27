@@ -7,8 +7,9 @@
 //   opened                      waits until the person has joined.
 //   voice_mute mute and unmute  this phone's own mute, never the computer's: it sends silence while it holds the mic (S8.3).
 //   voice_mute mute-voice       this phone's own speaker, its Sound switch, never the computer's voice (S8.3, GRIM-327).
-// It also brings the phone's mic and speaker (S8): **Join**, and later **Use this phone**, opens the mic, at that press only,
-// sends 16 kHz samples from /worklet.js on one WebSocket, and plays the lines the computer sends back.
+// It also brings the phone's mic and speaker (S8): **Join**, and later **Use this phone**, opens the mic, and after
+// that press the page opens it again by itself only to mend its sound, or when it comes back in front and hears nothing. It sends 16 kHz samples
+// from /worklet.js on one WebSocket, and plays the lines the computer sends back.
 // While its mic is open the creature can float over other apps (float.js), and with that window open a phone goes on hearing.
 function connectHost() {
   'use strict';
@@ -223,6 +224,7 @@ function connectHost() {
     oneRoom: 'In the same room as another device? Turn Sound off on one of them.',
     mended: "This phone's sound stopped, so it started it again.",
     soundLost: "This phone's sound stopped again. Press Use this phone to try again.",
+    noSound: "This phone's mic gives no sound.",
   };
 
   // --- a mic that gives only silence (GRIM-805) ---
@@ -234,11 +236,12 @@ function connectHost() {
   const SILENT_FLOATING_S = 30;
   /** How long a page back in front waits for sound before it opens its mic again. */
   const FRONT_MS = 3000;
-  /** What is said while the computer takes the mic again is held, at most this many frames of 100 ms, and then sent at most
-   * this many a second: the computer closes a socket that brings more than 64 KiB. */
+  /** What is said while the computer takes the mic again is held, at most this many frames of 100 ms. */
   const MAX_HELD = 100;
+  /** Held frames go up evenly, 3 for every 2 that the mic gives, and never more than 18 in a second: the computer closes a
+   * socket that brings more than 64 KiB in one, which is 20 frames, and a slow network can push two seconds' frames together. */
+  const CATCH_UP = 1.5;
   const MAX_SENT = 18;
-  const CATCH_UP_MS = 3000;
   /** The listener measures the room in the first second of a mic it opens (`floorMs` in gate.mjs) and hears no word in it. So 1.1 s of
    * all but silence goes first, at the lowest level that is not 0, which the listener would skip. */
   const LEAD_IN = 11;
@@ -249,8 +252,9 @@ function connectHost() {
    * `leaves` counts the times the person left, so that a press still under way then brings nothing back, and `opening` is
    * the mic such a press has opened, which goes off as the person leaves. `silentFor` is how many seconds the mic has given
    * nothing but zeros; `isDeaf` says that the computer was told so and hears this phone no more, until there is sound again.
+   * `held` is the frames that wait to go up, `sentAt` when those of the last second went, and `credit` how many may go now.
    */
-  const sound = { takes: 0, leaves: 0, down: undefined, mark: undefined, mic: undefined, isMine: false, isMuted: false, isMutedAtPc: false, isBusy: false, silentFor: 0, isDeaf: false, held: [], sentAt: [], caughtUpAt: 0, ctx: undefined, stream: undefined, socket: undefined, plays: new Map(), voices: new Map(), isOn: localStorage.getItem('sound') !== 'off' };
+  const sound = { takes: 0, leaves: 0, down: undefined, mark: undefined, mic: undefined, isMine: false, isMuted: false, isMutedAtPc: false, isBusy: false, silentFor: 0, isDeaf: false, held: [], sentAt: [], credit: 0, ctx: undefined, stream: undefined, socket: undefined, plays: new Map(), voices: new Map(), isOn: localStorage.getItem('sound') !== 'off' };
   const person = el('input', { id: 'phone-person', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'go' });
   const asked = el('div', { class: 'asked' }, el('label', { for: 'phone-person' }, "Who's speaking?"), person, el('p', { class: 'hint small soft' }, 'Leave it empty to go on showing as Guest and a number.'));
   const useButton = el('button', { class: 'button main', type: 'button' }, 'Use this phone');
@@ -298,7 +302,7 @@ function connectHost() {
    * person's own mute is kept apart, so the speaker back on gives the mic back as it was.
    */
   const isMicOff = () => sound.isMuted || !sound.isOn;
-  const drawHolds = () => (holds.textContent = sound.down ? '' : sound.isMine ? (sound.isMutedAtPc ? SAYS.mutedAtPc : SAYS.micOn) : sound.socket ? SAYS.listening : '');
+  const drawHolds = () => (holds.textContent = sound.down ? '' : sound.isMine ? (sound.isMutedAtPc ? SAYS.mutedAtPc : sound.isDeaf ? SAYS.noSound : SAYS.micOn) : sound.socket ? SAYS.listening : '');
   function drawBar() {
     shown(asked, !sound.isMine && localStorage.getItem('guest') === 'yes');
     shown(useButton, !sound.isMine);
@@ -327,12 +331,11 @@ function connectHost() {
   /** The page's own look at the computer, which its timers cannot bring while it is hidden; `isNow` asks for one at once. */
   let onBeat = () => {};
 
-  /** Forgets what was said of the mic's silence: the mic is another one, or none. */
-  const hearsAnew = { silentFor: 0, isDeaf: false };
+  /** The silence of a mic that has just opened, or of none. */
+  const NOT_SILENT = { silentFor: 0, isDeaf: false };
   function dropHeld() {
     sound.held = [];
-    sound.sentAt = [];
-    sound.caughtUpAt = 0;
+    sound.credit = 0;
   }
 
   /** Lets go of this phone's mic and sound: the mic, the socket and what plays, and says why. */
@@ -340,7 +343,7 @@ function connectHost() {
     const { ctx, stream, socket } = sound;
     endRetries();
     // The phone's own mute stays as the person set it, for its next take of the mic (S8.3).
-    Object.assign(sound, { ...hearsAnew, isMine: false, isMutedAtPc: false, ctx: undefined, stream: undefined, mic: undefined, socket: undefined });
+    Object.assign(sound, { ...NOT_SILENT, isMine: false, isMutedAtPc: false, ctx: undefined, stream: undefined, mic: undefined, socket: undefined });
     dropHeld();
     sound.plays.clear();
     sound.voices.clear();
@@ -429,6 +432,7 @@ function connectHost() {
   /** The socket closed and nobody here ended it. The mic stays open in the same stream; what it hears now goes nowhere. */
   function lose(since = Date.now(), tries = 0) {
     Object.assign(sound, { socket: undefined, isMutedAtPc: false });
+    dropHeld();
     sound.voices.clear();
     const down = sound.down = { since, tries };
     down.patience = setTimeout(closeMic, since + MIC_WAIT_MS - Date.now());
@@ -450,7 +454,7 @@ function connectHost() {
       bad.textContent = SAYS.reconnecting;
     }
     sound.stream?.getTracks().forEach(track => track.stop());
-    Object.assign(sound, { ...hearsAnew, isMine: false, stream: undefined, mic: undefined });
+    Object.assign(sound, { ...NOT_SILENT, isMine: false, stream: undefined, mic: undefined });
     dropHeld();
     drawBar();
   }
@@ -482,6 +486,8 @@ function connectHost() {
     bad.textContent = '';
     if (!sound.isMine) return drawBar();
     if (sound.mic) sendUp(sound.mic, socket);
+    // A mic that still gives nothing is not taken again: its first sound does that.
+    if (sound.isDeaf && sound.silentFor > 0) return drawBar();
     await takeAgain(socket, down);
   }
 
@@ -505,7 +511,7 @@ function connectHost() {
       socket.close();
       return lose(since, tries);
     }
-    if (sound.isDeaf && sound.silentFor === 0) catchUp();
+    if (sound.isDeaf) sound.held.unshift(...leadIn());
     sound.isDeaf = false;
     drawBar();
   }
@@ -554,7 +560,7 @@ function connectHost() {
   async function hearOn(why) {
     const { ctx, stream } = sound;
     stream?.getTracks().forEach(track => track.stop());
-    Object.assign(sound, { ...hearsAnew, isMine: false, isMutedAtPc: false, stream: undefined });
+    Object.assign(sound, { ...NOT_SILENT, isMine: false, isMutedAtPc: false, stream: undefined });
     dropHeld();
     bad.textContent = why;
     showPop();
@@ -619,34 +625,28 @@ function connectHost() {
   function sendUp(mic, socket) {
     mic.port.onmessage = ({ data }) => {
       if (typeof data === 'string') return told(data);
+      // What it hears with no line goes nowhere (C86).
+      if (sound.down || socket?.readyState !== WebSocket.OPEN) return;
       const frame = isMicOff() ? new ArrayBuffer(data.byteLength) : data;
-      if (sound.isDeaf) {
-        // From the first sound on it is kept, until the computer hears this phone again.
-        if (sound.silentFor === 0 && sound.held.length < MAX_HELD) sound.held.push(frame);
-      } else if (socket.readyState !== WebSocket.OPEN) return;
-      else if (sound.caughtUpAt === 0) socket.send(frame);
-      else {
+      if (!sound.isDeaf) {
         sound.held.push(frame);
         pour(socket);
-      }
+      // From the first sound on it is kept, until the computer hears this phone again.
+      } else if (sound.silentFor === 0 && sound.held.length < MAX_HELD) sound.held.push(frame);
     };
   }
 
-  /** What was held goes first, after the lead-in, with what comes meanwhile behind it. */
-  function catchUp() {
-    sound.held.unshift(...leadIn());
-    sound.sentAt = [];
-    sound.caughtUpAt = Date.now() + CATCH_UP_MS;
-    if (sound.socket?.readyState === WebSocket.OPEN) pour(sound.socket);
-  }
+  /** Sends what waits, oldest first, as one frame of the mic comes: that one alone, or a little more while there is something to catch up on. */
   function pour(socket) {
     const now = Date.now();
-    sound.sentAt = sound.sentAt.filter(at => now - at < 1000);
-    while (sound.held.length > 0 && sound.sentAt.length < MAX_SENT) {
+    sound.sentAt = sound.sentAt.filter(at => Math.abs(now - at) < 1000);
+    sound.credit = Math.min(sound.credit + CATCH_UP, 2);
+    while (sound.held.length > 0 && sound.credit >= 1 && sound.sentAt.length < MAX_SENT) {
       socket.send(sound.held.shift());
       sound.sentAt.push(now);
+      sound.credit--;
     }
-    if (sound.held.length === 0 && now >= sound.caughtUpAt) dropHeld();
+    if (sound.held.length === 0) sound.credit = 0;
   }
 
   /** The worklet's words (worklet.js). */
@@ -663,27 +663,29 @@ function connectHost() {
     if (document.hidden && sound.silentFor >= (float.isOpen() ? SILENT_FLOATING_S : SILENT_S)) goDeaf();
   }
 
-  /** The last word to the computer that this phone hears nothing: a take goes only after it. */
-  let leaving;
+  /** The call that tells the computer that this phone hears nothing: a take goes only after it. */
+  let deafTold;
   /** The mic gives nothing: the computer is told, so this phone does not stand as listening. The stream and the socket stay, and lines go on playing. */
   function goDeaf() {
     if (sound.isDeaf || !sound.isMine || sound.isBusy || sound.down) return;
     sound.isDeaf = true;
     dropHeld();
-    leaving = ask('phone_leave', {});
+    deafTold = ask('phone_leave', {});
     drawBar();
   }
   async function hearAgain() {
     // With the line down, the take that comes with the next line does it.
     if (!sound.isDeaf || sound.isBusy || sound.down) return;
     const { socket } = sound;
-    await leaving;
+    await deafTold;
     if (sound.isDeaf && !sound.isBusy && !sound.down && sound.socket === socket) await takeAgain(socket);
   }
+  /** Whether the mic has given nothing for all but the whole of the wait that ends now, with the page in front. */
+  const isStillSilent = () => !document.hidden && sound.isMine && sound.silentFor * 1000 >= FRONT_MS - 1000;
   /** Back in front and still nothing: the mic is opened again, with no press, and where that fails the page says what to press. */
   async function openAgain() {
+    if (!isStillSilent()) return;
     const { ctx, stream: old } = sound;
-    if (!sound.isDeaf || sound.silentFor === 0 || document.hidden) return;
     const isSame = () => sound.isMine && sound.ctx === ctx && sound.stream === old;
     let stream;
     try {
@@ -694,12 +696,18 @@ function connectHost() {
       old.getTracks().forEach(track => track.stop());
       Object.assign(sound, { stream, mic });
       sendUp(mic, sound.socket);
+      // The new mic gives nothing either: the page says so, with what to do.
+      setTimeout(() => isStillSilent() && goDeaf(), FRONT_MS);
     } catch {
       stream?.getTracks().forEach(track => track.stop());
       if (isSame()) void hearOn(SAYS.mic);
     }
   }
-  document.addEventListener('visibilitychange', () => !document.hidden && sound.isDeaf && setTimeout(openAgain, FRONT_MS));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) setTimeout(openAgain, FRONT_MS);
+    // Only the silence while it is away counts.
+    else if (!sound.isDeaf) sound.silentFor = 0;
+  });
 
   /** Repairs this phone's sound when it stops under it (mic-sound.js), with its mic while this phone holds one. */
   const { keep } = parts.keeper(sound, {
@@ -740,7 +748,7 @@ function connectHost() {
       if (sound.leaves !== leaves) throw new Error('left');
       socket = await open('/socket');
       if (sound.leaves !== leaves) throw new Error('left');
-      Object.assign(sound, { ...hearsAnew, ctx, stream, mic, opening: undefined });
+      Object.assign(sound, { ...NOT_SILENT, ctx, stream, mic, opening: undefined });
       keep(ctx);
       swap(socket);
       sendUp(mic, socket);

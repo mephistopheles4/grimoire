@@ -22,7 +22,7 @@ const SILENCE = '0'.repeat(24);
 const on = (word: string, digits = SILENCE) => ({ state: 'on', mic: { stamp: 1, word: word === 'muted' ? 'listening' : word, digits, voice: word === 'muted' ? 'muted' : 'on' }, heard: '', said: ['Hi.'], missed: [], notices: [] });
 
 /** The page with its picture. \`pictures\` holds what each one was drawn from: where the parts lie and how big they are, the colours and the rings. */
-async function openPage(view: any, { isCalm = false, colours = LIGHT, card = 'ANGLE (a graphics card)' } = {}) {
+async function openPage(view: any, { isCalm = false, colours = LIGHT, card = 'ANGLE (a graphics card)', more = '' } = {}) {
   const pictures: any[] = [];
   const given: Record<string, any> = {};
   const gl = new Proxy({
@@ -53,14 +53,14 @@ async function openPage(view: any, { isCalm = false, colours = LIGHT, card = 'AN
   };
   const server = { view };
   const tools = { voice_view: () => server.view, voice_next: () => new Promise(() => {}) };
-  const opened = await openDocument({ script, roots: ['page', 'live', 'creature'], data: { 'page-key': 'b'.repeat(32), 'page-host': 'antigravity' }, tools, around });
+  const opened = await openDocument({ script: script + more, roots: ['page', 'live', 'creature'], data: { 'page-key': 'b'.repeat(32), 'page-host': 'antigravity' }, tools, around });
   /** How many pictures come in that time. */
   const during = async (ms: number) => {
     const before = pictures.length;
     await opened.passed(ms);
     return pictures.length - before;
   };
-  return { ...opened, server, pictures, during, asked: () => opened.callsOf('voice_view').length };
+  return { ...opened, gl, server, pictures, during, asked: () => opened.callsOf('voice_view').length };
 }
 
 /** How big all its parts are together. */
@@ -170,4 +170,29 @@ test('claim 13: while the creature moves the page asks for each digit, and with 
     const looks = asked() - before;
     assert.ok(looks >= least && looks <= most, `${looks} looks in five seconds`);
   }
+});
+
+// Holds incantation C146.
+test('GRIM-805: a creature made for the window draws at each beat, also in a hidden page, and gives its parts and colours once the card is gone', async () => {
+  const { page, gl, passed } = await openPage(on('listening'), { more: '\nwindow.make = createCreature;' });
+  const lost = new Map<string, any>();
+  const canvas = Object.assign(page.createElement('canvas'), { getContext: () => gl, addEventListener: (name: string, act: any) => lost.set(name, act), getBoundingClientRect: () => ({ left: 0, top: 0, width: 360, height: 270 }) });
+  const drawn: any[] = [];
+  const creature = page.window.make(canvas, { drawn: (plain: unknown) => drawn.push(plain) });
+  const home = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 360, height: 198 }) };
+  creature.set({ state: 'speaking', digits: SILENCE, home, isAwake: true, isShown: true });
+  page.hidden = true;
+  await passed(500);
+  drawn.length = 0;
+  await passed(500);
+  assert.equal(drawn.length, 0, 'no picture but at a beat');
+  creature.beat();
+  assert.deepEqual(drawn, [undefined], 'the card has drawn it');
+  lost.get('webglcontextlost')({ preventDefault() {} });
+  assert.equal(canvas.hidden, false);
+  await passed(50);
+  creature.beat();
+  const { parts, colours } = drawn[1];
+  assert.ok(parts.length > 4 && parts.every(({ x, y, rx, ry }: any) => [x, y, rx, ry].every(Number.isFinite)));
+  assert.equal(colours.length, 4);
 });

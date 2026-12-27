@@ -146,9 +146,9 @@ function createFloat(given) {
   return {
     row: (h, name) => can && h('div', { key: 'float', class: 'row float-row' },
       h('button', { key: 'button', id: 'float-button', type: 'button', class: 'button', onclick: () => (isLive ? close() : void open()) }, isOpen ? 'Close the window' : `Float ${name}`),
-      h('p', { key: 'says', class: 'small soft', role: 'status' }, isFailed
-        ? 'The browser did not open the window. Press again, or keep this page in front to go on talking.'
-        : `${name} goes on hearing you over other apps while its window is open. It stops when the phone is locked.`)),
+      isFailed
+        ? h('p', { key: 'failed', class: 'small', role: 'alert' }, 'The browser did not open the window. Press again, or keep this page in front to go on talking.')
+        : h('p', { key: 'says', class: 'small soft' }, `${name} goes on hearing you over other apps while its window is open. It stops when the phone is locked.`)),
     show(next) {
       reading = next;
       if (isLive && stage) tell(true);

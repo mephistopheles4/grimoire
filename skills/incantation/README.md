@@ -362,7 +362,8 @@ address and the link.
 **Keep talking while you use another app.** Press **Float Wisp** on the phone's page. Wisp then stands in a small
 window over your other apps, shows whether it listens, thinks or speaks, and goes on hearing you. Close the window, mute, or
 press **Leave the room** to end that. It stops when the phone is locked. When the phone cuts the mic off, the computer
-stops counting that phone as listening, and the mic opens again when you come back to the page.
+stops counting that phone as listening. It hears you again at the next sound, or once you are back on the page, which says
+what to do if the mic does not open.
 
 The button shows only while the phone holds the mic, in a browser that can float a window, such as Chrome on
 Android. On an iPhone it has not been tried.

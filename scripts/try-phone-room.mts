@@ -122,7 +122,7 @@ const room = openRoom({
   voice: () => ({
     isOn: () => true, view: () => ({ mic: { stamp: 1, word, digits, voice: 'on' }, said: [], lines }),
     stop: async () => said('Stop voice was pressed; this room stays on'),
-    settings: async () => ({ refused: 'This try has no settings.' }), chats: async () => ({ data: { chats: [], canJoin: [] } }),
+    settings: async () => ({ refused: 'This try has no settings.\nNEXT: Change them on the page of your own Incantation.' }), chats: async () => ({ data: { chats: [], canJoin: [] } }),
   }) as unknown as RoomVoice,
   app: 'codex',
   chatName: () => 'Pip',

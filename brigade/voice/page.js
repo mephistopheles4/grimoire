@@ -452,10 +452,11 @@
 
   const MIC = { 'no sound': 'The mic gives no sound', starting: 'The mic is opening', stopping: 'The mic is off', 'no answer': 'The mic may be open', on: 'The mic may be open', muted: 'The mic is muted' };
   const HINTS = {
+    'no sound': 'Talk, and it hears you again by itself. If it does not, another app may have the mic: close that app, then leave this page and come back.',
     starting: 'The voice warms up, which can take a minute. Wait for the greeting before you talk.',
     stopping: 'The last words are on their way to the chat.',
   };
-  const wordNow = () => (isSilent() ? 'no answer' : view.state === 'closing' ? 'stopping' : view.state === 'starting' ? 'starting' : host.isDeaf?.() ? 'no sound' : (mic?.word ?? 'on'));
+  const wordNow = () => (isSilent() ? 'no answer' : view.state === 'closing' ? 'stopping' : view.state === 'starting' ? 'starting' : host.isDeaf?.() && mic?.word === 'listening' ? 'no sound' : (mic?.word ?? 'on'));
   const capital = word => word[0].toUpperCase() + word.slice(1);
 
   // --- who is speaking (I41; incantation C55) ---
@@ -541,7 +542,7 @@
         // GRIM-429 S3.3a: on every page in the room, a phone's included, so everyone in the room knows their words are kept.
         view.debug === true && h('span', { key: 'debug', class: 'debug-badge', title: 'Debug mode: the words heard are being kept on the host\'s computer.' }, 'Debug mode'),
         isInRow && speakers,
-        h('span', { key: 'mic-state', class: 'small soft' }, MIC[word] ?? 'The mic is open', view.state === 'on' && !isSilent() && isVoiceMuted && '. The voice is muted', view.inPane === true && ' ', popOut())),
+        h('span', { key: 'mic-state', class: 'small soft' }, MIC[host.isDeaf?.() && word !== 'muted' ? 'no sound' : word] ?? 'The mic is open', view.state === 'on' && !isSilent() && isVoiceMuted && '. The voice is muted', view.inPane === true && ' ', popOut())),
       creature.hasPicture && h('div', { key: 'home', class: 'home' }, !isInRow && speakers),
       HINTS[word] && h('p', { key: 'hint', class: 'soft' }, HINTS[word]),
       word !== 'stopping' && h('div', { key: 'mutes', class: 'row mutes' },
