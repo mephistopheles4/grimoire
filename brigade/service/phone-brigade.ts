@@ -22,7 +22,7 @@ export const ROOM_TOOL = 'panel_room'
 /** All that a phone may call: a new call of the page reaches no phone until it is named here, or in `NOT_ON_A_PHONE`. */
 export const PHONE_TOOLS: readonly string[] = [
   'panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin',
-  'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_send_line', ROOM_TOOL,
+  'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_clear_history', 'panel_send_line', ROOM_TOOL,
 ]
 /** What the page has on this computer alone: two that open something there that a phone opens by itself, or has no use for. */
 export const NOT_ON_A_PHONE: readonly string[] = ['panel_popout', 'panel_open_link']

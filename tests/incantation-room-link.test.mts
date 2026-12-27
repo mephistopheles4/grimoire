@@ -9,7 +9,7 @@ import { existsSync, readFileSync, readdirSync, utimesSync, writeFileSync } from
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { SPINNERS, ask, readChannel, say, waitLines } from '../skills/incantation/scripts/listen.mjs';
-import { ROOM_VOICES, VOICES, freeVoices, observeDir, runDir, settingsPath, tracePath } from '../skills/incantation/scripts/lib.mjs';
+import { FAMILIAR_PRESETS, ROOM_VOICES, VOICES, freeVoices, observeDir, runDir, settingsPath, tracePath } from '../skills/incantation/scripts/lib.mjs';
 import { messageOf, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
 import { openRoom as openServiceRoom } from '../brigade/service/room.ts';
 import { HANG_MS, LISTEN, asked, byNow, cli, comes, heldRig, joinPipe, quiet, rig, until, wait } from './incantation-listen-fixture.mts';
@@ -566,7 +566,7 @@ test('when voice ends Chef is told', async t => {
 test('the cue after a turn for Chef is in Chef\'s voice, and after one for Wisp in Wisp\'s', async t => {
   const r = await roomRig(t);
   await r.join();
-  await until(() => r.engine.synthesized.filter((text: string) => SPINNERS.includes(text)).length === 10, 'both chats\' cues are made');
+  await until(() => r.engine.synthesized.filter((text: string) => SPINNERS.includes(text)).length === 2 * FAMILIAR_PRESETS.wisp.cues.length, 'both chats\' cues are made');
   await r.says('Chef, count the files.');
   r.push(1000, 70);
   await until(() => r.player.spinners.length === 1, 'a cue plays');

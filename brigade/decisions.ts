@@ -386,7 +386,7 @@ export function changedTodos(previous: readonly TodoShape[] | undefined, next: r
 }
 
 /** The ids of the waiting entries in a log that no entry answers; none for no log. */
-export function openWaitIds(log: DecisionLog | undefined): ReadonlySet<string> {
+export function openWaitIds(log: Pick<DecisionLog, 'entries'> | undefined): ReadonlySet<string> {
   const open = new Set<string>()
   for (const e of log?.entries ?? []) if (e.waiting) open.add(e.id)
   for (const e of log?.entries ?? []) if (e.answers !== '') open.delete(e.answers)
@@ -962,8 +962,52 @@ export const entryKey = ({ id, at }: { id: string; at: number }) => `${id} ${at}
 /** What a page chose of what there is to see. `skipped` holds entry keys. */
 export type Wanted = { historyPages?: unknown; search?: unknown; skipped?: unknown }
 
-/** The decisions of a lead's view, out of its own log and archive and the states of their entries. */
-export function shownDecisions({ logs, states }: { logs: readonly ReadLog[]; states: ReadonlyMap<string, MarkState> }, lead: string, { historyPages, search, skipped }: Wanted) {
+/** A lead's log and archive as they were read, with the states of their entries. */
+type Read = { logs: readonly ReadLog[]; states: ReadonlyMap<string, MarkState> }
+
+/** Where History was cleared: the newest entry then, and the keys of the entries that still waited, which stay. */
+export type Cleared = { id: number; at: number; kept: string[] }
+
+/** Whether nothing waits on an entry: it is read, not flagged, and no question without an answer. */
+function settledBy({ logs, states }: Read): (row: Row) => boolean {
+  const open = openWaitIds({ entries: rowsOf(logs).map(({ entry }) => entry) })
+  return row => {
+    const { id, source } = row.entry
+    const state = states.get(rowKey(row))
+    return (source === 'owner' || source === 'pane' || isRead(state)) && state !== 'flagged' && !open.has(id)
+  }
+}
+
+/** The mark that clears History now. */
+export function clearedNow(read: Read): Cleared {
+  const rows = rowsOf(read.logs)
+  const isSettled = settledBy(read)
+  return {
+    id: rows.reduce((most, { entry }) => Math.max(most, Number(entry.id)), 0),
+    at: rows.reduce((most, { entry }) => Math.max(most, entry.at), 0),
+    kept: rows.filter(row => !isSettled(row)).map(({ entry }) => entryKey(entry)),
+  }
+}
+
+/** The logs without the entries that a clear hides from History. One that waits again since then shows. */
+function withoutCleared(read: Read, { id, at, kept }: Cleared): ReadLog[] {
+  const isSettled = settledBy(read)
+  const stays = new Set(kept)
+  const isHidden = (row: Row) => Number(row.entry.id) <= id && row.entry.at <= at && !stays.has(entryKey(row.entry)) && isSettled(row)
+  return read.logs.map(one => ({ ...one, log: { ...one.log, entries: one.log.entries.filter(entry => !isHidden({ sid: one.sid, writer: one.writer, entry })) } }))
+}
+
+/** What a page alone has of the decisions, beside what the lead's own view has too. */
+function forPage(read: Read, history: readonly ReadLog[]) {
+  const [all, left] = [rowsOf(read.logs), rowsOf(history)]
+  const level = all.filter(({ entry: { source } }) => source === 'owner' || source === 'pane').sort(oldestFirst).at(-1)
+  return { counts: { cleared: all.length - left.length, clearable: left.filter(settledBy(read)).length }, ...(level ? { levelSource: level.entry.source } : {}) }
+}
+
+/** The decisions of a lead's view, out of its own log and archive and the states of their entries. A page gives `cleared`,
+ *  null when nothing is, and a search looks through what was cleared too. Without it History is whole. */
+export function shownDecisions(read: Read, lead: string, { historyPages, search, skipped }: Wanted, cleared?: Cleared | null) {
+  const { logs, states } = read
   const words = searchWords(typeof search === 'string' ? search : '')
   const skips = new Set(Array.isArray(skipped) ? skipped.slice(0, MAX_ENTRIES).map(key => `${lead} ${key}`) : [])
   const pages = Number.isInteger(historyPages) ? Math.min(Math.max(historyPages as number, 1), (MAX_ENTRIES + MAX_ARCHIVE_ENTRIES) / HISTORY_PAGE) : 1
@@ -975,7 +1019,9 @@ export function shownDecisions({ logs, states }: { logs: readonly ReadLog[]; sta
   }
   const queue = reviewCards(logs, lead, states, skips, words)
   const all = markAllSet(reviewCards(logs, lead, states, new Set(), []).cards)
-  const history = historyRows(logs, words, pages)
+  const uncleared = cleared ? withoutCleared(read, cleared) : logs
+  const page = cleared === undefined ? undefined : forPage(read, uncleared)
+  const history = historyRows(words.length > 0 ? logs : uncleared, words, pages)
   const flagged = flaggedRows(logs, states, words)
   return {
     toReview: queue.head ? { entry: shown(queue.head), ...(queue.answer ? { answer: shown(queue.answer) } : {}), place: queue.n } : null,
@@ -985,7 +1031,9 @@ export function shownDecisions({ logs, states }: { logs: readonly ReadLog[]; sta
     counts: {
       toReview: queue.total, toReviewInAll: all.total, history: history.total, unread: reviewQueue(logs, states, new Set(), []).total,
       flagged: flagged.length, flaggedInAll: flaggedRows(logs, states, []).length, inAll: rowsOf(logs).length,
+      ...page?.counts,
     },
+    ...(page?.levelSource === undefined ? {} : { levelSource: page.levelSource }),
     markAllDigest: all.hash,
     markAllCount: all.n,
   }

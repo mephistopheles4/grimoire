@@ -61,6 +61,10 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C12.** Mark all as read takes everything under To review in this session's log, and a press whose set has moved marks nothing.
 
+**C184.** **Clear history**, by the open History heading, hides the settled decisions from History on every page of that lead, for the owner and whoever joined the phone room, with no question first. **Show N cleared** brings them all back. The service keeps it through a restart, for the 50 leads cleared last, and a mark it cannot read hides nothing. A search looks through the cleared ones too. The decision log and the lead's own `view` stay whole, and `view` doesn't say that anything was cleared.
+
+**C185.** A clear hides no question without an answer and no unread or flagged decision, and changes nothing in To review or Flagged. A decision that waited at the clear stays in History once it is read, until the next clear. One that is flagged after a clear shows in History again.
+
 ## Notes to the lead
 
 **C13.** A working member whose session vanishes, or whose run ends done or failed, with no report is noted to the lead once, after the grace period, in fixed text, and one that only goes idle is not (GRIM-645); a report or a new send re-arms or stops the note.

@@ -30,7 +30,7 @@ state. It holds one call for the snapshot, which the service answers on a
 change. A Claude Code lead's mod holds one too, for its pull request watch and
 `read_context`, and makes it, and its report of the lead's state, through one
 client that meets a missing service, a refusal and a bad answer the same way each
-time. The service keeps which cards are dismissed, for every page of a lead. A press on
+time. The service keeps which cards are dismissed and where History was cleared, for every page of a lead. A press on
 the page for a Claude Code lead goes to that lead's mod, which checks it against its own files,
 writes it there and reports.
 [What each adapter reads](../brigade-service/02-design-patterns.md#a-leads-view-is-gathered-once) ·

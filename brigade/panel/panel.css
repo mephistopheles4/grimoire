@@ -199,6 +199,8 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .undo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0 0 6px; }
 .rows > .undo { margin: 0; }
 .view > .text-button { margin-top: 12px; }
+/* Its words start where the rows do. */
+#show-cleared { margin-left: -6px; }
 
 /* What moves by the style sheet alone, and what motion.js puts in the page (X6). */
 #panel .box { transition: background-color 200ms, border-color 200ms; }

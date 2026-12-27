@@ -26,7 +26,7 @@ const PAGE = 'ui://brigade/panel.html';
 const READS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages'];
 const PRESSES = [
   'panel_send_member', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member',
-  'panel_take_over', 'panel_open_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_open_browser', 'panel_send_line',
+  'panel_take_over', 'panel_open_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_clear_history', 'panel_open_browser', 'panel_send_line',
 ];
 const DRAWS = { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }, clientInfo: { name: 'claude-code', version: '2.1.358' } };
 

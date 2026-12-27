@@ -75,7 +75,8 @@ export type ViewDecisions = {
   flagged: ViewEntry[]
   history: ViewEntry[]
   hasMoreHistory: boolean
-  counts: { toReview: number; toReviewInAll: number; history: number; unread?: number; flagged?: number; flaggedInAll?: number; inAll?: number }
+  counts: { toReview: number; toReviewInAll: number; history: number; unread?: number; flagged?: number; flaggedInAll?: number; inAll?: number; cleared?: number; clearable?: number }
+  levelSource?: string
   markAllDigest: string
   markAllCount: number
 }

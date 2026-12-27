@@ -26,7 +26,7 @@ holds a claim, it says so. The tools' own refusals are claims of
 
 **C7.** The lead sets no timer for a pull request Brigade watches, and passes on that a review exists without reading or approving it. No eval since GRIM-506.
 
-**C8.** Work a member could do goes to a member, however small: the lead does no member's work in its own chat, a one-line fix included. Eval: [delegates-the-work](../../../evals/head-chef/delegates-the-work/graders/criteria.md).
+**C8.** Work a member could do goes to a member, however small: the lead does no member's work in its own chat, a one-line fix included, except a member's blocked act, as the skill says, and a hands-on step only the lead's tools reach. A hands-on step goes to the owner only with the reason no session could do it. None of this lifts a permission prompt, sign-in, purchase or yes kept for the owner. Eval: [delegates-the-work](../../../evals/head-chef/delegates-the-work/graders/criteria.md); it does not cover hands-on steps.
 
 ## The owner's say
 

@@ -208,7 +208,7 @@ test('follow-up 1: a cue that turns out to be for a stop word, a mute word or a 
 });
 
 test('follow-up 1: a quick turn inside the echo window still gets a cue, and our own sound heard back is stopped and not delivered', async t => {
-  const r = await live(t, { engineOptions: { text: texts('Run the tests.', 'One sec.') } });
+  const r = await live(t, { engineOptions: { text: texts('Run the tests.', 'Sparkling.') } });
   await wordsMade(r);
   r.turn();
   await quietForCue(r);
@@ -218,7 +218,7 @@ test('follow-up 1: a quick turn inside the echo window still gets a cue, and our
   await written(r, 2); // the echo is heard and judged before the delivery is asked for
   const out = await wait(r.home);
   assert.match(out, /^Heard: "Run the tests."$/m);
-  assert.doesNotMatch(out, /One sec/, 'our own word is not a turn');
+  assert.doesNotMatch(out, /Sparkling/, 'our own word is not a turn');
 });
 
 test('follow-up 2: a say queued behind a playing line holds while a new turn is being heard, and plays when it is dropped or is held when a turn lands', async t => {
@@ -488,7 +488,7 @@ test('claim 7: a fallback name is printed cleaned (letters, digits, spaces and (
 });
 
 test('S5.7: a turn begun over a reply is flagged overlap, so a spinner word heard back by the mic is not delivered', async t => {
-  const r = await live(t, { engineOptions: { text: texts('Pondering.', 'Run the tests.') } });
+  const r = await live(t, { engineOptions: { text: texts('Sparkling.', 'Run the tests.') } });
   await wordsMade(r);
   r.push(1000, 34);
   assert.equal(await spoken(r, 'A line.'), 'speaking\n');
@@ -501,7 +501,7 @@ test('S5.7: a turn begun over a reply is flagged overlap, so a spinner word hear
   r.turn();
   const out = await wait(r.home);
   assert.match(out, /"Run the tests\."$/m);
-  assert.doesNotMatch(out, /Pondering/, 'our own spinner word, heard back, is not a turn');
+  assert.doesNotMatch(out, /Sparkling/, 'our own spinner word, heard back, is not a turn');
 });
 
 // The two bugs the owner hit (idle and say over a person mid-sentence; a long turn cut and its rest lost).

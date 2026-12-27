@@ -406,7 +406,7 @@ export const codexOld = (found: string, needed: string): string =>
 export const PANEL_REFUSALS = {
   input: 'input: it holds something this tool does not take',
   noConversation: 'this call names no conversation, so there is no lead to keep it for',
-  ownerOnly: "only a press in the Brigade panel, by the owner or someone who joined the phone room, allows a request, answers an entry on the owner's list, admits or refuses a request to rejoin, sets the autonomy level, opens or closes the Autonomy part, writes to a member, opens one in a terminal or takes it back, hides a card, switches the phone room or, in Codex, opens the page in the browser",
+  ownerOnly: "only a press in the Brigade panel, by the owner or someone who joined the phone room, allows a request, answers an entry on the owner's list, admits or refuses a request to rejoin, sets the autonomy level, opens or closes the Autonomy part, writes to a member, opens one in a terminal or takes it back, hides a card, clears History, switches the phone room or, in Codex, opens the page in the browser",
   lead: 'lead: none of the leads the panel shows, or not the conversation this call comes from',
   action: 'action: read or flag with one or two ids, unflag with ids, or mark_all_read with the digest that was shown',
   unkept: 'the choice could not be written, so it is as it was',

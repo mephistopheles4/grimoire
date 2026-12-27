@@ -8,7 +8,7 @@
 
 import { createHash } from 'node:crypto'
 import { APPS, nameOf, pageOf } from '../apps.mjs'
-import { entryKey, LEVEL_NAMES, MAX_ENTRIES } from '../decisions.ts'
+import { clearedNow, entryKey, LEVEL_NAMES, MAX_ENTRIES } from '../decisions.ts'
 import type { DecisionEntry, Wanted } from '../decisions.ts'
 import { RESOURCE_MIME_TYPE } from '../panel/app-library.ts'
 import { HOST_MARK, panelPage } from '../panel/assemble.ts'
@@ -21,6 +21,7 @@ import type { Kept } from '../messages.ts'
 import type { GuestAct, PressAct } from '../start-run.ts'
 import { openFiles } from './files.ts'
 import type { DispatchRecord } from './files.ts'
+import { openCleared } from './cleared.ts'
 import { openDismissed } from './dismissed.ts'
 import type { Named } from './dismissed.ts'
 import { openHolds } from './holds.ts'
@@ -96,7 +97,7 @@ export function panelTools(who: Caller): Tool[] {
 const MARKS = { read: 'read', flag: 'flagged', unflag: 'unflagged' } as const
 
 /** All that a page in a browser may call. A new tool of the panel is not in it by itself. */
-export const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss']
+export const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin', 'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_clear_history']
 /** What the mod of a Claude Code lead does. The service does the rest, as for any lead. */
 const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo']
 
@@ -104,11 +105,11 @@ const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo
 export const BROWSER_ALONE = ['panel_send_line', 'panel_popout', 'panel_open_link']
 
 /** What someone who joined presses that leaves no name in a record or a message. */
-const UNNAMED: readonly string[] = ['panel_mark_decision', 'panel_toggle_todo', 'panel_dismiss', 'panel_open_member']
+const UNNAMED: readonly string[] = ['panel_mark_decision', 'panel_toggle_todo', 'panel_dismiss', 'panel_clear_history', 'panel_open_member']
 
 /** The presses that stay the owner's: a model's call of one is refused. */
 const isOwnersPress = (tool: string, args: Args) =>
-  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_answer_rejoin' || tool === 'panel_send_member' || tool === 'panel_open_terminal' || tool === 'panel_take_back' || tool === 'panel_dismiss' || tool === 'panel_room' || (tool === 'panel_answer_request' && args.decision === 'allow') ||
+  tool === 'panel_set_autonomy' || tool === 'panel_answer_entry' || tool === 'panel_answer_rejoin' || tool === 'panel_send_member' || tool === 'panel_open_terminal' || tool === 'panel_take_back' || tool === 'panel_dismiss' || tool === 'panel_clear_history' || tool === 'panel_room' || (tool === 'panel_answer_request' && args.decision === 'allow') ||
   (tool === 'panel_open_plan' && args.harness === AUTONOMY)
 
 const isNamed = (v: unknown): v is Named => {
@@ -179,6 +180,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   const ownerLines = openOwnerLines()
   const snapshots = openSnapshots(files.error)
   const dismissed = openDismissed()
+  const cleared = openCleared({ folder, failed: files.error })
   const holds = openHolds<PanelAnswer>(markOf, { text: 'ok', data: { unchanged: true } })
   /** For an answer that a person's page alone gets: it is about the owner's computer, not a member. */
   const ofRoom = () => {
@@ -557,6 +559,13 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
         dismissed.set(lead, gathered.cards, cards, isDismissed, isRosterRead(gathered))
         return done({ isDismissed })
       }
+      case 'panel_clear_history': {
+        const { isCleared } = args
+        if (typeof isCleared !== 'boolean') return { refused: PANEL_REFUSALS.input }
+        const review = sources.leads.review(lead)
+        if ('error' in review) return { refused: review.error }
+        return cleared.set(lead, isCleared ? clearedNow(review.value) : undefined) ? done({ isCleared }) : { refused: PANEL_REFUSALS.unkept }
+      }
       case 'panel_stop_member':
       case 'panel_take_over':
         // Only what the panel shows, by its id: a name can be another lead's member's.
@@ -646,7 +655,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     }
   }
 
-  const gather = ({ sources, who, lead }: Asker, args: Args) => viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp(), opener.canOpen())
+  const gather = ({ sources, who, lead, isPane }: Asker, args: Args) => viewOf(sources, who.connection, lead, args as Wanted, opener.canOpenApp(), opener.canOpen(), isPane ? undefined : cleared.of(lead) ?? null)
   /** Whether the roster's cards are all there. Ticks that can't be read are an error of the sessions alone, and take no card away. */
   const isRosterRead = ({ errors }: Pick<Gathered, 'errors'>) => errors.pullRequests === undefined
 

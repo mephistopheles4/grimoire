@@ -40,7 +40,6 @@ test('brigade/voice/settings.ts matches lib.mjs constants, presets, and cleanCue
   assert.deepEqual(B_VOICE_IDS, Object.keys(VOICES));
   // GRIM-423: a key lib.mjs writes that settings.ts does not know reads as a corrupt file there.
   assert.deepEqual([...B_SETTINGS_KEY_NAMES].sort(), Object.keys(SETTINGS_KEYS).sort());
-  assert.equal(WISP_CUES.length, 11);
   // GRIM-326: a hum is no longer offered, and the listener still knows it as its own echo.
   assert.ok(!WISP_CUES.includes('Mm-hmm.'));
   assert.deepEqual(SPINNERS, [...WISP_CUES, 'Mm-hmm.']);
@@ -115,6 +114,20 @@ test('readWispSettings handles pre-install, valid, corrupt, and stat-cached upda
   assert.deepEqual(bReadWispSettings(home), libReadWispSettings(home));
   assert.equal((libReadWispSettings(home) as { corrupt?: boolean }).corrupt, undefined, 'still valid');
   assert.deepEqual(libReadWispSettings(home).cues, ['One sec.']);
+
+  // GRIM-814: a file that holds cues the Wisp preset had before stays valid, and both sides keep them.
+  const before = ['Listening.', 'Let me see.', 'Pondering.'];
+  writeFileSync(path, JSON.stringify({ ...base, preset: 'wisp', cues: before }));
+  assert.deepEqual(bReadWispSettings(home), libReadWispSettings(home));
+  assert.equal((libReadWispSettings(home) as { corrupt?: boolean }).corrupt, undefined, 'still valid');
+  assert.deepEqual(libReadWispSettings(home).cues, before);
+
+  // Every preset's own cues can be saved as they are.
+  for (const [preset, { cues }] of Object.entries(FAMILIAR_PRESETS)) {
+    writeFileSync(path, JSON.stringify({ ...base, preset, cues }));
+    assert.deepEqual(bReadWispSettings(home), libReadWispSettings(home));
+    assert.equal((libReadWispSettings(home) as { corrupt?: boolean }).corrupt, undefined, `${preset} is valid`);
+  }
 
   // Overwrite with different size WITHOUT invalidating cache: stat-cache must refresh automatically.
   writeFileSync(path, JSON.stringify({ ...base, name: 'Nova', preset: 'playful' }));
