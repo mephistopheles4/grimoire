@@ -388,7 +388,8 @@ async function callToolFor(
     const engine = args.engine as Args | null | undefined
     // The model shares the mod's connection, so in Claude Code only a call with the mark of a mod's is taken. Another client's with no mark is judged by each branch below.
     const by = madeBy(rawMeta)
-    if (name === 'status' && engine && (by === 'model' || (!who.host && who.client === 'claude-code' && by !== 'mod'))) return { result: toResult({ refused: SEAT_REFUSALS.client }) }
+    if (name === 'status' && engine && !who.host && who.client === 'claude-code' && by !== 'mod') return { result: toResult({ refused: SEAT_REFUSALS.mark }) }
+    if (name === 'status' && engine && by === 'model') return { result: toResult({ refused: SEAT_REFUSALS.client }) }
     if (name === 'status' && engine?.browser !== undefined) return { result: toResult(await service.seats.call(who, engine, signal, rawMeta)) }
     // And for Waiting on you in its pane, by the pane's key. ./pane-keys.ts says whose it takes.
     if (name === 'status' && engine?.pane !== undefined) return { result: toResult(await service.paneKeys.call(who, engine, signal, rawMeta)) }

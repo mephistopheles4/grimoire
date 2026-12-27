@@ -97,6 +97,22 @@ test('GRIM-767: where the chat draws pages but the lead cannot be shown or gets 
   expect([seen.length, s.opens.length]).toEqual([1, 1])
 })
 
+// Holds brigade-service C198.
+test('GRIM-818: when the service takes no call for one of the mod, /brigade says so with the next step and shows no page, also where the chat draws pages', async ($, on) => {
+  const w = world(on)
+  const seen = submits(on)
+  const s = browserService(w, $)
+  const refused = 'Refused: not from the mod.\nNEXT: Update it.'
+  w.pane = () => refused
+  w.service = () => ({ value: { content: [{ type: 'text', text: refused }], isError: true } })
+  await start($)
+  w.tools = [IN_CHAT]
+  for (const args of ['', 'browser']) expect((await typedLevel($, args)).text).toBe('not from the mod.\nNEXT: Update it.')
+  await sent(w)
+  expect(seen.map(({ text }) => text)).toEqual([WAKE])
+  expect(s.opens).toEqual([])
+})
+
 // Holds brigade-panel C165.
 test('GRIM-678 line 2: where the page cannot open, /brigade says why, and offers the tools and gives the turn all the same', async ($, on) => {
   const w = world(on)

@@ -286,7 +286,8 @@ export async function readyForChat($: EngineInterface): Promise<boolean> {
   if (!(await drawsPages($))) return false
   try {
     await armQuietly($)
-    return !('error' in (await where($))) && (await reportForPage($)) === undefined
+    // With its key refused, this lead would be missing on the page.
+    return !('error' in (await where($))) && (await reportForPage($)) === undefined && !(paneKey === undefined && keyReached)
   } catch {
     return false
   }
@@ -357,7 +358,7 @@ async function openBrowserPanel($: EngineInterface): Promise<string> {
   let answer = await ((await hasPane($)) ? ask(true) : ask(false))
   if (answer !== undefined && !('refused' in answer) && answer.link !== undefined && !(await showInPane($, answer.link))) answer = await ask(false, answer.seat ?? before?.key)
   if (answer === undefined) return BROWSER_SAYS.noAnswer
-  if ('refused' in answer) return answer.refused.endsWith('.') ? answer.refused : `${answer.refused}.`
+  if ('refused' in answer) return `${answer.refused.replace(/\.$/, '')}.${answer.next === undefined ? '' : `\nNEXT: ${answer.next}`}`
   if (answer.said === undefined) return BROWSER_SAYS.updating
   if (answer.seat === undefined) return answer.said
   await takeSeat($, answer.seat, at.id)

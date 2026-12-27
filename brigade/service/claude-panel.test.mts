@@ -287,9 +287,9 @@ test("GRIM-767: a status call with the mod's own input is taken from the mod alo
   await lead.tool('panel_snapshot');
   const sit = { engine: { config: ownConfig(), browser: { sit: { session: LEAD } } } };
   for (const mark of ['toolu_01AbC', 'toolu_mcp_call_1', 'call_1', '', 7, null]) {
-    assert.equal(refusal(await lead.tool('status', sit, mark)), `Refused: ${SEAT_REFUSALS.client}.`, String(mark));
+    assert.equal(refusal(await lead.tool('status', sit, mark)), `Refused: ${SEAT_REFUSALS.mark}.`, String(mark));
     for (const own of ['browser', 'pane', 'voice', 'phone', 'queue', 'copy']) {
-      assert.equal(refusal(await lead.tool('status', { engine: { config: ownConfig(), [own]: {} } }, mark)), `Refused: ${SEAT_REFUSALS.client}.`, own);
+      assert.equal(refusal(await lead.tool('status', { engine: { config: ownConfig(), [own]: {} } }, mark)), `Refused: ${SEAT_REFUSALS.mark}.`, own);
     }
   }
   assert.match((await lead.tool('status', sit, 'toolu_plugin_1')).content[0].text, /"seat"/);

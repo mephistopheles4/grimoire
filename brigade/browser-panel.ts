@@ -49,7 +49,7 @@ export const noKeySays = (isCopyOff: boolean): string =>
   `No browser was opened: this session can't show itself in the panel, as the Brigade service gave it no key.\nNEXT: ${keyStepSays(isCopyOff)} Then try again.`
 
 /** One call for a page in a browser. Undefined when it failed on its way or in the service. */
-export async function askPage($: EngineInterface, engine: { config: string } & ({ browser: BrowserInput } | { voice: VoiceInput })): Promise<BrowserAnswer | { refused: string } | undefined> {
+export async function askPage($: EngineInterface, engine: { config: string } & ({ browser: BrowserInput } | { voice: VoiceInput })): Promise<BrowserAnswer | { refused: string; next?: string } | undefined> {
   return browserAnswer(await askStatus($, engine))
 }
 
