@@ -8,13 +8,26 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LEAD_ENDS, MEMBER_ENDS, runAllow } from '../brigade/allow-rules.ts';
+import { askCodex } from '../brigade/allow-codex.ts';
+import { CODEX_ASKS, LEAD_ENDS, MEMBER_ENDS, PANEL_ENDS, runAllow } from '../brigade/allow-rules.ts';
 
 const KEY = 'sk-made-up-0123456789';
 const OWN = { env: { TOKEN: KEY }, permissions: { deny: ['Bash(rm *)'], allow: ['Bash(ls)', `Bash(curl -H ${KEY})`], ask: [] }, model: 'opus' };
 const SEND = 'mcp__plugin_grimoire_brigade__send';
 const named = (start: string, tools: object, end = '') => Object.keys(tools).map(tool => start + tool + end);
 const CLAUDE_RULES = [...named('mcp__plugin_grimoire_brigade__', { ...MEMBER_ENDS, ...LEAD_ENDS }), ...named('mcp__brigade__', MEMBER_ENDS)];
+const AGY_RULES = [...named('mcp(grimoire_brigade/', { ...MEMBER_ENDS, ...LEAD_ENDS, ...PANEL_ENDS }, ')'), ...named('mcp(brigade/', MEMBER_ENDS, ')')];
+const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
+const AGY_BEFORE = { userSettings: { theme: 'a & b', globalPermissionGrants: { allow: ['command(ls)'], deny: [] } }, other: 1 };
+/** Gives a home both of Antigravity's settings files. */
+function withAntigravity(home: string) {
+  const [cli, app] = [join(home, '.gemini', 'antigravity-cli', 'settings.json'), join(home, '.gemini', 'config', 'config.json')];
+  mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true });
+  mkdirSync(join(home, '.gemini', 'config'));
+  writeFileSync(cli, JSON.stringify({ trustedWorkspaces: ['/a'], permissions: { deny: ['x'] } }));
+  writeFileSync(app, JSON.stringify(AGY_BEFORE));
+  return { cli, app };
+}
 /** Holds that the screen has a row for each rule, with words on what it ends. */
 const hasRows = (said: string, rules: readonly string[]) => rules.forEach(rule => assert.ok(said.split('\n').some(row => row.startsWith(`+ ${rule}: `) && row.length > rule.length + 8), rule));
 
@@ -31,7 +44,9 @@ function person(settings?: string) {
   const run = async (words: string[], answer?: string | (() => string)) => {
     const said: string[] = [];
     const ask = answer === undefined ? undefined : async () => (typeof answer === 'string' ? answer : answer());
-    const code = await runAllow(words, { home, config, print: line => said.push(line), ask });
+    const fake = fileURLToPath(new URL('../brigade/fake-codex-settings.mts', import.meta.url));
+    const codex = (method: string, params: object) => askCodex(home, method, params, [process.execPath, '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', fake]);
+    const code = await runAllow(words, { home, config, codexHome: join(home, '.codex'), print: line => said.push(line), ask, codex });
     return { code, said: said.join('\n') };
   };
   return { home, config, file, run, text: () => readFileSync(file, 'utf8'), allowed: (): string[] => JSON.parse(readFileSync(file, 'utf8')).permissions.allow };
@@ -41,11 +56,15 @@ const written = JSON.stringify(OWN, null, 2) + '\n';
 
 // Holds brigade-service C196.
 test('GRIM-818: with no word the command shows each rule and what it ends, and changes no file', async () => {
-  const { run, text, config } = person(written);
+  const { home, run, text, config } = person(written);
+  const { app } = withAntigravity(home);
+  mkdirSync(join(home, '.codex'));
   const { code, said } = await run([]);
   assert.equal(code, 0);
-  assert.match(said, /permissions\.allow in ~.\.claude.settings\.json/);
-  hasRows(said, CLAUDE_RULES);
+  for (const place of [/permissions\.allow in ~.\.claude.settings\.json/, /permissions\.allow in ~.\.gemini.antigravity-cli.settings\.json/, /globalPermissionGrants\.allow in ~.\.gemini.config.config\.json/, /in ~.\.codex.config\.toml/]) assert.match(said, place);
+  hasRows(said, [...CLAUDE_RULES, ...AGY_RULES]);
+  for (const tool of CODEX_ASKS) assert.match(said, new RegExp(`^  ${tool}: \\S`, 'm'));
+  assert.deepEqual(read(app), AGY_BEFORE);
   assert.equal(text(), written);
   assert.deepEqual(readdirSync(config), ['settings.json']);
 });
@@ -85,7 +104,7 @@ test('GRIM-818: any answer but yes, and no terminal, write nothing', async () =>
 test('GRIM-818: the program itself asks nobody without a terminal, and writes nothing', () => {
   const { home, config, text } = person(written);
   const program = fileURLToPath(new URL('../brigade/allow.mts', import.meta.url));
-  const { status, stdout } = spawnSync(process.execPath, [program, 'add'], { input: 'yes\n', encoding: 'utf8', timeout: 90_000, env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: config } });
+  const { status, stdout } = spawnSync(process.execPath, [program, 'add'], { input: 'yes\n', encoding: 'utf8', timeout: 90_000, env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: config, CODEX_HOME: join(home, '.codex') } });
   assert.equal(status, 1);
   assert.match(stdout, /\nNEXT: .*terminal/);
   assert.equal(text(), written);
@@ -162,9 +181,86 @@ test("GRIM-818: a wider rule of the person's own stays, and the command says tha
 });
 
 test('GRIM-818: a word it does not know is refused with the usage', async () => {
-  for (const words of [['ad'], ['add', '--members'], ['add', 'remove']]) {
+  // The usage, and no other refusal.
+  for (const words of [['ad'], ['add', '--members'], ['add', '--app=cursor'], ['add', 'remove']]) {
     const { code, said } = await person(written).run(words, 'yes');
     assert.equal(code, 1);
-    assert.match(said, /\nNEXT: /);
+    assert.match(said, /\nNEXT: .*--app=claude-code/);
   }
+});
+
+// --- Antigravity ---------------------------------------------------------------------------------------------------
+
+// Holds brigade-service C196.
+test("GRIM-818: Antigravity's two lists get the rules, the app's in the form that it writes, and lose them again", async () => {
+  const { home, run, text } = person(written);
+  const { cli, app } = withAntigravity(home);
+  assert.equal((await run(['add', '--app=antigravity'], 'yes')).code, 0);
+  assert.equal(text(), written);
+  assert.deepEqual(read(cli).trustedWorkspaces, ['/a']);
+  assert.deepEqual(read(cli).permissions.allow.toSorted(), AGY_RULES.toSorted());
+  assert.deepEqual(read(app).userSettings.globalPermissionGrants.allow.toSorted(), ['command(ls)', ...AGY_RULES].toSorted());
+  assert.match(readFileSync(app, 'utf8'), /a \\u0026 b/);
+  await run(['remove', '--app=antigravity'], 'yes');
+  assert.deepEqual(read(app), AGY_BEFORE);
+  assert.deepEqual(read(cli).permissions, { deny: ['x'], allow: [] });
+});
+
+test("GRIM-818: a file of Antigravity's app that is not there is not made, and a broken one keeps no other app from its rules", async () => {
+  const { home, run, allowed } = person(written);
+  mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true });
+  mkdirSync(join(home, '.gemini', 'config'));
+  writeFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), `{"${KEY}`);
+  const { code, said } = await run(['add'], 'yes');
+  assert.equal(code, 1);
+  assert.ok(!said.includes('sk-made'));
+  assert.deepEqual(readdirSync(join(home, '.gemini', 'config')), []);
+  assert.ok(allowed().includes(SEND));
+});
+
+// --- Codex ---------------------------------------------------------------------------------------------------------
+
+/** A person with Codex, whose stand-in keeps its settings as JSON in `state.json` (brigade/fake-codex-settings.mts). */
+function withCodex(state: object) {
+  const one = person(written);
+  mkdirSync(join(one.home, '.codex'));
+  const path = join(one.home, '.codex', 'state.json');
+  writeFileSync(path, JSON.stringify({ version: 'v1', config: {}, ...state }));
+  const tools = () => read(path).config.plugins['grimoire@mephistopheles4'].mcp_servers['brigade-lead'].tools;
+  return { ...one, path, tools };
+}
+const inPlugin = (tools: object) => ({ config: { model: KEY, plugins: { 'grimoire@mephistopheles4': { mcp_servers: { 'brigade-lead': { tools } } } } } });
+
+// Holds brigade-service C196.
+test('GRIM-818: Codex writes the rules that it would ask about, keeps what the person set, and takes them out', async () => {
+  const mine = { stop: { approval_mode: 'prompt' }, send: { enabled: true } };
+  const { run, text, tools } = withCodex(inPlugin(mine));
+  const { code, said } = await run(['add', '--app=codex'], 'yes');
+  assert.equal(code, 0);
+  assert.match(said, /another way/);
+  assert.ok(!said.includes(KEY));
+  assert.deepEqual(tools().stop, { approval_mode: 'prompt' });
+  assert.deepEqual(tools().send, { enabled: true, approval_mode: 'approve' });
+  assert.deepEqual(Object.keys(tools()).sort(), [...CODEX_ASKS].sort());
+  assert.equal(text(), written);
+  await run(['remove', '--app=codex'], 'yes');
+  assert.deepEqual(tools(), mine);
+});
+
+// Holds brigade-service C197.
+test("GRIM-818: looking starts no Codex, and Codex's refusal or a change since the look is told in fixed words", async () => {
+  const { home, run, path } = withCodex({ fails: 'read' });
+  assert.equal((await run([])).code, 0);
+  assert.ok(!existsSync(join(home, '.codex', 'started')));
+  const refused = await run(['add', '--app=codex'], 'yes');
+  assert.equal(refused.code, 1);
+  assert.match(refused.said, /\nNEXT: /);
+  assert.ok(!refused.said.includes('secret'));
+  assert.doesNotMatch(refused.said, /nothing to add/);
+  writeFileSync(path, JSON.stringify({ version: 'v1', config: {} }));
+  const late = await run(['add', '--app=codex'], () => (writeFileSync(path, JSON.stringify({ version: 'v2', config: {} })), 'yes'));
+  assert.equal(late.code, 1);
+  assert.match(late.said, /did not confirm.*\nNEXT: /);
+  assert.ok(!late.said.includes('secret'));
+  assert.deepEqual(read(path), { version: 'v2', config: {} });
 });
