@@ -2350,6 +2350,8 @@ for (const [how, { isGone = false, isRedrafted = false, isSentSince = false }] o
     const { host, pane } = await show('toolu_old', opened);
     await isNow(pane, 'Ready', 'the page is drawn');
     const before = await pane.iframeJs(shows);
+    // The change is a minute old, so that a clock set back between the change and the Reset does not put them in the other order (GRIM-831).
+    await pane.iframeJs('(real => { Date.now = () => real() - 60_000; })(Date.now.bind(Date))');
     await pane.iframeJs(change);
     await isKept(host, 'toolu_old', pane);
     await pane.close();
@@ -2358,7 +2360,7 @@ for (const [how, { isGone = false, isRedrafted = false, isSentSince = false }] o
     await isNow(newer.pane, 'Ready', 'the newer card is drawn');
     newer.host.personActed = true;
     await newer.pane.iframeJs(pressing('Reset'));
-    await waitFor(() => opsOf(newer.host).at(-1) === 'state', 'the reset goes to the service');
+    await waitFor(() => newer.pane.js("window.__told === 'state'"), 'the reset is answered');
     if (isSentSince) {
       await newer.pane.iframeJs(SEND);
       await noticeIs(newer.pane, 'Sent to chat.');
