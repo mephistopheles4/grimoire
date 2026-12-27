@@ -315,7 +315,7 @@ test("a call that outlasts the hook's budget is answered by the engine's .catch,
   expect(r.text).toBe('set_roster refused: error: the tool failed or ran out of time. The roster may or may not have been kept.')
   expect(r.text).not.toContain('once more')
   expect((await Promise.all(logged)).at(-1)?.text).toBe('log_decision refused: error: the tool failed or ran out of time. The log may or may not hold the entry.')
-  expect((await secondStart).text).toBe('start_background_session refused: error: the tool failed or ran out of time. It may or may not have started.')
+  expect((await secondStart).text).toBe('start_member refused: error: the tool failed or ran out of time. It may or may not have started.')
   w.holdStat = false
   w.releaseStat()
   // Then the first write goes through, the queue moves on, and the abandoned

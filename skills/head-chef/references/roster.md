@@ -61,7 +61,7 @@ pull request has no session. The mod writes the file itself.
   the id a Desktop session's card carries: the page finds the session by it,
   and its Open in Claude needs it. A value read back from the page is never a
   source for it.
-- `bgId` is a background session's member id, the one its start answered
+- `bgId` is a member's id, the one its start answered
   (`member <id>`), copied from that answer. Its card carries no `desktopId` or
   `url`: the page finds its member by that id in the Brigade service's
   records, and reads its Remote Control link itself.
@@ -94,7 +94,7 @@ pull request has no session. The mod writes the file itself.
   the Pull requests row. A pull request on another host is only named: Brigade reads no state for it and links nothing, so keep its `prState` yourself. The roster's own `prs` take `owner/name` alone.
 - `url` is a Remote Control session's claude.ai link, and nothing else:
   never an issue's or a pull request's address, which takes Open in Claude away.
-  A Desktop session's card carries `desktopId`, and a background session's
+  A Desktop session's card carries `desktopId`, and a member's
   card none of the three, so leave `url` out.
 - `work` names the repository and the issue, as its tracker names it, only, as in the example.
 - A to-do is one line the owner takes in at a glance: at most 50 characters

@@ -62,7 +62,7 @@ export function leads($: EngineInterface) {
 }
 
 // set_roster, and with it log_decision,
-// read_autonomy (spec 402), stop_background_session, start_background_session
+// read_autonomy (spec 402), stop_member, start_member
 // (issue 543) and read_context (spec 492), wherever the mod offers a tool. A
 // failed offer of one of those leaves the others offered.
 export async function offerTool($: EngineInterface) {

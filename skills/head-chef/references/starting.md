@@ -2,7 +2,7 @@
 
 Read this before each start. A start needs the owner's ask, in any form and anywhere, or a goal that names the work. The model and effort come from the owner's words or process, never from a member's report.
 
-A start whose route the owner's words did not name is a background session: a member the Brigade service starts and runs, on Claude Code as on every other harness. The service turns Remote Control on for a Claude Code member. It turns none on yet for a member on Codex, on Antigravity or on an agent the owner named. A start takes its model and effort as fields of the Brigade mod's `start_background_session` tool, with no setter, approval card or approval prompt. Start a Desktop session only when the owner's words in the lead's chat name it, for example "as a Desktop session", and then read `references/desktop.md` in place of steps 3 to 7 below. When you lead from the Antigravity or the Codex app, read `references/other-apps.md` first: the start tool, the members' reports, the warning, the report and the route differ there, and no step offers the Desktop start.
+When the owner's words name no route, start a member: a session the Brigade service starts and runs, on Claude Code as on every other harness. The service turns Remote Control on for a Claude Code member. It turns none on yet for a member on Codex, on Antigravity or on an agent the owner named. A start takes its model and effort as fields of the Brigade mod's `start_member` tool, with no setter, approval card or approval prompt. Start a Desktop session only when the owner's words in the lead's chat name it, for example "as a Desktop session", and then read `references/desktop.md` in place of steps 3 to 7 below. When you lead from the Antigravity or the Codex app, read `references/other-apps.md` first: the start tool, the members' reports, the warning, the report and the route differ there, and no step offers the Desktop start.
 
 1. **Before your first launch in this lead,** call the Brigade mod's
    `mcp__grimoire__show_permission_warning` tool, loading it first if it is deferred. It
@@ -24,14 +24,14 @@ A start whose route the owner's words did not name is a background session: a me
      model or an effort, ask the owner once, and start nothing until the
      owner answers.
    - the owner's words name no permission mode. The tool takes none: say so
-     in one line, start nothing in the background, and offer the Desktop
+     in one line, start no member, and offer the Desktop
      start.
    - no other member's unmerged changes hold this work, as "Members that
      change the same files" in `SKILL.md` says. Where coupled work has clean
      interfaces, plan it in pairs so both sides agree the interface on the
      project's tracker before building. A start only to plan is not
      held.
-4. **Start it** by calling the Brigade mod's `start_background_session`,
+4. **Start it** by calling the Brigade mod's `start_member`,
    loading it first if it is deferred, with `name`, `repository`
    (`owner/name` on GitHub, or `host/path` such as `gitlab.com/group/name`
    on any other git host) and `folder`, plus `model` and `effort` (one of
@@ -59,7 +59,7 @@ A start whose route the owner's words did not name is a background session: a me
    session may or may not have started, a session may exist: see "When a start
    is refused". Any other refusal says nothing started: see that section too.
 6. **Report the start in chat,** in the form of the example in `SKILL.md`'s "What a good
-   report looks like": the session, its issue, a background session, with
+   report looks like": the session, its issue, that it is a member, with
    Remote Control for a Claude Code member alone, its model and effort plainly, the answer's fetch, base and
    install sentences word for word, its mode when it is Bypass and that Remote
    Control did not start when a Claude Code member's did not, where the owner opens it
@@ -114,13 +114,13 @@ too, so a fresh session costs no more than waking it.
   record is not on the issue, tell the owner in one line and wait.
 - In the start report, name the fresh session as the session that carries the
   issue, and send the old session nothing more for this issue. Ask to archive
-  the old session (a Desktop session) or stop it (a background session). That
+  the old session (a Desktop session) or stop it (a member). That
   is the "Archive or stop a session" row of "Actions that need the owner's
   yes" in `SKILL.md`. Until then, leave
   the old session running and say so. The old session's worktree and branch
   stay with the cleaner.
 - Changing only the effort on the same model stays allowed, with Desktop's
-  effort setter on a Desktop session. A background session has no setter:
+  effort setter on a Desktop session. A member has no setter:
   say so in one line, and the owner sets the effort in that session.
 
 ## When a start is refused

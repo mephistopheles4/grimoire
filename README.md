@@ -610,8 +610,8 @@ of its own ([ADR 0016](docs/adr/0016-cleanup-is-the-owners-yes-in-chat.md)).
   for your yes.
 - **At Turbo,** inside the goal, the lead takes it itself, logged and flagged first.
 
-The lead archives a Desktop session, or stops a background one with the mod's
-`stop_background_session`, which has the Brigade service stop the member on the card
+The lead archives a Desktop session, or stops a member with the mod's
+`stop_member`, which has the Brigade service stop the member on the card
 whose title it's given.
 
 It runs a cleaner only if your own instructions give its program and how to run it,
@@ -687,9 +687,9 @@ it.
 - `set_roster`, which writes the roster file.
 - `log_decision`, which adds to the decision log.
 - `read_autonomy`, which reads the lead's autonomy level.
-- `start_background_session`, which has the Brigade service start one background
+- `start_member`, which has the Brigade service start one
   member in a main checkout of the repository.
-- `stop_background_session`, which has the Brigade service stop the member on a card
+- `stop_member`, which has the Brigade service stop the member on a card
   your words in the lead's chat named.
 - `read_context`, which reads each card's context figure from the last snapshot that
   the Brigade service gave the mod.
@@ -704,14 +704,14 @@ A deny rule for a name stops that call.
 
 | Hook | What it does |
 | --- | --- |
-| `session.start`, `classic.SessionStart` | Registers `/brigade`, notes the session's id and transcript path to find the plugin's data folder, and offers `show_permission_warning`. It also offers `set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session` and `read_context`, in every session, again after a reload, a clear or a resume. Its `session.start` hook (not `classic.SessionStart`) also deletes an old `startFolders` key, only when one is there. A reload and a reopening of the chat keep the autonomy level, with its time and a mode command's goal; a stored level that fails its check is set back to Manual and logged. A start after a compaction keeps the level, and a clear ends it. It changes nothing in the event and passes it on. |
+| `session.start`, `classic.SessionStart` | Registers `/brigade`, notes the session's id and transcript path to find the plugin's data folder, and offers `show_permission_warning`. It also offers `set_roster`, `log_decision`, `read_autonomy`, `start_member`, `stop_member` and `read_context`, in every session, again after a reload, a clear or a resume. Its `session.start` hook (not `classic.SessionStart`) also deletes an old `startFolders` key, only when one is there. A reload and a reopening of the chat keep the autonomy level, with its time and a mode command's goal; a stored level that fails its check is set back to Manual and logged. A start after a compaction keeps the level, and a clear ends it. It changes nothing in the event and passes it on. |
 | `session.compact` | After a compaction of the lead's own conversation that went ahead, keeps the autonomy level and shows the Turbo line of the band again if it was dismissed. It reads only who is compacting, the trigger (a `precompute`, which the engine runs ahead of time and which installs nothing, resets nothing) and whether it was skipped. It never reads the conversation, the instructions or the summary, and returns the compaction unchanged. |
 | `command.run` for `/brigade` | Opens the Brigade page, in the chat where the app draws pages and else in your browser, offers the lead its tools and gives it one turn to send its roster, only when you typed it at the prompt; other words are refused with a line that names the ones it takes. It answers only `/brigade`. `/brigade manual`, `/brigade auto [goal]` and `/brigade turbo <goal>` set the autonomy level instead, only when you typed the command or sent it from your phone. `/brigade browser`, typed at the prompt, opens the page alone. Typed over Remote Control, `/brigade` and `/brigade browser` open nothing on the computer; `/brigade` still offers the tools and gives the turn. They answer with the link that joins on the page while the phone room is on. While that page is signed in, the plugin takes a level with its goal, marks and ticks from it. The lead's cards, to-dos, level, decisions and marks go to the service with or without a page, whenever they changed, and stay in its memory until the chat's connection ends. To upgrade, open `claude` once in each main checkout and accept the trust prompt: the start tool relies on the harness's folder trust. |
 | `command.run` for `/grimoire:incantation` | Answers `/incantation browser`, `browser default`, `browser off` and `browser on`. The first two, typed over Remote Control, open nothing and answer with the link that joins on a phone. Typed on this computer they open the Incantation page and keep, in the plugin's store, where it opens from then on: `browser` in Claude Desktop's Browser pane, where there is one, and `browser default` in your default browser. The other two keep there whether that page opens by itself when voice starts. `page-mic on` and `page-mic off`, typed on this computer or over Remote Control, switch the page's mic. Anything else goes on to the skill unchanged. |
 | `prompt.autocomplete`, while you type a word of letters | Offers `manual`, `auto`, `turbo` and `browser` under the prompt box while you type the first word after `/brigade`. Taking one only writes the word; you still send the command. The hook is given your unsent text, checks whether it starts with `/brigade`, and keeps and sends nothing. |
 | `skill.prompt` | When the head-chef skill loads from grimoire or your own skills folder, offers `set_roster` and the lead's other tools, starts the reads behind them, and adds one line to that skill's text saying whether `set_roster` is ready. It opens nothing. Every other skill load passes on unchanged. |
 | `tool.call` for `Skill`, and `command.run` for `/head-chef` and `/grimoire:head-chef` | Watch a head-chef load for the case where `skill.prompt` never reached the plugin (see the next table). Each reads the skill's or command's name and the load's answer, and returns that answer unchanged; where `skill.prompt` was skipped, a typed load also reads the session's local skill list once. Any other skill, and a subagent's load, passes on with no other work. |
-| `tool.call` for `set_roster`, `log_decision`, `read_autonomy`, `start_background_session`, `stop_background_session`, `read_context` and `show_permission_warning` | Answers for the mod's own seven tools, which have no other code behind them. |
+| `tool.call` for `set_roster`, `log_decision`, `read_autonomy`, `start_member`, `stop_member`, `read_context` and `show_permission_warning` | Answers for the mod's own seven tools, which have no other code behind them. |
 | `turn.start` | At Turbo, and once after it ends, adds one Turbo note (fixed text that, after a level command, ends with a copy of the owner's goal). While the mod's reads run, it also adds one note naming, one line each, the cards the lead's last `set_roster` call marked as waiting on it. Otherwise, and on a subagent's turn, it passes on with no other work. It reads no text of the prompt. |
 | `turn.step`, `turn.complete` | Counts each model call's token numbers for the usage summary file. At the end of a turn that called the model, it also asks Claude Code how much of your 5-hour and weekly limits is used, and writes those numbers to `brigade/plan.json` for the Brigade panel. It reads no text of the conversation and passes every step on unchanged. |
 | `prompt.submit` | With voice on in this session, notes that you sent a message, so Claude's next spoken line starts a new group in the mic band. It reads where the message came from, never its text, and passes it on unchanged. |

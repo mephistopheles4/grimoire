@@ -10,7 +10,7 @@ sessions to clean up. At Manual and Auto, words that name each session and say t
 up are the yes, and the head chef lists what it touched afterwards. Anything vaguer gets
 the list first and waits for a yes. At Turbo the head chef takes it itself toward the goal,
 logged and flagged. It archives each Desktop session with Desktop's archive tool, and stops
-each Claude Code member with `stop_background_session`.
+each Claude Code member with `stop_member`.
 
 **The cleaner.** The head chef runs one only if the owner's instructions state the program
 and how to run it. It runs it from its own shell, under the permission mode in force: a
@@ -18,7 +18,7 @@ prompt in the default mode. In auto or bypass mode, or under an allow rule, it f
 the command in chat. With none named, it removes nothing and says what stays. A session
 whose folder it does not know gets no cleaner run.
 
-**The stop.** `stop_background_session` takes one card's title and has the Brigade service
+**The stop.** `stop_member` takes one card's title and has the Brigade service
 stop that card's member, by the member's id. A member from before members ran over ACP is
 ended by the job id the service kept. The tool has no window and no binding, so it works
 after a reload. Among others, it refuses a subagent's call, a call the owner's rules deny,
@@ -81,3 +81,5 @@ a chat yes, the decision goes back to Design.
   engine's session files and matched a job id.
 - **2026-12-23.** GRIM-612 rewrote the page to what holds, and took in the three measured
   facts from ADR 0012.
+- **2026-12-27.** GRIM-809 renamed the stop tool `stop_member`, from `stop_background_session`,
+  since every session it stops is a member. What it does is unchanged.

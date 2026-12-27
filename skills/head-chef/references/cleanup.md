@@ -30,7 +30,7 @@ owner, who cleans it up by hand.
    flag it, and go on, and end your report to the owner with a list of what
    you touched, by title, repository and branch, never a path.
 2. **Archive or stop.** Archive each Desktop session with Desktop's archive
-   tool, and stop each background session with `stop_background_session` and
+   tool, and stop each member with `stop_member` and
    the card's title: the Brigade service stops its member. From the Antigravity or
    the Codex app, stop each member with the Brigade server's `stop` and its name. A session already archived or stopped goes on to step
    3, and a stop refused with "that member has ended" for a member you stopped earlier is not a failed stop; any other refusal is. A session started before Claude Code members moved to ACP stops the same way; a stop refused for one keeps it: tell the owner, who stops it. Name the linked side sessions each archive takes with it. A refused or

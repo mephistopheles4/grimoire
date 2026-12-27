@@ -338,7 +338,7 @@ test('S4: seated, with no classic.SessionStart, the warning, the roster tool aft
   w.seated = true
   await ($ as any).session.start({ cwd: 'C:\\work' })
   // Every session start offers the lead's tools (GRIM-346).
-  expect(w.registered).toEqual(['show_permission_warning', 'set_roster', 'log_decision', 'read_autonomy', 'stop_background_session', 'start_background_session', 'read_context'])
+  expect(w.registered).toEqual(['show_permission_warning', 'set_roster', 'log_decision', 'read_autonomy', 'stop_member', 'start_member', 'read_context'])
   await brigade($)
   expect(rosterOffers(w)).toEqual(['set_roster', 'set_roster'])
   // A resume is a new process: its session.start offers them again.
@@ -382,7 +382,7 @@ test('S3: not seated, a wrapped load goes through the skill hook alone and store
 // claim of spec 402 (S7) it backs.
 const PEER_LOG = `${DECISIONS}${SEP}${PEER}.json`
 
-for (const tool of ['log_decision', 'stop_background_session', 'read_context']) {
+for (const tool of ['log_decision', 'stop_member', 'read_context']) {
   test(`${tool} is offered wherever set_roster is, from the session start with no pane (GRIM-346)`, async ($, on) => {
     const w = world(on)
     await start($)
@@ -477,14 +477,14 @@ test('claim 13: in a flood of files in the decisions folder the mod reads its ow
 })
 
 // Holds brigade-panel C20.
-test('log_decision, read_autonomy, stop_background_session and read_context are offered on a reload and a head-chef load too', async ($, on) => {
+test('log_decision, read_autonomy, stop_member and read_context are offered on a reload and a head-chef load too', async ($, on) => {
   const w = loads(on, $)
   const count = (name: string) => w.registered.filter(n => n === name).length
   // Each is offered at each site, so the counts move together.
   const offers = () => {
     const n = count('log_decision')
     expect(count('read_autonomy')).toBe(n)
-    expect(count('stop_background_session')).toBe(n)
+    expect(count('stop_member')).toBe(n)
     expect(count('read_context')).toBe(n)
     return n
   }
