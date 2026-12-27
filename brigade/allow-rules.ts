@@ -34,16 +34,16 @@ export const LEAD_ENDS: { [tool: string]: string } = {
   answer: "denies a session's permission request, or passes it to you. It can allow none",
   take_over: 'becomes the lead of a session whose lead has gone',
   join_as_lead: 'becomes a lead, or any lead whose id it names, with its sessions',
-  admit: 'lets a session in that asks to be a member again, on its own word',
-  restart: "restarts the Brigade service, which ends every session's program. Its text asks for your own words first, and nothing else does",
+  admit: 'lets a session in that asks to be a member again, with no check but what it says of itself',
+  restart: "restarts the Brigade service, which ends every session's program. Only the tool's own description tells the model to wait for your words",
   skill_page_open: 'opens a page from a file, which can send what it is given to any website',
   skill_page_read: 'reads what you entered on a page',
-  skill_page_act: 'works a page, and gives it text',
+  skill_page_act: 'changes a page that is open, and puts text in it',
   skill_page_wait: 'waits for what you do on a page',
   skill_page_close: 'closes a page',
 }
 
-/** The same, for the panel's tools that a lead's model is offered in Antigravity alone, or in Codex with no question. */
+/** The same, for the panel's tools. Only Antigravity's list has them: Codex asks nothing for them, and in Claude Code `open_brigade` gets no rule. */
 export const PANEL_ENDS: { [tool: string]: string } = {
   open_brigade: 'opens the Brigade page in the app',
   set_roster: "replaces the lead's list of sessions on the Brigade page",
@@ -57,7 +57,7 @@ const ENDS = { ...MEMBER_ENDS, ...LEAD_ENDS, ...PANEL_ENDS }
 type Rule = { tool: string; rule: string }
 const rulesOf = (tools: object, start: string, end = ''): Rule[] => Object.keys(tools).map(tool => ({ tool, rule: start + tool + end }))
 
-/** The tools that say of themselves what makes Codex ask: neither that they only read, nor that they destroy nothing and reach nothing outside. */
+/** Codex asks before a tool, unless the tool says that it only reads, or that it destroys nothing and reaches nothing outside. These say neither. */
 export const CODEX_ASKS = [
   'start', 'send', 'interrupt', 'pause', 'stop', 'answer', 'take_over', 'join_as_lead', 'rejoin', 'admit', 'report', 'resume',
   'code_rename', 'code_fix', 'code_move', 'install_language_server', 'restart', 'skill_page_open', 'skill_page_act',
@@ -100,20 +100,20 @@ sessions, change code in checkouts you trust, install a language server from npm
 session has read can leave this computer with them, to another app's provider or to a website.
 The code tools that only read take any git checkout on this computer, trusted or not, and what they read goes to the
 chat's provider. In Claude Code, in a checkout you trust, they can also run the project's own TypeScript, with your rights.
-The rules hold for members too: a session that Brigade runs in Claude Code or Antigravity can then start and message
-sessions without your Allow. Its tools have the server name \`brigade\`. A repository can bring a server of that name,
-or of the plugin's own, whose tools of the same names then run unasked too.
+The rules also hold for the sessions that Brigade runs in Claude Code or Antigravity, its members: they can then start
+and message sessions without asking you on the Brigade page. Their tools have the server name \`brigade\`. A repository
+can bring a server of that name, or of the plugin's own, whose tools of the same names then run unasked too.
 `
 
 const NEXT = '\nNEXT: '
 const SAYS = {
-  usage: `not a word this command knows.${NEXT}Run allow.mts alone to look, or with add or remove. --app=claude-code, --app=codex or --app=antigravity limits it to one app.`,
-  none: `no settings folder of the app is here.${NEXT}Start the app once, or set CLAUDE_CONFIG_DIR or CODEX_HOME as the app has it, and run this again.`,
-  shape: `the settings file can't be read, or its allow list is not one this command knows. Nothing was changed in it.${NEXT}Repair the file, or add the rules above to its allow list yourself.`,
+  usage: `a word is not known, or the words don't go together.${NEXT}Run allow.mts alone to look, or with add or remove. --app=claude-code, --app=codex or --app=antigravity limits it to one app.`,
+  none: `no settings folder of these apps is here.${NEXT}Start the app once, or set CLAUDE_CONFIG_DIR or CODEX_HOME as the app has it, and run this again.`,
+  shape: `the settings file can't be read, or its allow list is not one this command knows. Nothing was changed in it.${NEXT}Repair the file, and run the command again.`,
   terminal: `nobody can say yes here, so nothing was changed.${NEXT}Run the same command yourself in a terminal window.`,
   changed: `the settings file changed while this waited. Nothing was changed in it.${NEXT}Run the command again.`,
   failed: `the settings file can't be written. Nothing was changed in it.${NEXT}Check that you may write in its folder, and run the command again.`,
-  codexRead: `Codex did not say what its settings hold. Nothing was changed in them.${NEXT}Check that codex runs in this terminal and is up to date, and run the command again, or add the lines above to its config.toml yourself.`,
+  codexRead: `Codex did not say what its settings hold. Nothing was changed in them.${NEXT}Check that codex runs in this terminal and is up to date, and run the command again.`,
   codexWrite: `Codex did not confirm the change.${NEXT}Run the command again: it asks Codex what is there now.`,
 }
 
@@ -255,12 +255,12 @@ export async function runAllow(words: readonly string[], terminal: Terminal): Pr
     }
   }
 
-  if (act === 'show') return print(`\n+ marks a rule that is not there. "add" writes them, and "remove" takes all of them out, also one that you added by hand.`), code
+  if (act === 'show') return print(`\n+ marks a rule that is not there. Codex's have no mark. "add" writes them, and "remove" takes all of them out, also one that you added by hand.`), code
   const wanted = changes.filter(({ count }) => count > 0)
   if (wanted.length === 0 && code !== 0) return code
   if (wanted.length === 0) return print(act === 'remove' ? '\nNone of these rules is there to take out.' : '\nThere is nothing to add.'), code
   if (!ask) return refuse('terminal')
-  const answer = await ask(`\n${wanted.map(({ title, count }) => `${title}: ${count}`).join('\n')}\n${act === 'add' ? 'Add' : 'Take out'} these rules? Type yes: `)
+  const answer = await ask(`\n${wanted.map(({ title, count }) => `${title}: ${count}`).join('\n')}\n${act === 'add' ? 'Add' : 'Take out'} these rules?${act === 'add' ? ' What they let happen is at the top.' : ''} Type yes: `)
   if (answer.trim() !== 'yes') return print('Nothing was changed.'), code
   for (const { title, make } of wanted) {
     const why = await make()

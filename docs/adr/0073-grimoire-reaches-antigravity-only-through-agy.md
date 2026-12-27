@@ -29,7 +29,7 @@ bypasses the runtime, never uses the harness as a raw model proxy, and never
 calls Google's Antigravity or model servers directly.
 
 `AGENTS.md` ("Antigravity: only through agy") states this rule for every agent
-working in the repository, and `tests/antigravity-only-agy.test.mjs` enforces
+working in the repository, and `tests/antigravity-only-agy.test.mts` enforces
 it across every non-test code file.
 
 ## Comparison with the terms
@@ -68,3 +68,5 @@ it across every non-test code file.
   ([ADR 0094](0094-a-terminal-claims-a-member-before-its-program-ends.md)).
 - **2026-12-25.** GRIM-724: a joined phone's press opens that window on the computer too.
   It is the same unmodified `agy`, typed into there.
+- **2026-12-27.** GRIM-818: a command that a person runs may write Brigade's own rules into
+  Antigravity's two permission lists, so that it stops asking before each call of a Brigade tool.
