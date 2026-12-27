@@ -67,6 +67,8 @@ function drawing(motion) {
     let at = next(parent.firstChild);
     for (const { node } of now) {
       if (node === at) at = next(at.nextSibling);
+      // A row that is here already is moved, not put in anew, which would take the focus from what is in it (GRIM-832).
+      else if (parent.moveBefore && node.parentNode === parent) parent.moveBefore(node, at);
       else parent.insertBefore(node, at);
     }
     drawn.set(parent, now);
