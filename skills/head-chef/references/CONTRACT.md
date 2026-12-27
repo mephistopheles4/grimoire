@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.94.0
+Version: 2.95.0
 Kind: skill
 Level: Thorough
 
@@ -197,8 +197,8 @@ need, without overwhelming me or showing me too much.
 **What goes out.** No error text or check output goes in a post, issue, edit, merge, release note, commit message, card, to-do, next-step box, start prompt or log entry. Free text goes out from a temporary file.
 *Proposed*: restates 1.36.1 "What goes out", Confirmed; pending at 1.36.1. How a finding is named and own-pick posts cut from `SKILL.md` on the owner's marks (2.62.0, GRIM-506).
 
-**The start prompt and its note.** The prompt is the issue, the repository and the lead's Brigade id, with its name when it has one, plus the fixed peer-teamwork rules (treating the project's tracker as durable shared state and `send` as a tap on the shoulder, checking `status` for same-repo teammates and issues, direct peer coordination capped at 2 round-trips per topic before escalating, and keeping decisions on the lead), and nothing more. The start of a member may add one note: one fact the member needs, in the lead's own words, which the tool labels as the lead's.
-*Proposed*: restates 1.36.1 "The start prompt", Confirmed, and "The note", Proposed; pending at 1.36.1 (a start's note can redirect a member); peer-teamwork rules in the prompt are *Proposed*, new (2.59.0, GRIM-464).
+**The start prompt and its note.** The prompt is the issue, the repository and the lead's Brigade id, with its name when it has one, plus the fixed peer-teamwork rules (treating the project's tracker as durable shared state and `send` as a tap on the shoulder, setting itself as the agent on the item where the tracker can show one, checking `status` for same-repo teammates and issues, direct peer coordination capped at 2 round-trips per topic before escalating, and keeping decisions on the lead), and nothing more. The start of a member may add one note: one fact the member needs, in the lead's own words, which the tool labels as the lead's.
+*Proposed*: restates 1.36.1 "The start prompt", Confirmed, and "The note", Proposed; pending at 1.36.1 (a start's note can redirect a member); peer-teamwork rules in the prompt are *Proposed*, new (2.59.0, GRIM-464). The rule on the agent is *Proposed*, new (2.95.0, GRIM-811).
 
 **Leading from the Antigravity or the Codex app.** There its roster, log and level are the Brigade service's own tools, kept for the conversation that calls them, and in Claude Code they are the mod's. It opens the Brigade panel when the skill loads, in Antigravity also when it starts a brigade, and names its main checkout with each roster. In Antigravity, while the panel is open, it receives automatic `[brigade]` wake notes for members (and their helpers) that finished, failed or have sat idle 20 minutes, and for pull requests on its roster (`PR <n>`), each ending with `· note <n>-<mark>`, which it verifies once via `status` with `note` before checking or acting; a `waitsOnLead` card sends only the 20-minute one, while wake notes are paused it checks members and pull requests on a timer until the panel is open again, interrupted non-Brigade steps are verified before continuing, and Codex receives no notes. The owner's press on the panel's level, with the goal the owner writes there, counts as the `/brigade` commands do. A line that the owner's press on the panel puts into the lead's chat counts as the owner's words: Ask lead on one press, Merge and Clean up on a second, and the notice of a lowered level. In Codex it counts under the code of the sentence that the owner sent there. Any other message that Codex shows as coming from an MCP app or from another chat is never the owner's. A refusal that says Codex's form of a call is unknown goes to the owner in plain words. It starts and stops members there with the service's own start and stop, the harness coming from the owner's words or process as the model and effort do, and reads members' reports through the service. With no warning tool, no usage tool and no Desktop route there, it says once that usage can't be read, archives nothing, and offers the Desktop route nowhere.
 *Proposed*: new (GRIM-116), from spec 0020's S8; the owner confirmed there that such a line counts as their words. The Codex note rule is GRIM-119's and GRIM-134's; the Antigravity wake-note rule is GRIM-320's. The sentences on starting, stopping, the name and what such a lead lacks are *Proposed*, new (GRIM-286).
@@ -709,6 +709,9 @@ When the owner's words name no route, start a member: a session the Brigade serv
    When the owner's configuration separates stages and tiers, pass `stage` and
    `tier` (omitting `model` and `effort`, or matching what the configuration
    resolves for that harness, stage and tier).
+   When you file the ticket yourself, set the agent of the harness the member
+   runs on there, where the tracker can show one; if you can't, the start prompt
+   has the member set itself.
    Leave the note out unless the member needs one fact at the start. The tool
    takes no `lead`: it names you as the member's lead by your Brigade lead
    id, which the Brigade service gives it. The tool hands them to the Brigade service, which
@@ -986,7 +989,7 @@ both routes wait for the desk, as "When a start is refused" in
 ### references/desktop.md: The start prompt
 
 Home: `references/desktop.md`, the section "The start prompt". Carries out: "The start prompt and its note".
-*Proposed*: moved from "The start prompt" in `SKILL.md` on the owner's marks, with the note's bounds, the owner's quoted words and what the prompt leaves to each member cut (2.62.0, GRIM-506); pending at 1.36.1 in "The note". The words on any tracker's issue or none, any git host, are *Proposed*, new (GRIM-280, spec 0046). The lead's Brigade id and record name are *Proposed*, new (2.52.0, GRIM-355, spec 0055). Peer-teamwork and tracker-as-state rules in the prompt are *Proposed*, new (2.59.0, GRIM-464). The sentence on answering the owner's words first is *Proposed*, new (2.66.0, GRIM-552).
+*Proposed*: moved from "The start prompt" in `SKILL.md` on the owner's marks, with the note's bounds, the owner's quoted words and what the prompt leaves to each member cut (2.62.0, GRIM-506); pending at 1.36.1 in "The note". The words on any tracker's issue or none, any git host, are *Proposed*, new (GRIM-280, spec 0046). The lead's Brigade id and record name are *Proposed*, new (2.52.0, GRIM-355, spec 0055). Peer-teamwork and tracker-as-state rules in the prompt are *Proposed*, new (2.59.0, GRIM-464). The sentence on answering the owner's words first is *Proposed*, new (2.66.0, GRIM-552). The sentence on the agent is *Proposed*, new (2.95.0, GRIM-811).
 
 When you start a member, the start tool fills in the issue and the repository
 from its fields, and your Brigade lead id and name, which the Brigade service
@@ -994,7 +997,7 @@ gives it, and sends the prompt as written. On a Desktop start you fill them in
 yourself, the same way, from `status`'s first line, and send it as written:
 
 ```text
-Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead). Follow your lead's decisions, and tell your lead when one seems to conflict with the owner's words. Answer the owner's words first in a relayed ask, apart from the sender's intent and suggestion.
+Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. When the tracker can show which agent works on an item, set yourself there as you start, even when the item is already assigned or in progress, and leave the person's assignment alone; if you can't, tell your lead and carry on. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead). Follow your lead's decisions, and tell your lead when one seems to conflict with the owner's words. Answer the owner's words first in a relayed ask, apart from the sender's intent and suggestion.
 ```
 
 `<issue>` is the work's issue as its tracker names it: a key such as
@@ -1009,7 +1012,7 @@ The start of a member may also carry one `note`. The tool writes it after that
 line, under a label it writes itself, and the member gets one line:
 
 ```text
-Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead). Follow your lead's decisions, and tell your lead when one seems to conflict with the owner's words. Answer the owner's words first in a relayed ask, apart from the sender's intent and suggestion. Your lead, not the owner, adds: <note>
+Your work is <issue> in <repository>; find its record as that repository's own instructions say. Your lead is Brigade lead <lead id>: send your questions and reports to it with the Brigade service's send tool. Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. When the tracker can show which agent works on an item, set yourself there as you start, even when the item is already assigned or in progress, and leave the person's assignment alone; if you can't, tell your lead and carry on. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead). Follow your lead's decisions, and tell your lead when one seems to conflict with the owner's words. Answer the owner's words first in a relayed ask, apart from the sender's intent and suggestion. Your lead, not the owner, adds: <note>
 ```
 
 ### references/roster.md: The roster

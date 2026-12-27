@@ -57,9 +57,11 @@ boundaries first.
 - **Comment** with `save_comment`.
 - **Delegate:** when you take an item, set your own Linear app as its `delegate`
   in the same `save_issue` call that assigns the owner, with the user id the
-  connector's `whoami` gives. Leave it set when the work finishes, so a done
-  item shows who did it; clear it (`null`) if work stops before that. It is no
-  claim. If Linear refuses the delegate, make the call again without it and
+  connector's `whoami` gives. When the item is already assigned or
+  `In Progress` and its delegate is not your app, set the delegate all the same,
+  and the owner only if nobody is assigned. Leave it set when the work
+  finishes, so a done item shows who did it; clear it (`null`) if work stops
+  before that. It is no claim. If Linear refuses the delegate, make the call again without it and
   tell the owner.
 - **Labels:** `save_issue` with `addLabels` or `removeLabels`; `labels`
   replaces the whole set. The triage and tier labels exist on team `GRIM`.

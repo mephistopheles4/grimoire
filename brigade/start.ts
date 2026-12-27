@@ -76,7 +76,7 @@ export const STAGE_REASONS = {
 const MAX_FOLDER = 1000
 const MAX_NOTE = 200
 /** The member's first prompt is one line of at most this many characters. */
-const MAX_PROMPT = 1600
+const MAX_PROMPT = 1900
 
 /** The note's refusals, in fixed words that never quote it (issue 578, S3.1). */
 export const NOTE_REASONS = {
@@ -218,7 +218,7 @@ function promptOf(i: Inputs): string {
   const second = i.lead === undefined
     ? 'Your lead is the session that started you, which reads what you write here.'
     : `Your lead is Brigade lead ${i.lead.id}${i.lead.name === undefined ? '' : `, named ${JSON.stringify(i.lead.name)}`}: send your questions and reports to it with the Brigade service's send tool.`
-  const team = "Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead). Follow your lead's decisions, and tell your lead when one seems to conflict with the owner's words. Answer the owner's words first in a relayed ask, apart from the sender's intent and suggestion."
+  const team = "Treat the project's tracker as durable shared state for milestones, agreed interfaces, blockers and findings worth keeping, and Brigade send as a tap on the shoulder. When the tracker can show which agent works on an item, set yourself there as you start, even when the item is already assigned or in progress, and leave the person's assignment alone; if you can't, tell your lead and carry on. Check status for same-repo teammates and their issues; message a peer directly with send to coordinate shared interfaces or hand-offs (at most 2 round-trips per topic before escalating to your lead). Follow your lead's decisions, and tell your lead when one seems to conflict with the owner's words. Answer the owner's words first in a relayed ask, apart from the sender's intent and suggestion."
   let prompt = `${first} ${second} ${team}`
   if (i.note !== undefined) prompt += ` Your lead, not the owner, adds: ${i.note}`
   return prompt
