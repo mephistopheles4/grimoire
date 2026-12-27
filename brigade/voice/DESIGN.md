@@ -42,4 +42,5 @@ Map: creature.js
 Map: page.css
 Map: speakers.html
 Map: phone.css
+Map: float.js
 Full: .impeccable/design-full.md (read a section when you need its detail)

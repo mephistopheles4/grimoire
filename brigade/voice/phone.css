@@ -29,6 +29,14 @@
 .phone-sound { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .phone-pop .pop-foot { display: flex; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--line); }
 .phone-pop .pop-foot .button { min-height: 44px; padding: 4px 16px; }
+/* The creature over other apps (float.js): its button, and what to expect of it. */
+.float-row { flex-wrap: nowrap; margin-top: 10px; }
+.float-row .button { flex: none; min-height: 44px; }
+/* What the window shows is drawn here, out of sight: laid out, since the creature measures its canvas, and never hidden. */
+.float-stage { position: fixed; top: 0; left: -2000px; width: 360px; height: 270px; pointer-events: none; }
+.float-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; color: color-mix(in srgb, var(--soft) 58%, var(--text)); }
+.float-stage .float-home { position: absolute; inset: 0 0 72px; }
+.float-stage video { position: absolute; width: 1px; height: 1px; }
 /* The page fills the window's visible height (dvh, not a phone's taller vh), and only the lines scroll (GRIM-275). */
 body:has(> #page.on) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 body:has(> #page.on) > * { flex: none; }

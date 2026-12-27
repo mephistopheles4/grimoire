@@ -359,6 +359,14 @@ it there, a report is welcome as a
 [GitHub issue](https://github.com/mephistopheles4/grimoire/issues). Leave out the
 address and the link.
 
+**Keep talking while you use another app.** Press **Float Wisp** on the phone's page. Wisp then stands in a small
+window over your other apps, shows whether it listens, thinks or speaks, and goes on hearing you. Close the window, mute, or
+press **Leave the room** to end that. It stops when the phone is locked. When the phone cuts the mic off, the computer
+stops counting that phone as listening, and the mic opens again when you come back to the page.
+
+The button shows only while the phone holds the mic, in a browser that can float a window, such as Chrome on
+Android. On an iPhone it has not been tried.
+
 **Keep it on your home screen.** Open the Brigade page on the phone and choose **Add to
 Home screen** in the browser's menu. The icon opens the Brigade page. It holds no join code, so
 nobody joins with it alone.

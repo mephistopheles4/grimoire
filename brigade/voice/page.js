@@ -164,7 +164,7 @@
   /** Looks again and again while voice is on and the page can be seen, and else once. */
   async function poll() {
     clearTimeout(pollTimer);
-    if (document.hidden) return;
+    if (isAway()) return;
     if (isPolling) return void (isLookDue = true);
     isPolling = true;
     do {
@@ -174,11 +174,20 @@
     isPolling = false;
     pollLater();
   }
+  /** Hidden, and with no window of the creature over other apps, which a phone may have (float.js). */
+  const isAway = () => document.hidden && !host.isFloating?.();
+  let lookAt = 0; // when the next look is due
   function pollLater() {
     clearTimeout(pollTimer);
+    const wait = creature.isMoving() && misses === 0 ? QUARTER_SECOND : HALF_SECOND;
+    lookAt = Date.now() + wait;
     // A moving creature is worth each digit of the loudness as it comes (brigade/voice/DESIGN.md).
-    if (isActive() && !document.hidden && !isEnded) pollTimer = setTimeout(poll, creature.isMoving() && misses === 0 ? QUARTER_SECOND : HALF_SECOND);
+    if (isActive() && !isAway() && !isEnded) pollTimer = setTimeout(poll, wait);
   }
+  // A browser holds back the timers of a hidden page, so there the beat of the phone's mic brings each look.
+  host.onBeat?.(isNow => {
+    if (isNow || (document.hidden && isActive() && !isEnded && !isPolling && Date.now() >= lookAt)) poll();
+  });
 
   function take(given, fromServer = true) {
     const was = view;
@@ -398,6 +407,7 @@
     const look = hasBand() ? (host.look?.(wordNow()) ?? pcLook(wordNow())) : 'muted';
     canvas?.setAttribute('data-look', look);
     creature.set({ state: look, digits: mic?.digits, home: root.querySelector('.home'), isAwake: isActive(), isShown: host.isDocked() });
+    if (hasBand()) host.showFloating?.({ state: look, word: capital(wordNow()), digits: mic?.digits });
     if (wakeAt < Infinity) alarm = setTimeout(render, Math.max(wakeAt - Date.now(), 16));
     wisp?.follow();
   }
@@ -440,12 +450,12 @@
 
   // --- the band (I1 to I7) ---
 
-  const MIC = { starting: 'The mic is opening', stopping: 'The mic is off', 'no answer': 'The mic may be open', on: 'The mic may be open', muted: 'The mic is muted' };
+  const MIC = { 'no sound': 'The mic gives no sound', starting: 'The mic is opening', stopping: 'The mic is off', 'no answer': 'The mic may be open', on: 'The mic may be open', muted: 'The mic is muted' };
   const HINTS = {
     starting: 'The voice warms up, which can take a minute. Wait for the greeting before you talk.',
     stopping: 'The last words are on their way to the chat.',
   };
-  const wordNow = () => (isSilent() ? 'no answer' : view.state === 'closing' ? 'stopping' : view.state === 'starting' ? 'starting' : (mic?.word ?? 'on'));
+  const wordNow = () => (isSilent() ? 'no answer' : view.state === 'closing' ? 'stopping' : view.state === 'starting' ? 'starting' : host.isDeaf?.() ? 'no sound' : (mic?.word ?? 'on'));
   const capital = word => word[0].toUpperCase() + word.slice(1);
 
   // --- who is speaking (I41; incantation C55) ---
@@ -546,6 +556,7 @@
         // On a phone the door leaves the room, and voice goes on for everyone else (incantation C37).
         host.hasDoor && signButton('door', 'Leave the room', host.leaveRoom, {}),
         signButton('stop', host.hasDoor ? 'Stop voice for everyone' : 'Stop voice', stop, {})),
+      host.floatRow?.(h, typeof view.wisp?.name === 'string' ? view.wisp.name : 'Wisp'),
       roomNow(),
       versionsLine(),
       pageMicLine(),
