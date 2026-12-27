@@ -47,28 +47,34 @@ const SCENES = [
 ];
 ---
 <Skill slug="incantation" description="incantation lets you talk with your coding session by voice. It says a change back before it makes it, and hears and speaks with models that run on your own machine.">
+  <div class="stack lead">
+    <section>
+      <h2>Reach for it when</h2>
+      <p>You would rather talk a problem through than type it: pair with your session while your hands are on something else, and let it speak up only when something needs you.</p>
+    </section>
+    <section>
+      <h2>What it does</h2>
+      <p><code>/incantation</code> turns a session into one you talk with. It greets you, speaks short plain turns, and listens all the time. It says any change back first and waits for your yes. An act that is easy to undo, such as filing an issue in your own private tracker, it says back and does at once. Talk over it and it stops.</p>
+      <p>It works in Claude Code, the Antigravity app and the Codex app.</p>
+      <p>You can bring up to three more of your chats into the talk, each with a voice of its own. Say a name, and that one answers. That needs the plugin, and what is said then goes to each of those chats’ model providers too.</p>
+    </section>
+  </div>
   <section>
-    <h2>Reach for it when</h2>
-    <p>You would rather talk a problem through than type it: pair with your session while your hands are on something else, and let it speak up only when something needs you.</p>
-  </section>
-  <section>
-    <h2>What it does</h2>
-    <p><code>/incantation</code> turns a session into one you talk with. It greets you, speaks short plain turns, and listens all the time. It says any change back first and waits for your yes. An act that is easy to undo, such as filing an issue in your own private tracker, it says back and does at once. Talk over it and it stops.</p>
-    <p>It works in Claude Code, the Antigravity app and the Codex app.</p>
-    <p>You can bring up to three more of your chats into the talk, each with a voice of its own. Say a name, and that one answers. That needs the plugin, and what is said then goes to each of those chats’ model providers too.</p>
-  </section>
-  <section class="wide film">
     <h2>Watch it</h2>
     <Film name="incantation" w={1920} h={1080} label="The incantation film" />
     <p>A film of 2 minutes 27 seconds, with sound. One evening in one house: dinner gets cooked while a web page gets finished, by voice. <a href="#film-text">Read it instead</a></p>
+  </section>
+  <section class="wide words">
     <details>
       <summary>What is said and shown, scene by scene</summary>
       <div id="film-text">
-      {SCENES.map(({ name, shown, said }) => (
-        <h3>{name}</h3>
-        <p>{shown}</p>
-        <ul>{said.map(([who, line]) => <li><strong>{who}:</strong> {line}</li>)}</ul>
-      ))}
+        {SCENES.map(({ name, shown, said }) => (
+          <div>
+            <h3>{name}</h3>
+            <p>{shown}</p>
+            <ul>{said.map(([who, line]) => <li><strong>{who}:</strong> {line}</li>)}</ul>
+          </div>
+        ))}
       </div>
     </details>
   </section>
@@ -82,10 +88,17 @@ const SCENES = [
       </div>
     </details>
   </section>
-  <section class="wide">
-    <h2>Tell the people near you</h2>
-    <p class="note">While it runs, the microphone stays open. Tell people within its reach that it is listening. A muted mic sends nothing. The skill is told to open the mic only when you ask with <code>/incantation</code>; the plugin does not enforce that.</p>
-  </section>
+  <div class="stack">
+    <section>
+      <h2>Tell the people near you</h2>
+      <p class="note">While it runs, the microphone stays open. Tell people within its reach that it is listening. A muted mic sends nothing. The skill is told to open the mic only when you ask with <code>/incantation</code>; the plugin does not enforce that.</p>
+    </section>
+    <section>
+      <h2>What stays on your machine</h2>
+      <p>Hearing and speaking run on your own CPU: Parakeet or Cohere Transcribe hears, and Phonon speaks. No audio leaves your machine unless you let friends join from their phones, which then hear the room. What it hears goes to your model’s provider as text, the same as typing. When friends join from their phones, their audio comes to your PC over your local network and is turned into text there.</p>
+      <p>It keeps its runtime and settings under <code>~/.grimoire/incantation</code>.</p>
+    </section>
+  </div>
   <section>
     <h2>Use it</h2>
     <ol>
@@ -94,10 +107,5 @@ const SCENES = [
       <li>Type <code>/incantation</code> in a session. Say “that’s all” to stop.</li>
     </ol>
     <p>In the Antigravity app, type <code>/incantation</code> in a chat. In the Codex app, type <code>$incantation</code> and send the sentence its page shows.</p>
-  </section>
-  <section>
-    <h2>What stays on your machine</h2>
-    <p>Hearing and speaking run on your own CPU: Parakeet or Cohere Transcribe hears, and Phonon speaks. No audio leaves your machine unless you let friends join from their phones, which then hear the room. What it hears goes to your model’s provider as text, the same as typing. When friends join from their phones, their audio comes to your PC over your local network and is turned into text there.</p>
-    <p>It keeps its runtime and settings under <code>~/.grimoire/incantation</code>.</p>
   </section>
 </Skill>
