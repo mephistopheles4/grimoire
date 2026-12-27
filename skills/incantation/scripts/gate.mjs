@@ -23,6 +23,12 @@ export const KNOBS = {
   progressMs: 12_000, // working, with no line spoken and no turn heard this long: a progress line is due (L5)
   holdSayMs: 45_000, // a line waits at most this long for the person to finish talking, then fails
   holdPollMs: 50, // and looks this often whether they have
+  // In a group room, an answer that waits on talk says a small word to ask for a turn (GRIM-815; listener/ask-turn.mjs).
+  askAfterMs: 2000, // the word comes once the answer has waited this long
+  askEveryMs: 12_000, // and at most this often in the whole room
+  askMax: 3, // and this many times for one answer
+  askGapMs: 600, // after the word, this much with no voice on any open mic lets the answer go
+  askEchoMs: 500, // one word heard up to this long after the small word ends may be its echo
   tailMs: 300, // a reply counts as ended this long after its last playback ends (F2 may raise it, at most 1500)
   bargeMs: 360, // this much voice while a reply plays lowers the reply (GRIM-429 S6.1)
   lowerDb: 12, // ...by this much, on every device, until the turn decides (GRIM-429 S6.1)
@@ -221,12 +227,15 @@ export const minVoiceKeep = k => ({
 // long this playback has run (`ms`) and how much the session has heard in all
 // (`heardMs`). True on the frame that makes the turn a barge-in.
 // The same count stops the line at stopOverMs (GRIM-510 S1): `stops` is true once a turn, on that frame.
+// `turn.voiceOver` counts the voice over this playback at any level, but none that can be echo the canceller has left.
 export const loudBarge = k => ({
   frame(turn, f, play, floor) {
+    const isPerson = !!play && f.voice && (f.raw === null || (play.ms >= k.bargeGraceMs && play.heardMs >= k.bargeWarmMs && f.removed < k.bargeRemovedDb));
+    if (isPerson) turn.voiceOver++;
     if (f.raw !== null) {
       turn.cancelled = true;
-      if (play && play.ms >= k.bargeGraceMs && play.heardMs >= k.bargeWarmMs && f.voice && f.removed < k.bargeRemovedDb && f.level >= floor + k.voiceDb + k.bargeExtraDb) turn.loud++;
-    } else if (f.voice) turn.loud = turn.voice;
+      if (isPerson && f.level >= floor + k.voiceDb + k.bargeExtraDb) turn.loud++;
+    } else if (f.voice) turn.loud = turn.voice - (turn.voiceBefore ?? 0);
     return !!play && !turn.barged && turn.loud * k.frameMs >= k.bargeMs;
   },
   stops: (turn, play) => !!play && !turn.stoppedOver && turn.loud * k.frameMs >= k.stopOverMs,
@@ -294,6 +303,9 @@ export class Gate {
     if (count > 0 && this.count === 0) {
       this.playStart = t;
       this.playId++;
+      // A line that takes a short silence begins inside an open turn (GRIM-815): what was said before it is no voice over it.
+      if (this.turn) this.turn.voiceOver = 0;
+      if (this.turn && !this.turn.cancelled) [this.turn.voiceBefore, this.turn.loud] = [this.turn.voice, 0];
     } else if (count === 0 && this.count > 0) {
       this.playEnd = t;
       this.playedMs += t - this.playStart;
@@ -388,7 +400,7 @@ export class Gate {
       const continued = this.cutAt !== null && t - this.cutAt <= this.silenceMs;
       // A quiet start that becomes a turn is that turn's, not a near-miss.
       this.near = null;
-      this.turn = { frames: [...this.roll, buf], openedAt: t, voice: 1, voices: [this.roll.length], loud: 0, silent: 0, afterReply, overlap, playId: this.playId, barged: false, stoppedOver: false, cancelled: false, continued, chain: continued ? this.cutChain : undefined, pauseMs: this.lastVoiceAt === null ? null : t - this.lastVoiceAt };
+      this.turn = { frames: [...this.roll, buf], openedAt: t, voice: 1, voices: [this.roll.length], voiceOver: 0, loud: 0, silent: 0, afterReply, overlap, playId: this.playId, barged: false, stoppedOver: false, cancelled: false, continued, chain: continued ? this.cutChain : undefined, pauseMs: this.lastVoiceAt === null ? null : t - this.lastVoiceAt };
       this.cutAt = null;
       this.roll = [];
     } else {
@@ -445,6 +457,7 @@ export class Gate {
           nearLine: turn.overlap || this.playId !== turn.playId, // or a line began while it was heard
           firstAfterReply: first,
           barged: turn.barged,
+          voiceOver: { from: this.playStart, ms: turn.voiceOver * k.frameMs }, // its voice over the last line, and when that began (GRIM-815)
           // How much of the turn passed the person test, when the canceller ran; null when none did (GRIM-510 S3).
           personMs: turn.cancelled ? turn.loud * k.frameMs : null,
           silenceMs: this.silenceMs,
@@ -547,7 +560,7 @@ export class Joiner {
     const chained = !!item.continued && !!this.hold?.cut;
     if (!chained && !item.cut && (item.exempt || item.afterReply)) return [...(this.hold ? [this.take()] : []), item];
     // A joined turn keeps the languages of both its parts (incantation C61), and the later wait for a copy from a phone.
-    const merged = this.hold ? { ...this.hold, to: item.to, holdUntil: Math.max(this.hold.holdUntil ?? 0, item.holdUntil ?? 0), parts: [...(this.hold.parts ?? []), ...(item.parts ?? [])], text: `${this.hold.text} ${item.text}`, joins: this.hold.joins + 1, at: item.at, waitMs: item.waitMs, cut: !!item.cut, chain: item.chain ?? this.hold.chain, langs: [...new Set([...(this.hold.langs ?? []), ...(item.langs ?? [])])], backchannel: !!this.hold.backchannel && !!item.backchannel } : { ...item, joins: 0, cut: !!item.cut };
+    const merged = this.hold ? { ...this.hold, to: item.to, holdUntil: Math.max(this.hold.holdUntil ?? 0, item.holdUntil ?? 0), parts: [...(this.hold.parts ?? []), ...(item.parts ?? [])], text: `${this.hold.text} ${item.text}`, joins: this.hold.joins + 1, at: item.at, waitMs: item.waitMs, cut: !!item.cut, chain: item.chain ?? this.hold.chain, langs: [...new Set([...(this.hold.langs ?? []), ...(item.langs ?? [])])], backchannel: !!this.hold.backchannel && !!item.backchannel, roomTalk: !!this.hold.roomTalk && !!item.roomTalk } : { ...item, joins: 0, cut: !!item.cut };
     if (item.cut && merged.joins < MAX_CUT_JOINS) {
       this.hold = merged;
       this.deadline = now + this.k.cutJoinMs;

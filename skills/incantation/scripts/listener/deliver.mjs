@@ -64,7 +64,8 @@ export function makeDeliver(voice, parts) {
       queue.items = [...waiting, ...queue.items];
       if (speaker) lines.push(`from ${speaker}`);
       tag = speaker;
-      if (taken.turns.some(t => !t.backchannel)) {
+      const isTalk = taken.turns.every(t => t.backchannel || (t.roomTalk && !t.marks?.length));
+      if (!isTalk) {
         state.turnGivenAt = now;
         state.turnGiven = given + 1;
       }
@@ -85,6 +86,8 @@ export function makeDeliver(voice, parts) {
       const quiet = Math.floor((now - lastDeliveryAt) / knobs.quietMs);
       if (quiet > 0) lines.push(`quiet ${Math.min(quiet, 9999)}`);
       if (parts.phones.isGroupRoom()) lines.push(state.settings.proactiveGroup ? 'room: group proactive' : 'room: group');
+      // The relay and the voice server take this line out: a line of the chat's may play before the chat has read such talk.
+      if (isTalk && taken.turns.some(t => t.roomTalk) && !notices.has('interrupted') && !notices.has('stt-dropped')) lines.push('room talk');
       lastDeliveryAt = now;
     }
     if (notices.has('ready')) {

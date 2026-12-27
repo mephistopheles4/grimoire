@@ -93,6 +93,7 @@ export function makePhones(voice, parts) {
     phone.gate.nearMiss = debugOn();
     phones.set(n, phone);
     armPhoneQuiet(phone);
+    parts.askTurn.prepare();
     parts.deliver.armIdle();
     parts.show.writeStatus(true);
   };
@@ -146,7 +147,10 @@ export function makePhones(voice, parts) {
     for (const n of [...phones.keys()]) phoneCloses(n);
     parts.mic.pageGone();
   };
-  const takePeers = peers => { roomPeers = peers; };
+  const takePeers = peers => {
+    roomPeers = peers;
+    parts.askTurn.prepare();
+  };
 
   return { isGroupRoom, isNameGated, phonesHearing, voiceOut, phoneOpens, phoneRetags, phoneSamples, phoneCloses, phonesLost, takePeers };
 }

@@ -107,7 +107,7 @@ export function makeCues(voice, parts) {
     if (parts.hear.pcHold.turns.some(turn => !parts.mutes.isMutedTurn(turn)) || parts.hear.phonesHolding() || clock() - state.cue.lastVoiceAt < knobs.cueMs) return;
     // With a chat in the room the cue is in the voice of the one that answers, so it waits until the turn is placed.
     if (room.isShared && (state.unheard > 0 || state.incoming.length > 0 || joiner.hold)) return;
-    if (state.previewing) return; // it plays once the one that is tried out is over
+    if (state.previewing || state.asking) return; // it plays once the one that is tried out, or the word that asks for a turn, is over
     state.cue = null;
     const by = room.isShared ? state.cueFor : 'room';
     if (Object.hasOwn(cues, by)) playSpinner(by);
@@ -154,7 +154,7 @@ export function makeCues(voice, parts) {
 
   const previewCue = async rawText => {
     if (state.voiceMuted) return 'voice-muted\n';
-    if (state.current || state.playing > 0 || parts.speak.isSaying() || state.spinner || state.previewing) return 'busy\n';
+    if (state.current || state.playing > 0 || parts.speak.isSaying() || state.spinner || state.previewing || state.asking) return 'busy\n';
     if (typeof rawText !== 'string' || rawText.length > 128) return 'preview-failed\n';
     const cleaned = cleanCueText(rawText);
     const len = Array.from(cleaned).length;
