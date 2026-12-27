@@ -20,7 +20,7 @@ belong to the Brigade parts.
 
 | Boundary | What crosses and who can use it | Security record |
 | --- | --- | --- |
-| Owner and lead | The owner's chat words, typed or heard, and their presses on the Brigade page. Only these set a level, a goal or a yes. | [Merges and acts](../../security/threat-model.md#merges-and-acts) · [The head chef's guards](../../security/brigade.md#summary-part-2-the-head-chefs-guards) |
+| Owner and lead | The owner's chat words, typed or heard, and presses on the Brigade page, the owner's or those of whoever joined the phone room. Only these set a level, a goal or a yes. | [Merges and acts](../../security/threat-model.md#merges-and-acts) · [The head chef's guards](../../security/brigade.md#summary-part-2-the-head-chefs-guards) |
 | Lead and member | The start prompt, messages and reports, over the Brigade service. Each side takes the other's text as a message from another session. | [Text into a session](../../security/threat-model.md#text-into-a-session) |
 | Lead and the Brigade tools | Starts, stops, sends, the roster, the log and the level. The tools refuse what they can judge. | [`brigade-service` claims](../brigade-service/04-claims.md) · [`brigade-panel` claims](../brigade-panel/04-claims.md) |
 | Lead and the tracker or GitHub | Posts, merges and closes, each on the owner's yes or as the level allows, with no error text in them. In a private tracker that is not on GitHub, ticket writes need no yes. | [Merges and acts](../../security/threat-model.md#merges-and-acts) |

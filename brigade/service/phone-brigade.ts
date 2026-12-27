@@ -14,7 +14,7 @@ export type BrigadeRoomOptions = {
   /** The page a phone gets, and its `Content-Security-Policy`. It holds no data. */
   page: { html: string; policy: string }
   /** Answers one call of the page, as for the page on this computer. `caller` is one object for all calls of one phone. */
-  answer(body: unknown, caller: object, from: { presser: Presser; signal: AbortSignal; after: After }): Promise<Given>
+  answer(body: unknown, caller: object, from: { presser: Presser; signal: AbortSignal; after: After; id: string }): Promise<Given>
 }
 
 /** The room's own switch, with its QR code and who joined. */
@@ -42,7 +42,7 @@ export function openBrigadeRoom({ page, answer }: BrigadeRoomOptions, { failed }
     if (!PHONE_TOOLS.includes(tool as string)) return { refused: NOT_ON_A_PHONE.includes(tool as string) ? PHONE_BRIGADE_SAYS.here : PHONE_BRIGADE_SAYS.call }
     const own = callers.get(phone.id) ?? { caller: {}, cut: new AbortController() }
     callers.set(phone.id, own)
-    const work = answer(body, own.caller, { presser: presserOf(phone), signal: own.cut.signal, after })
+    const work = answer(body, own.caller, { presser: presserOf(phone), signal: own.cut.signal, after, id: phone.id })
     running.add(work)
     try {
       return withoutCommand(await work)

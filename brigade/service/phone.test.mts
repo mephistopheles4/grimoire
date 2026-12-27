@@ -1267,8 +1267,8 @@ test('claim 2, S4.1, GRIM-724: the popup\'s calls are the same from the page on 
     assert.match(maya.ref, /^[0-9a-f]{16}$/);
     assert.ok(!readFileSync(join(folder, 'phones.json'), 'utf8').includes(maya.ref), 'the handle is not the store id');
     assert.equal((await call('voice_multiplayer')).data.joined[0].ref, maya.ref, 'the same phone keeps its handle');
-    // The same call from a phone gets the same answer.
-    assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_multiplayer', inputs: {} }) })).json, await call('voice_multiplayer'));
+    // The same call from a phone gets the same answer, with its own row marked (GRIM-833).
+    assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_multiplayer', inputs: {} }) })).json, { data: { ...(await call('voice_multiplayer')).data, joined: [{ ...maya, isYours: true }] } });
     // So does the list of chats (GRIM-749): no voice runs here.
     for (const inputs of [{}, { add: 'a'.repeat(32) }, { remove: 'Chef' }]) {
       const listed = (await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_chats', inputs }) })).json;

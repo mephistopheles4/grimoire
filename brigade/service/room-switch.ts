@@ -12,6 +12,8 @@ export type RoomPress = {
   hasControls?: boolean
   /** A phone's: off, renew and erase end the line its answer goes out on, so the answer goes first. */
   after?: After
+  /** The store id of the phone that asks, so the list can mark its own row. It goes to no page. */
+  phone?: string
 }
 
 export type RoomSwitch = (change: RoomChange, press?: RoomPress) => Promise<Multiplayer | { refused: string }>
@@ -25,7 +27,7 @@ export function openRoomSwitch({ access: accessNow, steers, canOpen = () => true
   const refs = new Map<string, string>()
   const refOf = (id: string): string => refs.get(id) ?? (refs.set(id, randomBytes(8).toString('hex')), refs.get(id) as string)
 
-  return async ({ isOn, owner, remove, renew, erase }, { hasControls = false, after } = {}) => {
+  return async ({ isOn, owner, remove, renew, erase }, { hasControls = false, after, phone: asker } = {}) => {
     const access = accessNow()
     // Another process hosts the phone room.
     const elsewhere = access.elsewhere()
@@ -66,7 +68,7 @@ export function openRoomSwitch({ access: accessNow, steers, canOpen = () => true
       ...(status.notices ? { notices: status.notices.map(notice => named(notice, status.ownName ?? '')) } : {}),
       ...(name ? { owner: name } : {}),
       ...(status.isListLost ? { isListLost: true as const } : {}),
-      joined: status.phones.map(({ id, person, phone, mark, way }) => ({ person, phone, ref: refOf(id), mark, ...(way ? { way } : {}) })),
+      joined: status.phones.map(({ id, person, phone, mark, way }) => ({ person, phone, ref: refOf(id), mark, ...(way ? { way } : {}), ...(id === asker ? { isYours: true as const } : {}) })),
     }
   }
 }

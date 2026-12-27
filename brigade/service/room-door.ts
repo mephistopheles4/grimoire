@@ -63,7 +63,7 @@ export type PhoneStatus = {
   ownName?: string
   /** What the link's page has for a certificate: the name's own, which brings no warning, or this computer's in its place, since the name's is not good or the name leads elsewhere. */
   certificate?: 'name' | 'fallback' | 'elsewhere'
-  /** What is wrong with the name, its certificate or this computer's, while the room is on: `{name}` in them is not filled in. */
+  /** What is wrong with the name, its certificate or this computer's, or that a renewal failed, while the room is on: `{name}` in them is not filled in. */
   notices?: Notice[]
   phones: { id: string; person: string; phone: string; /** What a log and a message call this phone by, beside its names. */ mark: string; address: string; seenAt: number; /** How it joined, once the room has a name or had one. */ way?: Way }[]
 }
@@ -462,6 +462,8 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   let at: Extract<Network, { address: string }> | undefined
   let hosts: string[] = []
   let cert: { endsAt: number; sha256: string } | undefined
+  /** The last renewal made no certificate. It stands until one is made, since a phone that pressed had its answer before the renewal ran. */
+  let hasFailedRenewal = false
   let seenInterfaces = interfaces()
   /** The network the room was turned on for, with `oneNetwork`: `on` alone sets it. */
   let kept: Place | undefined
@@ -590,6 +592,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     kept = undefined
     certificate.erase()
     cert = undefined
+    hasFailedRenewal = false
   }
 
   /** With no hardware address of the router, two networks can look the same: the place holds no longer than it is seen. */
@@ -728,7 +731,10 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     if (isUp && !selfWhy && cert && cert.endsAt > now()) return
     if (!isUp) stop('changed')
     let loaded = await certificate.load(network)
-    if ('refused' in loaded && loaded.refused === 'none' && (await certificate.make(network))) loaded = await certificate.load(network)
+    if ('refused' in loaded && loaded.refused === 'none' && (await certificate.make(network))) {
+      hasFailedRenewal = false
+      loaded = await certificate.load(network)
+    }
     if (isStale()) return
     if (!('refused' in loaded)) cert = { endsAt: loaded.endsAt, sha256: loaded.sha256 }
     selfWhy = !('refused' in loaded) ? (loaded.endsAt <= now() ? 'expired' : undefined) : loaded.refused === 'other' ? 'renew' : 'certificate'
@@ -978,6 +984,8 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
 
   // --- the switch and the owner's controls ---
 
+  const renewalNotices = (): Notice[] => (!hasFailedRenewal ? [] : [server && cert && !selfWhy ? OWN_NAME_SAYS.kept : OWN_NAME_SAYS.unmade])
+
   function status(): PhoneStatus {
     // The certificate can have ended since the last check.
     settleWay()
@@ -989,7 +997,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     const link = !server || !at ? undefined : isByName ? `https://${linkName}:${port}/` : hosts.length > 0 ? `https://${at.address}:${port}/` : undefined
     // The room is open by the name alone, and the name does not lead here.
     const shownWhy = why ?? (server && !link ? selfWhy : undefined)
-    const notices = [...own.notices(), ...(link && selfWhy ? [OWN_NAME_SAYS.address] : [])]
+    const notices = [...renewalNotices(), ...own.notices(), ...(link && selfWhy ? [OWN_NAME_SAYS.address] : [])]
     return {
       isOn,
       ...(oneNetwork ? { oneNetwork } : {}),
@@ -1078,19 +1086,29 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       }),
     renew: () =>
       inTurn(async () => {
-        if (oneNetwork) {
-          // For the place that is kept, wherever the computer is now.
-          if (!kept) return status()
-          await certificate.make({ address: kept.address })
-        } else {
-          const network = await networkNow()
-          if (!('refused' in network)) await certificate.make(network)
+        let isMade = false
+        let problem: unknown = new Error('no certificate was made')
+        try {
+          if (oneNetwork) {
+            // For the place that is kept, wherever the computer is now.
+            if (!kept) return status()
+            isMade = await certificate.make({ address: kept.address })
+          } else {
+            const network = await networkNow()
+            isMade = !('refused' in network) && (await certificate.make(network))
+          }
+        } catch (thrown) {
+          problem = thrown
         }
+        hasFailedRenewal = !isMade
+        if (!isMade) failed('phone renewal', problem)
         stop('renew')
         cert = undefined
+        // It loads what is there: with none made, the old one.
         await check()
         changed()
-        return status()
+        // With the room off the status has no notices, and whoever typed the renewal still hears that it failed.
+        return isOn ? status() : { ...status(), ...(hasFailedRenewal ? { notices: renewalNotices() } : {}) }
       }),
     erase: () =>
       inTurn(async () => {
@@ -1101,6 +1119,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
         stop('erase')
         why = undefined
         cert = undefined
+        hasFailedRenewal = false
         if (mayWrite()) store.erase()
         // In memory it is this host's own, whoever holds the lock; Windows' is in files that both hosts use.
         if (oneNetwork) forgetPlace()

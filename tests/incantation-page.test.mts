@@ -1441,6 +1441,25 @@ test('GRIM-724: a phone\'s page has the computer\'s popup: the QR code and the l
   assert.deepEqual(asked, [{ renew: true }, { isOn: false }], 'a room that is off is out of this phone\'s reach');
 });
 
+test('GRIM-833: on a phone its own row alone says that removing it means joining again, and Remove still removes it at one press', async () => {
+  const rows = [{ person: 'Maya', phone: 'Pixel', ref: '0123456789abcdef', isYours: true }, { person: 'Ali', phone: 'iPhone', ref: 'fedcba9876543210' }];
+  const { page, sent, submit } = await openOnPhone('#join=ABCD-EFGH', listening(), { voice_multiplayer: { data: { isOn: true, controls: true, joined: rows } } });
+  await submit();
+  page.getElementById('multiplayer-button').onclick({});
+  await settle();
+  const pop = popOf(page);
+  const warns = /This is your phone\. If you remove it, you have to join again with the new link\./;
+  const [mine, other] = pop.all().filter((node: any) => node.tag === 'li');
+  assert.match(mine.textContent, warns);
+  assert.doesNotMatch(other.textContent, warns);
+  const remove = (row: any) => row.all().find((node: any) => node.tag === 'button');
+  assert.equal(page.getElementById(remove(mine).getAttribute('aria-describedby')).textContent.match(warns)?.length, 1);
+  assert.equal(remove(other).getAttribute('aria-describedby'), null);
+  remove(mine).onclick({});
+  await settle();
+  assert.deepEqual(sent.filter(one => one.body?.tool === 'voice_multiplayer').at(-1).body.inputs, { remove: '0123456789abcdef' });
+});
+
 test('S6.1: with no code in the address the phone asks for it, and sends what was typed', async () => {
   const { sent, field, submit, form } = await openOnPhone('');
   assert.equal(field('join-code').parent.getAttribute('hidden'), null);
