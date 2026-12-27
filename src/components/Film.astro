@@ -1,0 +1,20 @@
+---
+// A skill's film, from public/film/. Nothing of it loads before play but the still picture.
+// Cloudflare's static files answer no range request, and Safari plays no mp4 without one. So the film comes first as a
+// playlist of short files (HLS), which Safari and Chrome play by themselves, and as one mp4 for a browser that can't.
+import { url } from '../site.js';
+
+interface Props {
+  name: string;
+  w: number;
+  h: number;
+  label: string;
+}
+const { name, w, h, label } = Astro.props;
+const file = (ending: string) => url(`film/${name}.${ending}`);
+---
+<video class="fig" controls playsinline preload="none" poster={file('webp')} width={w} height={h} aria-label={label}>
+  <source src={file('m3u8')} type="application/vnd.apple.mpegurl" />
+  <source src={file('mp4')} type="video/mp4" />
+  <a href={file('mp4')}>Download the film</a>
+</video>

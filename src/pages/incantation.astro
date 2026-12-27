@@ -1,22 +1,104 @@
 ---
 import Skill from '../layouts/Skill.astro';
-import { url, BLOB } from '../site.js';
+import Film from '../components/Film.astro';
+import { url } from '../site.js';
+// The film for whoever can't see or hear it: grimoire's video/incantation/SCRIPT.md on main, scene by scene. A new cut of the film changes both.
+const SCENES = [
+  {
+    name: 'Dinner calls',
+    shown: 'The whole house in the evening, and the name of the film in the sky. The kitchen lights up, with Robin in it. Then the light goes to the room with the computer.',
+    said: [['Narrator', 'Dinner needs you in the kitchen.'], ['Narrator', 'Your work is on the computer in the other room.']],
+  },
+  {
+    name: 'The phone joins',
+    shown: 'A minute earlier. Robin walks to the desk and sits down. Then one step at a time: Robin types /incantation, the voice starts and says hello, Robin opens Multiplayer voice and turns it on, the code shows, the phone scans it, Robin presses Join, and Robin’s phone stands in the list.',
+    said: [['Narrator', 'Start Incantation.'], ['Wisp', 'Hi. I’m listening. What shall we look at?'], ['Narrator', 'Turn on the room.'], ['Narrator', 'Then join with your phone.']],
+  },
+  {
+    name: 'In the kitchen',
+    shown: 'Robin gets up, carries the phone to the kitchen and leans it on a jar beside the pot. The creature on it moves with each voice.',
+    said: [['Narrator', 'Take it with you.'], ['Robin', 'Wisp, how is the bakery page coming along?'], ['Wisp', 'Nearly done. Only the order form is still being tested.'], ['Narrator', 'You cook. The work goes on.']],
+  },
+  {
+    name: 'Sam joins',
+    shown: 'The light and the camera go to the sofa. Sam presses Join on another phone, and an S shows whose voice is heard.',
+    said: [['Narrator', 'It’s Sam’s bakery, so Sam joins too, from the sofa.'], ['Sam', 'Wisp, on Sundays we close at four, not five.'], ['Wisp', 'I’ll change that now.']],
+  },
+  {
+    name: 'Two more chats join',
+    shown: 'Robin asks for the first chat by voice. Sam opens the list on the phone: Chef comes into it and speaks. Then Sam adds the second one there, and Pippa speaks.',
+    said: [['Robin', 'Wisp, bring the chef in.'], ['Wisp', 'Bring Chef in?'], ['Robin', 'Yes.'], ['Chef', 'Chef here.'], ['Narrator', 'Your other chats can join, each with a voice of its own.'], ['Pippa', 'Pippa here.']],
+  },
+  {
+    name: 'Say a name',
+    shown: 'The page on the computer lists who is in the room. Robin asks across the kitchen, and the chat with that name answers.',
+    said: [['Robin', 'Pippa, does the order form work on a phone?'], ['Pippa', 'It does now. All twelve tests pass.'], ['Narrator', 'Say a name, and that one answers.']],
+  },
+  {
+    name: 'It waits for a yes',
+    shown: 'The empty desk. The chat says back what it will do, and nothing happens while the narrator says why. Sam says yes, the page goes online, and it shows on the computer’s screen.',
+    said: [['Robin', 'Wisp, put it online.'], ['Wisp', 'So I put the bakery page online. Shall I?'], ['Narrator', 'Before a big step, it asks, and waits for a clear yes.'], ['Sam', 'Go ahead.'], ['Wisp', 'It’s online.']],
+  },
+  {
+    name: 'Dinner is ready',
+    shown: 'The whole house again, with every room lit. Sam gets up from the sofa and walks to the kitchen, to two full plates.',
+    said: [['Robin', 'That’s all.'], ['Narrator', 'Dinner is ready, and so is the page.'], ['Narrator', 'Incantation. Think out loud together.']],
+  },
+];
 ---
 <Skill slug="incantation" description="incantation lets you talk with your coding session by voice. It says a change back before it makes it, and hears and speaks with models that run on your own machine.">
+  <div class="stack lead">
+    <section>
+      <h2>Reach for it when</h2>
+      <p>You would rather talk a problem through than type it: pair with your session while your hands are on something else, and let it speak up only when something needs you.</p>
+    </section>
+    <section>
+      <h2>What it does</h2>
+      <p><code>/incantation</code> turns a session into one you talk with. It greets you, speaks short plain turns, and listens all the time. It says any change back first and waits for your yes. An act that is easy to undo, such as filing an issue in your own private tracker, it says back and does at once. Talk over it and it stops.</p>
+      <p>It works in Claude Code, the Antigravity app and the Codex app.</p>
+      <p>You can bring up to three more of your chats into the talk, each with a voice of its own. Say a name, and that one answers. That needs the plugin, and what is said then goes to each of those chats’ model providers too.</p>
+    </section>
+  </div>
   <section>
-    <h2>Reach for it when</h2>
-    <p>You would rather talk a problem through than type it: pair with your session while your hands are on something else, and let it speak up only when something needs you.</p>
+    <h2>Watch it</h2>
+    <Film name="incantation" w={1920} h={1080} label="The incantation film" />
+    <p>A film of 2 minutes 27 seconds, with sound. One evening in one house: dinner gets cooked while a web page gets finished, by voice. <a href="#film-text">Read it instead</a></p>
   </section>
-  <section>
-    <h2>What it does</h2>
-    <p><code>/incantation</code> turns a session into one you talk with. It greets you, speaks short plain turns, and listens all the time. It says any change back first and waits for your yes. An act that is easy to undo, such as filing an issue in your own private tracker, it says back and does at once. Talk over it and it stops.</p>
-    <p>It works in Claude Code, the Antigravity app and the Codex app. <a href={`${BLOB}skills/incantation/README.md`}>Its README opens with a video</a> of a session.</p>
-    <p>You can bring a second of your chats into the talk, with a voice of its own. That needs the plugin, and what is said then goes to that chat’s model provider too.</p>
+  <section class="wide words">
+    <details>
+      <summary>What is said and shown, scene by scene</summary>
+      <div id="film-text">
+        {SCENES.map(({ name, shown, said }) => (
+          <div>
+            <h3>{name}</h3>
+            <p>{shown}</p>
+            <ul>{said.map(([who, line]) => <li><strong>{who}:</strong> {line}</li>)}</ul>
+          </div>
+        ))}
+      </div>
+    </details>
   </section>
   <section class="wide">
-    <h2>Tell the people near you</h2>
-    <p class="note">While it runs, the microphone stays open. Tell people within its reach that it is listening. A muted mic sends nothing. The skill is told to open the mic only when you ask with <code>/incantation</code>; the plugin does not enforce that.</p>
+    <h2>The parts, and what happens when</h2>
+    <details>
+      <summary>The two spec sheets</summary>
+      <div class="sheets">
+        <img class="fig" src={url('plates/incantation-sheet-1.svg')} width="800" height="1724" loading="lazy" decoding="async" alt="Sheet 1 of 2, one spoken turn, part by part: a room with you at a desk with a microphone, a computer and a speaker, and someone else on a phone. A line with only words on it leaves the room for the model. The parts list says what each does: Parakeet or Cohere Transcribe turns sound into words, the model says a change back first and waits for your yes if it is hard to undo, Phonon says the reply, phones join over your own network, and up to 3 more chats can join." />
+        <img class="fig" src={url('plates/incantation-sheet-2.svg')} width="800" height="1104" loading="lazy" decoding="async" alt="Sheet 2 of 2, what happens when. After 1.2 seconds of quiet your turn goes out, or after 3.2 seconds when you sound unfinished. After 2 seconds a short word plays, after 12 seconds of silent work it says what it is doing, and after 30 minutes with nothing heard voice ends. When you talk over a reply, 0.36 seconds of your voice turns it down; then words stop it, and after a cough it goes on." />
+      </div>
+    </details>
   </section>
+  <div class="stack">
+    <section>
+      <h2>Tell the people near you</h2>
+      <p class="note">While it runs, the microphone stays open. Tell people within its reach that it is listening. A muted mic sends nothing. The skill is told to open the mic only when you ask with <code>/incantation</code>; the plugin does not enforce that.</p>
+    </section>
+    <section>
+      <h2>What stays on your machine</h2>
+      <p>Hearing and speaking run on your own CPU: Parakeet or Cohere Transcribe hears, and Phonon speaks. No audio leaves your machine unless you let friends join from their phones, which then hear the room. What it hears goes to your model’s provider as text, the same as typing. When friends join from their phones, their audio comes to your PC over your local network and is turned into text there.</p>
+      <p>It keeps its runtime and settings under <code>~/.grimoire/incantation</code>.</p>
+    </section>
+  </div>
   <section>
     <h2>Use it</h2>
     <ol>
@@ -25,10 +107,5 @@ import { url, BLOB } from '../site.js';
       <li>Type <code>/incantation</code> in a session. Say “that’s all” to stop.</li>
     </ol>
     <p>In the Antigravity app, type <code>/incantation</code> in a chat. In the Codex app, type <code>$incantation</code> and send the sentence its page shows.</p>
-  </section>
-  <section>
-    <h2>What stays on your machine</h2>
-    <p>Hearing and speaking run on your own CPU: Parakeet hears, or Cohere Transcribe if you choose it, and Phonon speaks. No audio leaves your machine unless you let friends join from their phones, which then hear the room. What it hears goes to your model’s provider as text, the same as typing. When friends join from their phones, their audio comes to your PC over your local network and is turned into text there.</p>
-    <p>It keeps its runtime and settings under <code>~/.grimoire/incantation</code>.</p>
   </section>
 </Skill>
