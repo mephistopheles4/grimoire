@@ -351,6 +351,32 @@ test('claim 11: with the newest line read, the model speaks and acts', async () 
   await listener.hears('rename it');
   assert.deepEqual(await both(model, last().id), ['speaking', 'working']);
   assert.deepEqual(listener.verbs(), ['idle', 'say', 'working']);
+  // Holds incantation C153. In a group room the line waits for its own turn, so this idle must not wait for the talk to end.
+  assert.equal((listener.asked[0] as { beforeSay?: boolean }).beforeSay, true);
+});
+
+// Holds incantation C31, incantation C151.
+test('GRIM-815: talk in a group room that is for no chat holds back no say, and any other act until it is read', async () => {
+  const { model, listener, last } = await voiceOn();
+  await listener.hears('Wisp, are the tests green?');
+  const asked = last().id;
+  await listener.hears('Pass the coffee.', { from: '[voice from Ana on "Kitchen"]', more: ['room talk', 'room: group'] });
+  const talk = last();
+  assert.match(talk.text, /Pass the coffee\./);
+  assert.doesNotMatch(talk.text, /room talk/, 'the chat never reads the mark');
+  assert.deepEqual(await both(model, asked), ['speaking', 'held']);
+  assert.equal(await model.working(talk.id), 'working');
+  // Talk that comes while the line waits does not make a line that played look held.
+  listener.answers.say = () => {
+    void listener.hears('More coffee?', { more: ['room talk'] });
+    return 'speaking';
+  };
+  assert.equal(await model.say('They are green.', talk.id), 'speaking');
+  delete listener.answers.say;
+  // Words for this chat among the talk hold it as before.
+  await listener.hears('Wisp, wait for Bo.', { more: ['room: group'] });
+  await listener.hears('Milk?', { more: ['room talk'] });
+  assert.equal(await model.say('Done.', talk.id), 'held');
 });
 
 // Holds incantation C31.

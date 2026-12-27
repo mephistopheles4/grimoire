@@ -62,7 +62,10 @@ export function makeMutes(voice, parts) {
   // counts as played and makes and plays no audio.
   const setVoiceMuted = muted => {
     state.voiceMuted = muted;
-    if (muted) parts.cues.endSpinner();
+    if (muted) {
+      parts.cues.endSpinner();
+      parts.askTurn.end();
+    }
     parts.show.writeStatus(true);
   };
 

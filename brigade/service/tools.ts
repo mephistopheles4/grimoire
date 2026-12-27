@@ -115,7 +115,7 @@ const STEERING: Tool[] = [
   ),
   tool(
     'wait',
-    "Waits for the next change of a member after this call, at most a minute, then answers the state: a new state, or the next permission request with its deadline, and the member's entries on the owner's list. Check status first. A member that has ended is answered at once. A lead's wait also returns when a message comes to its inbox, and says so. With no member, a lead waits on its inbox alone, at most 50 seconds. The messages follow beside the answer.",
+    "Waits for the next change of a member after this call, then answers the state: a new state, or the next permission request with its deadline, and the member's entries on the owner's list. A lead uses it only when no note wakes its chat: no Brigade mod runs in Claude Code, or no open Brigade page brings notes in Codex or Antigravity. Where one does, it answers at once and says so: end your turn instead. It also answers at once for a member that has ended, or is idle with no message on its way. Otherwise a lead waits at most 10 seconds, since the owner's messages wait with it, and a member at most 50. A lead's wait also returns when a message comes to its inbox, and says so. With no member, a lead waits on its inbox alone. The messages follow beside the answer.",
     {},
     { member: "The member's id or name. Leave it out to wait on your inbox." },
   ),

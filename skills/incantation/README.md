@@ -100,6 +100,11 @@ show as your messages and are not repeated.
   voice is muted, or when a rule of yours keeps it for you.
 - **Talk over it any time.** The mic stays open while Claude speaks. Talking over
   a reply stops playback immediately and drops any lines queued behind it.
+- **It asks for its turn in a lively room.** With someone else's phone in the room, an
+  answer that has waited `2 s` on talk says a small word (`"Hey!"`, `"Oh!"`), then
+  plays once every mic has been quiet for `0.6 s`. Talk that does not name Wisp does
+  not hold it back, and Claude still gets to read it. To hold it, start with "Wisp",
+  or say just "wait".
 - **Feedback & nudges.** A heard turn gets a short spinner word once you have been
   quiet for `2 s`, so none plays while you only pause; after `12 s` of quiet work the mod says in one short line what Claude is doing
   or just did (`"I'm running the tests."`). A new step is said at the next check; the
@@ -703,7 +708,8 @@ Windows (TraceLogging); nothing here turns it off.
   audio stops on your hardware is not measured). If a new turn arrives before a
   pending `say` plays, or the line was written before your latest turn was
   delivered, the listener answers `say-held` and drops the stale line so the
-  session reads your new words first.
+  session reads your new words first. In a group room, talk that does not name Wisp
+  holds no line.
 - **Noise gate.** Left intentionally loose so your OS/headset/NVIDIA Broadcast
   canceller handles background noise: a frame counts as voice at `6 dB` over the
   calibrated room floor and at least `-55 dBFS`, and a turn requires `120 ms` of

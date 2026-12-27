@@ -16,9 +16,10 @@ export function makeJoined(voice, parts) {
     if (room.isShared) trace.write({ at: Date.now(), ...record });
   };
 
-  // A kept turn for a chat: the lines of that chat that wait were written without it.
-  const overtake = (chat, backchannel = false) => {
-    if (!backchannel) lanes[chat].epoch++;
+  // A kept turn for a chat: the lines of that chat that wait were written without it. Backchannels drop none of
+  // them, and neither does talk in a group room that is not for the chat (GRIM-815).
+  const overtake = (chat, isNoRequest = false) => {
+    if (!isNoRequest) lanes[chat].epoch++;
     lanes[chat].turns++;
     if (chat !== 'room') return;
     state.isAsking = false;
@@ -76,7 +77,7 @@ export function makeJoined(voice, parts) {
     turns.forEach(({ to: key, turn }, i) => toJoined(key, turn, item.tag, i === 0));
   };
   const toRoom = (item, said, marks) => {
-    overtake('room', item.backchannel);
+    overtake('room', item.backchannel || item.roomTalk);
     // With no chat in the room, the queue itself waits for a copy from a phone.
     queue.push({ ...item, holdUntil: room.isShared ? 0 : item.holdUntil, said, marks });
   };
@@ -181,6 +182,7 @@ export function makeJoined(voice, parts) {
     };
     parts.speak.sayOwn(`${called} here.`, () => !isIn(from), { voice, starts });
     parts.cues.makeCues(key, voice).catch(() => {});
+    parts.askTurn.prepare();
   };
   const isIn = from => state.links.get(from.key) === from;
   const takeJoinedSay = (from, { id, text: raw, ask: isAsk, after }) => {

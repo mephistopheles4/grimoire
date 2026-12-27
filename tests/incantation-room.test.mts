@@ -280,6 +280,24 @@ test('claim 9: a turn for one chat holds the other\'s line until it is answered,
   assert.equal(room.isBlocked('room'), false);
 });
 
+// Holds incantation C149.
+test('GRIM-815: in a proactive group, talk that names no chat holds no other chat\'s line, and a turn that names Wispy does', () => {
+  const { room, says } = makeRoom();
+  const group = { isGroup: true, isProactive: true };
+  says('Chef, how does the build look?', group);
+  says('Pass the coffee.', group);
+  assert.equal(room.isBlocked(CHEF), false);
+  says('Wispy, and you?', group);
+  says('And the milk.', group);
+  assert.equal(room.isBlocked(CHEF), true, 'talk after it does not free Wispy of its answer');
+
+  const asked = makeRoom();
+  asked.says('Chef, how does the build look?', group);
+  asked.plays('room', { ask: true });
+  asked.says('Yes, do.', { ...group, firstAfter: 'room' });
+  assert.equal(asked.room.isBlocked(CHEF), true, 'nor does an answer to its own question');
+});
+
 test('claim 9: while a chat has a question open the other\'s lines wait, its own do not', () => {
   for (const [by, other] of [['room', CHEF], [CHEF, 'room']]) {
     const { room, says, plays } = makeRoom();
