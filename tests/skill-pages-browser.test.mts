@@ -3694,8 +3694,23 @@ test('GRIM-816: contract schedule Markdown preview, formatting bar, and Expand d
   const externalReqs = tab.requests().filter(u => !/^https?:\/\/127\.0\.0\.1[:/]/.test(u) && !u.startsWith('data:') && !u.startsWith('ws://127.0.0.1:'));
   assert.deepEqual(externalReqs, [], `unexpected external requests: ${JSON.stringify(externalReqs)}`);
 
-  // Switching Preview -> Write -> Preview and opening/closing Expand without typing leaves answers empty.
+  // Switching Preview -> Write matches Preview's height without shrinking or jumping, and keeps the vertical resize handle.
+  const fieldHeightBefore = await tab.js(`Math.round(document.querySelector('.md-field').getBoundingClientRect().height)`);
+  const previewHeightBefore = await tab.js(`Math.round([...document.querySelectorAll('div')].find(d => d.pageKey === 'md-panel:sched-check:text:preview').getBoundingClientRect().height)`);
   await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-tab:sched-check:text:write').click()`);
+  const writeHeightCheck = await tab.js(`(() => {
+    const f = document.querySelector('.md-field');
+    const ta = [...document.querySelectorAll('textarea')].find(t => t.pageKey === 'field:sched-check:text');
+    const cs = getComputedStyle(ta);
+    return {
+      fieldH: Math.round(f.getBoundingClientRect().height),
+      taH: Math.round(ta.getBoundingClientRect().height),
+      resize: cs.resize,
+    };
+  })()`);
+  assert.ok(Math.abs(writeHeightCheck.fieldH - fieldHeightBefore) <= 12, `field height jumped: preview=${fieldHeightBefore}, write=${writeHeightCheck.fieldH}`);
+  assert.ok(writeHeightCheck.taH >= Math.min(200, previewHeightBefore - 100), `textarea shrank too much: ${JSON.stringify(writeHeightCheck)} vs preview ${previewHeightBefore}`);
+  assert.equal(writeHeightCheck.resize, 'vertical', 'vertical drag handle kept');
   await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-tab:sched-check:text:preview').click()`);
   await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-expand:sched-check:text').click()`);
   await waitFor(() => tab.js(`Boolean(document.querySelector('dialog.md-dialog[open]'))`), 'Expand dialog opens');
@@ -3722,15 +3737,58 @@ test('GRIM-816: contract schedule Markdown preview, formatting bar, and Expand d
   const wasWriteHidden = await tab.js(`document.querySelector('.md-dialog-pane--write').hidden`);
   await tab.js(`[...document.querySelectorAll('.md-dialog-tabs [role="tab"]')].find(t => t.getAttribute('aria-selected') === 'false').click()`);
   assert.equal(await tab.js(`document.querySelector('.md-dialog-pane--write').hidden`), !wasWriteHidden);
+  // Ensure Write pane is active in narrow Expand and verify toolbar sits on one row with >=44px height and accessible names.
+  await tab.js(`[...document.querySelectorAll('.md-dialog-tabs [role="tab"]')].find(t => t.getAttribute('data-md-mode') === 'write').click()`);
+  const expandBarPhone = await tab.js(`(() => {
+    const btns = [...document.querySelectorAll('dialog.md-dialog .md-btn')];
+    const rects = btns.map(b => b.getBoundingClientRect());
+    return {
+      count: btns.length,
+      names: btns.map(b => b.getAttribute('aria-label')),
+      singleRow: rects.every(r => Math.abs(r.top - rects[0].top) <= 2),
+      minH: Math.min(...rects.map(r => r.height)),
+      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    };
+  })()`);
+  assert.equal(expandBarPhone.singleRow, true, `phone expand toolbar wrapped: ${JSON.stringify(expandBarPhone)}`);
+  assert.ok(expandBarPhone.minH >= 44, JSON.stringify(expandBarPhone));
+  assert.deepEqual(expandBarPhone.names, ['Bold', 'Italic', 'Code', 'Bullet list', 'Numbered list']);
+  assert.equal(expandBarPhone.overflow, false);
 
-  // Close Expand without typing: answers remain empty, markdown stays byte-for-byte unchanged, and inline 390px controls meet 44px height.
+  // Close Expand without typing: answers remain empty, markdown stays byte-for-byte unchanged, and inline 390px controls (including 6-button example.text with Heading) fit one 44px row.
   await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-dialog-done').click()`);
   await waitFor(() => tab.js(`!document.querySelector('dialog.md-dialog[open]')`), 'Expand dialog closes');
-  const inlinePhone = await tab.js(`(() => ({
-    tabH: document.querySelector('.md-tabs [role="tab"]').getBoundingClientRect().height,
-    expandH: document.querySelector('.md-expand-btn').getBoundingClientRect().height,
-  }))()`);
-  assert.ok(inlinePhone.tabH >= 44 && inlinePhone.expandH >= 44, JSON.stringify(inlinePhone));
+  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-tab:sched-check:text:write').click()`);
+  const inlinePhone = await tab.js(`(() => {
+    const btns = [...document.querySelectorAll('.md-toolbar .md-btn')].filter(b => b.offsetHeight > 0);
+    const rects = btns.map(b => b.getBoundingClientRect());
+    return {
+      tabH: document.querySelector('.md-tabs [role="tab"]').getBoundingClientRect().height,
+      expandH: document.querySelector('.md-expand-btn').getBoundingClientRect().height,
+      singleRow: rects.every(r => Math.abs(r.top - rects[0].top) <= 2),
+      minBtnH: Math.min(...rects.map(r => r.height)),
+      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    };
+  })()`);
+  assert.ok(inlinePhone.tabH >= 44 && inlinePhone.expandH >= 44 && inlinePhone.singleRow && inlinePhone.minBtnH >= 44 && !inlinePhone.overflow, JSON.stringify(inlinePhone));
+  // Open example.text (6 buttons including Heading) at 390px and verify single-row 44px layout too.
+  await tab.js(`[...document.querySelectorAll('.blank')].find(b => b.pageKey === 'blank:example').click()`);
+  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-tab:example:text:write').click()`);
+  const examplePhone = await tab.js(`(() => {
+    const bar = [...document.querySelectorAll('div')].find(d => d.pageKey === 'md-toolbar:example:text');
+    const btns = [...bar.querySelectorAll('.md-btn')];
+    const rects = btns.map(b => b.getBoundingClientRect());
+    return {
+      names: btns.map(b => b.getAttribute('aria-label')),
+      singleRow: rects.every(r => Math.abs(r.top - rects[0].top) <= 2),
+      minBtnH: Math.min(...rects.map(r => r.height)),
+      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    };
+  })()`);
+  assert.deepEqual(examplePhone.names, ['Bold', 'Italic', 'Code', 'Bullet list', 'Numbered list', 'Heading']);
+  assert.equal(examplePhone.singleRow, true, `6-button example toolbar wrapped at 390px: ${JSON.stringify(examplePhone)}`);
+  assert.ok(examplePhone.minBtnH >= 44, JSON.stringify(examplePhone));
+  assert.equal(examplePhone.overflow, false);
   assert.deepEqual(await tab.js(`window.__skillPageHost.getState().answers`), []);
   assert.equal(await tab.js(`[...document.querySelectorAll('textarea')].find(t => t.pageKey === 'field:sched-check:text').value`), richMd);
   assert.deepEqual([tab.exceptions, tab.consoleErrors], [[], []]);

@@ -186,8 +186,8 @@ span.warn{display:block}
 .md-img{display:inline-block;font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);color:var(--vl-ink-70);background-color:var(--vl-paper-tech);border:var(--vl-rule-hair) dashed var(--vl-ink-30);padding:1px 6px}
 .md-empty{color:var(--vl-ink-70);font-style:italic;margin:0}
 .md-fallback{margin:0;font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
-.md-toolbar{display:flex;flex-wrap:wrap;gap:var(--vl-s1);padding:var(--vl-s1) var(--vl-s3);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-12);background-color:var(--vl-paper-tech)}
-.md-btn{height:28px;padding:0 var(--vl-s1);font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);letter-spacing:0.05em;text-transform:none}
+.md-toolbar{display:flex;flex-wrap:nowrap;gap:var(--vl-s1);padding:var(--vl-s1) var(--vl-s3);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-12);background-color:var(--vl-paper-tech)}
+.md-btn{width:32px;height:28px;padding:0}
 textarea.md-input{display:block;width:100%;border:0;border-radius:0;background-color:var(--vl-paper);color:var(--vl-ink);font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);line-height:1.55;padding:var(--vl-s2) var(--vl-s3);min-height:140px;max-height:min(420px,55vh);resize:vertical;overflow-y:auto}
 textarea.md-input:focus{outline:none}
 textarea.md-input:focus-visible{outline:var(--vl-rule-bold) solid var(--vl-focus);outline-offset:-2px}
@@ -275,8 +275,9 @@ textarea.block{min-height:16em;margin-top:var(--vl-s1);font-family:var(--vl-font
   .md-tabs>[role="tab"]{padding:var(--vl-s1) 10px;letter-spacing:0.08em}
   .md-expand-btn{padding-inline:10px;letter-spacing:0.08em}
   .md-tabs>[role="tab"],.md-dialog-tabs>[role="tab"],.md-btn,.md-expand-btn{min-height:44px}
-  .md-toolbar{padding:var(--vl-s1) var(--vl-s2)}
-  .md-btn{padding:0 var(--vl-s2)}
+  .md-toolbar{padding:var(--vl-s1);gap:4px;flex-wrap:nowrap}
+  .md-btn{flex:1 1 0;min-width:44px;max-width:56px;width:auto;height:44px;padding:0}
+  .md-btn svg{width:18px;height:18px}
   .md-preview,textarea.md-input{padding:var(--vl-s2)}
   .sched>summary{grid-template-columns:minmax(0,1fr) auto auto 1em}
   .modal-body .sched>summary{grid-template-columns:minmax(0,1fr) auto auto}
@@ -420,6 +421,7 @@ const S = {
   modal: null,    // the schedule open in its own sheet over the letter, by key
   modalFresh: false, // the modal just opened, faded in once
   mdMode: new Map(), // active Preview/Write tab per markdown field key
+  mdHeight: new Map(), // matched inline textarea height per markdown field key
   mdExpand: null, // open expanded Markdown editor { id, field, allowHeading, isScheduleText, title }
   mdExpandTab: 'write', // active tab in narrow (<768px) Expand dialog
   status: '',
@@ -705,6 +707,12 @@ const GLYPHS = {
   close: [['path', 'M6 6l12 12M18 6L6 18']],
   dots: [['circle', '5 12 .8'], ['circle', '12 12 .8'], ['circle', '19 12 .8']],
   expand: [['path', 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7']],
+  mdBold: [['path', 'M7 4h6.5a3.75 3.75 0 0 1 0 7.5H7z'], ['path', 'M7 11.5h7.5a4.25 4.25 0 0 1 0 8.5H7z']],
+  mdItalic: [['path', 'M10 4h8M6 20h8M14 4L10 20']],
+  mdCode: [['path', 'M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5']],
+  mdBullet: [['circle', '4.5 6 1'], ['circle', '4.5 12 1'], ['circle', '4.5 18 1'], ['path', 'M9 6h11M9 12h11M9 18h11']],
+  mdNumber: [['path', 'M4 5h1.5v5M4 10h3M3.5 14.5h3v2.5h-3v2.5h3M10 6h10M10 12h10M10 18h10']],
+  mdHeading: [['path', 'M5.5 5v14M18.5 5v14M5.5 12h13']],
 };
 function glyph(name, cls = '') {
   const ns = 'http://www.w3.org/2000/svg';
@@ -794,7 +802,7 @@ function resetButton() {
       if (window.pageLink?.on && typeof window.pageLink.saveState === 'function') {
         window.pageLink.saveState(null, { reset: true, cleared: true });
       }
-      S.answers = new Map(); S.edits = []; S.own = new Set(); S.picked = new Map(); S.open = null; S.step = null; S.modal = null; S.mdMode = new Map(); S.mdExpand = null;
+      S.answers = new Map(); S.edits = []; S.own = new Set(); S.picked = new Map(); S.open = null; S.step = null; S.modal = null; S.mdMode = new Map(); S.mdHeight = new Map(); S.mdExpand = null;
       notes.length = 0;
       S.status = `Reset: every answer is cleared from this page, and from what ${keptIn()} keeps${window.pageLink?.surface === 'mcp-app' ? '' : ' for its address'}.`;
       if (had) armUndo(before);
@@ -1280,17 +1288,17 @@ function applyMarkdownFormat(ta, kind, onChange) {
 
 function mdToolbar(toolbarKey, allowHeading, getTa, onChange) {
   const buttons = [
-    ['bold', 'Bold'],
-    ['italic', 'Italic'],
-    ['code', 'Code'],
-    ['bullet', 'Bullet list'],
-    ['number', 'Numbered list'],
+    ['bold', 'mdBold', 'Bold'],
+    ['italic', 'mdItalic', 'Italic'],
+    ['code', 'mdCode', 'Code'],
+    ['bullet', 'mdBullet', 'Bullet list'],
+    ['number', 'mdNumber', 'Numbered list'],
   ];
-  if (allowHeading) buttons.push(['heading', 'Heading']);
+  if (allowHeading) buttons.push(['heading', 'mdHeading', 'Heading']);
   return h('div', { class: 'md-toolbar', role: 'toolbar', key: toolbarKey, aria: { label: 'Markdown formatting' } },
-    buttons.map(([kind, label]) =>
-      h('button', { type: 'button', class: 'vl-tool-chip vl-tool-chip--ghost md-btn',
-        on: { click: () => { const ta = getTa(); if (ta) applyMarkdownFormat(ta, kind, onChange); } } }, label)));
+    buttons.map(([kind, icon, label]) =>
+      named(h('button', { type: 'button', class: `${ICON} vl-tool-chip--ghost md-btn`,
+        on: { click: () => { const ta = getTa(); if (ta) applyMarkdownFormat(ta, kind, onChange); } } }, glyph(icon)), label)));
 }
 
 function updateMdMeta(ta, countEl, faultEl, isScheduleText) {
@@ -1482,6 +1490,21 @@ function markdownField(x, f, id, key, value) {
   };
   ta.addEventListener('input', e => onEdit(e.target.value));
 
+  const toolbarEl = mdToolbar(`md-toolbar:${fieldKey}`, allowHeading, () => ta, onEdit);
+  const metaEl = h('div', { class: 'md-meta' }, countEl);
+  let lastPreviewH = 0;
+  let autoHeight = '';
+  if (S.mdHeight.has(fieldKey)) {
+    ta.style.height = S.mdHeight.get(fieldKey);
+    autoHeight = ta.style.height;
+  }
+  const rememberPreview = () => {
+    if (!previewPanel.hidden) {
+      const measured = Math.round(previewPanel.getBoundingClientRect().height || previewPanel.offsetHeight);
+      if (measured > 0) lastPreviewH = measured;
+    }
+  };
+
   const pTab = h('button', {
     type: 'button', role: 'tab', id: previewTabId, key: `md-tab:${fieldKey}:preview`,
     data: { 'md-mode': 'preview' },
@@ -1497,11 +1520,22 @@ function markdownField(x, f, id, key, value) {
   const tablist = h('div', {
     class: 'vl-tabs md-tabs', role: 'tablist', aria: { label: 'Field view' },
     on: {
+      click: rememberPreview,
+      keydown: rememberPreview,
       'vl-tab': e => {
         const mode = e.detail && e.detail.tab && e.detail.tab.getAttribute('data-md-mode');
         if (!mode) return;
         S.mdMode.set(fieldKey, mode);
-        if (mode === 'preview') renderMarkdown(previewPanel, ta.value);
+        if (mode === 'preview') {
+          renderMarkdown(previewPanel, ta.value);
+        } else if (mode === 'write' && lastPreviewH > 0 && (!ta.style.height || ta.style.height === autoHeight)) {
+          const chrome = Math.round(toolbarEl.getBoundingClientRect().height || toolbarEl.offsetHeight)
+            + Math.round(metaEl.getBoundingClientRect().height || metaEl.offsetHeight);
+          const nextH = `${Math.max(140, lastPreviewH - chrome)}px`;
+          ta.style.height = nextH;
+          autoHeight = nextH;
+          S.mdHeight.set(fieldKey, nextH);
+        }
       },
     },
   }, pTab, wTab);
@@ -1539,9 +1573,9 @@ function markdownField(x, f, id, key, value) {
     aria: { labelledby: writeTabId },
     hidden: isPreview,
   },
-    mdToolbar(`md-toolbar:${fieldKey}`, allowHeading, () => ta, onEdit),
+    toolbarEl,
     ta,
-    h('div', { class: 'md-meta' }, countEl));
+    metaEl);
 
   if (isPreview) renderMarkdown(previewPanel, value);
   updateMdMeta(ta, countEl, faultEl, isScheduleText);
@@ -1931,6 +1965,7 @@ window.__skillPageHost = {
     if (next.step === null || Number.isInteger(next.step)) S.step = next.step;
     if (next.open === null || typeof next.open === 'string') S.open = next.open;
     if (next.modal === null || typeof next.modal === 'string') S.modal = next.modal;
+    S.mdHeight = new Map();
     S.mdExpand = null;
     render();
   },
@@ -1946,6 +1981,7 @@ window.__skillPageHost = {
     S.open = null;
     S.modal = null;
     S.mdMode = new Map();
+    S.mdHeight = new Map();
     S.mdExpand = null;
     S.renaming = null;
     S.rekinding = null;
@@ -1972,14 +2008,14 @@ window.__skillPageHost = {
       Interview.forget(activeStore(), draft);
       cleared = true;
       disarmUndo();
-      S.answers = new Map(); S.edits = []; S.own = new Set(); S.picked = new Map(); S.open = null; S.step = null; S.modal = null; S.mdMode = new Map(); S.mdExpand = null;
+      S.answers = new Map(); S.edits = []; S.own = new Set(); S.picked = new Map(); S.open = null; S.step = null; S.modal = null; S.mdMode = new Map(); S.mdHeight = new Map(); S.mdExpand = null;
       notes.length = 0;
       render();
       return;
     }
     if (entries && typeof entries === 'object') {
       if (!holds || handover) {
-        if (handover) { S.own = new Set(); S.picked = new Map(); S.mdExpand = null; }
+        if (handover) { S.own = new Set(); S.picked = new Map(); S.mdHeight = new Map(); S.mdExpand = null; }
         applyStoreSnapshot(savedSnapshot);
         hydrateFromStore();
         render();

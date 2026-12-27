@@ -1021,11 +1021,15 @@ test('formatting toolbar has Bold, Italic, Code, Bullet list, Numbered list, plu
   const file = scheduled();
   const page = loadPage({ source: file });
   page.click(page.key('mode'));
-  // schedule.text forbids headings: 5 buttons, no Heading/Table/Quote/Code block.
+  // schedule.text forbids headings: 5 icon buttons named via aria-label and data-vl-help, no Heading/Table/Quote/Code block.
   const schedBar = page.key('md-toolbar:sched-start:text');
   assert.ok(schedBar, 'schedule.text has a formatting toolbar');
   assert.deepEqual(
-    schedBar.querySelectorAll('button').map((b: any) => b.textContent),
+    schedBar.querySelectorAll('button').map((b: any) => b.getAttribute('aria-label')),
+    ['Bold', 'Italic', 'Code', 'Bullet list', 'Numbered list'],
+  );
+  assert.deepEqual(
+    schedBar.querySelectorAll('button').map((b: any) => b.getAttribute('data-vl-help')),
     ['Bold', 'Italic', 'Code', 'Bullet list', 'Numbered list'],
   );
   // example.text allows headings: same 5 buttons plus Heading.
@@ -1033,9 +1037,24 @@ test('formatting toolbar has Bold, Italic, Code, Bullet list, Numbered list, plu
   const exBar = page.key('md-toolbar:example:text');
   assert.ok(exBar, 'example.text has a formatting toolbar');
   assert.deepEqual(
-    exBar.querySelectorAll('button').map((b: any) => b.textContent),
+    exBar.querySelectorAll('button').map((b: any) => b.getAttribute('aria-label')),
     ['Bold', 'Italic', 'Code', 'Bullet list', 'Numbered list', 'Heading'],
   );
+  // Switching from Preview to Write matches the rendered Preview height minus toolbar/meta chrome,
+  // while leaving a user's manual drag height untouched.
+  const schedPreview = page.key('md-panel:sched-start:text:preview');
+  const schedWrite = page.key('md-panel:sched-start:text:write');
+  const liveSchedBar = page.key('md-toolbar:sched-start:text');
+  const schedTa = page.key('field:sched-start:text');
+  schedPreview.getBoundingClientRect = () => ({ top: 0, bottom: 380, left: 0, right: 600, width: 600, height: 380 });
+  liveSchedBar.getBoundingClientRect = () => ({ top: 0, bottom: 36, left: 0, right: 600, width: 600, height: 36 });
+  schedWrite.querySelector('.md-meta').getBoundingClientRect = () => ({ top: 0, bottom: 26, left: 0, right: 600, width: 600, height: 26 });
+  page.click(page.key('md-tab:sched-start:text:write'));
+  assert.equal(schedTa.style.height, '318px', 'Write opens at Preview height minus toolbar and meta chrome');
+  schedTa.style.height = '240px';
+  page.click(page.key('md-tab:sched-start:text:preview'));
+  page.click(page.key('md-tab:sched-start:text:write'));
+  assert.equal(schedTa.style.height, '240px', 'manual drag height is preserved across tab switches');
   // Clicking Bold wraps the selected text and saves the edit, and clicking again unwraps it.
   const ta = page.key('field:example:text');
   const btns = exBar.querySelectorAll('button');
