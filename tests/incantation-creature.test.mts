@@ -192,7 +192,8 @@ test('GRIM-805: a creature made for the window draws at each beat, also in a hid
   assert.equal(canvas.hidden, false);
   await passed(50);
   creature.beat();
-  const { parts, colours } = drawn[1];
+  assert.equal(drawn.length, 2);
+  const { parts, colours }: any = drawn.at(-1);
   assert.ok(parts.length > 4 && parts.every(({ x, y, rx, ry }: any) => [x, y, rx, ry].every(Number.isFinite)));
   assert.equal(colours.length, 4);
 });

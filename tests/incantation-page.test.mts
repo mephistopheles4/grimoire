@@ -3672,6 +3672,22 @@ test('GRIM-805: a line lost while the mic is silent comes back with the phone st
   for (let i = 0; i < 4; i++) await settle();
   assert.equal(page.calls('phone_take').length, 2);
   assert.deepEqual((await talks(page, page.sockets.at(-1), from(2001, 40))).words[0], 2001);
+  // And with the phone's sound made again meanwhile, so that another mic brings the first sound.
+  await page.turnTo(true);
+  await say(page, ...silence(5));
+  assert.equal(page.calls('phone_leave').length, 2);
+  page.server.isDown = true;
+  await page.drop();
+  const { worklet } = page.audio;
+  page.audio.resumes = 'reject';
+  page.audio.contexts.at(-1).fail();
+  for (let i = 0; i < 8; i++) await settle();
+  assert.notEqual(page.audio.worklet, worklet, 'the mic is another one');
+  await say(page, 'sound');
+  page.server.isDown = false;
+  await page.backOnline();
+  assert.equal(page.calls('phone_take').length, 3);
+  assert.deepEqual((await talks(page, page.sockets.at(-1), from(3001, 40))).words[0], 3001);
 });
 
 // Holds incantation C147.
@@ -3683,6 +3699,10 @@ test('GRIM-805: back in front a phone that went silent opens its mic again with 
     await page.turnTo(true);
     await say(page, ...silence(away));
     assert.equal(page.calls('phone_leave').length, isFloating ? 0 : 1);
+    // Two returns, one right after the other, open one mic.
+    await page.turnTo(false);
+    await page.passed(1000);
+    await page.turnTo(true);
     await page.turnTo(false);
     if (!isFloating) assert.match(page.seen(), /^No soundThe mic gives no sound.*leave this page and come back/);
     if (isRefused) {

@@ -667,7 +667,8 @@ function connectHost() {
   let deafTold;
   /** The mic gives nothing: the computer is told, so this phone does not stand as listening. The stream and the socket stay, and lines go on playing. */
   function goDeaf() {
-    if (sound.isDeaf || !sound.isMine || sound.isBusy || sound.down) return;
+    // What was said before the silence goes up first.
+    if (sound.isDeaf || !sound.isMine || sound.isBusy || sound.down || sound.held.length > 0) return;
     sound.isDeaf = true;
     dropHeld();
     deafTold = ask('phone_leave', {});
@@ -703,8 +704,10 @@ function connectHost() {
       if (isSame()) void hearOn(SAYS.mic);
     }
   }
+  let openingAgain; // the wait for sound since the page came back in front
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) setTimeout(openAgain, FRONT_MS);
+    clearTimeout(openingAgain);
+    if (!document.hidden) openingAgain = setTimeout(openAgain, FRONT_MS);
     // Only the silence while it is away counts.
     else if (!sound.isDeaf) sound.silentFor = 0;
   });
@@ -712,8 +715,8 @@ function connectHost() {
   /** Repairs this phone's sound when it stops under it (mic-sound.js), with its mic while this phone holds one. */
   const { keep } = parts.keeper(sound, {
     hasMic: () => sound.isMine,
-    // With the line down the mic waits for the next socket.
-    send: mic => sound.socket?.readyState === WebSocket.OPEN && sendUp(mic, sound.socket),
+    // With the line down its frames go nowhere, but its first sound is still heard here.
+    send: mic => sendUp(mic, sound.socket),
     mended() {
       bad.textContent = SAYS.mended;
       drawBar();
