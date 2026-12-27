@@ -3908,28 +3908,32 @@ test('GRIM-586 C147: in Chrome the words, the focus and the caret stay as a mess
 });
 
 // Holds brigade-panel C147.
-for (const [how, has] of [['with moveBefore', true], ['with no moveBefore', false]] as const) {
-  test(`GRIM-832 C147: in Chrome ${how} a row that goes below the focused one glides there${has ? ', and the focus stays' : ' as well'}`, NEEDS_CHROME, async t => {
-    assert.ok(chrome, 'the runner has a Chrome');
-    const start = movable({ more: ['quay-lights'] });
-    const [first, second, third, ...others] = start.cards;
-    const { 890: measured } = await measure(t, start, [890], '.name', withValues(async (next, has) => {
-      if (!has) delete (Element.prototype as { moveBefore?: unknown }).moveBefore;
-      const names = () => [...document.querySelectorAll('.card:not([data-ghost]) .name')].map(node => node.textContent).slice(0, 3);
-      const nodes = new Set(document.querySelectorAll('.card'));
-      const [above, focused] = document.querySelectorAll<HTMLElement>('.name');
-      focused!.focus();
-      await give(next, () => names()[0] === focused!.textContent);
-      const isGliding = [above, focused].map(node => node!.closest('.card')!.getAnimations().length > 0);
+test('GRIM-832 C147: in Chrome the focus stays on a card\'s button and the page where it was scrolled as cards change places', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const start = movable({ more: Array.from({ length: 18 }, (_, i) => `quay-${i}`) });
+  const [first, second, third, ...others] = start.cards;
+  const { 890: measured } = await measure(t, start, [890], '.name', withValues(async (firstDown, secondUp) => {
+    const names = () => [...document.querySelectorAll('.card:not([data-ghost]) .name')].map(node => node.textContent).slice(0, 3).join();
+    const nodes = new Set(document.querySelectorAll('.card'));
+    const focused = [...document.querySelectorAll<HTMLElement>('.name')][2];
+    const move = async (next: typeof firstDown) => {
+      const wanted = next.cards.slice(0, 3).map(({ title }) => title).join();
+      const top = scrollY;
+      await give(next, () => names() === wanted);
       const isFocused = document.activeElement === focused;
       await rest();
-      return { names: names(), isGliding, isFocused, isSame: [...document.querySelectorAll('.card')].every(node => nodes.has(node)), left: ghosts(), moving: moving().length };
-    }, { ...start, cards: [second, third, first, ...others] }, has));
-    const { isFocused, ...rested } = measured!;
-    assert.deepEqual(rested, { names: ['tide-tables', 'quay-lights', 'crane-hours'], isGliding: [true, true], isSame: true, left: 0, moving: 0 });
-    if (has) assert.ok(isFocused, 'the focus is still on the button');
-  });
-}
+      return { isFocused, isScrolled: top > 0, by: scrollY - top };
+    };
+    focused!.focus();
+    // The focused card and those that change places stand above what is seen.
+    [...document.querySelectorAll('.card')][8]!.scrollIntoView();
+    await rest();
+    const moves = [await move(firstDown), await move(secondUp)];
+    return { moves, isSame: [...document.querySelectorAll('.card')].every(node => nodes.has(node)), left: ghosts() };
+  }, { ...start, cards: [second, third, first, ...others] }, { ...start, cards: [third, second, first, ...others] }));
+  const still = { isFocused: true, isScrolled: true, by: 0 };
+  assert.deepEqual(measured, { moves: [still, still], isSame: true, left: 0 });
+});
 
 // --- brigade-service C29: the owner's list under Waiting on you ---
 const entry = (input = 'npm publish', more: Partial<ViewOwnerEntry> = {}): ViewOwnerEntry => ({

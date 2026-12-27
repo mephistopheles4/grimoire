@@ -66,9 +66,16 @@ function drawing(motion) {
     const next = node => (motion ? motion.next(node) : node);
     let at = next(parent.firstChild);
     for (const { node } of now) {
+      // A row with the focus is never moved, as a browser then drops the focus or scrolls to it: the others go below it (GRIM-832).
+      if (node !== at && node.contains(document.activeElement)) {
+        const below = node.nextSibling;
+        while (at !== node) {
+          const other = at;
+          at = next(at.nextSibling);
+          parent.insertBefore(other, below);
+        }
+      }
       if (node === at) at = next(at.nextSibling);
-      // A row that is here already is moved, not put in anew, which would take the focus from what is in it (GRIM-832).
-      else if (parent.moveBefore && node.parentNode === parent) parent.moveBefore(node, at);
       else parent.insertBefore(node, at);
     }
     drawn.set(parent, now);
