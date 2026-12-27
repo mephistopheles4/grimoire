@@ -37,6 +37,10 @@ writes it there and reports.
 [One snapshot](../../adr/0074-every-brigade-adapter-reads-one-snapshot.md) ·
 [Held call](../../adr/0075-an-adapter-learns-of-a-change-by-a-held-call.md)
 
+Each answer redraws the whole page through `draw.js`, a small keyed renderer of its own that
+changes only what differs.
+[Own renderer](../../adr/0100-the-brigade-page-keeps-its-own-renderer.md)
+
 ## The lead reads what the page shows
 
 The lead's `view` tool answers the same snapshot as the page, built for the
