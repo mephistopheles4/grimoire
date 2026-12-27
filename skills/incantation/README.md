@@ -54,7 +54,7 @@ https://github.com/user-attachments/assets/9febe41a-2016-447b-ba3d-5f03ae58da06
 | Startup | `1 s` floor, `<= 60 s` warm-up | Room calibration + model warm-up (`ffmpeg` + local models) | Local CPU | Measures room noise floor, loads models, pre-caches the spinner words that the settings name |
 | Before you speak | `0.6 s` (`20 frames`) | Pre-roll buffer | Local CPU | Keeps audio right before speech triggers so your first word is not clipped, also when you go on just as a turn ends |
 | While you speak | Every `30 ms` (`120 ms` min, `25–30 s` split) | Echo canceller (`WebRTC AEC3`, `uv`) + Speech detector (`Silero VAD`, `0.6 MB`) + Loudness gate | Local CPU | Strips speaker echo, filters clicks/typing, splits marathon turns cleanly |
-| When you pause | `1.2 s` quiet (`0.3–3.0 s`), cue at `2 s` | Wait for silence + spinner word | Local CPU | Speech that resumes in time joins the same turn; the short cue (`"One sec."`) plays only once you are done |
+| When you pause | `1.2 s` quiet (`0.3–3.0 s`), cue at `2 s` | Wait for silence + spinner word | Local CPU | Speech that resumes in time joins the same turn; the short cue (`"Sparkling."`) plays only once you are done |
 | If you sound unfinished | `2.5 s` per hold, from a check at `0.7 s` of quiet (`6x` max) | Finish check (`Smart Turn v3.2`, `9 MB`, `uv`) | Local CPU | Checks the last `8 s` of audio; waits longer if mid-thought, never cuts sooner |
 | While the turn waits | Again when more speech joins (`+2.0 s` joiner if no `. ? !` and no finish check) | Speech to text (`Parakeet TDT 0.6b v2`, `660 MB`, or `Cohere Transcribe`, `546 MB`) | Local CPU | Turns audio into words and drops filler/echo fragments |
 | Thinking & acting | `12 s` progress check; in Claude Code, an OK nudge at most every `20 s` | Your chat's model, in Claude Code, Codex or Antigravity | The model's provider (text only) | Answers questions aloud, or gives a one-sentence say-back and waits for a clear yes (an easily undone act goes on) |
@@ -66,10 +66,10 @@ https://github.com/user-attachments/assets/9febe41a-2016-447b-ba3d-5f03ae58da06
 
 ```text
 You:    What's failing on this branch?
-[One sec.]
+[Sparkling.]
 Claude: Two unit tests in the gate module failed on the timeout check. Want the details?
 You:    No, fix the timeout check and run the suite again.
-[Looking into it.]
+[Chasing a spark.]
 Claude: So you want me to fix the timeout check in the gate tests and run the suite again. Shall I?
 You:    Go ahead.
 Claude runs it, then says: Fixed the check and all twelve tests passed.

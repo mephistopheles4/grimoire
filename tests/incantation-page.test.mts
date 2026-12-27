@@ -23,7 +23,7 @@ import { connection } from '../brigade/voice/stand-in.mts';
 import { comes } from '../brigade/service/wait.mts';
 import { REFUSED, VOICE_ROOM } from '../brigade/voice/tools.ts';
 import { Gate } from '../skills/incantation/scripts/gate.mjs';
-import { ROOM_VOICES } from '../skills/incantation/scripts/lib.mjs';
+import { FAMILIAR_PRESETS, ROOM_VOICES, WISP_CUES } from '../skills/incantation/scripts/lib.mjs';
 import { openDocument, settle } from './page-stand-in.mts';
 
 /** The folder of the pinned packages: the pages' QR code comes from there. */
@@ -2266,6 +2266,22 @@ test('S6.1, claim 13: a guest is asked Who\'s speaking? at Use this phone, and t
   assert.equal(page.kept.has('guest'), false, 'named now, so not asked again');
   const named = await openWithMic();
   assert.ok(named.page.getElementById('phone-person').closest('[hidden]'), 'a named person is not asked');
+});
+
+// Holds incantation C56.
+test('GRIM-814: Wisp settings offers every starter cue that the listener knows, and a press on a preset saves the cues that the listener has for it', async () => {
+  const wisp = { installed: true, name: 'Wisp', preset: 'quiet', cues: [], customCues: [], nameGatedCues: true, proactiveGroup: false };
+  const saved: any[] = [];
+  const { page, app, press } = await openInBrowser(listening({ wisp }));
+  app.tools.voice_settings = (inputs: any) => (saved.push(inputs), { data: { wisp: { ...wisp, ...inputs } } });
+  await press('Wisp settings');
+  const pop = page.getElementById('wisp-settings');
+  assert.deepEqual([...pop.querySelectorAll('.cue-chip')].map((chip: any) => chip.textContent), [...WISP_CUES]);
+  for (const [preset, { cues }] of Object.entries(FAMILIAR_PRESETS)) {
+    pop.all().find((el: any) => el.getAttribute('data-preset') === preset).onclick();
+    await settle();
+    assert.deepEqual(JSON.parse(JSON.stringify(saved.at(-1))), { preset, cues: [...cues] });
+  }
 });
 
 test('Wisp settings popover edits name/presets/custom cues (sibling buttons), previews, resets, and Multiplayer puts Your name above QR', async () => {

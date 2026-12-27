@@ -1718,7 +1718,7 @@ test('GRIM-429 claim 5: a turn dropped as short or as a fragment writes that rea
 
 // Holds incantation C80.
 test('GRIM-429 claim 5: a turn over our own line, or our own cue word, writes echo or cue-echo', async t => {
-  const r = rig({ engineOptions: { text: texts('A line we said.', 'Pondering.') } });
+  const r = rig({ engineOptions: { text: texts('A line we said.', 'Sparkling.') } });
   t.after(r.cleanup);
   const l = await r.start();
   t.after(() => l.stop());
