@@ -13,7 +13,7 @@ import { APP_TOOLS } from './panel-tools.ts';
 import { ownConfig } from './ports.ts';
 import { waitingOf } from './panel-view.ts';
 import { startService } from './service.ts';
-import { LEAD_ENDS, MEMBER_ENDS } from '../allow-rules.ts';
+import { CODEX_ASKS, LEAD_ENDS, MEMBER_ENDS, PANEL_ENDS } from '../allow-rules.ts';
 import { LEAD_ONLY } from './members.ts';
 import type { Caller } from './members.ts';
 import type { Report } from './reports.ts';
@@ -300,12 +300,23 @@ test("GRIM-767: a status call with the mod's own input is taken from the mod alo
 });
 
 // Holds brigade-service C196.
-test('GRIM-818: each tool that a model is offered in a Claude Code chat has a line on what its allow rule ends, and no other tool has', async () => {
+test('GRIM-818: each tool that a model is offered in an app has a line on what its allow rule ends, and no other tool has', async () => {
   await serve();
-  const lead = await chat();
-  const { tools } = await lead.ask('tools/list') as { tools: { name: string; _meta?: { ui?: { visibility?: string[] } } }[] };
-  const ofModel = tools.filter(({ name, _meta }) => name !== 'open_brigade' && _meta?.ui?.visibility === undefined).map(({ name }) => name);
-  assert.deepEqual([...Object.keys(MEMBER_ENDS), ...Object.keys(LEAD_ENDS)].sort(), ofModel.sort());
+  type Listed = { name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; openWorldHint?: boolean }; _meta?: { ui?: { visibility?: string[] } } };
+  const ofModel = async (hello: object): Promise<Listed[]> => {
+    const lead = await connect(at, { folder });
+    await lead.ask('initialize', hello);
+    return (await lead.ask('tools/list')).tools.filter(({ _meta }: Listed) => _meta?.ui?.visibility === undefined || _meta.ui.visibility.includes('model'));
+  };
+  const names = (tools: Listed[]) => tools.map(({ name }) => name).sort();
+  const lines = Object.keys({ ...MEMBER_ENDS, ...LEAD_ENDS });
+  assert.deepEqual(names(await ofModel(DRAWS)), [...lines, 'open_brigade'].sort());
+  assert.deepEqual(names(await ofModel({ capabilities: { extensions: { 'com.google.antigravity/ui': {} } }, clientInfo: { name: 'antigravity' } })), [...lines, ...Object.keys(PANEL_ENDS)].sort());
+  const codex = await ofModel({ ...DRAWS, clientInfo: { name: 'codex-mcp-client' } });
+  assert.deepEqual(names(codex), [...lines, ...Object.keys(PANEL_ENDS)].sort());
+  // Codex asks unless a tool says that it only reads, or that it destroys nothing and reaches nothing outside.
+  const asks = codex.filter(({ annotations: { readOnlyHint, destructiveHint, openWorldHint } = {} }) => !readOnlyHint && !(destructiveHint === false && openWorldHint === false));
+  assert.deepEqual(names(asks), [...CODEX_ASKS].sort());
   assert.deepEqual(Object.keys(LEAD_ENDS).filter(name => name !== 'restart' && !name.startsWith('skill_page_')).sort(), [...LEAD_ONLY].sort());
 });
 

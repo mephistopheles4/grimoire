@@ -8,7 +8,8 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runAllow } from '../brigade/allow-rules.ts';
+import { askCodex } from '../brigade/allow-codex.ts';
+import { CODEX_ASKS, runAllow } from '../brigade/allow-rules.ts';
 
 const KEY = 'sk-made-up-0123456789';
 const OWN = { env: { TOKEN: KEY }, permissions: { deny: ['Bash(rm *)'], allow: ['Bash(ls)', `Bash(curl -H ${KEY})`], ask: [] }, model: 'opus' };
@@ -28,7 +29,9 @@ function person(settings?: string) {
   const run = async (words: string[], answer?: string | (() => string)) => {
     const said: string[] = [];
     const ask = answer === undefined ? undefined : async () => (typeof answer === 'string' ? answer : answer());
-    const code = await runAllow(words, { home, config, print: line => said.push(line), ask });
+    const fake = fileURLToPath(new URL('../brigade/fake-codex-settings.mts', import.meta.url));
+    const codex = (method: string, params: object) => askCodex(home, method, params, [process.execPath, '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', fake]);
+    const code = await runAllow(words, { home, config, codexHome: join(home, '.codex'), print: line => said.push(line), ask, codex });
     return { code, said: said.join('\n') };
   };
   return { home, config, file, run, text: () => readFileSync(file, 'utf8'), allowed: (): string[] => JSON.parse(readFileSync(file, 'utf8')).permissions.allow };
@@ -69,7 +72,7 @@ test('GRIM-818: add writes each rule once on a typed yes, keeps all else, and re
 test("GRIM-818: the list covers a member's tools by the service's own names, says so first, and holds none that a member is not offered", async () => {
   const { run, allowed } = person('{}');
   const { said } = await run(['add'], 'yes');
-  assert.match(said.slice(0, said.indexOf(SEND)), /start and message sessions\s+without your Allow/);
+  assert.match(said.slice(0, said.indexOf(SEND)), /start and message\s+sessions without your Allow/);
   assert.ok(allowed().includes(OF_MEMBER));
   assert.ok(!allowed().includes('mcp__brigade__restart'));
   await run(['remove'], 'yes');
@@ -94,7 +97,7 @@ test('GRIM-818: any answer but yes, and no terminal, write nothing', async () =>
 test('GRIM-818: the program itself asks nobody without a terminal, and writes nothing', () => {
   const { home, config, text } = person(written);
   const program = fileURLToPath(new URL('../brigade/allow.mts', import.meta.url));
-  const { status, stdout } = spawnSync(process.execPath, [program, 'add'], { input: 'yes\n', encoding: 'utf8', timeout: 90_000, env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: config } });
+  const { status, stdout } = spawnSync(process.execPath, [program, 'add'], { input: 'yes\n', encoding: 'utf8', timeout: 90_000, env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: config, CODEX_HOME: join(home, '.codex') } });
   assert.equal(status, 1);
   assert.match(stdout, /\nNEXT: .*terminal/);
   assert.equal(text(), written);
@@ -162,4 +165,88 @@ test('GRIM-818: a word it does not know is refused with the usage', async () => 
     assert.equal(code, 1);
     assert.match(said, /\nNEXT: /);
   }
+});
+
+// --- Antigravity ---------------------------------------------------------------------------------------------------
+
+const AGY = 'mcp(grimoire_brigade/send)';
+const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
+
+// Holds brigade-service C196.
+test("GRIM-818: Antigravity's two lists get the rules, the app's in the form that it writes, and lose them again", async () => {
+  const { home, run } = person(written);
+  const cli = join(home, '.gemini', 'antigravity-cli', 'settings.json');
+  const app = join(home, '.gemini', 'config', 'config.json');
+  mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true });
+  mkdirSync(join(home, '.gemini', 'config'));
+  writeFileSync(cli, JSON.stringify({ trustedWorkspaces: ['/a'], permissions: { deny: ['x'] } }));
+  const before = { userSettings: { theme: 'a & b', globalPermissionGrants: { allow: ['command(ls)'], deny: [] } }, other: 1 };
+  writeFileSync(app, JSON.stringify(before));
+  assert.equal((await run(['add', '--app=antigravity'], 'yes')).code, 0);
+  assert.deepEqual(read(cli).trustedWorkspaces, ['/a']);
+  for (const list of [read(cli).permissions.allow, read(app).userSettings.globalPermissionGrants.allow]) {
+    assert.ok(list.includes(AGY) && list.includes('mcp(brigade/send)'));
+    assert.ok(list.every((rule: string) => rule === 'command(ls)' || /^mcp\((grimoire_)?brigade\/[a-z_]+\)$/.test(rule)));
+    assert.equal(new Set(list).size, list.length);
+  }
+  assert.match(readFileSync(app, 'utf8'), /a \\u0026 b/);
+  await run(['remove', '--app=antigravity'], 'yes');
+  assert.deepEqual(read(app), before);
+  assert.deepEqual(read(cli).permissions, { deny: ['x'], allow: [] });
+});
+
+test("GRIM-818: a file of Antigravity's app that is not there is not made, and a broken one keeps no other app from its rules", async () => {
+  const { home, run, allowed } = person(written);
+  mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true });
+  mkdirSync(join(home, '.gemini', 'config'));
+  writeFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), `{"${KEY}`);
+  const { code, said } = await run(['add'], 'yes');
+  assert.equal(code, 1);
+  assert.ok(!said.includes(KEY.slice(3)));
+  assert.deepEqual(readdirSync(join(home, '.gemini', 'config')), []);
+  assert.ok(allowed().includes(SEND));
+});
+
+// --- Codex ---------------------------------------------------------------------------------------------------------
+
+/** A person with Codex, whose stand-in keeps its settings as JSON in `state.json` (brigade/fake-codex-settings.mts). */
+function withCodex(state: object) {
+  const one = person(written);
+  mkdirSync(join(one.home, '.codex'));
+  const path = join(one.home, '.codex', 'state.json');
+  writeFileSync(path, JSON.stringify({ version: 'v1', config: {}, ...state }));
+  const tools = () => read(path).config.plugins['grimoire@mephistopheles4'].mcp_servers['brigade-lead'].tools;
+  return { ...one, path, tools };
+}
+const inPlugin = (tools: object) => ({ config: { model: KEY, plugins: { 'grimoire@mephistopheles4': { mcp_servers: { 'brigade-lead': { tools } } } } } });
+
+// Holds brigade-service C196.
+test('GRIM-818: Codex writes the rules that it would ask about, keeps what the person set, and takes them out', async () => {
+  const mine = { stop: { approval_mode: 'prompt' }, send: { enabled: true } };
+  const { run, tools } = withCodex(inPlugin(mine));
+  const { code, said } = await run(['add', '--app=codex'], 'yes');
+  assert.equal(code, 0);
+  assert.match(said, /another way/);
+  assert.ok(!said.includes(KEY));
+  assert.deepEqual(tools().stop, { approval_mode: 'prompt' });
+  assert.deepEqual(tools().send, { enabled: true, approval_mode: 'approve' });
+  assert.deepEqual(Object.keys(tools()).sort(), [...CODEX_ASKS].sort());
+  await run(['remove', '--app=codex'], 'yes');
+  assert.deepEqual(tools(), mine);
+});
+
+// Holds brigade-service C197.
+test("GRIM-818: looking starts no Codex, and Codex's refusal or a change since the look is told in fixed words", async () => {
+  const { home, run, path } = withCodex({ fails: 'read' });
+  assert.equal((await run([])).code, 0);
+  assert.ok(!existsSync(join(home, '.codex', 'started')));
+  const refused = await run(['add', '--app=codex'], 'yes');
+  assert.equal(refused.code, 1);
+  assert.match(refused.said, /\nNEXT: /);
+  assert.ok(!refused.said.includes('secret'));
+  writeFileSync(path, JSON.stringify({ version: 'v1', config: {} }));
+  const late = await run(['add', '--app=codex'], () => (writeFileSync(path, JSON.stringify({ version: 'v2', config: {} })), 'yes'));
+  assert.equal(late.code, 1);
+  assert.match(late.said, /did not confirm.*\nNEXT: /);
+  assert.deepEqual(read(path), { version: 'v2', config: {} });
 });
