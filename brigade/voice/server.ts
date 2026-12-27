@@ -9,7 +9,7 @@ import { pageOf } from '../apps.mjs'
 import { RESOURCE_MIME_TYPE } from '../panel/app-library.ts'
 import { HOST_MARK } from '../panel/assemble.ts'
 import { drawsPage, lookOf, senderOf } from '../service/hosts.ts'
-import { readMic as readOwnMic, readMicFrom, readPageMic, readSpeakers } from '../service/mic.ts'
+import { readMic as readOwnMic, readMicFrom, readSpeakers } from '../service/mic.ts'
 import { ownPlace, readSettings, VERSION } from '../service/names.ts'
 import { makeOpener } from '../service/opener.ts'
 import type { Opener } from '../service/opener.ts'
@@ -275,11 +275,10 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
     })
   }
 
-  /** A ticket for the pop-out page's socket, under browser.ts's gates (incantation C28): voice on, a listener that knows the page, the page's mic not turned off, the PC's mic heard. */
+  /** A ticket for the pop-out page's socket, under browser.ts's gates (incantation C28): voice on, a listener that knows the page, the PC's mic heard. */
   function popSound(caller: object): object {
     if (!popVoice()?.isOn()) return noSound('voiceOff')
     if (phoneAt?.page !== true) return noSound('predates')
-    if (!readPageMic(home)) return noSound('off')
     if (readMicFrom(home) !== 'pc') return noSound('notPc')
     return { data: { ticket: pageSoundNow().ticket(caller) } }
   }

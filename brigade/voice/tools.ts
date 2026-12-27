@@ -217,6 +217,5 @@ export const POPPED_OUT = 'Opening this page in your browser.'
 export const POPOUT_SOUND = {
   voiceOff: 'Refused: voice is off in the chat that opened this page.\nNEXT: Start voice on the Incantation page in the app.',
   predates: "Refused: the voice running now predates the page's mic.\nNEXT: Stop voice and start it again.",
-  off: "Refused: the page's mic is off on this computer.\nNEXT: Type /incantation page-mic on in a Claude Code chat, then start voice again.",
   notPc: "Refused: the PC's mic is not the one heard now.\nNEXT: Unmute the PC's mic, and the page takes it from there.",
 }

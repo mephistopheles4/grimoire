@@ -88,6 +88,8 @@ export const clickFile = (home: string, word: string, waiting: unknown): string 
 /** What that file is to hold: a Remove goes on a line of its own behind the ones that wait there, and any other word alone. */
 export const clickText = (word: string, waiting: unknown): string =>
   switchOf(word) === 'room' && typeof waiting === 'string' && switchOf(waiting.trim()) === 'room' ? `${waiting.trim()}\n${word}` : word
+/** `hidden` from a press of Hide, and `shown` once the page is gone, for every chat on this computer (GRIM-828). A listener removes it as it starts. */
+export const hiddenFile = (home: string): string => runFile(home, 'hidden')
 /** `muted` or `on`: whether the listener's voice is muted, written by the listener. */
 export const voiceFile = (home: string): string => runFile(home, 'voice')
 

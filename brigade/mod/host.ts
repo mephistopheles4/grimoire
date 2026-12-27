@@ -51,18 +51,22 @@ export function statPath($: EngineInterface, path: string): Promise<StatAnswer> 
 // environment; then each probe in turn, as `probeHost` judges it. A read that
 // fails means no host, never unset. Each name is spelled at its call, so
 // `claude plugin validate` lists what the mod reads.
-export async function hostTold($: EngineInterface): Promise<boolean> {
+export async function hostOs($: EngineInterface): Promise<HostOs | undefined> {
   try {
-    if (windowsEnv('OS', await $.env.get('OS')) || windowsEnv('SystemRoot', await $.env.get('SystemRoot')) || windowsEnv('windir', await $.env.get('windir'))) return true
+    if (windowsEnv('OS', await $.env.get('OS')) || windowsEnv('SystemRoot', await $.env.get('SystemRoot')) || windowsEnv('windir', await $.env.get('windir'))) return 'windows'
     let os: HostOs | 'next' | undefined = 'next'
     for (const [probe, file] of HOST_PROBES) {
       os = probeHost(probe, await statPath($, file))
       if (os !== 'next') break
     }
-    return os !== 'next' && os !== undefined
+    return os === 'next' ? undefined : os
   } catch {
-    return false
+    return undefined
   }
+}
+
+export async function hostTold($: EngineInterface): Promise<boolean> {
+  return (await hostOs($)) !== undefined
 }
 
 export function sessionIo($: EngineInterface) {
