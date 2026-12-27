@@ -508,6 +508,7 @@ export const OWN_NAME_SAYS = {
   elsewhere: { text: '{name} does not lead to this computer.', next: "Set its DNS record to this computer's address, or let the name through your router's rebind protection." },
   address: { text: 'Phones cannot join by address until the certificate is renewed.', next: 'Press Renew certificate, or type /incantation phone renew.' },
   kept: { text: 'The certificate was not renewed. The old one is still in use.', next: 'Press Renew certificate again, or type /incantation phone renew.', isOnPage: true as const },
+  none: { text: 'Nothing was renewed: this computer keeps no certificate while the room is off.', next: 'Type /incantation phone on, which makes a new one.' },
   unmade: { text: 'The certificate was not renewed.', next: 'Press Renew certificate again, or type /incantation phone renew.', isOnPage: true as const },
 } as const
 

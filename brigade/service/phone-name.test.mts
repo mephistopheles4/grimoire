@@ -602,6 +602,9 @@ test('C182: the page says only what stops the app on the phone, and nothing whil
   const notices = [OWN_NAME_SAYS.ended, OWN_NAME_SAYS.elsewhere, OWN_NAME_SAYS.address];
   assert.deepEqual(pageNotices({ notices }), [{ text: "The certificate for the phone room's own name has ended, so the app on the phone does not open.", next: OWN_NAME_SAYS.ended.next }]);
   assert.deepEqual(pageNotices({ notices, why: 'host' }), []);
+  // GRIM-833: a renewal that failed stands there too.
+  const next = 'Press Renew certificate again, or type /incantation phone renew.';
+  assert.deepEqual(pageNotices({ notices: [OWN_NAME_SAYS.kept, OWN_NAME_SAYS.unmade] }), [{ text: 'The certificate was not renewed. The old one is still in use.', next }, { text: 'The certificate was not renewed.', next }]);
 });
 
 // Holds incantation C142.

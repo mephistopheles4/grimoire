@@ -1025,6 +1025,7 @@ test("GRIM-680: a joined phone's presses reach the lead under its person's name,
     assert.deepEqual((await brigade(phone, 'panel_popout')).json, { refused: PHONE_BRIGADE_SAYS.here });
     const inHand = (await brigade(phone, 'panel_room')).json.data;
     assert.deepEqual([inHand.isOn, inHand.code, inHand.joined.length], [true, CODE, 1], 'the room\'s controls are on the phone too');
+    assert.equal(inHand.joined[0].isYours, true, 'GRIM-833: its own row is marked here too');
     assert.deepEqual((await pc.call('panel_room')).data.joined.map(({ person, phone: name }: { person: string; phone: string }) => [person, name]), [['Maya', 'Pixel']]);
     assert.equal((await brigade(phone, 'panel_set_autonomy', { lead, level: 2 })).json.data.level, 2);
     const { phones: [{ id }] } = await mod({ status: {} });

@@ -1091,7 +1091,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
         try {
           if (oneNetwork) {
             // For the place that is kept, wherever the computer is now.
-            if (!kept) return status()
+            if (!kept) return isOn ? status() : { ...status(), notices: [OWN_NAME_SAYS.none] }
             isMade = await certificate.make({ address: kept.address })
           } else {
             const network = await networkNow()
