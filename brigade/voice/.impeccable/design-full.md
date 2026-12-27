@@ -49,13 +49,14 @@ The panel's styles hold (its T1 to T4). This table says where each one goes. The
 | `body` | every line said, and all other text |
 | `small` | the mic's state, who said a line and where, and a sign button's label |
 | `mark` | a badge, a count and a note under a preset |
+| `window-state` | the state word in the window over other apps (I44) |
 | `phone-field` | the fields a phone's owner types in, so the phone's browser does not zoom in (I37) |
 
 ## The band
 
 I1. The band is at the top and always in sight. It holds the state word, the state of the mic, an empty place for the creature and the buttons.
 
-I2. **The state word** is in the panel's `view` style, 17 px: `Listening`, `Hearing`, `Thinking`, `Working`, `Speaking` or `Muted`. It is in `text`, never in the state's colour.
+I2. **The state word** is in the panel's `view` style, 17 px: `Listening`, `Hearing`, `Thinking`, `Working`, `Speaking` or `Muted`, and on a phone `No sound` in place of `Listening` while its mic gives nothing (I44). It is in `text`, never in the state's colour.
 
 I3. **The state of the mic** stands at the right of the word, in 12 px: `The mic is open` or `The mic is muted`, the words of the Brigade panel's line (S8 of the spec). It is always there, because `Thinking`, `Working` and `Speaking` don't say that the mic is open. With the voice muted it goes on: `The mic is open. The voice is muted`.
 
@@ -70,7 +71,7 @@ I5. **Each state has its own shape, motion and colours**. The colours are in `cr
 | Thinking | coils | yellow |
 | Working | stretches out and travels fast | orange |
 | Speaking | gathers, swells with Claude's voice and sends out rings | violet |
-| Muted, Starting, Stopping, No answer, and while voice is off | lies at the foot of the page and all but stops | grey |
+| Muted, Starting, Stopping, No answer, No sound, and while voice is off | lies at the foot of the page and all but stops | grey |
 
 With reduced motion it is one still picture for each state. In a pane under 420 px high it has no empty place and is faint all over. Where the browser can't draw it, it and its place are not there. It is hidden from a screen reader.
 
@@ -184,6 +185,8 @@ I41. **Who is speaking** (incantation C55), on this computer's page and every ph
 I42. **The app's page holds no mic** (docs/spec/incantation/03-modules.md). In Codex and Antigravity, where the browser page has I39's line, the row of buttons holds, right after the mic and the voice, an icon button with I30a's pop-out sign and the tip `Open in your browser`, while voice is on (GRIM-342). No line explains it. A press asks the voice server, which opens this page in the default browser itself; the page gets no link, and says `Opening this page in your browser.` under the row, or the refusal and its next step. That browser page is I28 to I39's, with the QR code and the join code, and the mic of I39 where its gates allow. The app's popover (I36) has the QR code and the link too, and **Open in your browser** as a text button in place of renew and erase. The QR button is lit from the page's own view, and the popover asks for its state only while it is open.
 
 I43. **Chats** (incantation C124) is a second list in I36's popover, on every page that has the popover but the Brigade page, only while voice is on, and whether the phone room is on or off. It is drawn as **Joined** is: a title with its count, then one bordered list. Each row holds the name in `text` at 500, under it in `small` `soft` what the chat is, its app and what it does now, such as `lead docs · Codex · busy`, and **Remove** as a text button at the row's end, which reads **Removing** until the answer comes. The chat that runs voice stands first, as `this chat`, with no button, and neither has one whose link dropped. Under the list one line in `small` `soft` says that what is said goes to each chat's AI provider. Then **Can join**, with the same rows and **Add**, which reads **Adding**. One press at a time: the other buttons are off meanwhile. With three chats in, every **Add** is off and a line says to remove one first. Where nobody can be added, one line in place of the rows says why and what to do. A press that changed nothing says so in an amber note at the foot of the list.
+
+I44. **The creature over other apps** (incantation C146) is the first section of **Wisp settings** (I40) on a joined phone, there only while this phone holds the mic and its browser can float a video: a button in words, `Float Wisp` with the familiar's name or `Close the window`, 44 px high, and under it a line in `small` and `soft` that says what to expect. A press closes the settings. A window that did not open is told in the band, under the sign buttons, in `small`. The window is a picture of 4 to 3 on the page's ground, with the creature as I5 has it and the state word under it in `window-state`, so it reads when the window is small. It has one word that the page has not, `Reconnecting`, while the phone's line is down. A mic that gives only silence is `No sound`, with `The mic gives no sound` at the right of the page's word, there also while the chat works or speaks, and a line under it that says what to do. The word alone tells a muted mic, as on the page. Where no graphics card draws the creature, the window shows its parts as soft spots in the same colours.
 
 ## What goes wrong
 
