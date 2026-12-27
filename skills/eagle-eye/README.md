@@ -30,11 +30,17 @@ region numbered and every pane it hides until you click. The second is the
 tour's walk.
 
 <p align="center">
-  <img src="../../docs/brand/eagle-eye-skill-sheet-1.svg" width="100%" alt="The eagle-eye page on the skill's own design box after one option changes to Prompt-only, with each region numbered and named in a parts list, and the option cards, the sheet, what the send button gives and the coach prediction drawn as separate views">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/eagle-eye-skill-sheet-1-dark.svg">
+    <img src="../../docs/brand/eagle-eye-skill-sheet-1-light.svg" width="100%" alt="Sheet 1 of 2, the eagle-eye page and what it hides: the page on the skill's own design box after one option changes to Prompt-only, with the verdict “does not hold”. Each region is numbered and named in a parts list. The option cards, the sheet, what the send button gives and the coach's question are drawn as separate views.">
+  </picture>
 </p>
 
 <p align="center">
-  <img src="../../docs/brand/eagle-eye-skill-sheet-2.svg" width="100%" alt="The eagle-eye tour, stop by stop: the page at each stop that changes it, with the region the stop explains framed and what the reader sees there written under it">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/eagle-eye-skill-sheet-2-dark.svg">
+    <img src="../../docs/brand/eagle-eye-skill-sheet-2-light.svg" width="100%" alt="Sheet 2 of 2, the eagle-eye tour, stop by stop: the page at each stop that changes it, with a frame on the region the stop explains, the verdict there, and what the reader sees written beside it.">
+  </picture>
 </p>
 
 [demo]: https://grimoire.aymandiab.com/gallery/

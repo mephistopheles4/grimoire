@@ -3,8 +3,8 @@
 // and a title block. It knows nothing of what a picture shows. This repository's tooling, not a skill's.
 //
 // Draw for the shown size: a README on a phone shows the sheet 358 px wide, so SMALL
-// is 12 px there, Vellum's floor, and no text is set below it. Text is never wrapped
-// here: a source writes each line out.
+// is 12 px there, Vellum's floor, and no text is set below it. A picture whose words
+// come from a file breaks them to a width with wrap; the others write each line out.
 
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -16,14 +16,14 @@ export const RIGHT = W - 36;
 export const SMALL = 27;
 const HEAD = 30;
 export const TITLE = 36;
-const STEP = 34; // from one line of small text to the next
+export const STEP = 34; // from one line of small text to the next
 
 /** Each scheme, and the name its tokens go by in Vellum. */
 const SCHEMES = { light: 'sheet', dark: 'dark' } as const;
 export type Scheme = keyof typeof SCHEMES;
 export const schemes = Object.keys(SCHEMES) as Scheme[];
 
-const COLORS = ['paper', 'ground', 'surface', 'ink', 'ink-80', 'ink-30', 'frame', 'divider', 'structure', 'caution', 'grid-major'] as const;
+const COLORS = ['paper', 'ground', 'surface', 'ink', 'ink-80', 'ink-30', 'frame', 'divider', 'structure', 'caution', 'normal', 'grid-major'] as const;
 type Color = (typeof COLORS)[number];
 type Words = { size?: number; color?: Color; anchor?: 'start' | 'middle' | 'end'; bold?: boolean };
 type Line = { color?: Color; width?: number; dash?: string };
@@ -35,6 +35,35 @@ const face = (family: string, file: string) =>
   `@font-face{font-family:'${family}';font-weight:100 900;src:url(data:font/woff2;base64,${readFileSync(resolve(VELLUM, file)).toString('base64')}) format('woff2')}`;
 const FACES = face('Archivo', 'archivo-latin.woff2') + face('Public Sans', 'public-sans-latin.woff2');
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/* Public Sans' advances in hundredths of the size, each with the characters that have
+ * it. An SVG image cannot wrap text, and Node cannot measure it. */
+const ADVANCES: [number, string][] = [
+  [25, ' ,;.:`!\'ij|’‘'], [31, 'I([]l){}/\\'], [40, '-*Jrtf1'], [46, '"^z“”'], [54, 'vs?_cy+<=>akx'], [58, 'eo~Lhnu–'], [60, 'FT#27bdpq0Y'],
+  [65, '69Eg345PZ8$'], [71, 'BSVKRCDXU&A'], [77, 'GONQHw'], [90, '@mM%W'],
+];
+const advance = new Map(ADVANCES.flatMap(([w, chars]) => [...chars].map(c => [c, w] as const)));
+/** How wide a line of text is drawn, in units. Bold text runs up to a tenth wider. */
+const widthOf = (line: string, size: number, bold = false) => [...line].reduce((sum, c) => sum + (advance.get(c) ?? 90), 0) * size * (bold ? 1.1 : 1) / 100;
+
+type Fit = { size?: number; bold?: boolean };
+/** One line of text, cut with an ellipsis when it is wider than the width. */
+export function clip(words: string, width: number, { size = SMALL, bold = false }: Fit = {}) {
+  if (widthOf(words, size, bold) <= width) return words;
+  let end = words.length;
+  while (end && widthOf(`${words.slice(0, end).trimEnd()}…`, size, bold) > width) end--;
+  return `${words.slice(0, end).trimEnd()}…`;
+}
+/** Text broken into lines no wider than the width. A word too long for a line is cut. */
+export function wrap(words: string, width: number, fit: Fit = {}) {
+  const lines: string[] = [];
+  for (const word of words.split(/\s+/).filter(Boolean)) {
+    const longer = lines.length ? `${lines.at(-1)} ${word}` : word;
+    if (lines.length && widthOf(longer, fit.size ?? SMALL, fit.bold) <= width) lines[lines.length - 1] = longer;
+    else lines.push(clip(word, width, fit));
+  }
+  return lines;
+}
 
 function token(scheme: Scheme, name: Color) {
   const value = new RegExp(`--vl-${SCHEMES[scheme]}-${name}: ([^;]+);`).exec(css)?.[1];

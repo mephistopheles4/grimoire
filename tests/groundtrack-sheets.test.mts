@@ -37,7 +37,7 @@ test('a file the renderer refuses is refused here too, with the renderer\'s reas
   const r = run(sheetsScript, [file, dir]);
   assert.equal(r.code, 1);
   assert.match(r.stderr, /tour\[0\]\.region: "stack" is not a region of the page/);
-  assert.equal(existsSync(join(dir, 'example-greet-sheet-1.svg')), false);
+  assert.equal(existsSync(join(dir, 'example-greet-sheet-1-light.svg')), false);
 });
 
 
@@ -45,7 +45,7 @@ const drawn = (file: string, extra: string[] = []) => {
   const dir = mkdtempSync(join(work, 'draw-'));
   const r = run(sheetsScript, [file, dir, ...extra]);
   const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : null);
-  return { r, dir, one: read('example-greet-sheet-1.svg'), two: read('example-greet-sheet-2.svg') };
+  return { r, dir, one: read('example-greet-sheet-1-light.svg'), two: read('example-greet-sheet-2-light.svg') };
 };
 
 test('the script writes two self-contained sheets from a file with a tour', () => {
@@ -56,7 +56,7 @@ test('the script writes two self-contained sheets from a file with a tour', () =
     assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
     assert.doesNotMatch(svg, /<script/i, 'an image runs no script');
     assert.doesNotMatch(svg.replace('http://www.w3.org/2000/svg', ''), /https?:/, 'an image fetches nothing');
-    assert.equal((svg.match(/@font-face/g) || []).length, 6, 'the six faces travel inside it');
+    assert.equal((svg.match(/@font-face/g) || []).length, 2, 'both faces travel inside it');
   }
 });
 
@@ -79,10 +79,10 @@ test('the walk draws each stop that moves the cursor, and at most six', () => {
 
 test('the parts list names every region the page has, in the page\'s words', () => {
   const { one } = drawn(exampleFlightpath);
-  for (const label of ['the drawing', 'runs', 'step controls', 'tools', 'call stack', 'arguments', 'error path', 'effects ledger', 'cutaway', 'title block', 'trace']) {
+  for (const label of ['The drawing', 'Runs', 'Step controls', 'Tools', 'Call stack', 'Arguments', 'Error path', 'Effects ledger', 'Cutaway', 'Title block', 'Trace']) {
     assert.match(one!, new RegExp(`>${label}<`), label);
   }
-  assert.doesNotMatch(one!, />sheet</, 'a one-graph page has no sheet picker to call out');
+  assert.doesNotMatch(one!, />Sheet</, 'a one-graph page has no sheet picker to call out');
 });
 
 test('author text reaches a sheet as text, never as markup', () => {
@@ -91,4 +91,12 @@ test('author text reaches a sheet as text, never as markup', () => {
   assert.equal(r.code, 0, r.stderr);
   assert.doesNotMatch(two!, /<script\b/i, 'no script element, in any case');
   assert.match(two!, /&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; done/);
+});
+
+test('the committed sheets are current, for a light and a dark page', () => {
+  const dir = mkdtempSync(join(work, 'draw-'));
+  assert.equal(run(sheetsScript, [exampleFlightpath, dir]).code, 0);
+  for (const name of [1, 2].flatMap(sheet => ['light', 'dark'].map(scheme => `example-greet-sheet-${sheet}-${scheme}.svg`))) {
+    assert.ok(readFileSync(join(dir, name), 'utf8') === readFileSync(join(root, 'docs', 'brand', name), 'utf8'), `docs/brand/${name} is out of date: docs/brand/README.md says how to redraw it`);
+  }
 });

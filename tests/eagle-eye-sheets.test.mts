@@ -32,7 +32,7 @@ const drawn = (file: string) => {
   const r = run(sheetsScript, [file, dir]);
   const name = file.split(/[\\/]/).pop()!.replace(/\.box\.json$/, '');
   const read = (f: string) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : null);
-  return { r, one: read(`${name}-sheet-1.svg`), two: read(`${name}-sheet-2.svg`) };
+  return { r, one: read(`${name}-sheet-1-light.svg`), two: read(`${name}-sheet-2-light.svg`) };
 };
 
 test('the script writes two self-contained sheets from a box with a tour', () => {
@@ -43,7 +43,7 @@ test('the script writes two self-contained sheets from a box with a tour', () =>
     assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
     assert.doesNotMatch(svg, /<script\b/i, 'an image runs no script');
     assert.doesNotMatch(svg.replace('http://www.w3.org/2000/svg', ''), /https?:/, 'an image fetches nothing');
-    assert.equal((svg.match(/@font-face/g) || []).length, 6, 'the six faces travel inside it');
+    assert.equal((svg.match(/@font-face/g) || []).length, 2, 'both faces travel inside it');
   }
 });
 
@@ -74,8 +74,9 @@ test('the walk draws each stop that changes the page, and at most six', () => {
 
 test('sheet one is drawn at the break test, and its parts list names every region in the page\'s words', () => {
   const { one } = drawn(exampleBox);
-  assert.match(one!, /Prompt-only swapped in: does not hold/, 'the stop that changes an option and shows the findings');
-  for (const label of ['views', 'presets', 'coach', 'send', 'reset', 'index', 'verdict', 'brief', 'findings', 'option cards', 'sheet']) {
+  assert.match(one!, />Shown after a change: Prompt-only\.</, 'the stop that changes an option and shows the findings');
+  assert.match(one!, />does not hold</, 'its verdict');
+  for (const label of ['Views', 'Presets', 'Coach', 'Send', 'Reset', 'Index', 'Verdict', 'Brief', 'Findings', 'Option cards', 'Sheet']) {
     assert.match(one!, new RegExp(`>${label}<`), label);
   }
 });
@@ -95,4 +96,12 @@ test('a name the module escaped for the page prints once-escaped on the sheet, n
   assert.equal(r.code, 0, r.stderr);
   assert.match(one!, /Name &amp; mark/);
   assert.doesNotMatch(one!, /&amp;amp;/);
+});
+
+test('the committed sheets are current, for a light and a dark page', () => {
+  const dir = mkdtempSync(join(work, 'draw-'));
+  assert.equal(run(sheetsScript, [exampleBox, dir]).code, 0);
+  for (const name of [1, 2].flatMap(sheet => ['light', 'dark'].map(scheme => `eagle-eye-skill-sheet-${sheet}-${scheme}.svg`))) {
+    assert.ok(readFileSync(join(dir, name), 'utf8') === readFileSync(join(root, 'docs', 'brand', name), 'utf8'), `docs/brand/${name} is out of date: docs/brand/README.md says how to redraw it`);
+  }
 });

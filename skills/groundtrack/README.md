@@ -27,11 +27,17 @@ say what the page says. The first is the page with every region numbered and eve
 pane it hides until you click. The second is the tour's walk through one run.
 
 <p align="center">
-  <img src="../../docs/brand/example-greet-sheet-1.svg" width="100%" alt="The groundtrack page on the greet example, with each region numbered and named in a parts list, and the rail, the files tab, the contract tab, the tree and the tests layer drawn as separate views">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/example-greet-sheet-1-dark.svg">
+    <img src="../../docs/brand/example-greet-sheet-1-light.svg" width="100%" alt="Sheet 1 of 2, the groundtrack page and what it hides: the page on the greet example, at move 5 of the run where no such user exists. Each region is numbered and named in a parts list. The rail, the files tab, the contract tab, the tree and the tests layer are drawn as separate views.">
+  </picture>
 </p>
 
 <p align="center">
-  <img src="../../docs/brand/example-greet-sheet-2.svg" width="100%" alt="The greet tour, stop by stop: the page at each move that changes, with the region the stop explains framed and what the reader sees there written under it">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/example-greet-sheet-2-dark.svg">
+    <img src="../../docs/brand/example-greet-sheet-2-light.svg" width="100%" alt="Sheet 2 of 2, the greet tour, stop by stop: the page at each stop that moves the cursor, with a frame on the region the stop explains, the run and the move, and what the reader sees written beside it.">
+  </picture>
 </p>
 
 [demo]: https://grimoire.aymandiab.com/gallery/skills-groundtrack-examples-pr-313.html
