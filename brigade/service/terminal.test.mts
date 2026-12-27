@@ -973,6 +973,8 @@ test('GRIM-778: a wait on a member wakes as the member goes into a terminal', LI
   startHolder(windows.words!);
   assert.match(await waited, /^Changed\./);
   assert.deepEqual(await pressed, { said: TERMINAL_SAYS.opened('worker') });
+  // The clean-up ends only a program that has noted itself, and one left running keeps this file from ending.
+  await until(() => inWindow().length > 0, 'the harness runs in the window');
 });
 
 // Holds brigade-service C157, brigade-service C192.
