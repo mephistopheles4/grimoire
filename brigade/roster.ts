@@ -80,7 +80,7 @@ export const PR_STATES: readonly PrState[] = ['open', 'draft', 'merged', 'closed
 export const PR_NUMBER = /^[0-9]{1,7}$/
 
 /** Whether a value is a member id as the Brigade service makes it, 32 lower-case
- *  hex characters: what a background card's `bgId` holds since GRIM-298. An
+ *  hex characters: what a member's card's `bgId` holds since GRIM-298. An
  *  older card's `bgId` is a job id of another shape. */
 export const isMemberId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v)
 

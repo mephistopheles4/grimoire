@@ -977,7 +977,7 @@ export function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise
 // set_roster at each of its sites, and the decision log's, cleanup's and
 // level's tests at the end check that. Any other
 // tool offered still shows here.
-export const OFFERED_WITH = ['show_permission_warning', 'log_decision', 'read_autonomy', 'stop_background_session', 'start_background_session', 'read_context']
+export const OFFERED_WITH = ['show_permission_warning', 'log_decision', 'read_autonomy', 'stop_member', 'start_member', 'read_context']
 export const rosterOffers = (w: { registered: string[] }) => w.registered.filter(name => !OFFERED_WITH.includes(name))
 export const start = ($: any) => $.classic.SessionStart({ source: 'startup', session_id: SID, transcript_path: TRANSCRIPT })
 /** Makes the session a lead, as a load of the head-chef skill does: its reads start, with no view. */
@@ -1373,7 +1373,7 @@ export const submits = (on: On, answer: (e: any) => unknown = e => ({ text: e.te
 }
 export const asRun = (stdout: string, exitCode = 0) => ({ exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
 
-export const START_TOOL_NAME = 'mcp__grimoire__start_background_session'
+export const START_TOOL_NAME = 'mcp__grimoire__start_member'
 // The folder list's old key (issue 579): the start never reads it, and the mod clears it once.
 export const FOLDERS_KEY = 'startFolders'
 export const REPO_DIR = ON_WINDOWS ? 'C:\\src\\grimoire' : '/src/grimoire'

@@ -16,7 +16,7 @@ holds a claim, it says so. The tools' own refusals are claims of
 
 **C3.** Head-chef steps in when the owner wants work in another session, and stays out for a subagent in this one. No eval: its cases were retired with the old suite (GRIM-506); the description holds it.
 
-**C4.** A start is a background session unless the owner's words name Desktop. No eval since GRIM-506.
+**C4.** A start starts a member unless the owner's words name Desktop. No eval since GRIM-506.
 
 **C5.** A new model for the next piece of work gets a fresh session from the record, never a setter on the old one. No eval since GRIM-506.
 

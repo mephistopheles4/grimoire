@@ -496,7 +496,7 @@ has the guards and the gaps.
 
 **One skill tells the agent to start other agent sessions and to delete their
 worktrees: head-chef.** The agent starts Claude Code members with
-the mod's `start_background_session`, and reads and archives Desktop sessions with
+the mod's `start_member`, and reads and archives Desktop sessions with
 Claude Desktop's session tools. Since head-chef 1.13.0 (plugin 0.118.0, issue
 516) cleanup is the owner's yes in chat, from the desktop or the phone, and
 the Brigade mod keeps no window, binding or cleaner of its own. At Manual
@@ -505,10 +505,10 @@ is the yes; anything vaguer gets a list first, with each session's title and
 kind, folder and branch, and the cleaner the owner's instructions name. At
 Turbo the owner's user-level instructions file decides. The head chef then
 archives each Desktop session, and stops each Claude Code member with the
-mod's `stop_background_session`, which finds the card's member in the Brigade
+mod's `stop_member`, which finds the card's member in the Brigade
 service's records as the mod last read them and has the service stop it; the
 service stops only a member that the calling session steers. Neither
-`start_background_session` nor `stop_background_session` refuses another
+`start_member` nor `stop_member` refuses another
 plugin's call, so another plugin could start or stop a session. The head chef
 runs a
 cleaner only if the owner's instructions state the program and how to run it,
@@ -520,9 +520,9 @@ the owner's instructions have it run and which neither Brigade nor the skill
 can check. The head chef removes nothing itself. What the cleaner prints lands
 in the lead's transcript, all of it, error text included, since Brigade no longer filters it, and from there it reaches the model provider and Remote Control devices, as does the list of each session's folder and branch. Any session can call Desktop's archive tool, which
 Brigade no longer intercepts; an archive removes nothing and can be undone. Since head-chef 1.20.0 (issue 540) the head chef
-starts every session as a background session with Remote Control, and since
+starts every session as a member with Remote Control, and since
 head-chef 1.28.0 (issue 543, proposed; it waits on the owner's confirmed merge) with the mod's
-`start_background_session`. Since GRIM-259 that tool has the Brigade service start a Claude Code
+`start_member`. Since GRIM-259 that tool has the Brigade service start a Claude Code
 member over ACP, with no shell, in a main checkout that Claude Code's own list trusts (the service reads that list and refuses a folder you have not trusted, and the tool binds the folder to no repository you chose, so a main checkout of any repository you trusted can be named, [row 15](docs/security/brigade.md#row-15)); it takes no permission
 mode and writes no card, with no permission prompt and no classifier view (a candidate under the class “The mod's tools run with no permission prompt”, for the owner's merge decision), and a Desktop session only on the owner's words naming that
 route, so every such member's whole conversation reaches claude.ai and
@@ -532,7 +532,7 @@ session took any message from the head chef as a relayed decision, on any
 matter, labelled as relayed and never as the owner's own words; since then
 its start prompt carries only its issue and the lead's Brigade id, and, since head-chef 1.32.0
 (issue 578), at most one bounded note in the lead's words, labelled as the lead's and not
-the owner's (by the tool on a background start, by the lead itself on the Desktop route), and the session's own rules decide how it treats a lead message. It knows its lead by Brigade id
+the owner's (by the tool on a member's start, by the lead itself on the Desktop route), and the session's own rules decide how it treats a lead message. It knows its lead by Brigade id
 and sends to it with the Brigade service's `send`, with no sender check, on the owner's words of 2026-12-09
 ([ADR 0051](docs/adr/0051-a-lead-is-whoever-names-its-brigade-id.md)), so any process of the same user, or any session that names
 the lead's id, can speak for the lead. The owner accepted the forged-sender

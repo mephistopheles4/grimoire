@@ -40,13 +40,13 @@ claude plugin install grimoire@mephistopheles4
 
 An `npx skills` install copies skill folders only. It gives you `head-chef`
 but not `/brigade` or the warning band: the skill then says the warning once
-in chat instead, and it cannot start a background session, because the start
+in chat instead, and it cannot start a member, because the start
 tool is part of the plugin. It offers the Desktop start then.
 
 It needs Claude Code, Claude Desktop and git. For the pull request features on
 GitHub, such as merging and the page's pull request states, it also needs the
 GitHub command line (`gh`) installed and signed in. Without it, sessions still
-start, report, hand off and clean up. The background start needs Claude Code 2.1.328 or
+start, report, hand off and clean up. A Claude Code member's start needs Claude Code 2.1.328 or
 later, which the Brigade service runs through an ACP adapter it installs itself.
 
 In the Codex app or Antigravity, with grimoire installed there as a plugin, a
@@ -63,7 +63,7 @@ page in your browser. Loading the skill opens nothing.
 
 ## What it does
 
-- **Starts sessions in the background.** Each one is a background session,
+- **Starts each session as a member.** It comes
   with Remote Control when it runs on Claude Code and not yet on another harness.
   It is started with the Brigade start tool, with its name, model and effort as
   fields, so there is no approval card to accept. The Brigade service runs it,
@@ -75,7 +75,7 @@ page in your browser. Loading the skill opens nothing.
   claude.ai session list on the phone.
 - **Starts a Desktop session only on your words.** Say "as a Desktop
   session", and the head chef uses Desktop's start tool and setters, as it did
-  before head-chef 1.20.0. When that start is refused, or the background start
+  before head-chef 1.20.0. When that start is refused, or the Brigade start
   tool refuses, the head chef says so in one line and offers the other route.
   It retries neither on its own. Over Remote Control from the phone, Desktop's
   start tool refuses a start, so the Desktop route waits until you are at the
@@ -97,7 +97,7 @@ page in your browser. Loading the skill opens nothing.
   member stays on its base until its own pull request is next to merge, and
   takes in the new base then, once. Only a merge that breaks what it is
   building is passed on at once.
-- **What you give up with a background session.** A member's chat in the
+- **What you give up with a member.** Its chat in the
   Desktop sidebar, Desktop's split view, attaching to it from a terminal, and
   the approval card that showed an effort raise. A member ends when the
   Brigade service ends or restarts.
@@ -156,8 +156,8 @@ page in your browser. Loading the skill opens nothing.
   touched. Anything vaguer ("done with build-4", "clean up the done ones",
   "all") gets a list first: each session's title and kind, its folder and
   branch, and the cleaner your instructions name. It waits for your yes. It
-  archives each Desktop session, or stops a background one with the mod's
-  `stop_background_session`. It runs a cleaner only if your own instructions
+  archives each Desktop session, or stops a member with the mod's
+  `stop_member`. It runs a cleaner only if your own instructions
   state the program and how to run it, from its own shell and under the
   permission mode in force (a prompt in the default mode; in auto or bypass
   mode, or under an allow rule, it states the command in chat first); with none named it removes nothing and says what
@@ -220,7 +220,7 @@ A rename of the lead's session changes nothing its sessions use.
 
 A session also follows comments on its issue made as you, and every session
 you start posts as you, so a comment from one session can steer another.
-Every background session it starts on Claude Code asks for Remote Control, so any
+Every member it starts on Claude Code asks for Remote Control, so any
 device signed in to your Claude account can read and drive it. The permission warning says all of this before the
 first launch in each lead, until you tick "Don't show again". It shows again
 when its wording changes.
@@ -306,7 +306,7 @@ Claude Code 2.1.310, which rejects a case with a key it does not know.
 | `SKILL.md` | The skill. Its sections are schedules. |
 | `references/roster.md` | How the head chef keeps the roster. Generated with `SKILL.md`. |
 | `references/cleanup.md` | Cleanup's steps: your yes, the list, the archive or stop, the cleaner, what stays, and the undo, read when cleanup starts. Generated with `SKILL.md`. |
-| `references/starting.md` | The steps of a start, background by default, read before each start. Generated with `SKILL.md`. |
+| `references/starting.md` | The steps of a start, a member by default, read before each start. Generated with `SKILL.md`. |
 | `references/desktop.md` | The Desktop route, read only when your words name it. Generated with `SKILL.md`. |
 | `references/CONTRACT.md` | The contract: intent, then its schedules. |
 | `references/contract.changelog.md` | The contract's history, from 0.1.0. |
