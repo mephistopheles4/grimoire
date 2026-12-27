@@ -35,7 +35,7 @@ RUN apt-get update \
 # platform package .github/workflows/check.yml fetches, fetched the
 # same way, with `npm pack` and `tar` and no install, so no package script runs.
 # The pins move together; docs/security/scanners.md says how to bump them. The
-# fetch is at build time: athanor runs the commands with no network. The mod's
+# fetch is at build time, so a run downloads nothing. The mod's
 # case that builds a junction does not run here, as on any host but Windows
 # (#481). The folder goes last on PATH, so nothing in the package can stand in for the
 # image's own sh, node or git.
@@ -58,7 +58,7 @@ ENV PATH="$PATH:/opt/claude/package" \
 
 # Pinned runtime packages for the Brigade service (@modelcontextprotocol/sdk,
 # @modelcontextprotocol/ext-apps, ws), installed with --ignore-scripts and
-# --omit=optional so athanor's --network=none runs load them without network access.
+# --omit=optional so athanor's runs load them with no install of their own.
 COPY deps-package.json /tmp/grimoire-deps/package.json
 COPY deps-package-lock.json /tmp/grimoire-deps/package-lock.json
 RUN mkdir -p /opt/grimoire-deps \
@@ -70,7 +70,7 @@ ENV GRIMOIRE_DEPS_DIR=/opt/grimoire-deps
 # The test-hygiene lint (GRIM-554): Oxlint and the package that holds ESLint's own
 # rules for it, pinned in lint/, installed the same way, with no install script
 # run, but without --omit=optional: Oxlint's program for each system is an optional
-# package, and npm installs only the one for this image. So tests/test-hygiene.test.mts can lint the tests under --network=none.
+# package, and npm installs only the one for this image. So tests/test-hygiene.test.mts can lint the tests with no install of its own.
 # .github/workflows/check.yml installs the same lock.
 COPY lint/deps-package.json /tmp/grimoire-lint/package.json
 COPY lint/deps-package-lock.json /tmp/grimoire-lint/package-lock.json

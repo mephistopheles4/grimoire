@@ -14,8 +14,8 @@ each, and a tool that already exists over one of our own.
   [How to run it](../../../CONTRIBUTING.md#the-short-version)
 - **The evidence is CI's.** A local run saves a cycle. Where the two differ, CI
   decides.
-- **A branch's code is run away from the person's machine.** athanor runs the
-  check in a container with no network. The host run is the fallback, named out
+- **Local runs don't break each other.** athanor runs each check in a fresh
+  container and caps how many go at once. The host run is the fallback, named out
   loud when an agent takes it.
 - **A test must be able to fail.** Speed comes from fewer processes, fewer
   copies and waiting on a state, never from a weaker assertion.

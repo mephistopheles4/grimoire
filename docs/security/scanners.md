@@ -118,7 +118,7 @@ athanor run scan -- skills/<name>
 
 The first scans every skill; the second scans only the one you name. Both run
 [`scripts/skillspector-scan.mts`](../../scripts/skillspector-scan.mts) in athanor's
-container, with no network. Each skill gets the arguments, baseline, gate and
+container. Each skill gets the arguments, baseline, gate and
 allowances the workflow gives it, and `eagle-eye` gets the workflow's probe of
 the baseline's `file`. It writes no SARIF. The arguments are written in both
 places, so a change to one is a change to both.

@@ -21,7 +21,7 @@ export const DEPS_INSTALL_MS = 5 * 60 * 1000
 /** Where the plugin keeps its pinned package manifest and lockfile. */
 export const SHIPPED_DEPS = join(import.meta.dirname, '..', 'deps')
 
-/** Pre-populated container dependency folder used inside offline athanor runs. */
+/** Pre-populated container dependency folder used inside athanor runs. */
 const CONTAINER_DEPS_DIR = '/opt/grimoire-deps'
 
 const DEPS_FILES = [
