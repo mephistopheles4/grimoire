@@ -8,7 +8,7 @@ import { leadPost } from '../lead-relay.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { listedAsOurs, oneLine, report, skillLoadRan } from '../roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { BROWSER_SAYS, isBrowserCommand, isTypedAway, isTypedHere } from '../browser-panel.ts'
+import { BROWSER_SAYS, allowSays, isAllowCommand, isBrowserCommand, isTypedAway, isTypedHere } from '../browser-panel.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { LEVEL_REPLIES, isLevelCommand } from '../decisions.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -40,7 +40,7 @@ const reports = atom({ plugin: 'grimoire', key: 'reports' } as const, [])
 // Also in ./roster-tool.ts. It can't be imported: the notes below are built from it while the mod loads.
 const TOOL = 'set_roster'
 /** The answer to `/brigade` with words it does not take. */
-const NO_SUCH_WORDS = 'Nothing was done: `/brigade` does not take those words.\nNEXT: type /brigade alone to open the Brigade page, or /brigade manual, auto or turbo to set the level.'
+const NO_SUCH_WORDS = 'Nothing was done: `/brigade` does not take those words.\nNEXT: type /brigade alone to open the Brigade page, /brigade manual, auto or turbo to set the level, or /brigade allow to see the command that stops the questions before Brigade\'s tools.'
 
 // Whether this session leads: set at the first call of a lead tool past its
 // guards (GRIM-346), at a head-chef load, and after a reload of a
@@ -234,6 +234,7 @@ export async function brigadeTyped($: EngineInterface, e: Args<'command.run'>, n
     return { text: reply.text }
   }
   if (isBrowserCommand(e.args)) return { text: await browserCommand($, e.origin) }
+  if (isAllowCommand(e.args)) return { text: allowSays($.plugin.root) }
   if (e.args.trim() === '') return bareTyped($, e.origin)
   return { text: NO_SUCH_WORDS }
 }

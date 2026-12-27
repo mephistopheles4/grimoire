@@ -4,7 +4,7 @@
 import { expect } from 'claude-code/testing'
 import { LEVEL3_ENDED_NOTE } from './reminder.ts'
 import {
-  added, ARCHIVE, ARCHIVE_1, band, BAND_3, bandTexts, BRIGADE, brigade, BROWSER_OPENED, browserService, call, card, command3, COMMAND_NOTE, compactNow, compactStart, CONFIG, decide, DECISIONS, decisionsPane, ENTRY, FILE, FILE_RULE, GOAL, grouped, hhmm, kept, level3, LEVEL_1, LEVEL_2, levelNotes, load, LOG, logText, MARKS, marksText, MINUTE, NEW_SID, NO_SUCH_WORDS, OWN_MARKS, ownEntries, pageLevel, parsed, PRESSED_3, readLevel, readsOf, READY, reloadMod, rewrite, seed, sent, SEP, SET_3, SID, start, submits, switchTo, TRANSCRIPT, turn, turnEnd, typedBrigade, typedLevel, WAIT, world,
+  added, CHECKOUT, ARCHIVE, ARCHIVE_1, band, BAND_3, bandTexts, BRIGADE, brigade, BROWSER_OPENED, browserService, call, card, command3, COMMAND_NOTE, compactNow, compactStart, CONFIG, decide, DECISIONS, decisionsPane, ENTRY, FILE, FILE_RULE, GOAL, grouped, hhmm, kept, level3, LEVEL_1, LEVEL_2, levelNotes, load, LOG, logText, MARKS, marksText, MINUTE, NEW_SID, NO_SUCH_WORDS, OWN_MARKS, ownEntries, pageLevel, parsed, PRESSED_3, readLevel, readsOf, READY, reloadMod, rewrite, seed, sent, SEP, SET_3, SID, start, submits, switchTo, TRANSCRIPT, turn, turnEnd, typedBrigade, typedLevel, WAIT, world,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -951,7 +951,7 @@ test('GRIM-172: /brigade has its gray hint, and its words join the rows of other
   const w = await decisionsPane(on, $)
   await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
   await w.clock.settle()
-  expect(w.hints.get('brigade')).toBe('[manual | auto [goal] | turbo <goal> | browser]')
+  expect(w.hints.get('brigade')).toBe('[manual | auto [goal] | turbo <goal> | browser | allow]')
   const rows = async (text: string, token: string) =>
     (await ($ as any).prompt.autocomplete({ text, cursor: text.length, token, start: text.length - token.length })).suggestions.map((r: any) => r.text)
   expect(await rows('/brigade t', 't')).toEqual(['other', 'turbo'])
@@ -1305,7 +1305,11 @@ test('C1: /brigade with args that are not level does nothing, and says what to t
   const seen = submits(on)
   await start($)
   expect((await typedBrigade($, 'roster please')).text).toBe(NO_SUCH_WORDS)
+  // It names the command in this copy of the plugin, and runs nothing.
+  const ran = w.procs.length
+  expect((await typedBrigade($, 'Allow ')).text).toContain(`\nnode "${CHECKOUT}/brigade/allow.mts" add\n`)
   await sent(w)
+  expect(w.procs.length).toBe(ran)
   expect(seen).toEqual([])
 })
 
