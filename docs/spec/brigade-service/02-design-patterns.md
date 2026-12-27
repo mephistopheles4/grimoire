@@ -332,6 +332,12 @@ failed tries an entry goes to the pull. While no deliverer waits, the inbox
 rides beside the lead's next answer of any tool, except a call that carries
 `engine`, whose answer goes to code. `wait` with no member waits on the inbox.
 
+What the owner types reaches a chat only between two tool calls, so a `wait`
+holds it back (GRIM-824). While a deliverer waits, a lead's `wait` answers at
+once: a note wakes that chat. With none, it ends within 10 seconds. That
+favours the owner's words over the turns a lead spends asking again. A member
+has no deliverer, and its `wait` on a helper lasts up to 50 seconds.
+
 A lead's inbox never turns its oracle away, and the lead can read it whole
 (GRIM-558). `read` with no member takes every entry that waits, whatever the
 cap, the routine rule or a deliverer would do. Past the hourly cap, a member's

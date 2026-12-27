@@ -616,6 +616,8 @@ const REGULAR_WAKE_MS = 30 * 60 * 1000
 const STILL_THERE_MS = 30 * 60 * 1000
 /** A client may give up on a call after 60 seconds, so a wait ends well before. */
 const WAIT_MS = 50000
+/** The longest a lead's own `wait` holds its chat: what the owner types reaches the chat only once the call ends. */
+const LEAD_WAIT_MS = 10_000
 /** The longest launch folder an entry carries to its lead's chat. */
 const MAX_FOLDER = 1000
 const MAX_ANSWERED = 1000
@@ -1987,8 +1989,11 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     const before = member.record.state
     // A lead's wait returns early too when a message comes to its inbox (brigade-service C53).
     const inbox = who.member || who.leadId === undefined ? undefined : inboxes.watch(who.leadId)
-    const isWaiting = member.resuming || isWithOwner(member) || isLive(member.record) || member.tie !== undefined || openRejoins(member).length > 0
-    // A member that has ended changes no more.
+    const mayChange = member.resuming || isWithOwner(member) || isTerminalOpening(member) || member.tie !== undefined || openRejoins(member).length > 0
+    // An idle member changes only once a message goes to it, and one that has ended changes no more.
+    const isIdle = !mayChange && before === 'idle' && member.held.length === 0 && member.notices.length === 0
+    const isNoted = inbox !== undefined && inboxes.hasDeliverer(who.leadId as string)
+    const isWaiting = !isNoted && !isIdle && (mayChange || isLive(member.record))
     const woke =
       inbox?.mayWake()
         ? 'inbox'
@@ -2000,7 +2005,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
               const watcher = () => done('member')
               // A message a deliverer takes into the chat does not end it.
               const stop = inbox?.onChange(() => inbox.mayWake() && done('inbox'))
-              const timer = setTimeout(done, WAIT_MS)
+              const timer = setTimeout(done, who.member ? WAIT_MS : LEAD_WAIT_MS)
               member.watchers.add(watcher)
             })
           : undefined
@@ -2008,7 +2013,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       wakes?.onMemberAck('wait', who.leadUuid, member.record.id, member.record.state, member.record.stateAt)
     }
     // What comes to the inbox as the member fails is there before its state is (brigade-service C192).
-    const head = `${woke === 'member' || (woke === 'inbox' && member.record.state !== before) ? 'Changed.' : 'No change.'}${woke === 'inbox' ? ` ${INBOX_SAYS.came}` : ''}`
+    const head = `${woke === 'member' || (woke === 'inbox' && member.record.state !== before) ? 'Changed.' : 'No change.'}${woke === 'inbox' ? ` ${INBOX_SAYS.came}` : `${isIdle ? ` ${INBOX_SAYS.staysIdle(member.record.name)}` : ''}${isNoted ? ` ${INBOX_SAYS.noteWakes}` : ''}`}`
     return { text: `${head}\n${JSON.stringify(view(who, member))}` }
   }
 
@@ -2323,12 +2328,13 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     return { text: JSON.stringify({ ...(drop.length > 0 ? { drop } : {}), entries: going.map(({ n, text, routine, folder, voice }) => voice ? { n, text, voice } : ({ n, text: `[brigade] ${text}`, ...(routine ? { routine: true } : {}), ...(folder === undefined ? {} : { folder }) })) }) }
   }
 
-  /** A lead's wait on its own inbox: at once when a message may go by pull, else up to WAIT_MS for one. */
+  /** A lead's wait on its own inbox: at once when a message may go by pull or a note will wake its chat, else up to LEAD_WAIT_MS for one. */
   async function waitInbox(who: Acting): Promise<Answer> {
     if (who.leadId === undefined) return { refused: REFUSALS.member }
     const inbox = inboxes.watch(who.leadId)
-    const until = Date.now() + WAIT_MS
     let came = inbox.mayWake()
+    if (!came && inboxes.hasDeliverer(who.leadId)) return { text: `${INBOX_SAYS.none} ${INBOX_SAYS.noteWakes}` }
+    const until = Date.now() + LEAD_WAIT_MS
     let isLetGo = isLettingGo
     while (!came && !isLetGo && Date.now() < until) {
       const woke = await new Promise<boolean>(resolve => {

@@ -899,18 +899,43 @@ test('brigade-service C53: wait with no member answers a message that comes, and
   assert.equal(await member.call('wait'), `Refused: ${REFUSALS.member}.`, 'a member has no inbox to wait on');
 });
 
-test('brigade-service C53: wait with no member and nothing in the inbox answers within 50 seconds', { timeout: 120_000 }, async t => {
+test('brigade-service C53: wait with no member and nothing in the inbox answers within 10 seconds', { timeout: 120_000 }, async t => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const lead = members.caller({ folder });
   await members.call('status', lead, {});
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   let answered;
   const waited = members.call('wait', lead, {}).then(given => (answered = given));
-  t.mock.timers.tick(49999);
+  t.mock.timers.tick(9999);
   await new Promise<void>(done => setImmediate(done));
-  assert.equal(answered, undefined, 'it still waits just before 50 seconds');
+  assert.equal(answered, undefined, 'it still waits just before 10 seconds');
   t.mock.timers.tick(1);
   assert.equal((await waited).text, INBOX_SAYS.none);
+});
+
+test('brigade-service C53: a lead whose chat a deliverer wakes is held by no wait, and is told that a note will wake it', { timeout: 120_000 }, async () => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  // The mod's hold stays open through both waits, and nothing changes: only an answer at once ends them.
+  harness.members.get('worker')!.events.state('working');
+  const held = lead.call('status', { engine: { config: ownConfig(), queue: { wait: true } } });
+  assert.equal(await lead.call('wait'), `${INBOX_SAYS.none} ${INBOX_SAYS.noteWakes}`);
+  const [head, body] = (await lead.call('wait', { member: 'worker' })).split('\n');
+  assert.equal(head, `No change. ${INBOX_SAYS.noteWakes}`);
+  assert.equal(JSON.parse(body).state, 'working');
+  await (await asLead()).call('send', { member: idOf(await lead.call('status')), message: 'Done.' });
+  assert.equal(JSON.parse(await held).entries.length, 1, 'and the note comes');
+});
+
+test('brigade-service C53: a wait on an idle member with no message on its way answers at once', { timeout: 120_000 }, async () => {
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  harness.members.get('worker')!.events.state('idle');
+  const [head, body] = (await lead.call('wait', { member: 'worker' })).split('\n');
+  assert.equal(head, `No change. ${INBOX_SAYS.staysIdle('worker')}`);
+  assert.equal(JSON.parse(body).state, 'idle');
 });
 
 // --- the Brigade mod's hold on its Claude Code lead's queue (brigade-service C54) ---
@@ -2143,16 +2168,24 @@ test('claim 14: wait returns at once on a change', { timeout: 120_000 }, async (
 });
 
 // Holds brigade-service C23.
-test('claim 14: wait returns within 60 seconds with no change', { timeout: 120_000 }, async t => {
+test('claim 14: with no change, a lead\'s wait on a member returns within 10 seconds and a member\'s within 50', { timeout: 120_000 }, async t => {
   const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const lead = members.caller({ folder });
   const started = members.call('start', lead, request({ folder, name: 'worker' }));
   assert.equal(members.held(), 1, 'a start under way keeps the service');
   await started;
+  const member = members.caller({ folder, member: harness.members.get('worker')!.id });
+  await members.call('start', member, request({ folder, name: 'helper' }));
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const waited = members.call('wait', lead, { member: 'worker' });
-  t.mock.timers.tick(59999);
-  assert.match((await waited).text, /^No change\./);
+  const answered: string[] = [];
+  const waits = (who: typeof lead, name: string) => members.call('wait', who, { member: name }).then(({ text }) => { assert.match(text!, /^No change\./); answered.push(name); });
+  const waited = [waits(lead, 'worker'), waits(member, 'helper')];
+  const passed = async (ms: number) => { t.mock.timers.tick(ms); await new Promise<void>(done => setImmediate(done)); return answered.join(); };
+  assert.equal(await passed(9999), '');
+  assert.equal(await passed(1), 'worker');
+  assert.equal(await passed(39999), 'worker');
+  assert.equal(await passed(1), 'worker,helper');
+  await Promise.all(waited);
 });
 
 // Holds brigade-service C12.
