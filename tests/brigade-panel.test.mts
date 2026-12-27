@@ -2057,7 +2057,7 @@ test('C184: Clear history stands by the open History heading while there is some
   await passed(1_000);
   assert.deepEqual(callsOf('panel_clear_history'), [{ tool: 'panel_clear_history', isCleared: true }]);
   assert.equal(find('clear-history'), undefined);
-  assert.match(seen(), /You cleared History\. New decisions show here\./);
+  assert.match(seen(), /History is cleared\. New decisions show here\./);
   assert.equal(page.getElementById('live').textContent, 'History cleared. What still waits stays.');
   await type('search', 'tide');
   await passed(400);
