@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LUMPS, PALETTES, light } from '../vendor/wisp/skin.js';
-import { NEAR, TAIL, ampOf, glowUnder, isNear, moveTail, tailAtRest, withTail } from '../src/scripts/wisp/rules.js';
+import { NEAR, TAIL, ampOf, glowUnder, isNear, lowOn, moveTail, tailAtRest, withTail } from '../src/scripts/wisp/rules.js';
 
 const places = { menu: { x: 100, y: 40, w: 30, h: 10 }, near: { x: 400, y: 40, w: 60, h: 20 }, far: { x: 100, y: 40 + NEAR + 1, w: 60, h: 20 } };
 /** The tail after so many seconds with the hand on one control, or on none. */
@@ -39,6 +39,15 @@ test('it slides to a control near by, and sinks and comes up again at one far of
   }
   assert.equal(tail.on, 'far');
   assert.ok(tail.is < 0.2, 'it was all but gone when it moved');
+});
+
+test('on a picture it lies low, on the part of it that is in the window', () => {
+  const picture = { left: 100, top: 200, bottom: 700, width: 800 };
+  const { x, y, w } = lowOn(picture, 900);
+  assert.deepEqual([x, y], [500, 630], 'in the middle, near the foot');
+  assert.ok(w < 800 / 4, `it leaves most of the picture clear: ${w}`);
+  assert.equal(lowOn(picture, 600).y, 530, 'the foot is below the window');
+  assert.equal(lowOn(picture, 210).y, 270, 'never above the picture');
 });
 
 test('while the tail is away the rest of the body goes on as it was, and only the tail is under the control', () => {
