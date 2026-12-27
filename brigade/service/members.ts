@@ -296,7 +296,7 @@ type Member = {
   /** When it last showed a sign of work. */
   activityAt?: number
   /** The first line of its last message to its own lead, cut short, for the oracle's wake (brigade-service C118). In memory alone. */
-  toldLead?: { line: string; at: number }
+  toldLead?: { lead: string; line: string; at: number }
   /** Current live step while working, paused step during permission wait, and newest stage line (GRIM-585). Memory only. */
   now?: LiveActivity
   pausedNow?: LiveActivity
@@ -1518,7 +1518,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
         name, issue, state, since: timeOf(stateAt),
         problems: openProblems(member).map(({ kind, since }) => ({ kind, since: timeOf(since) })),
         ...(activityAt === undefined ? {} : { activeAgo: minutesTo(activityAt) }),
-        ...(toldLead ? { told: { line: toldLead.line, ago: minutesTo(toldLead.at) } } : {}),
+        ...(toldLead && toldLead.lead === lead?.id ? { told: { line: toldLead.line, ago: minutesTo(toldLead.at) } } : {}),
       })
     }
     return [...groups.values()]
@@ -2072,7 +2072,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (end === 'full') return { refused: REFUSALS.leadInboxFull }
     if (who.member && leadOfKey(ownerLeadKey(who.member) ?? who.member.record.lead) === lead) {
       const line = markForged(message).match(LINE)?.map(one => oneLine(one, MAX_TOLD)).find(one => one !== '')
-      if (line !== undefined) who.member.toldLead = { line, at: Date.now() }
+      if (line !== undefined) who.member.toldLead = { lead: lead.id, line, at: Date.now() }
     }
     if (!isLiveLead(lead)) {
       const current = who.member && currentLeadOf(who.member)

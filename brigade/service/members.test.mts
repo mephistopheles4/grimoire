@@ -1738,7 +1738,7 @@ test("C118: a wake names each lead's live members and their state and holds noth
 
 // Holds brigade-service C118.
 test("C118: a wake says how long ago each member was active, and quotes the first line of its last message to its lead, cut short and marked as data", async t => {
-  const { members, id, worker, say, events, oracle, seat, pass, busy } = await watched(t);
+  const { members, lead, id, worker, say, events, oracle, seat, pass, busy } = await watched(t);
   const other = seat();
   const otherId = idOf((await other.call('join_as_lead', { name: 'other' })).text);
   const lineOf = (wake: string) => wake.split('\n').find(line => line.startsWith('- worker'))!;
@@ -1771,6 +1771,14 @@ test("C118: a wake says how long ago each member was active, and quotes the firs
   assert.equal((await say('Spanish next.')).refused, REFUSALS.leadInboxFull);
   await busy(REGULAR_WAKE);
   assert.match(lineOf(oracle.woken()[0]), /told its lead 60 min ago: "German next\."$/);
+
+  // A new lead was never told it.
+  members.left(lead);
+  await other.call('take_over', { member: 'worker' });
+  await busy(REGULAR_WAKE);
+  const [after] = oracle.woken();
+  assert.ok(after.includes(`Brigade lead ${otherId}`));
+  assert.ok(!after.includes('told its lead'));
 });
 
 // Holds brigade-service C118.
