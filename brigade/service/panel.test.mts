@@ -1319,6 +1319,10 @@ test('C184: History cleared on one page is cleared on every page of its lead alo
   const whole = [['Second?', 'First?'], 0, 1];
   const [kept, seen] = [files(), (await viewed(lead, { section: 'decisions' })).view.decisions];
   assert.deepEqual(await shown(), [whole, whole]);
+  mkdirSync(join(at.folder, 'cleared.json'));
+  says(await page.call('panel_clear_history', { lead: A, isCleared: true }), PANEL_REFUSALS.unkept);
+  assert.deepEqual(await shown(), [whole, whole], 'a clear that cannot be kept changes nothing');
+  rmSync(join(at.folder, 'cleared.json'), { recursive: true });
 
   assert.deepEqual((await page.call('panel_clear_history', { lead: A, isCleared: true })).data, { isCleared: true });
   assert.deepEqual(await shown(), [[['First?'], 1, 0], [['First?'], 1, 0]], 'the unread one stays');

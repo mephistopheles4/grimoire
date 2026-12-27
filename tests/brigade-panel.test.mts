@@ -2071,7 +2071,7 @@ test('C184: Clear history stands by the open History heading while there is some
 });
 
 // Holds brigade-panel C184.
-test('C184: a page with every decision cleared still offers them, and a clear that is refused says why and changes nothing', async () => {
+test('C184: a page with every decision cleared still offers them, and a press that is refused says why', async () => {
   const none = { toReview: null, flagged: [], history: [], hasMoreHistory: false, counts: { toReview: 0, toReviewInAll: 0, history: 0, cleared: 2, clearable: 0 }, markAllDigest: '', markAllCount: 0 };
   const all = await openPage({ ...full(), decisions: none });
   await all.press('tab-decisions');

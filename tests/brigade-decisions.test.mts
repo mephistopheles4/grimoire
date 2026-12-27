@@ -770,9 +770,10 @@ const mixed = () => {
   add(input({ work: 'unread' }));
   add(input({ work: 'flagged' }), 'flagged');
   add(input({ work: 'open question', waiting: true, pick: '' }), 'read');
-  add(input({ work: 'answered question', waiting: true, pick: '' }), 'read');
+  add(input({ work: 'answered question', waiting: true, pick: '' }));
   add(input({ work: 'its answer', source: 'relayed', answers: '5' }), 'read');
   add(input({ work: 'unflagged' }), 'unflagged');
+  add(ownerEntry(1), undefined, true);
   add(paneEntry('reload'), undefined, true);
   const read = { logs: [{ sid: SID, writer: 'lead-a', log }], states };
   const later = (work: string) => {
@@ -782,19 +783,20 @@ const mixed = () => {
   return { read, later };
 };
 const historyOf = (...args: Parameters<Module['shownDecisions']>) => d.shownDecisions(...args).history.map(({ work }) => work).reverse();
-const WAITS = ['unread', 'flagged', 'open question'];
+const WAITS = ['unread', 'flagged', 'open question', 'answered question'];
 
 // Holds brigade-panel C185.
 test('C185: a clear leaves every open question and every unread or flagged entry in History, and takes the rest', () => {
   const { read, later } = mixed();
   const before = d.shownDecisions(read, SID, {}, null);
-  assert.deepEqual([before.counts.history, before.counts.clearable, before.counts.cleared], [8, 5, 0]);
+  assert.deepEqual([before.counts.history, before.counts.clearable, before.counts.cleared], [9, 5, 0]);
   const cleared = d.clearedNow(read);
   assert.deepEqual(historyOf(read, SID, {}, cleared), WAITS);
   const after = d.shownDecisions(read, SID, {}, cleared);
-  assert.deepEqual([after.counts.history, after.counts.clearable, after.counts.cleared], [3, 0, 5]);
+  assert.deepEqual([after.counts.history, after.counts.clearable, after.counts.cleared], [4, 0, 5]);
   assert.deepEqual([after.toReview, after.flagged, after.markAllDigest], [before.toReview, before.flagged, before.markAllDigest], 'what waits stands in its own group as before');
   assert.equal(after.levelSource, 'pane', 'who made the last entry on the level is still told');
+  assert.equal(after.history.find(({ work }) => work === 'answered question')?.answeredBy?.id, '6', 'an answer that was cleared is still told beside its question');
   later('new');
   assert.deepEqual(historyOf(read, SID, {}, cleared), [...WAITS, 'new']);
   assert.deepEqual(historyOf(read, SID, { search: 'answer' }, cleared), ['answered question', 'its answer'], 'a search looks through what was cleared too');
@@ -807,7 +809,7 @@ test('C185: an entry that is read after the clear stays in History until the nex
   const [first, unread] = read.logs[0].log.entries;
   read.states.set(markKey(SID, unread.id, unread.at), 'read');
   assert.deepEqual(historyOf(read, SID, {}, cleared), WAITS);
-  assert.deepEqual(historyOf(read, SID, {}, d.clearedNow(read)), ['flagged', 'open question']);
+  assert.deepEqual(historyOf(read, SID, {}, d.clearedNow(read)), ['flagged', 'open question', 'answered question']);
   read.states.set(markKey(SID, first.id, first.at), 'flagged');
   assert.deepEqual(historyOf(read, SID, {}, cleared), ['read', ...WAITS]);
 });
