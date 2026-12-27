@@ -5,7 +5,7 @@
 //   node scripts/python-audit.mts
 //
 // Runs OSV-Scanner over the lock files of skills/incantation/scripts/runtime,
-// five for the voice and four for French, one per system, and
+// five for the voice and four for the languages beside English, one per system, and
 // tests/container/skillspector-deps.txt, which CI and athanor's image install
 // SkillSpector from. Exits 1 on a high or critical advisory that
 // scripts/python-audit-ignore.json does not name. It asks osv.dev, so the check
@@ -157,7 +157,7 @@ function main() {
   const expired = ignores.filter(e => e.until < today);
   for (const e of expired) console.error(`FAILED: python-audit-ignore.json: ${e.id} was ignored until ${e.until}, which has passed`);
   if (result.blocking.length > 0 || expired.length > 0) {
-    console.error('NEXT: move the package to a fixed version in every lock file that pins it, as pins.mjs in skills/incantation/scripts/runtime says for lock-*.txt, french-pins.mjs for lock-french-*.txt and docs/security/scanners.md ("Bumping the scanner") for skillspector-deps.txt; if no fixed version exists, add the advisory to scripts/python-audit-ignore.json with a reason and an until date, or renew an expired entry with a new reason.');
+    console.error('NEXT: move the package to a fixed version in every lock file that pins it, as pins.mjs in skills/incantation/scripts/runtime says for lock-*.txt, pocket-pins.mjs for lock-pocket-*.txt and docs/security/scanners.md ("Bumping the scanner") for skillspector-deps.txt; if no fixed version exists, add the advisory to scripts/python-audit-ignore.json with a reason and an until date, or renew an expired entry with a new reason.');
     return 1;
   }
   console.log('ok: no high or critical advisory');

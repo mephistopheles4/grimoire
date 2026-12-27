@@ -21,8 +21,8 @@ export const KNOBS = {
   echoHoldMs: 1500, // a turn that starts this soon after a reply ends may be its echo (646 trial)
   workingMs: 10 * 60_000, // "working" shows this long after the session says it is acting, at most
   progressMs: 12_000, // working, with no line spoken and no turn heard this long: a progress line is due (L5)
-  frenchAgainMs: 60_000, // the second French progress line of a job comes this long after the first (GRIM-823)
-  frenchLaterMs: 120_000, // and each after it this long after the one before
+  stillAgainMs: 60_000, // the second progress line of a job in an added language comes this long after the first (GRIM-823)
+  stillLaterMs: 120_000, // and each after it this long after the one before
   holdSayMs: 45_000, // a line waits at most this long for the person to finish talking, then fails
   holdPollMs: 50, // and looks this often whether they have
   // In a group room, an answer that waits on talk says a small word to ask for a turn (GRIM-815; listener/ask-turn.mjs).

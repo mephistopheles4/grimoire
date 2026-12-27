@@ -13,7 +13,7 @@ export const stateDir = home => join(grimoireDir(home), 'incantation');
 export const runDir = home => join(stateDir(home), 'run');
 export const observeDir = home => join(stateDir(home), 'observe');
 export const settingsPath = home => join(stateDir(home), 'settings.json');
-export const frenchVoicePath = home => join(stateDir(home), 'french-voice'); // the picked French voice's id, apart from the settings: an older version refuses a settings key it does not know
+export const pickedVoicePath = (home, code) => join(stateDir(home), `voice-${code}`); // the id of the voice picked for a language beside English, apart from the settings: an older version refuses a settings key it does not know
 export const statusPath = home => join(runDir(home), 'status');
 export const hiddenPath = home => join(runDir(home), 'hidden'); // the mods' word that the person hid the band in every chat (GRIM-828); a start removes it
 export const voicePath = home => join(runDir(home), 'voice'); // `muted` or `on`, while a listener runs (S5.6)

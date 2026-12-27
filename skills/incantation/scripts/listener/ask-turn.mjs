@@ -3,13 +3,13 @@
 // and a line waits as `speak.mjs` says.
 import { isClosing } from '../gate.mjs';
 import { wavSamples } from '../stream.mjs';
-import { FRENCH_ASK_WORDS } from '../french-words.mjs';
+import { LANGUAGES } from '../languages/index.mjs';
 import { leadSilence } from './cues.mjs';
 
 /** The words, taken in order. The owner chose them by ear. The tests and the README name some of them. */
 export const ASK_WORDS = Object.freeze(['Hey!', 'Oh!', 'Um...', 'Ooh!']);
 
-const WORDS = { en: ASK_WORDS, fr: FRENCH_ASK_WORDS };
+const WORDS = { en: ASK_WORDS, ...Object.fromEntries(LANGUAGES.map(({ code, words }) => [code, words.ask])) };
 
 const SOFTER = 10 ** (-5 / 20); // a word is this much under the answer it asks for
 const SPEECH = 0.01 * 32768; // a stretch of sound louder than this holds speech
@@ -59,18 +59,18 @@ export function softWord(word, answer) {
 export function makeAskTurn(voice, parts) {
   const { clock, gate, joiner, knobs, phones, room, state } = voice;
 
-  const made = { en: new Map(), fr: new Map() }; // each chat's words, by its key, in the order of ASK_WORDS
+  const made = Object.fromEntries(Object.keys(WORDS).map(lang => [lang, new Map()])); // by language: each chat's words, by its key, in the order of ASK_WORDS
   let askedAt = -Infinity; // when the last word was due, whichever chat's answer it was for
   let endedAt = -Infinity;
   let lastWord = -1; // the word said last, whoever said it
   const said = []; // the last words that played: { key, from, to }
 
   // Makes the words of each chat that has none yet, in the voices that its lines are in. Called when a room becomes a group,
-  // when a chat joins and when French has loaded. A chat keeps its voice while it is in, and a new voice for the room is a new listener.
+  // when a chat joins and when a language has loaded. A chat keeps its voice while it is in, and a new voice for the room is a new listener.
   const prepare = async () => {
     if (!parts.phones.isGroupRoom() || !state.isWarm) return;
     for (const { key, voice: own } of [{ key: 'room' }, ...room.joined.values()]) {
-      for (const lang of parts.languages.isReady() ? ['en', 'fr'] : ['en']) {
+      for (const lang of ['en', ...parts.languages.ready()]) {
         if (made[lang].has(key)) continue;
         const wavs = [];
         made[lang].set(key, wavs);

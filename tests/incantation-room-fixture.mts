@@ -7,9 +7,9 @@ import { connect } from 'node:net';
 import type { Socket } from 'node:net';
 import type { TestContext } from 'node:test';
 import { SPINNERS, readChannel } from '../skills/incantation/scripts/listen.mjs';
-import { FRENCH_CUES } from '../skills/incantation/scripts/french-words.mjs';
+import { FRENCH } from '../skills/incantation/scripts/languages/french.mjs';
 import { VOICES } from '../skills/incantation/scripts/lib.mjs';
-import { looksFrench } from '../skills/incantation/scripts/listener/languages.mjs';
+import { looksLike } from '../skills/incantation/scripts/listener/languages.mjs';
 import { fakeEngine, rig, statusOf, until, wait, written } from './incantation-listen-fixture.mts';
 import type { Engine, EngineOptions, Play, Rig, RigOptions } from './incantation-listen-fixture.mts';
 
@@ -77,15 +77,16 @@ export function voicedEngine({ voices = Object.keys(VOICES), ...options }: Engin
   return engine;
 }
 
-const CUES: string[] = Object.values(FRENCH_CUES).flat();
-/** The French part as the engine gives it. `load` holds the loading until the test lets it go. */
+const CUES: string[] = Object.values(FRENCH.words.cues).flat();
+/** French on disk, as the engine gives it. `load` holds the loading until the test lets it go. */
 export function frenchPart({ isWhole = true, voices = ['estelle', 'fantine', 'marius'], load = async () => true }: { isWhole?: boolean; voices?: string[]; load?: () => Promise<boolean> } = {}) {
   const part = {
-    isWhole, voices, voice: voices[0], loads: 0, asked: [] as string[], cues: 0, isDead: false,
+    languages: [{ id: 'french', code: 'fr', isWhole, voices, voice: voices[0] }],
+    loads: 0, asked: [] as string[], cues: 0, isDead: false,
     isOver: () => part.isDead,
     load: () => (part.loads++, load()),
-    which: async (text: string) => (part.asked.push(text), part.isDead ? null : looksFrench(text) ? 'fr' : 'en'),
-    say: async (text: string, voice: string) => {
+    which: async (text: string) => (part.asked.push(text), part.isDead ? null : looksLike('fr', text) ? 'fr' : 'en'),
+    say: async (text: string, _lang: string, voice: string) => {
       if (part.isDead) return null;
       if (CUES.includes(text)) part.cues++;
       return Buffer.from(CUES.includes(text) ? `RIFF-spin-${voice} ${text}` : `RIFF-line ${voice}: ${text}`);

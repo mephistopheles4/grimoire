@@ -1,13 +1,13 @@
-# The French worker's number rules, with the real unicode-rbnf. tests/incantation-french-live.mts runs it on Linux, macOS
+# The French number rules, with the real unicode-rbnf. tests/incantation-pocket-live.mts runs it on Linux, macOS
 # and Windows; the check script has no such package, so it does not run there.
-#   <french python> -I incantation-french-words.py <french-worker.py>
+#   <the languages' python> -I incantation-spoken-fr.py <spoken_fr.py>
 import importlib.util
 import re
 import sys
 import time
 
 sys.dont_write_bytecode = True
-spec = importlib.util.spec_from_file_location("french_worker", sys.argv[1])
+spec = importlib.util.spec_from_file_location("spoken_fr", sys.argv[1])
 w = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(w)
 

@@ -1,23 +1,26 @@
 // A conversation in French (GRIM-823): which voice says each line, over the rig's fakes, with a stand-in for the French
-// worker. No sound is made or heard here. The real model speaks in CI, through tests/incantation-french-live.mts.
+// worker. No sound is made or heard here. The real model speaks in CI, through tests/incantation-pocket-live.mts.
 
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { byNow, cli, quiet, spoken, until, wait, written } from './incantation-listen-fixture.mts';
 import { frenchPart, roomRig, voicedEngine } from './incantation-room-fixture.mts';
 import type { RoomRig, RoomRigOptions } from './incantation-room-fixture.mts';
-import { FRENCH_CUES, FRENCH_LOST, FRENCH_PROGRESS } from '../skills/incantation/scripts/french-words.mjs';
+import { FRENCH } from '../skills/incantation/scripts/languages/french.mjs';
+import { lostLine } from '../skills/incantation/scripts/languages/index.mjs';
 import { readChannel, sendProgress } from '../skills/incantation/scripts/listen.mjs';
 import { SHAPES } from '../brigade/progress.ts';
 import { HANG_MS } from '../brigade/service/wait.mts';
 
+const FRENCH_LOST = lostLine(FRENCH);
+const { cues: FRENCH_CUES, progress: FRENCH_PROGRESS } = FRENCH.words;
 const fr = (text: string) => ({ text, lang: 'fr' });
 const en = (text: string) => ({ text, lang: 'en' });
 
 type French = ReturnType<typeof frenchPart>;
 async function talk(t: TestContext, part: French | null = frenchPart(), options: RoomRigOptions = {}): Promise<RoomRig & { part: French; tells: (said: object) => Promise<void>; hears: (said: object) => Promise<string>; chat: (line: string, voice: string) => Promise<void> }> {
   const said: object[] = [];
-  const engine = Object.assign(voicedEngine({ text: () => said.shift() }), { french: () => part });
+  const engine = Object.assign(voicedEngine({ text: () => said.shift() }), { pocket: () => part });
   const r = (await roomRig(t, { ...options, engine })) as any;
   r.part = part;
   let turns = 0;
@@ -66,7 +69,7 @@ test('GRIM-823: the first French line waits until French has loaded', async t =>
   const answer = spoken(r, 'Bonjour, je suis là pour toi.');
   assert.equal(await cli(r.home, 'ping'), 'alive\n');
   assert.equal(await byNow(answer), 'pending');
-  assert.deepEqual([r.played(), r.player.spinners], [[], []], 'and nothing fills the wait');
+  assert.deepEqual([r.played(), r.player.spinners.map(spin => spin.word)], [[], ['everly']], 'an English word fills the wait');
   loaded(true);
   await r.plays('estelle: Bonjour, je suis là pour toi.');
   assert.equal(await answer, 'speaking\n');
@@ -93,7 +96,7 @@ test('GRIM-823: French that is damaged, or that can not load, is said once, and 
     for (const line of ['Tests passed.', 'All done.', 'The build is green and the branch is pushed.']) await r.chat(line, 'everly');
     assert.equal(await spoken(r, 'La branche est prête et je la pousse.'), 'say-failed\n', 'the English voice does not read French');
     assert.equal(r.played().filter(line => line.endsWith(FRENCH_LOST)).length, 1);
-    assert.equal(part.loads, part.isWhole ? 1 : 0, 'and it is not tried again');
+    assert.equal(part.loads, part.languages[0].isWhole ? 1 : 0, 'and it is not tried again');
   }
 });
 
@@ -230,7 +233,7 @@ test('GRIM-823: while it thinks, a French talk hears the preset\'s French words,
     assert.equal(await cli(r.home, 'ping'), 'alive\n');
     assert.equal(r.part.cues > 0, plays);
     assert.equal(r.player.spinners.some(spin => FRENCH_CUES.crisp.some(cue => spin.word === `estelle ${cue}`)), plays);
-    assert.ok(r.player.spinners.every(spin => spin.word!.startsWith('estelle ')), 'and no English one');
+    assert.ok(r.player.spinners.every(spin => spin.word!.startsWith('estelle ')), 'and no English one, now that French has loaded');
     assert.equal(r.played().includes('everly: Hang on a tick.'), !plays, "the person's own words stay in the English voice");
   }
 });

@@ -1,21 +1,10 @@
-# French worker (docs/spec/incantation/03-modules.md). Loads Kyutai's Pocket TTS with its small French model once and keeps
-# it warm across turns. One JSON line in per request, one JSON line out:
-#   {"text": ...}  ->  {"ok": true, "rate": n, "pcm": base64 16-bit mono, "ms": n} or {"ok": false}
-#                      with "voice", the line is in that voice (french-voices.mjs), else in the default one.
-#                      "ms" is what making the line took, so a page can say how fast this computer is
-#   {"which": ...} ->  {"ok": true, "lang": "fr" or "en"}, the language of a line, by its own words
-# Exits when stdin closes, so it ends with the listener. It never fetches: french.yaml names the files of the folder given
-# as the first argument, which the installer fills from pinned files, and a voice is a name there, never a path.
+# Numbers into French words (GRIM-823). The voice garbles digits, so pocket-worker.py passes every line through `spoken`
+# first, and no digit reaches the voice. The words come from unicode-rbnf. The shapes round them (a time, a date, a price, a
+# phone number, a version) are here, since no package found covers them.
 #
-# The voice garbles digits, so `spoken` turns every number into words first and no digit reaches the voice. The words
-# come from unicode-rbnf. The shapes round them (a time, a date, a price, a phone number, a version) are here, since
-# no package found covers them (GRIM-823).
-#
-# This module loads with nothing but the standard library, so a test can import it for `spoken` and `chunks`.
+# This module loads with nothing but the standard library, so a test can import it.
 import re
 import unicodedata
-
-# ---- numbers into words ----------------------------------------------------
 
 GAP = "[ \u00a0\u202f]"  # a plain, a no-break and a narrow no-break space: French puts one before h, % and $
 MONTHS = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split()
@@ -249,106 +238,3 @@ def spoken(text):
         text = text.replace(small, said)
     # Nothing above leaves a digit; if one is ever left, it is said alone and never handed to the voice.
     return re.sub(r"\d", lambda m: f" {count(m[0])} ", text)
-
-
-# ---- the voice -------------------------------------------------------------
-
-SEED = 823  # the same line always sounds the same
-PIECE = 48  # tokens: past 50 the model skips words, and pocket-tts adds a capital and a full stop of its own
-
-
-def chunks(text, size, limit):
-    """Cuts a line into pieces of at most `limit` tokens: at the end of a sentence, else at a comma, else at a
-    space, else inside a word. The voice loses its way in a longer text. `size` counts the tokens of a text."""
-    pieces = [text]
-    for cut, glue in ((r"(?<=[.!?…;])\s+", " "), (r"(?<=[,:])\s+", " "), (r"\s+", " "), (r"(?!^)", "")):
-        done = []
-        for piece in pieces:
-            if size(piece) <= limit:
-                done.append(piece)
-                continue
-            kept = ""
-            for part in re.split(cut, piece):
-                joined = f"{kept}{glue}{part}" if kept else part
-                if kept and size(joined) > limit:
-                    done.append(kept)
-                    kept = part
-                else:
-                    kept = joined
-            done.append(kept)
-        pieces = done
-    return [p for p in pieces if p.strip()]
-
-
-class Voice:
-    def __init__(self, folder, first):
-        """`first` is the voice of a line that names none."""
-        import os
-
-        os.environ["HF_HUB_OFFLINE"] = "1"
-        import torch
-        from pocket_tts import TTSModel
-
-        self.torch = torch
-        settings = os.path.join(os.path.dirname(os.path.abspath(__file__)), "french.yaml")
-        os.chdir(folder)  # the settings name the model's files from here
-        self.model = TTSModel.load_model(config=settings)
-        self.rate = self.model.sample_rate
-        self.voices = {}
-        self.first = first
-
-    def voice(self, name):
-        if not re.fullmatch(r"[a-z_]{1,32}", name):
-            raise ValueError("voice")
-        if name not in self.voices:
-            self.voices[name] = self.model.get_state_for_audio_prompt(f"voices/{name}.safetensors")
-        return self.voices[name]
-
-    def speak(self, text, name=None):
-        """The line as 16-bit mono sound at `rate`; empty when it holds nothing to say."""
-        voice = self.voice(name or self.first)
-        text = spoken(text)
-        if not any(c.isalnum() for c in text):
-            return b""
-        self.torch.manual_seed(SEED)
-        size = lambda t: self.model.flow_lm.conditioner.tokenizer(t)[0].shape[-1]
-        a = self.torch.cat([self.model.generate_audio(voice, piece) for piece in chunks(text, size, PIECE) if any(c.isalnum() for c in piece)])
-        # A voice opens with 0.2 to 0.6 s of near silence: 50 ms of it stay.
-        loud = (a.abs() > 0.01).nonzero()
-        a = a[max(0, int(loud[0]) - self.rate // 20):] if len(loud) else a
-        return (a.clamp(-1, 1) * 32767).short().numpy().astype("<i2").tobytes()
-
-
-def main():
-    import base64
-    import json
-    import sys
-    import time
-
-    import py3langid
-
-    py3langid.set_languages(["fr", "en"])
-    py3langid.classify("Bonjour.")
-    voice = Voice(*sys.argv[1:3])
-    voice.speak("Bonjour, il est 9 h.")  # warm: the first line pays for the number words and the models
-    out = sys.stdout
-    out.write(json.dumps({"ready": True, "rate": voice.rate}) + "\n")
-    out.flush()
-    sys.stdin.reconfigure(encoding="utf-8", errors="replace")  # Windows would read it in its own code page
-    for line in sys.stdin:
-        try:
-            asked = json.loads(line)
-            if "which" in asked:
-                reply = {"ok": True, "lang": str(py3langid.classify(asked["which"])[0])}
-            else:
-                began = time.perf_counter()
-                pcm = voice.speak(asked["text"], asked.get("voice"))
-                reply = {"ok": True, "rate": voice.rate, "pcm": base64.b64encode(pcm).decode("ascii"), "ms": round((time.perf_counter() - began) * 1000)}
-        except Exception:
-            reply = {"ok": False}
-        out.write(json.dumps(reply) + "\n")
-        out.flush()
-
-
-if __name__ == "__main__":
-    main()

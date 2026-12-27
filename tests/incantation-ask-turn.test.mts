@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { ASK_WORDS, softWord } from '../skills/incantation/scripts/listener/ask-turn.mjs';
-import { FRENCH_ASK_WORDS } from '../skills/incantation/scripts/french-words.mjs';
+import { FRENCH } from '../skills/incantation/scripts/languages/french.mjs';
 import { wavSamples } from '../skills/incantation/scripts/stream.mjs';
 import { byNow, cli, comes, heldRig, rig, spoken, until, wait } from './incantation-listen-fixture.mts';
 import type { HeldRig, Rig, RigOptions } from './incantation-listen-fixture.mts';
@@ -28,7 +28,7 @@ const tone = (amp: number) => {
 const passThroughAec = () => ({ active: true, ready: Promise.resolve(true), process: async (frame: Buffer) => frame, close() {} });
 /** What each play of a line or a word says, without the voice of it. */
 const saysOf = (r: Rig) => r.player.plays.map(play => String(play.wav).replace(/^RIFF-line \w+: /, ''));
-const isWord = (text: string) => ([...ASK_WORDS, ...FRENCH_ASK_WORDS] as string[]).includes(text);
+const isWord = (text: string) => ([...ASK_WORDS, ...FRENCH.words.ask] as string[]).includes(text);
 
 /** The listener's side of the phone pipe, as the listener calls it. */
 type On = { open(n: number, tag: string): void; samples(n: number, body: Buffer): void; room(peers: number): void };
@@ -588,11 +588,11 @@ test('GRIM-823: a French answer asks for its turn with a French word, in the Fre
   const said: string[] = [];
   const say = part.say;
   part.say = (text, voice) => (said.push(text), say(text, voice));
-  const engine = Object.assign(voicedEngine({ text: () => ({ text: 'Passe-moi le café.', lang: 'fr' }) }), { french: () => part });
+  const engine = Object.assign(voicedEngine({ text: () => ({ text: 'Passe-moi le café.', lang: 'fr' }) }), { pocket: () => part });
   const r = await group(t, { engine });
   await r.sound(600, VOICE);
   await r.sound(2100, ROOM);
-  await until(() => FRENCH_ASK_WORDS.every(word => said.includes(word)), 'the French words are made');
+  await until(() => FRENCH.words.ask.every(word => said.includes(word)), 'the French words are made');
   for (const [answer, word] of [['Les tests sont finis et tout est au vert.', 'Hé !'], ['The tests are done and the build is green.', 'Oh!']]) {
     await r.sound(600, VOICE);
     const plays = r.player.plays.length;

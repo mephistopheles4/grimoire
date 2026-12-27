@@ -1,13 +1,13 @@
-# How french-worker.py cuts a long line, with no model and no package. Run by
-# tests/incantation-french.test.mts as
-#   python3 -I tests/incantation-french-worker.py <french-worker.py>
+# How pocket-worker.py cuts a long line and which languages it keeps, with no model and no package. Run by
+# tests/incantation-pocket.test.mts as
+#   python3 -I tests/incantation-pocket-worker.py <pocket-worker.py>
 import importlib.util
 import sys
 import unittest
 
 sys.dont_write_bytecode = True
 WORKER = sys.argv.pop(1)
-spec = importlib.util.spec_from_file_location("french_worker", WORKER)
+spec = importlib.util.spec_from_file_location("pocket_worker", WORKER)
 w = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(w)
 
@@ -31,6 +31,15 @@ class Chunks(unittest.TestCase):
 
     def test_a_word_over_the_limit_is_cut_inside(self):
         self.assertEqual(w.chunks("a bb " + "c" * 25, len, 10), ["a bb", "c" * 10, "c" * 10, "c" * 5])
+
+
+class Kept(unittest.TestCase):
+    def test_the_two_languages_used_last_stay_in_memory(self):
+        made = []
+        voices = w.Voices("root", [{"id": id, "code": id[:2], "voice": "one"} for id in ("aa", "bb", "cc")], lambda folder, id, code, first: made.append(code) or code)
+        for code in ("aa", "bb", "aa", "cc", "aa", "bb"):
+            self.assertEqual(voices.of(code), code)
+        self.assertEqual(made, ["aa", "bb", "cc", "bb"])
 
 
 unittest.main()
