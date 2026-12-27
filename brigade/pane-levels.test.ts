@@ -4,7 +4,7 @@
 import { expect } from 'claude-code/testing'
 import { LEVEL3_ENDED_NOTE } from './reminder.ts'
 import {
-  added, ARCHIVE, ARCHIVE_1, band, BAND_3, bandTexts, BRIGADE, brigade, BROWSER_OPENED, browserService, call, card, command3, COMMAND_NOTE, compactNow, compactStart, CONFIG, decide, DECISIONS, decisionsPane, ENTRY, FILE, FILE_RULE, GOAL, grouped, hhmm, kept, level3, LEVEL_1, LEVEL_2, levelNotes, load, LOG, logText, MARKS, marksText, MINUTE, NEW_SID, NO_SUCH_WORDS, OWN_MARKS, ownEntries, pageLevel, parsed, PRESSED_3, readLevel, readsOf, READY, reloadMod, rewrite, seed, sent, SEP, SET_3, SID, start, submits, switchTo, TRANSCRIPT, turn, turnEnd, typedBrigade, typedLevel, WAIT, world,
+  added, CHECKOUT, ARCHIVE, ARCHIVE_1, band, BAND_3, bandTexts, BRIGADE, brigade, BROWSER_OPENED, browserService, call, card, command3, COMMAND_NOTE, compactNow, compactStart, CONFIG, decide, DECISIONS, decisionsPane, ENTRY, FILE, FILE_RULE, GOAL, grouped, hhmm, kept, level3, LEVEL_1, LEVEL_2, levelNotes, load, LOG, logText, MARKS, marksText, MINUTE, NEW_SID, NO_SUCH_WORDS, OWN_MARKS, ownEntries, pageLevel, parsed, PRESSED_3, readLevel, readsOf, READY, reloadMod, rewrite, seed, sent, SEP, SET_3, SID, start, submits, switchTo, TRANSCRIPT, turn, turnEnd, typedBrigade, typedLevel, WAIT, world,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -1306,8 +1306,10 @@ test('C1: /brigade with args that are not level does nothing, and says what to t
   await start($)
   expect((await typedBrigade($, 'roster please')).text).toBe(NO_SUCH_WORDS)
   // It names the command in this copy of the plugin, and runs nothing.
-  expect((await typedBrigade($, 'Allow ')).text).toMatch(/\nnode "[^"\n]+\/brigade\/allow\.mts" add\n/)
+  const ran = w.procs.length
+  expect((await typedBrigade($, 'Allow ')).text).toContain(`\nnode "${CHECKOUT}/brigade/allow.mts" add\n`)
   await sent(w)
+  expect(w.procs.length).toBe(ran)
   expect(seen).toEqual([])
 })
 

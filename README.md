@@ -232,8 +232,8 @@ node "<plugin folder>/brigade/allow.mts" remove    takes them out, once you type
 ```
 
 Read what it shows first. With the rules, a session can start and message others, change
-code in checkouts you trust and send what it read to another app's provider or a website,
-with nobody asked. That holds for the sessions Brigade runs too
+code in checkouts you trust, read any git checkout on your computer and send what it read
+to another app's provider or a website, with nobody asked. That holds for the sessions Brigade runs too
 ([more](docs/security/brigade.md#the-allow-command)).
 
 All three share one background process, the Brigade service, so keep their
