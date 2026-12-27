@@ -1,4 +1,4 @@
-// The lead's start_background_session tool: its shape, the call, its hook and its
+// The lead's start_member tool: its shape, the call, its hook and its
 // offer. Its rules are in ../start.ts.
 
 import { atom, read } from 'claude-code'
@@ -46,8 +46,8 @@ const roster = atom({ plugin: 'grimoire', key: 'roster' } as const, { cards: [],
 // through a queue of their own, so the names one tried are known to the next; the
 // service's answer, its install included, holds neither the queue nor a roster write.
 
-export const START_TOOL = 'start_background_session'
-export const START_NAME = 'mcp__grimoire__start_background_session'
+export const START_TOOL = 'start_member'
+export const START_NAME = 'mcp__grimoire__start_member'
 export const START_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -65,10 +65,10 @@ export const START_SCHEMA = {
   },
 }
 export const START_CAUGHT = {
-  deny: "start_background_session refused: error: the tool failed or ran out of time. It may or may not have started.\nNEXT: Look for it in the Brigade service's status, tell the owner, and retry nothing.",
+  deny: "start_member refused: error: the tool failed or ran out of time. It may or may not have started.\nNEXT: Look for it in the Brigade service's status, tell the owner, and retry nothing.",
 }
 export const refuseStart = (rule: string, next: string) => ({
-  deny: `start_background_session refused: ${rule}${rule.endsWith('Nothing was started.') ? '' : '. Nothing was started.'}\nNEXT: ${next}`,
+  deny: `start_member refused: ${rule}${rule.endsWith('Nothing was started.') ? '' : '. Nothing was started.'}\nNEXT: ${next}`,
 })
 
 /** Whether a start reached its call of the service, and with which name, which passed its rule. */
@@ -84,7 +84,7 @@ function startTurn<T>(work: () => Promise<T>): Promise<T> {
   return run
 }
 // The start. Every refusal is fixed words; nothing of a run is shown.
-export async function startBackground($: EngineInterface, e: Record<string, unknown>, signal: AbortSignal, progress: StartProgress) {
+export async function startMember($: EngineInterface, e: Record<string, unknown>, signal: AbortSignal, progress: StartProgress) {
   if (e.agentId !== undefined) return refuseStart("subagent: only the lead session's own turns start a session", SUBAGENT_NEXT)
   const input = Object.fromEntries(Object.entries(e).filter(([k]) => !STOP_ENVELOPE.includes(k)))
   // Each guard below runs in the start's own turn, when its run is next, so a deny rule
@@ -170,18 +170,18 @@ export async function clearOldFolders($: EngineInterface): Promise<void> {
   }
 }
 
-// Offers start_background_session to this session.
+// Offers start_member to this session.
 export async function offerStartTool($: EngineInterface) {
   await $.tool.register({ name: START_TOOL, description: START_DESCRIPTION, inputSchema: START_SCHEMA })
 }
 
 export function registerStartTool(on: Parameters<Register>[0]) {
-  // start_background_session, answered here and nowhere beneath. A start that reached
+  // start_member, answered here and nowhere beneath. A start that reached
   // its run leaves the roster owing a card, as a send does.
   on('tool.call', { tool: START_NAME }, async ($, e, next) => {
     const progress: StartProgress = { ran: false }
     try {
-      const r = await startBackground($, e as unknown as Record<string, unknown>, next.signal, progress)
+      const r = await startMember($, e as unknown as Record<string, unknown>, next.signal, progress)
       if (e.agentId === undefined && progress.ran) tally(shared.owedRoster, 'start')
       return r
     } catch {

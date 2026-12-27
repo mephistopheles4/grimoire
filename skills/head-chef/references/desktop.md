@@ -1,6 +1,6 @@
 # Starting a Desktop session
 
-Read this only when the owner's words in the lead's chat name the Desktop route, for example "as a Desktop session". A start with no route named is a background session: `references/starting.md` gives it. A Desktop session is otherwise a session like any other: the same start prompt, reports, card and cleanup.
+Read this only when the owner's words in the lead's chat name the Desktop route, for example "as a Desktop session". When they name no route, start a member, as `references/starting.md` says. A Desktop session is otherwise a session like any other: the same start prompt, reports, card and cleanup.
 
 Follow `references/starting.md` for steps 1 and 2 (the warning and the name). Follow this file in place of its steps 3 to 7.
 
@@ -14,22 +14,22 @@ Follow `references/starting.md` for steps 1 and 2 (the warning and the name). Fo
    tool's result shows them, in this chat only, for the list before cleanup.
 3. **Report the start in chat,** in the form of the example in `SKILL.md`'s
    "What a good report looks like", saying "a Desktop session" in place of "a
-   background session with Remote Control": the session, its issue, how it
+   member with Remote Control": the session, its issue, how it
    runs, what the owner must do, and the 5-hour and weekly usage, read with Desktop's
    usage tool. Usage figures go in this chat only.
 4. **Update the roster** in the same step, as "The Brigade page" in
    `SKILL.md` says. Give the card the Desktop id as `desktopId`.
 
-When Desktop's start tool refuses a start, say so in one line, say the
-background start is the default, and start nothing until the owner answers.
-Never loop back to the background start, or to Desktop's start tool again, on
+When Desktop's start tool refuses a start, say so in one line, say
+a member is the default, and start nothing until the owner answers.
+Never loop back to starting a member, or to Desktop's start tool again, on
 your own. A start typed from the phone over Remote Control is a separate case:
 both routes wait for the desk, as "When a start is refused" in
 `references/starting.md` says.
 
 ## The start prompt
 
-On a background start the start tool fills in the issue and the repository
+When you start a member, the start tool fills in the issue and the repository
 from its fields, and your Brigade lead id and name, which the Brigade service
 gives it, and sends the prompt as written. On a Desktop start you fill them in
 yourself, the same way, from `status`'s first line, and send it as written:
@@ -46,7 +46,7 @@ GitHub, or `host/path` on any other git host. `<lead id>` is your Brigade
 lead id. When you have a name, it follows the id as `, named "<lead name>"`,
 in double quotes.
 
-A background start may also carry one `note`. The tool writes it after that
+The start of a member may also carry one `note`. The tool writes it after that
 line, under a label it writes itself, and the member gets one line:
 
 ```text

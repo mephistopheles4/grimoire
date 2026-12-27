@@ -83,7 +83,7 @@ test('a second act in a description is left out, so its verb is never said wrong
 test('claim 4: every tool of the two fixed lists has its line, the same for a guest', () => {
   const [app, own] = [
     { 'running a command': 'Bash PowerShell', 'handing work to a helper': 'Agent', 'changing a file': 'Edit Write NotebookEdit', 'reading some files': 'Read Grep Glob', 'looking something up': 'WebFetch WebSearch', 'reading my instructions': 'Skill', 'finding the right tool': 'ToolSearch' },
-    { 'messaging another session': 'send', 'checking on the other sessions': 'read status read_context', 'waiting for another session': 'wait', 'starting another session': 'start start_background_session', 'stopping another session': 'stop stop_background_session', 'updating the board': 'set_roster', 'noting a decision': 'log_decision', 'checking what I may decide': 'read_autonomy', 'checking the code for errors': 'code_diagnostics', 'looking through the code': 'code_references code_find code_symbol', 'changing the code': 'code_fix code_move code_rename' },
+    { 'messaging another session': 'send', 'checking on the other sessions': 'read status read_context', 'waiting for another session': 'wait', 'starting another session': 'start start_member', 'stopping another session': 'stop stop_member', 'updating the board': 'set_roster', 'noting a decision': 'log_decision', 'checking what I may decide': 'read_autonomy', 'checking the code for errors': 'code_diagnostics', 'looking through the code': 'code_references code_find code_symbol', 'changing the code': 'code_fix code_move code_rename' },
   ];
   const seen = { app: 0, own: 0 };
   for (const [words, names] of Object.entries(app)) for (const name of names.split(' ')) {

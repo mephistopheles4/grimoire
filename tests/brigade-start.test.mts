@@ -1,4 +1,4 @@
-// The background start tool's rules (issue 543, spec rev 4), tested at their
+// The start tool's rules (issue 543, spec rev 4), tested at their
 // own seam: brigade/start.ts holds them with no engine import. The start's
 // argv, its answer and the outcome of a start that may have run went with the move to ACP
 // (ADR 0041). The mod's wiring (guards, queue, runs, the command) is a later

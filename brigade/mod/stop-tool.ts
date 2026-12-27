@@ -1,4 +1,4 @@
-// The lead's stop_background_session tool: its words, the call, its hook and its offer.
+// The lead's stop_member tool: its words, the call, its hook and its offer.
 
 import { atom, read } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
@@ -38,8 +38,8 @@ const roster = atom({ plugin: 'grimoire', key: 'roster' } as const, { cards: [],
 // move is stopped the same way: the service ends it as `claude stop` does, by the
 // job id it kept.
 
-export const STOP_TOOL = 'stop_background_session'
-export const STOP_NAME = 'mcp__grimoire__stop_background_session'
+export const STOP_TOOL = 'stop_member'
+export const STOP_NAME = 'mcp__grimoire__stop_member'
 export const STOP_DESCRIPTION =
   "Takes one card's title and stops that card's member through the Brigade service, which cancels its turn and ends its program. It works with the Brigade page open or closed, removes nothing, and its refusal names the rule that failed. A member started before Claude Code members moved to ACP is stopped the same way."
 export const STOP_SCHEMA = {
@@ -48,17 +48,17 @@ export const STOP_SCHEMA = {
   required: ['title'],
   properties: { title: field(80) },
 }
-export const refuseStop = (rule: string, next: string) => ({ deny: `stop_background_session refused: ${rule}. Nothing was stopped.\nNEXT: ${next}` })
+export const refuseStop = (rule: string, next: string) => ({ deny: `stop_member refused: ${rule}. Nothing was stopped.\nNEXT: ${next}` })
 /** A card with a background session's job id and no member of the service: the job id is the card's, which the lead writes, so nothing runs on it. */
 const BG_ONLY = "member: this card names a background session that no member of the Brigade service holds, and the service stops only by a job id it kept"
 const BG_ONLY_NEXT = 'Ask the owner to stop it with claude stop.'
 /** The service ended, failed or was cut off before it answered, so the member may have stopped. */
 const STOP_UNKNOWN = {
-  deny: 'stop_background_session refused: error: the Brigade service did not answer, so it may or may not have stopped. Nothing else was done.\nNEXT: Look at its card on the Brigade page, and tell the owner when it still runs.',
+  deny: 'stop_member refused: error: the Brigade service did not answer, so it may or may not have stopped. Nothing else was done.\nNEXT: Look at its card on the Brigade page, and tell the owner when it still runs.',
 }
 
-// The background stop: the model's own call on the main loop. No output or error text of anything is shown.
-export async function stopBackground($: EngineInterface, e: Record<string, unknown>) {
+// The stop: the model's own call on the main loop. No output or error text of anything is shown.
+export async function stopMember($: EngineInterface, e: Record<string, unknown>) {
   if (e.agentId !== undefined) return refuseStop("subagent: only the lead session's own turns stop a session", SUBAGENT_NEXT)
   // The engine's keys as the stop rules list them, `requestMeta` included.
   const input = Object.fromEntries(Object.entries(e).filter(([k]) => !STOP_ENVELOPE.includes(k)))
@@ -90,18 +90,18 @@ export async function stopBackground($: EngineInterface, e: Record<string, unkno
   return refuseStop(refused.refused, refused.next ?? TELL_OWNER_NEXT)
 }
 
-// Offers stop_background_session to this session.
+// Offers stop_member to this session.
 export async function offerStopTool($: EngineInterface) {
   await $.tool.register({ name: STOP_TOOL, description: STOP_DESCRIPTION, inputSchema: STOP_SCHEMA })
 }
 
 export function registerStopTool(on: Parameters<Register>[0]) {
-  // stop_background_session, answered here and nowhere beneath.
+  // stop_member, answered here and nowhere beneath.
   on('tool.call', { tool: STOP_NAME }, async ($, e, next) => {
     try {
-      return await stopBackground($, e as unknown as Record<string, unknown>)
+      return await stopMember($, e as unknown as Record<string, unknown>)
     } catch {
       return refuseStop('error: the tool failed', AGAIN_NEXT)
     }
-  }).catch(() => ({ deny: 'stop_background_session refused: error: the tool failed or ran out of time. It may or may not have stopped.\nNEXT: Tell the owner.' }))
+  }).catch(() => ({ deny: 'stop_member refused: error: the tool failed or ran out of time. It may or may not have stopped.\nNEXT: Tell the owner.' }))
 }

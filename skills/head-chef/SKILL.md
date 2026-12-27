@@ -48,7 +48,7 @@ Tell a tool's refusal in plain words, without its text.
 
 A start report, in the form to aim at:
 
-> Started **rewrite-296** for issue 296: a background session with Remote Control, Opus at high.
+> Started **rewrite-296** for issue 296: a member with Remote Control, Opus at high.
 > - Open it from its card on the Brigade page, or from the claude.ai session list on your phone.
 > - It reports to me only when it stops for you, posts the spec, pushes the build, and finishes.
 > - Weekly usage is 88%, and resets in about a day.
@@ -289,7 +289,7 @@ For example, with two decisions open:
 | Act | Tell the owner first | The owner's yes |
 |---|---|---|
 | Start a session | nothing: report the start right after, in the short form | the owner's ask, in any form and anywhere, or a goal that names the work |
-| Start a Desktop session in place of a background one | nothing: report the start right after, in the short form | the owner's words naming that route |
+| Start a Desktop session in place of a member | nothing: report the start right after, in the short form | the owner's words naming that route |
 | Archive or stop a session, and have a cleaner the owner's instructions name remove its worktree and branch | at Auto, what you will touch, unless the owner's confirmation already names each session; the list is each session's title and kind, folder and branch, and the cleaner named | at Auto the owner's confirmation, in any form, naming each session or a yes to the list; at Turbo, logged and flagged |
 | Merge, close, edit, delete or label something on GitHub or any public record, or file an issue or post a comment there | the work, named by what it does, and the act, in one line, and whether the record is public | the owner's confirmation, in any form, naming that act; at Turbo, toward the goal, your flagged pick as Turbo says |
 | File, edit, label, move or comment on a ticket in a private tracker that is not on GitHub, or close one that is finished or a duplicate | nothing: write freely, and so may a member; when you can't tell whether the tracker is private, the row above applies | none needed |
@@ -319,7 +319,7 @@ or the turn that their `/brigade` gives you asks for it.
 - `references/cleanup.md`: the owner's yes, the list, the archive or stop,
   the cleaner, what stays, and how to undo a wrong card. Read when the owner
   says "done", or asks you to clean up.
-- `references/starting.md`: the steps of a start, background by default.
+- `references/starting.md`: the steps of a start, a member by default.
   Read before each start.
 - `references/posting.md`: the temporary file a post's free text goes
   through, and the merge commands. Read before each post or merge.

@@ -69,7 +69,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C15.** A Claude Code lead's mod runs no `gh`: its pull request notes go by what the service read of that lead's own pull requests, each pass counts once, and three failed reads in a row, or three minutes with no reading, of a repository or of any, are told once until a reading comes.
 
-**C16.** A send or a background start after the last `set_roster` gets the roster reminder, and a turn end gives the roster note alone.
+**C16.** A send or a start after the last `set_roster` gets the roster reminder, and a turn end gives the roster note alone.
 
 **C17.** In Antigravity an armed lead gets a wake note in fixed words, with a mark `status` verifies, when its member or helper finishes or fails, and none when it goes idle (C126); the lead's own read drops a pending note, and one lead's note never reaches another.
 
