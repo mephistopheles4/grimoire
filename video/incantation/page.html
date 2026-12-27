@@ -51,12 +51,13 @@ const asks1 = [pippa('Pippa here.')], asks2 = [...asks1, by('Robin', FORM)], ask
 const yes0 = [pippa('It does now. All twelve tests pass.')], yes1 = [...yes0, by('Robin', 'Wisp, put it online.')], yes2 = [...yes1, ASK], yes3 = [...yes2, by('Sam', 'Go ahead.')];
 const SCENES = {
   'desk.starting': { ...DESK, isStarting: true, lines: [], room: { isOn: false } },
-  'desk.off': { ...DESK, isStarting: true, lines: [], room: { isOn: false }, popup: true },
-  'desk.on': { ...DESK, isStarting: true, lines: [], popup: true },
-  'desk.joined': { ...DESK, isStarting: true, lines: [], popup: true, joined: JOINED.slice(0, 1) },
-  'desk.speaking': { ...DESK, word: 'speaking', lines: [HI], joined: JOINED.slice(0, 1) },
-  'desk.listening': { ...DESK, word: 'listening', lines: [HI], joined: JOINED.slice(0, 1) },
+  'desk.speaking': { ...DESK, word: 'speaking', lines: [HI], room: { isOn: false } },
+  'desk.listening': { ...DESK, word: 'listening', lines: [HI], room: { isOn: false } },
+  'desk.off': { ...DESK, word: 'listening', lines: [HI], room: { isOn: false }, popup: true },
+  'desk.on': { ...DESK, word: 'listening', lines: [HI], popup: true },
+  'desk.joined': { ...DESK, word: 'listening', lines: [HI], popup: true, joined: JOINED.slice(0, 1), scrollTo: '.joined' },
   'join.form': { isJoin: true, w: 300, h: 440 },
+  'sofa.join': { ...PHONE, isJoin: 'Sam' },
   'kitchen.listening1': { ...PHONE, word: 'listening', lines: kitchen1 },
   'kitchen.hearing': { ...PHONE, word: 'hearing', speakers: [meR], lines: kitchen1 },
   'kitchen.thinking': { ...PHONE, word: 'thinking', lines: kitchen2 },
@@ -73,8 +74,7 @@ const SCENES = {
   'sofa.listening3': { ...PHONE, word: 'listening', lines: sofa5 },
   'sofa.hearing3': { ...PHONE, word: 'hearing', speakers: [ROBIN], lines: sofa5 },
   'sofa.thinking3': { ...PHONE, word: 'thinking', lines: sofa6 },
-  'sofa.speaking3': { ...PHONE, word: 'speaking', lines: sofa7, inRoom: [CHEF] },
-  'sofa.listening4': { ...PHONE, word: 'listening', lines: sofa7, inRoom: [CHEF] },
+  'sofa.list0': { ...PHONE, word: 'listening', lines: sofa6, popup: true, joined: JOINED, chats: IN2.slice(0, 1), canJoin: [{ id: 'c', what: 'lead bakery', app: 'claude-code' }, ...FREE], scrollTo: '.chats' },
   'sofa.list': { ...PHONE, word: 'listening', lines: sofa7, inRoom: [CHEF], popup: true, joined: JOINED, chats: IN2, canJoin: FREE, scrollTo: '.chats' },
   'sofa.adding': { ...PHONE, word: 'listening', lines: sofa7, inRoom: [CHEF], popup: true, joined: JOINED, chats: IN2, canJoin: FREE, scrollTo: '.chats', press: '[aria-label^="Add order-form"]' },
   'sofa.added': { ...PHONE, word: 'speaking', lines: sofa7, inRoom: both, popup: true, joined: JOINED, chats: [...IN2, { ...PIPPA, what: 'order-form' }], canJoin: FREE.slice(1), scrollTo: '.chats' },
@@ -124,8 +124,8 @@ function connectHost() {
 if (scene.isJoin) {
   document.getElementById('page').outerHTML = `<form class="join start"><h2>Join this voice session</h2>
     <p>Your words go to the chat on the computer, with your name. Everyone in the session hears what it says.</p>
-    <label>Your name (optional)</label><input class="find" value="Robin"><p class="hint small soft">Leave it empty to show as Guest and a number.</p>
-    <label>This phone's name (optional)</label><input class="find" value="Red phone">
+    <label>Your name (optional)</label><input class="find" value="${scene.isJoin === 'Sam' ? 'Sam' : 'Robin'}"><p class="hint small soft">Leave it empty to show as Guest and a number.</p>
+    <label>This phone's name (optional)</label><input class="find" value="${scene.isJoin === 'Sam' ? 'Blue phone' : 'Red phone'}">
     <button class="button main" type="button">Join</button></form>`;
   window.isDrawn = true;
 } else {
