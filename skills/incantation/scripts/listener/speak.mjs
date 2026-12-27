@@ -9,6 +9,7 @@ import { lineMs, shareOf } from '../phone.mjs';
 
 /** The longest progress line, in characters. */
 export const PROGRESS_CHARS = 200;
+const isForChat = item => !item.backchannel && !item.roomTalk;
 const isQuestion = text => /\?["')\]\u201d\u2019]*\s*$/.test(text);
 
 // What each chat's lines need: `heard`, what the person heard of them since its last delivery (GRIM-429 S4), and `cut`,
@@ -203,12 +204,15 @@ export function makeSpeak(voice, parts) {
     // past holdSayMs fails the line rather than have it spoken over them.
     const waitedFrom = Date.now();
     // With other chats in the room it waits for another chat's line too, for the answer to another's question, and for an answer that another owes.
-    const held = () => parts.deliver.hearingTurn() || state.spinner || state.previewing || state.current || (next && next !== line) || (by && room.isBlocked(by));
+    const isTaken = () => state.spinner || state.asking || state.previewing || state.current || (next && next !== line) || (by && room.isBlocked(by));
+    // In a group room it asks for a turn, and then a short silence is enough (GRIM-815).
+    const held = () => isTaken() || parts.askTurn.isTooSoon(line) || (parts.deliver.hearingTurn() && !parts.askTurn.isOpen(line));
     let dipped = false;
     let lift = 0;
     for (;;) {
       while (!gone() && held()) {
         if (Date.now() - waitedFrom > knobs.holdSayMs) return reply('say-failed');
+        if (wav && !isTaken()) parts.askTurn.askWhenDue(line, wav);
         await new Promise(r => setTimeout(r, knobs.holdPollMs));
       }
       if (gone()) return dropped();
@@ -299,7 +303,7 @@ export function makeSpeak(voice, parts) {
     // A player that cannot say how much played, the file player, is taken at its clock: the time since
     // its start over the line's length (GRIM-429 S4.2).
     const byClock = () => shareOf(Date.now() - startedAt, lineMs(wav));
-    state.playingLine = { handle, line: given, played: () => handle.played?.() ?? byClock() };
+    state.playingLine = { handle, line: given, from: clock(), played: () => handle.played?.() ?? byClock() };
     given.playedAt = startedAt;
     noteSpoken(text);
     state.cue = null; // the line is the answer the cue would have filled in for
@@ -343,7 +347,7 @@ export function makeSpeak(voice, parts) {
   // the last line, and is dropped otherwise. Its audio is made outside the queue, so a say that comes meanwhile goes
   // first and this one is dropped; it takes a place in the queue only to play. `mine` is that place.
   const isQuietWork = (mine = 0) =>
-    parts.deliver.isWorking() && !state.finished && !state.ending && !state.voiceMuted && player.available && !parts.deliver.hasWords() && !state.current && !next && state.playing === 0 && lanes.room.inSay === mine && !room.isBlocked('room') && !state.spinner && !state.cue && !state.previewing && clock() - state.lineEndedAt >= knobs.progressMs;
+    parts.deliver.isWorking() && !state.finished && !state.ending && !state.voiceMuted && player.available && !parts.deliver.hasWords() && !state.current && !next && state.playing === 0 && lanes.room.inSay === mine && !room.isBlocked('room') && !state.spinner && !state.asking && !state.cue && !state.previewing && clock() - state.lineEndedAt >= knobs.progressMs;
   const takeProgress = async (socket, given) => {
     const answer = line => {
       if (!socket.destroyed) socket.end(`${line}\n`);
@@ -395,10 +399,11 @@ export function makeSpeak(voice, parts) {
     // A turn kept and not yet delivered, or its held first part: the session wrote this line
     // without it, so the line is held and the session decides again once it has seen the turn.
     // Turns past ageMs go first, so an expired turn holds nothing.
-    // A backchannel heard over a line is no request, and holds no line (GRIM-429 S6.3).
+    // A backchannel heard over a line is no request, and holds no line (GRIM-429 S6.3). Neither does talk in a group
+    // room that is not for the chat (GRIM-815).
     // A turn already delivered may have come while the session's own `idle` waited, so the queue alone can't tell.
     queue.age(Date.now());
-    if (writtenAt <= state.turnGivenAt || seen < state.turnGiven || queue.items.some(item => !item.backchannel) || (!room.isShared && joiner.hold && !joiner.hold.backchannel)) return parts.deliver.releaseTurns(), answer('say-held');
+    if (writtenAt <= state.turnGivenAt || seen < state.turnGiven || queue.items.some(isForChat) || (!room.isShared && joiner.hold && isForChat(joiner.hold))) return parts.deliver.releaseTurns(), answer('say-held');
     const line = { by: 'room', text, ask: isAsk, after: room.roomSeat.last };
     const started = () => {
       if (!untilOver) {

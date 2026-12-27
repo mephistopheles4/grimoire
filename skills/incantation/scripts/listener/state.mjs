@@ -49,6 +49,8 @@ export function makeState() {
     previewing: false,
     spinner: null, // the handle of the spinner word playing now
     cue: null, // { turn or chain, phone, lastVoiceAt, before: the cue it replaced }
+    // --- askTurn: an answer that waits on talk ---
+    asking: null, // the handle of the word that asks for a turn, while it plays
     // --- speak: lines ---
     playing: 0,
     // How loud the line being played is, one level for each mic frame still to come.
@@ -62,7 +64,7 @@ export function makeState() {
     lastPlayEvent: 0,
     current: null,
     // The line playing now, and how much of it played, for the `interrupted heard` notice.
-    playingLine: { handle: null, line: null, played: () => 0 },
+    playingLine: { handle: null, line: null, from: -Infinity, played: () => 0 }, // `from`: the clock time it began
     // --- channel: who may ask, and what ---
     server: undefined,
     idlePoll: null,

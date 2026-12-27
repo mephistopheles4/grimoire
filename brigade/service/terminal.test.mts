@@ -964,9 +964,17 @@ test("GRIM-778: the owner's Allow on an entry reaches a member that is on its wa
 // Holds brigade-service C23.
 test('GRIM-778: a wait on a member wakes as the member goes into a terminal', LIMIT, async () => {
   const { lead } = await withWorker();
+  windows.opens = false;
+  const pressed = lead.press('panel_open_terminal');
+  await until(() => windows.words !== undefined, 'the window is asked for');
+  // The member is idle, and about to change: its window is opening.
   const waited = lead.call('wait', { member: 'worker' });
-  await opened(lead);
+  await lead.call('status');
+  startHolder(windows.words!);
   assert.match(await waited, /^Changed\./);
+  assert.deepEqual(await pressed, { said: TERMINAL_SAYS.opened('worker') });
+  // The clean-up ends only a program that has noted itself, and one left running keeps this file from ending.
+  await until(() => inWindow().length > 0, 'the harness runs in the window');
 });
 
 // Holds brigade-service C157, brigade-service C192.

@@ -3,7 +3,7 @@
 // its asks for the snapshot with it. The claim numbers are spec 0033's, which Git keeps (docs/spec/README.md).
 // The mod's part is tested in brigade/pane-watches.test.ts.
 
-import { after, beforeEach, test } from 'node:test';
+import { after, afterEach, beforeEach, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
@@ -43,8 +43,10 @@ beforeEach(() => {
   rmSync(join(folder, '.claude'), { recursive: true, force: true });
 });
 
-after(async () => {
-  await Promise.all(open.map(service => service.close()));
+// A service holds its pages, some 3 MB, until it is closed, and the hook `after` runs once every file of this process is done.
+afterEach(() => Promise.all(open.splice(0).map(service => service.close())));
+
+after(() => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 

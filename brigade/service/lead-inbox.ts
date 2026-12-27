@@ -182,8 +182,8 @@ export function openLeadInboxes({ settings, isOpen, onLosable, crashSays }: Lead
   const rides = (held: Held, free: ReadonlySet<Held>) => held.rides === true || !free.has(held)
 
   /** Whether a chat's deliverer waits on this queue now: from its call until a minute after its last, on an open connection. */
-  function hasDelivererIn({ deliverer: d }: Box): boolean {
-    return d !== undefined && isOpen(d.connection) && (d.waiting > 0 || Date.now() - d.at < DELIVERER_MS)
+  function hasDelivererIn({ deliverer: d }: Box, lapseMs = DELIVERER_MS): boolean {
+    return d !== undefined && isOpen(d.connection) && (d.waiting > 0 || Date.now() - d.at < lapseMs)
   }
 
   /** What the pull may hand out: everything that may go while no deliverer waits, else what failed three tries. */
@@ -793,10 +793,10 @@ export function openLeadInboxes({ settings, isOpen, onLosable, crashSays }: Lead
     if (refused > 0) writeNote(box)
   }
 
-  /** Whether the lead's chat has a deliverer now. */
-  const hasDeliverer = (id: string): boolean => {
+  /** Whether the lead's chat has a deliverer now: one that waits, or that called less than `lapseMs` ago. */
+  const hasDeliverer = (id: string, lapseMs?: number): boolean => {
     const box = boxes.get(id)
-    return box !== undefined && hasDelivererIn(box)
+    return box !== undefined && hasDelivererIn(box, lapseMs)
   }
 
   return {

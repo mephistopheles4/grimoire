@@ -92,12 +92,15 @@ const backgroundPart = (line: string): string => {
   return left === undefined ? `- ${line.slice('background '.length)}` : `- ${left} older ${left === '1' ? 'part' : 'parts'} left out`
 }
 
-/** One short line per delivery: the tag, then its lines joined, `timing:`, `progress-due` and the speaker left out, `plays` kept. Background comes after it, a line for each part. */
+/** The listener's mark of a delivery that is only talk in a group room, for no chat (GRIM-815). The chat never reads it. */
+export const ROOM_TALK = 'room talk'
+
+/** One short line per delivery: the tag, then its lines joined, `timing:`, `progress-due`, `room talk` and the speaker left out, `plays` kept. Background comes after it, a line for each part. */
 export const relayText = (out: string): string => {
   const lines = out
     .split('\n')
     .map(l => l.trimEnd())
-    .filter(l => l && !l.startsWith('timing:') && l !== 'progress-due' && !FROM_LINE.test(l))
+    .filter(l => l && !l.startsWith('timing:') && l !== 'progress-due' && l !== ROOM_TALK && !FROM_LINE.test(l))
   const own = lines.filter(l => !l.startsWith('background '))
   const others = lines.filter(l => l.startsWith('background ')).map(backgroundPart)
   if (lines.length === 0) return ''
@@ -199,6 +202,8 @@ export const SAY_HELD =
 // same step was written before the model read them (GRIM-510 S6).
 let modelSteps = 0
 let heardStep = -1
+// The same for words that may be for this session: talk in a group room that is for no chat holds back no say (GRIM-815).
+let meantStep = -1
 /** A main-thread model step begins (the writer's step hook calls it). */
 export function relayStep(e: { agentId?: string }): void {
   if (e.agentId === undefined) modelSteps++
@@ -224,8 +229,10 @@ const isWorkingCall = (e: Call): boolean => {
   const command = flat(e.command.replace(/[\\`]\r?\n/g, ' '))
   return command.includes('listen.mjs') && /(?:listen\.mjs\)?|\$\{?(?:env:)?\w+\}?)\s+working\b/.test(command)
 }
-// Whether a heard turn waits to ride a result, or rode one in this same step: a say or a hand-over then waits for the model to read it.
+// Whether a heard turn waits to ride a result, or rode one in this same step: a hand-over then waits for the model to read it.
 const hasUnread = (): boolean => bound && busy && (pending.some(p => p.heard.length > 0) || heardStep === modelSteps)
+// The same for a say, which goes past the talk of a group room.
+const hasUnreadForSay = (): boolean => bound && busy && (pending.some(p => p.heard.length > 0 && !p.isRoomTalk) || meantStep === modelSteps)
 
 // The held line's file goes, since the line is never played: `listen.mjs say` would have deleted it.
 function dropSayFile($: EngineInterface, e: Call): void {
@@ -247,7 +254,7 @@ function isOwnCall(e: Call, root: unknown): boolean {
 
 type Piece = { stream?: unknown; text?: unknown }
 /** A delivery that waits to go, with the heard lines it holds for the voice page. */
-type Held = { text: string; heard: string[] }
+type Held = { text: string; heard: string[]; isRoomTalk?: boolean }
 
 // The relay's state is this module's own, and in memory only.
 // (The engine's checker holds `$` to top-level functions, so the state lives at the top, not in a closure.)
@@ -342,7 +349,7 @@ export function resetRelay(): void {
   release()
   memory = NOTHING_SAID
   isSayingProgress = false
-  heardStep = -1
+  heardStep = meantStep = -1
   busy = false
   draining = false
   droppedOwed = 0
@@ -467,12 +474,12 @@ async function speakProgress($: EngineInterface): Promise<void> {
   }
 }
 
-function hold($: EngineInterface, text: string, heard: string[] = []): void {
+function hold($: EngineInterface, text: string, heard: string[] = [], isRoomTalk = false): void {
   if (droppedOwed > 0) {
     pending.push({ text: `${LABEL} dropped ${droppedOwed}`, heard: [] })
     droppedOwed = 0
   }
-  pending.push({ text, heard })
+  pending.push({ text, heard, isRoomTalk })
   void drain($)
 }
 
@@ -520,7 +527,7 @@ async function relayLoop($: EngineInterface, mine: number, began: number): Promi
     delivered = true
     const text = relayText(out)
     const heard = heardOf(out)
-    if (text) hold($, text, heard)
+    if (text) hold($, text, heard, out.split('\n').some(l => l.trimEnd() === ROOM_TALK))
     // Words end the listener's working state, and this turn's check with it.
     if (heard.length > 0) isChecking = false
     else if (/^progress-due$/m.test(out)) void speakProgress($).catch(() => undefined)
@@ -641,6 +648,7 @@ function finishCall($: EngineInterface, bind: boolean, r: Record<string, unknown
   const batch = pending.splice(0)
   if (batch.some(b => b.heard.length > 0)) {
     heardStep = modelSteps
+    if (batch.some(b => b.heard.length > 0 && !b.isRoomTalk)) meantStep = modelSteps
     isNewestLost = false
     isVoice = owesWork = true
   }
@@ -703,7 +711,7 @@ export function registerRelay(on: On): void {
       }
     }
     // A line written before a heard turn was read never plays ahead of it; the turn rides the next result.
-    if (hasUnread() && isSay(e)) {
+    if (hasUnreadForSay() && isSay(e)) {
       dropSayFile($, e)
       return { deny: SAY_HELD } as never
     }
