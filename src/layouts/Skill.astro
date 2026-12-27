@@ -37,7 +37,7 @@ const mark = MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="true" fo
         <section class="more" aria-labelledby="more-title">
           <h2 id="more-title">Pages {slug} has made</h2>
           <ul>
-            {examples.map(([name, e]) => <li><a href={gallery(name)}>{e.title}<code>{name}</code></a></li>)}
+            {examples.map(([name, e]) => <li><a href={gallery(name)}>{e.title}<span class="what">{e.say}</span></a></li>)}
           </ul>
         </section>
       )}

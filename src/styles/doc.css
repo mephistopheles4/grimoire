@@ -50,7 +50,7 @@
 .more ul{list-style:none;margin:var(--vl-s2) 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--vl-s3)}
 .more li a{display:block;height:100%;color:var(--vl-ink);text-decoration:none;border:var(--vl-rule-thin) solid var(--vl-ink);padding:var(--vl-s2) var(--vl-s3);font-weight:600}
 .more li a:hover{background:var(--vl-wash-neutral)}
-.more li code{display:block;font-weight:400;color:var(--vl-ink-70);font-size:var(--vl-t-micro);overflow-wrap:anywhere;margin-top:var(--vl-s1)}
+.more .what{display:block;font-weight:400;color:var(--vl-ink-80);font-size:var(--vl-t-annot);margin-top:var(--vl-s1)}
 .body>.more{grid-column:1/-1;padding:0}
 .body>.more ul{margin:0}
 .body>.more li{max-width:none}
