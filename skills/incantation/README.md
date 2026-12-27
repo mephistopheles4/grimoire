@@ -15,7 +15,7 @@ acts, and speaks unasked only when something needs you. Talk over it at any
 time and it stops.
 
 Hearing and speaking run locally on your CPU inside the listener's own
-processes (`Parakeet` hears, `Phonon` speaks). No audio leaves your machine and
+processes (`Parakeet` or `Cohere Transcribe` hears, `Phonon` speaks). No audio leaves your machine and
 nothing opens a port to the network, unless you turn on
 [Multiplayer voice](#multiplayer-voice). What is heard reaches your model's
 provider as text. Incantation is a skill of the `grimoire` plugin (`grimoire@mephistopheles4`), whose mod carries each heard turn into
@@ -28,8 +28,26 @@ https://github.com/user-attachments/assets/9febe41a-2016-447b-ba3d-5f03ae58da06
 ## How a turn works
 
 <p align="center">
-  <img src="../../docs/brand/incantation-timeline.svg" width="100%" alt="One voice turn — timing and model timeline: 0.6 s pre-roll, every 30 ms frame through WebRTC AEC3, Silero VAD and energy gate, 1.2 s silence wait, 2.5 s Smart Turn hold, Parakeet STT, Claude in the cloud, local Phonon TTS, plus barge-in and startup/idle timelines">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/incantation-turn-dark.svg">
+    <img src="../../docs/brand/incantation-turn-light.svg" width="100%" alt="One spoken turn. You talk, here or by phone. Once you pause for 1.2 seconds, your computer writes down what you said, and only the words go to the model of your chat in Claude Code, Codex or Antigravity, and of up to 3 more chats. The answer comes back as words, and your computer says it until you talk over it. You hear it, here and by phone.">
+  </picture>
 </p>
+
+<details>
+<summary><b>The spec sheets: the parts, and what happens when</b></summary>
+<br>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/incantation-sheet-1-dark.svg">
+    <img src="../../docs/brand/incantation-sheet-1-light.svg" width="100%" alt="Sheet 1 of 2, one spoken turn, part by part: a room with you at a desk with a microphone, a computer and a speaker, and someone else on a phone. A line with only words on it leaves the room for the model. The parts list says what each does: Parakeet or Cohere Transcribe turns sound into words, the model says a change back first and waits for your yes if it is hard to undo, Phonon says the reply, phones join over your own network, and up to 3 more chats can join.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/incantation-sheet-2-dark.svg">
+    <img src="../../docs/brand/incantation-sheet-2-light.svg" width="100%" alt="Sheet 2 of 2, what happens when. After 1.2 seconds of quiet your turn goes out, or after 3.2 seconds when you sound unfinished. After 2 seconds a short word plays, after 12 seconds of silent work it says what it is doing, and after 30 minutes with nothing heard voice ends. When you talk over a reply, 0.36 seconds of your voice turns it down; then words stop it, and after a cough it goes on.">
+  </picture>
+</p>
+</details>
 
 | When | Duration | Model / stage | Runs on | What it does |
 |---|---|---|---|---|
@@ -37,11 +55,11 @@ https://github.com/user-attachments/assets/9febe41a-2016-447b-ba3d-5f03ae58da06
 | Before you speak | `0.6 s` (`20 frames`) | Pre-roll buffer | Local CPU | Keeps audio right before speech triggers so your first word is not clipped, also when you go on just as a turn ends |
 | While you speak | Every `30 ms` (`120 ms` min, `25–30 s` split) | Echo canceller (`WebRTC AEC3`, `uv`) + Speech detector (`Silero VAD`, `0.6 MB`) + Loudness gate | Local CPU | Strips speaker echo, filters clicks/typing, splits marathon turns cleanly |
 | When you pause | `1.2 s` quiet (`0.3–3.0 s`), cue at `2 s` | Wait for silence + spinner word | Local CPU | Speech that resumes in time joins the same turn; the short cue (`"One sec."`) plays only once you are done |
-| If you sound unfinished | `+2.5 s` per hold (`6x` max) | Finish check (`Smart Turn v3.2`, `9 MB`, `uv`) | Local CPU | Checks the last `8 s` of audio; waits longer if mid-thought, never cuts sooner |
-| While the turn waits | Again when more speech joins (`+2.0 s` joiner if no `. ? !` and no finish check) | Speech to text (`Parakeet TDT 0.6b v2`, `660 MB`) | Local CPU | Turns audio into words and drops filler/echo fragments |
-| Thinking & acting | `12 s` progress check, `20 s` OK nudge | Claude thinks & acts (via grimoire mod) | Cloud (text only) | Answers questions aloud, or gives a one-sentence say-back and waits for a clear yes (an easily undone act goes on) |
+| If you sound unfinished | `2.5 s` per hold, from a check at `0.7 s` of quiet (`6x` max) | Finish check (`Smart Turn v3.2`, `9 MB`, `uv`) | Local CPU | Checks the last `8 s` of audio; waits longer if mid-thought, never cuts sooner |
+| While the turn waits | Again when more speech joins (`+2.0 s` joiner if no `. ? !` and no finish check) | Speech to text (`Parakeet TDT 0.6b v2`, `660 MB`, or `Cohere Transcribe`, `546 MB`) | Local CPU | Turns audio into words and drops filler/echo fragments |
+| Thinking & acting | `12 s` progress check; in Claude Code, an OK nudge at most every `20 s` | Your chat's model, in Claude Code, Codex or Antigravity | The model's provider (text only) | Answers questions aloud, or gives a one-sentence say-back and waits for a clear yes (an easily undone act goes on) |
 | Replying aloud | Per line (`3` max queued) | Speak reply (`Phonon`, `113 MB`, `uv`) + `ffplay` | Local CPU | Speaks one short fact and loops speaker audio back to the echo canceller |
-| If you talk over Claude | `360 ms` voice (after `1.5 s` grace) | Barge-in detector | Local CPU | Lowers playback `12 dB` at once on every device; when you pause, your words stop it and drop queued replies, while a cough or a lone "mhm" brings it back up over `200 ms` |
+| If you talk over the reply | `360 ms` voice (after `1.5 s` grace) | Barge-in detector | Local CPU | Lowers playback `12 dB` at once on every device; when you pause, your words stop it and drop queued replies, while a cough or a lone "mhm" brings it back up over `200 ms` |
 | Long silence | `30 min` quiet | Idle auto-stop | Local CPU | Closes the mic automatically (paused while the mic is muted) |
 
 ## What a session feels like
