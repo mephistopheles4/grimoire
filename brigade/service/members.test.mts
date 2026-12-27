@@ -913,29 +913,75 @@ test('brigade-service C53: wait with no member and nothing in the inbox answers 
   assert.equal((await waited).text, INBOX_SAYS.none);
 });
 
-test('brigade-service C53: a lead whose chat a deliverer wakes is held by no wait, and is told that a note will wake it', { timeout: 120_000 }, async () => {
-  await serve();
-  const lead = await asLead();
-  await run(lead, 'worker');
-  // The mod's hold stays open through both waits, and nothing changes: only an answer at once ends them.
-  harness.members.get('worker')!.events.state('working');
-  const held = lead.call('status', { engine: { config: ownConfig(), queue: { wait: true } } });
-  assert.equal(await lead.call('wait'), `${INBOX_SAYS.none} ${INBOX_SAYS.noteWakes}`);
-  const [head, body] = (await lead.call('wait', { member: 'worker' })).split('\n');
-  assert.equal(head, `No change. ${INBOX_SAYS.noteWakes}`);
-  assert.equal(JSON.parse(body).state, 'working');
-  await (await asLead()).call('send', { member: idOf(await lead.call('status')), message: 'Done.' });
-  assert.equal(JSON.parse(await held).entries.length, 1, 'and the note comes');
+/** A lead with a member `worker`, on a clock that stands still, and what `wait` answers it by then: undefined while it waits. */
+async function onStillClock(t: TestContext, settings = DEFAULTS) {
+  const members = openMembers({ folder: at.folder, settings, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const lead = members.caller({ folder });
+  await members.call('start', lead, request({ folder, name: 'worker' }));
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const settled = async () => { for (let turn = 0; turn < 5; turn++) await new Promise<void>(done => setImmediate(done)); };
+  const waits = async (args: { member?: string } = { member: 'worker' }, who = lead) => {
+    let said: string | undefined;
+    void members.call('wait', who, args).then(({ text }) => (said = text!.split('\n')[0]));
+    await settled();
+    return () => said;
+  };
+  return { members, lead, waits, settled, worker: harness.members.get('worker')! };
+}
+
+test('brigade-service C53: a lead whose chat a deliverer waits for is held by no wait, and one with no deliverer of its own still waits', { timeout: 120_000 }, async t => {
+  const { members, lead, waits } = await onStillClock(t);
+  const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text!)![1]!;
+  const gone = new AbortController();
+  const held = members.queue(lead, undefined, { config: ownConfig(), queue: { wait: true } }, gone.signal);
+  assert.equal((await waits({}))(), `${INBOX_SAYS.none} ${INBOX_SAYS.noteWakes}`);
+  assert.equal((await waits())(), `No change. ${INBOX_SAYS.noteWakes}`);
+
+  // Another chat takes the lead's id: the first chat's hold wakes the first chat alone.
+  const next = members.caller({ folder });
+  await members.call('join_as_lead', next, { id });
+  assert.equal((await waits({}, next))(), undefined);
+
+  // The first takes it back, and its deliverer stops asking.
+  await members.call('join_as_lead', lead, { id });
+  assert.equal((await waits({}))(), `${INBOX_SAYS.none} ${INBOX_SAYS.noteWakes}`);
+  gone.abort();
+  await held;
+  t.mock.timers.tick(5000);
+  assert.equal((await waits({}))(), undefined);
 });
 
-test('brigade-service C53: a wait on an idle member with no message on its way answers at once', { timeout: 120_000 }, async () => {
-  await serve();
-  const lead = await asLead();
-  await run(lead, 'worker');
-  harness.members.get('worker')!.events.state('idle');
-  const [head, body] = (await lead.call('wait', { member: 'worker' })).split('\n');
-  assert.equal(head, `No change. ${INBOX_SAYS.staysIdle('worker')}`);
-  assert.equal(JSON.parse(body).state, 'idle');
+test('brigade-service C23: a wait on an idle member answers at once, but not while a message is on its way, it is stopping, or a session has rejoined as it', { timeout: 120_000 }, async t => {
+  const { members, lead, waits, settled, worker } = await onStillClock(t, { ...DEFAULTS, maxWakesPerHour: 0 });
+  worker.events.state('idle');
+  assert.equal((await waits())(), `No change. ${INBOX_SAYS.staysIdle('worker')}`);
+
+  // A member's message past the hour's cap is held for it.
+  await members.call('start', lead, request({ folder, name: 'peer' }));
+  const peer = members.caller({ folder, member: harness.members.get('peer')!.id });
+  assert.match((await members.call('send', peer, { member: 'worker', message: 'Look.' })).text!, /^held/);
+  assert.equal((await waits())(), undefined);
+
+  harness.members.get('peer')!.events.state('idle');
+  let end!: () => void;
+  harness.members.get('peer')!.onStop = () => new Promise<void>(done => (end = done));
+  const stopping = members.call('stop', lead, { member: 'peer' });
+  await settled();
+  const onStop = await waits({ member: 'peer' });
+  assert.equal(onStop(), undefined);
+  end();
+  await stopping;
+  await settled();
+  assert.equal(onStop(), 'Changed.');
+
+  const asker = members.caller({ folder: work });
+  const request_ = REQUEST.exec((await members.call('rejoin', asker, { member: 'peer' })).text!)![1];
+  await members.call('admit', lead, { request: request_, decision: 'allow' });
+  const onReport = await waits({ member: 'peer' });
+  assert.equal(onReport(), undefined);
+  await members.call('report', asker, { text: 'Done.' });
+  await settled();
+  assert.equal(onReport(), 'Changed.');
 });
 
 // --- the Brigade mod's hold on its Claude Code lead's queue (brigade-service C54) ---

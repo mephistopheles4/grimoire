@@ -693,6 +693,7 @@ test('brigade-service C142: during those seconds a wait answers at once, and the
   await lead.call('start', request({ folder: checkout(join(work, 'meanwhile-gone')), name: 'gone' }));
   await lead.call('restart', { confirm: 'yes' });
   assert.match(await lead.call('wait', { member: 'busy' }), /^No change\./);
+  assert.equal(await lead.call('wait', {}), INBOX_SAYS.none);
   // The mod asks again at once. Its queue call asked now is held, so it cannot spin, and answered as the service ends.
   const queued = lead.call('status', { engine: { config: ownConfig(), queue: { wait: true } } });
   assert.equal(await lead.call('wait', {}), `${INBOX_SAYS.none} ${INBOX_SAYS.noteWakes}`);

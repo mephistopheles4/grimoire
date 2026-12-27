@@ -618,6 +618,8 @@ const STILL_THERE_MS = 30 * 60 * 1000
 const WAIT_MS = 50000
 /** The longest a lead's own `wait` holds its chat: what the owner types reaches the chat only once the call ends. */
 const LEAD_WAIT_MS = 10_000
+/** How long after its last call a deliverer still counts as there for a lead's `wait`: it asks again at once, unless its page or mod is gone. */
+const DELIVERER_GAP_MS = 5000
 /** The longest launch folder an entry carries to its lead's chat. */
 const MAX_FOLDER = 1000
 const MAX_ANSWERED = 1000
@@ -1989,10 +1991,10 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     const before = member.record.state
     // A lead's wait returns early too when a message comes to its inbox (brigade-service C53).
     const inbox = who.member || who.leadId === undefined ? undefined : inboxes.watch(who.leadId)
-    const mayChange = member.resuming || isWithOwner(member) || isTerminalOpening(member) || member.tie !== undefined || openRejoins(member).length > 0
+    const mayChange = member.resuming || isWithOwner(member) || isTerminalOpening(member) || (member.stopping !== undefined && isLive(member.record)) || member.tie !== undefined || openRejoins(member).length > 0
     // An idle member changes only once a message goes to it, and one that has ended changes no more.
     const isIdle = !mayChange && before === 'idle' && member.held.length === 0 && member.notices.length === 0
-    const isNoted = inbox !== undefined && inboxes.hasDeliverer(who.leadId as string)
+    const isNoted = inbox !== undefined && isWokenByNotes(who)
     const isWaiting = !isNoted && !isIdle && (mayChange || isLive(member.record))
     const woke =
       inbox?.mayWake()
@@ -2275,8 +2277,16 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
 
   function onQueue(caller: Caller, lead: string | undefined, then: () => void): () => void {
     const id = queueOf(caller, lead)
-    return id === undefined ? () => undefined : inboxes.onQueue(id, caller.connection, then)
+    if (id === undefined) return () => undefined
+    delivererKeys.set(id, leadKeyOf(caller.connection, lead))
+    return inboxes.onQueue(id, caller.connection, then)
   }
+
+  /** The key of the chat that each lead's deliverer last waited for. */
+  const delivererKeys = new Map<string, string>()
+
+  /** Whether a deliverer waits for this very chat: a lead's id can move to a chat that has none (`join_as_lead`). */
+  const isWokenByNotes = ({ leadId, leadKey }: Acting): boolean => leadId !== undefined && delivererKeys.get(leadId) === leadKey && inboxes.hasDeliverer(leadId, DELIVERER_GAP_MS)
 
   function delivered(caller: Caller, lead: string | undefined, n: number, how: DeliveryOutcome): boolean {
     if (caller.member || caller.isStranger) return false
@@ -2333,7 +2343,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (who.leadId === undefined) return { refused: REFUSALS.member }
     const inbox = inboxes.watch(who.leadId)
     let came = inbox.mayWake()
-    if (!came && inboxes.hasDeliverer(who.leadId)) return { text: `${INBOX_SAYS.none} ${INBOX_SAYS.noteWakes}` }
+    if (!came && isWokenByNotes(who)) return { text: `${INBOX_SAYS.none} ${INBOX_SAYS.noteWakes}` }
     const until = Date.now() + LEAD_WAIT_MS
     let isLetGo = isLettingGo
     while (!came && !isLetGo && Date.now() < until) {
