@@ -3582,6 +3582,7 @@ test('GRIM-805: a hidden phone whose mic gives only zeros leaves after 5 seconds
   page.server.holds = false;
   for (const answer of page.server.held.splice(0)) answer();
   for (let i = 0; i < 8; i++) await settle();
+  await talks(page, socket, Array(40).fill(0)); // What waited has gone up.
   await say(page, 'sound', ...silence(30));
   const leaves = page.calls('phone_leave').length;
   page.audio.skew += 1000;
@@ -3710,6 +3711,7 @@ test('GRIM-805: back in front a phone that went silent opens its mic again with 
       page.mic.answer.catch(() => {});
     }
     await page.passed(2900);
+    await say(page, ...silence(2));
     assert.equal(page.mic.asked.length, 1);
     await page.passed(100);
     for (let i = 0; i < 4; i++) await settle();
