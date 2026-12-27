@@ -30,12 +30,14 @@ but the others are small here. The session list was built both ways as a throwaw
 
 **"The standard really bugs me a little bit because I feel like we're reinventing the wheel a little bit."**
 (the owner, 2026-12-27) A little, yes: 51 of the 80 lines of code in `draw.js` compare and place elements, as many packages do.
+But with a package, our 80 lines become 68, plus 486 of the package's.
 [Snabbdom](https://github.com/snabbdom/snabbdom) is the closest one, so it was put behind the same `h` and `fill`, with no change to the pages.
 
 - **It fits.** Measured, with our focus rule added: all 202 of the page's tests pass, the motion and the page's content policy
   included, after the pretend document that the tests use was extended. Typed words, focus and place stay as they do now.
+  So a later move to it is known to work.
 - **It saves little.** It replaces those 51 lines, but about 39 new ones have to join it to our pages: a key for each child,
-  what the motion must hear, and the focus. So 80 lines become 68, and the package brings 486 of its own:
+  what the motion must hear, and the focus. With the package's 486, that is
   15 KB more on the page, or 7 KB if a build step shrinks them. This is the reason to stay.
 - **The requirement it misses,** as [ADR 0088](0088-packages-are-the-default.md) asks for one: the row with the focus is never moved.
   As they come, Snabbdom drops the focus when that row moves, and Preact can make the page jump. In Snabbdom
