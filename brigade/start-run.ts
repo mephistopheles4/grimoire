@@ -117,8 +117,12 @@ export type PressResult = { id: string; result: 'done' | 'waiting' | 'changed' |
 export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[]; link?: string; isThere?: boolean; isPageMicOff?: true; pageKey?: string }
 
 /** What one answer of the service tells the mod of a page: an empty one is an older service's, and undefined a failure. */
-export function browserAnswer(answer: ServiceAnswer): BrowserAnswer | { refused: string } | undefined {
-  if ('failed' in answer) return answer.failed !== 'unparsed' ? answer : answer.isOlder ? {} : undefined
+export function browserAnswer(answer: ServiceAnswer): BrowserAnswer | { refused: string; next?: string } | undefined {
+  if ('failed' in answer) {
+    if (answer.failed === 'unparsed') return answer.isOlder ? {} : undefined
+    // The step of a call that reached no service is written for the lead.
+    return { refused: answer.refused, ...(answer.failed === 'refused' && answer.next !== undefined ? { next: answer.next } : {}) }
+  }
   const { said, seat, isOver, presses, link, isThere, isPageMicOff, pageKey } = answer.data
   return {
     ...(typeof said === 'string' ? { said } : {}),

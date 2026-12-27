@@ -8,15 +8,18 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runAllow } from '../brigade/allow-rules.ts';
+import { LEAD_ENDS, MEMBER_ENDS, runAllow } from '../brigade/allow-rules.ts';
 
 const KEY = 'sk-made-up-0123456789';
 const OWN = { env: { TOKEN: KEY }, permissions: { deny: ['Bash(rm *)'], allow: ['Bash(ls)', `Bash(curl -H ${KEY})`], ask: [] }, model: 'opus' };
 const SEND = 'mcp__plugin_grimoire_brigade__send';
-const OF_MEMBER = 'mcp__brigade__send';
+const named = (start: string, tools: object, end = '') => Object.keys(tools).map(tool => start + tool + end);
+const CLAUDE_RULES = [...named('mcp__plugin_grimoire_brigade__', { ...MEMBER_ENDS, ...LEAD_ENDS }), ...named('mcp__brigade__', MEMBER_ENDS)];
+/** Holds that the screen has a row for each rule, with words on what it ends. */
+const hasRows = (said: string, rules: readonly string[]) => rules.forEach(rule => assert.ok(said.split('\n').some(row => row.startsWith(`+ ${rule}: `) && row.length > rule.length + 8), rule));
 
 const homes: string[] = [];
-afterEach(() => homes.splice(0).forEach(home => rmSync(home, { recursive: true, force: true })));
+afterEach(() => homes.splice(0).forEach(home => rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })));
 
 function person(settings?: string) {
   const home = mkdtempSync(join(tmpdir(), 'allow-'));
@@ -38,23 +41,22 @@ const written = JSON.stringify(OWN, null, 2) + '\n';
 
 // Holds brigade-service C196.
 test('GRIM-818: with no word the command shows each rule and what it ends, and changes no file', async () => {
-  const { file, run, text, config } = person(written);
+  const { run, text, config } = person(written);
   const { code, said } = await run([]);
   assert.equal(code, 0);
-  assert.match(said, new RegExp(`${SEND}\\b.*: \\S`));
+  assert.match(said, /permissions\.allow in ~.\.claude.settings\.json/);
+  hasRows(said, CLAUDE_RULES);
   assert.equal(text(), written);
   assert.deepEqual(readdirSync(config), ['settings.json']);
-  assert.ok(existsSync(file));
 });
 
 // Holds brigade-service C196.
 test('GRIM-818: add writes each rule once on a typed yes, keeps all else, and remove takes them out again', async () => {
   const { run, text, allowed, config } = person(written);
-  assert.equal((await run(['add'], 'yes')).code, 0);
-  const rules = allowed().slice(2);
-  assert.ok(rules.includes(SEND));
-  assert.equal(new Set(rules).size, rules.length);
-  for (const rule of rules) assert.match(rule, /^mcp__(plugin_grimoire_)?brigade__[a-z_]+$/);
+  const { code, said } = await run(['add'], 'yes');
+  assert.equal(code, 0);
+  assert.doesNotMatch(said, /rule of your own/);
+  assert.deepEqual(allowed().slice(2).sort(), CLAUDE_RULES.toSorted());
   const { permissions, ...rest } = JSON.parse(text());
   assert.deepEqual({ ...rest, permissions: { ...permissions, allow: OWN.permissions.allow } }, OWN);
   const once = text();
@@ -63,17 +65,6 @@ test('GRIM-818: add writes each rule once on a typed yes, keeps all else, and re
   assert.equal((await run(['remove'], 'yes')).code, 0);
   assert.equal(text(), written);
   assert.deepEqual(readdirSync(config), ['settings.json']);
-});
-
-// Holds brigade-service C196.
-test("GRIM-818: the list covers a member's tools by the service's own names, says so first, and holds none that a member is not offered", async () => {
-  const { run, allowed } = person('{}');
-  const { said } = await run(['add'], 'yes');
-  assert.match(said.slice(0, said.indexOf(SEND)), /start and message sessions\s+without your Allow/);
-  assert.ok(allowed().includes(OF_MEMBER));
-  assert.ok(!allowed().includes('mcp__brigade__restart'));
-  await run(['remove'], 'yes');
-  assert.deepEqual(allowed(), []);
 });
 
 // Holds brigade-service C197.
@@ -102,18 +93,28 @@ test('GRIM-818: the program itself asks nobody without a terminal, and writes no
 
 // Holds brigade-service C197.
 test('GRIM-818: a file of another shape is left as it is, and nothing of it is printed', async () => {
-  for (const broken of [`{ "env": "${KEY}" `, `["${KEY}"]`, `{ "permissions": "${KEY}" }`, `{ "permissions": { "allow": "${KEY}" } }`]) {
+  // The parser's own error quotes the text around the unquoted one.
+  for (const broken of [`{ "env": "${KEY}" `, `{ "env": ${KEY} }`, `["${KEY}"]`, `{ "permissions": "${KEY}" }`, `{ "permissions": { "allow": "${KEY}" } }`]) {
     const { run, text } = person(broken);
     for (const word of ['add', 'remove']) {
       const { code, said } = await run([word], 'yes');
       assert.equal(code, 1, broken);
       assert.match(said, /\nNEXT: /);
-      assert.ok(!said.includes(KEY.slice(3)), broken);
+      assert.ok(!said.includes('sk-made'), broken);
       assert.equal(text(), broken);
     }
   }
   const { said } = await person(written).run([]);
   assert.ok(!said.includes(KEY));
+});
+
+// Holds brigade-service C197.
+test('GRIM-818: a file whose bytes are not UTF-8 is left as it is, since a rewrite would lose them', async () => {
+  const { run, file } = person();
+  const bytes = Buffer.from('{ "name": "caf\xe9" }', 'latin1');
+  writeFileSync(file, bytes);
+  assert.equal((await run(['add'], 'yes')).code, 1);
+  assert.deepEqual(readFileSync(file), bytes);
 });
 
 // Holds brigade-service C197.
@@ -145,6 +146,10 @@ test('GRIM-818: a link is followed to its file, which keeps its rights', { skip:
   assert.ok(lstatSync(file).isSymbolicLink());
   assert.ok(allowed().includes(SEND));
   assert.equal(statSync(real).mode & 0o777, 0o640);
+  // One whose file is gone, as when a drive is not there, stays a link.
+  rmSync(real);
+  assert.equal((await run(['add'], 'yes')).code, 1);
+  assert.ok(lstatSync(file).isSymbolicLink());
 });
 
 test("GRIM-818: a wider rule of the person's own stays, and the command says that it is there", async () => {

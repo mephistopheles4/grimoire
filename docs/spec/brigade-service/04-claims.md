@@ -84,11 +84,11 @@ These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../..
 
 **C11.** In Codex, two chats on one connection each see and steer their own members alone, and a call without the chat's model marks is refused every tool but the code tools.
 
-**C196.** `brigade/allow.mts` shows a person the allow rule of each Brigade tool that a lead or a member is offered in Claude Code, but `open_brigade`, with what it ends. No tool marked for the app alone is in the list. `add` writes each to their settings once, by its full name, and `remove` takes out every rule that `add` can write. All else in the file stays. A tool that is offered with no line on what its rule ends fails the check.
+**C196.** `brigade/allow.mts` shows a person the allow rule of each Brigade tool that a lead or a member is offered in Claude Code, but `open_brigade`, with what it ends. No tool marked for the app alone is in the list. `add` writes each that is not there to their settings, by its full name, and `remove` takes out every rule that `add` can write. All else in the file stays. A tool that is offered with no line on what its rule ends fails the check.
 
 **C197.** The command writes only on a typed `yes` in a terminal. It leaves a settings file that it can't read, that has another shape or that changed since it was shown as it is, and prints nothing from a settings file but Brigade's own rules.
 
-**C198.** From Claude Code, the service takes a `status` call with the mod's own input only with the mark that Claude puts on a mod's call.
+**C198.** From Claude Code, the service takes a `status` call with the mod's own input only with the mark that Claude puts on a mod's call. When Claude puts none, `/brigade` and `/brigade browser` say so with the next step and show no page.
 
 ## Starting a member
 

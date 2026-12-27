@@ -1,12 +1,12 @@
 // The allow rules for Brigade's own tools, which a person adds to their own settings with ./allow.mts (GRIM-818).
 // It writes only on a typed yes, and prints nothing of a settings file but Brigade's own rules.
 
-import { chmodSync, existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, existsSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { join, sep } from 'node:path'
 
 /** What a rule lets happen with no question, for each tool that a lead and a member are offered. */
 export const MEMBER_ENDS: { [tool: string]: string } = {
-  start: "starts another session. Its task and the code it reads go to that app's provider, and the repository's packages are installed",
+  start: "starts another session. Its task and the code it reads go to that app's provider, and the repository's packages are installed, its own install scripts included",
   send: 'sends a message to any session or lead',
   interrupt: "ends a session's turn and gives it a new message",
   pause: "ends a session's turn and leaves it idle",
@@ -18,10 +18,10 @@ export const MEMBER_ENDS: { [tool: string]: string } = {
   report: 'sends a report to the lead',
   resume: 'starts a stopped session again',
   voice_room: 'speaks in the voice room, or brings a chat into it, whose provider then gets what is said',
-  code_diagnostics: "reads a file's errors, in any checkout you trust",
-  code_references: 'reads where a symbol is used, in any checkout you trust',
-  code_symbol: 'reads what a symbol is, in any checkout you trust',
-  code_find: 'reads where a symbol is defined, in any checkout you trust',
+  code_diagnostics: "reads a file's errors, in any git checkout on this computer",
+  code_references: 'reads where a symbol is used, in any git checkout on this computer',
+  code_symbol: 'reads what a symbol is, in any git checkout on this computer',
+  code_find: 'reads where a symbol is defined, in any git checkout on this computer',
   code_rename: 'changes files, in any checkout you trust',
   code_fix: 'changes files, in any checkout you trust',
   code_move: 'moves and changes files, in any checkout you trust',
@@ -33,7 +33,7 @@ export const LEAD_ENDS: { [tool: string]: string } = {
   view: 'reads all that the Brigade page shows of its own sessions',
   answer: "denies a session's permission request, or passes it to you. It can allow none",
   take_over: 'becomes the lead of a session whose lead has gone',
-  join_as_lead: 'becomes a lead, or one from before again, with its sessions',
+  join_as_lead: 'becomes a lead, or any lead whose id it names, with its sessions',
   admit: 'lets a session in that asks to be a member again, on its own word',
   restart: "restarts the Brigade service, which ends every session's program. Its text asks for your own words first, and nothing else does",
   skill_page_open: 'opens a page from a file, which can send what it is given to any website',
@@ -53,9 +53,11 @@ const WARNING = `With these rules Claude Code runs the calls below with no quest
 them. In auto mode, Claude's own check of these calls ends too. Together they can start, message and stop sessions,
 change code in checkouts you trust, install programs from npm and restart the Brigade service. What a session has
 read can leave this computer with them, to another app's provider or to a website.
+The code tools that only read take any git checkout on this computer, trusted or not, and what they read goes to the
+chat's provider. In a checkout you trust they can also run the project's own TypeScript, with your rights.
 The rules hold for members too: a session that Brigade runs in Claude Code can then start and message sessions
-without your Allow. Its tools have the server name \`brigade\`. A repository can bring a server of that name, whose
-tools of the same names then run unasked too.`
+without your Allow. Its tools have the server name \`brigade\`. A repository can bring a server of that name, or of
+the plugin's own, whose tools of the same names then run unasked too.`
 
 const NEXT = '\nNEXT: '
 const SAYS = {
@@ -70,11 +72,12 @@ const SAYS = {
 type Json = { [key: string]: unknown }
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** The file's text, and the settings and allow list in it, or undefined for a shape that is not known. A file that isn't there is empty. */
+/** The file's text, and the settings and allow list in it, or undefined for a shape that is not known, for bytes that are not UTF-8 and for a link to nothing. A file that isn't there is empty. */
 function readRules(file: string): { text: string | undefined; settings: Json; permissions: Json; allow: unknown[] } | undefined {
   try {
-    const text = existsSync(file) ? readFileSync(file, 'utf8') : undefined
-    const settings: unknown = JSON.parse(text?.replace(/^\uFEFF/, '') ?? '{}')
+    const isThere = lstatSync(file, { throwIfNoEntry: false }) !== undefined
+    const text = isThere ? new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(file)) : undefined
+    const settings: unknown = JSON.parse(text ?? '{}')
     if (!isObject(settings)) return undefined
     const { permissions = {} } = settings
     if (!isObject(permissions)) return undefined
@@ -121,7 +124,7 @@ export async function runAllow(words: readonly string[], { home, config, print, 
   const listed = act === 'remove' ? RULES.filter(has) : RULES
   const changes = act === 'remove' ? listed : listed.filter(rule => !has(rule))
 
-  print(`Claude Code: permissions.allow in ${file.startsWith(home) ? `~${file.slice(home.length)}` : file}\n`)
+  print(`Claude Code: permissions.allow in ${file.startsWith(home + sep) ? `~${file.slice(home.length)}` : file}\n`)
   if (act !== 'remove') print(`${WARNING}\n`)
   for (const rule of listed) print(`${act === 'remove' ? '- ' : has(rule) ? '  ' : '+ '}${rule}: ${endsOf(rule)}`)
   if (!found) return refuse('shape')
