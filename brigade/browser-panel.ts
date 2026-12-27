@@ -97,6 +97,17 @@ export async function showInPane($: EngineInterface, link: string): Promise<bool
 /** Whether `/brigade`'s args ask for the panel in a browser. */
 export const isBrowserCommand = (args: unknown): boolean => typeof args === 'string' && args.trim().toLowerCase() === 'browser'
 
+/** Whether `/brigade`'s args ask how to allow Brigade's own tools. */
+export const isAllowCommand = (args: unknown): boolean => typeof args === 'string' && args.trim().toLowerCase() === 'allow'
+
+/** What `/brigade allow` answers: the command for a person to run. Nothing here runs it (GRIM-818). */
+export const allowSays = (root: string): string =>
+  `To stop the question before each call of a Brigade tool, run this in a terminal of your own:
+
+node "${root}/brigade/allow.mts" add
+
+It shows each rule and what it ends, and writes them once you type yes. "remove" in place of "add" takes them out.`
+
 /** The owner typed it over Remote Control: a browser here would leave a signed-in page where nobody is, so they get a link for their phone (GRIM-712). */
 export const isTypedAway = (origin: unknown): boolean => (origin as { kind?: unknown } | null | undefined)?.kind === 'bridge'
 

@@ -1614,7 +1614,7 @@ export function keyService(w: World, { keyAsks = 0 } = {}) {
   }
   return s
 }
-export const NO_SUCH_WORDS = 'Nothing was done: `/brigade` does not take those words.\nNEXT: type /brigade alone to open the Brigade page, or /brigade manual, auto or turbo to set the level.'
+export const NO_SUCH_WORDS = 'Nothing was done: `/brigade` does not take those words.\nNEXT: type /brigade alone to open the Brigade page, /brigade manual, auto or turbo to set the level, or /brigade allow to stop the questions before Brigade\'s tools.'
 // /brigade with its args and origin: the owner's own at the prompt by default, any other by its kind, or none.
 export const typedBrigade = ($: any, args = '', kind: string | null = 'composer') =>
   $.command.run({ command: 'brigade', args, ...(kind === null ? {} : { origin: kind === 'plugin' ? { kind, name: 'other' } : { kind } }) })

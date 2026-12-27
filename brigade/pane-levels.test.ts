@@ -951,7 +951,7 @@ test('GRIM-172: /brigade has its gray hint, and its words join the rows of other
   const w = await decisionsPane(on, $)
   await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
   await w.clock.settle()
-  expect(w.hints.get('brigade')).toBe('[manual | auto [goal] | turbo <goal> | browser]')
+  expect(w.hints.get('brigade')).toBe('[manual | auto [goal] | turbo <goal> | browser | allow]')
   const rows = async (text: string, token: string) =>
     (await ($ as any).prompt.autocomplete({ text, cursor: text.length, token, start: text.length - token.length })).suggestions.map((r: any) => r.text)
   expect(await rows('/brigade t', 't')).toEqual(['other', 'turbo'])
@@ -1305,6 +1305,8 @@ test('C1: /brigade with args that are not level does nothing, and says what to t
   const seen = submits(on)
   await start($)
   expect((await typedBrigade($, 'roster please')).text).toBe(NO_SUCH_WORDS)
+  // It names the command in this copy of the plugin, and runs nothing.
+  expect((await typedBrigade($, 'Allow ')).text).toMatch(/\nnode "[^"\n]+\/brigade\/allow\.mts" add\n/)
   await sent(w)
   expect(seen).toEqual([])
 })
