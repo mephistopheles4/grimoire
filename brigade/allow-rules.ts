@@ -34,11 +34,11 @@ export const LEAD_ENDS: { [tool: string]: string } = {
   answer: "denies a session's permission request, or passes it to you. It can allow none",
   take_over: 'becomes the lead of a session whose lead has gone',
   join_as_lead: 'becomes a lead, or any lead whose id it names, with its sessions',
-  admit: 'lets a session in that asks to be a member again, on its own word',
-  restart: "restarts the Brigade service, which ends every session's program. Its text asks for your own words first, and nothing else does",
+  admit: 'lets a session in that asks to be a member again, with no check but what it says of itself',
+  restart: "restarts the Brigade service, which ends every session's program. Only the tool's own description tells the model to wait for your words",
   skill_page_open: 'opens a page from a file, which can send what it is given to any website',
   skill_page_read: 'reads what you entered on a page',
-  skill_page_act: 'works a page, and gives it text',
+  skill_page_act: 'changes a page that is open, and puts text in it',
   skill_page_wait: 'waits for what you do on a page',
   skill_page_close: 'closes a page',
 }
@@ -55,15 +55,15 @@ change code in checkouts you trust, install programs from npm and restart the Br
 read can leave this computer with them, to another app's provider or to a website.
 The code tools that only read take any git checkout on this computer, trusted or not, and what they read goes to the
 chat's provider. In a checkout you trust they can also run the project's own TypeScript, with your rights.
-The rules hold for members too: a session that Brigade runs in Claude Code can then start and message sessions
-without your Allow. Its tools have the server name \`brigade\`. A repository can bring a server of that name, or of
+The rules also hold for the sessions that Brigade runs in Claude Code, its members: they can then start and message
+sessions without asking you on the Brigade page. Their tools have the server name \`brigade\`. A repository can bring a server of that name, or of
 the plugin's own, whose tools of the same names then run unasked too.`
 
 const NEXT = '\nNEXT: '
 const SAYS = {
-  usage: `allow: not a word this command knows.${NEXT}Run allow.mts alone to look, or with add or remove.`,
+  usage: `allow: a word is not known, or the words don't go together.${NEXT}Run allow.mts alone to look, or with add or remove.`,
   none: `allow: Claude Code has no settings folder here.${NEXT}Start Claude Code once, or set CLAUDE_CONFIG_DIR as Claude Code has it, and run this again.`,
-  shape: `allow: the settings file can't be read, or its allow list is not one this command knows. Nothing was changed.${NEXT}Repair the file, or add the rules above to permissions.allow yourself.`,
+  shape: `allow: the settings file can't be read, or its allow list is not one this command knows. Nothing was changed.${NEXT}Repair the file, and run the command again.`,
   terminal: `allow: nobody can say yes here, so nothing was changed.${NEXT}Run the same command yourself in a terminal window.`,
   changed: `allow: the settings file changed while this waited. Nothing was changed.${NEXT}Run the command again.`,
   failed: `allow: the settings file can't be written. Nothing was changed.${NEXT}Check that you may write in its folder, and run the command again.`,
@@ -133,7 +133,7 @@ export async function runAllow(words: readonly string[], { home, config, print, 
   if (act === 'show') return print(`\n+ marks a rule that is not there. "add" writes them, and "remove" takes all of them out, also one that you added by hand.`), 0
 
   if (!ask) return refuse('terminal')
-  const answer = await ask(`\n${act === 'add' ? 'Add' : 'Take out'} these ${changes.length} rules? Type yes: `)
+  const answer = await ask(`\n${act === 'add' ? 'Add' : 'Take out'} these ${changes.length} rules?${act === 'add' ? ' What they let happen is at the top.' : ''} Type yes: `)
   if (answer.trim() !== 'yes') return print('Nothing was changed.'), 0
   if (readRules(file)?.text !== found.text) return refuse('changed')
   const allow = act === 'add' ? [...found.allow, ...changes] : found.allow.filter(rule => !changes.includes(rule as string))

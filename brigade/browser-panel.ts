@@ -48,6 +48,9 @@ export const BROWSER_SAYS = {
 export const noKeySays = (isCopyOff: boolean): string =>
   `No browser was opened: this session can't show itself in the panel, as the Brigade service gave it no key.\nNEXT: ${keyStepSays(isCopyOff)} Then try again.`
 
+/** A refusal of the service's as the owner reads it, with its next step where it has one. */
+export const refusalSays = ({ refused, next }: { refused: string; next?: string }): string => `${refused.replace(/\.$/, '')}.${next === undefined ? '' : `\nNEXT: ${next}`}`
+
 /** One call for a page in a browser. Undefined when it failed on its way or in the service. */
 export async function askPage($: EngineInterface, engine: { config: string } & ({ browser: BrowserInput } | { voice: VoiceInput })): Promise<BrowserAnswer | { refused: string; next?: string } | undefined> {
   return browserAnswer(await askStatus($, engine))

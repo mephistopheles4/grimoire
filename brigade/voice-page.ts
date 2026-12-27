@@ -2,7 +2,7 @@ import { atom, read } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
 import {
-  BROWSER_SAYS, PANE_TOOL, SHOW_TOOL, askPage, hasPane, isTypedAway, showInPane,
+  BROWSER_SAYS, PANE_TOOL, SHOW_TOOL, askPage, hasPane, isTypedAway, refusalSays, showInPane,
 // @ts-ignore TS5097: Node needs the extension.
 } from './browser-panel.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -130,7 +130,7 @@ export async function openVoicePage($: EngineInterface, inDefault = false, setup
   if (!inDefault && (await openInPane($, at, setup))) return VOICE_SAYS.beside
   const answer = await ask($, at, { open: { session: at.id, ...(setup && { setup }) } })
   if (answer === undefined) return BROWSER_SAYS.noAnswer
-  if ('refused' in answer) return answer.refused.endsWith('.') ? answer.refused : `${answer.refused}.`
+  if ('refused' in answer) return refusalSays(answer)
   return answer.said ?? BROWSER_SAYS.updating
 }
 

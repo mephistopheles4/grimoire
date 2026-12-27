@@ -516,8 +516,8 @@ export const OWNER_NAME_SAYS = {
 /** Why the mod of a Claude Code lead, or a press for one, was refused (brigade-panel C31 and C102). */
 export const SEAT_REFUSALS = {
   client: 'only the Brigade mod of a Claude Code session may ask for this',
-  /** The owner reads this in place of the page when a new Claude Code no longer marks the mod's calls (brigade-service C198). */
-  mark: "the Brigade page can't show this chat: the Brigade service can't tell the plugin's calls from Claude's in this version of Claude Code, so it takes none",
+  /** For any call from Claude Code without the mod's mark, Claude's own among them: a new Claude Code can mark the mod's calls in a way that looks like Claude's, and the owner then reads this in place of a page (brigade-service C198). */
+  mark: "this call did not come marked as the grimoire plugin's, and the Brigade service takes it from Claude Code only with that mark",
   session: 'session: not an id that a Claude Code session can have in the panel',
   seat: 'seat: this connection has none with that key',
   state: 'input: not what the Brigade mod sends',
@@ -1001,7 +1001,7 @@ export const PANEL_REFUSAL_NEXTS = {
 
 export const SEAT_REFUSAL_NEXTS = {
   client: 'Leave this call to the Brigade mod.',
-  mark: 'Update grimoire and start Claude Code again. Claude itself leaves this call to the plugin.',
+  mark: 'If you typed a command and read this, update grimoire and start Claude Code again: this version of Claude Code can be newer than the plugin knows.',
   session: 'Send the id of a Claude Code session.',
   seat: 'Reload the Brigade mod so it opens a new seat, and send the key that seat gives.',
   state: 'Send what the Brigade mod sends.',
