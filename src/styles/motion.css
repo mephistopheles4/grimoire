@@ -14,7 +14,7 @@ a{transition:color var(--mo-fast) var(--vl-ease),text-decoration-color var(--mo-
 /* A plate lifts off its table when the pointer is on anything that opens its skill. The link stays still; only
    its sheet moves, so the target never slides out from under the pointer. */
 .fig{transition:transform 160ms var(--vl-ease),box-shadow 160ms var(--vl-ease)}
-:is(.art a,.hero>a,.sheet a):hover .fig,
+:is(.art a,.hero>a,.sheet a,.sheets a):hover .fig,
 .plate:has(h2 a:hover,.go a:first-child:hover) .art .fig{box-shadow:var(--mo-lift);transition-duration:240ms;transition-timing-function:var(--mo-out)}
 
 /* The band: picking an agent types its commands out, one line after the other, and only then do the boxes under
@@ -49,7 +49,7 @@ a{transition:color var(--mo-fast) var(--vl-ease),text-decoration-color var(--mo-
 
 @media (prefers-reduced-motion:no-preference){
   html{scroll-behavior:smooth}
-  :is(.art a,.hero>a,.sheet a):hover .fig,
+  :is(.art a,.hero>a,.sheet a,.sheets a):hover .fig,
   .plate:has(h2 a:hover,.go a:first-child:hover) .art .fig{transform:translateY(-4px)}
 
   /* Typing: 480 ms a line on a curve that starts and settles softly, the second line taking over as the first ends.

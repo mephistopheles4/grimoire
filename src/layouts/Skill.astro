@@ -1,6 +1,7 @@
 ---
 // A skill's page: its plate at the top, its line, then the page's own sections,
 // its example pages, and a pointer to the README that documents it in full.
+// A skill with sheets shows the first beside its text and folds the others.
 import Page from './Page.astro';
 import { SKILLS, NUMERALS, MARKS, EXAMPLES, BLOB, url, gallery } from '../site.js';
 import '../styles/doc.css';
@@ -30,24 +31,36 @@ const mark = MARKS[slug].replace('<svg ', '<svg class="mk" aria-hidden="true" fo
       <h1><Fragment set:html={mark} />{slug}</h1>
       <p class="say">{s.say}</p>
     </div>
-    <div class="body">
-      <slot />
+    <div class:list={['body', s.sheets && 'read']}>
+      {s.sheets ? <div class="stack lead"><slot /></div> : <slot />}
+      {examples.length > 0 && (
+        <section class="more" aria-labelledby="more-title">
+          <h2 id="more-title">Pages {slug} has made</h2>
+          <ul>
+            {examples.map(([name, e]) => <li><a href={gallery(name)}>{e.title}<span class="what">{e.say}</span></a></li>)}
+          </ul>
+        </section>
+      )}
+      {s.sheets && (
+        <section class="sheet" aria-labelledby="sheet-title">
+          <h2 id="sheet-title">How to read the page</h2>
+          <p>{s.sheetText} <a href={url(s.sheets[0].src)}>Open the drawing</a></p>
+          <a href={url(s.sheets[0].src)} tabindex="-1"><img class="fig" src={url(s.sheets[0].src)} width={s.sheets[0].w} height={s.sheets[0].h} alt={s.sheets[0].alt} loading="lazy" decoding="async" /></a>
+          <ol class="vh">{s.parts.map(([name, what]) => <li>{name}: {what}</li>)}</ol>
+        </section>
+      )}
+      {s.sheets && (
+        <section class="wide" aria-labelledby="rest-title">
+          <h2 id="rest-title">What the page hides until a click, and its tour</h2>
+          <details>
+            <summary>Two more drawings: the hidden panes, and the tour stop by stop</summary>
+            <div class="sheets">
+              {s.sheets.slice(1).map(p => <a href={url(p.src)}><img class="fig" src={url(p.src)} width={p.w} height={p.h} alt={`${p.alt} Opens the drawing.`} loading="lazy" decoding="async" /></a>)}
+            </div>
+          </details>
+        </section>
+      )}
     </div>
-    {s.sheet && (
-      <section class="sheet" aria-labelledby="sheet-title">
-        <h2 id="sheet-title">How to read the page</h2>
-        <p>{s.sheetText}</p>
-        <a href={url(s.sheet.src)}><img class="fig" src={url(s.sheet.src)} width={s.sheet.w} height={s.sheet.h} alt={s.sheet.alt} loading="lazy" decoding="async" /></a>
-      </section>
-    )}
-    {examples.length > 0 && (
-      <section class="more" aria-labelledby="more-title">
-        <h2 id="more-title">Pages {slug} has made</h2>
-        <ul>
-          {examples.map(([name, e]) => <li><a href={gallery(name)}>{e.title}<code>{name}</code></a></li>)}
-        </ul>
-      </section>
-    )}
     <p class="readme">Everything else, from each setting to its known limits, is in <a href={`${BLOB}skills/${slug}/README.md`}>{slug}’s README</a>.</p>
   </main>
 </Page>
