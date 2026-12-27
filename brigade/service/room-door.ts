@@ -459,7 +459,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   /** The owner's own name that the link of now takes, or undefined for the address: the join code counts on that way alone. */
   let linkName: string | undefined
   let server: https.Server | undefined
-  let at: { address: string; name?: string } | undefined
+  let at: Extract<Network, { address: string }> | undefined
   let hosts: string[] = []
   let cert: { endsAt: number; sha256: string } | undefined
   let seenInterfaces = interfaces()
@@ -612,6 +612,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   /**
    * Whether the computer slept since the last look. Then what listens closes at once, outside the queue, and a new check
    * waits its turn. Every look, check and new connection asks, since after a sleep any of them can come first.
+   * On Windows it closes nothing and answers false: there a sleep only counts as a move, so the next check reads the network.
    */
   function hasSlept(): boolean {
     const gap = Math.abs(now() - lookedAt)
@@ -656,7 +657,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
    */
   async function placeForOn(): Promise<Read | undefined> {
     const begun = sleeps
-    const from = { seen: interfaces(), moves }
+    const before = { seen: interfaces(), moves }
     const network = await networkForOn()
     const isSure = !hasSlept() && sleeps === begun
     const place = isSure && !('refused' in network) ? network.place : undefined
@@ -668,7 +669,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       kept = place
     }
     isDropped = !isSure
-    return isSure ? { network, ...from } : undefined
+    return isSure ? { network, ...before } : undefined
   }
 
   /** Listens when the switch is on and this network allows, and says why not when it doesn't. `given` is what `on` has just read. */
@@ -700,23 +701,25 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     const isStale = () => hasSlept() || sleeps !== begun
     if (isStale()) return
     /** The network of the open room, while nothing says that the computer moved. */
-    const still = () => (server && !mayHaveMoved && interfaces() === atInterfaces ? at : undefined)
-    const from = given ?? { seen: interfaces(), moves }
-    const fresh = !oneNetwork && now() - readAt < (options.rereadMs ?? REREAD_MS) ? still() : undefined
-    let network = given?.network ?? fresh ?? (await networkNow())
+    const unmoved = () => (server && !mayHaveMoved && interfaces() === atInterfaces ? at : undefined)
+    const before = given ?? { seen: interfaces(), moves }
+    // Where Windows marks the network, the last good read still counts for a while, and none is made.
+    const notDue = !oneNetwork && now() - readAt < (options.rereadMs ?? REREAD_MS) ? unmoved() : undefined
+    let network = given?.network ?? notDue ?? (await networkNow())
     if (isStale()) return
     // A slow or failed read closes no room by itself. A place without the router's hardware address holds only while it is seen.
-    const held = 'refused' in network && network.refused === 'unread' && (!oneNetwork || kept?.hardware !== undefined) ? still() : undefined
-    if (held) network = held
+    const borne = 'refused' in network && network.refused === 'unread' && (!oneNetwork || kept?.hardware !== undefined) ? unmoved() : undefined
+    if (borne) network = borne
     const refused = refusalOn(network)
     if ('refused' in network || refused) {
       stop(refused ?? 'unread')
       why = refused
       return
     }
-    if (!fresh && !held) {
-      if (moves === from.moves) mayHaveMoved = false
-      atInterfaces = from.seen
+    const isReadWell = !notDue && !borne
+    if (isReadWell) {
+      if (moves === before.moves) mayHaveMoved = false
+      atInterfaces = before.seen
       readAt = now()
     }
     const isUp = server !== undefined && at?.address === network.address && at.name === network.name
@@ -1045,6 +1048,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
         if (lock.elsewhere()) return { ...status(), why: 'host' as const }
         hasSlept()
         setSwitch(true)
+        // A press reads the network again, also when the room is open.
         readAt = -Infinity
         await check(oneNetwork ? await placeForOn() : undefined)
         changed()

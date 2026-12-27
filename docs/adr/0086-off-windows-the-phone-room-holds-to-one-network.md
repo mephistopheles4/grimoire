@@ -15,6 +15,8 @@ reaches the computer there, as on Windows.
   computer's address and range, the router's address and, when the system knows
   it, the router's hardware address. When one of them changes, the room closes.
   Back on that network it opens again.
+  A read that fails closes nothing by itself, while this computer's addresses are the
+  same, it did not sleep and the router's hardware address is known.
   Turned on at another network, it forgets who joined by its address before: they
   join again with the new code.
 - **A phone that joined by the owner's own name stays joined.** That name's certificate
@@ -50,6 +52,8 @@ reaches the computer there, as on Windows.
   code stands before the chat, and the limits on connections and wrong codes count by
   address.
 - A network built to copy the one it was turned on for is taken for it.
+- While the reads of the network fail, the room stays open on another network that
+  gives the same address.
 - A phone taken while unlocked, or a key taken at a certificate warning that someone
   clicked past and then used to join by name, lasts until the owner removes that phone,
   and so does each device it let in. Turning the room off ends none of them.
@@ -81,3 +85,5 @@ reaches the computer there, as on Windows.
   room had closed before TLS. The owner: "We should just allow joins from anywhere."
 - **2026-12-26.** GRIM-792 kept the phones that joined by name, with that cost
   written out. The owner's yes to it was relayed by the lead.
+- **2026-12-27.** GRIM-830 let the room outlive a read that fails. On a busy computer
+  such reads had closed it by themselves.

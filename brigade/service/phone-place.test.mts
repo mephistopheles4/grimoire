@@ -721,7 +721,7 @@ test('M9, M10: each host holds to one network on macOS and Linux, and not on Win
   }
 });
 
-// Holds incantation C70.
+// Holds incantation C70 and C91.
 test('GRIM-830: a slow or failed read closes no room on its one network, but for one after a change of address', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const { access, held } = await serve();
@@ -745,7 +745,7 @@ test('GRIM-830: a slow or failed read closes no room on its one network, but for
   await until(() => isClosedFor(access, 'moved'), 'another network closes it at once');
 });
 
-// Holds incantation C70.
+// Holds incantation C70 and C91.
 test('GRIM-830: a change of address while on reads the network counts, so a read that then fails closes the room', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const { access, held } = await serve({ on: false });
