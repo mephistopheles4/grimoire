@@ -28,6 +28,13 @@ export const DEFAULT_NAME = 'Wisp'
 export const RETIRED_CUES: readonly string[] = Object.freeze(['Mm-hmm.'])
 
 export const WISP_CUES = Object.freeze([
+  'Sparkling.',
+  'Zipping along.',
+  'Buzzing about.',
+  'Flying by.',
+  'Conjuring.',
+  'Chasing a spark.',
+  'Weaving a spell.',
   'Listening.',
   'One sec.',
   'Let me see.',
@@ -44,8 +51,8 @@ export const WISP_CUES = Object.freeze([
 export const FAMILIAR_PRESETS: Readonly<Record<PresetKey, { readonly label: string; readonly note: string; readonly cues: readonly string[] }>> = Object.freeze({
   wisp: Object.freeze({
     label: 'Wisp',
-    note: 'Warm and attentive',
-    cues: Object.freeze(['Listening.', 'One sec.', 'Let me see.', 'On it.', 'Pondering.']),
+    note: 'Magical, with a little play',
+    cues: Object.freeze(['Sparkling.', 'Zipping along.', 'Buzzing about.', 'Flying by.', 'Conjuring.', 'Chasing a spark.', 'Weaving a spell.']),
   }),
   crisp: Object.freeze({
     label: 'Crisp',

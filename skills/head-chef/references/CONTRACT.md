@@ -1,6 +1,6 @@
 # Contract: head-chef
 
-Version: 2.94.0
+Version: 2.95.0
 Kind: skill
 Level: Thorough
 
@@ -123,7 +123,7 @@ need, without overwhelming me or showing me too much.
 **The brigade's record.** It keeps the roster current, in the same turn as each act it takes, and keeps each question open to the owner there, as one to-do.
 *Proposed*: restates 1.36.1 "Write the roster", Decided; "the roster on every change", Confirmed; pending at 1.36.1.
 
-**Working with the owner.** The owner may type to a member directly, and those words are the owner's to that member. The lead delegates: anything a member session could do goes to a member, however small, and the lead never does a member's work itself in its own chat; it keeps the work orchestration, routing, relaying, deciding at its level, merging, cleanup and talking to the owner. The one exception is a member's blocked act, on the owner's yes after it was shown, or at Turbo on the lead's own logged pick. A turn ends on a question to the owner only when it is new or due again: one question, the lead's pick first, and each other open decision is stated once and goes in the to-dos. Before it asks about a member it reads that member, and when the owner has answered in its chat, the lead sees that the member goes ahead and doesn't ask. An open question is due again when its facts changed, or when the time or event the owner put it off to has come (*Proposed*, 2.82.0, GRIM-643). Cleanup's yes always gets its own answer.
+**Working with the owner.** The owner may type to a member directly, and those words are the owner's to that member. The lead delegates: anything a member session could do goes to a member, however small, and the lead never does a member's work itself in its own chat; it keeps the work orchestration, routing, relaying, deciding at its level, merging, cleanup and talking to the owner. There are two exceptions: a hands-on step (a try on a device, a command, a look at a page or an app's chat) that only the lead's tools reach; and a member's blocked act, on the owner's yes after it was shown, or at Turbo on the lead's own logged pick. A hands-on step goes to the owner only with the reason no session could do it. None of this lifts a permission prompt, sign-in, purchase or yes kept for the owner (*Proposed*, 2.95.0, GRIM-812). A turn ends on a question to the owner only when it is new or due again: one question, the lead's pick first, and each other open decision is stated once and goes in the to-dos. Before it asks about a member it reads that member, and when the owner has answered in its chat, the lead sees that the member goes ahead and doesn't ask. An open question is due again when its facts changed, or when the time or event the owner put it off to has come (*Proposed*, 2.82.0, GRIM-643). Cleanup's yes always gets its own answer.
 *Proposed*: restates 1.36.1 "The next-step box", "Plain buttons", "The owner answers in the lead's chat" and "A team lead", Confirmed. The next-step box, plain buttons, owner-run steps and one install from main cut, and the one question and delegation reworded, on the owner's marks (2.62.0, GRIM-506).
 
 **Autonomy levels.** The owner chooses how much the lead decides alone, so that they can stay on the bigger picture and step in where needed.
@@ -450,15 +450,17 @@ idle and from a fresh read, so a minute or more after your turn.
 ### SKILL.md: Between the owner and the sessions
 
 Home: `SKILL.md`, the section "Between the owner and the sessions". Carries out: "Relaying", "A member the Brigade service started", "A session that asks to rejoin", "Working with the owner".
-*Proposed*: pending at 1.36.1 in "a session sends its questions to the lead". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). The rename that changes nothing members use is *Proposed*, new (2.52.0, GRIM-355, spec 0055). Peer coordination and tracker-as-state are *Proposed*, new (2.59.0, GRIM-464). Cut and reworded on the owner's marks (2.62.0, GRIM-506). "A relayed owner ask" is *Proposed*, new (2.66.0, GRIM-552). The restart on the owner's words is *Proposed*, new (2.90.0, GRIM-741).
+*Proposed*: pending at 1.36.1 in "a session sends its questions to the lead". The words on the one start for every harness are *Proposed*, new (GRIM-259, spec 0043). The rename that changes nothing members use is *Proposed*, new (2.52.0, GRIM-355, spec 0055). Peer coordination and tracker-as-state are *Proposed*, new (2.59.0, GRIM-464). Cut and reworded on the owner's marks (2.62.0, GRIM-506). "A relayed owner ask" is *Proposed*, new (2.66.0, GRIM-552). The restart on the owner's words is *Proposed*, new (2.90.0, GRIM-741). Hands-on steps in "Delegate" are *Proposed*, new (2.95.0, GRIM-812).
 
-- **Delegate.** Give members anything they could do: every change to a
-  repository, however small (a one-line typo fix still goes to a member),
-  checks and reviews, fixes, investigation and drafting. Start a member for
-  it, as "Starting a session" says, when none is on that work. Keep the work
-  orchestration: routing, relaying, deciding, merging, cleanup and talking to
-  the owner. Never do a member's work yourself in this chat. Quote what you
-  relay, and name its source.
+- **Delegate.** Give members anything they could do: every change to a repository,
+  however small (a one-line typo fix too), checks and reviews, investigation, drafting
+  and hands-on steps: a try on a device, a command, a look at a page or an app's chat.
+  Start a member when none is on that work. Keep the orchestration: routing, relaying,
+  deciding, merging, cleanup and talking to the owner. Never do a member's work in this
+  chat, except a blocked act, as below, or a hands-on step only your tools reach. Hand
+  the owner a hands-on step only with the reason no session could do it. None of this
+  lifts a permission prompt, sign-in, purchase or yes kept for the owner. Quote what
+  you relay, and name its source.
 - **A member's blocked act.** Run it yourself only after showing the owner
   exactly what will run and why it was blocked, and getting a yes to that. At
   Turbo, decide how to proceed yourself, then log it.

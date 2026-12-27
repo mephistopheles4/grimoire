@@ -534,7 +534,7 @@ const quietForCue = async (r: Rig) => {
 
 // Holds incantation C19.
 test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue echo, and room: group metadata', async t => {
-  const { isNameAddressed, settingsPath } = await import('../skills/incantation/scripts/lib.mjs');
+  const { FAMILIAR_PRESETS, isNameAddressed, settingsPath } = await import('../skills/incantation/scripts/lib.mjs');
   const { openPhoneSound, openSharedSound, PAGE_HOLDER } = await import('../brigade/service/phone-sound.ts');
   const { reloadMic } = await import('../brigade/service/mic.ts');
   const { mkdtempSync, mkdirSync, rmSync } = await import('node:fs');
@@ -634,7 +634,7 @@ test('room peer count (u frame), isNameAddressed, group name-gated cues, 4s cue 
   const meta = JSON.parse(readFileSync(phonePath(r.home), 'utf8'));
   assert.equal(meta.room, 1, 'C10: run/phone advertises room: 1');
   assert.equal(meta.pipe_version, 2, 'C10: PIPE_VERSION stays 2');
-  await until(() => r.engine.spun === 5, 'default Wisp cues synthesized');
+  await until(() => r.engine.spun === FAMILIAR_PRESETS.wisp.cues.length, 'default Wisp cues synthesized');
 
   const shared = openSharedSound({ home: r.home });
   t.after(() => shared.close());
