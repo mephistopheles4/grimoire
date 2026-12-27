@@ -20,10 +20,10 @@ spoken of. Every person, name, file and page in it is made up.
 ## Pace, light and walks
 
 Each thing that happens gets a moment of its own: it is named, it happens, it stands long enough to be read, and then the
-next one starts. The room comes from pauses. No voice is sped up or slowed down.
+next one starts. The room comes from pauses. No recording is sped up or slowed down.
 
 The room that is spoken of is lit, and the others are dim. Robin and Sam are one figure each, and walk from room to room
-through the doors. The camera waits until a walk is over.
+through the doors. The camera waits until a walk from one room to another is over.
 
 "A minute earlier" shows Robin leaving the pot, walking to the desk and sitting down. The walk starts where scene 1 left
 Robin, so the eye follows one person from the kitchen to the computer, and the label says when. Starting the scene with
