@@ -483,7 +483,7 @@ removal command. The stop's guards and their order run in `brigade/tool-start-st
 module, `brigade/reminder.ts`, is the sixth: `tests/brigade-reminder.test.mts`
 imports it to check that a send after the last `set_roster` owes an update and
 which sends carry a message, and the two compaction lines, the
-shared exception string, the 0.9 margin and the once-per-cycle state, the level-3 note's parts, what a note that did not land leaves owed, and the waiting-member note's lines; it also reads `SKILL.md` for the section the notes point to. The background start tool's rules
+shared exception string, the 0.9 margin and the once-per-cycle state, the level-3 note's parts, what a note that did not land leaves owed, and the waiting-member note's lines; it also reads `SKILL.md` for the section the notes point to. The start tool's rules
 module, `brigade/start.ts`, is the seventh: `tests/brigade-start.test.mts`
 imports it to check the start tool's input rules, and its fixed words against the module's own. A card's
 quick action module, `brigade/quick.ts`, is the eighth:

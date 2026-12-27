@@ -60,7 +60,7 @@ You lead from one of these apps when `open_brigade` is among your tools and no
   is not in the form of a Codex chat, tell the owner in plain words that Codex has
   changed or that this kind of chat can't lead, and to update grimoire.
 - **Starting and stopping.** Start a member with the server's `start`, in place of
-  `start_background_session`, with the fields `references/starting.md` names (including
+  `start_member`, with the fields `references/starting.md` names (including
   optional `stage` and `tier` when the owner's configuration uses them) and a
   `harness`: `claude-code`, `codex`, `antigravity`, or an agent the service's
   settings file names. The harness comes from the owner's words or process, as the

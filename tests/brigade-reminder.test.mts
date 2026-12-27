@@ -18,7 +18,7 @@ test('a send after the last set_roster gets the reminder, so the order counts', 
 });
 
 // Holds brigade-panel C16.
-test('a background start after the last set_roster gets the reminder too, and set_roster clears it', () => {
+test('a start after the last set_roster gets the reminder too, and set_roster clears it', () => {
   const t = { owed: false };
   tally(t, 'start');
   assert.equal(endTurn(t), REMINDER_LINE);
