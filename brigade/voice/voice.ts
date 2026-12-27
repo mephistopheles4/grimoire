@@ -8,7 +8,7 @@ import { homedir } from 'node:os'
 import type { Mic } from '../service/mic.ts'
 import { APPS } from '../apps.mjs'
 import { doingWords, forgetStep, nextLine, NOTHING_SAID, SHAPES } from '../progress.ts'
-import { joinPending, LABEL, MAX_TRIES, relayText, RETRY_MS } from '../voice-relay.ts'
+import { joinPending, LABEL, MAX_TRIES, relayText, RETRY_MS, ROOM_TALK } from '../voice-relay.ts'
 import type { Listener } from './listener.ts'
 import { readWispSettings } from './settings.ts'
 
@@ -85,11 +85,11 @@ const LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 export const randomMark = (length: number) => Array.from({ length }, () => LETTERS[randomInt(LETTERS.length)]).join('')
 
 /** A line that went out to the chat, without its words. A lost one may not have arrived. */
-type Line = { n: number; id: string; hasWords: boolean; hasTurn: boolean; isLost: boolean; isTold: boolean }
+type Line = { n: number; id: string; hasWords: boolean; hasTurn: boolean; isRoomTalk: boolean; isLost: boolean; isTold: boolean }
 /** The line the page is sending. `dropped` is how many lost ones it tells of, and `asked` the say-back that it may answer. */
 type Current = { line: Line; text: string; heard: string[]; dropped: number; asked: number | undefined; isGiven: boolean; tries: number; timer?: NodeJS.Timeout }
-/** A delivery that no line holds yet. `turn` counts the deliveries with heard words, and is 0 for one with none. `tag` is its speaker's (docs/spec/incantation/03-modules.md). */
-export type Pending = { text: string; heard: string[]; turn: number; hasWords: boolean; tag: string | null; background: string[] }
+/** A delivery that no line holds yet. `turn` counts the deliveries with heard words, and is 0 for one with none. `tag` is its speaker's (docs/spec/incantation/03-modules.md). `isRoomTalk`: people in a group room talked, and no chat was meant (GRIM-815). */
+export type Pending = { text: string; heard: string[]; turn: number; hasWords: boolean; isRoomTalk: boolean; tag: string | null; background: string[] }
 
 /** Who a delivery's tag names (docs/spec/incantation/03-modules.md): a person on a phone, or undefined for this computer's mic. */
 export type Speaker = { person: string; phone: string }
@@ -233,15 +233,15 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
         return
       }
       taken++
-      take(out.split('\n').map(line => line.trimEnd()).filter(line => line !== '' && !line.startsWith('timing:') && !FROM.test(line)), delivery?.tag ?? null)
+      take(out.split('\n').map(line => line.trimEnd()).filter(line => line !== '' && !line.startsWith('timing:') && !FROM.test(line) && line !== ROOM_TALK), delivery?.tag ?? null, out.split('\n').includes(ROOM_TALK))
     }
   }
 
-  function take(given: string[], tag: string | null): void {
+  function take(given: string[], tag: string | null, isRoomTalk: boolean): void {
     const words = given.flatMap(line => HEARD.exec(line)?.[1] ?? []).map(text => text.replace(/\\(["\\])/g, '$1'))
     // Notices from earlier deliveries are this computer's: they never go under a phone's label (S5.1).
     if (tag !== null && notices.length > 0) {
-      pending.push({ text: relayText(notices.join('\n')), heard: [], turn: 0, hasWords: false, tag: null, background: [] })
+      pending.push({ text: relayText(notices.join('\n')), heard: [], turn: 0, hasWords: false, isRoomTalk, tag: null, background: [] })
       notices = []
     }
     background.push(...given.filter(line => !mayStandBesideWords(line)))
@@ -266,7 +266,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     if (given.includes('say-failed')) unplayed = 'say-failed'
     fallback = given.flatMap(line => /^mic-fallback "(.*)"$/.exec(line)?.[1] ?? [])[0] ?? fallback
     if (words.length > 0 || isReady || isLostTurn) {
-      pending.push({ text: relayText(notices.join('\n')), heard: words.length > 0 ? [spokenText] : [], turn: words.length > 0 ? turns : 0, hasWords: words.length > 0 || isLostTurn, tag, background })
+      pending.push({ text: relayText(notices.join('\n')), heard: words.length > 0 ? [spokenText] : [], turn: words.length > 0 ? turns : 0, hasWords: words.length > 0 || isLostTurn, isRoomTalk, tag, background })
       notices = []
       background = []
     } else {
@@ -356,7 +356,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
     const before = asked
     // A turn of anyone on the call answers a say-back (GRIM-507): whether it is a clear yes is the model's to judge.
     if (asked !== undefined && batch.some(({ turn }) => turn > (asked as number))) asked = undefined
-    const line: Line = { n: lines.length + 1, id: `${lines.length + 1}-${randomMark(4)}`, hasWords: batch.some(({ hasWords }) => hasWords), hasTurn: batch.some(({ turn }) => turn > 0), isLost: false, isTold: false }
+    const line: Line = { n: lines.length + 1, id: `${lines.length + 1}-${randomMark(4)}`, hasWords: batch.some(({ hasWords }) => hasWords), hasTurn: batch.some(({ turn }) => turn > 0), isRoomTalk: batch.every(one => one.isRoomTalk) && batch.length > 0, isLost: false, isTold: false }
     lines.push(line)
     const texts = [...(dropped > 0 ? [`${LABEL} dropped ${dropped}`] : []), ...batch.map(({ text }) => text)]
     const hasReady = texts.some(t => /\bready \d+/.test(t))
@@ -402,7 +402,7 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
 
   /** Words that the listener threw away before any line held them. They count as a lost line. */
   function loseUnseen(): void {
-    lines.push({ n: lines.length + 1, id: `${lines.length + 1}-${randomMark(4)}`, hasWords: true, hasTurn: true, isLost: true, isTold: false })
+    lines.push({ n: lines.length + 1, id: `${lines.length + 1}-${randomMark(4)}`, hasWords: true, hasTurn: true, isRoomTalk: false, isLost: true, isTold: false })
     dropped++
   }
 
@@ -453,8 +453,12 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
 
   // --- no act over words that the model has not read (S5.6) ---
 
-  /** What stands between the model and its act: undefined when it has read all. Tells of a lost line once. */
-  function unread(after: string): string | undefined {
+  /**
+   * What stands between the model and its act: undefined when it has read all. Tells of a lost line once.
+   * A say may go past the talk of a group room, which holds back no answer (GRIM-815). Any other act waits for that too.
+   */
+  function unread(after: string, isSay = false): string | undefined {
+    const isPast = (one: { isRoomTalk: boolean }) => isSay && one.isRoomTalk
     const line = lines.find(({ id }) => id === after)
     if (after !== '' && !line) return 'unknown'
     if (line?.isLost) {
@@ -462,8 +466,8 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
       return 'lost'
     }
     if (line) acknowledge(line)
-    if (current || pending.length > 0) return 'held'
-    if (lines.findLast(({ isLost }) => !isLost) !== line) return 'held'
+    if ((current && !isPast(current.line)) || pending.some(one => !isPast(one))) return 'held'
+    if (lines.findLast(one => !one.isLost && (one === line || !isPast(one))) !== line) return 'held'
     const lost = lines.find(({ n, isLost, isTold }) => isLost && !isTold && n > (line?.n ?? 0))
     if (!lost) return undefined
     lost.isTold = true
@@ -503,10 +507,10 @@ export function startVoice({ chat, key, label, listener, readMic, home = homedir
 
   async function speak({ line, after, goOn, ask }: Say, call: { isOver: boolean }): Promise<string> {
     // An answer that nobody waits for may not use up the one time that a lost line is told.
-    const stops = () => (call.isOver ? 'not heard' : isOn() ? unread(after) : off(after))
+    const stops = () => (call.isOver ? 'not heard' : isOn() ? unread(after, true) : off(after))
     const before = stops()
     if (before) return before
-    const idle = await listener.ask('idle', {}, IDLE_MS)
+    const idle = await listener.ask('idle', { beforeSay: true }, IDLE_MS)
     const meanwhile = stops()
     if (meanwhile) return meanwhile
     if (ask) asked = Infinity
