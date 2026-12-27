@@ -44,9 +44,6 @@ When the owner's words name no route, start a member: a session the Brigade serv
    When the owner's configuration separates stages and tiers, pass `stage` and
    `tier` (omitting `model` and `effort`, or matching what the configuration
    resolves for that harness, stage and tier).
-   When you file the ticket yourself, set the agent of the harness the member
-   runs on there, where the tracker can show one; if you can't, the start prompt
-   has the member set itself.
    Leave the note out unless the member needs one fact at the start. The tool
    takes no `lead`: it names you as the member's lead by your Brigade lead
    id, which the Brigade service gives it. The tool hands them to the Brigade service, which

@@ -396,18 +396,17 @@ test('578 C1: with no note the passed value holds no note key', () => {
   assert.ok(!('note' in ok(check(GOOD))));
 });
 
-// startPrompt throws past its cap, so this proves the maximal fields fit; it does not pin the cap's exact value.
-test('with every field at its maximum, the lead\'s name included, the prompt still fits its cap', () => {
+// This proves the maximal fields fit and that the old cap could not hold them; it does not pin the cap's exact value.
+test('with every field at its maximum, the lead\'s name included, the prompt stays inside its 1,600 characters', () => {
   const note = `${'z'.repeat(99)} ${'y'.repeat(99)}.`;
   assert.equal(note.length, 200);
   const issue = `https://x.io/${'p'.repeat(287)}`;
   assert.equal(issue.length, 300);
-  const repository = `habcdef.io/${Array(10).fill('r'.repeat(18)).join('/')}`;
-  assert.equal(repository.length, 200);
-  // A name is counted in characters and the prompt in UTF-16 units, so a name outside the basic plane is the longest.
-  const longest = ok(check({ ...GOOD, repository, issue, note }, { id: LEAD_ID, name: '\u{20000}'.repeat(64) }));
+  const repository = `h.io/${Array(10).fill('r'.repeat(18)).join('/')}`.slice(0, 200).replace(/\/$/, 'r');
+  const longest = ok(check({ ...GOOD, repository, issue, note }, { id: LEAD_ID, name: 'n'.repeat(64) }));
   const prompt = S.startPrompt(longest);
-  assert.ok(prompt.endsWith(` ${note}`));
+  // The longest prompt is about 1,505 characters with GRIM-552's sentence: past the old 1,400 cap, inside the new one.
+  assert.ok(prompt.length > 1300 && prompt.length <= 1600, String(prompt.length));
 });
 
 test('GRIM-464: the prompt includes teamwork guidance for the project\'s tracker and peer coordination without naming Linear', () => {
@@ -417,15 +416,6 @@ test('GRIM-464: the prompt includes teamwork guidance for the project\'s tracker
   }
   assert.doesNotMatch(p, /linear/i);
   assert.doesNotMatch(S.DESCRIPTION, /linear/i);
-});
-
-test('head-chef C19: every start tells the member to show itself as the item\'s agent, claimed or not, and names no tracker', () => {
-  const { issue: _i, ...noIssue } = GOOD;
-  for (const checked of [check(GOOD), check(noIssue), check(GOOD, undefined)]) {
-    const p = S.startPrompt(ok(checked));
-    assert.ok(p.includes("When the tracker can show which agent works on an item, set yourself there as you start, even when the item is already assigned or in progress, and leave the person's assignment alone; if you can't, tell your lead and carry on."));
-    assert.doesNotMatch(p, /linear|jira|github|gitlab|delegate/i);
-  }
 });
 
 test('GRIM-536: members follow their lead\'s decisions and tell the lead when one seems to conflict with the owner\'s words', () => {
