@@ -3589,11 +3589,9 @@ test('in an app pane, a closed page says so and pauses, and closing the pane det
   cleanups.push(() => pane.close());
   await waitFor(() => host.hostCalls.some(c => c.arguments?.pageId === pageId && c.arguments?.op === 'poll'), 'the pane is live');
 
-  // Check the storage notice (open at load) for app-pane wording (not "this browser").
-  await waitFor(async () => (await pane.iframeJs(`document.getElementById('notices')?.textContent || ''`)).length > 0, 'the notices panel is open');
-  const notices = await pane.iframeJs(`document.getElementById('notices').textContent`);
-  assert.match(notices, /Your answers are kept on this computer by Brigade until you press Reset\. Reset removes them from this page's store\./);
-  assert.doesNotMatch(notices, /this browser/);
+  // The page has no note about where the answers are kept; what Reset says names Brigade, not "this browser".
+  await waitFor(() => pane.iframeJs(`[...document.querySelectorAll('button')].some(x => x.pageKey === 'reset')`), 'the page is drawn');
+  assert.equal(await pane.iframeJs(`document.querySelector('.top').textContent.includes('Your answers are kept')`), false);
   await pane.iframeJs(`(() => { const r = [...document.querySelectorAll('button')].find(x => x.pageKey === 'reset'); if (r) r.click(); })()`);
   await waitFor(async () => (await pane.iframeJs(`document.querySelector('.status')?.textContent || ''`)).includes('Reset:'), 'reset status shows');
   const resetStatus = await pane.iframeJs(`document.querySelector('.status').textContent`);
