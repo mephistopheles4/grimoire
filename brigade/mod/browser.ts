@@ -4,7 +4,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import {
-  BROWSER_SAYS, askPage, checkPress, drawsPages, hasPane, isTypedAway, isTypedHere, noKeySays, pressId, showInPane, stateOf,
+  BROWSER_SAYS, askPage, checkPress, drawsPages, hasPane, isTypedAway, isTypedHere, noKeySays, pressId, refusalSays, showInPane, stateOf,
 // @ts-ignore TS5097: Node needs the extension.
 } from '../browser-panel.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -358,7 +358,7 @@ async function openBrowserPanel($: EngineInterface): Promise<string> {
   let answer = await ((await hasPane($)) ? ask(true) : ask(false))
   if (answer !== undefined && !('refused' in answer) && answer.link !== undefined && !(await showInPane($, answer.link))) answer = await ask(false, answer.seat ?? before?.key)
   if (answer === undefined) return BROWSER_SAYS.noAnswer
-  if ('refused' in answer) return `${answer.refused.replace(/\.$/, '')}.${answer.next === undefined ? '' : `\nNEXT: ${answer.next}`}`
+  if ('refused' in answer) return refusalSays(answer)
   if (answer.said === undefined) return BROWSER_SAYS.updating
   if (answer.seat === undefined) return answer.said
   await takeSeat($, answer.seat, at.id)
