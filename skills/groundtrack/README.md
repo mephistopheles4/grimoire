@@ -43,7 +43,7 @@ page hides until you click, and the tour's walk through its runs.
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/example-greet-sheet-3-dark.svg">
-    <img src="../../docs/brand/example-greet-sheet-3-light.svg" width="100%" alt="Sheet 3 of 3, the greet tour, stop by stop: the page at each stop that moves the cursor, with a frame on the region the stop explains, the run and the move, and what the reader sees written beside it.">
+    <img src="../../docs/brand/example-greet-sheet-3-light.svg" width="100%" alt="Sheet 3 of 3, the greet tour, stop by stop: the page at each stop that changes it, with a frame on the region the stop explains, the run and the move, and what the reader sees written beside it.">
   </picture>
 </p>
 </details>

@@ -14,7 +14,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { LEFT, RIGHT, STEP, clip, wrap, type Pen } from './lib/vellum-sheet.mts';
-import { PAGE, inTourOrder, pane, run, type Bounds, type Page, type Pin, type Region, type Sheets, type View } from './lib/page-sheets.mts';
+import { PAGE, capital, inTourOrder, pane, run, type Bounds, type Page, type Pin, type Region, type Sheets, type View } from './lib/page-sheets.mts';
 
 type Option = { id: string; label: string; short?: string; chosen?: boolean; strawman?: boolean };
 type Dim = { id: string; name: string; opts: Option[] };
@@ -149,7 +149,7 @@ function cardsView(box: Box, region: Region): View {
   const w = (WIDTH - 16) / 2;
   const inner = w - 36;
   return {
-    title: 'Option cards', about: region.what,
+    title: capital(region.label), about: 'Two cards of an open row, with the chosen set: what each option requires and rules out.',
     draw: (p, y) => {
       const drawn = cards.map((o, i) => {
         const x = LEFT + i * (w + 16);
@@ -182,7 +182,7 @@ function gridView(state: State, region: Region): View {
   const NAMES = 330;
   const colW = (WIDTH - NAMES) / columnsOf(box);
   return {
-    title: 'Sheet', about: r.conflicts.length ? `${region.what} Amber ones conflict.` : region.what,
+    title: capital(region.label), about: r.conflicts.length ? `${region.what} Amber ones conflict.` : region.what,
     draw: (p, y) => {
       const rows = box.dims.map((d, i) => {
         const top = y + i * ROW;
@@ -216,7 +216,7 @@ function sheetsOf(box: Box): Sheets {
     const isNew = key !== last;
     last = key;
     return isNew;
-  }).slice(0, 6);
+  });
 
   return {
     skill: 'Eagle-eye',

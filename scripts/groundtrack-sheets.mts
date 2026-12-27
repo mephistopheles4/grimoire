@@ -44,7 +44,9 @@ function stateAt(prog: Program, stop: Stop) {
   const last = states.length - 1;
   const move = Math.min(stop.move, last);
   const top = states[move].frames.at(-1);
-  return { prog, stop, view, preset, states, last, move, now: states[move], node: top?.nodeId ?? view.entry as string, step: top?.pc ?? -1, layout: G.layout(view) as Layout };
+  // The page keeps the last error on show after it is settled.
+  const errors = states.slice(0, move + 1).findLast(s => s.errorPath.length)?.errorPath ?? [];
+  return { prog, stop, view, preset, states, last, move, errors, now: states[move], node: top?.nodeId ?? view.entry as string, step: top?.pc ?? -1, layout: G.layout(view) as Layout };
 }
 
 /* -- the page ---------------------------------------------------------------- */
@@ -59,7 +61,7 @@ const REGIONS: Record<string, Bounds> = {
 };
 /** The page as shapes. With words, it also carries its title. */
 function drawPage(p: Pen, state: State, hasWords: boolean): Page {
-  const { prog, view, now, layout, stop } = state;
+  const { prog, now, layout, stop, errors } = state;
   const { path, box, disc, text } = p;
   type Ink = 'ink' | 'ink-30' | 'caution' | 'structure' | 'normal';
   const bar = (x: number, y: number, w: number, color: Ink = 'ink-30', width = 6) => path(`M${x} ${y}h${w}`, { color, width });
@@ -94,7 +96,8 @@ function drawPage(p: Pen, state: State, hasWords: boolean): Page {
         bar(x, at.y + unit * 1.4, layout.width * 0.45, 'ink', 6 / scale) + [2.8, 4.2].map(row => bar(x, at.y + unit * row, layout.width * 0.7, 'ink-30', 3.5 / scale)).join('');
     }),
   ];
-  g.push(`<g transform="translate(${dx.toFixed(1)} ${dy}) scale(${scale.toFixed(4)})">${drawn.join('')}</g>`);
+  if (stop.view === 'tree') layout.order.slice(0, 6).forEach((id, i) => g.push(bar(24 + (i ? 24 : 0), 122 + i * 21, 130, id === state.node ? 'caution' : 'ink'), bar(260, 122 + i * 21, 110)));
+  else g.push(`<g transform="translate(${dx.toFixed(1)} ${dy}) scale(${scale.toFixed(4)})">${drawn.join('')}</g>`);
 
   // The cutaway: the running node's steps, with a bar on the current one.
   const tab = stop.tab ?? 'source';
@@ -112,12 +115,12 @@ function drawPage(p: Pen, state: State, hasWords: boolean): Page {
   // The rail.
   const x = RAIL + 14;
   const isTests = stop.layer !== undefined && stop.layer !== Object.keys(prog.layers ?? {})[0];
-  g.push(...[116, 136, 156].map((y, i) => bar(x, y, 34, 'ink-30', 5) + [0, 1].map(j => box(x + 48 + j * 50, y - 7, 42, 14, i && j === (i === 1 && isTests ? 1 : 0) ? { fill: 'ink', stroke: 'ink', width: 2 } : { stroke: 'ink-30', width: 2 })).join('')));
+  g.push(...[116, 136, 156].map((y, i) => bar(x, y, 34, 'ink-30', 5) + [0, 1].map(j => box(x + 48 + j * 50, y - 7, 42, 14, i && j === ((i === 1 ? isTests : stop.view === 'tree') ? 1 : 0) ? { fill: 'ink', stroke: 'ink', width: 2 } : { stroke: 'ink-30', width: 2 })).join('')));
   g.push(rule(`M${RAIL} 174H${PAGE.w}M${RAIL} 224H${PAGE.w}M${RAIL} 262H${PAGE.w}M${RAIL} 310H${PAGE.w}`));
   g.push(...[184, 234, 272, 320].map(y => bar(x, y, 56, 'ink-30', 5)));
   now.frames.slice(-2).reverse().forEach((_, i) => g.push((i ? '' : box(x, 191, 150, 13, { fill: 'none', stroke: 'structure', width: 2.5 })) + bar(x + 8, 198 + i * 15, 90, 'ink', 5)));
   g.push(bar(x + 8, 250, 104, 'ink', 5));
-  now.errorPath.slice(0, 2).forEach((_, i) => g.push(disc(x + 5, 286 + i * 14, 4, { fill: 'caution' }), bar(x + 16, 286 + i * 14, 110, 'caution', 5)));
+  errors.slice(0, 2).forEach((_, i) => g.push(disc(x + 5, 286 + i * 14, 4, { fill: 'caution' }), bar(x + 16, 286 + i * 14, 110, 'caution', 5)));
   now.ledger.slice(-2).forEach((l, i) => g.push(bar(x + 8, 335 + i * 17, 70, 'ink', 5), bar(x + 86, 335 + i * 17, 52, l.outcome === 'threw' ? 'caution' : 'normal', 5)));
 
   // The title block, and the trace with the cursor on it.
@@ -138,7 +141,7 @@ const PINS: Record<string, Pin> = {
 
 const list = (words: string[] | undefined, none: string, between = ', ') => words?.join(between) || none;
 
-function railView({ prog, preset, now, move }: State): View {
+function railView({ prog, preset, now, move, errors }: State): View {
   const print = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
   const name = (id: string | null) => (id ? prog.nodes[id].name : 'the top');
   const input = Object.entries(preset.input ?? {}).map(([key, value]) => `${key} ${print(value)}`);
@@ -147,7 +150,7 @@ function railView({ prog, preset, now, move }: State): View {
     draw: table([
       ['Call stack', now.frames.length ? now.frames.toReversed().map(f => `${name(f.nodeId)} [${f.pc}]`) : ['no frame open']],
       ['Arguments', input.length ? input : ['this run starts from nothing']],
-      ['Error path', now.errorPath.length ? now.errorPath.map(e => `${name(e.nodeId)} ${e.how}${e.tag ? ` ${e.tag}` : ''}`) : ['nothing has thrown'], now.errorPath.length ? 'caution' : 'ink'],
+      ['Error path', errors.length ? [...(now.errorPath.length ? [] : ['earlier in this run:']), ...errors.map(e => `${name(e.nodeId)} ${e.how}${e.tag ? ` ${e.tag}` : ''}`)] : ['nothing has thrown'], errors.length ? 'caution' : 'ink'],
       ['Effects', now.ledger.length ? now.ledger.map(l => `${l.kind} ${l.desc}: ${l.outcome === 'threw' ? `threw ${l.raised!.tag}` : l.result === undefined ? 'went on' : print(l.result)}`) : ['nothing touched the outside world yet']],
     ]),
   };
@@ -159,7 +162,7 @@ function contractView({ prog, node }: State): View {
     title: 'Contract', about: `The cutaway’s third tab: what ${name} declares.`,
     draw: table([
       ['role', [role]], ['takes', [list(params, 'nothing')]], ['success', [channels?.success ?? '—']],
-      ['error', [list(channels?.error, 'never', ' · ')]], ['requirements', [list(channels?.requirements, 'none')]],
+      ['error', [list(channels?.error, 'never', ' · ')]], ['requirements', [list(channels?.requirements, 'nothing')]],
     ]),
   };
 }
@@ -190,15 +193,17 @@ function sheetsOf(prog: Program): Sheets {
   const tour = (G.tourStops(prog) as (Stop | null)[]).filter(s => s !== null);
   // The first two sheets show the deepest call stack, the last of a tie: it fills the most of the page.
   const shown = tour.map(stop => stateAt(prog, stop)).reduce((best, s) => (s.now.frames.length >= best.now.frames.length ? s : best));
-  const moves = tour.map(stop => ({ stop, at: `${stop.graphIndex} ${stop.runIndex} ${stop.move}` })).filter((s, i, all) => s.at !== all[i - 1]?.at).slice(0, 6);
+  const pageAt = (s: Stop) => JSON.stringify([s.graphIndex, s.runIndex, s.move, s.tab ?? 'source', s.view ?? 'plan', s.layer ?? Object.keys(prog.layers ?? {})[0]]);
+  const stops = tour.filter((stop, i) => !i || pageAt(stop) !== pageAt(tour[i - 1]));
   return {
     skill: 'Groundtrack',
     regions: inTourOrder(G.TOUR_REGIONS, tour.map(s => s.region.name)),
     page: p => drawPage(p, shown, true),
     shown: `Move ${shown.move} of ${shown.last} in the run “${shown.preset.name}”.`,
-    pins: PINS,
+    // With several graphs the sheet picker comes first, and the runs' leader goes under it.
+    pins: prog.graphs.length > 1 ? { ...PINS, run: [-42, 118, 124, 90] } : PINS,
     views: hiddenPanes(shown),
-    stops: moves.map(({ stop }) => {
+    stops: stops.map(stop => {
       const state = stateAt(prog, stop);
       return { region: stop.region, state: `${state.preset.name}, move ${state.move}`, now: stop.now, page: p => drawPage(p, state, false) };
     }),

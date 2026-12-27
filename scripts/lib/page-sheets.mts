@@ -35,7 +35,7 @@ export type Sheets = {
 
 const PAGE_X = (W - PAGE.w) / 2;
 const PAGE_Y = 190;
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const place = (x: number, y: number, scale: number, svg: string) => `<g transform="translate(${x} ${y}) scale(${scale})">${svg}</g>`;
 /** A region's first sentence: what it is. The rest is how it is used, which the page says. */
 const gist = (what: string) => /^.*?[.](?= |$)/.exec(what)?.[0] ?? what;
