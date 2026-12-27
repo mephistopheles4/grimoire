@@ -35,7 +35,7 @@ RUN apt-get update \
 # platform package .github/workflows/check.yml fetches, fetched the
 # same way, with `npm pack` and `tar` and no install, so no package script runs.
 # The pins move together; docs/security/scanners.md says how to bump them. The
-# fetch is at build time, so a run downloads nothing. The mod's
+# fetch is at build time, so a run does not fetch it. The mod's
 # case that builds a junction does not run here, as on any host but Windows
 # (#481). The folder goes last on PATH, so nothing in the package can stand in for the
 # image's own sh, node or git.

@@ -127,8 +127,8 @@ trip the skill scanner's `P2` rule. Two of Incantation's references keep theirs.
 ## Run the check in a container
 
 `node scripts/check.mjs` stays the one command, and CI runs it. On your own
-machine, athanor is the default way to run it, on a branch you wrote or whose
-container files you have read (see the last bullet): athanor runs
+machine, athanor is the default way to run it, on a branch you wrote or
+have read (see the last bullet): athanor runs
 the check in a fresh Linux container, and caps how many runs go at once on the machine, so several
 sessions can check without breaking each other through files, ports or
 temporary folders. Where `athanor` is not on your PATH, or produces no result, run
@@ -199,7 +199,7 @@ such a package without asking when no one is at a terminal.
 - Exit 124, 125 and 137 mean athanor produced no result, whether from a time
   limit, Docker or its configuration. A run is stopped, with exit 124, after 10
   minutes in its container (`timeoutMinutes` in `athanor.json`); waiting for a
-  free slot and building the image do not count. An older athanor refuses every command
+  free slot and building the image do not count. An athanor older than 0.2.0 refuses every command
   here, with "must be an array of strings" or with an unknown key
   `commands.check.base`, exit 125: install 0.6.0 or later, and use the host check until you have. Run `node scripts/check.mjs` on the host,
   with `--host-fallback=<reason>` if you are an agent (see "The agent guard").
