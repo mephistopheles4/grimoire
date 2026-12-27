@@ -568,8 +568,9 @@ test('the top bar holds no note about where the answers are kept, on a page from
   for (const flags of [[], ['--site']]) {
     const page = loadPage({ flags });
     const bar = page.key('mode').parentNode;
-    const labels = bar.descendants().filter((el: any) => el.tagName === 'BUTTON').map((el: any) => el.getAttribute('aria-label'));
-    assert.deepEqual(labels, ['Show everything at once', ...(flags.length ? [] : ['Reset every answer']), 'Dark scheme']);
+    const buttons = bar.descendants().filter((el: any) => el.tagName === 'BUTTON').map((el: any) => el.pageKey);
+    assert.deepEqual(buttons, ['mode', ...(flags.length ? [] : ['reset']), 'scheme', 'sign']);
+    assert.ok(!bar.children.some((el: any) => el.tagName === 'SECTION'), 'the bar holds a box');
     assert.doesNotMatch(page.text(), /answers are kept|keeps nothing|Dictation|spell check/);
   }
 });

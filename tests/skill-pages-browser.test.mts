@@ -3591,7 +3591,8 @@ test('in an app pane, a closed page says so and pauses, and closing the pane det
 
   // The page has no note about where the answers are kept; what Reset says names Brigade, not "this browser".
   await waitFor(() => pane.iframeJs(`[...document.querySelectorAll('button')].some(x => x.pageKey === 'reset')`), 'the page is drawn');
-  assert.equal(await pane.iframeJs(`document.querySelector('.top').textContent.includes('Your answers are kept')`), false);
+  assert.equal(await pane.iframeJs(`[...document.querySelectorAll('.top button')].map(b => b.pageKey).join()`), 'mode,reset,scheme,sign');
+  assert.equal(await pane.iframeJs(`document.querySelectorAll('.top > section').length`), 0);
   await pane.iframeJs(`(() => { const r = [...document.querySelectorAll('button')].find(x => x.pageKey === 'reset'); if (r) r.click(); })()`);
   await waitFor(async () => (await pane.iframeJs(`document.querySelector('.status')?.textContent || ''`)).includes('Reset:'), 'reset status shows');
   const resetStatus = await pane.iframeJs(`document.querySelector('.status').textContent`);
