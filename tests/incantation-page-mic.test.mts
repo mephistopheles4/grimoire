@@ -7,12 +7,13 @@ import type { TestContext } from 'node:test';
 import type { Socket } from 'node:net';
 import type { Down } from '../brigade/service/phone-sound.ts';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { ask, main, pickSource, readChannel, say } from '../skills/incantation/scripts/listen.mjs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { ask, pickSource, readChannel, say } from '../skills/incantation/scripts/listen.mjs';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { liftWav } from '../skills/incantation/scripts/dip.mjs';
 import { messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages } from '../skills/incantation/scripts/phone.mjs';
-import { levelsPath, readSettings, tracePath } from '../skills/incantation/scripts/lib.mjs';
+import { hiddenPath, levelsPath, readSettings, tracePath } from '../skills/incantation/scripts/lib.mjs';
 import { HANG_MS, cli, joinPipe, rig, texts, wait, until, shortTmp, written } from './incantation-listen-fixture.mts';
 import type { Rig, RigOptions } from './incantation-listen-fixture.mts';
 
@@ -338,18 +339,8 @@ test('a phone\'s mic opens beside the page\'s; the page keeps the PC\'s mic, and
   assert.equal(r.mic(), 'page\n');
 });
 
-test('claim 13: with pageMic off the listener refuses g, and ffmpeg keeps the mic', async t => {
+test('GRIM-826: a page-mic "off" kept from before is ignored: the settings still read, and the listener takes g', async t => {
   const { r, s } = await pageRig(t, { settings: { pageMic: false } });
-  s.send('g');
-  await until(() => s.refusals.length === 1, 'the take is refused');
-  assert.deepEqual(s.refusals, [0], 'an r with no body');
-  assert.equal(await r.status(), 'listening\n');
-  assert.equal(r.recorder.killed, false, 'ffmpeg still holds the mic');
-  assert.equal(r.mic(), null);
-});
-
-test('claim 13: with pageMic on, or absent, the listener takes g', async t => {
-  const { r, s } = await pageRig(t, { settings: { pageMic: true } });
   await takes(r, s);
 });
 
@@ -370,7 +361,14 @@ test('S4.1: a g before ffmpeg has given any sound is refused, so a listener with
 
 test('S5.3: a refused g changes nothing for an open phone mic, and d names each source by its number', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { r, s } = await pageRig(t, { settings: { pageMic: false }, knobs: { phoneQuietMs: 300 } });
+  // Its recorder has given no sound, so the listener refuses the page (S4.1).
+  const r = rig({ source: openPhonePipe, knobs: { phoneQuietMs: 300 } });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.match(await wait(r.home), /^ready /m);
+  const s = await service(r.home);
+  t.after(() => s.socket.destroy());
   s.send('o', Buffer.concat([numberOf(4), Buffer.from(TAG)]));
   s.send('g');
   await until(() => s.refusals.length === 1, 'refused');
@@ -413,24 +411,14 @@ test('claim 9: with no source given, the listener opens the pipe on this OS, and
   await until(() => r.recorder.killed, 'the page takes the mic');
 });
 
-test('claim 13: page-mic-off and page-mic-on write the setting, with no listener running', async t => {
+test('GRIM-828: a start removes a Hide that a listener killed before it left behind, so the band shows', async t => {
   const r = rig();
   t.after(r.cleanup);
-  const run = async (verb: string) => {
-    const out: string[] = [];
-    const write = process.stdout.write;
-    process.stdout.write = (text: string | Uint8Array, ...rest: any[]) => (typeof text === 'string' ? (out.push(text), true) : write.call(process.stdout, text, ...rest));
-    try {
-      await main(['node', 'listen.mjs', verb], r.home);
-    } finally {
-      process.stdout.write = write;
-    }
-    return out.join('');
-  };
-  assert.equal(await run('page-mic-off'), 'page-mic-off\n');
-  assert.equal((readSettings(r.home) as { pageMic?: boolean }).pageMic, false);
-  assert.equal(await run('page-mic-on'), 'page-mic-on\n');
-  assert.equal((readSettings(r.home) as { pageMic?: boolean }).pageMic, true);
+  mkdirSync(dirname(hiddenPath(r.home)), { recursive: true });
+  writeFileSync(hiddenPath(r.home), 'hidden');
+  const l = await r.start();
+  t.after(() => l.stop());
+  assert.equal(existsSync(hiddenPath(r.home)), false);
 });
 
 test('live preview uses z PC-only frame on page mic and phone-sound routes z strictly to page, never guest phones', async t => {

@@ -14,6 +14,7 @@ export const runDir = home => join(stateDir(home), 'run');
 export const observeDir = home => join(stateDir(home), 'observe');
 export const settingsPath = home => join(stateDir(home), 'settings.json');
 export const statusPath = home => join(runDir(home), 'status');
+export const hiddenPath = home => join(runDir(home), 'hidden'); // the mods' word that the person hid the band in every chat (GRIM-828); a start removes it
 export const voicePath = home => join(runDir(home), 'voice'); // `muted` or `on`, while a listener runs (S5.6)
 export const keyPath = home => join(stateDir(home), 'key'); // the key the mic digests are made with (S13.5)
 export const levelsPath = home => join(runDir(home), 'levels');
@@ -309,9 +310,6 @@ export const SETTINGS_KEYS = {
   dip: v => typeof v === 'boolean',
   // The voice's own name, given in the greeting (incantation C45). Absent until the person renames it.
   name: v => isName(v),
-  // May the PC's Incantation page hold the mic (incantation C28)? Absent is yes, on every
-  // system and in every browser: only false refuses the page's take.
-  pageMic: v => typeof v === 'boolean',
   // Wisp settings & group multiplayer toggles (incantation C56). Omitted when equal to defaults.
   preset: isPreset,
   cues: isCuesList,
@@ -322,6 +320,8 @@ export const SETTINGS_KEYS = {
   debugTrace: v => typeof v === 'boolean',
   // A switch from before every install had the voice room (GRIM-626). Nothing reads it: a file that still holds it is a good one.
   voiceRoom: () => true,
+  // The switch that kept the page off the mic, gone in GRIM-826. Nothing reads it either.
+  pageMic: () => true,
   // The hearing model (incantation C59). Written only when it is Cohere: no key is Parakeet,
   // so a settings file without it reads the same on an older grimoire.
   hearing: v => v === 'cohere',
@@ -385,15 +385,6 @@ export function writeDip(home, on) {
   const settings = JSON.parse(readText(settingsPath(home)));
   delete settings.dip;
   if (!on) settings.dip = false;
-  writeWhole(settingsPath(home), `${JSON.stringify(settings, null, 2)}\n`);
-}
-
-// Turns the page's mic on or off in the settings (incantation C28), and
-// leaves every other key as it stands. Errors as writeDip gives them.
-export function writePageMic(home, on) {
-  readSettings(home);
-  const settings = JSON.parse(readText(settingsPath(home)));
-  settings.pageMic = on === true;
   writeWhole(settingsPath(home), `${JSON.stringify(settings, null, 2)}\n`);
 }
 
