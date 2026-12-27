@@ -197,6 +197,13 @@ export function spokenLine(langs, profile) {
 
 // Wisp-native starter cues and presets (incantation C56).
 export const WISP_CUES = Object.freeze([
+  'Sparkling.',
+  'Zipping along.',
+  'Buzzing about.',
+  'Flying by.',
+  'Conjuring.',
+  'Chasing a spark.',
+  'Weaving a spell.',
   'Listening.',
   'One sec.',
   'Let me see.',
@@ -217,8 +224,8 @@ export const RETIRED_CUES = Object.freeze(['Mm-hmm.']);
 export const FAMILIAR_PRESETS = Object.freeze({
   wisp: Object.freeze({
     label: 'Wisp',
-    note: 'Warm and attentive',
-    cues: Object.freeze(['Listening.', 'One sec.', 'Let me see.', 'On it.', 'Pondering.']),
+    note: 'Magical, with a little play',
+    cues: Object.freeze(['Sparkling.', 'Zipping along.', 'Buzzing about.', 'Flying by.', 'Conjuring.', 'Chasing a spark.', 'Weaving a spell.']),
   }),
   crisp: Object.freeze({
     label: 'Crisp',
