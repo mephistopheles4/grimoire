@@ -21,7 +21,8 @@ French is that later choice. Phonon speaks English only, so French comes from
 Kyutai's Pocket TTS, a second engine a person may add: a command of its own, a
 folder and a Python layer of its own, and nothing of it in an install without
 French. Its upkeep is four more lock files, a CI step on each system and a weekly
-look at its files. No conversation uses it yet.
+look at its files. It loads at the first French turn of a conversation, so a talk in
+English starts nothing of it.
 
 ## How this was decided
 

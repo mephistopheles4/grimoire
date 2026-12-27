@@ -1437,7 +1437,7 @@ test('incantation C61: a turn in another language than the voice\'s tells the mo
   assert.equal(answerLanguage(undefined, ['en'], 'en'), 'en');
   // A delivery's turns, joined or queued together: their distinct languages, sorted.
   assert.equal(spokenLine(['fr', 'de', 'fr'], 'everly'), 'spoken de fr answer en');
-  assert.equal(spokenLine(['en', 'fr'], 'everly'), 'spoken en fr answer en');
+  assert.equal(spokenLine(['en', 'fr'], 'everly', ['fr']), 'spoken en fr answer en', 'with a French voice too');
   assert.equal(spokenLine(['en', 'en'], 'everly'), null);
   for (const [said, line] of [
     [{ text: 'bonjour à tous', lang: 'fr' }, 'spoken fr answer en'],

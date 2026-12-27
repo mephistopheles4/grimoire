@@ -12,11 +12,25 @@ reads the same. With Cohere, each turn carries its language. Wisp answers in
 the language just spoken when a kept voice speaks it, and otherwise in the main
 voice's language, and the delivery tells the chat which.
 
-**What it costs.** The kept voices speak English today, so a turn in another
-language gets its answer in English, with the chat told so. A settings file that
+**French** is the second language that Wisp speaks (GRIM-823), when the person has
+added it. The delivery then says `spoken fr answer fr`. The line's own words choose
+the voice, and no setting pins it: `py3langid` tells French from English, and a line
+of four words or fewer, too short to tell, goes by the language last heard. One
+voice reads a whole line. When French can't speak, Wisp says so once and answers in
+English.
+
+**What it costs.** A turn in any other language gets its answer in English, with the
+chat told so. After a French turn, the French voice reads a short English line. A settings file that
 names Cohere is refused by a grimoire from before the key, so choose Parakeet
 with `setup.mjs choose` before going back to one.
 
 **Alternatives.** A cloud recognizer would send audio off the machine. Making
 Cohere the default for every settings file would change what an older install
 hears without the owner's choice.
+
+## How this was decided
+
+- 2026-12-27 (GRIM-823): Wisp speaks French too, where every answer was in English. The
+  owner chose Kyutai's own `pocket-tts` over a lighter copy of it, by voice, as the lead
+  relayed: "If it's gonna be easier to just use the bigger version and get all the voices
+  and languages, then let's do that instead, no?"

@@ -327,10 +327,11 @@ export function makeHear(voice, parts) {
     state.shownGroup++;
     // Only backchannels, heard over a line, are no request (GRIM-429 S6.3): the turn is delivered, and the
     // line and the lines behind it play on. "Yeah" and "yep" are not backchannels: they stop it.
-    // A turn in another language than the answer language is not words for the stop rule either (GRIM-510 S2):
+    // A turn in a language that Wisp can't speak now is not words for the stop rule either (GRIM-510 S2):
     // a loud cough heard as Japanese. Real talk in it still stops the line by its length (S1), and a stop word at once.
-    const otherTongue = lang !== null && voiceLanguage(state.settings.profile) !== null && lang !== voiceLanguage(state.settings.profile);
+    const otherTongue = lang !== null && voiceLanguage(state.settings.profile) !== null && lang !== voiceLanguage(state.settings.profile) && !parts.languages.speaks(lang);
     const backchannel = !passes && (Boolean(state.current) || turn.overlap) && (isBackchannel(text) || otherTongue);
+    if (!backchannel) parts.languages.heard(lang);
     // Any other real turn heard moves the reply on (W8, incantation C17): a line still playing stops,
     // every say that has not started is dropped (its caller gets say-held),
     // and the next delivery says `interrupted`. With a chat in the room, only the says of the chat that the turn
@@ -349,7 +350,7 @@ export function makeHear(voice, parts) {
       // only for words that a phone heard before it; `serve` keeps it behind a turn of the PC's that waits.
       holdUntil: !turn.tag && isPhoneBusy() && (!passes || isBehindPhone(turn)) ? Date.now() + knobs.twiceMs : 0,
       text,
-      langs: lang ? [lang] : [],
+      langs: parts.languages.turnLangs(lang, backchannel),
       from: turn.from,
       to: turn.to,
       waitMs: turn.waitedMs ?? turn.waitMs,

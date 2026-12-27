@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.39.1
+Version: 0.40.0
 Kind: skill
 Level: Thorough
 
@@ -269,6 +269,7 @@ owner, 646 trial, and incantation C44).
 | The mod speaks the description of a command or a helper (`Agent`) call in its progress lines, so write each description in everyday words, starting with a verb, with no name of a person, id, path, number or secret | a private word or an id said aloud, to the room and a call's far side | potential | *Proposed*: the mod's filter stops most of these, and this line is the only guard on the rest; since 2026-12-15 it is kept in `references/tuning.md` alone |
 | After a line that asks the person something, speak nothing unasked until a heard or typed turn arrives; put the rest in chat | speaking over the person's answer | observed: "you spoke over me there, you shouldn't do that", 2026-11-22 | **Decided** |
 | Speak one short fact in plain words, then offer one next step; put the rest in chat | the person losing the last sentence; questions that sound robotic | 643; observed: fixed choices at the end of every question, 2026-11-22 | **Decided**: the owner's marks on the Skill annotation sheet, 2026-12-15 |
+| When a delivery carries `spoken fr answer fr`, answer in French, and say "tu"; without such a line, answer in English | a French speaker answered in English, or in the stiff "vous" | potential | *Proposed*: the approved spec of GRIM-823, parts 1 and 7 |
 
 ## writing
 

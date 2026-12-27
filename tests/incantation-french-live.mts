@@ -11,6 +11,7 @@ import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FRENCH_VOICES } from '../skills/incantation/scripts/french-voices.mjs';
+import { makeEngine } from '../skills/incantation/scripts/engines/sherpa.mjs';
 import { frenchDir, frenchPython } from '../skills/incantation/scripts/runtime/french.mjs';
 import { pythonExe, runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
 
@@ -41,6 +42,14 @@ console.log(`added in ${Math.round((Date.now() - began) / 1000)} s, ${got} MB on
 const python = frenchPython(home);
 run(python, ['-I', 'tests/incantation-french-words.py', join(engines, 'french-worker.py')]);
 run(python, ['-I', 'tests/incantation-french-live.py', engines, runtimeDir(home), pythonExe(home), FRENCH_VOICES[0].id]);
+// As a conversation has it: the listener's own engine starts the worker, tells the languages apart and gets the sound.
+const engine = makeEngine({ profile: 'everly', hearing: 'cohere' } as object);
+const french = engine.french();
+if (!french?.isWhole || !(await french.load())) throw new Error('the engine does not load French');
+const heard = [await french.which('Les tests sont finis et tout est au vert.'), await french.which('The tests are done and the build is green.')];
+if (heard.join() !== 'fr,en') throw new Error(`the engine takes the two languages for ${heard}`);
+if (((await french.say('Les tests sont finis.'))?.length ?? 0) < 24_000) throw new Error('the engine gives no sound for a French line');
+engine.close();
 if (!/^french ok$/m.test(setup('verify'))) throw new Error('verify does not name French');
 setup('remove', 'french');
 if (['french', 'french.next', 'french.old'].some(name => existsSync(join(runtimeDir(home), name)))) throw new Error('a French folder is left');

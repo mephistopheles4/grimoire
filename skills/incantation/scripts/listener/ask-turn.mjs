@@ -3,10 +3,13 @@
 // and a line waits as `speak.mjs` says.
 import { isClosing } from '../gate.mjs';
 import { wavSamples } from '../stream.mjs';
+import { FRENCH_ASK_WORDS } from '../french-words.mjs';
 import { leadSilence } from './cues.mjs';
 
 /** The words, taken in order. The owner chose them by ear. The tests and the README name some of them. */
 export const ASK_WORDS = Object.freeze(['Hey!', 'Oh!', 'Um...', 'Ooh!']);
+
+const WORDS = { en: ASK_WORDS, fr: FRENCH_ASK_WORDS };
 
 const SOFTER = 10 ** (-5 / 20); // a word is this much under the answer it asks for
 const SPEECH = 0.01 * 32768; // a stretch of sound louder than this holds speech
@@ -56,23 +59,25 @@ export function softWord(word, answer) {
 export function makeAskTurn(voice, parts) {
   const { clock, gate, joiner, knobs, phones, room, state } = voice;
 
-  const made = new Map(); // each chat's words, by its key, in the order of ASK_WORDS
+  const made = { en: new Map(), fr: new Map() }; // each chat's words, by its key, in the order of ASK_WORDS
   let askedAt = -Infinity; // when the last word was due, whichever chat's answer it was for
   let endedAt = -Infinity;
   let lastWord = -1; // the word said last, whoever said it
   const said = []; // the last words that played: { key, from, to }
 
-  // Makes the words of each chat that has none yet, in the voice that its lines are in. Called when a room becomes a group
-  // and when a chat joins. A chat keeps its voice while it is in, and a new voice for the room is a new listener.
+  // Makes the words of each chat that has none yet, in the voices that its lines are in. Called when a room becomes a group,
+  // when a chat joins and when French has loaded. A chat keeps its voice while it is in, and a new voice for the room is a new listener.
   const prepare = async () => {
     if (!parts.phones.isGroupRoom() || !state.isWarm) return;
     for (const { key, voice: own } of [{ key: 'room' }, ...room.joined.values()]) {
-      if (made.has(key)) continue;
-      const wavs = [];
-      made.set(key, wavs);
-      for (const word of ASK_WORDS) {
-        if (state.finished) return;
-        wavs.push(await Promise.resolve(own ? state.engine.synthesize(word, own) : state.engine.synthesize(word)).catch(() => null));
+      for (const lang of parts.languages.isReady() ? ['en', 'fr'] : ['en']) {
+        if (made[lang].has(key)) continue;
+        const wavs = [];
+        made[lang].set(key, wavs);
+        for (const word of WORDS[lang]) {
+          if (state.finished) return;
+          wavs.push(await parts.languages.say(word, { by: key, voice: own }, lang).catch(() => null));
+        }
       }
     }
   };
@@ -98,7 +103,8 @@ export function makeAskTurn(voice, parts) {
   // Says the next word that is ready in the chat's voice. With none, or when it can't play, the ask counts all the same.
   const play = (line, answer) => {
     endedAt = clock();
-    const wavs = made.get(line.by) ?? [];
+    const words = WORDS[line.lang];
+    const wavs = made[line.lang].get(line.by) ?? [];
     const next = ASK_WORDS.map((_, i) => (lastWord + 1 + i) % ASK_WORDS.length).find(i => i !== lastWord && wavs[i]);
     if (next === undefined || !parts.speak.player.available) return;
     let handle = null;
@@ -109,7 +115,7 @@ export function makeAskTurn(voice, parts) {
     }
     if (!handle) return;
     lastWord = next;
-    said.push({ key: keyOf(ASK_WORDS[next]), from: clock(), to: Infinity });
+    said.push({ key: keyOf(words[next]), from: clock(), to: Infinity });
     while (said.length > 4) said.shift();
     state.asking = handle;
     parts.mic.allGates.sound(true, clock());

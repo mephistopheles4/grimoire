@@ -116,7 +116,9 @@ show as your messages and are not repeated.
   can still be spoken when it is in small letters, comes first or is in up to five
   capitals, and so can a secret made only of letters. With the phone of anyone else in the room
   the line never holds a description or a connected service's words. No page lists the
-  progress lines, and muting the voice stops them. A waiting permission prompt nudges
+  progress lines, and muting the voice stops them. In a French conversation it is a short
+  fixed French line that names no step: at the first check, a minute later, then every
+  two minutes. A waiting permission prompt nudges
   `"I need your OK on screen."` at most once every `20 s`. Voice never answers
   permission prompts on screen.
 
@@ -332,7 +334,8 @@ A chat that you don't speak to costs nothing until you name it. Then it reads wh
   of a call included, and so do the words of whoever joined by phone.
 - **Each chat has a voice of its own:** Everly, Preston, Pippa or Trevor, the one that sounds least like
   those in the room. When no free one is on your computer, the join is refused, and the refusal names the missing voices. Fetch
-  one in **Wisp settings** on the computer; a new install has Everly alone.
+  one in **Wisp settings** on the computer; a new install has Everly alone. In French each chat has the
+  French voice on the computer that sounds least like the others, and shares yours when there is no other.
 - Three joined chats at most. When a chat's link drops, it is out, and you bring it in again.
 
 The code is the same on Windows, macOS and Linux. Nobody has tried a voice room with other chats on macOS
@@ -518,7 +521,8 @@ the microphone later, run the second and the fourth again.
 To hear with Cohere Transcribe 2.0 nano in place of Parakeet, add `cohere` to the first
 command and to the fourth: `runtime install cohere` and `choose <number> <stamp> <voice id> cohere`.
 It understands 14 languages and finds which one each turn was spoken in. Wisp answers in
-the language of its voice, English, whatever language you speak to it. `choose … parakeet`
+English, or in French when you speak French and have added it (`setup.mjs runtime add
+french`). `choose … parakeet`
 goes back to Parakeet; run it before you install an older grimoire, which does not read
 the choice.
 
@@ -612,7 +616,9 @@ nowhere else.
 costs, `setup.mjs runtime add french` fetches it, and `setup.mjs runtime remove
 french` deletes it. It needs the six parts above, and voice off. It sits in
 `runtime/french/`, apart from them, and takes about 1.1 GB on macOS, 1.2 GB on
-Windows and 1.5 GB on Linux. Wisp does not speak it in a conversation yet.
+Windows and 1.5 GB on Linux. With Cohere hearing, Wisp then answers a French turn
+in French. French loads at your first French turn, which takes a few seconds and
+about 1.2 GB of memory, until voice stops.
 `runtime install` never fetches French; it says when French must be added again.
 `runtime verify` checks its model and voices by hash, and its Python layer by size.
 
