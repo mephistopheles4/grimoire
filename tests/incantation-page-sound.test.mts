@@ -71,6 +71,8 @@ async function openWithSound(resumes: Resume, platform = 'Win32') {
     port: { onmessage?: (event: { data: ArrayBuffer }) => void } = {};
     samples: number | undefined;
     constructor(_context: unknown, _name: string, options?: { processorOptions: { samples: number } }) {
+      // The computer's page sends all that its mic posts, so it must not ask for words (GRIM-805).
+      assert.ok(!('tells' in (options?.processorOptions ?? {})));
       this.samples = options?.processorOptions.samples;
       browser.worklets.push(this);
     }

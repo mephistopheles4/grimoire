@@ -2,7 +2,7 @@
 
 function createWispSettings(given) {
   'use strict';
-  const { h, fill, showHidden, call, render, onOpen, typed = '/incantation', setup = () => undefined, isPhone = false, blocked = () => undefined, stopVoice = async () => undefined } = given;
+  const { h, fill, showHidden, call, render, onOpen, typed = '/incantation', setup = () => undefined, isPhone = false, float, blocked = () => undefined, stopVoice = async () => undefined } = given;
 
   const WISP_CUES = [
     'Listening.', 'One sec.', 'Let me see.', 'On it.', 'Looking into it.',
@@ -39,6 +39,7 @@ function createWispSettings(given) {
   let waiting; // the step to open once the voice that was stopped for it has closed
   let stopError; // why that stop did not work
   let drawnBlock; // what stood in the way at the last drawing
+  let drawnFloat; // whether the creature's window was open then, on a phone that can float it (float.js)
 
   const pop = document.createElement('div');
   pop.setAttribute('id', 'wisp-settings');
@@ -144,7 +145,12 @@ function createWispSettings(given) {
 
   /** After each drawing of the page: the rows follow voice that started or ended while the settings are open. */
   function follow() {
-    if (!isOpen() || blocked() === drawnBlock) return;
+    if (!isOpen()) return;
+    if (blocked() === drawnBlock) {
+      if (float?.is() === drawnFloat) return;
+      fill(pop, body());
+      return place();
+    }
     const to = waiting;
     if (to && !blocked()) return openStep(to);
     pressed = blocked() && pressed;
@@ -229,11 +235,13 @@ function createWispSettings(given) {
 
   function body() {
     const disabled = busy || !state.installed;
+    drawnFloat = float?.is();
     return [
       h('div', { class: 'pop-head' },
         h('h2', { id: 'wisp-settings-title' }, 'Wisp settings')),
       h('div', { class: 'pop-body' },
         !state.installed && h('p', { key: 'pre', class: 'caution' }, `Incantation is not set up. Run ${typed} install before saving changes.`),
+        float?.row(h, state.name, () => pop.hidePopover()),
         setupSection(),
         h('section', { key: 'name', class: 'wisp-section' },
           h('label', { for: 'wisp-name' }, 'Familiar name'),
