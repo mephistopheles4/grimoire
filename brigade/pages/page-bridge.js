@@ -1437,7 +1437,7 @@
     if (res.skill === 'self-check') linkCheck();
     state.quiet = res.quiet === true;
     window.pageLink.isQuiet = state.quiet;
-    window.pageLink.isLed = state.isLed = res.isLed === true;
+    state.isLed = res.isLed === true;
     state.holdMs = Number(res.holdMs) || 0;
     state.rev = res.rev;
     if (state.quiet) {
@@ -1774,10 +1774,8 @@
     send: sendSubmission,
     /* The last send did not reach the chat, but Brigade kept it and the bar says what to do, so the page offers no copy. */
     wasKept: false,
-    /* The chat gets what the person sends and can read nothing before that. */
+    /* The chat gets what the person sends and can read nothing before that, but for a page that the agent fills in with the person. */
     isQuiet: false,
-    /* But for a page that the agent fills in with the person: until the send it can read all of that one. */
-    isLed: false,
     /* The edges, in px, that the app's own controls cover. A page that places a box against the window keeps it inside them. */
     safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
     saveState: saveState,

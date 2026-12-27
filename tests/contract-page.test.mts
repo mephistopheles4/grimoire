@@ -564,16 +564,14 @@ test('a page whose store holds an edit of every kind loads, and names each chang
   assert.doesNotMatch(text, /Forget/, 'the page still names Forget');
 });
 
-test('the notices are open at load, on a page from disk and on the published example, and the info button toggles them', () => {
+test('the top bar holds no note about where the answers are kept, on a page from disk and on the published example', () => {
   for (const flags of [[], ['--site']]) {
     const page = loadPage({ flags });
-    const open = page.text();
-    assert.equal(page.key('info').getAttribute('aria-expanded'), 'true', `the notices are open at load (${flags.join(' ') || 'no flag'})`);
-    page.click(page.key('info'));
-    assert.ok(page.text().length < open.length, 'the info button closes the notices');
-    assert.equal(page.key('info').getAttribute('aria-expanded'), 'false');
-    page.click(page.key('info'));
-    assert.equal(page.text(), open, 'and opens them again');
+    const bar = page.key('mode').parentNode;
+    const buttons = bar.descendants().filter((el: any) => el.tagName === 'BUTTON').map((el: any) => el.pageKey);
+    assert.deepEqual(buttons, ['mode', ...(flags.length ? [] : ['reset']), 'scheme', 'sign']);
+    assert.ok(!bar.children.some((el: any) => el.tagName === 'SECTION'), 'the bar holds a box');
+    assert.doesNotMatch(page.text(), /answers are kept|keeps nothing|Dictation|spell check/);
   }
 });
 
@@ -594,12 +592,12 @@ test('Reset holds against a second press; its own Undo button brings the answers
   assert.ok(page.key('undo-reset'), 'a second press took Undo away');
   // A redraw neither ends the ten seconds nor starts them again.
   page.clock.tick(9000);
-  page.click(page.key('info'));
+  page.click(page.key('mode'));
   assert.match(page.text(), /Undo reset/);
   page.clock.tick(1500);
   assert.doesNotMatch(page.text(), /Undo reset/, 'Undo was still offered after ten seconds');
   // A later save writes no entry until the person answers again.
-  page.click(page.key('info'));
+  page.click(page.key('mode'));
   assert.deepEqual(entries(page), [], 'a save after Reset wrote an entry back');
   // Saving starts again with the next answer, and an answer taken back is gone from the store too.
   page.click(page.key('mode'));
