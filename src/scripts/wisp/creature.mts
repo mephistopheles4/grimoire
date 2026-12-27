@@ -472,11 +472,11 @@ export function createCreature(site: Site) {
     lastScroll = scrollY;
     draw();
   }
-  /** Gathered under a control, as wide as it is. */
+  /** Gathered under a control, as wide as it is; smaller on a picture, about as large as the tail that moves there. */
   function under(el: Element) {
     const { x, y, w, h } = faceOf(el);
     const squash = clamp(sqrt(w / max(h, 10)) * 0.9, 1, 2.3);
-    at(x, y, { squash, girth: clamp((w + 16) / (2 * squash), 11, 46), heat: 0.55, pal: el.matches('.btn') ? 'gate' : 'free' });
+    at(x, y, { squash, girth: clamp((w + 16) / (2 * squash), 11, isPicture(el) ? 30 : 46), heat: 0.55, pal: el.matches('.btn') ? 'gate' : 'free' });
   }
   /** What it stands on has changed: a still picture is worked out again. */
   function refresh() {
