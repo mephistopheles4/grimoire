@@ -40,7 +40,7 @@ const reports = atom({ plugin: 'grimoire', key: 'reports' } as const, [])
 // Also in ./roster-tool.ts. It can't be imported: the notes below are built from it while the mod loads.
 const TOOL = 'set_roster'
 /** The answer to `/brigade` with words it does not take. */
-const NO_SUCH_WORDS = 'Nothing was done: `/brigade` does not take those words.\nNEXT: type /brigade alone to open the Brigade page, /brigade manual, auto or turbo to set the level, or /brigade allow to stop the questions before Brigade\'s tools.'
+const NO_SUCH_WORDS = 'Nothing was done: `/brigade` does not take those words.\nNEXT: type /brigade alone to open the Brigade page, /brigade manual, auto or turbo to set the level, or /brigade allow to see the command that stops the questions before Brigade\'s tools.'
 
 // Whether this session leads: set at the first call of a lead tool past its
 // guards (GRIM-346), at a head-chef load, and after a reload of a

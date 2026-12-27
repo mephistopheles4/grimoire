@@ -109,7 +109,7 @@ export const allowSays = (root: string): string =>
 
 node "${root}/brigade/allow.mts" add
 
-It shows each rule and what it ends, and writes them once you type yes. "remove" in place of "add" takes them out.`
+It covers Claude Code, Codex and Antigravity; add --app=claude-code for this app alone. It shows each rule and what it lets happen with no question, and writes them once you type yes. "remove" in place of "add" takes them out.`
 
 /** The owner typed it over Remote Control: a browser here would leave a signed-in page where nobody is, so they get a link for their phone (GRIM-712). */
 export const isTypedAway = (origin: unknown): boolean => (origin as { kind?: unknown } | null | undefined)?.kind === 'bridge'
