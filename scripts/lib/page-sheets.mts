@@ -1,6 +1,6 @@
-// The two spec sheets a skill's README shows of the page the skill makes: the page
-// with a numbered callout on each region and a view of each pane it hides, and the
-// walk its tour takes. A skill's own script draws the page and the views; the parts
+// The three spec sheets a skill's README shows of the page the skill makes: the page
+// with a numbered callout on each region, a view of each pane it hides, and the walk
+// its tour takes. A skill's own script draws the page and the views; the parts
 // both skills share are here. This repository's tooling, not a skill's.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -19,15 +19,17 @@ export type Region = { name: string; label: string; what: string };
 export type Pin = [x: number, y: number, toX: number, toY: number];
 /** A pane the page hides, drawn from y down. It returns the y it ends at. */
 export type View = { title: string; about: string; draw: (p: Pen, y: number) => [svg: string, bottom: number] };
-export type Stop = { number: number; region: Region; state: string; isBad?: boolean; now: string; page: (p: Pen) => Page };
+export type Stop = { region: Region; state: string; isBad?: boolean; now: string; page: (p: Pen) => Page };
 export type Sheets = {
   skill: string;
   /** Every region, in the order the tour names them, then the page's order. */
   regions: Region[];
   page: (p: Pen) => Page;
-  pageAbout: string;
+  /** The state the first two sheets show. */
+  shown: string;
   pins: Record<string, Pin>;
   views: View[];
+  /** The stops that change the page. One that turns to another region of the same page would be the same picture. */
   stops: Stop[];
 };
 
@@ -69,7 +71,7 @@ export const table = (rows: [name: string, lines: string[], color?: 'ink' | 'cau
   return [p.box(LEFT, y, RIGHT - LEFT, at - y, { width: 0 }) + g.join('') + p.box(LEFT, y, RIGHT - LEFT, at - y, { fill: 'none' }), at];
 };
 
-function partsSheet(p: Pen, { skill, regions, page, pageAbout, pins, views }: Sheets) {
+function partsSheet(p: Pen, { skill, regions, page, shown: state, pins }: Sheets) {
   const { svg, regions: shown } = page(p);
   const parts = regions.filter(r => shown[r.name] && pins[r.name]);
   const callouts = parts.map((r, i) => {
@@ -77,8 +79,12 @@ function partsSheet(p: Pen, { skill, regions, page, pageAbout, pins, views }: Sh
     return p.callout(i + 1, PAGE_X + x, PAGE_Y + y, PAGE_X + toX, PAGE_Y + toY);
   });
   const [list, listEnd] = p.partsList(PAGE_Y + PAGE.h + 50, parts.map(r => [capital(r.label), wrap(gist(r.what), RIGHT - LEFT - 100)]));
-  const g = [place(PAGE_X, PAGE_Y, 1, svg), ...callouts, list];
-  let y = listEnd + 50;
+  return p.sheet(listEnd + 92, { title: 'The page, part by part', about: clip(state, RIGHT - LEFT), name: skill, number: '1 of 3' }, place(PAGE_X, PAGE_Y, 1, svg) + callouts.join('') + list);
+}
+
+function viewsSheet(p: Pen, { skill, shown, views }: Sheets) {
+  const g: string[] = [];
+  let y = 140;
   views.forEach((view, i) => {
     const about = wrap(view.about, RIGHT - LEFT);
     g.push(p.view(String.fromCharCode(65 + i), y, view.title, about[0]), p.text(LEFT, y + 80 + STEP, about.slice(1)));
@@ -86,7 +92,7 @@ function partsSheet(p: Pen, { skill, regions, page, pageAbout, pins, views }: Sh
     g.push(drawn);
     y = bottom + 50;
   });
-  return p.sheet(y + 50, { title: 'The page and what it hides', about: clip(pageAbout, RIGHT - LEFT), name: skill, number: '1 of 2' }, g.join(''));
+  return p.sheet(y + 50, { title: 'What the page hides until a click', about: clip(shown, RIGHT - LEFT), name: skill, number: '2 of 3' }, g.join(''));
 }
 
 function walkSheet(p: Pen, { skill, stops }: Sheets) {
@@ -103,17 +109,17 @@ function walkSheet(p: Pen, { skill, stops }: Sheets) {
     const now = wrap(stop.now, width);
     g.push(
       place(LEFT, y, SCALE, svg + mark),
-      p.heading(x, y + 26, clip(`Stop ${stop.number} · ${capital(stop.region.label)}`, width, { size: 30, bold: true })),
+      p.heading(x, y + 26, clip(`Stop ${i + 1} · ${capital(stop.region.label)}`, width, { size: 30, bold: true })),
       p.text(x, y + 64, clip(stop.state, width), { color: stop.isBad ? 'caution' : 'ink' }),
       p.text(x, y + 106, now),
     );
     y += Math.max(PAGE.h * SCALE, 82 + now.length * STEP) + 52;
   });
-  return p.sheet(y + 40, { title: 'The tour, stop by stop', about: 'The frame marks what each stop explains.', name: skill, number: '2 of 2' }, g.join(''));
+  return p.sheet(y + 40, { title: 'The tour, stop by stop', about: 'The stops that change the page, each part framed.', name: skill, number: '3 of 3' }, g.join(''));
 }
 
 /** Runs a sheet script's command line: checks the file with the skill's own renderer,
- *  then writes both sheets, light and dark. */
+ *  then writes the three sheets, light and dark. */
 export function run({ script, renderer, input, read }: { script: string; renderer: string; input: string; read: (source: string, file: string) => { name: string; sheets: Sheets } | null }) {
   const [file, dir] = process.argv.slice(2);
   const refuse = (code: number, why: string, next: string): never => {
@@ -131,7 +137,7 @@ export function run({ script, renderer, input, read }: { script: string; rendere
   if (!drawing) return refuse(1, `${file}: this file carries no tour, and the sheets are drawn from it.`, "Write the tour first, as the skill's SKILL.md says, then run this again.");
   mkdirSync(dir, { recursive: true });
   for (const scheme of schemes) {
-    for (const [number, draw] of [[1, partsSheet], [2, walkSheet]] as const) {
+    for (const [number, draw] of [[1, partsSheet], [2, viewsSheet], [3, walkSheet]] as const) {
       const target = resolve(dir, `${drawing.name}-sheet-${number}-${scheme}.svg`);
       writeFileSync(target, draw(pen(scheme), drawing.sheets));
       console.error(`wrote ${target}`);

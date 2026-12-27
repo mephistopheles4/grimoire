@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// The two spec sheets groundtrack's README shows, drawn from a flightpath file and
-// its tour: the page at one move of one run, its regions numbered and its hidden
+// The three spec sheets groundtrack's README shows, drawn from a flightpath file and
+// its tour: the page at one move of one run with its regions numbered, its hidden
 // panes as views, and the tour's walk. This repository's tool, not the skill's: it
 // ships to no install.
 //
 //   node scripts/groundtrack-sheets.mts <topic>.flightpath.json <dir>
 //
-// Writes <dir>/<id>-sheet-<1|2>-<light|dark>.svg. The page is drawn as shapes, after
+// Writes <dir>/<id>-sheet-<1|2|3>-<light|dark>.svg. The page is drawn as shapes, after
 // skills/groundtrack/assets/template.html, and the views hold its words. Where a node
 // sits and what a move did come from the skill's own module.
 
@@ -188,20 +188,19 @@ function hiddenPanes(state: State): View[] {
 
 function sheetsOf(prog: Program): Sheets {
   const tour = (G.tourStops(prog) as (Stop | null)[]).filter(s => s !== null);
-  // Sheet 1 shows the deepest call stack, the last of a tie: it fills the most of the page.
+  // The first two sheets show the deepest call stack, the last of a tie: it fills the most of the page.
   const shown = tour.map(stop => stateAt(prog, stop)).reduce((best, s) => (s.now.frames.length >= best.now.frames.length ? s : best));
-  // A stop that turns to another region at the same move would be the same picture.
-  const moves = tour.map((stop, i) => ({ stop, number: i + 1, at: `${stop.graphIndex} ${stop.runIndex} ${stop.move}` })).filter((s, i, all) => s.at !== all[i - 1]?.at).slice(0, 6);
+  const moves = tour.map(stop => ({ stop, at: `${stop.graphIndex} ${stop.runIndex} ${stop.move}` })).filter((s, i, all) => s.at !== all[i - 1]?.at).slice(0, 6);
   return {
     skill: 'Groundtrack',
     regions: inTourOrder(G.TOUR_REGIONS, tour.map(s => s.region.name)),
     page: p => drawPage(p, shown, true),
-    pageAbout: `Move ${shown.move} of ${shown.last} in the run “${shown.preset.name}”.`,
+    shown: `Move ${shown.move} of ${shown.last} in the run “${shown.preset.name}”.`,
     pins: PINS,
     views: hiddenPanes(shown),
-    stops: moves.map(({ stop, number }) => {
+    stops: moves.map(({ stop }) => {
       const state = stateAt(prog, stop);
-      return { number, region: stop.region, state: `${state.preset.name}, move ${state.move}`, now: stop.now, page: p => drawPage(p, state, false) };
+      return { region: stop.region, state: `${state.preset.name}, move ${state.move}`, now: stop.now, page: p => drawPage(p, state, false) };
     }),
   };
 }

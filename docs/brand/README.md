@@ -162,18 +162,19 @@ run it again.
 
 ## The groundtrack and eagle-eye sheets
 
-Each of the two READMEs shows two spec sheets of the page its skill makes, as a `-light`
-and a `-dark` SVG in a `<picture>`:
+Each of the two READMEs shows three spec sheets of the page its skill makes, as a `-light`
+and a `-dark` SVG in a `<picture>`, the first in the open and the others folded under it:
 
 | File | What it shows |
 | --- | --- |
-| `example-greet-sheet-1-*.svg`, `eagle-eye-skill-sheet-1-*.svg` | The page as a simple drawing, with a numbered callout on each region, the parts list, and a view of each pane the page hides until a click. |
-| `example-greet-sheet-2-*.svg`, `eagle-eye-skill-sheet-2-*.svg` | The tour, stop by stop: each stop that changes the page. |
+| `example-greet-sheet-1-*.svg`, `eagle-eye-skill-sheet-1-*.svg` | The page as a simple drawing, with a numbered callout on each region and the parts list. |
+| `example-greet-sheet-2-*.svg`, `eagle-eye-skill-sheet-2-*.svg` | A view of each pane the page hides until a click. |
+| `example-greet-sheet-3-*.svg`, `eagle-eye-skill-sheet-3-*.svg` | The tour, stop by stop: each stop that changes the page, numbered as shown. |
 
 `scripts/groundtrack-sheets.mts` draws them from the greet example and
 `scripts/eagle-eye-sheets.mts` from the skill's own design box, each with its tour, so
 they say what the page says. Both use `scripts/lib/page-sheets.mts`, which lays out the
-two sheets, on the pen in `scripts/lib/vellum-sheet.mts`. A test fails when a committed
+three sheets, on the pen in `scripts/lib/vellum-sheet.mts`. A test fails when a committed
 sheet is out of date. It cannot see a page that has a new look: then change the drawing
 in the script. Redraw them after a change to a script, the renderer, an example or
 Vellum's copy in `skills/contract/assets`:

@@ -22,23 +22,31 @@ sheet, see [a larger pull request drawn as seven sheets][complex].
 **[Take the tour on the worked example →][tour]** Press `tour` at the top
 right. It walks the page on a real run, one region at a time.
 
-The two sheets below are drawn from the worked example and its tour, so they
-say what the page says. The first is the page with every region numbered and every
-pane it hides until you click. The second is the tour's walk through one run.
+This is that page, part by part. The drawing comes from the worked example and its
+tour, so it says what the page says. The two sheets folded under it show what the
+page hides until you click, and the tour's walk through its runs.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/example-greet-sheet-1-dark.svg">
-    <img src="../../docs/brand/example-greet-sheet-1-light.svg" width="100%" alt="Sheet 1 of 2, the groundtrack page and what it hides: the page on the greet example, at move 5 of the run where no such user exists. Each region is numbered and named in a parts list. The rail, the files tab, the contract tab, the tree and the tests layer are drawn as separate views.">
+    <img src="../../docs/brand/example-greet-sheet-1-light.svg" width="100%" alt="Sheet 1 of 3, the groundtrack page, part by part: the page on the greet example, at move 5 of the run where no such user exists. Each region is numbered, and a parts list says what it is: the drawing, the runs, the cutaway, the call stack, the error path, the effects ledger, the tools, the step controls, the arguments, the title block and the trace.">
   </picture>
 </p>
 
+<details>
+<summary><b>The details: what the page hides, and the tour stop by stop</b></summary>
+<br>
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/example-greet-sheet-2-dark.svg">
-    <img src="../../docs/brand/example-greet-sheet-2-light.svg" width="100%" alt="Sheet 2 of 2, the greet tour, stop by stop: the page at each stop that moves the cursor, with a frame on the region the stop explains, the run and the move, and what the reader sees written beside it.">
+    <img src="../../docs/brand/example-greet-sheet-2-light.svg" width="100%" alt="Sheet 2 of 3, what the groundtrack page shows at move 5 and hides until a click: the rail with the call stack, arguments, error path and effects, the files tab, the contract tab, the tree and the tests layer.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/example-greet-sheet-3-dark.svg">
+    <img src="../../docs/brand/example-greet-sheet-3-light.svg" width="100%" alt="Sheet 3 of 3, the greet tour, stop by stop: the page at each stop that moves the cursor, with a frame on the region the stop explains, the run and the move, and what the reader sees written beside it.">
   </picture>
 </p>
+</details>
 
 [demo]: https://grimoire.aymandiab.com/gallery/skills-groundtrack-examples-pr-313.html
 [complex]: https://grimoire.aymandiab.com/gallery/docs-examples-realtime-shadows.html

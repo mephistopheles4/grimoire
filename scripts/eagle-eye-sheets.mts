@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// The two spec sheets eagle-eye's README shows, drawn from a box file and its tour:
-// the page with one option changed, its regions numbered and its hidden panes as
+// The three spec sheets eagle-eye's README shows, drawn from a box file and its tour:
+// the page with one option changed and its regions numbered, its hidden panes as
 // views, and the tour's walk. This repository's tool, not the skill's: it ships to
 // no install.
 //
 //   node scripts/eagle-eye-sheets.mts <box.json> <dir>
 //
-// Writes <dir>/<box>-sheet-<1|2>-<light|dark>.svg. The page is drawn as shapes, after
+// Writes <dir>/<box>-sheet-<1|2|3>-<light|dark>.svg. The page is drawn as shapes, after
 // skills/eagle-eye/lib/template.html, and the views hold its words. Every verdict and
 // colour is the skill's own analyse().
 
@@ -205,14 +205,13 @@ function gridView(state: State, region: Region): View {
 function sheetsOf(box: Box): Sheets {
   const tour = box.tour!;
   const region = (name: string): Region => E.tourRegion(name);
-  // Sheet 1 shows the first stop that changes an option and shows the findings, as those explain the verdict.
+  // The first two sheets show the first stop that changes an option and shows the findings, as those explain the verdict.
   const shown = stateAt(box, tour.find(s => s.set && Object.keys(s.set).length && !s.open && s.view !== 'sheet') ?? { ...tour[0], open: undefined, view: 'findings' });
   const { r, sel, optById, chosenOf } = shown;
   const changed = r.overrides.map(id => optById[id]);
   const asked = changed[0] ?? optById[sel[box.dims[0].id]];
-  // A stop that turns to another region of the same page would be the same picture.
   let last = '';
-  const stops = tour.map((stop, i) => ({ stop, number: i + 1 })).filter(({ stop }) => {
+  const stops = tour.filter(stop => {
     const key = JSON.stringify([stop.set ?? {}, stop.open ?? null, stop.view ?? 'findings']);
     const isNew = key !== last;
     last = key;
@@ -223,7 +222,7 @@ function sheetsOf(box: Box): Sheets {
     skill: 'Eagle-eye',
     regions: inTourOrder(E.TOUR_REGIONS, tour.map(s => s.region)),
     page: p => drawPage(p, shown, true),
-    pageAbout: changed.length ? `Shown after a change: ${changed.map(short).join(', ')}.` : 'The chosen set.',
+    shown: changed.length ? `Shown after a change: ${changed.map(short).join(', ')}.` : 'The chosen set.',
     pins: PINS,
     views: [
       cardsView(box, region('cards')),
@@ -231,9 +230,9 @@ function sheetsOf(box: Box): Sheets {
       { title: 'Send', about: 'What your agent gets when you press it.', draw: pane([`eagle-eye: ${box.dims.filter(d => sel[d.id] !== chosenOf[d.id]).map(d => sel[d.id]).join(', ') || 'none'}`, `${box.title} · ${r.overrides.length} change${r.overrides.length === 1 ? '' : 's'} · ${r.verdict}`]) },
       { title: 'Coach', about: 'What it asks when you change an option.', draw: pane([`You changed ${asked.dim.name} to “${short(asked)}”.`, 'Which rows does this change affect? Click those rows in the index. Then click Reveal.']) },
     ],
-    stops: stops.map(({ stop, number }) => {
+    stops: stops.map(stop => {
       const state = stateAt(box, stop);
-      return { number, region: region(stop.region), state: `Verdict: ${state.r.verdict}`, isBad: toneOf(state.r.verdict) === 'caution', now: stop.now, page: p => drawPage(p, state, false) };
+      return { region: region(stop.region), state: `Verdict: ${state.r.verdict}`, isBad: toneOf(state.r.verdict) === 'caution', now: stop.now, page: p => drawPage(p, state, false) };
     }),
   };
 }
