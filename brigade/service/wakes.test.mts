@@ -140,6 +140,16 @@ function plant(lead: string, file: string, content: unknown) {
   writeFileSync(join(at.folder, 'leads', lead, `${file}.json`), typeof content === 'string' ? content : JSON.stringify(content));
 }
 const run = (who: Pick<Who, 'call'>, name: string, params: object = ofModel(A), extra = {}) => who.call('start', request({ folder, name, ...extra }), params);
+/** A call of the lead's that stays open until `release`: a send into the turn of a new member that has not taken it yet. */
+async function openSend(who: Pick<Who, 'call'>, name: string, params: object) {
+  harness.midWork = true;
+  assert.match(await run(who, name, params), /^Started /);
+  const member = harness.members.get(name)!;
+  member.events.state('working');
+  let release!: () => void;
+  member.steerHold = new Promise<void>(done => (release = done));
+  return { sent: who.call('send', { member: name, message: 'Look here.' }, params), release };
+}
 const noteMarkOf = (text: string) => /· note ([1-9][0-9]*-[a-z0-9]{4})$/.exec(text)?.[1];
 const serviceLog = () => (existsSync(join(at.folder, 'service.log')) ? readFileSync(join(at.folder, 'service.log'), 'utf8') : '');
 
@@ -375,7 +385,7 @@ test('C3: three reads that fail in a row, or miss an open pull request, give a n
   await leadB.close();
 });
 
-test('C4: Antigravity model calls & wait() hold wakes, errors_since_edit gates & MAX_LEADS bounds, >maxTries deferrals, and autonomyDropped cooldown', async () => {
+test('C4: Antigravity model calls & an open call hold wakes, errors_since_edit gates & MAX_LEADS bounds, >maxTries deferrals, and autonomyDropped cooldown', async () => {
   await serve({ wake: { idleDebounceMs: 160, memberSettleMs: 20, nextMs: 70, silentMs: 150, pageGoneMs: 500, retryMs: 20, maxTries: 2, prPollMs: 5000 } });
   const lead = await app();
   await run(lead, 'worker');
@@ -441,16 +451,15 @@ test('C4: Antigravity model calls & wait() hold wakes, errors_since_edit gates &
   assert.ok(afterDrop.structuredContent.wake?.id);
   await lead.ackWake(afterDrop.structuredContent.wake.id, 'taken', A);
 
-  // inFlight > 0 (held wait call) holds another member's settled wake past idleDebounceMs.
-  await run(lead, 'worker-2');
-  const waitP = lead.call('wait', { member: 'worker-2' }, ofModel(A));
+  // inFlight > 0 (a send still on its way) holds another member's settled wake past idleDebounceMs.
+  const { sent, release } = await openSend(lead, 'worker-2', ofModel(A));
   await pass(20, lead);
   await run(lead, 'worker-inflight');
   harness.members.get('worker-inflight')!.events.state('done');
   await pass(200, lead);
-  assert.deepEqual((await lead.nextWake(A)).structuredContent, {}, 'open wait call (inFlight > 0) must hold wakes');
-  harness.members.get('worker-2')!.events.state('idle');
-  await waitP;
+  assert.deepEqual((await lead.nextWake(A)).structuredContent, {}, 'an open call (inFlight > 0) must hold wakes');
+  release();
+  await sent;
   await pass(180, lead);
   const afterInFlight = await lead.nextWake(A);
   assert.match(afterInFlight.structuredContent.wake?.text ?? '', /worker-inflight .*finished/);
@@ -567,12 +576,10 @@ test('C2 & C3 edge cases: startup ended records and idle take_over stay unarmed 
   const wPre = await lead.nextWake(A);
   assert.deepEqual(wPre.structuredContent, {});
 
-  // Live worker wait() suppresses wake.
+  // A wait that shows the member's end suppresses its wake.
   assert.match(await run(lead, 'worker'), /^Started /);
-  const waitP = lead.call('wait', { member: 'worker' }, ofModel(A));
-  await pass(30, lead);
   harness.members.get('worker')!.events.state('done');
-  assert.match(await waitP, /^Changed\./);
+  assert.equal(JSON.parse((await lead.call('wait', { member: 'worker' }, ofModel(A))).split('\n')[1]!).state, 'done');
   assert.deepEqual((await lead.nextWake(A)).structuredContent, {});
 
   // Its check fails while the lead is at work, and passes before the lead is idle: no note of the failure is kept.
@@ -580,13 +587,12 @@ test('C2 & C3 edge cases: startup ended records and idle take_over stay unarmed 
     cards: [{ title: 'feat-99', work: 'GRIM-320', settings: 'opus', status: 'working', repo: 'owner/repo', pr: '99' }],
     todos: [],
   }, ofModel(A));
-  await run(lead, 'worker-wait');
-  const busyWait = lead.call('wait', { member: 'worker-wait' }, ofModel(A));
+  const { sent, release } = await openSend(lead, 'worker-wait', ofModel(A));
   await pass(80, lead);
   github['owner/repo'] = checked('SUCCESS');
   await pass(80, lead);
-  harness.members.get('worker-wait')!.events.state('done');
-  await busyWait;
+  release();
+  await sent;
   await lead.call('stop', { member: 'worker-wait' }, ofModel(A)).catch(() => {});
   await pass(160, lead);
   const wPr = await lead.nextWake(A);
@@ -1034,14 +1040,13 @@ test('GRIM-655 C2: a Codex connection that shows no page has its wakes tracked a
   await press('panel_wake_sent', { id: wake.id, how: 'taken' });
 
   // Its open call holds the notes back, so none comes in the middle of its turn.
-  await run(bare, 'waited-for', ofChat(C));
-  const wait = bare.call('wait', { member: 'waited-for' }, ofChat(C));
+  const { sent, release } = await openSend(bare, 'waited-for', ofChat(C));
   await pass(20, bare);
   await run(bare, 'ender', ofChat(C));
   harness.members.get('ender')!.events.state('done');
   assert.deepEqual((await answered(press('panel_next_wake'), shown)).structuredContent, {});
-  harness.members.get('waited-for')!.events.state('idle');
-  await wait;
+  release();
+  await sent;
   const next = (await answered(press('panel_next_wake'), shown)).structuredContent.wake;
   assert.match(next?.text ?? '', /ender .*finished/);
   await press('panel_wake_sent', { id: next.id, how: 'taken' });

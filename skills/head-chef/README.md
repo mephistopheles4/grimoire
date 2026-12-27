@@ -54,7 +54,7 @@ later, which the Brigade service runs through an ACP adapter it installs itself.
 In the Codex app or Antigravity, with grimoire installed there as a plugin, a
 chat leads with the Brigade service's own tools: it starts and stops members
 with the service's `start` and `stop`, and its members' reports come into
-its chat, or beside its next Brigade answer, and `wait` waits for them. It has no warning band, context figures, usage figures or Desktop
+its chat, or beside its next Brigade answer. With no Brigade page open, `wait` waits up to 10 seconds for them. It has no warning band, context figures, usage figures or Desktop
 route there: it says the warning in chat once, and tells you once that it
 cannot read those figures.
 
