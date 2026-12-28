@@ -340,11 +340,16 @@ export function makeEngine({ profile, hearing, home = homedir(), platform = proc
       const languages = part?.languages.filter(language => ttsOnly || language.code !== 'en') ?? [];
       return languages.length ? { ...part, languages } : null;
     },
-    /** Loads the picked voice of Pocket TTS's English, when there is one: is it ready? Until then, and when it fails, Phonon speaks. */
+    /** Loads the picked voice of Pocket TTS's English, when there is one: is it ready? Until then, and when it fails, `synthesize` uses Phonon. */
     async loadEnglish() {
       const part = pocketWithEnglish();
       if (!part?.languages.some(language => language.code === 'en' && language.isWhole)) return false;
       return (isEnglishUp = await part.load('en').catch(() => false));
+    },
+    /** The id of the picked voice of Pocket TTS's English once it speaks; undefined while Phonon does. */
+    ownVoice() {
+      const part = isEnglishUp ? pocketWithEnglish() : null;
+      return part?.isOver() ? undefined : part?.languages.find(language => language.code === 'en')?.voice;
     },
     /** The pitch of the picked voice of Pocket TTS's English, from before it has loaded; undefined when Phonon speaks. */
     ownPitch() {

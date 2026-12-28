@@ -138,7 +138,7 @@ const WAIT_LINE = new RegExp(
     '|timing: wait \\d{1,5} stt \\d{1,6}',
     '|plays \\d{1,4}',
     '|spoken [a-z]{2}(?: [a-z]{2}){0,13} answer [a-z]{2}',
-    '|ready \\d{1,6} voice [A-Za-z0-9-]{1,64}',
+    '|ready \\d{1,6} voice [A-Za-z0-9_-]{1,64}',
     '|mic-fallback "[^"\\\\\\n]{1,64}"',
     '|dropped \\d{1,4}',
     "|name [\\p{L}][\\p{L}\\p{M} '-]{0,23}",
@@ -477,17 +477,26 @@ export async function startListener(options = {}) {
       parts.cues.makeSpinners().catch(() => {});
     };
 
-    // Warm in the background; `ready` goes to the next waiter.
-    withTimeout(state.engine.warm(), knobs.warmMs).then(
-      ms => {
-        state.isWarm = true;
-        notices.set('ready', `ready ${ms} voice ${state.settings.profile}`);
-        if (!state.everWaited && !state.finished) state.relayTimer = setTimeout(() => finish('relay'), knobs.relayWaitMs);
+    // Warm in the background; `ready` goes to the next waiter. The picked voice of Pocket TTS's English loads beside Phonon,
+    // and `ready` waits for it, so the greeting is in it (GRIM-841). What is heard meanwhile goes to the chat all the same.
+    const warmed = withTimeout(state.engine.warm(), knobs.warmMs);
+    const ownVoice = Promise.resolve(state.engine.loadEnglish?.()).catch(() => false);
+    const ownVoiceInTime = warmed.then(() => {
+      state.isWarm = true;
+      return withTimeout(ownVoice, knobs.ownVoiceMs).then(() => true, () => false);
+    });
+    state.voiceSettled = ownVoiceInTime.catch(() => {});
+    Promise.all([warmed, ownVoiceInTime]).then(
+      ([ms, isInTime]) => {
+        if (state.finished) return;
+        notices.set('ready', `ready ${ms} voice ${state.engine.ownVoice?.() ?? state.settings.profile}`);
+        if (!state.everWaited) state.relayTimer = setTimeout(() => finish('relay'), knobs.relayWaitMs);
         parts.deliver.serve();
         parts.cues.makeSpinners().catch(() => {});
         parts.askTurn.prepare();
-        // The picked voice of Pocket TTS's English speaks once it has loaded, so the short words are made again in it.
-        void state.engine.loadEnglish?.().then(isUp => {
+        if (isInTime) return;
+        // It speaks from when it has loaded, so the short words are made again in it.
+        void ownVoice.then(isUp => {
           if (isUp && !state.finished) parts.cues.makeSpinners().then(() => parts.askTurn.remakeOwn()).catch(() => {});
         });
       },
