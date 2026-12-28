@@ -451,6 +451,8 @@
   // --- the band (I1 to I7) ---
 
   const MIC = { 'no sound': 'The mic gives no sound', starting: 'The mic is opening', stopping: 'The mic is off', 'no answer': 'The mic may be open', on: 'The mic may be open', muted: 'The mic is muted' };
+  /** What a phone says of its own mic while it is not open to the room (incantation C168), by the host's `ownMic`. The page on the computer has none. */
+  const OWN_MIC = { off: "This phone's mic is off", muted: 'The mic is muted', 'no line': 'This phone is reconnecting' };
   const HINTS = {
     'no sound': 'Talk, and it hears you again by itself. If it does not, another app may have the mic: close that app, then leave this page and come back.',
     starting: 'The voice warms up, which can take a minute. Wait for the greeting before you talk.',
@@ -532,7 +534,9 @@
   function band() {
     const word = wordNow();
     const off = isSilent() || busy.has('mutes');
-    const isMuted = mic?.word === 'muted';
+    // A phone knows its own mic, whether voice is starting or the computer gives no answer.
+    const own = host.ownMic?.();
+    const isMuted = host.ownMic ? own === 'off' || own === 'muted' : mic?.word === 'muted';
     const isVoiceMuted = mic?.voice === 'muted';
     const speakers = speakersNow(word);
     const isInRow = speakers?.props.class.includes('in-row');
@@ -542,12 +546,14 @@
         // GRIM-429 S3.3a: on every page in the room, a phone's included, so everyone in the room knows their words are kept.
         view.debug === true && h('span', { key: 'debug', class: 'debug-badge', title: 'Debug mode: the words heard are being kept on the host\'s computer.' }, 'Debug mode'),
         isInRow && speakers,
-        h('span', { key: 'mic-state', class: 'small soft' }, MIC[host.isDeaf?.() && word !== 'muted' ? 'no sound' : word] ?? 'The mic is open', view.state === 'on' && !isSilent() && isVoiceMuted && '. The voice is muted', view.inPane === true && ' ', popOut())),
+        h('span', { key: 'mic-state', class: 'small soft' }, OWN_MIC[own] ?? MIC[host.isDeaf?.() && word !== 'muted' ? 'no sound' : word] ?? 'The mic is open', view.state === 'on' && !isSilent() && isVoiceMuted && '. The voice is muted', view.inPane === true && ' ', popOut())),
       creature.hasPicture && h('div', { key: 'home', class: 'home' }, !isInRow && speakers),
       HINTS[word] && h('p', { key: 'hint', class: 'soft' }, HINTS[word]),
       word !== 'stopping' && h('div', { key: 'mutes', class: 'row mutes' },
         word !== 'starting' && [
-          signButton('mic', `${isMuted ? 'Unmute' : 'Mute'} the mic`, mute(isMuted ? 'unmute' : 'mute'), { isMuted, off }),
+          own === 'off'
+            ? signButton('mic', "Use this phone's mic", host.openMic, { isMuted })
+            : signButton('mic', `${isMuted ? 'Unmute' : 'Mute'} the mic`, mute(isMuted ? 'unmute' : 'mute'), { isMuted, off: host.ownMic ? busy.has('mutes') : off }),
           signButton('voice', `${isVoiceMuted ? 'Unmute' : 'Mute'} the voice`, mute(isVoiceMuted ? 'unmute-voice' : 'mute-voice'), { isMuted: isVoiceMuted, off }),
           framePopOut()],
         multi?.button(),

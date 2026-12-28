@@ -82,8 +82,7 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
       else soundTo(id, what)
     },
     ended: id => textTo(id, { ended: true }),
-    // The listener's word on the holder (S8.3): the person's mute holds over it, or it was let go after the quiet time.
-    muted: (id, isMuted) => textTo(id, { mutedAtPc: isMuted }),
+    // The listener let the holder go after the quiet time (S8.3). The person's mute at the PC is never about a phone.
     dropped: id => {
       counted('closed: quiet')
       textTo(id, { dropped: true })
