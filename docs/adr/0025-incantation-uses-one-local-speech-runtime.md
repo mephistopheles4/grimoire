@@ -1,7 +1,7 @@
 # Incantation uses one local speech runtime
 
 The owner wants voice on this machine without a separate speech service. All of it
-runs on the CPU, in one install:
+runs on the CPU, in one install, but for French, below:
 
 - **To hear,** Parakeet through sherpa-onnx, unless the owner picks Cohere
   Transcribe, which runs in a Python worker
@@ -9,7 +9,7 @@ runs on the CPU, in one install:
 - **To speak,** Phonon.
 
 One runtime gives setup and support one path, and avoids the upkeep of a separate
-speech service and a second voice engine. CPU operation trades faster synthesis for
+speech service. CPU operation trades faster synthesis for
 a smaller set of platform builds and libraries to support.
 
 The Phonon worker needs an isolated Python environment, so setup requires
@@ -17,8 +17,15 @@ The Phonon worker needs an isolated Python environment, so setup requires
 voice unusable. The engine and profile seams remain available for a later
 choice without making a second engine part of this installation.
 
+French is that later choice. Phonon speaks English only, so French comes from
+Kyutai's Pocket TTS, a second engine a person may add: a command of its own, a
+folder and a Python layer of its own, and nothing of it in an install without
+French. Its upkeep is four more lock files, a CI step on each system and a weekly
+look at its files. No conversation uses it yet.
+
 ## How this was decided
 
 - **2026-12-09.** GRIM-363 recorded it, in place of the Voicebox service and a
   second local engine for Kokoro.
 - **2026-12-23.** GRIM-614 added the hearing model the owner can pick (0050).
+- **2026-12-27.** GRIM-823 added French as a part of its own.

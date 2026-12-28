@@ -335,6 +335,24 @@
     },
     {
       "skill": "incantation",
+      "path": "scripts/runtime/french-pins.mjs",
+      "reason_code": "static_parse_limit",
+      "analyzers": [
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The French voice's pins (GRIM-823): the addresses, sizes and sha256 of the model and voice files, and the names of its lock files. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. Read by hand on 2026-12-27 (GRIM-823): the file holds data alone. It has no eval, no Function constructor, no program start, no removal and no network call."
+    },
+    {
+      "skill": "incantation",
+      "path": "scripts/runtime/french.mjs",
+      "reason_code": "static_parse_limit",
+      "analyzers": [
+        "static_patterns_tool_misuse"
+      ],
+      "reason": "The French voice's installer, which `setup.mjs runtime add french` and `remove french` run on the person's own command: it downloads pinned files over https through install.mjs and checks each against its size and sha256. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. Read by hand on 2026-12-27 (GRIM-823): the file holds no eval, no Function constructor and no shell string; its removals are the three French folders under the runtime folder, the package cache inside one of them and a download that failed its check, by paths built from the runtime folder and the pins table, and it refuses when one of those folders is a link; it starts only the person's own uv, with an argument list and a named environment."
+    },
+    {
+      "skill": "incantation",
       "path": "scripts/wizard.mjs",
       "reason_code": "static_parse_limit",
       "analyzers": [

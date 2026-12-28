@@ -8,7 +8,8 @@
 #   lockfiles for known vulnerabilities, and the lint of the check image.
 # - `macos`: the Brigade service's tests, a real terminal window and, when a
 #   change touches it, Incantation's runtime and its macOS plumbing.
-# - `windows-service`: the Brigade service's tests and a real terminal window.
+# - `windows-service`: the Brigade service's tests, a real terminal window and,
+#   when a change touches it, Incantation's runtime with its French voice.
 # - `windows-mod`: the Brigade mod's tests.
 # - `node24`: the check script on Node 24, the floor.
 # - `check`: the gate. It runs after the others and passes only when each one
@@ -230,7 +231,7 @@ jobs:
           elif [ "$EVENT" = pull_request ]; then
             if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
               run=true
-            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs)|tests/incantation-dip-live\.py|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
+            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs|french-voices\.mjs|engines/french\.yaml)|tests/incantation-dip-live\.py|tests/incantation-french-(live\.mts|live\.py|words\.py)|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
               run=true
             fi
           fi
@@ -305,6 +306,11 @@ jobs:
           espeak-ng -v fr-fr -w "$RUNNER_TEMP/fr.wav" "Est-ce que tu peux ouvrir le fichier de test et vérifier pourquoi la compilation a échoué ce matin ?"
           R="$HOME/.grimoire/incantation/runtime"
           "$R/py/bin/python" -I tests/incantation-cohere-live.py skills/incantation/scripts/engines/cohere-worker.py "$R/cohere-nano" en="$RUNNER_TEMP/en.wav" fr="$RUNNER_TEMP/fr.wav"
+      # The French voice (GRIM-823): added, held to the plan's size, speaking lines that Cohere
+      # hears back, its speed and memory printed, then removed. About 500 MB each time.
+      - name: French is added, speaks and is removed
+        if: steps.runtime.outputs.run == 'true'
+        run: node tests/incantation-french-live.mts
 
   linux-mod:
     # About 3x its time; a hang ends here, not at GitHub's 6 h (GRIM-331).
@@ -480,8 +486,8 @@ jobs:
       # alone, in both tiers: npm audit reads the whole lockfile, whatever the
       # runner's OS, so another OS would report the same advisories again.
       #
-      # scripts/python-audit.mts does the same for the voice runtime's five
-      # Python lock files (GRIM-571), one per system, and for SkillSpector's list
+      # scripts/python-audit.mts does the same for the voice runtime's
+      # Python lock files (GRIM-571), French's own included, one per system, and for SkillSpector's list
       # (GRIM-576), all read here.
       #
       # Each runs even when a step before it failed, so one run names every
@@ -585,7 +591,7 @@ jobs:
           elif [ "$EVENT" = pull_request ]; then
             if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
               run=true
-            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs)|tests/incantation-dip-live\.py|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
+            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs|french-voices\.mjs|engines/french\.yaml)|tests/incantation-dip-live\.py|tests/incantation-french-(live\.mts|live\.py|words\.py)|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
               run=true
             fi
           fi
@@ -649,6 +655,11 @@ jobs:
           say -v "$FR" -o "$RUNNER_TEMP/fr.wav" --file-format=WAVE --data-format=LEI16@16000 "Est-ce que tu peux ouvrir le fichier de test et vérifier pourquoi la compilation a échoué ce matin ?"
           R="$HOME/.grimoire/incantation/runtime"
           "$R/py/bin/python" -I tests/incantation-cohere-live.py skills/incantation/scripts/engines/cohere-worker.py "$R/cohere-nano" en="$RUNNER_TEMP/en.wav" fr="$RUNNER_TEMP/fr.wav"
+      # The French voice (GRIM-823): added, held to the plan's size, speaking lines that Cohere
+      # hears back, its speed and memory printed, then removed. About 500 MB each time.
+      - name: French is added, speaks and is removed
+        if: steps.runtime.outputs.run == 'true'
+        run: node tests/incantation-french-live.mts
 
       # **The listener's macOS plumbing**, with real processes: the listener's
       # tests on darwin, the recorder's stop with a real child, and the steady
@@ -723,8 +734,8 @@ jobs:
           '
 
   windows-service:
-    # About 3x its time; a hang ends here, not at GitHub's 6 h (GRIM-331).
-    timeout-minutes: 25
+    # About 3x its time, and room for the French voice; a hang ends here, not at GitHub's 6 h (GRIM-331).
+    timeout-minutes: 45
     # Full tier only (FULL, at the top).
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: windows-2025
@@ -778,6 +789,38 @@ jobs:
         run: |
           node --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 --test-reporter=tap --test-name-pattern=^claim.16 brigade/service/terminal.test.mts | tee "$RUNNER_TEMP/window.txt"
           grep -q '^# pass 1$' "$RUNNER_TEMP/window.txt"
+      # The French voice on Windows (GRIM-823), only when a change touches the runtime, by the
+      # `linux` job's rule; change them together. Nothing else here installs the runtime for real.
+      - name: Does the change touch Incantation's runtime?
+        id: runtime
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          run=false
+          if [ "$EVENT" = workflow_dispatch ]; then
+            run=true
+          elif [ "$EVENT" = pull_request ]; then
+            if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
+              run=true
+            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs|french-voices\.mjs|engines/french\.yaml)|tests/incantation-dip-live\.py|tests/incantation-french-(live\.mts|live\.py|words\.py)|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
+              run=true
+            fi
+          fi
+          echo "run=${run}" >> "$GITHUB_OUTPUT"
+          echo "Incantation runtime steps: ${run}"
+      - if: steps.runtime.outputs.run == 'true'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.7'
+          enable-cache: false
+      - name: Incantation runtime install, with Cohere
+        if: steps.runtime.outputs.run == 'true'
+        run: |
+          node skills/incantation/scripts/setup.mjs runtime install cohere | tee "$RUNNER_TEMP/install.txt"
+          test "$(grep -cE '^(addon|hearing|detector|python|turn|phonon) ok$' "$RUNNER_TEMP/install.txt")" = 6
+      - name: French is added, speaks and is removed
+        if: steps.runtime.outputs.run == 'true'
+        run: node tests/incantation-french-live.mts
 
   windows-mod:
     # About 3x its time; a hang ends here, not at GitHub's 6 h (GRIM-331).

@@ -41,7 +41,7 @@ const modelOf = hearing => {
 // wheels are pinned by hash in the lock files, not by size, so this is a figure
 // for the plan only.
 export const PYTHON_BYTES = 190_000_000;
-const RATE_BYTES_PER_S = 10_000_000; // the plan's expected time is at 10 MB/s
+export const RATE_BYTES_PER_S = 10_000_000; // the plan's expected time is at 10 MB/s
 const MANIFEST = 'py.manifest.json';
 const MAX_REDIRECTS = 4;
 
@@ -120,7 +120,7 @@ export function pythonGap(key, release, pins = PINS) {
   return null;
 }
 
-const mb = bytes => Math.max(1, Math.ceil(bytes / 1_000_000));
+export const mb = bytes => Math.max(1, Math.ceil(bytes / 1_000_000));
 
 /** The bytes a missing part still fetches: a pinned file already on disk at its pinned size is kept, not
  *  fetched again (the install re-hashes it), so a part that gained files, such as Phonon's English voices,
@@ -133,7 +133,7 @@ function fetchBytes(home, part, spec) {
 
 // ---- state of a part on disk --------------------------------------------
 
-const sizeOf = p => {
+export const sizeOf = p => {
   try {
     const st = lstatSync(p);
     return st.isFile() && !st.isSymbolicLink() ? st.size : -1;
@@ -392,7 +392,7 @@ export const uvArgs = {
 // ---- helpers for the install ---------------------------------------------
 
 const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-function renameWithRetry(from, to) {
+export function renameWithRetry(from, to) {
   for (let i = 0; ; i++) {
     try {
       renameSync(from, to);
@@ -404,7 +404,7 @@ function renameWithRetry(from, to) {
   }
 }
 
-function walkFiles(dir, base = dir, skip = n => false) {
+export function walkFiles(dir, base = dir, skip = n => false) {
   const out = [];
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (skip(e.name)) continue;
@@ -415,7 +415,7 @@ function walkFiles(dir, base = dir, skip = n => false) {
   return out;
 }
 
-const hashFile = path => {
+export const hashFile = path => {
   const h = createHash('sha256');
   h.update(readFileSync(path));
   return h.digest('hex');

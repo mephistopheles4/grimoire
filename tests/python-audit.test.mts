@@ -55,10 +55,10 @@ test('a scan that failed, or left out a lock file, a package or an advisory, fai
   assert.throws(() => reportOf({ status: 0, stdout: '', stderr: '' }), /no report/);
 });
 
-test('the five lock files and the scanner\'s list are found, and every pin in them is one the audit looks for', () => {
+test('the voice\'s lock files, French included, and the scanner\'s list are found, and every pin in them is one the audit looks for', () => {
   const files = lockfiles();
   const names = files.map(path => basename(path));
-  assert.equal(names.filter(name => /^lock-.*\.txt$/.test(name)).length, 5);
+  assert.equal(names.filter(name => /^lock-.*\.txt$/.test(name)).length, 9);
   assert.deepEqual(names.filter(name => !name.startsWith('lock-')), ['skillspector-deps.txt']);
   for (const path of files) {
     const text = readFileSync(path, 'utf8');
@@ -67,6 +67,10 @@ test('the five lock files and the scanner\'s list are found, and every pin in th
     assert.ok(lines.length > 0);
     assert.equal(pinsOf(text).length, lines.length, path);
   }
+  // PyTorch on Linux is named by its address, and still looked up by its version, the one the other systems have.
+  const torch = (system: string) => pinsOf(readFileSync(files.find(path => basename(path) === `lock-french-${system}.txt`)!, 'utf8')).find(pin => pin.startsWith('torch=='));
+  assert.ok(torch('darwin-arm64'));
+  assert.equal(torch('linux-x64'), torch('darwin-arm64'));
 });
 
 test('the ignore list reads, and an entry with no advisory id is refused', () => {
