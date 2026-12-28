@@ -253,13 +253,15 @@ export function speakersOf(tags: readonly string[], owner: string | undefined, m
 
 export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, chats, nameOf, ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
-  let chat: string | undefined
+  let pageChat: Chat | undefined
   /** Where a phone's press does: that chat, or the one that sent a phone here since. */
-  let phoneChat: string | undefined
+  let phoneChat: Chat | undefined
   /** When the page last asked, or was opened. */
   let seenAt = 0
   /** What ends each call that waits. */
   const waiting = new Set<() => void>()
+  /** And of each phone's that shows the list of chats. */
+  const phonesWaiting = new Set<() => void>()
   /** Takes the next link in place of the browser. */
   let takeLink: ((link: string) => void) | undefined
   /** The chat that holds voice: the connection and chat of the mod's last `started` (incantation C48). */
@@ -399,11 +401,23 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     return chats.map(([chat, name]) => ({ chat, name: name !== '' && chats.filter(([, other]) => other === name).length === 1 ? name : `${name || 'Chat'} (${chat.slice(0, 8)})` }))
   }
 
-  /** Puts the chat on the list. When that changes it, each page that waits hears at once. */
+  /** The list changed, so each page that waits and may show it hears at once. */
+  const listChanged = () => [...waiting, ...phonesWaiting].forEach(end => end())
+
+  /** Puts the chat on the list. */
   function noteHere({ connection, chat }: Chat, who: Caller): void {
     if (here.get(connection)?.chat === chat) return
     here.set(connection, { chat, who })
-    for (const end of [...waiting]) end()
+    listChanged()
+  }
+
+  /**
+   * The chat that a page's press starts voice in with none picked, or undefined when the page has to list the chats: none is known, or
+   * it has closed (incantation C175). A chat that came back on a new connection is known by its id, and one with a new id by its connection.
+   */
+  function knownChat(isPhone: boolean, page?: PageFacts): string | undefined {
+    const known = page?.isByKey ? undefined : isPhone ? phoneChat : pageChat
+    return known && (here.has(known.connection) || [...here.values()].some(({ chat }) => chat === known.chat)) ? known.chat : undefined
   }
 
   const isSame = (a: Chat | undefined, b: Chat | undefined) => a !== undefined && b !== undefined && a.connection === b.connection && a.chat === b.chat
@@ -417,12 +431,14 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
         clearInterval(looks)
         clearTimeout(patience)
         waiting.delete(end)
+        phonesWaiting.delete(end)
         done({ data: { isOn: isOnNow() } })
       }
       const look = () => void (isOnNow() !== isOn && end())
       const looks = setInterval(look, LOOK_MS)
       const patience = setTimeout(end, NEXT_MS)
       if (!isPhone) waiting.add(end)
+      else if (knownChat(true) === undefined) phonesWaiting.add(end)
       look()
     })
   }
@@ -447,7 +463,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     const offPort = !isPhone && web.isOffKeptPort() ? { isOffKeptPort: true } : {}
     if (!mic) {
       emptyLines()
-      return { data: { state: 'ready', ...offPort, ...host, ...wisp, ...pane, ...asked, ...byKey, ...(page?.isByKey && { chats: chatsHere() }), ...debug } }
+      return { data: { state: 'ready', ...offPort, ...host, ...wisp, ...pane, ...asked, ...byKey, ...(knownChat(isPhone, page) === undefined && { chats: chatsHere() }), ...debug } }
     }
     sound?.syncRoom()
     // The page that the holder opened gets the list (incantation C48), and so do every joined phone and the installed app: the
@@ -502,10 +518,15 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       }
       case 'voice_start':
         if (isOnNow()) return { data: {} }
-        // The installed app names a chat of its list. No other page picks one.
-        const asked = isPhone ? phoneChat : own?.isByKey ? chatsHere().find(one => one.chat === (inputs as Args | undefined)?.chat)?.chat : chat
-        if (asked === undefined) return { refused: own?.isByKey ? VOICE_PAGE_SAYS.notListed : VOICE_PAGE_SAYS.noChat }
-        return askStart(asked, home) ? { data: {} } : { refused: VOICE_PAGE_SAYS.notSetUp }
+        // A chat picked on the page's list, and no other in its place (incantation C173, C175), or the page's own.
+        const { chat: picked } = (inputs ?? {}) as Args
+        const asked = picked === undefined ? knownChat(isPhone, own) : chatsHere().find(({ chat }) => chat === picked)?.chat
+        if (asked === undefined) return { refused: picked !== undefined || own?.isByKey ? VOICE_PAGE_SAYS.notListed : VOICE_PAGE_SAYS.noChat }
+        if (!askStart(asked, home)) return { refused: VOICE_PAGE_SAYS.notSetUp }
+        // From here a page of a link is as one that the picked chat opened, and of no other chat: the installed app and a phone get any chat's lines.
+        const [connection] = [...here].find(([, one]) => one.chat === picked) ?? []
+        if (connection !== undefined && own && !own.isByKey) own.opener = { connection, chat: asked }
+        return { data: {} }
       case 'voice_sound':
         // Only by the page on 127.0.0.1: `page` below, which the phone listener answers with, refuses it.
         return isPhone || caller === undefined ? { refused: VOICE_PAGE_SAYS.tool } : soundTicket(caller)
@@ -646,8 +667,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       return { said: web.endKept() ? VOICE_PAGE_SAYS.signedOut : VOICE_PAGE_SAYS.signOutUnsaved }
     }
     // A chat that only asks whether a page is there has started nothing. One that sends a phone here is where a phone starts voice.
-    if (wanted || started) chat = session
-    if (wanted || started || isThere?.isSent) phoneChat = session
+    if (wanted || started) pageChat = asker
+    if (wanted || started || isThere?.isSent) phoneChat = asker
     if (started) {
       // A new holder, or a new voice of the same chat: the list starts empty (incantation C48).
       holder = asker
@@ -684,7 +705,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     },
     left(connection) {
       if (holder?.connection === connection) hasLeft = true
-      if (here.delete(connection)) for (const end of [...waiting]) end()
+      if (here.delete(connection)) listChanged()
     },
     heardCount: () => lines.length,
     heardForJoined,

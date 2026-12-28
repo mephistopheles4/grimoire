@@ -143,7 +143,7 @@ test('claim 3: Start listening asks the chat that opened the page, or the one th
   await mod({ open: { session: CHAT } });
   const { call } = await signIn();
   const asked = () => readFileSync(join(run, 'start'), 'utf8').trim().split(' ')[1];
-  assert.deepEqual(await call('voice_start', { session: OTHER, chat: OTHER }), { data: {} });
+  assert.deepEqual(await call('voice_start', { session: OTHER }), { data: {} });
   assert.equal(asked(), CHAT);
   await mod({ started: { session: OTHER } });
   assert.deepEqual(await mod({ isThere: { session: CHAT } }), { isThere: true });
@@ -1666,6 +1666,80 @@ test('incantation C173: the app lists the chats that can take a start, hears of 
   assert.equal(page.origin, origin);
   const linked = (await ask(origin, '/sign-in', { code: new URL((await mod({ open: { session: CHAT, isInPane: true } })).link).hash.slice(1) })).given.token;
   assert.equal((await callAs(origin, linked, 'voice_view')).given.data.chats, undefined);
+});
+
+test('incantation C175: a joined phone gets the list while no chat is known for it, hears of a change at once, and starts voice in the one picked', async () => {
+  const { service, place, run } = await serve();
+  const byPhone = (tool: string, inputs: object = {}) => service!.voice.page({ tool, inputs }) as Promise<any>;
+  const chats = async () => (await byPhone('voice_view')).data.chats;
+  const asked = () => readFileSync(join(run, 'start'), 'utf8').trim().split(' ')[1];
+  assert.deepEqual(await chats(), []);
+  const held = byPhone('voice_next', OFF);
+  const harbour = await chatIn(place, join(work, 'harbour'));
+  await harbour.mod({ here: { session: OTHER } });
+  assert.deepEqual(await comes(held, 'the wait ends'), { data: { isOn: false } });
+  assert.deepEqual(await chats(), [{ chat: OTHER, name: 'harbour' }]);
+  assert.deepEqual(await byPhone('voice_start'), { refused: VOICE_PAGE_SAYS.noChat }, 'one chat alone is still the person\'s pick');
+  assert.deepEqual(await byPhone('voice_start', { chat: THIRD }), { refused: VOICE_PAGE_SAYS.notListed });
+  assert.ok(!existsSync(join(run, 'start')), 'no chat is asked');
+  assert.deepEqual(await byPhone('voice_start', { chat: OTHER }), { data: {} });
+  assert.equal(asked(), OTHER);
+
+  // Once a chat has started voice, it is the known one, also under a new id or on a new connection.
+  await harbour.mod({ started: { session: OTHER } });
+  assert.equal(await chats(), undefined);
+  await harbour.mod({ here: { session: THIRD } });
+  assert.equal(await chats(), undefined);
+  const tides = await chatIn(place, join(work, 'tides'));
+  await tides.mod({ here: { session: OTHER } });
+  await harbour.end();
+  assert.equal(await chats(), undefined, 'it came back');
+  await tides.end();
+  await waitFor(async () => (await chats())?.length === 0, 'it has closed');
+});
+
+test('incantation C175: a page opened by a link gets the list once its own chat has closed, and a pick is never swapped for another chat', async () => {
+  const { place, run } = await serve();
+  const harbour = await chatIn(place, join(work, 'harbour'));
+  const tides = await chatIn(place, join(work, 'tides'));
+  await tides.mod({ here: { session: OTHER } });
+  const { link } = await harbour.mod({ open: { session: CHAT, isInPane: true } });
+  const { origin, hash } = new URL(link);
+  const { token } = (await ask(origin, '/sign-in', { code: hash.slice(1) })).given;
+  const call = async (tool: string, inputs: object = {}) => (await callAs(origin, token, tool, inputs)).given;
+  const asked = () => readFileSync(join(run, 'start'), 'utf8').trim().split(' ')[1];
+  assert.equal((await call('voice_view')).data.chats, undefined, 'its chat is known');
+  assert.deepEqual(await call('voice_start', { chat: OTHER }), { data: {} });
+  assert.equal(asked(), OTHER, 'not its own chat');
+  await harbour.end();
+  await waitFor(async () => (await call('voice_view')).data.chats !== undefined, 'its chat has closed');
+  assert.deepEqual((await call('voice_view')).data.chats, [{ chat: OTHER, name: 'tides' }]);
+  assert.deepEqual(await call('voice_start'), { refused: VOICE_PAGE_SAYS.noChat });
+});
+
+test('incantation C175: a page opened by a link has the lines and the room of the chat picked on it, from the pick on, and of no other', async () => {
+  const { place, on, off } = await serve();
+  const [harbour, tides, desk] = [await chatIn(place, join(work, 'harbour')), await chatIn(place, join(work, 'tides')), await chatIn(place, join(work, 'desk'))];
+  await tides.mod({ here: { session: OTHER } });
+  await desk.mod({ here: { session: THIRD } });
+  const { link } = await harbour.mod({ open: { session: CHAT, isInPane: true } });
+  const { origin, hash } = new URL(link);
+  const { token } = (await ask(origin, '/sign-in', { code: hash.slice(1) })).given;
+  const call = async (tool: string, inputs: object = {}) => (await callAs(origin, token, tool, inputs)).given;
+  const linesOf = async (chat: typeof tides, session: string) => {
+    on();
+    await chat.mod({ started: { session } });
+    await chat.mod({ heard: { session, text: '[voice] Look at the tide table.' } });
+    const { lines } = (await call('voice_view')).data;
+    const room = await call('voice_chats');
+    off();
+    await call('voice_view');
+    return [lines?.length, 'data' in room];
+  };
+  assert.deepEqual(await linesOf(tides, OTHER), [undefined, false], 'before the pick');
+  assert.deepEqual(await call('voice_start', { chat: OTHER }), { data: {} });
+  assert.deepEqual(await linesOf(desk, THIRD), [undefined, false], 'another chat than the one picked');
+  assert.deepEqual(await linesOf(tides, OTHER), [1, true]);
 });
 
 test('incantation C173: a chat goes by the name that Brigade shows, and a Claude Code member is on the list where another app\'s is not', async () => {

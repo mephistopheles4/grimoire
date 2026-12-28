@@ -43,7 +43,7 @@
     : undefined;
   // The setup wizard (incantation C57): on every PC page whose script has it, never on a phone's.
   const setup = typeof createSetupWizard === 'function'
-    ? createSetupWizard({ h, call: host.call, render: () => render(), typed, startButton: () => (view?.byKey ? chatRows() : startButton()), gap: isBrowser ? 0 : LEVEL_GAP_MS })
+    ? createSetupWizard({ h, call: host.call, render: () => render(), typed, startButton: () => (isList() ? chatRows() : startButton()), gap: isBrowser ? 0 : LEVEL_GAP_MS })
     : undefined;
   // The page as an app: only on this computer's page in a browser, whose script has it (incantation C173).
   const install = isBrowser && typeof createInstall === 'function' ? createInstall({ host, render: () => render() }) : undefined;
@@ -73,6 +73,7 @@
   let isLoose = false;
   let copiedUntil = 0;
   let note; // { place, text }: what came of a press (I21)
+  let isPicking = false; // Start listening was pressed on a page that knows no chat, so the list stands in its place (I48)
   const busy = new Set(); // the places of presses that have no answer yet (X7)
   const openedAt = Date.now();
 
@@ -83,6 +84,8 @@
   let upSince = openedAt;
   const isJustUp = () => (view?.byKey === true || host.isElsewhere?.() === true) && Date.now() - upSince < HALF_SECOND;
   const isActive = () => ACTIVE.includes(view?.state);
+  /** The person picks the chat: always in the installed app, and else after the press on a page that knows no chat. */
+  const isList = () => view?.byKey === true || (isPicking && view?.chats !== undefined);
   const isSilent = () => isActive() && misses >= 2;
   /** The service is gone while a kept key lets the page wait for it. While voice may be on, the band says so instead. */
   const isGone = () => host.hasKey?.() === true && unheard >= 2 && !isActive();
@@ -145,9 +148,13 @@
         pageMic?.voiceIs(isOn === true);
         poll();
       } else {
-        // The app's list of chats may be another now, and a service that is back knows this page anew.
-        if (data && (wasGone || view?.byKey)) poll();
-        if (Date.now() - askedAt < SECOND) await new Promise(done => setTimeout(done, SECOND));
+        // The list of chats may be another now, and a service that is back knows this page anew.
+        if (data && (wasGone || view?.chats)) poll();
+        if (Date.now() - askedAt < SECOND) {
+          await new Promise(done => setTimeout(done, SECOND));
+          // With no call open, nothing told of a change since.
+          if (data && view?.chats) poll();
+        }
       }
     }
   }
@@ -211,6 +218,7 @@
     const was = view;
     const wasActive = isActive();
     view = given;
+    if (!given.chats) isPicking = false;
     if (isActive() !== wasActive) {
       isTop = true;
       note = undefined;
@@ -295,14 +303,25 @@
     relay();
   }
 
-  /** `chat` is the one picked on the installed app's list. */
+  /** Opens the list of chats in the place of Start listening. */
+  function pick() {
+    isPicking = isTop = true;
+    note = undefined;
+    render();
+  }
+
+  /** `chat` is the one picked on the list. */
   async function start(chat) {
     if (placeOf() !== still?.place) return render(); // It moved after the last drawing.
     if (isJustUp()) return;
     if (isBrowser) {
+      if (chat === undefined && view.chats) return pick();
       // It is the press for the mic too, so voice started here is heard here.
       pageMic?.pressed();
-      return void press('start', 'voice_start', chat === undefined ? {} : { chat }, { taken: () => ASKED });
+      const isAsked = await press('start', 'voice_start', chat === undefined ? {} : { chat }, { taken: () => ASKED });
+      // The page's chat has closed since the last look, which the look after the press knows.
+      if (!isAsked && chat === undefined && view?.chats) pick();
+      return;
     }
     const data = await press('start', 'voice_start', {}, {
       taken: ({ state }) => {
@@ -709,10 +728,11 @@
 
   // --- before and after (I13 to I15) ---
 
-  const OPEN_MIC = host.hasDoor
-    ? 'Voice starts on the computer, for everyone in the room. Its mic stays open until someone stops voice. What it hears goes into the chat that started voice and to its model’s provider.'
-    : isBrowser
-    ? 'The mic stays open until you stop it, also when you look at another chat. Closing this page does not stop the mic. What it hears goes into the chat that started voice and to its model’s provider.'
+  const STAYS_OPEN = host.hasDoor
+    ? 'Voice starts on the computer, for everyone in the room. Its mic stays open until someone stops voice.'
+    : 'The mic stays open until you stop it, also when you look at another chat. Closing this page does not stop the mic.';
+  const OPEN_MIC = isBrowser
+    ? `${STAYS_OPEN} What it hears goes into the chat that started voice and to its model’s provider.`
     : 'The mic stays open until you stop it, also when you look at another chat. Closing this tab stops it. What it hears goes into this chat and to its model’s provider.';
   const ASKED = 'The chat was asked to start voice. It starts when the chat is free. If nothing happens, look in the chat.';
   const WHY = {
@@ -742,7 +762,7 @@
         noteAt('start'),
       ]
     : h('p', { key: 'cannot' }, 'This app takes no messages from a page, so voice can’t work here.'));
-  /** The chats that voice can start in, on the installed app: no chat opened it, so the person picks one (incantation C173). */
+  /** The chats that voice can start in, for a page that knows none: the person picks one (incantation C173, C175). */
   const chatRows = () => [
     h('ul', { key: 'chats', class: 'chat-rows', role: 'list' }, (view.chats ?? []).map(({ chat, name }) => h('li', { key: `chat ${chat}` },
       h('span', { class: 'name' }, showHidden(name).kids),
@@ -779,17 +799,19 @@
   const step = (number, ...inner) => h('li', {}, h('span', { class: 'strong' }, number), h('div', {}, inner));
   const againButton = () => [button('Check again', checkAgain, { off: busy.has('check') }), noteAt('check')];
 
-  /** The installed app with voice off. */
+  /** The installed app with voice off, and each page that knows no chat once Start listening is pressed. */
   const picker = () => (view.chats ?? []).length === 0
-    ? whole('No chat is open', h('p', {}, 'Start one in Claude Code; it shows up here.'), noteAt('start'), OTHER_APPS)
-    : whole('Start voice in a chat', h('p', {}, 'The mic stays open until you stop it, also when you close this window. What it hears goes into the chat you pick and to its model’s provider. It can also reach claude.ai and the devices signed in there, and a Brigade member’s lead.'), chatRows(), OTHER_APPS);
+    ? whole('No chat is open', h('p', {}, 'Start one in Claude Code; it shows up here.'), noteAt('start'), OTHER_APPS, besideList())
+    : whole('Start voice in a chat', h('p', {}, `${view.byKey ? 'The mic stays open until you stop it, also when you close this window.' : STAYS_OPEN} What it hears goes into the chat you pick and to its model’s provider. It can also reach claude.ai and the devices signed in there, and a Brigade member’s lead.`), chatRows(), OTHER_APPS, besideList());
+  /** What stands beside Start listening, while the list is in its place. The app has it at Sign out. */
+  const besideList = () => !view.byKey && wisp && h('div', { key: 'start-actions', class: 'start-actions' }, wisp.button(true), host.hasDoor && multi.button());
   const OTHER_APPS = h('p', { key: 'other-apps', class: 'soft' }, 'Codex and Antigravity chats start voice in their own page.');
 
   const PARTS = {
     guard: () => whole('Voice can’t start yet',
       h('p', { class: 'guard any' }, view.guard),
       h('p', {}, /\binstall\b/.test(view.guard) ? 'Do the install in a terminal, not in this chat. Incantation’s README has the commands.' : 'See Incantation’s README, step 1.', ` Then type ${typed} here again.`)),
-    ready: () => view.byKey ? picker() : whole('Voice is ready', view.sentence
+    ready: () => isList() ? picker() : whole('Voice is ready', view.sentence
       ? h('ol', { class: 'steps', role: 'list' },
         step('1', h('p', {}, 'Send this in the chat as your own message, once. Without it, the chat does not act on what you say.'), sentence()),
         step('2', h('p', {}, OPEN_MIC), startButton()))

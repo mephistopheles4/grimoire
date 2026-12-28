@@ -693,6 +693,76 @@ test('incantation C173: the app lists the chats, and Start listening on one asks
   assert.match(seen(), /^No chat is openStart one in Claude Code; it shows up here\./);
 });
 
+test('incantation C175: with no chat known, Start listening on a page opened by a link opens the list, and voice starts in the one picked', async () => {
+  const { server, seen, passed, press, callsOf, root } = await openInBrowser({ state: 'ready', chats: [HARBOUR, TIDES] });
+  await passed(1000);
+  assert.match(seen(), /^Voice is ready/);
+  assert.ok(!seen().includes('harbour'), 'no list before the press');
+  await press('Start listening');
+  assert.equal(callsOf('voice_start').length, 0);
+  assert.match(seen(), /^Start voice in a chatThe mic stays open until you stop it, also when you look at another chat\. Closing this page does not stop the mic\. What it hears goes into the chat you pick and to its model’s provider\. It can also reach claude\.ai and the devices signed in there, and a Brigade member’s lead\.harbourStart listeningtidesStart listening.*Codex and Antigravity chats start voice in their own page\.Wisp settings/);
+  const starts = () => root.querySelectorAll('button').filter((one: any) => one.textContent === 'Start listening');
+  await starts()[1].onclick({ detail: 1 });
+  assert.equal(callsOf('voice_start').length, 0, 'the press that opened the list is not one on a row');
+  await passed(1000);
+  await starts()[1].onclick({ detail: 1 });
+  await settle();
+  assert.deepEqual(callsOf('voice_start'), [{ tool: 'voice_start', chat: TIDES.chat }]);
+
+  server.view = { state: 'ready', chats: [] };
+  await server.hear(false);
+  assert.match(seen(), /^No chat is openStart one in Claude Code; it shows up here\./);
+  // Its chat is known again.
+  server.view = { state: 'ready' };
+  await passed(1000);
+  await server.hear(false);
+  await settle();
+  assert.match(seen(), /^Voice is ready/);
+  await passed(1000);
+  await press('Start listening');
+  assert.deepEqual(callsOf('voice_start').at(-1), { tool: 'voice_start' }, 'nothing changes there');
+});
+
+test('incantation C175: a page whose chat has closed since its last look opens the list at the same press', async () => {
+  const { server, app, seen, passed, press, callsOf } = await openInBrowser({ state: 'ready' });
+  await passed(1000);
+  app.tools.voice_start = () => {
+    server.view = { state: 'ready', chats: [HARBOUR] };
+    return { refused: 'The computer does not know which chat to start voice in.' };
+  };
+  await press('Start listening');
+  assert.equal(callsOf('voice_start').length, 1);
+  assert.match(seen(), /^Start voice in a chat.*harbourStart listening/);
+  assert.ok(!seen().includes('does not know'));
+});
+
+test('incantation C175: a second change of the list right after the first one shows within a second', async () => {
+  const { server, seen, passed } = await openApp(appReady([HARBOUR]));
+  await server.hear(false);
+  server.view = appReady([HARBOUR, TIDES]);
+  await server.hear(false);
+  assert.match(seen(), /tides/);
+  // The page waits out the second, so no call of its is open and nothing tells it of this one.
+  assert.equal(server.waiting.length, 0);
+  server.view = appReady([TIDES]);
+  await passed(1000);
+  await settle();
+  assert.ok(!seen().includes('harbour'));
+});
+
+test('incantation C175: with no chat known, Start listening on a joined phone opens the list', async () => {
+  const sentOf = (sent: any[]) => sent.filter(one => one.body?.tool === 'voice_start').map(one => one.body.inputs);
+  const { sent, submit, seen, passed, press } = await openOnPhone('#join=ABCD-EFGH', { state: 'ready', host: 'the owner', chats: [HARBOUR, TIDES] }, { voice_start: { data: {} } });
+  await submit();
+  await passed(1000);
+  await press('Start listening');
+  assert.deepEqual(sentOf(sent), []);
+  assert.match(seen(), /Start voice in a chatVoice starts on the computer, for everyone in the room\. Its mic stays open until someone stops voice\. What it hears goes into the chat you pick.*harbourStart listeningtidesStart listening.*Codex and Antigravity chats start voice in their own page\.Wisp settings/);
+  await passed(1000);
+  await press('Start listening');
+  assert.deepEqual(sentOf(sent), [{ chat: HARBOUR.chat }]);
+});
+
 test('incantation C173: a chat that takes another one\'s place on the list gets no start from a press meant for that one', async () => {
   const { server, callsOf, passed, root } = await openApp(appReady([HARBOUR, TIDES]));
   const pressFirst = async () => {

@@ -29,6 +29,9 @@ the port opens with a link and closes with its page.
 - **The installed app picks the chat.** No chat opened it, so it lists the Claude Code chats
   that are open here, and starts voice in the one pressed and in no other. Each chat's mod
   tells the service that it is there. A page opened by a link still starts voice in its own chat.
+  Once that chat has closed, and on a joined phone for which no chat is known, **Start
+  listening** opens the same list (GRIM-847, incantation C175). A page of a link then has the
+  lines and the room of the chat picked on it, and of no other.
 - **The app sees what a joined phone sees:** the heard lines of whichever Claude Code chat
   holds voice, and that chat's voice room, with **Add** and **Remove**.
 - **The port is this page's alone.** The browser keeps the key by the address, port

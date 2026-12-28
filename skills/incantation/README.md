@@ -174,6 +174,8 @@ stop there, and start voice again with **Start listening**.
   back in the browser's settings for the page.
 - **Start listening** asks the chat that opened the page, or the one that started voice since. On a phone, it asks
   the chat where you typed `/incantation browser` over Remote Control, if that was later.
+  When there is no such chat, or it has closed, it lists the Claude Code chats that are open
+  here, and you pick one.
   It starts when that chat is free. If nothing happens, look in the chat.
 - **To have voice in one place,** press **Hide** in the mic band while the page is open. The band
   disappears from every chat on this computer, new ones included; a phone still shows it. It comes
@@ -321,7 +323,7 @@ A chat that you don't speak to costs nothing until you name it. Then it reads wh
 | Claude Code lead | yes | yes | at once when idle, at its next tool call when working | by its own permission mode |
 | Codex app lead | yes | with the Brigade page open and its sentence sent | when its turn ends | Codex asks nothing |
 | Antigravity app lead | yes | with the Brigade page open | at once; it can end a running turn | by the app's own setting |
-| Claude Code member | yes, from **Start listening** in the installed app | yes | at once when idle, at its next tool call when working | by the Brigade service |
+| Claude Code member | yes, from **Start listening** in a list of chats | yes | at once when idle, at its next tool call when working | by the Brigade service |
 | Codex member | no | yes | at once when idle, at its next tool call when working | Codex asks nothing |
 | Antigravity member | no | yes | at once when idle, at its next tool call when working; before `agy` 1.6.3, only when idle | by the Brigade service |
 | A member on an adapter that you named yourself, a cloud session, or a chat that Brigade can't reach | no | no | | |

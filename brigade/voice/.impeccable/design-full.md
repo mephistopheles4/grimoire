@@ -194,6 +194,8 @@ I46. **What the page has for the app** stands at its foot while voice is off, un
 
 I47. **When the app has nothing to show** it says why with no button: `This app is signed out` and `Brigade is not running`, which goes by itself. Each names the command and the button that sign the app in again, the second one only for when a chat is open and this stays. While voice may still be on, I32's line stands instead. An app that is opened while nothing answers shows the same words on a page of its own (incantation C174).
 
+I48. **A page that knows no chat** (incantation C175), a joined phone's included, looks as I13 to I15 say until **Start listening** is pressed. The press starts nothing and puts I45's list, or its `No chat is open`, in the place of the page's words and the button, with the page's own words on the open mic. The buttons that stood beside **Start listening** stand under the list. It goes back by itself once the page's chat is known. After the pick the page is as if that chat had opened it.
+
 ## What goes wrong
 
 I20. Notices are the panel's amber ones, with its warning sign. They stand between the buttons and **Last heard**, or the list of I33.
