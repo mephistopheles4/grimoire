@@ -1,6 +1,7 @@
-// What makes the phone room's two pages two apps on a phone's home screen (docs/spec/incantation/03-modules.md): a manifest
-// for each, its icons and the lines that link them. The room's door (../service/room-door.ts) serves the files to anyone who
-// reaches it, joined or not, as it does the pages: none holds a join code, a name or an address of this computer.
+// What makes a page an app that a browser installs (docs/spec/incantation/03-modules.md): a manifest, its icons and the lines
+// that link them. The phone room's two pages are two apps on a phone, and the Incantation page on this computer is one there
+// (ADR 0101). Each door serves the files to anyone who reaches it, signed in or not, as it does the pages: none holds a join
+// code, a key, a name or an address of this computer.
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,8 +12,9 @@ const GROUND = '#161a19'
 /**
  * One page as an app. `path` is its id, its start and its scope: a browser offers no install of an app inside another's
  * scope, so no page's path may begin with another's. `file` is the manifest's own path, and `icons` starts its icons' names.
+ * With `hasOneWindow`, its icon brings the window that is open forward, as it is, where the browser can.
  */
-export function pageApp({ name, path, file, icons }: { name: string; path: string; file: string; icons: string }) {
+export function pageApp({ name, path, file, icons, hasOneWindow = false }: { name: string; path: string; file: string; icons: string; hasOneWindow?: boolean }) {
   const touchIcon = `/${icons}apple-touch-icon.png`
   const manifest = {
     id: path,
@@ -21,6 +23,7 @@ export function pageApp({ name, path, file, icons }: { name: string; path: strin
     start_url: path,
     scope: path,
     display: 'standalone',
+    ...(hasOneWindow && { launch_handler: { client_mode: 'focus-existing' } }),
     background_color: GROUND,
     theme_color: GROUND,
     icons: [
@@ -49,5 +52,8 @@ export const PHONE_APPS = {
   voice: pageApp({ name: 'Incantation', path: '/voice', file: '/voice.webmanifest', icons: 'voice-' }),
 }
 
-/** Both apps' files, by path. */
+/** The Incantation page on this computer, alone at its address. */
+export const COMPUTER_APP = pageApp({ name: 'Incantation', path: '/', file: '/manifest.webmanifest', icons: 'voice-', hasOneWindow: true })
+
+/** Both of the phone room's apps' files, by path. */
 export const phoneAppFiles = () => new Map([...PHONE_APPS.brigade.files(), ...PHONE_APPS.voice.files()])

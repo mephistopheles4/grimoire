@@ -26,6 +26,11 @@ the port opens with a link and closes with its page.
   link acts at once, since a person has just asked for it.
 - **One page at a time.** While another page is signed in and still there, a key gets no
   token until **Use it here** is pressed.
+- **The installed app picks the chat.** No chat opened it, so it lists the Claude Code chats
+  that are open here, and starts voice in the one pressed and in no other. Each chat's mod
+  tells the service that it is there. A page opened by a link still starts voice in its own chat.
+- **The app sees what a joined phone sees:** the heard lines of whichever Claude Code chat
+  holds voice, and that chat's voice room, with **Add** and **Remove**.
 - **The port is this page's alone.** The browser keeps the key by the address, port
   included. No other page that grimoire serves may listen there, so the pop-out of Codex and
   Antigravity has a kept port of its own.
@@ -41,7 +46,12 @@ the port opens with a link and closes with its page.
 - Removing the app from the browser tells the service nothing. Its key ends by one of the
   ways above.
 
-Both of the first two wait for the owner's own word, at the merge that brings them.
+- The app reaches further than a page opened by a link. The provider of the chat picked gets what is said.
+- With the browser's sync on, the browser saves the app's name and address, port included, to
+  that browser account, and offers the app on the person's other computers, where nothing answers. The key
+  is not part of it.
+
+All but the third wait for the owner's own word, at the merge that brings them.
 
 **What was not chosen:**
 

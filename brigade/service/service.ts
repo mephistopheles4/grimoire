@@ -524,6 +524,7 @@ export async function startService({ place, version, settings, harnesses = new M
     multiplayer: (change, after, id) => pressRoom(change, { hasControls: true, after, phone: id }),
     ownerName: () => phone.ownerName(),
     chats: (connection, add) => members.roomList({ connection }, add),
+    nameOf: who => members.nameOf(who),
     // A paired phone is not joined while the room is off.
     joined: () => (phone.status().isOn ? phone.status().phones.length : 0),
   })

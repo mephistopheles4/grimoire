@@ -239,6 +239,11 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
     for (const act of listeners.get('keydown') ?? []) act({ key, target: page.activeElement, repeat: false, preventDefault() {}, ...more });
     await settle();
   };
+  /** An event of the browser's own, as the page's listeners hear it. */
+  const send = async (name: string, event: object = {}) => {
+    for (const act of listeners.get(name) ?? []) act(event);
+    await settle();
+  };
   const resize = async (width: number) => {
     window.innerWidth = width;
     for (const act of listeners.get('resize') ?? []) act();
@@ -246,5 +251,5 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
   };
   const isOff = (label: string) => find(label).getAttribute('aria-disabled') === 'true';
   const callsOf = (tool: string) => app.calls.filter((call: { tool: string }) => call.tool === tool);
-  return { app, page, root, passed, seen, find, press, type, turnTo, resize, keyDown, isOff, callsOf };
+  return { app, page, root, passed, seen, find, press, type, turnTo, resize, send, keyDown, isOff, callsOf };
 }

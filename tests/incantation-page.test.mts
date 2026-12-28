@@ -610,11 +610,11 @@ test('an app that takes no messages gets no Start listening', async () => {
 /** The browser's side of the page: what the Brigade service answers, and what the page left behind. */
 type FakeBrowser = {
   view: any; status: number; waiting: ((answer?: unknown) => void)[]; hear: (isOn?: boolean) => Promise<void>;
-  multi?: any; chats?: any; removing?: () => void; copied?: string; isClipboardShut?: boolean;
+  multi?: any; chats?: any; kept: Map<string, string>; signOut?: number; reloads?: number; removing?: () => void; copied?: string; isClipboardShut?: boolean;
 };
 /** The page in a browser, signed in. `server.view` is what the Brigade service answers, and `server.status` the HTTP status it does that with. */
-async function openInBrowser(view: any, options: Partial<Parameters<typeof openDocument>[0]> = {}) {
-  const server: FakeBrowser = { view, status: 200, waiting: [], hear: (isOn?: boolean) => { server.waiting.shift()?.({ data: { isOn } }); return settle(); } };
+async function openInBrowser(view: any, options: Partial<Parameters<typeof openDocument>[0]> = {}, { key, isApp = false }: { key?: string; isApp?: boolean } = {}) {
+  const server: FakeBrowser = { view, status: 200, kept: new Map(key === undefined ? [] : [['key', key]]), waiting: [], hear: (isOn?: boolean) => { server.waiting.shift()?.({ data: { isOn } }); return settle(); } };
   const answers: Record<string, (inputs: any) => unknown> = {
     voice_view: () => ({ data: server.view }),
     // Setup is done, unless a test says otherwise (incantation C57).
@@ -644,10 +644,12 @@ async function openInBrowser(view: any, options: Partial<Parameters<typeof openD
   const kept = new Map<string, any>();
   const around = (window: any, app: any) => Object.assign(window, {
     sessionStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: unknown) => kept.set(name, value), clear: () => kept.clear() },
-    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    location: { hash: '#the-code' }, history: { replaceState() {} }, AbortSignal: { timeout: () => undefined },
+    localStorage: { getItem: (name: string) => server.kept.get(name) ?? null, setItem: (name: string, value: string) => server.kept.set(name, value), removeItem: (name: string) => server.kept.delete(name) },
+    matchMedia: ((plain: (query: string) => { matches: boolean }) => (query: string) => (query === '(display-mode: standalone)' ? { matches: isApp } : plain(query)))(window.matchMedia),
+    location: { hash: key === undefined ? '#the-code' : '', reload: () => (server.reloads = (server.reloads ?? 0) + 1) }, history: { replaceState() {} }, AbortSignal: { timeout: () => undefined },
     navigator: { platform: 'Win32', clipboard: { writeText: async (text: string) => { if (server.isClipboardShut) throw new Error('NotAllowedError'); server.copied = text; } } },
     fetch: async (path: string, { body }: { body: string }) => {
+      if (path === '/sign-out') return { status: server.signOut ?? 204, ok: (server.signOut ?? 204) === 204 };
       const { tool, inputs } = JSON.parse(body);
       const given = path === '/sign-in' ? { token: 'the-token', lead: '' } : await (app.calls.push({ tool, ...inputs }), (app.tools[tool] ?? answers[tool])(inputs));
       return { status: server.status, ok: server.status === 200, json: async () => structuredClone(given) };
@@ -658,6 +660,94 @@ async function openInBrowser(view: any, options: Partial<Parameters<typeof openD
   return { ...opened, server };
 }
 const listening = (more = {}) => on({ heard: '', ...more });
+
+// --- the page as an app that the browser installs (incantation C173) ---
+
+const APP_KEY = 'k'.repeat(43);
+const HARBOUR = { chat: '0b8f2c1e-0000-4000-8000-000000000001', name: 'harbour' };
+const TIDES = { chat: '0b8f2c1e-0000-4000-8000-000000000002', name: 'tides' };
+const appReady = (chats: object[], more = {}) => ({ state: 'ready', byKey: true, chats, ...more });
+/** The page in the installed app's window, signed in by the key this browser keeps. */
+const openApp = (view: any, options = {}) => openInBrowser(view, options, { key: APP_KEY, isApp: true });
+
+test('incantation C173: the app lists the chats, and Start listening on one asks for voice in that chat alone', async () => {
+  const { server, app, seen, passed, root } = await openApp(appReady([HARBOUR, TIDES]));
+  assert.match(seen(), /^Start voice in a chatThe mic stays open until you stop it, also when you close this window\..*harbourStart listeningtidesStart listening.*Codex and Antigravity chats start voice in their own page\./);
+  assert.match(seen(), /Sign out$/);
+  assert.equal(app.calls.filter(({ tool }: any) => tool === 'voice_start').length, 0, 'opening the app starts nothing');
+  const starts = () => root.querySelectorAll('button').filter((one: any) => one.textContent === 'Start listening');
+  assert.deepEqual(starts().map((one: any) => one.getAttribute('aria-label')), ['Start listening in harbour', 'Start listening in tides']);
+  starts()[1].onclick({ detail: 1 });
+  await settle();
+  assert.equal(app.calls.filter(({ tool }: any) => tool === 'voice_start').length, 0, 'a press in the first half second');
+  await passed(1000);
+  starts()[1].onclick({ detail: 1 });
+  await settle();
+  assert.deepEqual(app.calls.filter(({ tool }: any) => tool === 'voice_start'), [{ tool: 'voice_start', chat: TIDES.chat }]);
+  assert.match(seen(), /Asked/i);
+  // The list is another one now, and the page hears of it by the call that is always open.
+  server.view = appReady([]);
+  await server.hear(false);
+  await passed(1000);
+  assert.match(seen(), /^No chat is openStart one in Claude Code; it shows up here\./);
+});
+
+test('incantation C173: the app says that Brigade is not running once nothing answers, and goes on when it is back', async () => {
+  const { server, app, seen, passed } = await openApp(appReady([HARBOUR]));
+  const { voice_next: next } = app.tools;
+  app.tools.voice_next = () => { throw new TypeError('no answer'); };
+  app.tools.voice_view = app.tools.voice_next;
+  server.waiting.shift()?.({ data: { isOn: false } });
+  await settle();
+  await passed(5000);
+  assert.match(seen(), /^Brigade is not runningIt starts with your next chat, and this page goes on by itself\./);
+  assert.ok(!seen().includes('Start listening'));
+  app.tools.voice_next = next ?? (() => ({ data: { isOn: false } }));
+  delete app.tools.voice_view;
+  await passed(5000);
+  assert.match(seen(), /^Start voice in a chat/);
+});
+
+test('incantation C171: Sign out in the app ends it, and says so when the service did not confirm', async () => {
+  const { server, seen, press, send } = await openApp(appReady([HARBOUR]));
+  server.signOut = 500;
+  await press('Sign out');
+  assert.match(seen(), /did not confirm it, so this sign-in may still count\. Type \/incantation browser sign-out in a chat\./);
+  assert.equal(server.kept.get('key'), APP_KEY);
+  server.signOut = 204;
+  await press('Sign out');
+  assert.equal(server.kept.has('key'), false);
+  assert.match(seen(), /^This app is signed outType \/incantation browser in a chat to sign it in again\.$/);
+  await send('storage', { key: 'key', newValue: APP_KEY });
+  assert.equal(server.reloads, 1, 'another window of this browser signed in again');
+});
+
+test('incantation C173: Install shows once the browser can, asks it at the press, and the installed app is then signed in', async () => {
+  const { server, app, seen, find, press, send } = await openInBrowser({ state: 'ready' });
+  assert.equal(find('Install Incantation'), undefined, 'the browser has not said that it can');
+  let prompts = 0;
+  let held = 0;
+  await send('beforeinstallprompt', { preventDefault: () => held++, prompt: () => prompts++, userChoice: Promise.resolve({ outcome: 'accepted' }) });
+  assert.equal(held, 1, "the browser's own banner stays away");
+  await press('Install Incantation');
+  assert.equal(prompts, 1);
+  assert.equal(find('Install Incantation'), undefined, 'one question, one answer');
+  assert.equal(server.kept.has('key'), false, 'a question is no install');
+  app.tools.voice_keep = () => ({ refused: 'The port is busy.', next: 'Try again later.' });
+  await send('appinstalled');
+  assert.match(seen(), /Keep the app signed in.*The port is busy\. Try again later\./);
+  app.tools.voice_keep = () => ({ data: { key: APP_KEY } });
+  await press('Keep the app signed in');
+  assert.equal(server.kept.get('key'), APP_KEY);
+  assert.equal(find('Keep the app signed in'), undefined);
+  assert.ok(find('Sign out'));
+});
+
+test('incantation C173: the Browser pane shows no Install, as no app can be installed there', async () => {
+  const { find, send } = await openInBrowser({ state: 'ready', inPane: true });
+  await send('beforeinstallprompt', { preventDefault() {}, prompt() {}, userChoice: Promise.resolve({}) });
+  assert.equal(find('Install Incantation'), undefined);
+});
 
 test('claim 1: in a browser the page shows the state, the loudness and what the chat said, and no place for a heard word', async () => {
   const { server, seen, passed, find } = await openInBrowser(listening());

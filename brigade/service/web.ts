@@ -44,8 +44,8 @@ export type KeptSignIns = {
 }
 
 export type WebOptions = {
-  /** What everyone gets who asks for the page: no secret may be in it. `policy` is its `Content-Security-Policy`; `worklet`, a mic's worklet served at /worklet.js. */
-  page: { html: string; policy: string; worklet?: string }
+  /** What everyone gets who asks for the page: no secret may be in it. `policy` is its `Content-Security-Policy`; `worklet`, a mic's worklet served at /worklet.js; `files`, its manifest and icons by path. */
+  page: { html: string; policy: string; worklet?: string; files?: ReadonlyMap<string, { body: string | Buffer; type: string }> }
   /** The systems this server opens a browser on (incantation C28). Windows alone when not given. */
   platforms?: readonly string[]
   /** The port kept for this page, so a browser's grant for its origin holds (incantation C28). With none, or `undefined`, any free one. */
@@ -142,7 +142,7 @@ const HEADERS = {
 const newSecret = () => randomBytes(32).toString('base64url')
 
 /** Sends one answer, and settles when it is sent or its connection has gone. */
-async function reply(response: ServerResponse, status: number, body = '', headers: { [name: string]: string } = {}): Promise<void> {
+async function reply(response: ServerResponse, status: number, body: string | Buffer = '', headers: { [name: string]: string } = {}): Promise<void> {
   response.writeHead(status, { ...HEADERS, ...headers }).end(body)
   await finished(response).catch(() => {})
 }
@@ -312,9 +312,11 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
       const { host, origin, authorization, 'sec-fetch-site': site = 'same-origin', 'content-type': type } = request.headers
       // A website can point a name of its own at this computer.
       if (host !== own) return reply(response, 403)
-      const method = METHODS.get(request.url ?? '') ?? (keys && request.url === LEAVE ? 'POST' : undefined)
+      const file = page.files?.get(request.url ?? '')
+      const method = (file && 'GET') ?? METHODS.get(request.url ?? '') ?? (keys && request.url === LEAVE ? 'POST' : undefined)
       if (!method) return reply(response, 404)
       if (request.method !== method) return reply(response, 405, '', { Allow: method })
+      if (file) return reply(response, 200, file.body, { 'Content-Type': file.type })
       if (request.url === '/worklet.js') {
         if (page.worklet === undefined) return reply(response, 404)
         return reply(response, 200, page.worklet, { 'Content-Type': 'text/javascript; charset=utf-8' })

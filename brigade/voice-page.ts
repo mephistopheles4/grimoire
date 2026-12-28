@@ -155,6 +155,23 @@ export async function isPageThere($: EngineInterface): Promise<boolean | undefin
   return answer !== undefined && 'isThere' in answer ? answer.isThere : undefined
 }
 
+/** How often the chat tells the service that it can take a start: a service that started again knows of no chat. */
+const HERE_MS = 30_000
+let toldAt = -Infinity
+let toldId = ''
+
+/**
+ * Tells the service that this chat can take a press on Start listening, so that the installed app lists it (incantation C173). The
+ * band's beat calls it, and `takeStart` with it: a chat that takes no start is told of nowhere.
+ */
+export async function tellHere($: EngineInterface, now: number): Promise<void> {
+  const id = await $.session.id()
+  if (id === toldId && Math.abs(now - toldAt) < HERE_MS) return
+  ;[toldId, toldAt] = [id, now]
+  const at = await place($)
+  if (at !== undefined) await ask($, at, { here: { session: at.id } })
+}
+
 /** The time of the last request that was taken. */
 let taken = 0
 

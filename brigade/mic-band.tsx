@@ -11,7 +11,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 import {
-  VOICE_SAYS, isPageThere, openVoicePage, opensInDefault, showVoicePage, takeStart,
+  VOICE_SAYS, isPageThere, openVoicePage, opensInDefault, showVoicePage, takeStart, tellHere,
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-page.ts'
 import {
@@ -221,7 +221,12 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
   quiet = next === null ? quiet + 1 : 0
   await readSpoken($, dir, live, next !== null)
   if (!live()) return
-  if (next === null && was === null) return wasBound ? undefined : takeStart($, dir, now)
+  if (next === null && was === null) {
+    if (wasBound) return
+    // The beat does not wait for the service.
+    void tellHere($, now).catch(() => undefined)
+    return takeStart($, dir, now)
+  }
   if (next !== null && isHidden) void lookForPage($, dir, now).catch(() => undefined)
   if (next !== null && was !== null && next.word === was.word && next.digits === was.digits) return
   // While Claude speaks the picture draws no loudness, so a new reading changes

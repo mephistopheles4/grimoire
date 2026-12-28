@@ -43,8 +43,10 @@
     : undefined;
   // The setup wizard (incantation C57): on every PC page whose script has it, never on a phone's.
   const setup = typeof createSetupWizard === 'function'
-    ? createSetupWizard({ h, call: host.call, render: () => render(), typed, startButton: () => startButton(), gap: isBrowser ? 0 : LEVEL_GAP_MS })
+    ? createSetupWizard({ h, call: host.call, render: () => render(), typed, startButton: () => (view?.byKey ? chatRows() : startButton()), gap: isBrowser ? 0 : LEVEL_GAP_MS })
     : undefined;
+  // The page as an app: only on this computer's page in a browser, whose script has it (incantation C173).
+  const install = isBrowser && typeof createInstall === 'function' ? createInstall({ host, render: () => render() }) : undefined;
   let isSetupAsked = false; // the wizard has asked once whether setup is done
   let isSummaryComing = false; // opened on setup, and its summary has not come yet: no Voice is ready flashes first
   // The mic, in this page itself, while voice is on: only on the page of a Claude Code chat at this computer, whose script has it (incantation C28).
@@ -64,6 +66,7 @@
   let micAt = 0;
   let misses = 0; // looks in a row that got no answer
   let isEnded = false; // the sign-in in a browser is over
+  let unheard = 0; // calls in a row of the one that is always open that got no answer
   let isLong = false; // the heard line has more than its four lines (I9)
   let isOpen = false;
   let isFolded = true; // the sentence in Codex (I18)
@@ -81,6 +84,8 @@
   const isJustUp = () => (view?.byKey === true || host.isElsewhere?.() === true) && Date.now() - upSince < HALF_SECOND;
   const isActive = () => ACTIVE.includes(view?.state);
   const isSilent = () => isActive() && misses >= 2;
+  /** The service is gone while a kept key lets the page wait for it. While voice may be on, the band says so instead. */
+  const isGone = () => host.hasKey?.() === true && unheard >= 2 && !isActive();
 
   let now = openedAt;
   let wakeAt = Infinity;
@@ -130,13 +135,20 @@
     while (!isEnded) {
       const askedAt = Date.now();
       const { data, hasEnded } = await host.call('voice_next', { isOn });
+      const wasGone = isGone();
+      unheard = data ? 0 : unheard + 1;
+      if (isGone() !== wasGone) render();
       if (hasEnded) end();
       else if (data && data.isOn !== isOn) {
         isOn = data.isOn;
         // Heard also while the page is hidden, so the mic goes within 2 seconds of voice ending (incantation C28).
         pageMic?.voiceIs(isOn === true);
         poll();
-      } else if (Date.now() - askedAt < SECOND) await new Promise(done => setTimeout(done, SECOND));
+      } else {
+        // The app's list of chats may be another now, and a service that is back knows this page anew.
+        if (data && (wasGone || view?.byKey)) poll();
+        if (Date.now() - askedAt < SECOND) await new Promise(done => setTimeout(done, SECOND));
+      }
     }
   }
 
@@ -230,6 +242,7 @@
     if (given.state === 'over' && was && was.state !== 'over') speak(whyOver(given.why));
     if (given.wisp) wisp?.sync(given.wisp);
     pageMic?.see(given);
+    install?.see(given);
   }
 
   /** How many of the lines said are new. Only a full list drops its first ones. The Brigade service has a copy (browser.ts). */
@@ -282,13 +295,14 @@
     relay();
   }
 
-  async function start() {
+  /** `chat` is the one picked on the installed app's list. */
+  async function start(chat) {
     if (placeOf() !== still?.place) return render(); // It moved after the last drawing.
     if (isJustUp()) return;
     if (isBrowser) {
       // It is the press for the mic too, so voice started here is heard here.
       pageMic?.pressed();
-      return void press('start', 'voice_start', {}, { taken: () => ASKED });
+      return void press('start', 'voice_start', chat === undefined ? {} : { chat }, { taken: () => ASKED });
     }
     const data = await press('start', 'voice_start', {}, {
       taken: ({ state }) => {
@@ -358,10 +372,11 @@
   // Where Start listening stands, on the page and in the window, and since when (I14, P3).
   let still;
   function placeOf() {
-    const node = root.querySelector('.main');
-    if (!node) return undefined;
-    const { left, top } = node.getBoundingClientRect();
-    return `${Math.round(left + scrollX)},${Math.round(top + scrollY)}`;
+    const nodes = [...root.querySelectorAll('.main, .chat-start')];
+    return nodes.map(node => {
+      const { left, top } = node.getBoundingClientRect();
+      return `${Math.round(left + scrollX)},${Math.round(top + scrollY)}`;
+    }).join(' ') || undefined;
   }
   const isStill = () => still !== undefined && !isAhead(still.since + HALF_SECOND);
 
@@ -554,7 +569,7 @@
     const isInRow = speakers?.props.class.includes('in-row');
     return h('section', { key: 'band', class: 'band', 'aria-label': 'Voice' },
       h('div', { class: 'row' },
-        h('h2', { class: 'state', tabindex: '-1' }, capital(word)),
+        h('h2', { class: 'state', tabindex: '-1' }, word === 'starting' && view.byKey ? 'Voice is starting' : capital(word)),
         // GRIM-429 S3.3a: on every page in the room, a phone's included, so everyone in the room knows their words are kept.
         view.debug === true && h('span', { key: 'debug', class: 'debug-badge', title: 'Debug mode: the words heard are being kept on the host\'s computer.' }, 'Debug mode'),
         isInRow && speakers,
@@ -718,19 +733,59 @@
   const startButton = () => (host.canSend() || isBrowser
     ? [
         wisp
-          ? h('div', { key: 'start-actions', class: 'start-actions' }, button('Start listening', start, { key: 'main', off: !isStill() || busy.has('start'), look: 'button main' }), wisp.button(true), host.hasDoor && multi.button())
-          : button('Start listening', start, { key: 'main', off: !isStill() || busy.has('start'), look: 'button main' }),
+          ? h('div', { key: 'start-actions', class: 'start-actions' }, button('Start listening', () => start(), { key: 'main', off: !isStill() || busy.has('start'), look: 'button main' }), wisp.button(true), host.hasDoor && multi.button())
+          : button('Start listening', () => start(), { key: 'main', off: !isStill() || busy.has('start'), look: 'button main' }),
         noteAt('start'),
       ]
     : h('p', { key: 'cannot' }, 'This app takes no messages from a page, so voice can’t work here.'));
+  /** The chats that voice can start in, on the installed app: no chat opened it, so the person picks one (incantation C173). */
+  const chatRows = () => [
+    h('ul', { key: 'chats', class: 'chat-rows', role: 'list' }, (view.chats ?? []).map(({ chat, name }) => h('li', { key: `chat ${chat}` },
+      h('span', { class: 'name' }, showHidden(name).kids),
+      button('Start listening', () => start(chat), { key: `start ${chat}`, off: !isStill() || busy.has('start'), look: 'button chat-start', 'aria-label': `Start listening in ${name}` })))),
+    noteAt('start'),
+  ];
+  async function signOut() {
+    busy.add('leave');
+    note = undefined;
+    render();
+    const isDone = await host.leave();
+    busy.delete('leave');
+    if (isDone) return end();
+    note = { place: 'leave', text: `The Brigade service did not confirm it, so this sign-in may still count. Type ${typed} browser sign-out in a chat.` };
+    speak(note.text);
+    render();
+  }
+  /** Under the page while voice is off: the app to install or to sign in again, and the way out of a kept sign-in. */
+  function appPart() {
+    const offer = install?.now();
+    const isKept = host.hasKey?.() === true;
+    return (offer || isKept) && h('section', { key: 'app', class: 'app-part', 'aria-label': 'App' },
+      offer && [
+        button(offer.label, offer.act, { key: 'install', off: offer.isBusy }),
+        h('p', { key: 'install-says', class: 'small soft' }, offer.says),
+      ],
+      offer?.failed && h('p', { key: 'install-failed', class: 'note small any warn', role: 'status' }, offer.failed),
+      isKept && h('div', { key: 'app-actions', class: 'start-actions' },
+        // Elsewhere it stands beside Start listening, and here each chat has one.
+        view.state === 'ready' && view.byKey && wisp?.button(true),
+        button('Sign out', signOut, { key: 'leave', off: busy.has('leave'), look: 'text-button' })),
+      noteAt('leave'));
+  }
   const step = (number, ...inner) => h('li', {}, h('span', { class: 'strong' }, number), h('div', {}, inner));
   const againButton = () => [button('Check again', checkAgain, { off: busy.has('check') }), noteAt('check')];
+
+  /** The installed app with voice off. */
+  const picker = () => (view.chats ?? []).length === 0
+    ? whole('No chat is open', h('p', {}, 'Start one in Claude Code; it shows up here.'), noteAt('start'), OTHER_APPS)
+    : whole('Start voice in a chat', h('p', {}, 'The mic stays open until you stop it, also when you close this window. What it hears goes into the chat you pick and to its model’s provider.'), chatRows(), OTHER_APPS);
+  const OTHER_APPS = h('p', { key: 'other-apps', class: 'soft' }, 'Codex and Antigravity chats start voice in their own page.');
 
   const PARTS = {
     guard: () => whole('Voice can’t start yet',
       h('p', { class: 'guard any' }, view.guard),
       h('p', {}, /\binstall\b/.test(view.guard) ? 'Do the install in a terminal, not in this chat. Incantation’s README has the commands.' : 'See Incantation’s README, step 1.', ` Then type ${typed} here again.`)),
-    ready: () => whole('Voice is ready', view.sentence
+    ready: () => view.byKey ? picker() : whole('Voice is ready', view.sentence
       ? h('ol', { class: 'steps', role: 'list' },
         step('1', h('p', {}, 'Send this in the chat as your own message, once. Without it, the chat does not act on what you say.'), sentence()),
         step('2', h('p', {}, OPEN_MIC), startButton()))
@@ -770,8 +825,10 @@
 
   function page() {
     const server = isBrowser ? 'Brigade service' : 'voice server';
+    if (isEnded && (host.isSignedOut?.() || install?.isApp())) return whole('This app is signed out', h('p', {}, `Type ${typed} browser in a chat to sign it in again.`));
     if (isEnded) return whole('This page has ended', h('p', {}, 'Press Open page in the chat’s mic band, or type /incantation browser default. If voice is on, it stays on.'));
     if (host.isElsewhere?.()) return whole('Voice is open in another window.', button('Use it here', () => isJustUp() || host.useHere(), { key: 'here', look: 'button main' }));
+    if (isGone()) return whole('Brigade is not running', h('p', {}, 'It starts with your next chat, and this page goes on by itself.'), h('p', { class: 'soft' }, `With a chat open, type ${typed} browser there to sign this app in again.`));
     if (!view) {
       if (misses > 0) return whole(host.noView?.().title ?? `The ${server} does not answer`, againButton());
       return !isAhead(openedAt + HALF_SECOND) && whole('Incantation', h('p', { class: 'soft' }, `Connecting to the ${server}.`));
@@ -795,7 +852,7 @@
     if (setup?.isShown() && view.state !== 'elsewhere') return setup.draw();
     if (isSummaryComing) return !isAhead(openedAt + HALF_SECOND) && whole('Voice setup', h('p', { class: 'soft' }, 'Looking at what this computer has.'));
     // With voice on it is in the band.
-    return [PARTS[view.state]?.(), host.hasDoor && multi && !mayStart() && h('div', { key: 'room', class: 'room' }, multi.button())];
+    return [PARTS[view.state]?.(), host.hasDoor && multi && !mayStart() && h('div', { key: 'room', class: 'room' }, multi.button()), appPart()];
   }
 
   // --- what starts it all ---

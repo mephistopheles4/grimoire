@@ -189,6 +189,15 @@ stop there, and start voice again with **Start listening**.
 - **To choose,** type `/incantation browser` for the pane or `/incantation browser default` for your
   browser. The choice stays, also for **Open page** and for the page that opens when voice starts.
   The pop-out sign beside the mic's state moves an open page to your browser.
+- **As an app,** in Chrome and Edge: press **Install Incantation** on the page in your browser. The
+  icon then opens it in a window of its own, with no link. With voice off it lists the Claude Code chats that
+  are open here, each with **Start listening**. With voice on it shows what is said in whichever
+  chat has voice, and **Multiplayer voice** can add and remove chats there. Opening it starts nothing and takes no mic.
+  - **Sign out** in the app ends its sign-in, and `/incantation browser sign-out` ends every one. After
+    either, `/incantation browser` opens a page with **Keep the app signed in**.
+  - Removing the app from the browser does not end its sign-in. Sign out first.
+  - With your browser's sync on, the app's name and address on this computer are saved to that browser account.
+    It is offered on your other computers too, where it does nothing.
 - **If you don't want it,** type `/incantation browser off`. The button and
   `/incantation browser` go on working.
 - **Claude can use it too.** Claude has tools for the Browser pane, so a misled Claude could

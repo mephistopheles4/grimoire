@@ -535,7 +535,9 @@ test('C133: the voice page and the Brigade page each link an app of their own, n
     assert.ok(html.includes(`<meta name="apple-mobile-web-app-title" content="${name}">`), name);
     assert.match(policy, /; manifest-src 'self'; img-src 'self'$/);
   }
-  for (const { html, policy } of [browserPanelPage(DEPS), browserVoicePage(DEPS)]) assert.doesNotMatch(html + policy, /rel="manifest"|manifest-src|\{\{app\}\}/, "this computer's page has none");
+  const { html, policy } = browserPanelPage(DEPS);
+  assert.doesNotMatch(html + policy, /rel="manifest"|manifest-src|\{\{app\}\}/, "the Brigade page on this computer is no app");
+  assert.doesNotMatch(browserVoicePage(DEPS).html, /\{\{app\}\}/);
 
   const pictures = new Set<string>();
   for (const [file, name, path, touch] of [['/manifest.webmanifest', 'Brigade', '/brigade', '/apple-touch-icon.png'], ['/voice.webmanifest', 'Incantation', '/voice', '/voice-apple-touch-icon.png']]) {

@@ -70,6 +70,8 @@ export type VoiceInput = {
   isThere?: { session: string; isSent?: true }
   /** One heard line of the chat that holds voice, or the end of its voice (incantation C48). */
   heard?: { session: string; text?: string; ended?: true }
+  /** This chat can take a press on Start listening, so the page that a browser installed lists it (incantation C173). */
+  here?: { session: string }
   /** Ends every sign-in that a browser keeps for the page, and a page that is open (ADR 0101). */
   signOut?: { session: string }
 }

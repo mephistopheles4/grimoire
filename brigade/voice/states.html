@@ -54,6 +54,12 @@ const TALK = [
 ];
 const APP_TALK = TALK.filter(line => line.from !== 'phone');
 
+const CHATS = [
+  { chat: 'a', name: 'tide-table' },
+  { chat: 'b', name: 'berth-planner' },
+  { chat: 'c', name: 'the north pier’s ticket desk, its opening hours and its two old printers' },
+];
+
 /** What the server answers while voice is on. */
 const on = (word, { voice = 'on', ...more } = {}) => ({ state: 'on', mic: { stamp: 1, word, digits: '0'.repeat(24), voice }, heard: HEARD, said: SAID, missed: [], notices: [], ...more });
 const STATES = {
@@ -83,6 +89,18 @@ const STATES = {
   apptalk: on('listening', { heard: '', lines: APP_TALK }),
   talk: on('listening', { heard: '', lines: TALK }),
   talklost: on('listening', { heard: '', lines: TALK, missed: [HEARD] }),
+  // The page as an app that the browser installed, and the page of a link that it can install (I45 to I47).
+  installable: { state: 'ready' },
+  keepable: { state: 'ready' },
+  unkept: { state: 'ready' },
+  chats: { state: 'ready', byKey: true, chats: CHATS },
+  nochats: { state: 'ready', byKey: true, chats: [] },
+  unconfirmed: { state: 'ready', byKey: true, chats: CHATS.slice(0, 1) },
+  appstarting: { ...on('starting', { heard: '', said: [] }), byKey: true, lines: [] },
+  appon: on('listening', { heard: '', lines: TALK, byKey: true }),
+  gone: { state: 'ready', byKey: true, chats: CHATS },
+  signedout: { state: 'ready', byKey: true, chats: CHATS },
+  otherwindow: { state: 'ready', byKey: true, chats: CHATS },
   talklong: on('thinking', { heard: '', lines: [...TALK, youSaid(LONG), chatSaid(SAID[2])] }),
 };
 
@@ -109,8 +127,12 @@ setInterval(() => {
 }, 250);
 
 const forever = new Promise(() => {});
+const isApp = view?.byKey === true;
+let hasKey = isApp && name !== 'signedout';
 const ANSWERS = {
-  voice_next: () => forever,
+  voice_next: () => (name === 'gone' ? {} : name === 'signedout' ? { hasEnded: true } : forever),
+  voice_keep: () => ({ refused: 'This page is not on its usual port, so its sign-in can’t be kept.', next: 'Close what holds the port, then type /incantation browser.' }),
+  voice_setup: () => ({ data: { set: true, runtime: true } }),
   voice_sent: () => ({ data: {} }),
   voice_mute({ act }) {
     const { mic } = view;
@@ -136,6 +158,13 @@ function connectHost() {
     isDocked: () => asked.get('form') !== 'small',
     onDocked: then => setTimeout(then),
     onOpened() {},
+    hasKey: () => hasKey,
+    keep: () => (hasKey = true),
+    leave: async () => (name === 'unconfirmed' ? false : ((hasKey = false), true)),
+    isSignedOut: () => isApp && !hasKey,
+    isElsewhere: () => name === 'otherwindow',
+    onElsewhere() {},
+    useHere() {},
     canSend: () => true,
     send: async () => 'taken',
     async call(tool, inputs) {
@@ -176,16 +205,23 @@ const GROUPS = [
   ['In an app and a browser, and the focus', 'The ring is drawn here without a real focus, so that all show at once.',
     pair('apptalk', 'What was said in Antigravity'), pair('listening', 'In a browser', '&app=browser'), pair('talk', 'What was said, by whom and from where', '&app=browser'), pair('talklost', 'A line that may be lost', '&app=browser'),
     pair('talklong', 'A long heard line', '&app=browser'), pair('listening', 'The focus on the mic', '&ring=.mute-mic'), pair('listening', 'The focus on Stop', '&ring=.stop'), pair('ready', 'The focus on Start listening', '&ring=.main', 300)],
+  ['The installed app', 'It has what the browser page has, and these.',
+    pair('installable', 'The browser can install it', '&app=browser', 440), pair('keepable', 'Installed, and signed out', '&app=browser', 440), pair('unkept', 'The sign-in was not kept', '&app=browser&press=.app-part .button', 440), pair('chats', 'The chats', '&app=browser'), pair('nochats', 'No chat', '&app=browser', 400),
+    pair('appstarting', 'Voice is starting', '&app=browser'), pair('appon', 'Voice is on', '&app=browser'), pair('unconfirmed', 'A sign-out with no answer', '&app=browser&press=.app-part .text-button'), pair('gone', 'Brigade is not running', '&app=browser', 300),
+    pair('signedout', 'Signed out', '&app=browser', 300), pair('otherwindow', 'Open in another window', '&app=browser', 300), pair('chats', '900 wide', '&app=browser', 640, 900)],
   ['Other sizes', '',
     pair('both', '300 wide', '', 640, 300), pair('listening', '500 high', '', 500), pair('long', '330 high', '', 330), pair('hearing', '900 wide', '', 800, 900)],
 ];
 
 if (view) {
+  // The frames of the gallery share one real storage.
+  Object.defineProperty(window, 'localStorage', { value: { getItem: () => (name === 'keepable' || name === 'unkept' ? 'yes' : null), setItem() {}, removeItem() {} } });
   document.documentElement.style.colorScheme = asked.get('scheme') ?? 'light dark';
   document.write(`<link rel="stylesheet" href="wisp-settings.css"><canvas id="creature" aria-hidden="true" hidden></canvas><h1 class="unseen">Incantation</h1><main id="page"></main><p id="live" class="unseen" role="status"></p>
-    <script type="application/json" id="page-key">""<\/script>${['../panel/draw.js', 'wisp-settings.js', 'creature.js', 'page.js'].map(file => `<script src="${file}"><\/script>`).join('')}`);
+    <script type="application/json" id="page-key">""<\/script>${['../panel/draw.js', 'wisp-settings.js', 'creature.js', 'install.js', 'page.js'].map(file => `<script src="${file}"><\/script>`).join('')}`);
   const later = (selector, act) => selector && setTimeout(() => act(document.querySelector(selector)), 700);
   later(asked.get('press'), node => node.click());
+  if (name === 'installable') setTimeout(() => dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt() {}, userChoice: forever })), 300);
   later(asked.get('ring'), node => node.classList.add('show-focus'));
   later(asked.get('newer') && '.lines', node => (node.scrollTop = 0));
 } else {

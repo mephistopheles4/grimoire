@@ -4,7 +4,7 @@
 import { join } from 'node:path'
 import { appsScript, assembleBrowserPage, assemblePage, browserScript, phoneStyle, popoverScript, qrPackage, readPart, sharedScript, sharedStyle } from '../panel/assemble.ts'
 import { appLibrary } from '../panel/app-library.ts'
-import { PHONE_APPS } from '../panel/phone-app.ts'
+import { COMPUTER_APP, PHONE_APPS } from '../panel/phone-app.ts'
 
 const read = (name: string) => readPart(import.meta.dirname, name)
 
@@ -36,14 +36,17 @@ export const voicePage = (hasRoom: boolean, depsDir: string) =>
 /**
  * The same page for a browser, for a Claude Code chat (incantation C27), and the policy that goes with it.
  * It holds the mic itself while voice is on (incantation C28), with the phone's mic and speaker and its worklet at /worklet.js.
+ * A browser may install it as an app, by its manifest and icons in `files` (incantation C173).
  */
 export const browserVoicePage = (depsDir: string) => ({
   ...assembleBrowserPage(
     sharedStyle() + read('page.css') + read('pop.css') + read('wisp-settings.css') + read('wizard.css') + read('multiplayer.css'),
-    appsScript() + browserScript() + popoverScript() + qrLibrary(depsDir) + read('multiplayer.js') + read('chat-list.js') + read('wisp-settings.js') + read('wizard.js') + read('mic-sound.js') + read('page-mic.js') + script(),
+    appsScript() + browserScript() + popoverScript() + qrLibrary(depsDir) + read('multiplayer.js') + read('chat-list.js') + read('wisp-settings.js') + read('wizard.js') + read('mic-sound.js') + read('page-mic.js') + read('install.js') + script(),
     read('browser.html'),
+    COMPUTER_APP,
   ),
   worklet: read('worklet.js'),
+  files: COMPUTER_APP.files(),
 })
 
 /** The same page for a phone (docs/spec/incantation/03-modules.md): its own way out, which joins first, in place of the sign-in of a link. */

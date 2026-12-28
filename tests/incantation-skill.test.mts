@@ -141,7 +141,7 @@ test('the skill is under 500 lines and its frontmatter holds only the keys the c
   assert.equal(readFileSync(join(SKILL, 'agents', 'openai.yaml'), 'utf8').replaceAll('\r\n', '\n'), 'policy:\n  allow_implicit_invocation: false\n');
   // GRIM-172: the hint after the typed name holds the words the description says start it, in order. Then come the mod's own, for the page in a browser (GRIM-176, GRIM-304).
   const words = /typed \/incantation, \/incantation ([^.]+)\./.exec(front)![1].split(/, | or /);
-  assert.equal(/^argument-hint: "(.+)"$/m.exec(front)![1], `[${[...words, 'browser', 'browser default', 'browser off', 'browser on'].join(' | ')}]`);
+  assert.equal(/^argument-hint: "(.+)"$/m.exec(front)![1], `[${[...words, 'browser', 'browser default', 'browser off', 'browser on', 'browser sign-out'].join(' | ')}]`);
   assert.ok(/description: (.+)/.exec(front)![1].length <= 1024);
 });
 
