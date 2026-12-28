@@ -30,6 +30,8 @@
 .phone-pop .pop-foot .button { min-height: 44px; padding: 4px 16px; }
 /* Wisp settings are taller than a phone, so the row with Close stays in view under what scrolls. */
 .wisp-foot { position: sticky; bottom: 0; background: var(--ground); }
+/* What Tab moves to stops above that row, which is 85px where its buttons wrap. */
+#wisp-settings { scroll-padding-bottom: 88px; }
 /* The creature over other apps (float.js): its button, and what to expect of it. */
 .float-row p { margin-top: 8px; }
 .float-row .button { min-height: 44px; }

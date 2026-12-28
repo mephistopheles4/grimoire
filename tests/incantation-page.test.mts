@@ -1051,7 +1051,7 @@ test('GRIM-845: in Chrome every text field of the voice page on a phone has text
 });
 
 // Holds incantation C167.
-test('GRIM-845: in Chrome on a phone the sheet of this phone and Wisp settings stand inside the screen, each way round, and Wisp settings always show Close', NEEDS_CHROME, async () => {
+test('GRIM-845: in Chrome on a phone the sheet of this phone and Wisp settings stand inside the screen, each way round, and Wisp settings always show Close, which hides nothing that takes the focus', NEEDS_CHROME, async () => {
   assert.ok(chrome, 'the runner has a Chrome');
   const browser: string = chrome;
   for (const size of [UPRIGHT, ON_ITS_SIDE]) {
@@ -1074,10 +1074,15 @@ test('GRIM-845: in Chrome on a phone the sheet of this phone and Wisp settings s
       const popAt = pop.getBoundingClientRect();
       const scrolls = pop.scrollHeight > pop.clientHeight;
       const atTop = isSeen();
+      const foot = pop.querySelector('.wisp-foot')!;
+      const hidden = [...pop.querySelectorAll<HTMLElement>('button, input')].filter(node => !foot.contains(node) && node.getClientRects().length > 0).filter(node => {
+        node.focus();
+        return node.getBoundingClientRect().bottom > foot.getBoundingClientRect().top;
+      }).map(node => node.textContent || node.id);
       pop.scrollTop = pop.scrollHeight;
-      return { isSheetInside: sheetAt.top >= 0 && sheetAt.bottom <= innerHeight - 21, isPopInside: popAt.top >= 0 && popAt.bottom <= innerHeight, scrolls, atTop, atEnd: isSeen() };
+      return { isSheetInside: sheetAt.top >= 0 && sheetAt.bottom <= innerHeight - 21, isPopInside: popAt.top >= 0 && popAt.bottom <= innerHeight, scrolls, atTop, hidden, atEnd: isSeen() };
     }, 21);
-    assert.deepEqual(seen, { isSheetInside: true, isPopInside: true, scrolls: true, atTop: true, atEnd: true }, String(size));
+    assert.deepEqual(seen, { isSheetInside: true, isPopInside: true, scrolls: true, atTop: true, hidden: [], atEnd: true }, String(size));
   }
 });
 

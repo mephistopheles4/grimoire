@@ -239,7 +239,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C166.** Every text field of the voice page on a phone has text of 16 px or more, so Safari does not zoom in when one is pressed, and every line keeps its size when the phone is on its side. Nothing stops a zoom with two fingers (GRIM-845).
 
-**C167.** On a phone, **This phone** and Wisp settings (C56) stand inside the screen, upright and on its side, and the row with **Close** in Wisp settings stays in view while the rest scrolls (GRIM-845).
+**C167.** On a phone, **This phone** and Wisp settings (C56) stand inside the screen, upright and on its side, and the row with **Close** in Wisp settings stays in view while the rest scrolls, and hides nothing that takes the focus (GRIM-845).
 
 **C97.** Every phone command counts typed at this computer or over Remote Control. From any other origin every command changes nothing.
 
