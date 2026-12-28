@@ -83,7 +83,8 @@ export type SkillWeb = {
   requestRead: (pageId: string, timeoutMs?: number) => Promise<{ ok: boolean; result?: unknown; error?: string; code?: string; next?: string }>
   requestAct: (pageId: string, action: unknown, timeoutMs?: number) => Promise<{ ok: boolean; result?: unknown; error?: string; code?: string; next?: string; control?: unknown; state?: unknown }>
   sendReload: (pageId: string, payload: { title?: string; kind?: string; data?: unknown; extra?: unknown; savedState?: unknown }) => void
-  sendDetached: (pageId: string) => void
+  /** Tells the copy in the browser that the chat's pane is gone, or is there again. */
+  setDetached: (pageId: string, isDetached: boolean) => void
   close: () => Promise<void>
 }
 
@@ -596,11 +597,11 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
       }
     },
 
-    sendDetached(pageId) {
+    setDetached(pageId, isDetached) {
       const entry = pages.get(pageId)
-      if (entry) entry.paneDetached = true
+      if (entry) entry.paneDetached = isDetached
       if (entry?.socket && entry.socket.readyState === 1) {
-        entry.socket.send(JSON.stringify({ type: 'pane_detached' }))
+        entry.socket.send(JSON.stringify({ type: isDetached ? 'pane_detached' : 'pane_attached' }))
       }
     },
 

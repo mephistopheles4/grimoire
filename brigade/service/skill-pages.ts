@@ -8,7 +8,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { pageOf, viewOf } from '../apps.mjs'
 import { HOLD_MS } from './holds.ts'
-import type { Members } from './members.ts'
+import type { LeadNotice, Members } from './members.ts'
 import { openSelfChecks, SELF_CHECK } from './self-check.ts'
 import type { SelfCheckResult } from './self-check.ts'
 import type { SkillWeb } from './skill-web.ts'
@@ -80,7 +80,7 @@ export type SkillPageCommand =
   | { id: string; kind: 'popout_state' }
   | { id: string; kind: 'sent'; sentMark: string }
   | { id: string; kind: 'state'; savedState: unknown; sentMark: string | undefined }
-  | { id: string; kind: 'wake'; wakeText: string }
+  | { id: string; kind: 'wake' }
   | { id: string; kind: 'close' }
 
 export type SkillPageSubmission = {
@@ -93,6 +93,8 @@ export type SkillPageSubmission = {
   consumed: boolean
   /** The page's mark of the answers in it, until Reset or another draft makes them old. */
   mark?: string
+  /** Where it waits for the agent when no pane could give it to the chat. */
+  notice?: LeadNotice
 }
 
 export type SkillPageSession = {
@@ -151,6 +153,10 @@ export type SkillPageSession = {
   appCommands: SkillPageCommand[]
   pendingAcks: Map<string, { timer: ReturnType<typeof setTimeout>; resolve: (res: AckResult) => void }>
   waiters: Set<(sub: SkillPageSubmission | null) => void>
+  /** The sends that wait for the pane, by the command that names each. The pane gets the text when it claims one. */
+  wakes: Map<string, { wakeText: string; sub: SkillPageSubmission; isClaimed: boolean }>
+  /** Runs from the pane's last call until its next one is overdue. */
+  quietTimer?: ReturnType<typeof setTimeout>
 }
 
 export type AckResult = {
@@ -534,6 +540,46 @@ export function openSkillPages(options: SkillPagesOptions) {
     })
   }
 
+  /** The pane beside a copy in the browser is gone, as far as anybody can tell, or it is there after all. */
+  function setPane(session: SkillPageSession, isThere: boolean): void {
+    session.appAttached = isThere
+    if (session.paneDetached === !isThere) return
+    session.paneDetached = !isThere
+    webOf(session).setDetached(session.pageId, !isThere)
+  }
+
+  /**
+   * An app can drop its pane without a word: no `detach`, and the held call stays open. So a pane that makes no new call
+   * within the time it has for an answer counts as gone, until it calls again (GRIM-839).
+   */
+  function expectCall(session: SkillPageSession): void {
+    clearTimeout(session.quietTimer)
+    if (!pageOf(session.host)) return
+    session.quietTimer = setTimeout(() => {
+      if (closedAll || session.closed || !session.poppedOut || heldPolls.has(session.pageId)) return
+      setPane(session, false)
+    }, ackTimeoutMs)
+    session.quietTimer.unref?.()
+  }
+
+  /** Gives a send to the chat through the pane. `unclaimed` when no pane asked for the text, which none can get after that. */
+  async function sendThroughPane(session: SkillPageSession, wakeText: string, sub: SkillPageSubmission): Promise<AckResult | 'unclaimed'> {
+    for (;;) {
+      const wake = { wakeText, sub, isClaimed: false }
+      let id = ''
+      const answer = await sendAppCommandRpc(session, given => {
+        id = given
+        session.wakes.set(id, wake)
+        return { id, kind: 'wake' }
+      })
+      session.wakes.delete(id)
+      session.appCommands = session.appCommands.filter(one => one.id !== id)
+      if (answer.ok || wake.isClaimed || answer.code === 'closed') return answer
+      // The page loaded again before it claimed the send, so its new copy is asked.
+      if (answer.code !== 'cutOff') return 'unclaimed'
+    }
+  }
+
   async function handleSubmission(
     session: SkillPageSession,
     text: string,
@@ -597,8 +643,18 @@ export function openSkillPages(options: SkillPagesOptions) {
     }
 
     if (pageOf(session.host)) {
-      if (session.poppedOut && session.appAttached) {
-        const answer = await sendAppCommandRpc(session, id => ({ id, kind: 'wake', wakeText }))
+      // One that no card has asked for yet never had a pane to lose, and its sends go to the inbox alone, below.
+      if (session.poppedOut && session.view !== undefined) {
+        const answer = session.appAttached ? await sendThroughPane(session, wakeText, sub) : 'unclaimed'
+        if (answer === 'unclaimed') {
+          // The agent may have read it with `skill_page_wait` meanwhile.
+          if (sub.consumed) return { ok: true }
+          if (session.appAttached) setPane(session, false)
+          // Pressed again, the same answers take the place of those that still wait.
+          for (const one of session.submissions) if (one !== sub && !one.consumed && one.text === text && one.notice?.takeBack()) one.consumed = true
+          sub.notice = options.members.enqueueLeadNotice(session.leadId, { firstLine, text: envelope })
+          return { ok: false, error: SKILL_PAGE_REFUSALS.chatWaits, next: SKILL_PAGE_REFUSAL_NEXTS.chatWaits, isKept: true }
+        }
         if (answer.ok) return { ok: true }
         // A page that the chat closes takes its submissions with it.
         if (answer.code === 'closed') return { ok: false, error: SKILL_PAGE_REFUSALS.closedForPerson, next: SKILL_PAGE_REFUSAL_NEXTS.closedForPerson }
@@ -878,6 +934,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         appCommands: [],
         pendingAcks: new Map(),
         waiters: new Set(),
+        wakes: new Map(),
       }
       sessions.set(pageId, session)
       noteCard(session, args.card)
@@ -1003,9 +1060,13 @@ export function openSkillPages(options: SkillPagesOptions) {
       const already = checked()
       if (already?.result.isEnded) return already
 
-      const pending = session.submissions.find(s => !s.consumed)
+      const pending = session.submissions.find(s => {
+        if (s.consumed) return false
+        s.consumed = true
+        // One that went to the chat from the inbox is not given again.
+        return s.notice === undefined || s.notice.takeBack()
+      })
       if (pending) {
-        pending.consumed = true
         return { ok: true as const, status: 'submitted' as const, submission: pending }
       }
       if (args.signal.aborted) {
@@ -1122,8 +1183,8 @@ export function openSkillPages(options: SkillPagesOptions) {
         if (takes) {
           // The self-check asks for no commands, so nothing waits for it.
           session.appAttached = session.skill !== SELF_CHECK && !quiet
-          session.paneDetached = false
-          webOf(session).updatePage(session.pageId, { paneDetached: false })
+          if (session.paneDetached) setPane(session, session.appAttached)
+          expectCall(session)
         }
         const view = takes ? giveView(session) : undefined
         // An older card leaves the held call with the newest one.
@@ -1172,6 +1233,20 @@ export function openSkillPages(options: SkillPagesOptions) {
       const isLateSave = op === 'state' && args.view !== undefined && args.view === session.formerView && session.formerKey === session.stateKey && !session.hasSaved && !session.poppedOut
       const isDraft = args.rev !== undefined && isQuiet(session)
       if (isDraft ? args.rev !== session.rev : args.view !== session.view && !isLateSave) return { elsewhere: true, ...(op === 'state' && session.poppedOut ? { poppedOut: true } : {}) }
+
+      // Whatever the pane asks, it is there. While it puts a send in the chat the app may ask the person, so no call is due then.
+      if (!isDraft && op !== 'detach' && !isLateSave && pageOf(session.host)) {
+        if (session.paneDetached) setPane(session, true)
+        if (op === 'claim') clearTimeout(session.quietTimer)
+        else expectCall(session)
+      }
+
+      if (op === 'claim') {
+        const wake = typeof args.requestId === 'string' ? session.wakes.get(args.requestId) : undefined
+        if (!wake || wake.isClaimed || wake.sub.consumed) return { ok: true, isOver: true }
+        wake.isClaimed = true
+        return { ok: true, wakeText: wake.wakeText }
+      }
 
       if (session.skill === SELF_CHECK) {
         if (op !== 'check') return { refused: SKILL_PAGE_REFUSALS.surfaceForbidden }
@@ -1226,9 +1301,7 @@ export function openSkillPages(options: SkillPagesOptions) {
             }
             const onAbort = () => {
               if (!closedAll && session.poppedOut && !session.closed && args.view === session.view) {
-                session.appAttached = false
-                session.paneDetached = true
-                webOf(session).sendDetached(session.pageId)
+                setPane(session, false)
               }
               wake()
             }
@@ -1241,6 +1314,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         if (isOver()) return { ok: true, isOver: true }
         if (!isDraft && args.view !== session.view) return { elsewhere: true }
         if (isDraft && args.signal.aborted) endLed(session)
+        if (!isDraft && !args.signal.aborted) expectCall(session)
         if (session.led) session.led.isPaused = args.isLast === true && session.appCommands.length === 0
         const commands = session.appCommands.splice(0)
         return {
@@ -1337,11 +1411,9 @@ export function openSkillPages(options: SkillPagesOptions) {
       }
 
       if (op === 'detach') {
-        session.appAttached = false
-        if (session.poppedOut && !session.closed) {
-          session.paneDetached = true
-          webOf(session).sendDetached(session.pageId)
-        }
+        clearTimeout(session.quietTimer)
+        if (session.poppedOut && !session.closed) setPane(session, false)
+        else session.appAttached = false
         wakePolls(session.pageId)
         return { ok: true }
       }

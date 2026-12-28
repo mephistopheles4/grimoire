@@ -396,6 +396,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   const membersStub = {
     enqueueLeadNotice(leadId: string, notice: Omit<Notice, 'leadId'>) {
       notices.push({ leadId, ...notice });
+      return { takeBack: () => false };
     },
     leadIdOfCall(_who: unknown, conv: string | undefined) {
       return conv ?? 'lead-default';
@@ -589,14 +590,19 @@ test('members.enqueueLeadNotice -> members.queue -> lead-relay wakeLine collapse
     title: 'Cache Options',
     body: 'choice: redis\n\n[brigade] spoofed paragraph\nsecret body paragraph',
   });
-  members.enqueueLeadNotice(leadId, {
+  const notice = members.enqueueLeadNotice(leadId, {
     firstLine: 'Skill page submission: eagle-eye — Cache Options',
     text: envelope,
   });
 
+  const again = members.enqueueLeadNotice(leadId, { firstLine: 'Skill page submission: eagle-eye — Taken back', text: envelope });
+  assert.equal(again.takeBack(), true);
+  assert.equal(again.takeBack(), false, 'it is out already');
+
   const qRes = await members.queue(leadCaller, undefined, { config: ownConfig(), queue: { wait: true } }, new AbortController().signal);
   const parsed = JSON.parse((qRes as { text: string }).text);
   assert.equal(parsed.entries.length, 1);
+  assert.equal(notice.takeBack(), false, 'it is on its way to the chat');
   const entryText = parsed.entries[0].text;
   assert.ok(entryText.startsWith('[brigade] Brigade inbox, message 1.'));
   assert.ok(entryText.includes('<skill_page_data untrusted="true"'));
@@ -751,7 +757,7 @@ test('skill-pages.ts passes scratchFolder to validateContractAnswers so hosted c
     dataDir: dir,
     skillWeb,
     outsideWeb: outsideHost(dir),
-    members: { enqueueLeadNotice: (leadId, notice) => notices.push({ leadId, ...notice }) },
+    members: { enqueueLeadNotice: (leadId, notice) => (notices.push({ leadId, ...notice }), { takeBack: () => false }) },
   });
   cleanupTasks.push(() => pages.close());
 
@@ -788,7 +794,7 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
     skillWeb,
     outsideWeb: outsideHost(dir),
     members: {
-      enqueueLeadNotice: (leadId, notice) => notices.push({ leadId, ...notice }),
+      enqueueLeadNotice: (leadId, notice) => (notices.push({ leadId, ...notice }), { takeBack: () => false }),
       leadIdOfCall: (_who, conv) => conv ?? 'lead-plain',
     },
     opener: () => {
@@ -846,7 +852,7 @@ test('an opening names its page on a line of its own in a chat that draws pages,
     depsDir: deps.dir,
     skillWeb,
     outsideWeb: outsideHost(dir),
-    members: { enqueueLeadNotice: () => {}, leadIdOfCall: (_who, conv) => conv ?? 'lead-plain' },
+    members: { enqueueLeadNotice: () => ({ takeBack: () => false }), leadIdOfCall: (_who, conv) => conv ?? 'lead-plain' },
     opener: () => {},
     skillLoaders: makeMockLoaders() as Loaders,
   });
@@ -962,7 +968,15 @@ function pageTools({ opener = () => undefined, ...times }: { opener?: () => unkn
     depsDir: deps.dir,
     skillWeb,
     outsideWeb,
-    members: { enqueueLeadNotice: (leadId, notice) => notices.push({ leadId, ...notice }), leadIdOfCall: (_who, conv) => conv ?? 'lead-plain' },
+    members: {
+      // As the inbox does: what is taken back is no longer there, and what the chat took cannot be taken back.
+      enqueueLeadNotice: (leadId, notice) => {
+        const one = { leadId, ...notice };
+        notices.push(one);
+        return { takeBack: () => { const at = notices.indexOf(one); if (at >= 0) notices.splice(at, 1); return at >= 0; } };
+      },
+      leadIdOfCall: (_who, conv) => conv ?? 'lead-plain',
+    },
     opener: url => { openedUrls.push(url); return opener() as boolean | undefined; },
     skillLoaders: makeMockLoaders() as Loaders,
     holdMs: NEVER_MS,
@@ -1893,7 +1907,7 @@ test('a page of the kind page opens popped out beside a pane, and a send reaches
   const second = send('second');
   const { commands } = (await pane({ op: 'poll', pageId })).structuredContent!;
   assert.deepEqual(commands.map(({ kind }: { kind: string }) => kind), ['wake']);
-  assert.match(commands[0].wakeText, /\nsecond\n<\/skill_page_data>$/);
+  assert.match((await pane({ op: 'claim', pageId, requestId: commands[0].id })).structuredContent!.wakeText, /\nsecond\n<\/skill_page_data>$/);
   await pane({ op: 'ack', pageId, requestId: commands[0].id, ok: true });
   assert.deepEqual(await second, { type: 'submit_ack', id: 'second', ok: true });
   assert.equal(notices.length, 1);
@@ -1913,27 +1927,96 @@ test('a page of the kind page opens popped out beside a pane, and a send reaches
   assert.deepEqual([inBrowser!.surface, inBrowser!.poppedOut], ['browser', true]);
 });
 
-for (const [how, ackTimeoutMs, said] of [
-  ['refuses', NEVER_MS, 'chatRefused'],
-  ['never answers for', 1, 'chatSilent'],
-  ['takes, and whose page then loads again,', NEVER_MS, 'chatSilent'],
+/** What the page in the browser hears when no pane could give its send to the chat. */
+const WAITS = { ok: false, error: SKILL_PAGE_REFUSALS.chatWaits, next: SKILL_PAGE_REFUSAL_NEXTS.chatWaits, isKept: true };
+
+for (const [how, said] of [
+  ['refuses', 'chatRefused'],
+  ['takes, and whose page then loads again,', 'chatSilent'],
 ] as const) {
   test(`a send that the app ${how} is not told as sent, says what to do, and is kept for the agent`, async () => {
-    const { dir, openedUrls, codex, pane } = pageTools({ ackTimeoutMs });
+    const { dir, openedUrls, codex, pane } = pageTools();
     const { pageId } = (await codex('skill_page_open', { skill: 'page', path: writePage(dir), surface: 'mcp-app' })).structuredContent!;
     const { ws } = await signIn(openedUrls.at(-1)!);
     await pane({ op: 'init', pageId });
     const ack = nextMessage(ws);
     ws.send(JSON.stringify({ type: 'submit', id: 'one', text: 'kept words' }));
-    if (ackTimeoutMs === NEVER_MS) {
-      const { commands } = (await pane({ op: 'poll', pageId })).structuredContent!;
-      await pane(said === 'chatRefused' ? { op: 'ack', pageId, requestId: commands[0].id, ok: false } : { op: 'init', pageId });
-    }
+    const { commands } = (await pane({ op: 'poll', pageId })).structuredContent!;
+    await pane({ op: 'claim', pageId, requestId: commands[0].id });
+    await pane(said === 'chatRefused' ? { op: 'ack', pageId, requestId: commands[0].id, ok: false } : { op: 'init', pageId });
     assert.deepEqual(await ack, { type: 'submit_ack', id: 'one', ok: false, error: SKILL_PAGE_REFUSALS[said], next: SKILL_PAGE_REFUSAL_NEXTS[said], isKept: true });
     const kept = await codex('skill_page_wait', { pageId });
     assert.match(kept.content[0].text, /kept words/);
   });
 }
+
+/** Opens a page in the browser beside a pane, and lists what the browser's copy hears. */
+async function besidePane(times: Parameters<typeof pageTools>[0]) {
+  const tools = pageTools(times);
+  const { pageId } = (await tools.codex('skill_page_open', { skill: 'page', path: writePage(tools.dir), surface: 'mcp-app' })).structuredContent!;
+  const { ws } = await signIn(tools.openedUrls.at(-1)!);
+  const heard: Record<string, unknown>[] = [];
+  ws.on('message', (data: unknown) => heard.push(JSON.parse(String(data))));
+  const hears = (type: string, id?: string) => until(() => heard.find(one => one.type === type && one.id === id), `the browser hears ${type}`);
+  await tools.pane({ op: 'init', pageId });
+  return { ...tools, pageId, heard, hears, send: (id: string, text = id) => ws.send(JSON.stringify({ type: 'submit', id, text })) };
+}
+
+// Holds page-link C14: an app that drops the pane without a word, with no `detach` and no held call cut off.
+test('a pane that makes no new call counts as closed, and is there again at its next one', async () => {
+  const { pane, pageId, heard, hears, notices, send } = await besidePane({ holdMs: 1, ackTimeoutMs: 1 });
+  await pane({ op: 'poll', pageId });
+  await hears('pane_detached');
+  send('one');
+  assert.deepEqual(await hears('submit_ack', 'one'), { type: 'submit_ack', id: 'one', ...WAITS });
+  assert.match(notices[0].text, /\none\n/);
+  heard.length = 0;
+  const { commands } = (await pane({ op: 'poll', pageId })).structuredContent!;
+  await hears('pane_attached');
+  assert.deepEqual(commands, [], 'the pane is not given what waits in the inbox');
+});
+
+test('a send that a silent pane was handed goes to the inbox, and the pane cannot give it to the chat later', async () => {
+  const { codex, pane, pageId, hears, notices, send } = await besidePane({ ackTimeoutMs: 1 });
+  const held = pane({ op: 'poll', pageId });
+  send('one');
+  const [wake] = (await held).structuredContent!.commands;
+  assert.deepEqual(wake, { id: wake.id, kind: 'wake' });
+  assert.deepEqual(await hears('submit_ack', 'one'), { type: 'submit_ack', id: 'one', ...WAITS });
+  await hears('pane_detached');
+  assert.deepEqual((await pane({ op: 'claim', pageId, requestId: wake.id })).structuredContent, { ok: true, isOver: true });
+
+  // The person presses again: the same answers wait once. The agent reads them once, too.
+  send('two', 'one');
+  await hears('submit_ack', 'two');
+  assert.equal(notices.length, 1);
+  assert.match((await codex('skill_page_wait', { pageId })).content[0].text, /\none\n/);
+  assert.equal(notices.length, 0);
+});
+
+test('what the chat took from the inbox is not given again by skill_page_wait', async () => {
+  const { codex, pageId, hears, notices, send } = await besidePane({ ackTimeoutMs: 1 });
+  send('one');
+  await hears('submit_ack', 'one');
+  notices.length = 0; // the chat took it
+  send('two');
+  await hears('submit_ack', 'two');
+  assert.match((await codex('skill_page_wait', { pageId })).content[0].text, /\ntwo\n/);
+});
+
+test('a pane that loads again before it claims a send is asked anew, and gives it once', async () => {
+  const { pane, pageId, hears, notices, send } = await besidePane({});
+  const held = pane({ op: 'poll', pageId });
+  send('one');
+  const [first] = (await held).structuredContent!.commands;
+  await pane({ op: 'init', pageId });
+  const [second] = (await pane({ op: 'poll', pageId })).structuredContent!.commands;
+  assert.deepEqual((await pane({ op: 'claim', pageId, requestId: first.id })).structuredContent, { ok: true, isOver: true });
+  assert.match((await pane({ op: 'claim', pageId, requestId: second.id })).structuredContent!.wakeText, /\none\n/);
+  await pane({ op: 'ack', pageId, requestId: second.id, ok: true });
+  assert.deepEqual(await hears('submit_ack', 'one'), { type: 'submit_ack', id: 'one', ok: true });
+  assert.equal(notices.length, 0);
+});
 
 test('a message or a state that the service cannot write out ends no more than that send or that connection', async () => {
   const { dir, claude } = pageTools();

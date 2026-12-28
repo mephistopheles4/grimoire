@@ -332,7 +332,7 @@ async function getBrowser() {
   return made;
 }
 
-async function openServiceAndClient({ opener, holdMs = 5_000, ledWaitMs = 10 * HANG_MS, greeting = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } } }: { opener?: (url: string) => unknown; holdMs?: number; ledWaitMs?: number; greeting?: object } = {}) {
+async function openServiceAndClient({ opener, holdMs = 5_000, ackTimeoutMs = 10 * HANG_MS, ledWaitMs = 10 * HANG_MS, greeting = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } } }: { opener?: (url: string) => unknown; holdMs?: number; ackTimeoutMs?: number; ledWaitMs?: number; greeting?: object } = {}) {
   const dir = nextDir();
   const pipe = process.platform === 'win32'
     ? `\\\\.\\pipe\\grimoire-spb-${process.pid}-${seq}`
@@ -348,7 +348,7 @@ async function openServiceAndClient({ opener, holdMs = 5_000, ledWaitMs = 10 * H
       opener: (url: string) => { openedUrls.push(url); return opener?.(url) as boolean | undefined; },
       holdMs,
       // No test here may meet these: one that ran out would look like an answer.
-      ackTimeoutMs: 10 * HANG_MS,
+      ackTimeoutMs,
       ledWaitMs,
       waitTimeoutMs: 10 * HANG_MS,
       authTimeoutMs: 10 * HANG_MS,
@@ -3626,6 +3626,36 @@ test('in an app pane, a closed page says so and pauses, and closing the pane det
   await pane2.js('window.__end()');
   await waitFor(() => host2.hostCalls.some(c => c.arguments?.pageId === pageId2 && c.arguments?.op === 'detach'), 'teardown sends detach');
   await waitFor(async () => (await tab2.js(`!document.getElementById('sp-detached-banner').hidden`)), 'the browser tab shows the detached banner');
+});
+
+// Holds page-link C14.
+test('an app that drops the pane without a word: the browser page says so, its send waits for the agent, and a new pane ends the line', IN_CHROME, async () => {
+  const { client, openedUrls } = await openServiceAndClient({ holdMs: 1_000, ackTimeoutMs: 1_000 });
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' } });
+  const { pageId } = opened.structuredContent;
+  const host = await openPaneHost(client, [opened]);
+  const openTab = await getBrowser();
+  const pane = await openTab(host.urlOf(pageId));
+  await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane is live');
+  await pane.iframeJs(`[...document.querySelectorAll('#sp-hosted-bar button')].find(x => x.textContent.includes('Open in browser')).click()`);
+  await waitFor(() => openedUrls.length > 0, 'the page opened in the browser');
+  const tab = await openTab(openedUrls.at(-1)!);
+  cleanups.push(() => tab.close());
+  await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the browser tab connects');
+
+  // The tab of the pane goes, and nobody ends its page or its held call.
+  await pane.close();
+  const isSaid = () => tab.js(`!document.getElementById('sp-detached-banner').hidden`);
+  await waitFor(isSaid, 'the browser page says that the pane closed');
+  assert.equal(host.hostCalls.some(c => c.arguments?.op === 'detach'), false);
+  await tab.js(`document.querySelector('[data-send]').click()`);
+  await waitFor(async () => (await noticeOf(tab)) === `${SKILL_PAGE_REFUSALS.chatWaits} NEXT: ${SKILL_PAGE_REFUSAL_NEXTS.chatWaits}`, 'the page says that its send waits');
+  const got = await client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
+  assert.match(got.content[0].text, /^Skill page submission: eagle-eye/);
+
+  const again = await openTab(host.urlOf(pageId));
+  cleanups.push(() => again.close());
+  await waitFor(async () => !(await isSaid()), 'the line goes away');
 });
 
 test('GRIM-816: contract schedule Markdown preview, formatting bar, and Expand dialog work in browser (desktop + phone, light + dark) and MCP App iframe with zero external requests', IN_CHROME, async () => {

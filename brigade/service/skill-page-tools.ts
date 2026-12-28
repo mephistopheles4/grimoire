@@ -132,11 +132,11 @@ const MODEL_TOOLS: Tool[] = [
 
 const SYNC_TOOL: Tool = {
   name: 'skill_page_sync',
-  description: 'For the hosted skill-page MCP App alone. Synchronizes init, poll, ack, state, submit, sent, popout, and detach.',
+  description: 'For the hosted skill-page MCP App alone. Synchronizes init, poll, claim, ack, state, submit, sent, popout, and detach.',
   inputSchema: {
     type: 'object',
     properties: {
-      op: { type: 'string', enum: ['init', 'poll', 'ack', 'state', 'submit', 'sent', 'popout', 'detach'] },
+      op: { type: 'string', enum: ['init', 'poll', 'claim', 'ack', 'state', 'submit', 'sent', 'popout', 'detach'] },
       pageId: textProp,
       card: textProp,
       take: { type: 'boolean' },
