@@ -29,9 +29,9 @@ Voice need not be on, and the page asks for no mic.
   a joined phone. No model can call it.
 - **Each page is an app of its own on the home screen**, Brigade and Incantation. Each app covers its
   page's path alone, since a browser offers no install of an app inside another's scope. `/` leads to
-  `/voice`, so older links and codes still join. A link from one page to the other leaves its app. On
-  Android, with both installed it should open the other's window, and with one it should show the
-  address on top; this has not been tried on a phone.
+  `/voice`, so older links and codes still join. A link from one page to the other leaves its app. In
+  Chrome on Android, with both installed, it opens the other's window. A phone that installed Brigade while
+  its app covered both pages has to remove it and install it again before it is offered Incantation.
 - **One link lets a phone in** ([ADR 0092](0092-the-phone-room-is-switched-over-remote-control.md)).
 - **`/brigade` typed over Remote Control answers with such a link** to the page, and
   opens nothing on the computer. The lead's chat is in the page for as long as the room is on.

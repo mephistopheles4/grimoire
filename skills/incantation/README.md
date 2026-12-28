@@ -411,10 +411,9 @@ nobody joins with it alone.
 - **If the browser says that it can't reach the page,** the room is off, the computer is off or asleep, or
   your phone is not on the home network or its VPN.
 - **When the computer gets a new address,** the icons lead nowhere. Join again and add new ones.
-- **If you installed Brigade before Incantation had an icon,** Android may offer no install for Incantation, and
-  voice opens inside Brigade. Brigade should take up the change by itself in a day or two; then add
-  Incantation. To have it at once, remove Brigade from the phone, but keep the site's data if the phone asks, so that the
-  phone stays joined. Then install both. On an iPhone, add Incantation beside Brigade.
+- **If you installed Brigade before Incantation had an icon,** Chrome on Android says on the voice page that
+  the app is already installed. Remove Brigade from the phone, but keep the site's data if the phone asks, so that the phone
+  stays joined. Then install both. On an iPhone, add Incantation beside Brigade.
 - **In Codex and Antigravity,** when their voice holds the room, the Brigade icon opens a page that says so, with a
   link to Voice.
 
