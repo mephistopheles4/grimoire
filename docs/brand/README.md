@@ -105,10 +105,8 @@ transparency, and its drawing stands at 92% on the plain icons, 88% on iOS's and
 
 ![The icon as it is, in Android's circle and in iOS's rounded square](head-chef/home-screen-icons.png)
 
-Incantation's, whose names start with `voice-`, are Wisp, the creature of the voice page: one still
-picture from `brigade/voice/creature.js`, gathered as it is while it speaks, in the colours it has while it
-listens, on the marks' ink ground. It is smaller on the maskable one, for the same reason. Here it is beside Brigade, on a light and a
-dark home screen:
+Incantation's, whose names start with `voice-`, are `incantation-mark.svg` made the same way. Here it is
+beside Brigade, on a light and a dark home screen:
 
 ![Brigade and Incantation in Android's circle and in iOS's rounded square, on a light and a dark ground](incantation/home-screen-icons.png)
 
