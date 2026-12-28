@@ -147,6 +147,7 @@ test('GRIM-840: an idle card says what its session waits on, its own run before 
     assert.deepEqual(waits({ ...idle, checking, figures: { waitsOnRun: true } }, audience), [['idle', 'its run'], ['idle', 'its run']]);
   }
   assert.deepEqual(waits({ records: idle.records, figures: { waitsOnRun: true } }), [['idle', 'its run'], ['idle', 'its run']], 'also with no roster');
+  assert.deepEqual(waits({ cards: idle.cards, checking }), [['idle', undefined], ['idle', 'CI']], 'also a session that is no member');
   // Only an idle session waits: one at work or ended says that alone.
   for (const state of ['working', 'done', 'stopped', 'failed']) {
     const [, [, waitsOn]] = waits({ cards: idle.cards, records: [record(1), record(2, { state })], checking });

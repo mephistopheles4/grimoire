@@ -290,13 +290,15 @@ const acts = {
     endTurn();
     whenMade('run-end', () => tasks('ambient'));
   },
-  // As Codex, it leaves a command's call open past its turn. The call ends once the test makes `run-end`.
-  leavesCall() {
-    update({ sessionUpdate: 'tool_call', toolCallId: 'e1', status: 'in_progress', kind: 'execute', title: 'Run the tests' });
-    update({ sessionUpdate: 'tool_call', toolCallId: 'e2', status: 'in_progress', kind: 'execute', title: 'List the files' });
+  // As Codex, it leaves a command's call open past its turn, and one to another tool, whose end never comes. The command ends once
+  // the test makes `run-end`, with the status given.
+  leavesCall(status = 'completed') {
+    update({ sessionUpdate: 'tool_call', toolCallId: 'e1', status: 'in_progress', kind: 'execute', title: 'Run the tests', rawInput: { command: 'npm test' } });
+    update({ sessionUpdate: 'tool_call', toolCallId: 'e2', status: 'in_progress', kind: 'execute', title: 'List the files', rawInput: { command: 'ls' } });
+    update({ sessionUpdate: 'tool_call', toolCallId: 'e3', status: 'in_progress', kind: 'execute', title: 'a tool', rawInput: { server: 'tides', tool: 'read' } });
     update({ sessionUpdate: 'tool_call_update', toolCallId: 'e2', status: 'completed' });
     endTurn();
-    whenMade('run-end', () => update({ sessionUpdate: 'tool_call_update', toolCallId: 'e1', status: 'completed' }));
+    whenMade('run-end', () => update({ sessionUpdate: 'tool_call_update', toolCallId: 'e1', status }));
   },
   // After a turn's end, the adapter closes a call that the turn left open.
   stray() {

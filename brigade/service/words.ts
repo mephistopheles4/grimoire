@@ -662,7 +662,7 @@ export const RESTART_SAYS = {
     return [
       ending.length > 0 ? `It ends these members${handsOver ? '' : ', and each loses its lead'}: ${ending.map(({ name }) => name).join(', ')}.` : 'It ends no member.',
       ...(midTurn.length > 0 ? [`These are mid-turn or starting, and a restart now cuts that short: ${midTurn.join(', ')}.`] : []),
-      // The service sees no work that a member left running in the background (GRIM-741).
+      // Said of every member: not each harness tells the service what a member left running (brigade-service C199).
       ...(ending.length > 0 ? ['Work a member left running in the background, such as a test run, ends too, even after a wait.'] : []),
       // brigade-service C193.
       ...(resumed.length > 0 ? [`The new service resumes these from their sessions, each idle ${handsOver ? 'and still under its lead until a message comes' : 'until its lead takes it over and sends it a message'}: ${resumed.join(', ')}.`] : []),

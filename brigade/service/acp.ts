@@ -798,8 +798,9 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
 
   /** The commands of its own that have not ended, by their calls. One still there once the turn is over runs in the background. */
   const openRuns = new Set<unknown>()
-  function followRun(kind: unknown, { toolCallId, kind: does, status }: Message): void {
-    if (kind === 'tool_call' && does === 'execute' && !hasFinished(status)) openRuns.add(toolCallId)
+  function followRun(kind: unknown, { toolCallId, kind: does, status, rawInput }: Message): void {
+    // A call to another tool is `execute` too, but has no command line, and its end may never come once its turn is cut off.
+    if (kind === 'tool_call' && does === 'execute' && typeof object(rawInput).command === 'string' && !hasFinished(status)) openRuns.add(toolCallId)
     else if (!(kind === 'tool_call_update' && hasFinished(status) && openRuns.delete(toolCallId))) return
     events.background(openRuns.size > 0)
   }

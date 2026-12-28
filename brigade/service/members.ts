@@ -273,7 +273,7 @@ type Member = {
   /** Whether Remote Control started for it, once known (docs/security/brigade.md, "Claude Code members"). In memory alone, and never its address. */
   isRemote?: boolean
   /** Work that it started runs on by itself. In memory alone, and of the program it has now. */
-  hasRun?: boolean
+  hasBackgroundRun?: boolean
   /** Once its request is answered it goes to idle, not to working: it has no turn under way. */
   goesIdle?: boolean
   /** Its inbox (brigade-service C19): the messages that wait for it, the oldest first. */
@@ -1431,7 +1431,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   }
 
   /** An idle member whose own work runs on. A turn, a stop and the end of its program each end that. */
-  const waitsOnRun = ({ record, running, hasRun }: Member) => record.state === 'idle' && running !== undefined && hasRun === true
+  const waitsOnRun = ({ record, running, hasBackgroundRun }: Member) => record.state === 'idle' && running !== undefined && hasBackgroundRun === true
 
   const timeOf = (at: number) => new Date(at).toISOString()
 
@@ -1575,7 +1575,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     runs: running => {
       member.running = running
       // What an earlier program ran in the background ended with it.
-      member.hasRun = undefined
+      member.hasBackgroundRun = undefined
       // A new program of its harness is asked again whether it takes a message mid-work.
       member.noSteer = undefined
       member.record.child = running.child
@@ -1629,8 +1629,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     },
     activity: () => (member.activityAt = Date.now()),
     background: isRunning => {
-      if (member.hasRun === isRunning) return
-      member.hasRun = isRunning
+      if (member.hasBackgroundRun === isRunning) return
+      member.hasBackgroundRun = isRunning
       if (member.record.state === 'idle') changed()
     },
     now: next => {

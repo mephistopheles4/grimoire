@@ -61,7 +61,7 @@ asks to rejoin as a member that ended is there too, with **Admit** and **Refuse*
 **Working and idle** and **Done and stopped** hold the sessions, one row each, with the state, the age, the work and the
 pull request. A member the Brigade service started that the lead has put on no row has one of its own, while it lives and
 for a day after it ended by itself. An idle session with a run of its own still going says `waiting on its run`, and one whose
-pull request has checks running says `waiting on CI`; an Antigravity session shows only the second. One whose service stopped without ending it says `not answering`, and one that failed
+pull request has checks running says `waiting on CI`, where the page reads those checks; an Antigravity session shows only the second. One whose service stopped without ending it says `not answering`, and one that failed
 says `failed`. Press a row to open it. It then has its context, cache and burn, its model, its last report, and the buttons
 that fit. Each is an icon with a short word under it:
 

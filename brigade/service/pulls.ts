@@ -139,16 +139,17 @@ export function openPullRequests({ folder, leads, members, runs = run, everyMs =
     })
     const wanted = new Map<string, Map<number, Card['prState']>>()
     const answers = { base: new Map<number, GhPr>(), named: new Map<string, Map<number, GhPr>>() }
-    // Each pull request a card carries (GRIM-415); one that names no repository is the pinned one's.
     const checking = new Set<number>()
     // With nobody looking there are no passes, and what the last one read is old.
     const reading = Date.now() - lastFull.at < LOOK_LASTS_MS ? lastFull.reading : undefined
+    // Each pull request a card carries (GRIM-415); one that names no repository is the pinned one's.
     for (const [i, p] of cards.flatMap((card, i) => cardPrs(card).map(p => [i, p] as const))) {
       const repo = p.repo === undefined ? base : cardRepo(p)
       const number = Number(prNumber(p))
       if (repo === undefined || !number) continue
       wanted.set(repo, (wanted.get(repo) ?? new Map()).set(number, p.prState as Card['prState']))
-      if (reading?.get(repo)?.prs.some(pr => pr.number === number && pr.isChecking)) checking.add(i)
+      const hasEnded = p.prState === 'merged' || p.prState === 'closed'
+      if (!hasEnded && reading?.get(repo)?.prs.some(pr => pr.number === number && pr.isChecking)) checking.add(i)
       const row = known.get(repo)?.rows?.get(number)
       if (!row) continue
       if (p.repo === undefined) answers.base.set(number, row)

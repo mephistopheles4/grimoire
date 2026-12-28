@@ -3495,12 +3495,16 @@ test('GRIM-840: an idle Codex member waits on its run while a command it started
   await run(lead, { harness: 'codex' });
   await becomes('idle');
   assert.equal((await statusOf(lead)).waitsOn, undefined);
-  await lead.call('send', { member: 'worker', message: 'leavesCall' });
-  await waitFor('it waits on its run', async () => (await statusOf(lead)).waitsOn === 'its run');
-  assert.equal(recordOf().state, 'idle');
-  writeFileSync(join(seat, 'run-end'), '');
-  await waitFor('its run has ended', async () => (await statusOf(lead)).waitsOn === undefined);
-  assert.equal(recordOf().state, 'idle');
+  const onCard = async () => JSON.parse((await lead.call('view')).split('\n').at(-1)!).cards[0].waitsOn;
+  for (const status of ['completed', 'failed']) {
+    rmSync(join(seat, 'run-end'), { force: true });
+    await lead.call('send', { member: 'worker', message: `leavesCall ${status}` });
+    await waitFor('it waits on its run', async () => (await statusOf(lead)).waitsOn === 'its run');
+    assert.deepEqual([recordOf().state, await onCard()], ['idle', 'its run'], status);
+    writeFileSync(join(seat, 'run-end'), '');
+    await waitFor(`its run has ended as ${status}`, async () => (await statusOf(lead)).waitsOn === undefined);
+    assert.deepEqual([recordOf().state, await onCard()], ['idle', undefined], status);
+  }
 });
 
 /** The fake agent as a Claude Code member, with what its adapter hands the service: `running`, and how often it was `active`. */

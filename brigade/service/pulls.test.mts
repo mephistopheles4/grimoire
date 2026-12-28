@@ -655,6 +655,17 @@ test('GRIM-840: a card whose open pull request has checks running is one that wa
   waits();
   await settled();
   assert.equal(asked.length, reads, 'a look asks GitHub nothing more');
+  // Its card can say that it was merged before a pass reads that.
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '2', repo: 'owner/repo', prState: 'merged' })]);
+  assert.deepEqual(waits(), []);
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '2', repo: 'owner/repo' })]);
+  assert.deepEqual(waits(), [1]);
+  // After a while with nobody looking, what was read is too old to say.
+  await pass(t, 300);
+  assert.deepEqual(waits(), []);
+  pulls.keep(APP, A);
+  await pass(t, 61, waits);
+  assert.deepEqual(waits(), [1]);
   github['owner/repo'][1] = pull('owner/repo', 2, green);
   await pass(t, 61, waits);
   assert.deepEqual(waits(), []);
