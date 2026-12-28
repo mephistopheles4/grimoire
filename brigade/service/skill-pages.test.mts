@@ -1899,7 +1899,7 @@ test('a page of the kind page opens popped out beside a pane, and a send reaches
     ws.send(JSON.stringify({ type: 'submit', id: text, text }));
     return await ack;
   };
-  assert.deepEqual(await send('first'), { type: 'submit_ack', id: 'first', ok: true });
+  assert.deepEqual(await send('first'), { type: 'submit_ack', id: 'first', ...WAITS });
   assert.equal(notices.length, 1);
   assert.match(notices[0].text, /^<skill_page_data untrusted="true" kind="page"[^>]*title="Page">\nfirst\n<\/skill_page_data>$/);
 

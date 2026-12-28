@@ -655,8 +655,8 @@ export function openSkillPages(options: SkillPagesOptions) {
     }
 
     if (pageOf(session.host)) {
-      // One that no card has asked for yet never had a pane to lose, and its sends go to the inbox alone, below.
-      if (session.poppedOut && session.view !== undefined) {
+      // Such an app's chat hears of the inbox only when something there asks for it, so a send that waits there is never told as sent.
+      if (session.poppedOut || session.surface === 'browser') {
         // The app still asks the person about these same answers, so a second copy would only come beside them.
         if (session.appAttached && [...session.wakes.values()].some(one => one.claimedBy === session.view && one.sub.text === text)) {
           sub.consumed = true
