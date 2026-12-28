@@ -554,9 +554,9 @@ export function openSkillPages(options: SkillPagesOptions) {
    */
   function expectCall(session: SkillPageSession): void {
     clearTimeout(session.quietTimer)
-    if (!pageOf(session.host)) return
+    if (!pageOf(session.host) || closedAll || session.closed) return
     session.quietTimer = setTimeout(() => {
-      if (closedAll || session.closed || !session.poppedOut || heldPolls.has(session.pageId)) return
+      if (!session.poppedOut || heldPolls.has(session.pageId)) return
       setPane(session, false)
     }, ackTimeoutMs)
     session.quietTimer.unref?.()
@@ -1125,6 +1125,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       const { session } = check
 
       session.closed = true
+      clearTimeout(session.quietTimer)
       for (const [, ack] of session.pendingAcks) {
         clearTimeout(ack.timer)
         ack.resolve({ ok: false, code: 'closed', error: SKILL_PAGE_REFUSALS.closed, next: SKILL_PAGE_REFUSAL_NEXTS.closed })
@@ -1475,6 +1476,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       this.letGo()
       for (const session of [...sessions.values()]) {
         session.closed = true
+        clearTimeout(session.quietTimer)
         for (const [, ack] of session.pendingAcks) {
           clearTimeout(ack.timer)
           ack.resolve({ ok: false, code: 'closed', error: SKILL_PAGE_REFUSALS.closed, next: SKILL_PAGE_REFUSAL_NEXTS.closed })
