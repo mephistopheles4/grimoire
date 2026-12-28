@@ -1084,9 +1084,17 @@ test('GRIM-846: in Chrome on a phone Multiplayer voice always shows Close, and d
       await until(() => pop.querySelector('.find'));
       const close = [...pop.querySelectorAll('button')].find(node => node.textContent === 'Close')!;
       const at = close.getBoundingClientRect();
-      return { scrolls: pop.scrollHeight > pop.clientHeight, isCloseSeen: document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2) === close, sideways: pop.scrollWidth - pop.clientWidth };
+      const isCloseSeen = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2) === close;
+      press('About this room');
+      await until(() => pop.querySelectorAll('.more-inside').length === 2);
+      const foot = pop.querySelector('.pop-foot')!;
+      const hidden = [...pop.querySelectorAll<HTMLElement>('button, input')].filter(node => !foot.contains(node) && node.getClientRects().length > 0).filter(node => {
+        node.focus();
+        return node.getBoundingClientRect().bottom > foot.getBoundingClientRect().top;
+      }).map(node => node.textContent || node.id);
+      return { scrolls: pop.scrollHeight > pop.clientHeight, isCloseSeen, hidden, sideways: pop.scrollWidth - pop.clientWidth };
     });
-    assert.deepEqual(seen, { scrolls: true, isCloseSeen: true, sideways: 0 }, String(size));
+    assert.deepEqual(seen, { scrolls: true, isCloseSeen: true, hidden: [], sideways: 0 }, String(size));
   }
 });
 
@@ -1938,13 +1946,38 @@ test('GRIM-846: a phone says how its own mic is, and never that it is open while
   await page.click('Use this phone');
   assert.match(await told('listening', { isMine: true }), /^ListeningThe mic is openMute the mic/);
   assert.match(await told('listening', { isMine: true, isMutedAtPc: true }), /^ListeningThe mic is muted at the computerMute the mic/);
+  await told('listening', { isMine: true, isMutedAtPc: false });
+  page.sockets[0].onmessage({ data: JSON.stringify({ mutedAtPc: true }) });
+  assert.match(page.seen(), /^ListeningThe mic is muted at the computer/, 'at once, with no look');
   await page.press('Mute the mic');
   assert.match(await told('listening', { isMine: true, isMutedAtPc: true }), /^MutedThe mic is mutedUnmute the mic/, 'its own mute comes first');
   await page.press('Unmute the mic');
   assert.match(await told('listening', { isMine: true, isMutedAtPc: false }), /^ListeningThe mic is openMute the mic/);
+  for (const act of page.page.getElementById('phone-sound').listeners.get('click')) act({});
+  assert.match(page.seen(), /The mic is muted/, 'Sound off mutes the mic, and the line says so before the next look');
+  for (const act of page.page.getElementById('phone-sound').listeners.get('click')) act({});
+  await told('listening', { isMine: true, isMutedAtPc: false });
   page.server.isDown = true;
   await page.drop();
   assert.match(page.seen(), /This phone is reconnecting/);
+  await page.passed(20_000);
+  assert.match(page.seen(), /^No answerThis phone is reconnectingMute the mic/, 'and goes on saying so while nothing answers');
+  await page.press('Mute the mic');
+  assert.match(page.seen(), /^No answerThe mic is mutedUnmute the mic/, 'its mute works with no line');
+});
+
+// Holds incantation C168.
+test('GRIM-846: a phone with no mic open says so while voice starts and while the computer gives no answer, and the button still opens its sheet', async () => {
+  const on = { data: { state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] } as any };
+  const page = await openWithMic({ answers: { voice_view: on } });
+  await page.passed(3000);
+  assert.match(page.seen(), /^StartingThis phone's mic is off/);
+  on.data = { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] };
+  await page.passed(3000);
+  page.server.isDown = true;
+  await page.passed(20_000);
+  assert.match(page.seen(), /^No answerThis phone's mic is offUse this phone's mic/);
+  assert.equal(page.find("Use this phone's mic").getAttribute('aria-disabled'), null);
 });
 
 test('GRIM-327, S8.3: a joined page\'s Mute the voice is its own speaker: it plays nothing there, lines or voices, and the computer is not asked', async () => {

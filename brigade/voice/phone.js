@@ -862,6 +862,7 @@ function connectHost() {
       sound.isMuted = inputs.act === 'mute';
       // Unmuting the mic while the speaker is muted turns the speaker back on too, as Discord does: else the mic would stay off.
       if (inputs.act === 'unmute' && !sound.isOn) setSound(true);
+      drawBar(); // The look that follows may take long, or never come.
       return { data: {} };
     }
     // Its Mute the voice is its own speaker, as **Sound** is (GRIM-327, the owner: "It's supposed to mute the speaker, not you").
@@ -918,8 +919,8 @@ function connectHost() {
       h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: PHONE_SIGN })),
       h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'This phone'));
     },
-    /** Why the room does not hear this phone's mic: none is open, the line is down, or the computer is muted. Undefined while it hears it, or while this phone's own mute says so. */
-    ownMic: () => (!sound.isMine ? 'off' : sound.down ? 'no line' : isMicOff() ? undefined : sound.isMutedAtPc ? 'unheard' : undefined),
+    /** Why the room does not hear this phone's mic: none is open, its own mute, the line is down, or the computer is muted. Undefined while it hears it. */
+    ownMic: () => (!sound.isMine ? 'off' : isMicOff() ? 'muted' : sound.down ? 'no line' : sound.isMutedAtPc ? 'unheard' : undefined),
     /** The mic's button while no mic is open: the sheet, which says why and has Use this phone. */
     openMic: showPop,
     /** Whether the mic is open and gives nothing but zeros, so the page's word says so and not Listening. */

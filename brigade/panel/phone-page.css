@@ -6,6 +6,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* The phone room's popup is taller than a phone, so its row with Close stays in view under what scrolls. */
 .pop-foot { position: sticky; bottom: 0; background: var(--ground); }
 #multiplayer { scroll-padding-bottom: 66px; }
-/* The link's box gives way on a narrow phone, so the popup never scrolls sideways. */
-.code { grid-template-columns: minmax(0, 1fr); }
+/* What is inside gives way on a narrow phone, so the popup never scrolls sideways. */
+.code, .more-inside { grid-template-columns: minmax(0, 1fr); }
 .join h2 { font-size: 17px; font-weight: 600; line-height: 24px; }
