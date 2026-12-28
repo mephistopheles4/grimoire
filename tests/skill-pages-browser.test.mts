@@ -890,6 +890,13 @@ test('groundtrack puts the note and its button on one row at one height, with no
   }
 });
 
+/** How far apart two colours are, 1 to 21, as WCAG counts it. */
+const CONTRAST = `
+  const rgba = v => { const [r, g, b, a = 1] = v.match(/[\\d.]+/g).map(Number); return [r, g, b, a]; };
+  const over = (top, under) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3]));
+  const light = c => { const [r, g, b] = c.map(v => v / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (one, other) => { const [hi, lo] = [light(one), light(other)].sort((a, b) => b - a); return (hi + 0.05) / (lo + 0.05); };`;
+
 test('the bar status reads at 4.5 to 1 or better on every skill page, light and dark', IN_CHROME, async t => {
   for (const [skill, path] of SKILL_PAGES) {
     const tab = await openBuilt(skill, path);
@@ -899,13 +906,10 @@ test('the bar status reads at 4.5 to 1 or better on every skill page, light and 
           document.documentElement.setAttribute('data-vl-scheme', ${JSON.stringify(scheme)});
           const dot = document.querySelector('.sp-hosted-status');
           dot.className = 'sp-hosted-status sp-status-${status}';
-          const rgba = v => { const [r, g, b, a = 1] = v.match(/[\\d.]+/g).map(Number); return [r, g, b, a]; };
-          const over = (top, under) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3]));
+          ${CONTRAST}
           const dock = rgba(getComputedStyle(document.getElementById('sp-hosted-dock')).backgroundColor);
           const ground = over(rgba(getComputedStyle(document.getElementById('sp-hosted-bar')).backgroundColor), dock);
-          const light = c => { const [r, g, b] = c.map(v => v / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-          const [hi, lo] = [light(rgba(getComputedStyle(dot).color).slice(0, 3)), light(ground)].sort((a, b) => b - a);
-          return (hi + 0.05) / (lo + 0.05);
+          return contrast(rgba(getComputedStyle(dot).color).slice(0, 3), ground);
         })()`);
         t.diagnostic(`${skill} ${scheme} ${status}: ${contrast.toFixed(2)}`);
         assert.ok(contrast >= 4.5, `${skill}, ${scheme}, ${status}: ${contrast.toFixed(2)} to 1`);
@@ -3465,6 +3469,53 @@ for (const [skill, path] of SKILL_PAGES) {
     await isIn('light');
     await reload(tab);
     await isIn('light');
+  });
+}
+
+/** The texts in sight, and those that read at less than 4.5 to 1 against what lies under them. Text in a drawing is left out: it has a fill, and no colour of its own. */
+const HARD_TO_READ = `(() => {
+  ${CONTRAST}
+  const paperOf = el => {
+    const layers = [];
+    for (let at = el; at; at = at.parentElement) layers.push(rgba(getComputedStyle(at).backgroundColor));
+    return layers.reverse().reduce((under, top) => over(top, under), [255, 255, 255]);
+  };
+  let count = 0;
+  const hard = [];
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const el = texts.currentNode.parentElement;
+    const text = texts.currentNode.data.trim();
+    if (!text || el.closest('svg, script, style, :disabled, [aria-disabled="true"]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const paper = paperOf(el);
+    const ratio = contrast(over(rgba(getComputedStyle(el).color), paper), paper);
+    count++;
+    if (ratio < 4.5) hard.push(text.slice(0, 40) + ': ' + ratio.toFixed(2));
+  }
+  return { count, hard };
+})()`;
+
+// An app can give the page's frame a colour scheme of its own, as Codex seems to (GRIM-838). A text with no colour of its
+// own then takes the app's, whatever the page's button says.
+for (const [skill, path] of SKILL_PAGES) {
+  test(`in a dark app all text of a skill page reads at 4.5 to 1 or better, light and dark: ${skill}`, IN_CHROME, async () => {
+    const { client } = await openServiceAndClient();
+    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' } });
+    const host = await openPaneHost(client, [opened], { theme: 'dark' });
+    const pane = await (await getBrowser())(host.urlOf(opened.structuredContent.pageId));
+    cleanups.push(() => pane.close());
+    await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
+    await systemIs(pane, 'dark');
+    await pane.iframeJs(`document.head.append(Object.assign(document.createElement('meta'), { name: 'color-scheme', content: 'light dark' }))`);
+    for (const scheme of ['dark', 'light']) {
+      await waitFor(async () => (await pane.iframeJs(SCHEME)) === scheme, `the page is ${scheme}`);
+      // The colours fade from one look to the other.
+      await pane.iframeJs(`document.getAnimations().forEach(one => one.finish())`);
+      const { count, hard } = await pane.iframeJs(HARD_TO_READ);
+      assert.ok(count > 10, `the page shows its text, ${scheme}`);
+      assert.deepEqual(hard, [], scheme);
+      await pane.iframeJs(PRESS_SCHEME);
+    }
   });
 }
 

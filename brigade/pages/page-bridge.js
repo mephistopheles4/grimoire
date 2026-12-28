@@ -1067,8 +1067,6 @@
       var popCard = document.getElementById('sp-popout-card');
       if (popCard) popCard.hidden = true;
       document.documentElement.setAttribute('data-vl-theme', 'sheet');
-      /* On the body, as in the page of its own: its height rule is for the body. */
-      document.body.classList.toggle('vl-paper', skill === 'groundtrack');
       mount.appendChild(document.importNode(tpl.content, true));
     }
 

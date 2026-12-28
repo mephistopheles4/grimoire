@@ -488,6 +488,7 @@ export function assembleSkillPageApp(depsDir: string, options: { views?: SkillTe
     "require-trusted-types-for 'script'",
   ].join('; ')
 
+  // `vl-paper` as each skill's own page has it: without it, text with no colour of its own takes the app's (GRIM-838).
   const html = `<!doctype html>
 <html lang="en" data-vl-theme="sheet">
 <head>
@@ -499,7 +500,7 @@ export function assembleSkillPageApp(depsDir: string, options: { views?: SkillTe
 <style>${vellumCss}</style>
 <style>${HOSTED_BAR_CSS}</style>
 </head>
-<body>
+<body class="vl-paper">
 ${bodySkeleton}
 </body>
 </html>`
