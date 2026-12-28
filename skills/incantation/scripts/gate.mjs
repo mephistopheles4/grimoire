@@ -76,6 +76,7 @@ export const KNOBS = {
   twiceMs: 1500, // the longest a PC turn waits for a phone that may have heard the same words (docs/spec/incantation/03-modules.md)
   phoneTailMs: 1000, // an unmute this soon after a phone's speech is not taken as this computer's (GRIM-701)
   warmMs: 60_000,
+  ownVoiceMs: 10_000, // once Phonon is up, `ready` waits this long at most for the picked voice of Pocket TTS's English: it took about 3 s (GRIM-841)
   handshakeMs: 2000,
   dipDb: 6, // other sound goes this much lower while a line plays (incantation C24)
   traceBytes: 2_000_000, // the turn trace rolls over to trace.1.jsonl at this size (GRIM-429 S3.2)

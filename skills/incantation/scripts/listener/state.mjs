@@ -85,6 +85,7 @@ export function makeState() {
     settings: undefined,
     engine: undefined,
     isWarm: false,
+    voiceSettled: Promise.resolve(), // the picked voice of Pocket TTS's English has loaded, failed or run out of time
     parentTimer: null,
     ending: false, // the holder ends the voice: nothing heard and not delivered counts any more
     lastSettingsName: undefined,
