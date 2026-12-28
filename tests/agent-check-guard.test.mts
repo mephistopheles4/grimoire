@@ -13,21 +13,25 @@ import { root } from './helpers.mts';
 
 const ask = (command: string, tool = 'Bash') => decide({ tool_name: tool, tool_input: { command }, cwd: '/work' });
 
-// Each is a real way to start the merge, and a miss passes falsely.
+// Each is a real way to start the merge, and a miss passes falsely. The rule
+// finds `gh` anywhere in a segment, so the separators have no space around them:
+// one the reader no longer splits on then hides the `gh`.
 const MERGES = [
   'gh pr merge 71 --squash',
   'gh pr merge 71 --squash --match-head-commit 3f9c1a7d52e84b60a91c0d7e5b2f48a6c13d9e70',
   'gh -R acme/app pr merge 71',
-  'cd repo && gh pr merge',
-  'cd repo; gh pr merge 71',
+  'cd repo&&gh pr merge',
+  'cd repo;gh pr merge 71',
+  'echo y|gh pr merge 71',
   'git status\ngh pr merge 71',
-  'npm ls & gh pr merge 71',
+  'npm ls&gh pr merge 71',
   '& gh pr merge 71',
   '(gh pr merge 71)',
-  'if ($true) { gh pr merge 71 }',
+  'if ($true) {gh pr merge 71}',
   'gh 2>&1 pr merge 71 | tail -5',
   'GH_PAGER= gh pr merge 71',
   '"C:\\Program Files\\GitHub CLI\\gh.exe" pr merge 71',
+  "& 'gh' pr merge 71",
   '/usr/bin/gh pr merge 71 --auto',
   'node "$HOME/.pact/tools/gh-app.mjs" gh --provider claude -R acme/app -- pr merge 71 --squash',
 ];
@@ -60,6 +64,8 @@ test('the stack merge, the async merge and words about a merge pass (GRIM-353)',
     'git commit -m "a 5\\" rule; gh pr merge 71"',
     'git merge origin/main',
     'echo pr merge',
+    'gh pr view 71 && echo pr merge',
+    'gh pr view 71\necho pr merge',
     "cat <<'X'\ngh pr merge 71\nX",
     "gh issue comment 1 --body @'\nit's\ngh pr merge 71\n'@",
     '',
@@ -137,7 +143,7 @@ test('Antigravity\'s shell tools are read, and its other tools pass', () => {
   const ag = (name: string, args: object) => decide({ toolCall: { name, args } }, { harness: 'antigravity' });
   assert.deepEqual(ag('run_command', { CommandLine: 'gh pr merge 71' }), { reason: MERGE_REFUSAL });
   assert.deepEqual(ag('run_command', { CommandLine: 'gh pr `\nmerge 71' }), { reason: MERGE_REFUSAL });
-  assert.deepEqual(ag('send_command_input', { Input: 'gh pr merge 71' }), { reason: MERGE_REFUSAL });
+  assert.deepEqual(ag('send_command_input', { Input: 'gh pr `\nmerge 71' }), { reason: MERGE_REFUSAL });
   assert.deepEqual(ag('manage_task', { Input: 'gh pr merge 71' }), { reason: MERGE_REFUSAL });
   assert.equal(ag('run_command', { CommandLine: 'gh pr view 71' }), null);
   assert.equal(ag('view_file', { CommandLine: 'gh pr merge 71' }), null);

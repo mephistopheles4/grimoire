@@ -17,8 +17,8 @@
 // with an explicit allow skips the owner's permission prompt for the call, and
 // silence leaves their rules in force. A bug in this file fails the same way,
 // because a guard that fails closed would block all work in the repository.
-// This is a nudge, not a control. The threat model's R10, which is the owner's
-// decision, covers what a tracked hook exposes.
+// This is a nudge: `main`'s ruleset is what holds a merge. The threat model's
+// R10, which is the owner's decision, covers what a tracked hook exposes.
 
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';

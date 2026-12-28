@@ -202,7 +202,8 @@ such a package without asking when no one is at a terminal.
   free slot and building the image do not count. An athanor older than 0.2.0 refuses every command
   here, with "must be an array of strings" or with an unknown key
   `commands.check.base`, exit 125: install 0.6.0 or later, and use the host check until you have. Run `node scripts/check.mjs` on the host,
-  and say so in your report, with the reason, if you are an agent.
+  and, if you are an agent, say so in your report, with the reason in your own
+  words (no path, token or pasted error text).
   A hash mismatch in the image build, Claude Code's sha512, npm's or pip's, also exits
   125; it is not a Docker fault, so stop and tell the owner.
 - The cap on concurrent runs is athanor's machine setting `maxRuns`, 2 unless
@@ -269,7 +270,8 @@ path, so a merge made another way passes.
   Claude Code print a hook error on every shell call, and lets the call go.
 - **You are not affected** in your own terminal, and neither is CI. The hook
   acts on an agent's tool calls only.
-- **It is not a control.** It points an agent at the merge that works here.
+- **It is a nudge.** It points an agent at the merge that works here; `main`'s
+  ruleset is what holds a merge.
 - **Opening an agent session on a branch runs that branch's hooks.** The hook
   is tracked code, so a pull request that edits `scripts/agent-check-guard.mjs`
   or `.claude/settings.json` (or `.agents/hooks.json` for Antigravity) runs its code when a session opens on it, with
