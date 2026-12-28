@@ -1048,11 +1048,11 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   assert.deepEqual(callsOf('voice_multiplayer').at(-1), { tool: 'voice_multiplayer', isOn: true });
   assert.equal(toggle.getAttribute('aria-checked'), 'true');
   const code = pop.all().find((node: any) => node.tag === 'svg');
-  assert.equal(code.getAttribute('viewBox'), '0 0 37 37', 'version 3, with its quiet zone');
+  assert.equal(code.getAttribute('viewBox'), '0 0 41 41', 'version 4, with its quiet zone');
   const qr = new Function(`${qrLibrary(DEPS)}; return { qrModules, qrPath };`)();
-  assert.equal(code.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=ABCD-EFGH')), 'S6.1: the QR code carries the code after #');
+  assert.equal(code.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/voice#join=ABCD-EFGH')), 'S6.1: the QR code carries the code after #');
   await pressIn(pop, 'Copy');
-  assert.equal(server.copied, 'https://192.168.1.23:47613/#join=ABCD-EFGH', 'GRIM-724: the link that joins');
+  assert.equal(server.copied, 'https://192.168.1.23:47613/voice#join=ABCD-EFGH', 'GRIM-724: the link that joins');
   assert.match(pop.textContent, /Go past the browser's warning only on your home network or its VPN\.CopiedOr type the code: ABCD-EFGH.*JoinedNobody yet\./);
   assert.doesNotMatch(pop.textContent, /until you clear it/);
   const says = `${CERTIFICATE_SAYS.usual} ${CERTIFICATE_SAYS.goPast}`;
@@ -1103,7 +1103,7 @@ test('GRIM-724: when the clipboard takes nothing, Copy does not say Copied, and 
   assert.doesNotMatch(pop.textContent, /Copied/);
   // The whole link is there to select: a tap or the focus takes it all, and typing changes nothing.
   const box = pop.all().find((node: any) => node.getAttribute('aria-label') === 'The link that joins');
-  assert.equal(box.value, 'https://192.168.1.23:47613/#join=ABCD-EFGH');
+  assert.equal(box.value, 'https://192.168.1.23:47613/voice#join=ABCD-EFGH');
   assert.equal(box.getAttribute('readonly'), '');
   for (const act of ['onfocus', 'onclick']) {
     let selected = 0;
@@ -1318,10 +1318,10 @@ for (const app of APPS) {
     await settle();
     const pop = popOf(page);
     assert.equal(pop.isOpen, true);
-    assert.equal(pop.all().find((node: any) => node.getAttribute('aria-label') === 'The link that joins').value, 'https://192.168.1.23:47613/#join=ABCD-EFGH');
+    assert.equal(pop.all().find((node: any) => node.getAttribute('aria-label') === 'The link that joins').value, 'https://192.168.1.23:47613/voice#join=ABCD-EFGH');
     assert.match(pop.textContent, /Or type the code: ABCD-EFGH/);
     const qr = new Function(`${qrLibrary(DEPS)}; return { qrModules, qrPath };`)();
-    assert.equal(pop.all().find((node: any) => node.tag === 'svg').kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=ABCD-EFGH')));
+    assert.equal(pop.all().find((node: any) => node.tag === 'svg').kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/voice#join=ABCD-EFGH')));
     assert.ok(!pop.all().some((node: any) => node.tag === 'button' && node.textContent === 'Copy'), 'no Copy: the frame\'s clipboard is refused (P3)');
     await pressIn(pop, 'About this room');
     await pressIn(pop, 'Renew or erase in your browser');
@@ -1342,7 +1342,7 @@ async function openOnPhone(hash: string, view: object = { state: 'ready' }, answ
   const sent: any[] = [];
   // `forgotten` is a key the phone still holds and the computer no longer takes.
   const kept = new Map<string, any>(forgotten ? [['key', forgotten]] : []);
-  const address = { hash, pathname: '/', search: '', host: '192.168.1.23:47613', origin: 'https://192.168.1.23:47613' };
+  const address = { hash, pathname: '/voice', search: '', host: '192.168.1.23:47613', origin: 'https://192.168.1.23:47613' };
   const around = (window: any) => Object.assign(window, {
     localStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: unknown) => kept.set(name, value), removeItem: (name: string) => kept.delete(name) },
     location: address,
@@ -1371,7 +1371,7 @@ async function openOnPhone(hash: string, view: object = { state: 'ready' }, answ
 test('S6.1: the code in the QR code\'s link joins with no typing, and leaves the address at once', async () => {
   const { sent, address, form, field, submit } = await openOnPhone('#join=ABCD-EFGH');
   assert.equal(address.hash, '', 'taken off the address before anything is sent');
-  assert.deepEqual(sent[0], { replaced: '/' });
+  assert.deepEqual(sent[0], { replaced: '/voice' });
   assert.notEqual(field('join-code').parent.getAttribute('hidden'), null, 'no box for a code the link gave');
   field('join-person').value = 'Maya';
   field('join-phone').value = 'Pixel';
@@ -1432,7 +1432,7 @@ test('GRIM-724: a phone\'s page has the computer\'s popup: the QR code and the l
   await pressIn(pop, 'Share this room');
   await pressIn(pop, 'About this room');
   const qr = new Function(`${qrLibrary(DEPS)}; return { qrModules, qrPath };`)();
-  assert.equal(pop.all().find((node: any) => node.tag === 'svg' && node.kids[0].getAttribute('fill') === '#000').kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=WXYZ-2345')));
+  assert.equal(pop.all().find((node: any) => node.tag === 'svg' && node.kids[0].getAttribute('fill') === '#000').kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/voice#join=WXYZ-2345')));
   assert.match(pop.textContent, /Renewing cuts this page off/);
   assert.match(pop.textContent, /Group rooms/);
   await pressIn(pop, 'Renew certificate');
@@ -1601,7 +1601,7 @@ async function openWithMic({ guest = false, answers = {}, joined = true, isUnjoi
   const around = (window: any) => more(Object.assign(window, {
     addEventListener: listening(window),
     localStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: unknown) => kept.set(name, value), removeItem: (name: string) => kept.delete(name) },
-    location: { hash: '', pathname: '/', search: '', host: '192.168.1.23:47613', reload: () => void loads.again++ },
+    location: { hash: '', pathname: '/voice', search: '', host: '192.168.1.23:47613', reload: () => void loads.again++ },
     history: { replaceState() {} },
     AbortSignal: { timeout: () => undefined },
     navigator: { platform: 'Linux', wakeLock: { request: async (type: string) => { const lock = { type, released: false, release: async () => void (lock.released = true) }; locks.push(lock); return lock; } }, mediaDevices: { getUserMedia: async (constraints: any) => {

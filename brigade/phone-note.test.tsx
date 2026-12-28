@@ -164,7 +164,7 @@ describe('the note in the conversation', () => {
     const w = world(on, true)
     const ui = await holdingVoice($, w)
     const reply = await $.command.run({ command: 'grimoire:incantation', args: 'phone on', origin: { kind: 'composer' } } as any)
-    expect((reply as { text: string }).text).toContain(`${LINK}#join=ABCD-EFGH`)
+    expect((reply as { text: string }).text).toContain(`${LINK}voice#join=ABCD-EFGH`)
     await turnOn(w)
     expect(w.notes).toEqual([])
     await endVoice($, w, ui)

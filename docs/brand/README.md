@@ -98,12 +98,17 @@ intact.
 ## The home screen icons
 
 [`brigade/panel/icons/`](../../brigade/panel/icons) holds the icons of the phone
-room's pages: `head-chef-mark.svg` as PNGs, since a phone's home screen takes no
+room's two apps. Brigade's are `head-chef-mark.svg` as PNGs, since a phone's home screen takes no
 SVG. The mark's ground fills the whole square, with no
 transparency, and its drawing stands at 92% on the plain icons, 88% on iOS's and
 76% on the maskable one, which keeps it inside any shape Android cuts. Here is each as the phone shows it:
 
 ![The icon as it is, in Android's circle and in iOS's rounded square](head-chef/home-screen-icons.png)
+
+Incantation's, whose names start with `voice-`, are `incantation-mark.svg` made the same way. Here it is
+beside Brigade, on a light and a dark home screen:
+
+![Brigade and Incantation in Android's circle and in iOS's rounded square, on a light and a dark ground](incantation/home-screen-icons.png)
 
 `favicon.svg` there is a copy of [`head-chef/favicon.svg`](head-chef/favicon.svg), for the tab of the Brigade
 page in this computer's browser. A test holds the two alike.

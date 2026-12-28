@@ -108,8 +108,8 @@ export type DoorOptions = {
   hostSays?: string
 }
 
-/** What a room serves by one path to anyone who reaches the door at `host`, joined or not: it holds no data. None answers as a path nobody has. */
-export type Served = (host: string) => { body: string | Buffer; type: string; policy: string | undefined } | undefined
+/** What a room serves by one path to anyone who reaches the door at `host`, joined or not: it holds no data. `leadsTo` is another of its paths. None answers as a path nobody has. */
+export type Served = (host: string) => { body: string | Buffer; type: string; policy: string | undefined } | { leadsTo: string } | undefined
 
 /** A joined phone as a room knows it: never its address, its times or the hash of its key. */
 export type RoomPhone = Pick<Phone, 'id' | 'person' | 'phone' | 'isGuest'>
@@ -501,7 +501,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       failed,
       changed,
     }))
-  /** The app's files are the door's own, so the room of each host has them. */
+  /** The apps' files are the door's own, so the room of each host has them. */
   const files = new Map<string, Served>([...phoneAppFiles()].map(([path, file]) => [path, () => ({ ...file, policy: undefined })]))
   const pages = new Map([...files, ...rooms.flatMap(room => [...room.pages])])
   const calls = new Map(rooms.flatMap(room => [...room.calls]))
@@ -880,7 +880,9 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     if (method === 'GET') {
       const page = pages.get(path)
       const given = typeof page === 'function' ? page(host) : undefined
-      return given === undefined ? refuse(response, 404, 'path') : reply(response, 200, given.body, { 'Content-Type': given.type, ...(given.policy === undefined ? {} : { 'Content-Security-Policy': given.policy }) })
+      if (given === undefined) return refuse(response, 404, 'path')
+      if ('leadsTo' in given) return reply(response, 302, '', { Location: given.leadsTo })
+      return reply(response, 200, given.body, { 'Content-Type': given.type, ...(given.policy === undefined ? {} : { 'Content-Security-Policy': given.policy }) })
     }
     if (origin !== `https://${host}` || site !== 'same-origin') return refuse(response, 403, 'origin')
     if (type !== 'application/json') return refuse(response, 415, 'type')

@@ -2884,7 +2884,7 @@ test('GRIM-724: a phone\'s Brigade page has the computer\'s popup, whose off end
   const pop = phone.page.getElementById('multiplayer');
   assert.match(pop.textContent, /^Phone roomTurning it off disconnects this phone too\.Open VoiceJoined1/);
   const [way] = pop.querySelectorAll('.way');
-  assert.deepEqual([way.textContent, way.getAttribute('href')], ['Open Voice', '/']);
+  assert.deepEqual([way.textContent, way.getAttribute('href')], ['Open Voice', '/voice']);
   for (const part of ['share', 'about']) phone.page.getElementById(`multiplayer-${part}`).onclick({});
   assert.match(pop.textContent, /What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's\./);
   const qr = new Function(`${qrLibrary(deps.dir)}; return { qrModules, qrPath };`)();
