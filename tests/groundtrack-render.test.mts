@@ -2030,7 +2030,9 @@ test('the page tree marks the error path from the row, with a word and a rule fo
   // Neither channel is a hue: the glyph is a character and the word is text,
   // and both sit in the row's own ink flow until a role paints them.
   assert.match(tree, /class="tr-gl/, 'the glyph is drawn before the name');
-  assert.match(html, /\.gt-chip\b[^{]*\{[^}]*border:/, 'the chip is a hairline border, not a fill');
+  // Vellum's chip and its dense cut: one border between them, and no background.
+  const chip = [...html.matchAll(/^\.vl-state(?:--dense)? \{([^}]*)\}/gm)].map(m => m[1]).join('');
+  assert.deepEqual(chip.match(/\b(?:border|background)[^;]*/g), ['border: var(--vl-rule-hair) solid currentColor'], 'the chip is a hairline border, not a fill');
   assert.match(tree, /tr-err-tag/, 'the tag stays beside the row that threw');
 
   // The outline is the third channel and the only one that IS a hue. It goes
@@ -2049,7 +2051,8 @@ test('the page tree marks the error path from the row, with a word and a rule fo
     assert.match(tree, new RegExp(cls), `the markup sets ${cls}`);
     assert.match(html, new RegExp(`\\.${cls}\\b[^{]*\\{[^}]*var\\(--vl-path-caught\\)`), `${cls} asks for the caught role`);
   }
-  assert.match(html, /\.gt-chip\b[^{]*\{[^}]*border:/, 'the chip is a hairline border, not a fill');
+  assert.match(tree, /class="tr-pl[^>]* vl-state vl-state--dense">' \+ row\.path/, 'the position word sits in the chip');
+  assert.match(tree, /'not called' \? '' : ' vl-state vl-state--dense'/, 'and so does an effect that was called');
   assert.match(tree, /tr-err-tag/, 'the tag stays beside the row that threw');
   // The drawing is not this change: its box still reads the path by node.
   const box = between(html, 'function nodeBox(', '/* -- the tree');
@@ -2394,13 +2397,13 @@ test('the emitted page holds zero external references', () => {
   assert.equal((html.match(/unicode-range:/g) || []).length, 3);
 });
 
-// Vellum's files as its commit 51a4ce7 holds them, hashed. What this pins is
+// Vellum's files as the commit below holds them, hashed. What this pins is
 // drift: a file edited in place, or half of an update. To take a newer Vellum,
 // copy every file again, and change the commit in assets/VELLUM.md and the
 // hashes here in the same change.
 const VELLUM = {
-  commit: '2250e8a29a6d6b01e8d0f727865de06c99d240ef',
-  'vellum.bundle.css': '89671e3c803dbd3544200de71754ee1b5a23b06532eb5b5b5de35f39d9b8d7c0',
+  commit: '6c72be77bdddce4742bee4fabb34eaa3cdecf4b5',
+  'vellum.bundle.css': '79e2e83655d542c1f98c7cb1f5e4fa4325ce058c08782abd1cdf366cc59d4468',
   'vellum.behaviours.js': '8a49eef56d3f496b4fa8729935e6280d4c46940d5a071e8034e73017374d248e',
   'archivo-latin.woff2': '7150c0ec5ad356453013d11affec1fbab95de0dd2dcecb043b4f1cb7f87c4ba4',
   'chivo-mono-latin.woff2': 'aa138151dbaaf3a008469af5fd30d1e917b67d2b645dec435586f5a144082d1b',

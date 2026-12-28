@@ -185,15 +185,6 @@ body.vl-paper { margin: 0; height: calc(100vh - var(--sp-dock-h, 0px)); padding:
 .tr-under:empty { display: none; }
 .tr-site { color: var(--vl-ink-70); font-family: var(--vl-font-prose); overflow-wrap: anywhere; }
 .tr-fx { color: var(--vl-ink-80); white-space: nowrap; }
-/* The chip: a denser cut of Vellum's .vl-state, which is sized for a title
-   block. These sit inline in a row, three or four to a line. The chip carries
-   no colour of its own, so one rule paints the word, the border and the point. */
-.gt-chip { display: inline-flex; align-items: center; gap: var(--vl-s1);
-  padding: 1px var(--vl-s1); border: var(--vl-rule-hair) solid currentColor;
-  text-transform: uppercase; letter-spacing: var(--vl-track-label);
-  font-weight: 500; white-space: nowrap; vertical-align: 1px; }
-.gt-chip::before { content: ''; width: 5px; height: 5px; border-radius: var(--vl-radius-dot);
-  background: currentColor; flex: none; }
 
 /* Where a row's call site stands on the current error: thrown, propagated,
    caught. Three channels, because a hue is not one:
@@ -973,7 +964,7 @@ function start() {
                plain text at the ink floor, and every chip drawn means
                something. */
             const k = f.mark === 'threw' ? 'caut' : f.mark === 'returned' ? 'ok' : 'none';
-            const chip = f.mark === 'not called' ? '' : ' gt-chip';
+            const chip = f.mark === 'not called' ? '' : ' vl-state vl-state--dense';
             return '<span class="tr-fx">&middot; ' + esc(f.kind) +
               ' <span class="' + k + chip + ' tr-fxm--' + f.mark.replace(/ /g, '-') + '">' + esc(f.mark) + '</span></span>';
           })
@@ -992,7 +983,7 @@ function start() {
           ? '<span class="tr-gl' + (caught ? ' tr-gl--caught' : '') + ' chip-help" data-vl-help="' + HELP.err[position] + '">' + p.glyph + '</span>'
           : '';
         const plabel = p
-          ? '<span class="tr-pl' + (caught ? ' tr-pl--caught' : '') + ' gt-chip">' + row.path + '</span>' +
+          ? '<span class="tr-pl' + (caught ? ' tr-pl--caught' : '') + ' vl-state vl-state--dense">' + row.path + '</span>' +
             (position === 'thrown' ? '<span class="tr-err-tag">' + esc(row.errorPath.tag) + '</span>' : '')
           : '';
         return (
