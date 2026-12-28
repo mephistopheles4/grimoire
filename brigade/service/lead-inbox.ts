@@ -369,7 +369,7 @@ export function openLeadInboxes({ settings, isOpen, onLosable, crashSays }: Lead
     }
     const box = boxOf(id)
     box.held = box.held.filter(held => held !== line)
-    return put(id, { text })
+    return put(id, { text, stays: true })
   }
 
   /** Takes a line back, and any taken back before that still waits here. One on its way into the chat goes if it fails to get there. */
