@@ -188,6 +188,8 @@ english.ask({"text": "The tests pass, and the build is green again."})
 for line, reply in zip(LINES, replies):
     heard = cohere.ask({"pcm": base64.b64encode(pcm16k(reply)).decode("ascii")}).get("text", "")
     check(f"{line!r} was heard as {heard!r}", numbers(heard) == numbers(line))
+    if line.endswith(" ms."):  # clipped, it was heard as "millions", with the number right
+        check("the unit is heard as milliseconds", re.search(r"milli\W?seconde", w.spoken(heard).lower()) is not None)
     if line.endswith("…"):  # the voices of four other languages went on after such a line with words of their own
         check("the voice says nothing after the dots", re.search(r"tests?\W*$", heard) is not None)
 # Two languages in one process, as a talk that goes from one to the other has them.

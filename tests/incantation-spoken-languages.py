@@ -86,7 +86,7 @@ SAID = {
     "nl": {
         # What a review found (GRIM-823), and the last unit of the list, which shows that none is missing.
         "€ 3 mln": "drie miljoen euro", "op 3-1": "op drie januari", "9-17 uur": "negen tot zeventien uur", "2½": "twee en een half", "90 km/h": "negentig kilometer per uur", "#1528": "nummer vijftienhonderdachtentwintig",
-        "14:45": "veertien uur vijfenveertig", "14:45 uur": "veertien uur vijfenveertig", "14.45 uur": "veertien uur vijfenveertig", "9 uur": "negen uur", "48 h": "achtenveertig uur",
+        "14:45": "veertien uur en vijfenveertig minuten", "14:45 uur": "veertien uur en vijfenveertig minuten", "14.45 uur": "veertien uur en vijfenveertig minuten", "9:01": "negen uur en een minuut", "14:45:10": "veertien uur, vijfenveertig minuten en tien seconden", "9 uur": "negen uur", "48 h": "achtenveertig uur",
         "27-12-2026": "zevenentwintig december tweeduizendzesentwintig", "2027-01-01": "een januari tweeduizendzevenentwintig", "27 december": "zevenentwintig december",
         "1998": "negentienhonderdachtennegentig", "1905": "negentienhonderdvijf", "1900": "negentienhonderd", "2026": "tweeduizendzesentwintig",
         "€ 12,50": "twaalf euro vijftig", "12,50 €": "twaalf euro vijftig", "1 €": "een euro", "0,99 €": "negenennegentig cent",

@@ -32,8 +32,13 @@ class Dutch(Language):
     parts = ("een half", "en een half", "een kwart", "drie kwart")
 
     def time(self, hour, minute, second):
-        said = f"{self.count(hour)} uur" + (f" {self.count(minute)}" if minute else "")
-        return said + (f" en {self.count(second)} seconde{'n' if second != 1 else ''}" if second else "")
+        # Minutes with no word of their own were often said twice: "veertien uur vijfenveertig uur vijfenveertig".
+        said = [f"{self.count(hour)} uur"]
+        if minute:
+            said.append(f"{self.count(minute)} minu{'ten' if minute != 1 else 'ut'}")
+        if second:
+            said.append(f"{self.count(second)} seconde{'n' if second != 1 else ''}")
+        return " en ".join([", ".join(said[:-1]), said[-1]] if len(said) > 1 else said)
 
     def price(self, whole, several, small):
         return f"{whole} {several}"  # twaalf euro vijftig

@@ -83,7 +83,7 @@ SAID = {
     "1re": "première",
     "-12 °C": "moins douze degrés",
     "219 Mo": "deux cent dix-neuf mégaoctets",
-    "110 ms": "cent dix millisecondes",
+    "110 ms": "cent dix milli-secondes",
     "1,5 s": "une virgule cinq seconde",
     "21 min": "vingt-et-une minutes",
     "12 m²": "douze mètres carrés",
