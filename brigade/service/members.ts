@@ -294,6 +294,8 @@ type Member = {
   heldNotes?: { id: string; line: ServiceLine }[]
   /** Its lead paused it: no message is handed to it until its lead's next send (brigade-service C22). In memory alone. */
   paused?: boolean
+  /** The pause came during the turn under way, so no work in that turn ends it. */
+  isTurnPaused?: boolean
   /** When its turn under way began. */
   turnAt?: number
   /** What its lead was last told of each kind of problem (brigade-service C94 and C105 to C107). */
@@ -992,7 +994,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     }
     const prevState = record.state
     record.state = state
-    if (state === 'idle') member.turnNews = member.turnMessages = undefined
+    if (state === 'idle') member.turnNews = member.turnMessages = member.isTurnPaused = undefined
     record.stateAt = Date.now()
     // A request in the middle of a turn begins no other.
     if (state === 'working' && prevState !== 'waiting') member.turnAt = record.stateAt
@@ -1602,13 +1604,13 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     state: (state, isCompaction) => {
       if (state === 'done') member.running = undefined
       if (state === 'idle' || state === 'done') readerFor(member).poke(member.record.id, { force: true })
-      // It may go on from a compaction to a turn of its own.
-      if (state === 'working' && !isCompaction) member.paused = false
+      // It may go on from a compaction to a turn of its own. That ends a pause from before the turn, and not one that is ending it.
+      if (state === 'working' && !isCompaction && !member.isTurnPaused) member.paused = false
       if (member.stopping) return
       if (member.asks.length === 0 || state === 'done') return move(member, state, undefined, isCompaction)
       // A turn can end, or begin, while a request waits. The request stays, and the member takes the new state once it is answered.
       member.goesIdle = state === 'idle'
-      if (state === 'idle') member.turnNews = member.turnMessages = member.pausedNow = undefined
+      if (state === 'idle') member.turnNews = member.turnMessages = member.pausedNow = member.isTurnPaused = undefined
     },
     text: (piece, isNew = false) => {
       member.activityAt = Date.now()
@@ -1993,9 +1995,11 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (member.resuming && !isLive(record)) return { refused: REFUSALS.resuming }
     if (!isLive(record) || member.stopping) return { refused: REFUSALS.ended }
     if (!member.starting) return { refused: REFUSALS.notHeld }
-    if (member.paused) return { text: PAUSE_SAYS.already(record.name) }
+    // One paused while idle may be in a turn since, such as a compaction: this pause ends that turn.
+    if (member.paused && (member.isTurnPaused || !isInTurn(member))) return { text: PAUSE_SAYS.already(record.name) }
     if (isInTurn(member) && !member.running?.cancel) return { refused: REFUSALS.pauseNone }
     member.paused = true
+    member.isTurnPaused = isInTurn(member)
     loseVoice(member)
     changed()
     if (!who.member && !who.isStranger && who.leadUuid) wakes?.onMemberAck('stop', who.leadUuid, record.id, record.state, record.stateAt, who.host)
