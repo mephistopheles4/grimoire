@@ -217,7 +217,6 @@ function connectHost() {
     voiceOff: 'Voice is off. Press Start listening first.',
     talking: 'Six phones are talking already. Wait for one to close its mic, or press Listen.',
     ended: 'Voice ended at the PC.',
-    mutedAtPc: 'The computer is muted, so nobody hears this phone. Unmute at the computer to be heard.',
     dropped: 'The computer stopped hearing this phone for 5 seconds. Press Use this phone again.',
     micOn: "This phone's mic is on.",
     listening: 'This phone hears the room. Press Use this phone to talk.',
@@ -254,7 +253,7 @@ function connectHost() {
    * nothing but zeros; `isDeaf` says that the computer was told so and hears this phone no more, until there is sound again.
    * `held` is the frames that wait to go up, `sentAt` when those of the last second went, and `credit` how many may go now.
    */
-  const sound = { takes: 0, leaves: 0, down: undefined, mark: undefined, mic: undefined, isMine: false, isMuted: false, isMutedAtPc: false, isBusy: false, silentFor: 0, isDeaf: false, held: [], sentAt: [], credit: 0, ctx: undefined, stream: undefined, socket: undefined, plays: new Map(), voices: new Map(), isOn: localStorage.getItem('sound') !== 'off' };
+  const sound = { takes: 0, leaves: 0, down: undefined, mark: undefined, mic: undefined, isMine: false, isMuted: false, isBusy: false, silentFor: 0, isDeaf: false, held: [], sentAt: [], credit: 0, ctx: undefined, stream: undefined, socket: undefined, plays: new Map(), voices: new Map(), isOn: localStorage.getItem('sound') !== 'off' };
   const person = el('input', { id: 'phone-person', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'go' });
   const asked = el('div', { class: 'asked' }, el('label', { for: 'phone-person' }, "Who's speaking?"), person, el('p', { class: 'hint small soft' }, 'Leave it empty to go on showing as Guest and a number.'));
   const useButton = el('button', { class: 'button main', type: 'button' }, 'Use this phone');
@@ -302,7 +301,7 @@ function connectHost() {
    * person's own mute is kept apart, so the speaker back on gives the mic back as it was.
    */
   const isMicOff = () => sound.isMuted || !sound.isOn;
-  const drawHolds = () => (holds.textContent = sound.down ? '' : sound.isMine ? (sound.isMutedAtPc ? SAYS.mutedAtPc : sound.isDeaf ? SAYS.noSound : SAYS.micOn) : sound.socket ? SAYS.listening : '');
+  const drawHolds = () => (holds.textContent = sound.down ? '' : sound.isMine ? (sound.isDeaf ? SAYS.noSound : SAYS.micOn) : sound.socket ? SAYS.listening : '');
   function drawBar() {
     shown(asked, !sound.isMine && localStorage.getItem('guest') === 'yes');
     shown(useButton, !sound.isMine);
@@ -343,7 +342,7 @@ function connectHost() {
     const { ctx, stream, socket } = sound;
     endRetries();
     // The phone's own mute stays as the person set it, for its next take of the mic (S8.3).
-    Object.assign(sound, { ...NOT_SILENT, isMine: false, isMutedAtPc: false, ctx: undefined, stream: undefined, mic: undefined, socket: undefined });
+    Object.assign(sound, { ...NOT_SILENT, isMine: false, ctx: undefined, stream: undefined, mic: undefined, socket: undefined });
     dropHeld();
     sound.plays.clear();
     sound.voices.clear();
@@ -431,7 +430,7 @@ function connectHost() {
 
   /** The socket closed and nobody here ended it. The mic stays open in the same stream; what it hears now goes nowhere. */
   function lose(since = Date.now(), tries = 0) {
-    Object.assign(sound, { socket: undefined, isMutedAtPc: false });
+    sound.socket = undefined;
     dropHeld();
     sound.voices.clear();
     const down = sound.down = { since, tries };
@@ -560,7 +559,7 @@ function connectHost() {
   async function hearOn(why) {
     const { ctx, stream } = sound;
     stream?.getTracks().forEach(track => track.stop());
-    Object.assign(sound, { ...NOT_SILENT, isMine: false, isMutedAtPc: false, stream: undefined });
+    Object.assign(sound, { ...NOT_SILENT, isMine: false, stream: undefined });
     dropHeld();
     bad.textContent = why;
     showPop();
@@ -614,11 +613,6 @@ function connectHost() {
     // Another page of this phone took its socket: this one does not take it back.
     if (said?.replaced === true && replacing === 0 && sound.socket === socket) release(SAYS.lost);
     if (said?.dropped === true && sound.isMine && !sound.isDeaf) void hearOn(SAYS.dropped);
-    // The person's mute at the PC holds over this phone, or no longer does (S8.3).
-    if (typeof said?.mutedAtPc === 'boolean' && sound.isMine) {
-      sound.isMutedAtPc = said.mutedAtPc;
-      drawBar();
-    }
   }
 
   /** Sends the mic's frames from the worklet `mic` up `socket`. While muted here the phone sends silence, so the computer knows it is still there (S8.3). */
@@ -821,7 +815,6 @@ function connectHost() {
     // The computer no longer hears this phone's mic: it goes on hearing, as after a drop.
     // A look asked before the mic was taken again says nothing of it.
     if (mic && mic.isMine === false && sound.isMine && !sound.isBusy && !sound.down && !sound.isDeaf && takes === sound.takes) void hearOn(SAYS.dropped);
-    if (mic?.isMine === true && sound.isMine) sound.isMutedAtPc = mic.isMutedAtPc === true;
     drawHolds();
     const word = given?.data?.mic?.word;
     if (word !== undefined && (isMicOff() || word === 'muted')) given.data.mic = { ...given.data.mic, word: isMicOff() ? 'muted' : 'listening' };
