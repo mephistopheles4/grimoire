@@ -718,6 +718,17 @@
 .vl-state--caution { color: var(--vl-caution); }
 .vl-state--normal { color: var(--vl-normal); }
 .vl-state--failure { color: var(--vl-failure); border-width: var(--vl-rule-thin); }
+/* The dense cut, for a chip that sits inline in a row of text. */
+.vl-state--dense {
+  padding: 1px var(--vl-s1);
+  font-weight: 500;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+.vl-state--dense::before {
+  width: 5px;
+  height: 5px;
+}
 
 .vl-callout {
   position: relative;
