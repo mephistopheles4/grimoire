@@ -376,3 +376,34 @@ test('a language of an older release speaks, a damaged one does not, and a worke
   writeWhole(join(pocketDir(b.home), 'french', 'parts.json'), '{"stamp":"","files":[null]}');
   assert.equal(engineOf(b).pocket().languages[0].isWhole, false, 'and a list that nobody can read stops nothing');
 });
+
+// Holds incantation C160 and C161.
+test('the setup page hears what each language costs and has, and Play and a pick use its voices', async t => {
+  const b = bench(t);
+  const FFMPEG = win ? win32.join(BIN, 'ffmpeg.exe') : posix.join(BIN, 'ffmpeg');
+  const emitted: any[] = [];
+  const asked: any[] = [];
+  const wav = Buffer.alloc(44 + 48_000);
+  wav.writeUInt32LE(24_000, 24);
+  const loadEngine = async (_: string, settings: any) => ({
+    pocket: () => ({ languages: [{ code: 'fr', isWhole: true }], load: async (code: string) => (asked.push([settings.ttsOnly, code]), true), say: async (...said: string[]) => (asked.push(said), wav) }),
+    close: () => asked.push('closed'),
+  });
+  const wizard = async (...args: string[]) => {
+    const r = await runSetup(['wizard', ...args], { ...b.base, pins: undefined, pocketPins: PINS, languages: [LANGUAGE], loadEngine, fs: { isFile: (p: any) => p === UV || p === FFMPEG, realpath: (p: any) => p }, player: { play: () => ({ done: Promise.resolve(true), stop() {} }) }, emit: (v: any) => emitted.push(v) } as any);
+    return r.code ? r.lines[0] : JSON.parse(r.lines.at(-1)!);
+  };
+  const row = async () => (await wizard('voices')).languages[0];
+  assert.deepEqual(await row(), { id: 'french', name: 'French', isChecked: true, voices: [{ id: 'one', name: 'one', here: false }, { id: 'two', name: 'two', here: false }], kept: null, state: 'absent', mb: 6, diskMb: 10, minutes: 1 });
+  assert.match(await wizard('speak', 'french', 'one'), /could not play/, 'Play fetches no language');
+  await b.add();
+  assert.equal((await row()).state, 'ok');
+  assert.match(await wizard('pick', 'french', 'two'), /not on this computer/);
+  assert.deepEqual(await wizard('speak', 'french', 'two'), { played: true }, 'its one file came first');
+  assert.deepEqual(asked, [[true, 'fr'], ["Bonjour, moi, c'est Wisp. On commence ?", 'fr', 'two'], 'closed']);
+  assert.deepEqual([emitted.length, emitted[0].ms, Number.isInteger(emitted[0].madeMs)], [1, 1000, true]);
+  assert.deepEqual(await wizard('pick', 'french', 'two'), { picked: true });
+  const now = await row();
+  assert.deepEqual([now.kept, now.voices.map((v: any) => v.here)], ['two', [true, true]]);
+  for (const args of [['speak', 'french', 'three'], ['speak', 'other', 'one'], ['pick', 'other', 'one']]) assert.match(await wizard(...args), /no voice with that id/);
+});

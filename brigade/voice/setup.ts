@@ -22,15 +22,18 @@ const SOUND: readonly Act[] = ['level', 'hear', 'play']
 const NEEDS: Record<Act, readonly string[]> = {
   state: [], plan: ['hearing'], install: ['hearing'], progress: [], verify: ['hearing'], devices: [],
   level: ['mic', 'stamp'], hear: ['mic', 'stamp', 'hearing'], voices: [], play: ['voice'], stop: [], choose: ['mic', 'stamp', 'voice', 'hearing'],
+  add: ['language'], remove: ['language'], pick: ['language', 'voice'],
 }
-/** What an act may also take. `level`'s `after` is the last count of digits the page has: the answer waits for a newer one. */
-const MAY: Partial<Record<Act, readonly string[]>> = { level: ['after'] }
-const FORMS: Record<string, RegExp> = { mic: /^\d{1,3}$/, stamp: /^[0-9a-f]{16}$/, voice: /^(?=.{1,32}$)[a-z]+(?:-[a-z]+)*$/, hearing: /^(parakeet|cohere)$/, after: /^\d{1,9}$/ }
+/** What an act may also take. `level`'s `after` is the last count of digits the page has: the answer waits for a newer one. `play`'s `language` is that of a voice beside English. */
+const MAY: Partial<Record<Act, readonly string[]>> = { level: ['after'], play: ['language'] }
+const FORMS: Record<string, RegExp> = { mic: /^\d{1,3}$/, stamp: /^[0-9a-f]{16}$/, voice: /^(?=.{1,32}$)[a-z]+(?:[-_][a-z]+)*$/, language: /^[a-z]{2,16}$/, hearing: /^(parakeet|cohere)$/, after: /^\d{1,9}$/ }
 /** Every input an act may take beyond `act`. The page tool's schema in tools.ts names each one, or the server refuses it first. */
 export const SETUP_INPUTS: readonly string[] = Object.keys(FORMS)
 
 /** How long each act may take. `hear` loads the hearing model and records 5 seconds. */
-const LIMIT_MS: Partial<Record<Act, number>> = { state: 20_000, plan: 20_000, verify: 120_000, devices: 20_000, hear: 60_000, voices: 10_000, play: 40_000, choose: 60_000 }
+const LIMIT_MS: Partial<Record<Act, number>> = { state: 20_000, plan: 20_000, verify: 120_000, devices: 20_000, hear: 60_000, voices: 30_000, play: 40_000, choose: 60_000, remove: 60_000, pick: 10_000 }
+/** A voice of an added language loads a larger model, and its first Play fetches a larger file. */
+const SPEAK_MS = 120_000
 /** A level capture ends when the page has not asked for this long. */
 export const LEVEL_IDLE_MS = 2_000
 /** How long a `level` ask with `after` waits for the capture's next digit before it answers what it has. */
@@ -94,6 +97,8 @@ type PartState = 'ok' | 'failed' | 'skipped'
 /** A level capture: its newest digits, how many lines of digits came (`seq`), whether any came yet (`live`: the mic is open), and the asks waiting for the next. */
 type Level = { mic: string; stamp: string; digits: string; seq: number; live: boolean; waiting: Set<() => void>; askedAt: number; refused?: string; ended: boolean; run: ReturnType<StartSetup> }
 type Install = { hearing: string; done: Record<string, PartState>; fetched: number; ended: boolean; code?: number; why?: string; run: { stop(): void } }
+/** A language that is being added or updated, from the press on, and how that ended. */
+type Adding = { language: string; ended: boolean; ok: boolean; why?: string; refused?: string; run: { stop(): void } }
 
 export type Setup = {
   answer(inputs: Record<string, unknown>): Promise<SetupAnswer>
@@ -103,6 +108,8 @@ export type Setup = {
 
 export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), start = startSetup(home), now = () => Date.now() }: SetupOptions): Setup {
   let install: Install | undefined
+  let adding: Adding | undefined
+  let removing = false
   /** The level capture under way: which mic, its newest digits, and when the page last asked. */
   let level: Level | undefined
   let idle: ReturnType<typeof setInterval> | undefined
@@ -121,8 +128,44 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
     idle = undefined
   }
 
+  const isChanging = (): boolean => removing || (adding !== undefined && !adding.ended)
+  /** Why a language can't be added or removed now, or undefined. Voice and a Play hold its files open. */
+  const heldBy = (): string | undefined =>
+    isVoiceOn() ? REFUSED.setupVoiceOn : install && !install.ended ? REFUSED.setupInstalling : isChanging() ? REFUSED.setupAdding : playing ? REFUSED.setupPlaying : undefined
+
+  function startAdd(language: string): SetupAnswer {
+    const held = heldBy()
+    if (held) return { refused: held }
+    const it: Adding = { language, ended: false, ok: false, run: { stop() {} } }
+    adding = it
+    const lines: string[] = []
+    it.run = start(['runtime', 'add', language], text => {
+      // The plan's lines name hosts, so only its last word and a refusal of setup.mjs are kept.
+      if (text.startsWith(`${language} failed `)) it.why = text.slice(`${language} failed `.length, 220)
+      else if (lines.length || text.startsWith('setup: ')) lines.push(text)
+    }, code => {
+      it.ended = true
+      it.ok = code === 0
+      if (lines.length) it.refused = lines.slice(0, 2).join('\n')
+    })
+    return { data: { started: true } }
+  }
+
+  async function removeOne(language: string): Promise<SetupAnswer> {
+    const held = heldBy()
+    if (held) return { refused: held }
+    removing = true
+    try {
+      const done = await run(['runtime', 'remove', language], LIMIT_MS.remove!)
+      return done.code === 0 ? { data: { removed: true } } : answerOf(done)
+    } finally {
+      removing = false
+    }
+  }
+
   function startInstall(hearing: string): SetupAnswer {
     if (install && !install.ended) return { refused: REFUSED.setupInstalling }
+    if (isChanging()) return { refused: REFUSED.setupAdding }
     const now: Install = { hearing, done: {}, fetched: 0, ended: false, run: { stop() {} } }
     install = now
     now.run = start(['runtime', 'install', hearing], text => {
@@ -204,7 +247,9 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
   /** Plays a voice's line, one at a time (GRIM-388). The answer comes when the sound starts, `{ sounding, ms }`,
    *  after the voice's file, the model's warm-up and the line's synthesis, so the page's Play loads until then and
    *  plays for `ms`; or as the run ends, with its refusal. The run goes on until the line has played. */
-  function playOf(voice: string): Promise<SetupAnswer> {
+  function playOf(voice: string, language?: string): Promise<SetupAnswer> {
+    const limitMs = language ? SPEAK_MS : LIMIT_MS.play!
+    if (language && isChanging()) return Promise.resolve({ refused: REFUSED.setupAdding })
     if (playing) return Promise.resolve({ refused: REFUSED.setupPlaying })
     return new Promise(resolve => {
       const lines: string[] = []
@@ -214,11 +259,11 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
         told = true
         resolve(said)
       }
-      const run = start(['wizard', 'play', voice, 'held'], text => {
+      const run = start(['wizard', ...(language ? ['speak', language] : ['play']), voice, 'held'], text => {
         lines.push(text)
         try {
           const value = JSON.parse(text)
-          if (value?.sounding === true) tell({ data: { sounding: true, ms: Number.isInteger(value.ms) && value.ms >= 0 && value.ms <= LIMIT_MS.play! ? value.ms : 0 } })
+          if (value?.sounding === true) tell({ data: { sounding: true, ms: Number.isInteger(value.ms) && value.ms >= 0 && value.ms <= limitMs ? value.ms : 0, ...(Number.isInteger(value.madeMs) && value.madeMs >= 0 ? { madeMs: value.madeMs } : {}) } })
         } catch {}
       }, code => {
         clearTimeout(timer)
@@ -226,7 +271,7 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
         tell(answerOf({ code, stdout: lines.join('\n') }))
       })
       playing = run
-      const timer = setTimeout(() => run.stop(), LIMIT_MS.play!)
+      const timer = setTimeout(() => run.stop(), limitMs)
       timer.unref?.()
     })
   }
@@ -243,9 +288,10 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
   }
 
   function progress(): object {
-    if (!install) return { running: false }
+    const languages = adding ? { adding: { language: adding.language, running: !adding.ended, ...(adding.ended ? { ok: adding.ok } : {}), ...(adding.why ? { why: adding.why } : {}), ...(adding.refused ? { refused: adding.refused } : {}) } } : {}
+    if (!install) return { running: false, ...languages }
     const { hearing, done, ended, code, why } = install
-    return { running: !ended, hearing, done, ...(ended ? { ended: true, ok: code === 0 } : {}), ...(why ? { why } : {}) }
+    return { running: !ended, hearing, done, ...(ended ? { ended: true, ok: code === 0 } : {}), ...(why ? { why } : {}), ...languages }
   }
 
   async function answer(inputs: Record<string, unknown>): Promise<SetupAnswer> {
@@ -255,7 +301,7 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
     const needs = NEEDS[act]
     const may = MAY[act] ?? []
     if (!needs.every(k => given.includes(k)) || !given.every(k => (needs.includes(k) || may.includes(k)) && typeof inputs[k] === 'string' && FORMS[k]!.test(inputs[k] as string))) return { refused: REFUSED.input }
-    const [mic, stamp, voice, hearing] = ['mic', 'stamp', 'voice', 'hearing'].map(k => inputs[k] as string)
+    const [mic, stamp, voice, hearing, language] = ['mic', 'stamp', 'voice', 'hearing', 'language'].map(k => inputs[k] as string)
     if (hearing !== undefined && !MODELS.includes(hearing)) return { refused: REFUSED.input }
     if (SOUND.includes(act) && isVoiceOn()) {
       endLevel()
@@ -264,7 +310,7 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
     switch (act) {
       case 'state': {
         const got = answerOf(await run(['wizard', 'state'], LIMIT_MS.state!))
-        return 'data' in got ? { data: { ...got.data, installing: install !== undefined && !install.ended } } : got
+        return 'data' in got ? { data: { ...got.data, installing: install !== undefined && !install.ended, ...(adding && !adding.ended ? { adding: true } : {}) } } : got
       }
       case 'plan':
         return answerOf(await run(['wizard', 'plan', hearing!], LIMIT_MS.plan!))
@@ -296,7 +342,13 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
       case 'voices':
         return answerOf(await run(['wizard', 'voices'], LIMIT_MS.voices!))
       case 'play':
-        return playOf(voice!)
+        return playOf(voice!, language)
+      case 'add':
+        return startAdd(language!)
+      case 'remove':
+        return removeOne(language!)
+      case 'pick':
+        return answerOf(await run(['wizard', 'pick', language!, voice!], LIMIT_MS.pick!))
       case 'stop':
         return stopPlay()
       case 'choose': {
@@ -311,6 +363,7 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
     close() {
       endLevel()
       install?.run.stop()
+      adding?.run.stop()
       playing?.stop()
     },
   }

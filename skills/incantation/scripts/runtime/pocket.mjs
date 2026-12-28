@@ -17,7 +17,7 @@ import { constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSyn
 import { release as osRelease } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureFolder, stateDir, writeWhole } from '../lib.mjs';
+import { ensureFolder, pickedVoicePath, stateDir, writeWhole } from '../lib.mjs';
 import { RATE_BYTES_PER_S, download, findUv, freeBytes, hashFile, makeTransport, mb, namedEnv, platformKey, pythonGap, renameWithRetry, runtimeDir, sizeOf, uvArgs, walkFiles } from './install.mjs';
 import { PYTHON, SOURCES } from './pins.mjs';
 import { POCKET_PINS } from './pocket-pins.mjs';
@@ -98,6 +98,16 @@ export function voicesHere(home, language) {
     const rel = `voices/${id}.safetensors`;
     return here.has(rel) && sizeOf(at(dirOf(home, language.id), rel)) === here.get(rel);
   });
+}
+
+/** The voice a language speaks with: the picked one when it is on disk, else the first that is.
+ *  @param {string} home @param {{ code: string }} language @param {string[]} here */
+export function pickedVoice(home, { code }, here) {
+  try {
+    const picked = readFileSync(pickedVoicePath(home, code), 'utf8').trim();
+    if (here.includes(picked)) return picked;
+  } catch {}
+  return here[0];
 }
 
 // The files an add puts there for a language: the model, its first voice, and each voice already here.

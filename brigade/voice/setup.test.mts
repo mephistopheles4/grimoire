@@ -283,3 +283,44 @@ test('incantation C66: stop ends the Play under way through its stdin, and stops
   await next;
   setup.close();
 });
+
+test('incantation C162: add, remove, pick and a language\'s Play run setup.mjs with words from fixed forms, one at a time and never while voice is on, and no host reaches the page', async () => {
+  const fake = fakeSetup({
+    'runtime remove': { code: 1, stdout: 'setup: French could not be deleted.\nNEXT: Stop voice, then try again.\n' },
+    'wizard pick': { code: 0, stdout: '{"picked":true}\n' },
+  });
+  let isOn = true;
+  const setup = openSetup({ home: '/nowhere', isVoiceOn: () => isOn, run: fake.run, start: fake.start });
+  const add = { act: 'add', language: 'french' };
+  const remove = { act: 'remove', language: 'french' };
+  const speak = { act: 'play', language: 'french', voice: 'caro_davy' };
+  for (const asked of [add, remove, speak]) assert.deepEqual(await setup.answer(asked), { refused: REFUSED.setupVoiceOn }, asked.act);
+  isOn = false;
+  for (const language of ['--stdin', '../french', 'French', 'a'.repeat(17), 7]) assert.deepEqual(await setup.answer({ ...add, language }), { refused: REFUSED.input }, String(language));
+  assert.deepEqual([fake.runs, fake.starts], [[], []]);
+
+  assert.deepEqual(await setup.answer(add), { data: { started: true } });
+  for (const asked of [add, remove, speak, { act: 'install', hearing: 'cohere' }]) assert.deepEqual(await setup.answer(asked), { refused: REFUSED.setupAdding }, asked.act);
+  const [run] = fake.starts;
+  for (const line of ['french missing 435 MB', 'total download 435 MB', 'hosts huggingface.co pypi.org', 'fetched french model/tokenizer.json']) run.line(line);
+  assert.deepEqual(await setup.answer({ act: 'progress' }), { data: { running: false, adding: { language: 'french', running: true } } });
+  run.line('french failed not enough free disk space on the home drive');
+  run.line('NEXT: Fix what the line above names.');
+  run.ended(1);
+  assert.deepEqual(await setup.answer({ act: 'progress' }), { data: { running: false, adding: { language: 'french', running: false, ok: false, why: 'not enough free disk space on the home drive' } } });
+
+  assert.deepEqual(await setup.answer(remove), { refused: 'setup: French could not be deleted.\nNEXT: Stop voice, then try again.' });
+  assert.deepEqual(await setup.answer({ act: 'pick', language: 'french', voice: 'caro_davy' }), { data: { picked: true } });
+  const playing = setup.answer(speak);
+  fake.starts[1].line('{"sounding":true,"ms":2400,"madeMs":800}');
+  assert.deepEqual(await playing, { data: { sounding: true, ms: 2400, madeMs: 800 } });
+  assert.deepEqual(await setup.answer(remove), { refused: REFUSED.setupPlaying }, 'its files are open');
+  fake.starts[1].ended(0);
+  await setup.answer(add);
+  assert.deepEqual([fake.runs, fake.starts.map(s => s.args)], [
+    [['runtime', 'remove', 'french'], ['wizard', 'pick', 'french', 'caro_davy']],
+    [['runtime', 'add', 'french'], ['wizard', 'speak', 'french', 'caro_davy', 'held'], ['runtime', 'add', 'french']],
+  ]);
+  setup.close();
+  assert.ok(fake.starts[2].stopped, 'the server ending ends the add');
+});

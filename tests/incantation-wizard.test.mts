@@ -110,7 +110,7 @@ test('incantation C62: devices lists the mics by name with the stamp, and marks 
   assert.equal(chosen.code, 0);
   assert.equal((await wizard(['devices'], { home: r.home })).json.kept, 1);
   const state = await wizard(['state'], { home: r.home, runtimeOk: (model: any) => model === 'cohere' });
-  assert.deepEqual(state.json, { set: true, hearing: 'cohere', runtime: true, voice: 'everly', mic: 'Headset Mic Two' });
+  assert.deepEqual(state.json, { set: true, hearing: 'cohere', runtime: true, voice: 'everly', mic: 'Headset Mic Two', languages: [] });
 });
 
 test('incantation C62: level answers digits alone while the page asks, and ends its capture when it stops asking', async t => {

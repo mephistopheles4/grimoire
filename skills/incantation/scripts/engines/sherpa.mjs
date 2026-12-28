@@ -6,16 +6,16 @@
 // docs/spec/incantation/03-modules.md); Phonon runs in its own worker, from the runtime's own interpreter.
 
 import { EventEmitter } from 'node:events';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { VOICES, hearingOf, isProfile, phononVoiceId, stateDir, voiceFile, pickedVoicePath } from '../lib.mjs';
+import { VOICES, hearingOf, isProfile, phononVoiceId, stateDir, voiceFile } from '../lib.mjs';
 import { LANGUAGES } from '../languages/index.mjs';
-import { languageState, pocketDir, pocketPython, voicesHere } from '../runtime/pocket.mjs';
+import { languageState, pickedVoice, pocketDir, pocketPython, voicesHere } from '../runtime/pocket.mjs';
 import { checkRuntime, filesHere, platformKey, pythonExe, runtimeDir, workerEnv } from '../runtime/install.mjs';
 import { WORKERS, decodeWith, recognizerConfig, recognizerPool, threadWorker } from './parakeet.mjs';
 
@@ -146,17 +146,7 @@ const within = (promise, ms) => {
 // and never before. One that does not answer in time is ended, and `isOver` says so. `languages` are those on disk, each
 // { id, code, voices, isWhole }: one that is not whole is damaged, and can't speak.
 function pocketPart(o, languages) {
-  const pickedFor = code => {
-    try {
-      return readFileSync(pickedVoicePath(o.home, code), 'utf8').trim();
-    } catch {
-      return null;
-    }
-  };
-  const here = languages.map(language => {
-    const picked = pickedFor(language.code);
-    return { ...language, voice: language.voices.includes(picked) ? picked : language.voices[0] };
-  });
+  const here = languages.map(language => ({ ...language, voice: pickedVoice(o.home, language, language.voices) }));
   let w = null;
   let isEnded = false;
   const end = () => {
@@ -273,10 +263,10 @@ export function makeEngine({ profile, hearing, home = homedir(), platform = proc
     if (phonon) return;
     phonon = phononWorker(phononVoice, { python: pythonExe(home, platform), home, spawn, env, platform });
   };
-  // Only Cohere hears more than English. What is on disk can't change while voice is on, so it is looked at once.
+  // Only Cohere hears more than English; the setup page's Play needs no hearing. What is on disk can't change while voice is on, so it is looked at once.
   let pocket;
   const findPocket = () => {
-    if (ttsOnly || model !== 'cohere') return null;
+    if (!ttsOnly && model !== 'cohere') return null;
     const python = pocketPython(home, platform);
     const here = (pocketOf.languages ?? LANGUAGES).flatMap(language => {
       let is = 'damaged';

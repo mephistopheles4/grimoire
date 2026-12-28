@@ -30,6 +30,7 @@ export const FRENCH = Object.freeze({
       quiet: ['Un instant.', 'Je vérifie.'],
     },
     ask: ['Hé !', 'Oh !', 'Euh…', 'Ouh !'],
+    hello: "Bonjour, moi, c'est {name}. On commence ?",
     progress: ['Je continue.', "J'y travaille encore.", 'Je suis toujours dessus.'],
   },
   small: "le la les un une des du je tu il elle nous vous est sont et ou que qui pas ne dans pour avec sur c' j' l' d' n' qu' s'",

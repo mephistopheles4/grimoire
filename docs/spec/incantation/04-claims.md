@@ -331,13 +331,19 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C62.** The setup tool is the page's alone: a phone gets nothing, the Desktop Browser pane gets every act as any browser does, and no answer names a mic; while voice is on, the mic level, test line and voice preview are refused and nothing opens the mic or the speaker. The wizard's recorder ends with its program, however that program ends, and the wizard stops it as the listener stops its own.
 
-**C63.** Wisp settings shows the kept hearing, voice and mic, and each Change opens that step of the wizard. While voice is on, a press on Change says at its row that voice has to stop first, and only a second press, on the button there, stops voice and then opens the step. Where this page can't open a step (voice on in another chat or app, a page that has ended), the press says at its row what to do.
+**C63.** Wisp settings shows the kept hearing, voices and mic, and each Change opens that step of the wizard. While voice is on, a press on Change says at its row that voice has to stop first, and only a second press, on the button there, stops voice and then opens the step. Where this page can't open a step (voice on in another chat or app, a page that has ended), the press says at its row what to do.
 
 **C64.** `/incantation install` opens the page on the setup summary, or on Welcome when setup is not done, and the next plain open does not. It does so only when typed at this computer, and opening the setup is held while voice is on.
 
 **C65.** Everly's file and the voice catalog are required, and the other English voices are optional: a setup without them is complete, a voice can be kept only once its file is on disk, and Play on one that is not fetches that one pinned, checked file.
 
 **C66.** One Play runs at a time, and the server answers it when its sound starts; Stop ends it, and the server stops a run that has not ended a second later.
+
+**C160.** The Voice step has a row for each added language, with no host named. One not here shows its download, its size on disk and the minutes beside **Add**, and nothing downloads before that press; an outdated one speaks and offers **Update** with its size; a damaged one offers **Add again**; one that this computer cannot have says why. **Remove** takes a second press. Each voice has **Play**, which fetches that one pinned file when it is not here, and says how long the line took and when the language will be slow. A language whose words nobody has checked says so, and so does a voice recorded in another language.
+
+**C161.** With Parakeet a language row says that Parakeet hears English alone, and **Choose hearing** goes to the Hearing step, which changes nothing until its own press, and comes back. A language already added stays on this computer, unheard, and the row, the Hearing step and the summary say so. The summary shows the voice of each added language with its own **Change**, and with none added it is as before.
+
+**C162.** Add, Update, Remove, a pick and a language's Play are the setup tool's, so a phone gets none of them. Each runs `setup.mjs` with a language and a voice in a fixed form, one at a time, and add, remove and Play never while voice is on. Closing the page's server ends an add, which leaves what was there.
 
 **C67.** One runtime install runs at a time for each server, and ends when the server does. The page only asks how far it is, so the install goes on when the page closes (that half: no test).
 

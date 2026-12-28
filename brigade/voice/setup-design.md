@@ -18,7 +18,7 @@ Hearing finds the language of each turn by itself. Wisp answers:
 1. in the language just spoken, when a kept voice speaks it, with that voice;
 2. otherwise with the main voice, in the main voice's language.
 
-The voices offered are Phonon's English voices, so the kept voice is the main one, and every answer is in English. A turn in Arabic or French gets an English answer. That is a normal case: the Voice step says `Wisp answers in English with the voice you keep, whatever language you speak to it.`, and nothing on any screen words it as a limit or as something to come.
+The main voice is one of Phonon's English voices, and the person can add other languages, each with a voice of its own. A turn in a language that is not added gets an English answer. That is a normal case: the Voice step says `Wisp answers in the language you speak when you have added it here, and in English when not.`, and nothing on any screen words it as a limit or as something to come.
 
 ## The walk, step by step
 
@@ -27,12 +27,12 @@ The voices offered are Phonon's English voices, so the kept voice is the main on
 2. **Hearing.** Two rows and no language to choose: Parakeet (English only, 662 MB, today's model) and Cohere Transcribe 2.0 nano (14 languages, about 520 MB, Apache-2.0), which hears every language it knows and finds which one was spoken. Cohere is chosen by default, because the proof of concept found its English as good as Parakeet's.
 3. **Download.** Before the press: six parts with their sizes. Beside **Install**, in the sticky foot, the total and the time (`833 MB · about 2 minutes`) and `Pressing Install is your yes. Nothing downloads before it.` The hosts are not on screen (owner, in chat): they are listed under Answers. A disk without room is a refusal before the press, with its next step, and not a line on every install. Nothing needs a sign-in. After the press: one bar, and a row per part with its own state, the voice before the hearing model. A failed part has **Try again**, which carries on from where it broke off, while the other parts carry on. **Set up the mic** goes on without waiting.
 4. **Mic.** The mics by name, never by number, and a live level under the chosen one (`Silent`, `Good`, `Too loud`). **Say a line** waits for the hearing model, says how far it has to go, and then writes out what it heard, labelled as the chat will label it (`You · <mic>`). A strip at the top shows the download, with **Details**.
-5. **Voice.** Phonon's English voices, each with **Play**, and one kept: Everly by default. Until Phonon is on disk, Play is dashed and a line says how far it has to go. **Show all 37** opens the rest. **Finish** leads to Done.
+5. **Voice.** Phonon's English voices, each with **Play**, and one kept: Everly by default. Until Phonon is on disk, Play is dashed and a line says how far it has to go. **Show all 37** opens the rest. Under them a row for each language that can be added (claims C160 and C161). **Finish** leads to Done, also while a language downloads.
 6. **Done.** A summary of every choice, each with **Change**, what is on disk, and **Start listening**. Wisp greets first.
 
 **Every later visit** opens on that summary, titled `Voice setup`. A change goes to its step and back. When it needs a new part, such as Cohere after Parakeet, the Download step shows that part alone, and its own Install is the yes for it.
 
-**Ready for more voice languages, with nothing on screen about it.** The Voice step draws one list when the catalog holds one language. When it holds more, the same step draws a heading and a list per language, and the rule of a turn above already says which voice answers. Download would then hold that language's model as a part, before Install. No screen mentions any of this. Gradium told the owner that its other models are gated because they are in beta, and the owner keeps English voices alone until they are ungated (owner, in chat, through the lead).
+**Other languages.** The Voice step draws a heading and a list per language. A language is no part of Install: its own **Add** shows the size first and is the yes for it. Phonon's other models are gated, so the added languages speak with Kyutai's Pocket TTS, which needs no sign-in (GRIM-823).
 
 ## The yes to a download
 
