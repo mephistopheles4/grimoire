@@ -5,9 +5,9 @@
 // itself and play the chat's lines, through a socket of its own (incantation C28).
 //
 // The heard lines of the chat that holds voice come from that chat's mod and are kept here, in memory
-// only, for that chat's own page, for joined phones and for the installed app, which is any page that a kept key signed in
-// (incantation C48, C173). No heard word
-// goes to a file, a log, an error or any answer but their `voice_view`.
+// only, for that chat's own page, for joined phones and for the installed app, which is any page that
+// a kept key signed in (incantation C48, C173). No heard word goes to a file, a log, an error or any
+// answer but their `voice_view`.
 
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
@@ -52,7 +52,7 @@ export type VoiceBrowser = {
   /** A turn that went to a joined chat of a voice room, for the page's list, and one that did not get there after all (GRIM-624). */
   heardForJoined(turn: ShownTurn): void
   lostForJoined(n: number): void
-  /** A connection closed: the list of chats (incantation C124) is off if it held voice, until that chat starts voice again. */
+  /** A connection closed: the list of chats (incantation C124) is off if it held voice, until that chat starts voice again, and the installed app no longer lists that chat. */
   left(connection: string): void
   /** How many lines the list holds. Here for the tests. */
   heardCount(): number
@@ -264,7 +264,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   let takeLink: ((link: string) => void) | undefined
   /** The chat that holds voice: the connection and chat of the mod's last `started` (incantation C48). */
   let holder: Chat | undefined
-  /** The chats that can take a press on Start listening now, by their connection: each one's mod says so (incantation C173). */
+  /** Each open chat, by its connection: any voice call of its mod puts it here, and it can then take a press on Start listening (incantation C173). */
   const here = new Map<string, { chat: string; who: Caller }>()
   /** Of the newest link, whose page may not have signed in yet, and of each page that has. */
   let linked: PageFacts | undefined
@@ -393,13 +393,13 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     lines = lines.filter(line => !lost.includes(line))
   }
 
-  /** Those chats as the installed app lists them. One that Brigade has no name for goes by its folder, and two of one name show their ids. */
+  /** The chats in `here`, as the installed app lists them. One that Brigade has no name for goes by its folder, and two of one name show their ids. */
   function chatsHere(): { chat: string; name: string }[] {
     const chats = [...new Map([...here.values()].map(({ chat, who }) => [chat, nameOf?.(who) ?? basename(who.folder ?? '')]))]
     return chats.map(([chat, name]) => ({ chat, name: name !== '' && chats.filter(([, other]) => other === name).length === 1 ? name : `${name || 'Chat'} (${chat.slice(0, 8)})` }))
   }
 
-  /** The list has changed, and a page that waits hears of it at once. */
+  /** Puts the chat on the list. When that changes it, each page that waits hears at once. */
   function noteHere({ connection, chat }: Chat, who: Caller): void {
     if (here.get(connection)?.chat === chat) return
     here.set(connection, { chat, who })
