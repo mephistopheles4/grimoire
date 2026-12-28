@@ -2052,7 +2052,10 @@ async function besideAsking(t: TestContext) {
     waits: async () => (await page.codex('skill_page_wait', { pageId })).content[0].text,
     goesOn: () => void pane({ op: 'poll', pageId }),
     says: (ok: boolean) => pane({ op: 'ack', pageId, requestId: wake.id, ok }),
-    /** The 5 s that a pane has for an answer go by. After it, time is real again. */
+    /**
+     * The 5 s that a pane has for an answer go by. After it, time is real again. Every test here calls it: a socket that closes
+     * under a mocked clock keeps a mocked timer, and clearing that one in a later test takes a timer of that test away.
+     */
     pass: () => { t.mock.timers.tick(5000); t.mock.timers.reset(); },
   };
 }
@@ -2104,22 +2107,24 @@ test('when the app takes a send late, no copy of it waits any more, in the inbox
 });
 
 test('a send that the app refuses goes to the agent that already waits for one', async t => {
-  const { hears, says, waits } = await besideAsking(t);
+  const { hears, pass, says, waits } = await besideAsking(t);
   const waiting = waits();
   await says(false);
   assert.match(await waiting, /\none\n/);
   assert.deepEqual(await hears('submit_ack', 'one'), { type: 'submit_ack', id: 'one', ok: true });
+  pass();
 });
 
 test('a send that the app refuses late goes to the agent that already waits for one', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { codex, hears, pane, pageId, send } = await besidePane({ ackTimeoutMs: 5000, waitTimeoutMs: 30_000 });
+  const { codex, hears, pane, pageId, send } = await besidePane({ ackTimeoutMs: 5000 });
   const held = pane({ op: 'poll', pageId });
   send('one');
   const [wake] = (await held).structuredContent!.commands;
   await pane({ op: 'claim', pageId, requestId: wake.id });
   const waiting = codex('skill_page_wait', { pageId });
   t.mock.timers.tick(5000);
+  t.mock.timers.reset();
   assert.deepEqual(await hears('submit_ack', 'one'), { type: 'submit_ack', id: 'one', ...SILENT });
   await pane({ op: 'ack', pageId, requestId: wake.id, ok: false });
   assert.match((await waiting).content[0].text, /\none\n/);
