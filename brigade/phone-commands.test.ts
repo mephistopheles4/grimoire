@@ -257,7 +257,7 @@ describe('phone access at the PC', () => {
     expect((await typed($, 'phone link', 'bridge')).text).toContain(`${CERTIFICATE_SAYS.fallback} ${CERTIFICATE_SAYS.compare}`)
   })
 
-  // Holds incantation C113.
+  // Holds incantation C164.
   test('GRIM-833: the reply of renew says that it failed, with the room on and off', async ($, on) => {
     const w = world(on)
     await chat($, w)

@@ -1137,7 +1137,7 @@ test("the popup's Your name opens with the saved name, saves the name alone, and
 
 // Holds incantation C113.
 test('GRIM-514: with the server\'s controls the popup renews, and erases only at a second press; without them it has neither', async () => {
-  const { server, page, press, app } = await openInBrowser(listening());
+  const { server, page, press, app, passed } = await openInBrowser(listening(), { hasIntervals: true });
   const ref = '0123456789abcdef';
   let renews = false;
   const room = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [{ person: 'Maya', phone: 'Pixel 8', ref }] };
@@ -1170,13 +1170,21 @@ test('GRIM-514: with the server\'s controls the popup renews, and erases only at
   assert.deepEqual(asked.at(-1), { renew: true });
   assert.match(pop.textContent, /was not renewed/);
   assert.doesNotMatch(pop.textContent, /Renewed\./);
+  // GRIM-833: with the server's notice the press's own line gives no second next step, and goes with the notice.
+  server.multi = { ...server.multi, notices: [{ text: 'It failed.', next: 'Renew again.' }] };
+  await pressIn(pop, 'Renew certificate');
+  assert.match(pop.textContent, /It failed\.NEXT: Renew again\..*Not renewed\. The top of this window says what to do\./);
+  assert.doesNotMatch(pop.textContent, /Check this computer's network/);
+  server.multi = { ...server.multi, notices: undefined };
+  await passed(5000);
+  assert.doesNotMatch(pop.textContent, /Not renewed/);
   renews = true;
   await pressIn(pop, 'Renew certificate');
   assert.match(pop.textContent, /Renewed\./);
   await pressIn(pop, 'Erase phones, names and certificate');
   await pressIn(pop, 'Keep it');
   await pressIn(pop, 'Erase phones, names and certificate');
-  assert.equal(asked.length, 2, 'the first press only asks, and Keep it keeps');
+  assert.equal(asked.length, 3, 'the first press only asks, and Keep it keeps');
   await pressIn(pop, 'Erase it');
   assert.deepEqual(asked.at(-1), { erase: true });
   assert.match(pop.textContent, /Erased\./);
@@ -1441,6 +1449,7 @@ test('GRIM-724: a phone\'s page has the computer\'s popup: the QR code and the l
   assert.deepEqual(asked, [{ renew: true }, { isOn: false }], 'a room that is off is out of this phone\'s reach');
 });
 
+// Holds incantation C165.
 test('GRIM-833: on a phone its own row alone says that removing it means joining again, and Remove still removes it at one press', async () => {
   const rows = [{ person: 'Maya', phone: 'Pixel', ref: '0123456789abcdef', isYours: true }, { person: 'Ali', phone: 'iPhone', ref: 'fedcba9876543210' }];
   const { page, sent, submit } = await openOnPhone('#join=ABCD-EFGH', listening(), { voice_multiplayer: { data: { isOn: true, controls: true, joined: rows } } });

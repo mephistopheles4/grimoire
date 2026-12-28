@@ -984,7 +984,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
 
   // --- the switch and the owner's controls ---
 
-  const renewalNotices = (): Notice[] => (!hasFailedRenewal ? [] : [server && cert && !selfWhy ? OWN_NAME_SAYS.kept : OWN_NAME_SAYS.unmade])
+  const renewalNotices = (): Notice[] => (!hasFailedRenewal ? [] : [server && cert && !selfWhy ? OWN_NAME_SAYS.kept : oneNetwork && !kept ? OWN_NAME_SAYS.placeless : OWN_NAME_SAYS.unmade])
 
   function status(): PhoneStatus {
     // The certificate can have ended since the last check.
@@ -1091,8 +1091,8 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
         try {
           if (oneNetwork) {
             // For the place that is kept, wherever the computer is now.
-            if (!kept) return isOn ? status() : { ...status(), notices: [OWN_NAME_SAYS.none] }
-            isMade = await certificate.make({ address: kept.address })
+            if (!kept && !isOn) return { ...status(), notices: [OWN_NAME_SAYS.none] }
+            isMade = kept !== undefined && (await certificate.make({ address: kept.address }))
           } else {
             const network = await networkNow()
             isMade = !('refused' in network) && (await certificate.make(network))

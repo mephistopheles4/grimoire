@@ -185,7 +185,7 @@ test('GRIM-514: the page in a browser alone renews the certificate and erases', 
   assert.deepEqual(made, ['make', 'make', 'erase']);
 });
 
-// Holds incantation C113.
+// Holds incantation C164.
 test('GRIM-833: a renewal that fails is told on the phone that pressed it, on the computer\'s page and on stderr, until one works', async () => {
   let sha256 = CERT.sha256;
   let makes = false; // whether Windows makes the certificate this time
@@ -220,6 +220,7 @@ test('GRIM-833: a renewal that fails is told on the phone that pressed it, on th
   assert.deepEqual(await onComputer(), [], 'an erase ends it too');
 });
 
+// Holds incantation C164.
 test('GRIM-833: a renewal that throws is told as one that fails, and one with the room off tells whoever typed it', async () => {
   const { room: it, told } = await room({ make: async () => { throw new Error('no answer'); } });
   const texts = ({ notices = [] }: { notices?: { text: string }[] }) => notices.map(({ text }) => text);
@@ -232,6 +233,7 @@ test('GRIM-833: a renewal that throws is told as one that fails, and one with th
   assert.deepEqual(told.failed, Array(2).fill('phone room: the certificate was not renewed'));
 });
 
+// Holds incantation C164.
 test('GRIM-833: a renewal fails the same way with no usable network, and where the room holds to one network', async () => {
   let isRead = true;
   const place = { interface: 'en0', address: ADDRESS, prefix: 8, router: '192.0.2.1', hardware: '0a:1b:2c:3d:4e:5f' };
@@ -247,6 +249,7 @@ test('GRIM-833: a renewal fails the same way with no usable network, and where t
   }
 });
 
+// Holds incantation C165.
 test('GRIM-833: with several phones joined, each phone\'s list marks its own row alone, and the computer\'s list marks none', async () => {
   const { room: it, port } = await room();
   await it.multiplayer({ isOn: true });

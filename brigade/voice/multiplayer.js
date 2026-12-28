@@ -58,6 +58,7 @@ function createMultiplayer(given) {
   const folds = new Set(); // what is open of **Share this room**, on a phone, and **About this room**
   let isErasing = false; // Erase was pressed once, and asks once more
   let done = ''; // what the last renew or erase did
+  const NOT_RENEWED = 'Not renewed. The top of this window says what to do.'; // under a notice, which has the next step
   let hasCopied = false; // Copy just worked
   let qrFor = '';
   let qr = { size: 0, path: '' };
@@ -94,7 +95,9 @@ function createMultiplayer(given) {
 
   async function look() {
     const { data } = await call('voice_multiplayer', {}, true);
-    if (take(data)) redraw();
+    if (!take(data)) return;
+    if (done === NOT_RENEWED && state.notices.length === 0) done = '';
+    redraw();
   }
 
   /** A phone's line ends with the room, so from there nothing turns it on again. */
@@ -150,7 +153,7 @@ function createMultiplayer(given) {
     const { data, refused } = await call('voice_multiplayer', change);
     acting = '';
     // A phone has its answer before the renewal, so only the computer's page can say how it went.
-    if (take(data)) done = change.renew && data.renewed !== true && !isPhone ? 'The certificate was not renewed. Check this computer\'s network, then try again.' : `${says}${change.erase && state.hasName ? " Your own name's certificate files and settings entry stay." : ''}`;
+    if (take(data)) done = change.renew && data.renewed !== true && !isPhone ? state.notices.length > 0 ? NOT_RENEWED : 'The certificate was not renewed. Check this computer\'s network, then try again.' : `${says}${change.erase && state.hasName ? " Your own name's certificate files and settings entry stay." : ''}`;
     else said = typeof refused === 'string' ? refused : 'No answer came. It may have worked: open this again to see.';
     redraw();
   }
