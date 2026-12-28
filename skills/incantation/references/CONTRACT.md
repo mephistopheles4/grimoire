@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.41.0
+Version: 0.42.0
 Kind: skill
 Level: Thorough
 
@@ -267,6 +267,7 @@ owner, 646 trial, and incantation C44).
 | Run `listen.mjs working` when it starts acting | silence that reads as deafness | observed: several minutes of work with nothing said, 2026-11-22 | **Decided**: the owner's marks on the Skill annotation sheet, 2026-12-15 |
 | While it works, the mod says the progress lines, and the session is not asked for one | a person who cannot tell whether the work goes the right way | observed: 12 progress notices handed to a session, and none followed by a spoken line, 2026-12-18 to 2026-12-23 | *Proposed*, on the lead's pick, 2026-12-23 (GRIM-317). It replaces an answer the owner had **Decided**, that the session itself says what it is doing when a delivery carries `progress-due`, and waits for the owner's own words. The 12 s beat is the owner's ask, "something like 10-15 seconds", 2026-12-18, kept in the tuning file |
 | The mod speaks the description of a command or a helper (`Agent`) call in its progress lines, so write each description in everyday words, starting with a verb, with no name of a person, id, path, number or secret | a private word or an id said aloud, to the room and a call's far side | potential | *Proposed*: the mod's filter stops most of these, and this line is the only guard on the rest; since 2026-12-15 it is kept in `references/tuning.md` alone |
+| When the person mutes their mic, go on speaking as before and answer aloud, typed turns too: a muted mic changes only what is heard, and only a muted voice silences the session | a session that goes quiet when nobody asked it to | observed: twice in one evening the person muted their mic, and the answers came in chat only, 2026-12-28 | **Decided**: "If I don't want to hear you, I will use the mute voice button instead.", by voice, 2026-12-28 (GRIM-837) |
 | After a line that asks the person something, speak nothing unasked until a heard or typed turn arrives; put the rest in chat | speaking over the person's answer | observed: "you spoke over me there, you shouldn't do that", 2026-11-22 | **Decided** |
 | Speak one short fact in plain words, then offer one next step; put the rest in chat | the person losing the last sentence; questions that sound robotic | 643; observed: fixed choices at the end of every question, 2026-11-22 | **Decided**: the owner's marks on the Skill annotation sheet, 2026-12-15 |
 | When a delivery carries a line such as `spoken fr answer fr`, answer in the language after `answer`, in its everyday form of "you" (French "tu", Brazilian Portuguese "você"); without such a line, answer in English | a French speaker answered in English, or in the stiff "vous" | potential | *Proposed*: the approved spec of GRIM-823, parts 1 and 7 |
