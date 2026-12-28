@@ -165,9 +165,26 @@ The fourth case, `draws-what-the-code-does`, has a tag of its own,
 `groundtrack-shell`, and has not passed yet. Its agent draws a change, checks it
 and renders the page, so it also needs leave to use the shell: all of it, since an
 agent refused one harmless command gave up on the rest. Claude Code runs that
-shell in a sandbox, which on Windows needs WSL2. Inside that sandbox the agent
-must find Node and be able to write in the case's folder. Both runs on 2026-12-25
-failed on this setup, before a page was rendered.
+shell in a sandbox, which on Windows needs WSL2.
+
+In that sandbox `/tmp` and `/var/tmp` are empty and read-only. The case's folder
+is made in the temp folder, `/tmp` by default, so the agent can't write there. A
+Node kept in `/tmp` can't be found either. Both runs on 2026-12-25 failed on this,
+before a page was rendered. So keep Node on `PATH` and outside those two folders,
+and point `TMPDIR` at a folder outside them too:
+
+```bash
+mkdir -p "$HOME/eval-tmp"
+TMPDIR="$HOME/eval-tmp" claude plugin eval <repo> --tag groundtrack-shell --scaffold --model sonnet --judge-model sonnet --runs 1 --ablation none --no-publish --max-cost-usd 1 --allow-tools Bash "Write(./**)" "Edit(./**)"
+```
+
+With one case and one run, `--max-cost-usd` stops nothing: it is checked only
+before the run starts. The two failed runs cost $0.30 and $0.37.
+
+On 2026-12-27 this setup was checked without a model, on Claude Code 2.1.332 and
+2.1.358: a script in the model's place ran the renderer in the sandbox, and it
+wrote its page in the case's folder. That shows the setup works, not that the
+case passes.
 
 ## What is in this directory
 
