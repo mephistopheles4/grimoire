@@ -311,7 +311,7 @@ const STEP = {
     const body = VOICE_LANGS.length === 1 ? list(VOICE_LANGS[0]) : VOICE_LANGS.map(l => `<h3 class="lang-head">${l.native}</h3>${list(l)}`).join('');
     return frame({ at: 'Voice', strip: s.fetching ? strip(ready ? 470 : 240, TOTAL, ready ? 'about 1 minute left' : 'about 2 minutes left') : '', body: `
       <h2${s.fetching ? ' style="margin-top:14px"' : ''}>Choose Wisp’s voice</h2>
-      <p>Press play to hear each one say a line. Wisp answers in English with the voice you keep, whatever language you speak to it.</p>
+      <p>Press play to hear each one say a line. Wisp answers in the language you speak when you have added it here, and in English when not.</p>
       ${ready ? '' : '<p class="small soft">The voices play once Phonon is on this computer: 31 of 104 MB.</p>'}
       <div style="margin-top:14px">${body}</div>`,
       foot: `${back('mic')}${next('Finish', 'done')}` });
@@ -353,7 +353,7 @@ const GROUPS = [
   ['1. Hearing', 'Two models, one press, and no language to choose: Cohere hears every language it knows and tells which one you spoke each turn. It is chosen by default, because its English is as good as Parakeet’s. Both download with no sign-in.', [['hearing', {}], ['hearing', { model: 'parakeet', k: 'p' }]]],
   ['2. Download', 'Install is the yes. The page names every part and its size, and the total and the time sit beside Install. Nothing needs a sign-in, and no host list is on screen. The voice downloads before the hearing model, so Play works early. After the press, the mic and the voice are set up while it runs.', [['download', {}], ['download', { dl: 'running' }], ['download', { dl: 'failed' }]]],
   ['3. Mic', 'A live level for the chosen mic, and a line to say once the hearing model is here. What it writes out is what the chat will get.', [['mic', {}], ['mic', { hearingReady: true, tried: true, level: 14, fetching: false, k: 't' }], ['mic', { noMic: true, fetching: false }]]],
-  ['4. Voice', 'One choice, by ear: Play each voice, keep one. Wisp hears every language its model knows, and answers in English with this voice. A turn in Arabic or French gets an English answer, as a normal case, and nothing on the page calls it a limit.', [['voices', { fetching: true, voiceReady: false, k: 'w' }], ['voices', { fetching: true, playing: 'Rowan', voice: 'Rowan', k: 'p' }]]],
+  ['4. Voice', 'One choice, by ear: Play each voice, keep one. Wisp hears every language its model knows, and answers in English with this voice, or in a language that you have added, with its own. A turn in any other gets an English answer, as a normal case, and nothing on the page calls it a limit.', [['voices', { fetching: true, voiceReady: false, k: 'w' }], ['voices', { fetching: true, playing: 'Rowan', voice: 'Rowan', k: 'p' }]]],
   ['Done, and every later visit', 'The same summary closes setup and opens it the next time, so one thing can change without the rest.', [['done', {}], ['done', { later: true }]]],
   ['Narrow and in the chat', 'At 320 px the trail is one line. In Codex’s small form, a line in place of the state.', [['voices', { k: 'n', fetching: true }, 'narrow'], ['mic', { k: 'nm' }, 'narrow'], ['smallForm', {}, 'short']]],
 ];

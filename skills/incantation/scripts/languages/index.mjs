@@ -11,7 +11,7 @@
 //             that the voice was recorded in, when it is another one. Only voices whose licence allows paid work.
 //   words     `cues` while the chat thinks, by preset: they play when the person has ticked any of the starter words. `ask`
 //             asks for a turn in a group room, in the order of ASK_WORDS in listener/ask-turn.mjs. `progress` is said during
-//             a long job, taken in turn
+//             a long job, taken in turn. `hello` is what a voice says on Play, with {name} for the name the person gave Wisp
 //   small     small words that show a line is in it, when no worker is there to tell: two of them say so
 //
 // Beside it stand its settings and its number words, engines/pocket/<id>.yaml and engines/pocket/spoken_<code>.py.

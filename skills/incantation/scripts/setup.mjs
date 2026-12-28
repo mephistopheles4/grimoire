@@ -74,9 +74,9 @@ export const FRESH_ENGINE = 'sherpa';
 // uv, run by the installer: no shell, no window, a named environment and the
 // runtime folder as its working folder, all handed in. Its own words are not
 // printed: they carry paths.
-const runUv = (file, args, { cwd, env }) =>
+const runUv = (file, args, { cwd, env, signal }) =>
   new Promise(resolve =>
-    execFile(file, args, { cwd, env, shell: false, windowsHide: true, timeout: 40 * 60_000, maxBuffer: 10_000_000, encoding: 'utf8' }, (error, stdout) =>
+    execFile(file, args, { cwd, env, signal, shell: false, windowsHide: true, timeout: 40 * 60_000, maxBuffer: 10_000_000, encoding: 'utf8' }, (error, stdout) =>
       resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout: stdout ?? '' }),
     ),
   );
@@ -91,7 +91,9 @@ async function runtimeCommand(args, o, platform) {
   const languages = o.languages ?? LANGUAGES;
   const pocket = { home: o.home, platform, arch, release: o.release, pins: o.pocketPins, lockDir: o.lockDir };
   const language = languages.find(({ id }) => id === args[1]);
-  if (language && args.length === 2 && ['plan', 'add', 'remove'].includes(args[0])) return languageCommand(args[0], o, { ...pocket, language }, key);
+  // `runtime add <language> held`, as the voice server runs it: the end of stdin, so also of that server, ends the add.
+  const isHeld = args[0] === 'add' && args[2] === 'held';
+  if (language && args.length === (isHeld ? 3 : 2) && ['plan', 'add', 'remove'].includes(args[0])) return languageCommand(args[0], o, { ...pocket, language, signal: isHeld ? endOf(o) : undefined }, key);
   if (!['plan', 'install', 'verify'].includes(args[0]) || args.length > 2 || (args.length === 2 && !HEARING.includes(args[1]))) return { lines: [LINES.usage], code: 2 };
   const hearing = args[1] ?? keptHearing(o.home);
   if (args[0] === 'verify') {
@@ -121,6 +123,12 @@ async function runtimeCommand(args, o, platform) {
   }
   if (done.code) o.log?.(RUNTIME_NEXT.install);
   return { lines: o.log ? [] : done.code ? [...done.lines, RUNTIME_NEXT.install] : done.lines, code: done.code };
+}
+
+function endOf(o) {
+  const stop = new AbortController();
+  void o.stdinEnded?.().then(() => stop.abort());
+  return stop.signal;
 }
 
 // Whether a listener answers on the channel, so voice is on in some chat of this account.
@@ -157,7 +165,7 @@ async function changeLanguage(act, o, asked, key, { says, plan }) {
   // Either hearing model will do: the choice of one is kept only once the person has chosen a mic.
   if (!HEARING.some(h => checkRuntime(o.home, key, o.pins, h).ok)) return { lines: [LINES.runtime], code: 1 };
   planned.lines.forEach(l => o.log?.(l));
-  const done = await addLanguage({ ...asked, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs, env: o.env ?? process.env, runUv: o.runUv ?? runUv, transport: o.transport, free: o.free, log: o.log });
+  const done = await addLanguage({ ...asked, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs, env: o.env ?? process.env, runUv: o.runUv ?? runUv, transport: o.transport, free: o.free, log: o.log, isVoiceOn: () => (o.isVoiceOn ?? isVoiceOn)(o.home) });
   if (done.code) o.log?.(says.add);
   return { lines: o.log ? [] : [...planned.lines, ...done.lines, ...(done.code ? [says.add] : [])], code: done.code };
 }
@@ -469,6 +477,7 @@ function stdinLines() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let result;
+  process.stdout.on('error', () => {}); // the voice server that reads it has ended: an add still has to clean up
   try {
     result = await runSetup(process.argv.slice(2), { home: homedir(), pathValue: process.env.PATH ?? process.env.Path, startDir: process.cwd(), env: process.env, log: l => process.stdout.write(`${l}\n`), ...stdinLines() });
   } catch (e) {

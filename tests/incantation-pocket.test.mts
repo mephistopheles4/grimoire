@@ -167,6 +167,8 @@ test('an update that fails leaves the language that was there, and one that pass
     assert.deepEqual(await b.add({ language: newer, ...over }), { lines: [`french failed ${why}`], code: 1 }, what);
     assert.deepEqual([b.state(), b.folders(), b.english()], ['ok', ['french', 'py'], 'as it was'], what);
   }
+  assert.deepEqual((await b.add({ language: newer, transport: b.serve(texts), isVoiceOn: async () => true })).lines, ['french failed voice was started meanwhile']);
+  assert.equal(b.state(), 'ok');
   // The layer has taken its place, and then the model's folder can't be renamed: both are the old ones again.
   const blocks = async (f: string, args: string[], o: any) => {
     mkdirSync(join(pocketDir(b.home), 'french.old', 'in the way'), { recursive: true });
@@ -261,6 +263,22 @@ test('an install fetches nothing for a language, and says when it is due; an add
   const cohere = { ...english, FILES: [{ part: 'hearing', model: 'cohere', src: 'hf', base: '/', dest: 'hearing/', files: english.FILES[0].files }, { ...english.FILES[0], model: 'parakeet', dest: 'parakeet/' }, ...english.FILES.slice(1)] };
   const added = await runSetup(['runtime', 'add', 'french'], { ...b.base, pins: cohere, pocketPins: PINS, languages: [LANGUAGE], isVoiceOn: async () => false });
   assert.deepEqual([added.lines.at(-1), added.code], ['french ok', 0]);
+
+  // `held`: the voice server that runs an add ends, while a file comes in or while uv runs. The add ends too, and nothing of it stays.
+  const texts = { ...TEXTS, model: 'b model' };
+  const newLock = mkdtempSync(join(tmpdir(), 'incantation-locks-'));
+  t.after(() => rmSync(newLock, { recursive: true, force: true }));
+  writeFileSync(join(newLock, 'lock.txt'), 'wheel==3\n');
+  let ends!: () => void;
+  const stops: Record<string, object> = {
+    'a download': { transport: async () => (setImmediate(ends), { status: 200, headers: {}, body: new PassThrough().on('error', () => {}) }) }, // never sends a byte
+    uv: { transport: b.serve(texts), runUv: (_: string, __: string[], { signal }: any) => new Promise(res => (signal.addEventListener('abort', () => res({ code: 1, stdout: '' })), setImmediate(ends))) },
+  };
+  for (const [what, over] of Object.entries(stops)) {
+    const stopped = await runSetup(['runtime', 'add', 'french', 'held'], { ...b.base, pins: cohere, pocketPins: PINS, languages: [languageOf(texts)], lockDir: newLock, isVoiceOn: async () => false, stdinEnded: () => new Promise<void>(res => (ends = res)), ...over } as any);
+    assert.deepEqual([stopped.lines.at(-2), stopped.code], ['french failed it was stopped', 1], what);
+    assert.deepEqual([b.state(), b.folders()], ['ok', ['french', 'py']], what);
+  }
 });
 
 test('the weekly look names a pinned file that is gone or changed, the added languages\' included', async () => {
@@ -375,4 +393,38 @@ test('a language of an older release speaks, a damaged one does not, and a worke
   assert.equal(engineOf(b).pocket().languages[0].isWhole, false);
   writeWhole(join(pocketDir(b.home), 'french', 'parts.json'), '{"stamp":"","files":[null]}');
   assert.equal(engineOf(b).pocket().languages[0].isWhole, false, 'and a list that nobody can read stops nothing');
+});
+
+// Holds incantation C160 and C161.
+test('the setup page hears what each language costs and has, and Play and a pick use its voices', async t => {
+  const b = bench(t);
+  const FFMPEG = win ? win32.join(BIN, 'ffmpeg.exe') : posix.join(BIN, 'ffmpeg');
+  const emitted: any[] = [];
+  const asked: any[] = [];
+  const wav = Buffer.alloc(44 + 48_000);
+  wav.writeUInt32LE(24_000, 24);
+  const loadEngine = async (_: string, settings: any) => ({
+    pocket: () => ({ languages: [{ code: 'fr', isWhole: true }], load: async (code: string) => (asked.push([settings.ttsOnly, code]), true), say: async (...said: string[]) => (asked.push(said), wav) }),
+    close: () => asked.push('closed'),
+  });
+  const wizard = async (...args: string[]) => {
+    const r = await runSetup(['wizard', ...args], { ...b.base, pins: undefined, pocketPins: PINS, languages: [LANGUAGE], loadEngine, fs: { isFile: (p: any) => p === UV || p === FFMPEG, realpath: (p: any) => p }, player: { play: () => ({ done: Promise.resolve(true), stop() {} }) }, emit: (v: any) => emitted.push(v) } as any);
+    return r.code ? r.lines[0] : JSON.parse(r.lines.at(-1)!);
+  };
+  const row = async () => (await wizard('voices')).languages[0];
+  assert.deepEqual(await row(), { id: 'french', name: 'French', isChecked: true, voices: [{ id: 'one', name: 'one', here: false }, { id: 'two', name: 'two', here: false }], kept: null, state: 'absent', mb: 6, diskMb: 10, minutes: 1 });
+  assert.match(await wizard('speak', 'french', 'one'), /could not play/, 'Play fetches no language');
+  await b.add();
+  assert.equal((await row()).state, 'ok');
+  assert.match(await wizard('pick', 'french', 'two'), /not on this computer/);
+  assert.deepEqual(await wizard('speak', 'french', 'two'), { played: true }, 'its one file came first');
+  assert.deepEqual(asked, [[true, 'fr'], ["Bonjour, moi, c'est Wisp. On commence ?", 'fr', 'two'], 'closed']);
+  assert.deepEqual([emitted.length, emitted[0].ms, Number.isInteger(emitted[0].madeMs)], [1, 1000, true]);
+  assert.deepEqual(await wizard('pick', 'french', 'two'), { picked: true });
+  const now = await row();
+  assert.deepEqual([now.kept, now.voices.map((v: any) => v.here)], ['two', [true, true]]);
+  removeLanguage(b.home, LANGUAGE);
+  await b.add();
+  assert.equal((await row()).kept, 'one', 'added again, it starts with its first voice');
+  for (const args of [['speak', 'french', 'three'], ['speak', 'other', 'one'], ['pick', 'other', 'one']]) assert.match(await wizard(...args), /no voice with that id/);
 });

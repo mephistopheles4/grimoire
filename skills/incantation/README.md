@@ -147,7 +147,8 @@ show as your messages and are not repeated.
 2. **Install.** Install the `grimoire@mephistopheles4` plugin (required for the
    mod that relays `[voice]` messages into chat and draws the mic band), then
    type `/incantation install` in a session. The voice page opens on the setup: pick
-   the hearing model, press Install (your yes to the download), then pick your mic and voice.
+   the hearing model, press Install (your yes to the download), then pick your mic and voice. The Voice step also adds
+   other languages, each with its size beside its own **Add**.
 3. **Start.** Type `/incantation` in any Claude Code session (including a
    brigade lead).
 

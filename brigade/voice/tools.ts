@@ -21,7 +21,7 @@ export type Tool = { name: string; title?: string; description: string; inputSch
 export const PAGE_URI = 'ui://incantation/page.html'
 
 /** The wizard's acts, as setup.ts answers them. */
-export const SETUP_ACTS = ['state', 'plan', 'install', 'progress', 'verify', 'devices', 'level', 'hear', 'voices', 'play', 'stop', 'choose'] as const
+export const SETUP_ACTS = ['state', 'plan', 'install', 'progress', 'verify', 'devices', 'level', 'hear', 'voices', 'play', 'stop', 'choose', 'add', 'remove', 'pick'] as const
 
 /** The longest line that the listener speaks. */
 export const MAX_LINE = 800
@@ -112,12 +112,13 @@ export const PAGE_TOOLS: Tool[] = [
   appOnly('voice_stop', 'Closes the mic.'),
   appOnly('voice_chats', 'Who is in the voice room and who can join. Brings one in by its id, or takes one out by its name.', {}, { add: { type: 'string', maxLength: 64 }, remove: { type: 'string', maxLength: 48 } }),
   appOnly('voice_popout', 'Opens this page in the browser, served by the voice server, after the owner pressed for it.'),
-  appOnly('voice_setup', 'Sets up voice: the plan, the install, the mic and its level, a heard line, the voices and Play, and the choice.', { act: { type: 'string', enum: [...SETUP_ACTS] } }, {
+  appOnly('voice_setup', 'Sets up voice: the plan, the install, the mic and its level, a heard line, the voices and Play, the languages to add or remove, and the choice.', { act: { type: 'string', enum: [...SETUP_ACTS] } }, {
     after: { type: 'string', maxLength: 9 },
     hearing: { type: 'string', enum: ['parakeet', 'cohere'] },
     mic: { type: 'string', maxLength: 3 },
     stamp: { type: 'string', maxLength: 16 },
     voice: { type: 'string', maxLength: 24 },
+    language: { type: 'string', maxLength: 16 },
   }),
   appOnly('voice_settings', 'Reads, updates, resets, or previews Wisp voice settings.', {}, {
     name: { type: 'string', maxLength: 24 },
@@ -206,7 +207,8 @@ export const REFUSED = {
   popoutTool: 'Refused: this page in the browser has no such tool.\nNEXT: Use the Incantation page in the app.',
   setupFailed: 'Refused: setup did not answer.\nNEXT: Try again, and type /incantation install in a chat when it fails again.',
   setupInstalling: 'Refused: the download is already running.\nNEXT: Follow it on the Download step.',
-  setupPlaying: 'Refused: a voice is playing.\nNEXT: Wait for it to end, then press Play again.',
+  setupAdding: 'Refused: a language is being added or removed.\nNEXT: Wait for it to end, then press again.',
+  setupPlaying: 'Refused: a voice is playing.\nNEXT: Wait for it to end, then press again.',
   setupVoiceOn: 'Refused: voice is on, and it holds the mic and the speaker.\nNEXT: Stop voice, then try again.',
 }
 

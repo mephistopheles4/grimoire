@@ -17,7 +17,7 @@ import { constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSyn
 import { release as osRelease } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureFolder, stateDir, writeWhole } from '../lib.mjs';
+import { ensureFolder, pickedVoicePath, stateDir, writeWhole } from '../lib.mjs';
 import { RATE_BYTES_PER_S, download, findUv, freeBytes, hashFile, makeTransport, mb, namedEnv, platformKey, pythonGap, renameWithRetry, runtimeDir, sizeOf, uvArgs, walkFiles } from './install.mjs';
 import { PYTHON, SOURCES } from './pins.mjs';
 import { POCKET_PINS } from './pocket-pins.mjs';
@@ -98,6 +98,16 @@ export function voicesHere(home, language) {
     const rel = `voices/${id}.safetensors`;
     return here.has(rel) && sizeOf(at(dirOf(home, language.id), rel)) === here.get(rel);
   });
+}
+
+/** The voice a language speaks with: the picked one when it is on disk, else the first that is.
+ *  @param {string} home @param {{ code: string }} language @param {string[]} here */
+export function pickedVoice(home, { code }, here) {
+  try {
+    const picked = readFileSync(pickedVoicePath(home, code), 'utf8').trim();
+    if (here.includes(picked)) return picked;
+  } catch {}
+  return here[0];
 }
 
 // The files an add puts there for a language: the model, its first voice, and each voice already here.
@@ -184,6 +194,15 @@ function isAlive(pid) {
   }
 }
 
+// The downloads of an add that `signal` can end.
+const endable = (transport, signal) => async (...asked) => {
+  if (signal?.aborted) throw new Error('ended');
+  const res = await transport(...asked);
+  if (signal?.aborted) res.body?.destroy?.();
+  else signal?.addEventListener('abort', () => res.body?.destroy?.(), { once: true });
+  return res;
+};
+
 /** Adds a language, or builds it anew when it or the layer is damaged or outdated. `o` is what installRuntime takes, and
  *  `language`. Returns { lines, code }: one line, `<id> ok` or `<id> failed <why>`. A failure leaves what was there as it was.
  *  @param {{ language: Language, [option: string]: any }} o */
@@ -215,7 +234,7 @@ export async function addLanguage(o) {
   const build = {
     async [id](next) {
       const files = filesOf(home, language);
-      const transport = o.transport ?? makeTransport();
+      const transport = endable(o.transport ?? makeTransport(), o.signal);
       for (const file of files) {
         const [rel, urlPath, size, sha256] = file;
         const out = at(next, rel);
@@ -233,7 +252,7 @@ export async function addLanguage(o) {
     async [LAYER](next) {
       const cache = join(next, 'cache');
       const env = namedEnv(o.env ?? {}, { UV_CACHE_DIR: cache }, platform);
-      const run = args => o.runUv(uv, args, { cwd: next, env });
+      const run = args => o.runUv(uv, args, { cwd: next, env, signal: o.signal });
       // No Python is fetched: the plan names no host for one, and the English layer already brought it.
       if ((await run([...uvArgs.venv(join(next, 'env')), '--relocatable', '--no-python-downloads'])).code !== 0) return { why: `venv: when uv has no Python ${PYTHON.version} of its own, run setup.mjs runtime install first` };
       // Compiled now: a load takes 10 s without it and 5 s with it, and nothing writes there later.
@@ -253,9 +272,12 @@ export async function addLanguage(o) {
     for (const part of plan.needs) {
       ensureFolder(nextOf(part));
       const { why, ...list } = await build[part](nextOf(part));
+      if (o.signal?.aborted) return end('it was stopped');
       if (why) return end(why);
       writeWhole(join(nextOf(part), LIST), `${JSON.stringify(list)}\n`);
     }
+    // Voice may have started since, and it holds what is replaced here open. A first add replaces nothing.
+    if (plan.needs.some(part => existsSync(dirOf(home, part))) && (await o.isVoiceOn?.())) return end('voice was started meanwhile');
     // Both are whole before either takes its place, the layer first: cut off there, a first add leaves no language.
     for (const part of [...plan.needs].reverse()) {
       if (existsSync(dirOf(home, part))) renameWithRetry(dirOf(home, part), oldOf(part));
@@ -282,14 +304,17 @@ export async function addLanguage(o) {
 
 /** Deletes a language's three folders, and with the last language the layer. `ok`, `absent`, or `failed` when a link stands
  *  there or a file is in use. */
-export function removeLanguage(home, { id }) {
+export function removeLanguage(home, { id, code }) {
   const folders = foldersOf(home, id);
   try {
     if (!isAllOurs(home, LAYER, id)) return 'failed';
+    // The layer alone counts too: it is what a remove leaves when it fails after the language's own folders.
     const isHere = folders.some(f => existsSync(f));
+    const hadAny = existsSync(pocketDir(home));
     for (const folder of folders) remove(folder);
+    rmSync(pickedVoicePath(home, code), { force: true }); // added again, it starts with its own first voice
     tidy(home);
-    return isHere ? 'ok' : 'absent';
+    return isHere || (hadAny && !existsSync(pocketDir(home))) ? 'ok' : 'absent';
   } catch {
     return 'failed';
   }
@@ -306,6 +331,11 @@ export async function fetchVoice({ home, language, id, transport = makeTransport
   const to = at(dirOf(home, language.id), rel);
   const out = `${to}.${randomUUID()}.partial`;
   try {
+    // What a Play that was ended left: none runs this long.
+    for (const name of readdirSync(dirname(to)).filter(n => n.endsWith('.partial'))) {
+      const left = join(dirname(to), name);
+      if (Date.now() - (statSync(left, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) > 600_000) rmSync(left, { force: true });
+    }
     if (!(await download({ src: 'hf', urlPath, size, sha256, out, transport, origins })).ok) return false;
     renameWithRetry(out, to);
     // Read again: another voice may have come in meanwhile.
