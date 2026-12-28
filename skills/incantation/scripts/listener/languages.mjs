@@ -47,7 +47,7 @@ export function makeLanguages(voice, parts) {
       lost.add(code);
       ready.delete(code);
     }
-    tell(gone.includes(lang) ? lang : gone[0]);
+    tell(gone.includes(lang) ? lang : gone.find(code => loading.has(code)) ?? gone[0]);
   };
   // A muted voice, or a person who talks on, can keep it from playing: the next turn in that language tries again.
   const tell = lang => parts.speak.sayOwn(lostLine(dataOf(lang)), () => saidLost.has(lang), { starts: () => saidLost.add(lang) });
@@ -65,7 +65,7 @@ export function makeLanguages(voice, parts) {
   /** A turn that is kept. The first one in an added language loads its voice. */
   const heard = lang => {
     if (lang === null) return;
-    if (loading.size && pocket().isOver()) lose(last);
+    if (loading.size && pocket().isOver()) lose(lang);
     last = lang;
     const part = partOf(lang);
     if (!part) return;
@@ -113,9 +113,11 @@ export function makeLanguages(voice, parts) {
     if (!loading.size) return withoutWorker();
     await Promise.all(loading.values());
     if (ready.size) {
-      const lang = wordsOf(text).length <= SHORT ? last : await pocket().which(text);
+      const isShort = wordsOf(text).length <= SHORT;
+      const lang = isShort ? last : await pocket().which(text);
       if (pocket().isOver()) lose(last);
       else if (speaks(lang)) return lang;
+      else if (!isShort && lost.has(lang)) return null;
     }
     return withoutWorker();
   };

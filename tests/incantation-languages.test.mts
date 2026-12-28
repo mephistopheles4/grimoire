@@ -235,6 +235,11 @@ test('GRIM-823: while it thinks, a French talk hears the preset\'s French words,
     await r.hears(fr('bonjour'));
     await r.chat("Bonjour, qu'est-ce que je fais pour toi ?", 'estelle');
     if (plays) await until(() => r.part.cues === FRENCH_CUES.crisp.length, 'the French words are made');
+    if (plays) {
+      // The settings change, and the new French words are still being made: the old ones play, not English ones.
+      r.part.say = () => new Promise(() => {});
+      assert.equal(await cli(r.home, 'reload'), 'reloaded\n');
+    }
     await r.hears(fr('regarde le build'));
     r.push(1000, 100);
     assert.equal(await cli(r.home, 'ping'), 'alive\n');

@@ -167,6 +167,13 @@ test('an update that fails leaves the language that was there, and one that pass
     assert.deepEqual(await b.add({ language: newer, ...over }), { lines: [`french failed ${why}`], code: 1 }, what);
     assert.deepEqual([b.state(), b.folders(), b.english()], ['ok', ['french', 'py'], 'as it was'], what);
   }
+  // The layer has taken its place, and then the model's folder can't be renamed: both are the old ones again.
+  const blocks = async (f: string, args: string[], o: any) => {
+    mkdirSync(join(pocketDir(b.home), 'french.old', 'in the way'), { recursive: true });
+    return b.base.runUv(f, args, o);
+  };
+  assert.deepEqual(await b.add({ language: newer, lockDir: newLock, transport: b.serve(texts), runUv: blocks }), { lines: ['french failed a folder could not be written, or a file in it is in use'], code: 1 });
+  assert.deepEqual([b.state(), b.folders()], ['ok', ['french', 'french.old', 'py']]);
   b.asked.length = 0;
   assert.equal((await b.add({ language: newer, transport: b.serve(texts) })).code, 0);
   assert.equal(b.asked.length, 1, 'only the model that changed is fetched');

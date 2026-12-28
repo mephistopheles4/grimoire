@@ -242,6 +242,7 @@ export async function addLanguage(o) {
       return { stamp: layerStamp(key, pins, o.lockDir), files: walkFiles(join(next, 'env')).sort().map(rel => [`env/${rel}`, statSync(at(join(next, 'env'), rel)).size]) };
     },
   };
+  const swapped = [];
   try {
     for (const folder of [stateDir(home), runtimeDir(home), pocketDir(home)]) ensureFolder(folder);
     for (const part of plan.needs) {
@@ -255,15 +256,20 @@ export async function addLanguage(o) {
       if (why) return end(why);
       writeWhole(join(nextOf(part), LIST), `${JSON.stringify(list)}\n`);
     }
-    // Both are whole before either takes its place.
-    for (const part of plan.needs) {
+    // Both are whole before either takes its place, the layer first: cut off there, a first add leaves no language.
+    for (const part of [...plan.needs].reverse()) {
       if (existsSync(dirOf(home, part))) renameWithRetry(dirOf(home, part), oldOf(part));
       renameWithRetry(nextOf(part), dirOf(home, part));
-      // The new one is in place: an old one that cannot go yet, for a file still open, goes at the next add or remove.
-      removeOld(part);
+      swapped.push(part);
     }
+    // An old one that cannot go yet, for a file still open, goes at the next add or remove.
+    plan.needs.forEach(removeOld);
     return end();
   } catch {
+    // The one that took its place already goes again, and `settle` puts the old one back.
+    for (const part of swapped) {
+      try { remove(dirOf(home, part)); } catch {}
+    }
     return end('a folder could not be written, or a file in it is in use');
   } finally {
     for (const part of plan.needs) {

@@ -146,7 +146,7 @@ export function makeCues(voice, parts) {
       }
     }
     if (isStale()) return;
-    cues[by] = { clips, keys, last: -1, others: {} };
+    cues[by] = { clips, keys, last: -1, others: cues[by].others ?? {} }; // the old ones play until theirs are made
     cueEchoKeys = new Set([...texts, ...parts.languages.ready().flatMap(lang => cueTextsIn(state.settings, lang))].map(cueKey).filter(Boolean));
     for (const lang of parts.languages.ready()) await makeCuesIn(lang, by);
   };
