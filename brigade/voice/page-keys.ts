@@ -55,6 +55,8 @@ export function openPageKeys(folder: string, { now = Date.now, failed = () => {}
     try {
       renameSync(file, join(folder, PAGE_KEYS_BAD))
     } catch (problem) {
+      // The keys it may hold count again after a restart, so they have not ended yet.
+      isSaved = false
       failed('page keys', problem)
     }
     return []
@@ -115,9 +117,7 @@ export function openPageKeys(folder: string, { now = Date.now, failed = () => {}
     },
     end: id => endAllBut(keys.filter(({ hash }) => hash !== id)),
     clear: () => endAllBut([]),
-    settle() {
-      if (!isSaved) save()
-    },
+    settle: () => isSaved || save(),
     endIfMoved(at) {
       if (keys.length === 0 || at === port) return false
       endAllBut([])

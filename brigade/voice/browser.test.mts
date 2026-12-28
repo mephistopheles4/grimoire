@@ -1522,6 +1522,32 @@ test('incantation C167: a typed sign-out that could not be saved says so', async
   assert.deepEqual(await mod({ signOut: { session: CHAT } }), { said: VOICE_PAGE_SAYS.signOutUnsaved });
 });
 
+test('incantation C167: a key whose end is not saved is not called ended until it is', async () => {
+  const { place, origin, key, mod, signIn } = await serveKept();
+  // Another browser's key keeps the port open.
+  await mod({ open: { session: CHAT } });
+  await (await signIn()).call('voice_keep');
+  const file = join(place.folder, 'page-keys.json');
+  rmSync(file);
+  mkdirSync(join(file, 'in the way'), { recursive: true });
+  const signOut = async () => (await ask(origin, '/sign-out', { key })).status;
+  assert.equal(await signOut(), 500);
+  assert.equal(await signOut(), 500, 'the second press');
+  assert.equal((await ask(origin, '/sign-in', { key })).status, 500);
+  rmSync(file, { recursive: true });
+  assert.equal(await signOut(), 401);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).keys.length, 1);
+});
+
+test('incantation C167: a page that closed goes with the last key', async () => {
+  const { mod, links, origin, key } = await serveKept();
+  await mod({ open: { session: CHAT } });
+  const { token } = (await ask(origin, '/sign-in', { code: links.at(-1)!.hash.slice(1) })).given;
+  assert.equal((await ask(origin, '/leave', {}, { token })).status, 204);
+  assert.equal((await ask(origin, '/sign-out', { key })).status, 204);
+  await waitFor(async () => !(await isUp(origin)), 'the port is closed');
+});
+
 test('incantation C166: a page whose browser has gone silent keeps no key out', async t => {
   let now = Date.now();
   t.mock.method(Date, 'now', () => now);

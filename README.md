@@ -670,7 +670,9 @@ it.
   Brigade panel is open, the service asks GitHub about the pull requests on that roster
   through your `gh`.
 - **What it listens on.** While the Brigade panel is open in a browser, the
-  service listens on `127.0.0.1` for that one page.
+  service listens on `127.0.0.1` for that one page. It does the same for the Incantation
+  page, and once a browser keeps a sign-in for that page, for as long as the service runs
+  ([ADR 0101](docs/adr/0101-the-incantation-page-may-keep-a-sign-in.md)).
 - **Test copies.** A checkout you load as a plugin, one with a `.git` at its root, gets
   a service of its own with its files in `.grimoire/brigade-test-<id>/`, so you can try
   a version beside the installed one. That folder stays until you delete it. A checkout

@@ -84,6 +84,14 @@ test('incantation C167: a file that does not read is set aside, and a changed po
   assert.deepEqual([keys.endIfMoved(PORT + 1), keys.any(), openPageKeys(at).any()], [true, false, false]);
 });
 
+test('incantation C167: a file that can be neither read nor set aside is written anew by a sign-out', () => {
+  const at = folder();
+  mkdirSync(join(at, PAGE_KEYS_BAD, 'in the way'), { recursive: true });
+  writeFileSync(join(at, PAGE_KEYS_FILE), 'not JSON');
+  assert.equal(openPageKeys(at).clear(), true);
+  assert.deepEqual(JSON.parse(readFileSync(join(at, PAGE_KEYS_FILE), 'utf8')).keys, []);
+});
+
 test("incantation C168: the page's port and the pop-out's are never the same number, whichever is picked first", () => {
   const from = (...ports: number[]) => () => ports.shift()!;
   const page = folder();

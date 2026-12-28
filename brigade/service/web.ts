@@ -39,8 +39,8 @@ export type KeptSignIns = {
   end(id: string): boolean
   /** The same for all. */
   clear(): boolean
-  /** Saves again what could not be saved before. */
-  settle(): void
+  /** Saves again what could not be saved before. Answers whether all is saved now. */
+  settle(): boolean
 }
 
 export type WebOptions = {
@@ -220,7 +220,8 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
 
   /** Ends the pages whose key has ended, and the server that stood for the last one. */
   function endLapsed(): void {
-    for (const door of [...doors]) if (door.key !== undefined && !keys?.has(door.key)) door.end()
+    // A page whose window has closed waited for a key to take its place, and with none left nothing would.
+    for (const door of [...doors]) if (door.key === undefined ? door.hasLeft && !keys?.any() : !keys?.has(door.key)) door.end()
     if (keptAt) closeUnused(keptAt)
   }
 
@@ -260,11 +261,16 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
     return door.token
   }
 
+  /** A browser drops its key on a 401. While an end is not saved, that key counts again after a restart, so it hears a 500 and asks again. */
+  function replyUnknown(response: ServerResponse): Promise<void> {
+    return reply(response, (keys?.settle() ?? true) ? 401 : 500)
+  }
+
   function answerSignIn(at: Listener, body: string, response: ServerResponse): Promise<void> {
     const { code, key, take } = (parsed(body) ?? {}) as { code?: unknown; key?: unknown; take?: unknown }
     if (keys && typeof key === 'string') {
       const id = keys.find(key)
-      if (id === undefined) return reply(response, 401)
+      if (id === undefined) return replyUnknown(response)
       keys.used(id, true)
       // A website can make the browser open this page, so a key alone ends no other one that is still there (ADR 0101).
       if (take !== true && [...doors].some(door => isSignedIn(door) && !isGone(door))) return replyJson(response, { elsewhere: true })
@@ -285,7 +291,7 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
   async function signOut(door: Door | undefined, body: string, response: ServerResponse): Promise<void> {
     const { key } = (parsed(body) ?? {}) as { key?: unknown }
     const kept = typeof key === 'string' ? keys?.find(key) : undefined
-    if (!door && kept === undefined) return reply(response, 401)
+    if (!door && kept === undefined) return replyUnknown(response)
     let isSaved = true
     for (const id of new Set([door?.key, kept])) if (id !== undefined && keys?.end(id) === false) isSaved = false
     const answer = reply(response, isSaved ? 204 : 500)

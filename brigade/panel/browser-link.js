@@ -2,7 +2,7 @@
 // on when it is loaded again. The rest is in browser.js.
 //
 // With `keepsSignIn`, the browser may also keep a key for this address, port included, which signs the page in with no link
-// (ADR 0101). It is in localStorage and in the body of a sign-in alone. While another page is signed in, a key gets no token
+// (ADR 0101). It is in localStorage and in the body of a sign-in or a sign-out alone. While another page is signed in, a key gets no token
 // until the person presses **Use it here**: `isElsewhere` says so, and `useHere` is that press.
 function connectHost(page) {
   'use strict';
