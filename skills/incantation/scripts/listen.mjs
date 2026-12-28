@@ -489,6 +489,8 @@ export async function startListener(options = {}) {
     Promise.all([warmed, ownVoiceInTime]).then(
       ([ms, isInTime]) => {
         if (state.finished) return;
+        state.isReady = true;
+        parts.show.writeSpeakers();
         notices.set('ready', `ready ${ms} voice ${state.engine.ownVoice?.() ?? state.settings.profile}`);
         if (!state.everWaited) state.relayTimer = setTimeout(() => finish('relay'), knobs.relayWaitMs);
         parts.deliver.serve();

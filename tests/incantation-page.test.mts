@@ -498,7 +498,7 @@ test('I7 and I21: the mutes send what their words say, and a refused press shows
   assert.deepEqual(callsOf('voice_mute').map(({ act }: any) => act), ['mute', 'unmute', 'unmute-voice']);
   app.tools.voice_mute = () => ({ refused: REFUSED.failed });
   await press('Unmute the mic');
-  assert.ok(seen().includes(REFUSED.failed));
+  assert.ok(seen().includes(REFUSED.failed.replace('\nNEXT: ', ' ')));
   app.tools.voice_mute = () => ({ said: 'failed' });
   await press('Unmute the mic');
   assert.match(seen(), /No answer came\. It may have worked, so look before you press again\./);
@@ -542,7 +542,7 @@ test('a start that is refused says why, and one that meets a voice that still cl
   assert.match(seen(), /The last voice has not closed yet\. Press again in a few seconds\./);
   app.tools.voice_start = () => ({ refused: REFUSED.failed });
   await press('Start listening');
-  assert.ok(seen().includes(REFUSED.failed));
+  assert.ok(seen().includes(REFUSED.failed.replace('\nNEXT: ', ' ')));
   assert.equal(callsOf('voice_next').length, 0);
   app.tools.voice_start = () => undefined;
   await press('Start listening');
@@ -613,8 +613,8 @@ type FakeBrowser = {
   multi?: any; chats?: any; kept: Map<string, string>; signOut?: number; reloads?: number; removing?: () => void; copied?: string; isClipboardShut?: boolean;
 };
 /** The page in a browser, signed in. `server.view` is what the Brigade service answers, and `server.status` the HTTP status it does that with. */
-async function openInBrowser(view: any, options: Partial<Parameters<typeof openDocument>[0]> = {}, { key, isApp = false }: { key?: string; isApp?: boolean } = {}) {
-  const server: FakeBrowser = { view, status: 200, kept: new Map(key === undefined ? [] : [['key', key]]), waiting: [], hear: (isOn?: boolean) => { server.waiting.shift()?.({ data: { isOn } }); return settle(); } };
+async function openInBrowser(view: any, options: Partial<Parameters<typeof openDocument>[0]> = {}, { key, isApp = false, isInstalled = false }: { key?: string; isApp?: boolean; isInstalled?: boolean } = {}) {
+  const server: FakeBrowser = { view, status: 200, kept: new Map([...(key === undefined ? [] : [['key', key]] as const), ...(isInstalled ? [['installed', 'yes']] as const : [])]), waiting: [], hear: (isOn?: boolean) => { server.waiting.shift()?.({ data: { isOn } }); return settle(); } };
   const answers: Record<string, (inputs: any) => unknown> = {
     voice_view: () => ({ data: server.view }),
     // Setup is done, unless a test says otherwise (incantation C57).
@@ -692,6 +692,49 @@ test('incantation C173: the app lists the chats, and Start listening on one asks
   assert.match(seen(), /^No chat is openStart one in Claude Code; it shows up here\./);
 });
 
+test('incantation C173: a chat that takes another one\'s place on the list gets no start from a press meant for that one', async () => {
+  const { server, callsOf, passed, root } = await openApp(appReady([HARBOUR, TIDES]));
+  const pressFirst = async () => {
+    root.querySelectorAll('button').find((one: any) => one.textContent === 'Start listening').onclick({ detail: 1 });
+    await settle();
+  };
+  await passed(1000);
+  server.view = appReady([TIDES, HARBOUR]);
+  await server.hear(false);
+  await pressFirst();
+  assert.equal(callsOf('voice_start').length, 0);
+  await passed(1000);
+  await pressFirst();
+  assert.deepEqual(callsOf('voice_start'), [{ tool: 'voice_start', chat: TIDES.chat }]);
+});
+
+test('incantation C173: a chat that has gone since is told with what to do next', async () => {
+  const { app, seen, passed, press } = await openApp(appReady([HARBOUR]));
+  app.tools.voice_start = () => ({ refused: 'That chat is not open any more.\nNEXT: Pick one that is on the list.' });
+  await passed(1000);
+  await press('Start listening');
+  assert.match(seen(), /That chat is not open any more\. Pick one that is on the list\./);
+});
+
+test('incantation C173: the app says Voice is starting until the voice is ready, and Muted when the mic is', async () => {
+  const { server, seen, passed } = await openApp(listening({ byKey: true, starting: true }));
+  assert.match(seen(), /^Voice is startingThe mic is opening/);
+  server.view = listening({ byKey: true, starting: true, mic: mic('muted') });
+  await passed(1000);
+  assert.match(seen(), /^Muted/);
+  server.view = listening({ byKey: true });
+  await passed(1000);
+  assert.match(seen(), /^Listening/);
+});
+
+test('incantation C173: a page opened later offers to keep the installed app signed in', async () => {
+  const { server, app, press, find } = await openInBrowser({ state: 'ready' }, {}, { isInstalled: true });
+  assert.equal(find('Install Incantation'), undefined);
+  app.tools.voice_keep = () => ({ data: { key: APP_KEY } });
+  await press('Keep the app signed in');
+  assert.equal(server.kept.get('key'), APP_KEY);
+});
+
 test('incantation C173: the app says that Brigade is not running once nothing answers, and goes on when it is back', async () => {
   const { server, app, seen, passed } = await openApp(appReady([HARBOUR]));
   const { voice_next: next } = app.tools;
@@ -700,7 +743,7 @@ test('incantation C173: the app says that Brigade is not running once nothing an
   server.waiting.shift()?.({ data: { isOn: false } });
   await settle();
   await passed(5000);
-  assert.match(seen(), /^Brigade is not runningIt starts with your next chat, and this page goes on by itself\./);
+  assert.match(seen(), /^Brigade is not runningIt starts with your next chat, and this page goes on by itself\.If a chat is open and this stays, type \/incantation browser default there, then press Keep the app signed in\.$/);
   assert.ok(!seen().includes('Start listening'));
   app.tools.voice_next = next ?? (() => ({ data: { isOn: false } }));
   delete app.tools.voice_view;
@@ -717,7 +760,7 @@ test('incantation C171: Sign out in the app ends it, and says so when the servic
   server.signOut = 204;
   await press('Sign out');
   assert.equal(server.kept.has('key'), false);
-  assert.match(seen(), /^This app is signed outType \/incantation browser in a chat to sign it in again\.$/);
+  assert.match(seen(), /^This app is signed outType \/incantation browser default in a chat, then press Keep the app signed in on the page that opens\.$/);
   await send('storage', { key: 'key', newValue: APP_KEY });
   assert.equal(server.reloads, 1, 'another window of this browser signed in again');
 });
@@ -743,10 +786,13 @@ test('incantation C173: Install shows once the browser can, asks it at the press
   assert.ok(find('Sign out'));
 });
 
-test('incantation C173: the Browser pane shows no Install, as no app can be installed there', async () => {
-  const { find, send } = await openInBrowser({ state: 'ready', inPane: true });
-  await send('beforeinstallprompt', { preventDefault() {}, prompt() {}, userChoice: Promise.resolve({}) });
-  assert.equal(find('Install Incantation'), undefined);
+test('incantation C173: the Browser pane and a page on a free port show no Install, as an app could not be installed or would open nothing', async () => {
+  for (const where of [{ inPane: true }, { isOffKeptPort: true }]) {
+    const { find, send } = await openInBrowser({ state: 'ready', ...where });
+    await send('beforeinstallprompt', { preventDefault() {}, prompt() {}, userChoice: Promise.resolve({}) });
+    // Not a comparison with the button itself: a failure would print the whole page.
+    assert.ok(!find('Install Incantation'), JSON.stringify(where));
+  }
 });
 
 test('claim 1: in a browser the page shows the state, the loudness and what the chat said, and no place for a heard word', async () => {

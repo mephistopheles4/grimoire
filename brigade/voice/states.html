@@ -96,7 +96,7 @@ const STATES = {
   chats: { state: 'ready', byKey: true, chats: CHATS },
   nochats: { state: 'ready', byKey: true, chats: [] },
   unconfirmed: { state: 'ready', byKey: true, chats: CHATS.slice(0, 1) },
-  appstarting: { ...on('starting', { heard: '', said: [] }), byKey: true, lines: [] },
+  appstarting: on('listening', { heard: '', said: [], lines: [], byKey: true, starting: true }),
   appon: on('listening', { heard: '', lines: TALK, byKey: true }),
   gone: { state: 'ready', byKey: true, chats: CHATS },
   signedout: { state: 'ready', byKey: true, chats: CHATS },

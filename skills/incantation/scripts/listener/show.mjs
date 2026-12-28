@@ -37,6 +37,7 @@ export function makeShow(voice, parts) {
   };
   let lastLevels = '';
   // Who is heard now, for the chips beside the creature (incantation C55): this computer's mic as `''` and each phone by its tag.
+  // `starting` stands there until the voice is ready, for the installed app's page (incantation C173).
   const speakers = new Speakers();
   let lastSpeakers = null;
   function writeSpeakers(force = false) {
@@ -44,7 +45,7 @@ export function makeShow(voice, parts) {
     const heard = [...(gate.hearing ? [''] : []), ...[...phones.values()].filter(phone => phone.gate.hearing).map(phone => phone.tag)];
     // A muted mic is heard by no one, so it is not named.
     const tags = speakers.note(heard, now).filter(tag => tag !== '' || !parts.mutes.silenced());
-    const shown = { tags, ...(parts.mutes.silenced() && { room: roomWord() }) };
+    const shown = { tags, ...(!state.isReady && { starting: true }), ...(parts.mutes.silenced() && { room: roomWord() }) };
     const body = JSON.stringify(shown);
     if (!force && body === lastSpeakers) return;
     lastSpeakers = body;

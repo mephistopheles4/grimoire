@@ -9,7 +9,7 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { clickFile, commandFile, isJoinedName, joinedFile, levelsFile, micFile, parseJoined, parseLevels, parseRoomWord, parseSpeakers, parseSpoken, speakersFile, spokenFile, startFile, voiceFile } from '../mic-view.ts'
+import { clickFile, commandFile, isJoinedName, joinedFile, levelsFile, micFile, parseJoined, parseLevels, parseRoomWord, parseSpeakers, parseSpoken, parseStarting, speakersFile, spokenFile, startFile, voiceFile } from '../mic-view.ts'
 import type { JoinedChat, MicFrame, MicWord } from '../mic-view.ts'
 import { parse } from './wire.ts'
 import { MIC_REFUSALS } from './words.ts'
@@ -74,6 +74,15 @@ export function readSpeakers(home = homedir(), now = Date.now()): string[] {
     return parseSpeakers(readSmall(speakersFile(home), MAX_SPEAKERS_BYTES), now)
   } catch {
     return []
+  }
+}
+
+/** Whether voice is on but still loading, so it says nothing yet (incantation C173). */
+export function readStarting(home = homedir(), now = Date.now()): boolean {
+  try {
+    return parseStarting(readSmall(speakersFile(home), MAX_SPEAKERS_BYTES), now)
+  } catch {
+    return false
   }
 }
 

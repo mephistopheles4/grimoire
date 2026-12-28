@@ -169,7 +169,9 @@ export async function tellHere($: EngineInterface, now: number): Promise<void> {
   if (id === toldId && Math.abs(now - toldAt) < HERE_MS) return
   ;[toldId, toldAt] = [id, now]
   const at = await place($)
-  if (at !== undefined) await ask($, at, { here: { session: at.id } })
+  const answer = at && (await ask($, at, { here: { session: at.id } }))
+  // The service did not take it, so the next beat says it again.
+  if (answer === undefined || 'refused' in answer) toldAt = -Infinity
 }
 
 /** The time of the last request that was taken. */

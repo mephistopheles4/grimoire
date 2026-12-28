@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FRESH_MS } from '../mic-view.ts';
 import { parseStart } from '../mic-view.ts';
-import { askStart, previewMic, readJoined, readMic, readSpeakers, readSpoken, reloadMic, stopMic, writeMicCommand } from './mic.ts';
+import { askStart, previewMic, readJoined, readMic, readSpeakers, readSpoken, readStarting, reloadMic, stopMic, writeMicCommand } from './mic.ts';
 
 const NOW = 1_700_000_000_000;
 const DIGITS = '000012345678765432100000';
@@ -233,6 +233,20 @@ test('a fresh speakers file gives its tags, the PC mic as an empty one, in their
   assert.deepEqual(readSpeakers(home, NOW + FRESH_MS), ['', SAM, LEES]);
   speakers([]);
   assert.deepEqual(readSpeakers(home, NOW), []);
+});
+
+// Holds incantation C173.
+test('a speakers file says that the voice is starting only while it is fresh and says so itself', () => {
+  assert.equal(readStarting(home, NOW), false, 'absent');
+  const says = (starting: unknown) => writeFileSync(join(run, 'speakers'), JSON.stringify({ stamp: NOW, tags: [], starting }));
+  says(true);
+  assert.equal(readStarting(home, NOW), true);
+  assert.deepEqual(readSpeakers(home, NOW), []);
+  assert.equal(readStarting(home, NOW + FRESH_MS + 1), false, 'stale');
+  says('true');
+  assert.equal(readStarting(home, NOW), false);
+  speakers([]);
+  assert.equal(readStarting(home, NOW), false, 'ready, or an older listener');
 });
 
 test('a stale, absent, oversized or misshapen speakers file gives no one', () => {

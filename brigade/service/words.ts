@@ -463,7 +463,7 @@ export const VOICE_PAGE_SAYS = {
   notSetUp: 'Incantation is not set up on this computer yet. Type /incantation install in the chat.',
   noChat: 'The computer does not know which chat to start voice in. Type /incantation in that chat, at the computer or over Remote Control.',
   /** On the installed app, whose list had it a moment ago. */
-  notListed: 'That chat is not open any more. Pick one that is on the list.',
+  notListed: 'That chat is not open any more.\nNEXT: Pick one that is on the list.',
   unmuted: 'That could not be passed on. Use the mic band in the chat.',
   unstopped: 'Incantation did not answer, so the mic may still be open. Look in the chat.',
   tool: 'The Incantation page has no such tool here.',

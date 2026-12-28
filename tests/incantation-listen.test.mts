@@ -16,7 +16,7 @@ import { execFile, spawn } from 'node:child_process';
 import { ask, readChannel, say, sendProgress, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { CLICK_BYTES } from '../skills/incantation/scripts/listener/channel.mjs';
-import { observeDir, oldTracePath, patchSettings, runDir, settingsPath, tracePath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
+import { observeDir, oldTracePath, patchSettings, runDir, settingsPath, speakersPath, tracePath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { messageOf, micPath, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
 import { writeMicCommand } from '../brigade/service/mic.ts';
 import { sidesAt } from '../brigade/service/stand-in.mts';
@@ -255,6 +255,19 @@ test('a warm that fails or takes too long ends it with warm', async t => {
     r.cleanup();
   }
   t.diagnostic('both ended with warm');
+});
+
+test('incantation C173: run/speakers says that the voice is starting until it is ready', async t => {
+  let warmUp = () => {};
+  const r = rig({ engineOptions: { warm: () => new Promise(done => (warmUp = () => done(42))) } });
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  const shown = () => JSON.parse(readFileSync(speakersPath(r.home), 'utf8'));
+  assert.equal(shown().starting, true);
+  warmUp();
+  assert.match(await wait(r.home), /^ready 42 /m);
+  assert.equal('starting' in shown(), false);
 });
 
 // Holds incantation C41.

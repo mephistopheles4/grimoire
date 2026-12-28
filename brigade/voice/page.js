@@ -66,7 +66,7 @@
   let micAt = 0;
   let misses = 0; // looks in a row that got no answer
   let isEnded = false; // the sign-in in a browser is over
-  let unheard = 0; // calls in a row of the one that is always open that got no answer
+  let unheard = 0; // `voice_next` calls in a row that got no answer
   let isLong = false; // the heard line has more than its four lines (I9)
   let isOpen = false;
   let isFolded = true; // the sentence in Codex (I18)
@@ -275,7 +275,7 @@
     note = undefined;
     render();
     const { data, refused } = await host.call(tool, inputs);
-    const says = data ? taken?.(data) : (refused ?? silent());
+    const says = data ? taken?.(data) : (refused?.replace('\nNEXT: ', ' ') ?? silent());
     await look();
     busy.delete(place);
     if (says) {
@@ -290,7 +290,7 @@
   /** Voice may be on from here, so Stop is there and the page goes on looking, whatever the first look says. */
   function begin() {
     drawnTurn = ++turn; // A look from before the press is out of date.
-    take({ state: 'starting', mic: null, ...nothing(), notices: [], sentence: view.sentence }, false);
+    take({ state: 'starting', mic: null, ...nothing(), notices: [], sentence: view.sentence, byKey: view.byKey }, false);
     render();
     relay();
   }
@@ -369,13 +369,13 @@
   let isWarned = false; // there is a new notice, which in a low pane scrolls away (I8)
   let isFollowing = true; // the newest line was in sight at the last drawing or scroll
 
-  // Where Start listening stands, on the page and in the window, and since when (I14, P3).
+  // Where Start listening stands, on the page and in the window, for which chat, and since when (I14, P3).
   let still;
   function placeOf() {
     const nodes = [...root.querySelectorAll('.main, .chat-start')];
     return nodes.map(node => {
       const { left, top } = node.getBoundingClientRect();
-      return `${Math.round(left + scrollX)},${Math.round(top + scrollY)}`;
+      return `${Math.round(left + scrollX)},${Math.round(top + scrollY)},${node.getAttribute('data-chat') ?? ''}`;
     }).join(' ') || undefined;
   }
   const isStill = () => still !== undefined && !isAhead(still.since + HALF_SECOND);
@@ -485,7 +485,7 @@
     starting: 'The voice warms up, which can take a minute. Wait for the greeting before you talk.',
     stopping: 'The last words are on their way to the chat.',
   };
-  const wordNow = () => (isSilent() ? 'no answer' : view.state === 'closing' ? 'stopping' : view.state === 'starting' ? 'starting' : host.isDeaf?.() && mic?.word === 'listening' ? 'no sound' : (mic?.word ?? 'on'));
+  const wordNow = () => (isSilent() ? 'no answer' : view.state === 'closing' ? 'stopping' : view.state === 'starting' || (view.starting && mic?.word !== 'muted') ? 'starting' : host.isDeaf?.() && mic?.word === 'listening' ? 'no sound' : (mic?.word ?? 'on'));
   const capital = word => word[0].toUpperCase() + word.slice(1);
 
   // --- who is speaking (I41; incantation C55) ---
@@ -742,7 +742,7 @@
   const chatRows = () => [
     h('ul', { key: 'chats', class: 'chat-rows', role: 'list' }, (view.chats ?? []).map(({ chat, name }) => h('li', { key: `chat ${chat}` },
       h('span', { class: 'name' }, showHidden(name).kids),
-      button('Start listening', () => start(chat), { key: `start ${chat}`, off: !isStill() || busy.has('start'), look: 'button chat-start', 'aria-label': `Start listening in ${name}` })))),
+      button('Start listening', () => start(chat), { key: `start ${chat}`, off: !isStill() || busy.has('start'), look: 'button chat-start', 'data-chat': chat, 'aria-label': `Start listening in ${name}` })))),
     noteAt('start'),
   ];
   async function signOut() {
@@ -778,7 +778,7 @@
   /** The installed app with voice off. */
   const picker = () => (view.chats ?? []).length === 0
     ? whole('No chat is open', h('p', {}, 'Start one in Claude Code; it shows up here.'), noteAt('start'), OTHER_APPS)
-    : whole('Start voice in a chat', h('p', {}, 'The mic stays open until you stop it, also when you close this window. What it hears goes into the chat you pick and to its model’s provider.'), chatRows(), OTHER_APPS);
+    : whole('Start voice in a chat', h('p', {}, 'The mic stays open until you stop it, also when you close this window. What it hears goes into the chat you pick and to its model’s provider. It can also reach claude.ai and the devices signed in there, and a Brigade member’s lead.'), chatRows(), OTHER_APPS);
   const OTHER_APPS = h('p', { key: 'other-apps', class: 'soft' }, 'Codex and Antigravity chats start voice in their own page.');
 
   const PARTS = {
@@ -825,10 +825,10 @@
 
   function page() {
     const server = isBrowser ? 'Brigade service' : 'voice server';
-    if (isEnded && (host.isSignedOut?.() || install?.isApp())) return whole('This app is signed out', h('p', {}, `Type ${typed} browser in a chat to sign it in again.`));
+    if (isEnded && (host.isSignedOut?.() || install?.isApp())) return whole('This app is signed out', h('p', {}, `Type ${typed} browser default in a chat, then press Keep the app signed in on the page that opens.`));
     if (isEnded) return whole('This page has ended', h('p', {}, 'Press Open page in the chat’s mic band, or type /incantation browser default. If voice is on, it stays on.'));
     if (host.isElsewhere?.()) return whole('Voice is open in another window.', button('Use it here', () => isJustUp() || host.useHere(), { key: 'here', look: 'button main' }));
-    if (isGone()) return whole('Brigade is not running', h('p', {}, 'It starts with your next chat, and this page goes on by itself.'), h('p', { class: 'soft' }, `With a chat open, type ${typed} browser there to sign this app in again.`));
+    if (isGone()) return whole('Brigade is not running', h('p', {}, 'It starts with your next chat, and this page goes on by itself.'), h('p', { class: 'soft' }, `If a chat is open and this stays, type ${typed} browser default there, then press Keep the app signed in.`));
     if (!view) {
       if (misses > 0) return whole(host.noView?.().title ?? `The ${server} does not answer`, againButton());
       return !isAhead(openedAt + HALF_SECOND) && whole('Incantation', h('p', { class: 'soft' }, `Connecting to the ${server}.`));

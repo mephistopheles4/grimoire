@@ -19,7 +19,7 @@ import { basename, join, posix, win32 } from 'node:path';
 import { DEFAULTS } from '../service/names.ts';
 import { makeOpener, systemFolder, unixEnv } from '../service/opener.ts';
 import { startService } from '../service/service.ts';
-import { browser, connect, sidesAt, whyOf } from '../service/stand-in.mts';
+import { browser, checkout, connect, request, sidesAt, standIn, whyOf } from '../service/stand-in.mts';
 import { KEEP_REFUSALS, SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS, voiceListRefusal } from '../service/words.ts';
 import { Duplex, PassThrough } from 'node:stream';
 import { takeSocket } from '../service/sound-socket.ts';
@@ -62,13 +62,13 @@ const { ws: WS } = await loadBrigadeDeps();
 /** The page's own options, as the service takes them. */
 type Web = NonNullable<Parameters<typeof startService>[0]['web']>;
 /** A service, the mod of one chat on it, and a listener's files. */
-async function serve({ platform, web = {} }: { platform?: string; web?: Web } = {}) {
+async function serve({ platform, web = {}, harnesses }: { platform?: string; web?: Web } & Pick<Parameters<typeof startService>[0], 'harnesses'> = {}) {
   const folder = join(work, String(places++));
   const run = join(folder, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-voice-page-${process.pid}-${places}` : join(folder, 's') };
   const inBrowser = browser(platform);
-  const service = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: { ...inBrowser.web, ...web }, home: folder });
+  const service = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: { ...inBrowser.web, ...web }, home: folder, ...(harnesses && { harnesses }) });
   const who = await connect(place, { folder: work });
   open.push(() => (who.close?.(), service!.close()));
   return {
@@ -1611,7 +1611,7 @@ async function chatIn(place: Awaited<ReturnType<typeof serve>>['place'], folder:
 const THIRD = '3f2504e0-4f89-41d3-9a0c-0305e82c3303';
 
 test('incantation C173: the app lists the chats that can take a start, hears of each that comes or goes, and starts voice in the one picked', async () => {
-  const { mod, origin, byKey, place, run, on, off, page } = await serveKept();
+  const { mod, service, origin, byKey, place, run, on, off, page } = await serveKept();
   const { token } = (await byKey({ take: true })).given;
   const view = async () => (await callAs(origin, token, 'voice_view')).given.data;
   const start = async (inputs: object) => (await callAs(origin, token, 'voice_start', inputs)).given;
@@ -1619,11 +1619,20 @@ test('incantation C173: the app lists the chats that can take a start, hears of 
   const own = { chat: CHAT, name: basename(work) };
   assert.deepEqual((await view()).chats, [own]);
 
-  // The page's open call answers at once, not at the end of its wait.
-  const held = callAs(origin, token, 'voice_next', OFF);
+  // The page's open call answers at once, not at the end of its wait: a phone's, which began before it, is still open then.
+  const wait = async () => {
+    const order: string[] = [];
+    void service!.voice.page({ tool: 'voice_next', inputs: OFF }).then(() => order.push('phone'));
+    const held = callAs(origin, token, 'voice_next', OFF).then(answer => (order.push('page'), answer));
+    // Answered after the call above has come in.
+    await view();
+    return { held, order };
+  };
+  const { held, order } = await wait();
   const harbour = await chatIn(place, join(work, 'harbour'));
   assert.deepEqual(await harbour.mod({ here: { session: OTHER } }), {});
   assert.deepEqual((await comes(held, 'the wait ends')).given, { data: { isOn: false } });
+  assert.deepEqual(order, ['page']);
   assert.deepEqual((await view()).chats, [own, { chat: OTHER, name: 'harbour' }]);
 
   assert.deepEqual(await start({ chat: OTHER }), { data: {} });
@@ -1641,7 +1650,10 @@ test('incantation C173: the app lists the chats that can take a start, hears of 
   await harbour.mod({ here: { session: THIRD } });
   assert.deepEqual((await view()).chats.slice(1), [{ chat: THIRD, name: 'harbour' }]);
 
+  const leaving = await wait();
   await harbour.end();
+  assert.deepEqual((await comes(leaving.held, 'the wait ends')).given, { data: { isOn: false } });
+  assert.deepEqual(leaving.order, ['page']);
   await twin.end();
   await waitFor(async () => (await view()).chats.length === 1, 'the chats that ended are off the list');
   assert.deepEqual(await start({ chat: THIRD }), { refused: VOICE_PAGE_SAYS.notListed });
@@ -1656,16 +1668,48 @@ test('incantation C173: the app lists the chats that can take a start, hears of 
   assert.equal((await callAs(origin, linked, 'voice_view')).given.data.chats, undefined);
 });
 
+test('incantation C173: a chat goes by the name that Brigade shows, and a Claude Code member is on the list where another app\'s is not', async () => {
+  const { who, origin, byKey, place, run } = await serveKept({ harnesses: new Map([['stand-in', standIn()]]) });
+  const { token } = (await byKey({ take: true })).given;
+  const folder = checkout(join(work, 'berth'));
+  assert.match(await who.call('start', request({ folder, name: 'worker' })), /worker/);
+  const records = join(place.folder, 'records');
+  const [{ id }] = readdirSync(records).map(file => JSON.parse(readFileSync(join(records, file), 'utf8'))).filter(record => record.name === 'worker');
+  const member = await connect(place, { folder, member: id });
+  open.push(() => member.close());
+  const here = async () => JSON.parse(await member.call('status', { engine: { config: work, voice: { here: { session: OTHER } } } }));
+  member.client({ ui: false, page: true, name: 'codex' });
+  assert.match((await here()).refused, new RegExp(SEAT_REFUSALS.client));
+  member.client({ ui: false, page: true, name: 'claude-code' });
+  assert.deepEqual(await here(), {});
+  const { chats } = (await callAs(origin, token, 'voice_view')).given.data;
+  assert.deepEqual(chats, [{ chat: CHAT, name: basename(work) }, { chat: OTHER, name: 'worker' }]);
+  assert.deepEqual((await callAs(origin, token, 'voice_start', { chat: OTHER })).given, { data: {} });
+  assert.equal(readFileSync(join(run, 'start'), 'utf8').trim().split(' ')[1], OTHER);
+});
+
+test('incantation C173: the app hears that the voice is still starting, and a page of a link does not', async () => {
+  const { mod, page, origin, byKey, run, on } = await serveKept();
+  await mod({ started: { session: CHAT } });
+  on();
+  writeFileSync(join(run, 'speakers'), JSON.stringify({ stamp: Date.now(), tags: [], starting: true }));
+  assert.equal((await page.call('voice_view')).data.starting, undefined);
+  const { token } = (await byKey({ take: true })).given;
+  assert.equal((await callAs(origin, token, 'voice_view')).given.data.starting, true);
+  writeFileSync(join(run, 'speakers'), JSON.stringify({ stamp: Date.now(), tags: [] }));
+  assert.equal((await callAs(origin, token, 'voice_view')).given.data.starting, undefined);
+});
+
 test('incantation C173: the app has the lines of the chat that voice is on in, whichever it is, and its room', async () => {
   const { mod, origin, byKey, on, off } = await serveKept();
   const { token } = (await byKey({ take: true })).given;
-  const lines = async () => (await callAs(origin, token, 'voice_view')).given.data.lines?.map(({ text }: { text: string }) => text);
+  const lines = async () => (await callAs(origin, token, 'voice_view')).given.data.lines;
   const room = async () => (await callAs(origin, token, 'voice_chats')).given;
   assert.deepEqual(await room(), { refused: voiceListRefusal('voice-off') });
   on();
   await mod({ started: { session: OTHER } });
   await mod({ heard: { session: OTHER, text: '[voice] a line of that chat' } });
-  assert.deepEqual(await lines(), ['a line of that chat']);
+  assert.deepEqual(await lines(), [{ from: 'mic', who: 'You', text: 'a line of that chat' }]);
   assert.ok(Array.isArray((await room()).data.chats));
   off();
   assert.equal(await lines(), undefined, 'voice is off');
@@ -1705,6 +1749,7 @@ test('incantation C172: with the port busy no key is made, and the command says 
   const page = await again.signIn();
   assert.notEqual(page.origin, origin);
   assert.equal((await page.call('voice_keep')).refused, KEEP_REFUSALS.offPort);
+  assert.equal((await page.call('voice_view')).data.isOffKeptPort, true, 'so the page offers no install');
 
   writeFileSync(join(place.folder, 'page-port.json'), 'not a port');
   assert.equal((await mod({ open: { session: CHAT } })).said, `${VOICE_PAGE_SAYS.opened} ${VOICE_PAGE_SAYS.movedPort}`);

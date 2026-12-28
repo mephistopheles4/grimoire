@@ -259,6 +259,19 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
+  // Holds incantation C173.
+  test('a chat that no service heard says so again at the next beat, not 30 seconds later', async ($, on) => {
+    const w = world(on)
+    w.service = 'gone'
+    const band = await chat($, w)
+    await pass(w, 2250)
+    expect(w.here).toEqual([])
+    w.service = 'answers'
+    await pass(w, 4500)
+    expect(w.here).toEqual([w.sid])
+    await finish($, w, band)
+  })
+
   // Holds incantation C48.
   test('GRIM-619: voice that starts again, and voice that a reload takes up, name the page by the key the service gave with it', async ($, on) => {
     // What the engine's state holds after the reload. A key kept in the module alone would be lost there.

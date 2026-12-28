@@ -34,8 +34,8 @@ the port opens with a link and closes with its page.
 - **The port is this page's alone.** The browser keeps the key by the address, port
   included. No other page that grimoire serves may listen there, so the pop-out of Codex and
   Antigravity has a kept port of its own.
-- **A busy port is not moved from.** While it is busy, a link opens on a free port, and no key
-  is made there. The service tries the kept port again every 30 seconds.
+- **A busy port is not moved from.** While it is busy, a link opens on a free port, and there no key
+  is made and no **Install Incantation** is shown. The service tries the kept port again every 30 seconds.
 
 **What it costs.**
 
@@ -45,13 +45,15 @@ the port opens with a link and closes with its page.
   it can use a page that is open now, and can also make one, with no press.
 - Removing the app from the browser tells the service nothing. Its key ends by one of the
   ways above.
-
-- The app reaches further than a page opened by a link. The provider of the chat picked gets what is said.
+- The app reaches further than a page opened by a link: any chat that holds voice, its voice room, and a start in
+  any open chat. The provider of the chat picked gets what is said, and the words can also reach claude.ai, the
+  devices signed in there, and a Brigade member's lead.
+- A page opened by a link can make a key, so whatever acts in one, the Browser pane's included, can come to that reach.
 - With the browser's sync on, the browser saves the app's name and address, port included, to
   that browser account, and offers the app on the person's other computers, where nothing answers. The key
   is not part of it.
 
-All but the third wait for the owner's own word, at the merge that brings them.
+All of these but the app's removal wait for the owner's own word, at the merge that brings them.
 
 **What was not chosen:**
 
@@ -65,3 +67,5 @@ All but the third wait for the owner's own word, at the merge that brings them.
 
 - 2026-12-28: until this decision the pop-out of Codex and Antigravity used the page's own
   port. With a port of its own, the browser asks for the mic there once more.
+- 2026-12-28: the lead of this work chose that the app has the voice room's list with **Add** and **Remove**, as a
+  joined phone has it, and that the Browser pane may make a key but shows no **Install Incantation**.

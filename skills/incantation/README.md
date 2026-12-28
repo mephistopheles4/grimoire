@@ -193,8 +193,8 @@ stop there, and start voice again with **Start listening**.
   icon then opens it in a window of its own, with no link. With voice off it lists the Claude Code chats that
   are open here, each with **Start listening**. With voice on it shows what is said in whichever
   chat has voice, and **Multiplayer voice** can add and remove chats there. Opening it starts nothing and takes no mic.
-  - **Sign out** in the app ends its sign-in, and `/incantation browser sign-out` ends every one. After
-    either, `/incantation browser` opens a page with **Keep the app signed in**.
+  - **Sign out** in the app ends its sign-in, and `/incantation browser sign-out` ends every one. To
+    sign the app in again, type `/incantation browser default` and press **Keep the app signed in** there.
   - Removing the app from the browser does not end its sign-in. Sign out first.
   - With your browser's sync on, the app's name and address on this computer are saved to that browser account.
     It is offered on your other computers too, where it does nothing.
@@ -320,7 +320,7 @@ A chat that you don't speak to costs nothing until you name it. Then it reads wh
 | Claude Code lead | yes | yes | at once when idle, at its next tool call when working | by its own permission mode |
 | Codex app lead | yes | with the Brigade page open and its sentence sent | when its turn ends | Codex asks nothing |
 | Antigravity app lead | yes | with the Brigade page open | at once; it can end a running turn | by the app's own setting |
-| Claude Code member | no | yes | at once when idle, at its next tool call when working | by the Brigade service |
+| Claude Code member | yes, from **Start listening** in the installed app | yes | at once when idle, at its next tool call when working | by the Brigade service |
 | Codex member | no | yes | at once when idle, at its next tool call when working | Codex asks nothing |
 | Antigravity member | no | yes | at once when idle, at its next tool call when working; before `agy` 1.6.3, only when idle | by the Brigade service |
 | A member on an adapter that you named yourself, a cloud session, or a chat that Brigade can't reach | no | no | | |

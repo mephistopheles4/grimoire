@@ -11,7 +11,7 @@ function createInstall(given) {
   const { host, render } = given;
   const INSTALLED = 'installed';
   let offer; // the browser's question, while it can be asked
-  let isInPane = false; // Claude Desktop's Browser pane installs nothing
+  let isNoPlace = false; // Claude Desktop's Browser pane installs nothing, and a port for this once would leave the app with no page
   let keeping;
   let failed; // why the sign-in was not kept
 
@@ -56,12 +56,12 @@ function createInstall(given) {
   }
 
   return {
-    see: view => (isInPane = view.inPane === true),
+    see: view => (isNoPlace = view.inPane === true || view.isOffKeptPort === true),
     isApp,
     /** What the page has to offer now, and what it says of it. */
     now() {
-      if (isInPane) return undefined;
-      if (offer) return { label: 'Install Incantation', act: install, says: 'It opens without a link from then on. Sign out in the app ends that.', failed };
+      if (isNoPlace) return undefined;
+      if (offer) return { label: 'Install Incantation', act: install, says: 'It opens without a link from then on, until you press Sign out in it. With your browser’s sync on, its name and address go to that browser account.', failed };
       if (!host.hasKey() && (isApp() || localStorage.getItem(INSTALLED) !== null)) {
         return { label: 'Keep the app signed in', act: keep, isBusy: keeping !== undefined, says: 'The installed app then opens without a link again. Sign out in the app ends that.', failed };
       }
