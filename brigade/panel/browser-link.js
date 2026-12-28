@@ -13,6 +13,20 @@ function connectHost(page) {
   let token = sessionStorage.getItem('token') ?? undefined;
   const KEY = 'key';
   const keptKey = () => (keepsSignIn ? (localStorage.getItem(KEY) ?? undefined) : undefined);
+  // The browser has the page for when nothing answers (../voice/worker.js) for as long as it has a key.
+  const workers = keepsSignIn ? navigator.serviceWorker : undefined;
+  const WORKER = '/worker.js';
+  const workerAddress = globalThis.trustedTypes?.createPolicy('worker', { createScriptURL: () => WORKER }).createScriptURL('') ?? WORKER;
+  let workerSet = Promise.resolve(); // one change at a time, so the last one stands
+  const setWorker = isKept => (workerSet = workerSet.then(async () => {
+    if (isKept) await workers?.register(workerAddress);
+    else await (await workers?.getRegistration())?.unregister();
+  }).catch(() => {})); // Without it the browser's own page shows.
+  function dropKey() {
+    localStorage.removeItem(KEY);
+    return setWorker(false);
+  }
+  if (keptKey() !== undefined) setWorker(true);
   /** This browser had a key while the page was open, so a page that has ended with none was signed out. */
   let hadKey = keptKey() !== undefined;
 
@@ -54,7 +68,7 @@ function connectHost(page) {
       try {
         const answer = await post('/sign-in', { key, take });
         // It has ended: another key took its place, it was signed out, or nobody used it for 90 days.
-        if (answer.status === 401) localStorage.removeItem(KEY);
+        if (answer.status === 401) dropKey();
         if (!answer.ok) return;
         given = await answer.json();
       } catch {
@@ -108,7 +122,7 @@ function connectHost(page) {
       const sent = post('/sign-out', { key }, { keepalive: true }).then(({ ok, status }) => ok || status === 401, () => false);
       forget();
       const isDone = await sent;
-      if (isDone && key !== undefined) localStorage.removeItem(KEY);
+      if (isDone && key !== undefined) await dropKey();
       return isDone || key === undefined;
     },
   });
@@ -117,6 +131,7 @@ function connectHost(page) {
     hasKey: () => keptKey() !== undefined,
     keep: key => {
       localStorage.setItem(KEY, key);
+      setWorker(true);
       hadKey = true;
     },
     isSignedOut: () => hadKey && keptKey() === undefined,

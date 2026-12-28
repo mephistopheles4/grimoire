@@ -18,7 +18,7 @@ import { assemblePage, HOST_MARK, panelPage, readPart } from '../brigade/panel/a
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { CERTIFICATE_SAYS } from '../brigade/mic-view.ts';
 import { VIEW_SCHEMA } from '../brigade/view-shape.mjs';
-import { browserVoicePage, KEY_MARK, phoneVoicePage, qrLibrary, voicePage } from '../brigade/voice/page.ts';
+import { browserVoicePage, KEY_MARK, phoneVoicePage, qrLibrary, voicePage, workerScript } from '../brigade/voice/page.ts';
 import { connection } from '../brigade/voice/stand-in.mts';
 import { comes } from '../brigade/service/wait.mts';
 import { REFUSED, VOICE_ROOM } from '../brigade/voice/tools.ts';
@@ -610,11 +610,11 @@ test('an app that takes no messages gets no Start listening', async () => {
 /** The browser's side of the page: what the Brigade service answers, and what the page left behind. */
 type FakeBrowser = {
   view: any; status: number; waiting: ((answer?: unknown) => void)[]; hear: (isOn?: boolean) => Promise<void>;
-  multi?: any; chats?: any; kept: Map<string, string>; signOut?: number; reloads?: number; removing?: () => void; copied?: string; isClipboardShut?: boolean;
+  multi?: any; chats?: any; kept: Map<string, string>; signOut?: number; reloads?: number; removing?: () => void; workers: string[]; copied?: string; isClipboardShut?: boolean;
 };
 /** The page in a browser, signed in. `server.view` is what the Brigade service answers, and `server.status` the HTTP status it does that with. */
-async function openInBrowser(view: any, options: Partial<Parameters<typeof openDocument>[0]> = {}, { key, isApp = false, isInstalled = false }: { key?: string; isApp?: boolean; isInstalled?: boolean } = {}) {
-  const server: FakeBrowser = { view, status: 200, kept: new Map([...(key === undefined ? [] : [['key', key]] as const), ...(isInstalled ? [['installed', 'yes']] as const : [])]), waiting: [], hear: (isOn?: boolean) => { server.waiting.shift()?.({ data: { isOn } }); return settle(); } };
+async function openInBrowser(view: any, options: Partial<Parameters<typeof openDocument>[0]> = {}, { key, isApp = false, isInstalled = false, isRefused = false }: { key?: string; isApp?: boolean; isInstalled?: boolean; isRefused?: boolean } = {}) {
+  const server: FakeBrowser = { view, status: 200, workers: [], kept: new Map([...(key === undefined ? [] : [['key', key]] as const), ...(isInstalled ? [['installed', 'yes']] as const : [])]), waiting: [], hear: (isOn?: boolean) => { server.waiting.shift()?.({ data: { isOn } }); return settle(); } };
   const answers: Record<string, (inputs: any) => unknown> = {
     voice_view: () => ({ data: server.view }),
     // Setup is done, unless a test says otherwise (incantation C57).
@@ -647,9 +647,10 @@ async function openInBrowser(view: any, options: Partial<Parameters<typeof openD
     localStorage: { getItem: (name: string) => server.kept.get(name) ?? null, setItem: (name: string, value: string) => server.kept.set(name, value), removeItem: (name: string) => server.kept.delete(name) },
     matchMedia: ((plain: (query: string) => { matches: boolean }) => (query: string) => (query === '(display-mode: standalone)' ? { matches: isApp } : plain(query)))(window.matchMedia),
     location: { hash: key === undefined ? '#the-code' : '', reload: () => (server.reloads = (server.reloads ?? 0) + 1) }, history: { replaceState() {} }, AbortSignal: { timeout: () => undefined },
-    navigator: { platform: 'Win32', clipboard: { writeText: async (text: string) => { if (server.isClipboardShut) throw new Error('NotAllowedError'); server.copied = text; } } },
+    navigator: { platform: 'Win32', serviceWorker: { register: async (path: string) => void server.workers.push(path), getRegistration: async () => server.workers.at(-1) && { unregister: async () => (server.workers = []).length === 0 } }, clipboard: { writeText: async (text: string) => { if (server.isClipboardShut) throw new Error('NotAllowedError'); server.copied = text; } } },
     fetch: async (path: string, { body }: { body: string }) => {
       if (path === '/sign-out') return { status: server.signOut ?? 204, ok: (server.signOut ?? 204) === 204 };
+      if (isRefused && path === '/sign-in') return { status: 401, ok: false };
       const { tool, inputs } = JSON.parse(body);
       const given = path === '/sign-in' ? { token: 'the-token', lead: '' } : await (app.calls.push({ tool, ...inputs }), (app.tools[tool] ?? answers[tool])(inputs));
       return { status: server.status, ok: server.status === 200, json: async () => structuredClone(given) };
@@ -784,6 +785,51 @@ test('incantation C173: Install shows once the browser can, asks it at the press
   assert.equal(server.kept.get('key'), APP_KEY);
   assert.equal(find('Keep the app signed in'), undefined);
   assert.ok(find('Sign out'));
+});
+
+test('incantation C174: the browser gets the worker with its sign-in and not before, and loses it at Sign out and when the key is refused', async () => {
+  const linked = await openInBrowser({ state: 'ready' }, {}, { isInstalled: true });
+  assert.deepEqual(linked.server.workers, [], 'no sign-in is kept');
+  linked.app.tools.voice_keep = () => ({ data: { key: APP_KEY } });
+  await linked.press('Keep the app signed in');
+  assert.deepEqual(linked.server.workers, ['/worker.js']);
+
+  const { server, press } = await openApp(appReady([HARBOUR]));
+  assert.deepEqual(server.workers, ['/worker.js'], 'also for a sign-in from before there was a worker');
+  server.signOut = 500;
+  await press('Sign out');
+  assert.deepEqual(server.workers, ['/worker.js'], 'the sign-in may still count');
+  server.signOut = 204;
+  await press('Sign out');
+  assert.deepEqual(server.workers, []);
+
+  const refused = await openInBrowser(appReady([HARBOUR]), {}, { key: APP_KEY, isApp: true, isRefused: true });
+  assert.equal(refused.server.kept.has('key'), false);
+  assert.deepEqual(refused.server.workers, []);
+});
+
+/** The worker alone: what it answers a request with, or undefined when it leaves the request to the browser. */
+function workerAlone(fetch: (request: object) => Promise<unknown>) {
+  const acts = new Map<string, (event: object) => void>();
+  runInNewContext(workerScript(), { addEventListener: (name: string, act: (event: object) => void) => acts.set(name, act), fetch, Response, skipWaiting() {} });
+  return async (request: object) => {
+    let answer: Promise<Response> | undefined;
+    acts.get('fetch')!({ request, respondWith: (given: Promise<Response>) => (answer = given) });
+    return answer;
+  };
+}
+
+test('incantation C174: the worker answers only a page load that failed, with its own page and policy', async () => {
+  const page = {};
+  assert.equal(await workerAlone(async () => page)({ mode: 'navigate' }), page, 'the real page goes through as it is');
+  const ask = workerAlone(async () => { throw new TypeError('no answer'); });
+  for (const mode of ['same-origin', 'cors', 'no-cors', 'websocket']) assert.equal(await ask({ mode }), undefined, mode);
+  const answer = await ask({ mode: 'navigate' });
+  const policy = answer!.headers.get('content-security-policy')!;
+  assert.match(policy, /^default-src 'none'; script-src 'sha256-[^']+'; style-src 'sha256-[^']+'; connect-src 'self';/);
+  assert.match(policy, /frame-ancestors 'none'/);
+  assert.match(await answer!.text(), /Brigade is not running/);
+  assert.doesNotMatch(workerScript().slice(workerScript().indexOf('\n')), /caches|localStorage|indexedDB/);
 });
 
 test('incantation C173: the Browser pane and a page on a free port show no Install, as an app could not be installed or would open nothing', async () => {

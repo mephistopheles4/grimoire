@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { appsScript, assembleBrowserPage, assemblePage, browserScript, phoneStyle, popoverScript, qrPackage, readPart, sharedScript, sharedStyle } from '../panel/assemble.ts'
 import { appLibrary } from '../panel/app-library.ts'
 import { COMPUTER_APP, PHONE_APPS } from '../panel/phone-app.ts'
+import { WORKER } from '../service/web.ts'
 
 const read = (name: string) => readPart(import.meta.dirname, name)
 
@@ -33,6 +34,9 @@ export const voicePage = (hasRoom: boolean, depsDir: string) =>
     read('page.html'),
   )
 
+/** What the browser keeps beside a sign-in, for when nothing answers (incantation C174): the worker, with the page it answers with. */
+export const workerScript = () => `const NO_ANSWER = ${JSON.stringify(assembleBrowserPage(sharedStyle() + read('page.css'), read('no-answer.js'), read('no-answer.html')))};\n${read('worker.js')}`
+
 /**
  * The same page for a browser, for a Claude Code chat (incantation C27), and the policy that goes with it.
  * It holds the mic itself while voice is on (incantation C28), with the phone's mic and speaker and its worklet at /worklet.js.
@@ -46,7 +50,7 @@ export const browserVoicePage = (depsDir: string) => ({
     COMPUTER_APP,
   ),
   worklet: read('worklet.js'),
-  files: COMPUTER_APP.files(),
+  files: COMPUTER_APP.files().set(WORKER, { body: workerScript(), type: 'text/javascript; charset=utf-8' }),
 })
 
 /** The same page for a phone (docs/spec/incantation/03-modules.md): its own way out, which joins first, in place of the sign-in of a link. */

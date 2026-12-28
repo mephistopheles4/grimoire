@@ -1980,6 +1980,34 @@ for (const [name, path] of [['Chrome', chrome], ['Edge', EDGES.find(path => exis
     assert.deepEqual(await tab.installErrors(), []);
     assert.deepEqual(tab.logs.filter(line => /manifest|Content Security Policy/i.test(line)), [], "the page's own policy lets its manifest and icons load");
   });
+
+  test(`incantation C174: with the service gone ${name} shows the page for it, which goes on by itself, and Sign out takes the worker away`, { timeout: 280_000, skip: path === undefined && !process.env.GITHUB_ACTIONS && `no ${name} here` }, async t => {
+    const { service, place, mod, links } = await serve();
+    writeFileSync(join(place.folder, 'page-port.json'), JSON.stringify({ port: await freePort() }));
+    await mod({ open: { session: CHAT } });
+    const { origin } = new URL(links.at(-1)!.href);
+    const tab = await (await chromeWithMic(t, path))(links.at(-1)!.href);
+    const shows = (words: RegExp, what: string) => waitFor(async () => words.test(String(await tab.run('window.pass?.(); document.body?.innerText').catch(() => ''))), what);
+    await shows(/Voice is ready/, 'the page is signed in');
+    assert.equal(await tab.run('navigator.serviceWorker.getRegistration().then(one => one === undefined)'), true, 'no sign-in is kept');
+    // The app is installed: the browser says so, and the page keeps its sign-in.
+    await tab.run("dispatchEvent(new Event('appinstalled'))");
+    await waitFor(() => tab.run("navigator.serviceWorker.getRegistration().then(one => one?.active?.state === 'activated')"), 'the worker is there');
+    assert.equal(await tab.run('caches.keys().then(names => names.length)'), 0);
+
+    await service!.close();
+    assert.equal(await isUp(origin), false);
+    await tab.run(`void (location.href = '${origin}/')`);
+    await shows(/Brigade is not running/, 'the page for when nothing answers');
+    assert.match(await tab.run('getComputedStyle(document.querySelector("h2")).fontWeight') as string, /^[67]00$/, 'its policy lets its own style in');
+    const next = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: browser().web, home: place.folder });
+    open.push(() => next!.close());
+    await shows(/No chat is open/, 'it went on by itself, signed in by its key, with the worker in front');
+    assert.equal(await tab.run('caches.keys().then(names => names.length)'), 0, 'nothing is stored');
+    await tab.run('[...document.querySelectorAll("button")].find(one => one.textContent === "Sign out").click()');
+    await shows(/This app is signed out/, 'signed out');
+    await waitFor(() => tab.run('navigator.serviceWorker.getRegistration().then(one => one === undefined)'), 'the worker is gone');
+  });
 }
 
 /** What the page's mic did: what it asked for, and what it let go of. */

@@ -118,6 +118,8 @@ const MAX_CONNECTIONS = 32
 const MAX_BODY = 64 * 1024
 
 const METHODS = new Map([['/', 'GET'], ['/worklet.js', 'GET'], ['/sign-in', 'POST'], ['/call', 'POST'], ['/sign-out', 'POST']])
+/** The path of a page's service worker, when its `files` have one: the one worker that its policy lets it have. */
+export const WORKER = '/worker.js'
 /** With kept keys: the page has left its window, so a key may take its place at once. Its next call says that it is back. */
 const LEAVE = '/leave'
 /** How often a kept port that another program holds is tried again. */
@@ -324,7 +326,8 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
       if (method === 'GET') {
         // The one script by path is the mic's worklet, at this page's own address (incantation C28).
         const policy = page.worklet === undefined ? page.policy : page.policy.replace('script-src ', `script-src http://${own}/worklet.js `)
-        return reply(response, 200, page.html, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': policy })
+        const worker = page.files?.has(WORKER) ? `; worker-src http://${own}${WORKER}` : ''
+        return reply(response, 200, page.html, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': policy + worker })
       }
       if (origin !== `http://${own}` || site !== 'same-origin') return reply(response, 403)
       if (type !== 'application/json') return reply(response, 415)

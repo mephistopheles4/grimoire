@@ -192,7 +192,7 @@ I45. **The installed app** (incantation C173) is the page of I28 to I39, signed 
 
 I46. **What the page has for the app** stands at its foot while voice is off, under a thin line, on this computer's page in a browser: **Install Incantation** when the browser can install it, or **Keep the app signed in** when the app was installed and has no sign-in, each a neutral button with one line in `small` `soft` under it, and **Sign out** as a text button while this browser keeps a sign-in, on the app's list with **Wisp settings** before it. A sign-in that was not kept, and a sign-out the service did not confirm, are told there in `small`, each with its next step. The Browser pane has none of it, and a page on a free port, while another program holds the usual one, has no install.
 
-I47. **When the app has nothing to show** it says why with no button: `This app is signed out` and `Brigade is not running`, which goes by itself. Each names the command and the button that sign the app in again, the second one only for when a chat is open and this stays. While voice may still be on, I32's line stands instead.
+I47. **When the app has nothing to show** it says why with no button: `This app is signed out` and `Brigade is not running`, which goes by itself. Each names the command and the button that sign the app in again, the second one only for when a chat is open and this stays. While voice may still be on, I32's line stands instead. An app that is opened while nothing answers shows the same words on a page of its own (incantation C174).
 
 ## What goes wrong
 
