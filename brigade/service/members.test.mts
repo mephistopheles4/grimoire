@@ -2056,6 +2056,65 @@ test('brigade-service C22: a pause ends the turn and holds every message until t
   assert.deepEqual([member.sent.at(-1), (await seen(lead)).worker.paused], ['work', true]);
 });
 
+// Holds brigade-service C22.
+test('GRIM-843: a pause given in a compaction outlasts the work that follows it in that turn, and the next turn of the member\'s own ends it', async () => {
+  harness.midWork = true;
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  const member = harness.members.get('worker')!;
+  const isPaused = async () => (await seen(lead)).worker.paused === true;
+  member.events.state('idle');
+  member.events.state('working', true);
+  member.cancelHangs = true;
+  assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.late('worker'));
+  member.events.state('working');
+  assert.equal(await isPaused(), true, 'work in the turn that the pause is ending');
+  member.events.state('idle');
+  assert.equal(await isPaused(), true, 'the turn is over');
+  member.events.state('working', true);
+  assert.equal(await isPaused(), true, 'a compaction');
+  member.events.state('working');
+  assert.equal(await isPaused(), false, 'a turn that began after the pause');
+});
+
+// Holds brigade-service C22.
+test('GRIM-843: a member paused while idle that then compacts is paused again: the turn is ended, and the pause outlasts the work in it', async () => {
+  harness.midWork = true;
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  const member = harness.members.get('worker')!;
+  member.events.state('idle');
+  assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.idle('worker'));
+  member.events.state('working', true);
+  member.cancelHangs = true;
+  assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.late('worker'));
+  assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.already('worker'));
+  member.events.state('working');
+  assert.deepEqual([(await seen(lead)).worker.paused, member.cancels], [true, 1]);
+});
+
+// Holds brigade-service C22.
+test('GRIM-843: a pause given while a request waits outlasts the work in that turn, and ends with a turn that begins after it', async () => {
+  harness.midWork = true;
+  await serve();
+  const lead = await asLead();
+  await run(lead, 'worker');
+  const member = harness.members.get('worker')!;
+  const isPaused = async () => (await seen(lead)).worker.paused === true;
+  member.events.state('idle');
+  member.events.state('working', true);
+  ask('worker');
+  member.cancelHangs = true;
+  assert.equal(await lead.call('pause', { member: 'worker' }), PAUSE_SAYS.late('worker'));
+  member.events.state('working');
+  assert.equal(await isPaused(), true, 'work in the turn that the pause is ending');
+  member.events.state('idle');
+  member.events.state('working');
+  assert.equal(await isPaused(), false, 'a turn that began after the pause');
+});
+
 test('brigade-service C192 (GRIM-780): a send or an interrupt whose message a stop drops meanwhile is refused, not answered as delivered', async () => {
   harness.midWork = true;
   await serve();
