@@ -415,6 +415,12 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     listChanged()
   }
 
+  /** Where that chat is open now. Its id counts first, as its window may hold another chat by now and a second window this one. */
+  function hereNow(one: Chat): Chat | undefined {
+    const open = [...here].map(([connection, { chat }]): Chat => ({ connection, chat }))
+    return open.find(now => isSame(now, one)) ?? open.find(({ chat }) => chat === one.chat) ?? open.find(({ connection }) => connection === one.connection)
+  }
+
   /**
    * The chat that a page's press starts voice in with none picked, or undefined when the page has to list the chats: none is known, or
    * it has closed (incantation C175). A chat that came back on a new connection is known by its id, and one with a new id by its connection.
@@ -422,7 +428,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   function knownChat(isPhone: boolean, page?: PageFacts): Chat | undefined {
     // Another chat may have used voice last and closed, while the one that opened the page, or was picked on it, is open.
     const known = page?.isByKey ? [] : isPhone ? [phoneChat] : [pageChat, page?.opener]
-    return known.find(one => one && (here.has(one.connection) || [...here.values()].some(({ chat }) => chat === one.chat)))
+    return known.find(one => one && hereNow(one))
   }
 
   const isSame = (a: Chat | undefined, b: Chat | undefined) => a !== undefined && b !== undefined && a.connection === b.connection && a.chat === b.chat
@@ -550,9 +556,9 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
         if (!askStart(asked, home)) return { refused: VOICE_PAGE_SAYS.notSetUp }
         // A page of a link now gets the picked chat's lines, and no other's. The installed app and a phone get any chat's, so nothing is set for them.
         // A press with no pick, for the chat picked there before, brings that one along too: it may have reconnected while voice was off.
-        const [connection, at] = [...here].find(([one]) => one === known?.connection) ?? [...here].find(([, one]) => one.chat === asked) ?? []
-        if (connection !== undefined && at && own && !own.isByKey && (!known || isPickedOn(own, known))) {
-          own.opener = { connection, chat: at.chat }
+        const now = hereNow(known ?? { connection: '', chat: asked })
+        if (now && own && !own.isByKey && (!known || isPickedOn(own, known))) {
+          own.opener = now
           own.isPicked = true
           delete own.lost
         }

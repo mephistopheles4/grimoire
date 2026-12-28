@@ -1860,6 +1860,20 @@ test('incantation C176: a chat that reconnected or got a new session id while vo
   assert.deepEqual(await call('voice_start'), { data: {} });
   assert.deepEqual(await voice(THIRD), SHOWN);
 
+  // Its window holds another chat now, and the chat itself is open in a second one: that one is asked and followed.
+  const first = tides;
+  await first.mod({ here: { session: OTHER } });
+  tides = await chatIn(place, join(work, 'desk'));
+  await tides.mod({ here: { session: THIRD } });
+  assert.deepEqual(await call('voice_start'), { data: {} });
+  assert.equal(asked(), THIRD);
+  assert.deepEqual(await voice(THIRD), SHOWN);
+  on();
+  await first.mod({ started: { session: OTHER } });
+  assert.equal((await call('voice_view')).data.lines, undefined, 'the chat in the first window is not followed');
+  off();
+  await call('voice_view');
+
   // Voice that another chat had last is no pick of this page's.
   await harbour.mod({ started: { session: CHAT } });
   assert.deepEqual(await call('voice_start'), { data: {} });
