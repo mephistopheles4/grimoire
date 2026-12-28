@@ -32,9 +32,9 @@
 
 ## An agent's own runs
 
-**C6.** While athanor works, an agent's host check or host test run is refused, in the shells of Claude Code, Codex and Antigravity; a fallback with a reason passes. Test: [`tests/agent-check-guard.test.mts`](../../../tests/agent-check-guard.test.mts), "the flag with a reason lets the host check through, with athanor present" · [`tests/agent-check-guard.test.mts`](../../../tests/agent-check-guard.test.mts), "a host test run is refused in PowerShell too" · [`tests/agent-check-guard.test.mts`](../../../tests/agent-check-guard.test.mts), "Antigravity's shell tools are read, and its other tools pass" · [`tests/agent-check-guard.test.mts`](../../../tests/agent-check-guard.test.mts), "Codex reads a command in either shell, so a PowerShell-only form is refused".
+**C6.** *(Retired in GRIM-834, when the agent guard stopped refusing a host check.)*
 
-**C7.** A plain `gh pr merge` is refused, with athanor or without. Test: [`tests/agent-check-guard.test.mts`](../../../tests/agent-check-guard.test.mts), "a plain gh pr merge is refused, in each form, with athanor or without (GRIM-353)".
+**C7.** A plain `gh pr merge` is refused, in the shells of Claude Code, Codex and Antigravity. Test: [`tests/agent-check-guard.test.mts`](../../../tests/agent-check-guard.test.mts), "a plain gh pr merge is refused, in each form and each shell (GRIM-353)" · [`tests/agent-check-guard.test.mts`](../../../tests/agent-check-guard.test.mts), "Codex reads a command in either shell, so a PowerShell-only form is refused" · [`tests/agent-check-guard.test.mts`](../../../tests/agent-check-guard.test.mts), "Antigravity's shell tools are read, and its other tools pass".
 
 ## The skill scan
 

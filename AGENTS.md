@@ -7,14 +7,14 @@ Read [Run the check in a container](CONTRIBUTING.md#run-the-check-in-a-container
 first, for how to install athanor and when it is safe to run, then run the
 check with `athanor run check` by default.
 
-A hook in `.claude/settings.json` enforces that order: while `athanor` works, it
-refuses `node scripts/check.mjs` from you. Avoid the host fallback. When you
-cannot run the check in athanor (on Codex, ask to escalate the athanor call
-first), you may add `--host-fallback=<reason>` to the host check, with the reason
-in your own words and no path, token or pasted error text, and say so in your
-report. A hash mismatch in the image build, Claude Code's sha512, npm's or pip's, is not
-a fallback case: stop and tell the owner. Read
-[The agent guard](CONTRIBUTING.md#the-agent-guard) for the rest.
+Avoid the host check, `node scripts/check.mjs`, and a host `node --test`. When you
+cannot run them in athanor (on Codex, ask to escalate the athanor call first), run
+them on the host and say so in your report, with the reason in your own words (no path,
+token or pasted error text). A hash mismatch in the image build, Claude Code's sha512,
+npm's or pip's, is not a reason to: stop and tell the owner.
+
+A hook refuses `gh pr merge` from you: see
+[The agent guard](CONTRIBUTING.md#the-agent-guard).
 
 Before you push a change under `skills/`, or to a file with `skillspector` in its
 path, run `athanor run scan`, and push only when it is clean.
