@@ -626,9 +626,9 @@ in it. A language loads at your first turn in it, which takes a few seconds and
 about 1.2 GB of memory, until voice stops.
 `english` adds Pocket TTS's own English in the same way, with four voices: Alba, Fantine, Caro
 Davy and Michael. It needs no Cohere. Pick one under **English by Pocket TTS** in the setup
-page's Voice step, and it speaks in place of your Phonon voice, from a few seconds after voice
-starts. Phonon speaks until then and whenever that voice can't, and other chats in the voice room
-keep their Phonon voices.
+page's Voice step, and it speaks in place of your Phonon voice, from the greeting on, which
+comes about 3 seconds later for it. Phonon speaks when that voice is not there within 10 seconds, until it
+is, and whenever it can't speak. Other chats in the voice room keep their Phonon voices.
 No speaker of German, Spanish, Portuguese, Italian or Dutch has checked its words yet;
 a computer checked that its numbers are heard right.
 `runtime install` never fetches a language; it says when one must be added again.

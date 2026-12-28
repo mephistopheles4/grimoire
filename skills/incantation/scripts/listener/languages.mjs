@@ -95,7 +95,11 @@ export function makeLanguages(voice, parts) {
 
   /** A text in one chat's voice for that language, or null. `own` is its English voice, none for the room's own chat. */
   const say = async (text, { by, voice: own }, lang) => {
-    if (lang === 'en') return own ? state.engine.synthesize(text, own) : state.engine.synthesize(text);
+    if (lang === 'en') {
+      if (own) return state.engine.synthesize(text, own);
+      await state.voiceSettled;
+      return state.engine.synthesize(text);
+    }
     if (!speaks(lang)) return null;
     await loaded(lang);
     if (!ready.has(lang)) return null;

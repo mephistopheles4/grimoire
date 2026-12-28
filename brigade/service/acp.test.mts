@@ -4884,3 +4884,24 @@ test('GRIM-778: a request that the agent sent before it read a cancelling deny i
   await waitFor('the reason is its next message', () => prompts().at(-1)?.includes('Not now.'));
   assert.deepEqual(seen().filter(message => message.id === 'p9').map(({ result }) => result), [{ outcome: { outcome: 'cancelled' } }]);
 });
+
+// Holds brigade-service C22.
+test('GRIM-843: a pause given in a compaction holds, though work of the member\'s own comes in before the cancel lands', LIMIT, async t => {
+  const { lead } = await claudeReady(t);
+  await runClaude(lead);
+  await becomes('idle');
+  await lead.call('send', { member: 'worker', message: 'compacts' });
+  await becomes('idle');
+  writeFileSync(join(seat, 'compact-on'), '');
+  await becomes('working');
+  const other = await connect(at, { folder });
+  assert.equal(await other.call('send', { member: 'worker', message: 'say Other.' }), INBOX_SAYS.noSteer('worker'));
+  const pausing = lead.call('pause', { member: 'worker' });
+  await waitFor('the agent has the cancel', () => seen().some(message => message.method === 'session/cancel'));
+  writeFileSync(join(seat, 'compact-turn'), '');
+  await readUntil(lead, 'A peer wrote.');
+  writeFileSync(join(seat, 'compact-turn-end'), '');
+  const said = await pausing;
+  const isPaused = /"paused":true/.test(await lead.call('status'));
+  assert.deepEqual({ said, isPaused, wasHanded: prompts().at(-1).endsWith('say Other.') }, { said: PAUSE_SAYS.paused('worker'), isPaused: true, wasHanded: false });
+});

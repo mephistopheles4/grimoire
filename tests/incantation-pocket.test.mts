@@ -385,7 +385,9 @@ test("Pocket TTS's English speaks in the room's own voice only when it is picked
     assert.equal(await spokenBy(e), 'phonon', 'until it has loaded');
     const isLoaded = e.engine.loadEnglish();
     assert.equal(await Promise.race([spokenBy(e), isLoaded.then(() => 'loaded first')]), 'phonon', 'a line does not wait for the load');
+    assert.equal(e.engine.ownVoice(), undefined);
     assert.equal(await isLoaded, true);
+    assert.equal(e.engine.ownVoice(), 'one');
     assert.equal(await spokenBy(e), 'pocket');
     assert.deepEqual(asked.at(-1), { text: 'The build is done.', lang: 'en', voice: 'one' });
     assert.equal(await spokenBy(e, 'preston'), 'phonon', 'a joined chat keeps its own');
@@ -394,7 +396,7 @@ test("Pocket TTS's English speaks in the room's own voice only when it is picked
     isSpeaking = true;
     e.children.find((_, i) => e.calls[i].args[1].includes('pocket-worker'))!.emit('exit', 1);
     assert.equal(await spokenBy(e), 'phonon', 'and a worker that is gone');
-    assert.equal(e.engine.ownPitch(), undefined);
+    assert.deepEqual([e.engine.ownPitch(), e.engine.ownVoice()], [undefined, undefined]);
   }
   // A worker that hangs: Phonon says the line after 20 s.
   t.mock.timers.enable({ apis: ['setTimeout'] });
