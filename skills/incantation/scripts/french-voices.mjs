@@ -1,3 +1,5 @@
+import { byDistance } from './lib.mjs';
+
 // The French voices (docs/spec/incantation/03-modules.md, GRIM-823): the one list of them. The installer's
 // pins are made from it, so taking a voice out is deleting its line, and its credit in the README. The first is the
 // default, and comes with French; each other one is one file, fetched alone. `pitch` is the voice's median pitch in hertz
@@ -12,3 +14,7 @@ export const FRENCH_VOICES = Object.freeze([
   { id: 'marius', name: 'Marius', pitch: 105, size: 6244152, sha256: 'f2b741148f2bc01f617e0aedfc5767f477b150b36f98490fa49f8ed0a39556fd' },
   { id: 'michael', name: 'Michael', pitch: 89, size: 7128888, sha256: '7dc7c44c71e514fcec8203a310676c410b3a68280dd52f6d60c424d51a8b638a' },
 ]);
+
+const pitchOf = id => FRENCH_VOICES.find(voice => voice.id === id).pitch;
+/** The voice of `here` that is furthest in pitch from those `taken`, or undefined when each is taken. */
+export const furthestVoice = (here, taken) => byDistance(here, taken, pitchOf)[0];

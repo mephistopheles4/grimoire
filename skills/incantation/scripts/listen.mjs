@@ -47,6 +47,7 @@ import { makeChannel } from './listener/channel.mjs';
 import { makeCues } from './listener/cues.mjs';
 import { makeDeliver } from './listener/deliver.mjs';
 import { makeHear } from './listener/hear.mjs';
+import { makeLanguages } from './listener/languages.mjs';
 import { makeJoined } from './listener/joined.mjs';
 import { makeMic, openWith, stopRecorder } from './listener/mic.mjs';
 import { makeMutes } from './listener/mutes.mjs';
@@ -430,6 +431,7 @@ export async function startListener(options = {}) {
     parts.deliver = makeDeliver(voice, parts);
     parts.hear = makeHear(voice, parts);
     parts.joined = makeJoined(voice, parts);
+    parts.languages = makeLanguages(voice, parts);
     parts.mic = makeMic(voice, parts);
     parts.mutes = makeMutes(voice, parts);
     parts.phones = makePhones(voice, parts);

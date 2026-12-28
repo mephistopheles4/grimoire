@@ -2,6 +2,8 @@
 // transport and a fake uv in a home of its own, and how its worker cuts a long line. The real packages, model and voices
 // run in CI, through tests/incantation-french-live.mts.
 
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -10,12 +12,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSy
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
-import { ensureState, runDir, writeWhole } from '../skills/incantation/scripts/lib.mjs';
+import { ensureState, frenchVoicePath, runDir, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { FRENCH_VOICES } from '../skills/incantation/scripts/french-voices.mjs';
 import { FRENCH_PINS } from '../skills/incantation/scripts/runtime/french-pins.mjs';
 import { addFrench, fetchFrenchVoice, frenchDir, frenchState, frenchVoices, planFrench, verifyFrench } from '../skills/incantation/scripts/runtime/french.mjs';
 import { runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
 import { LINES, runSetup } from '../skills/incantation/scripts/setup.mjs';
+import { makeEngine } from '../skills/incantation/scripts/engines/sherpa.mjs';
 import { missing, wanted } from '../scripts/voice-pins-audit.mts';
 
 const sha256 = (b: string) => createHash('sha256').update(b).digest('hex');
@@ -220,4 +223,74 @@ test("the worker's cuts of a long line", { skip: python ? false : 'no python 3.1
   const at = (p: string) => join(import.meta.dirname, '..', p);
   const r = spawnSync(python!, ['-I', at('tests/incantation-french-worker.py'), at('skills/incantation/scripts/engines/french-worker.py')], { encoding: 'utf8', timeout: 60_000 });
   assert.equal(r.status, 0, r.stderr);
+});
+
+/** The engine over a bench's French, with a stand-in for its worker: `answer` gives its reply to a request, or null for none. */
+function engineOf(b: ReturnType<typeof bench>, { answer = () => ({ ok: true }), isReady = true, pins = PINS, ms = {} }: { answer?: (asked: any) => object | null; isReady?: boolean; pins?: Pins; ms?: object } = {}) {
+  const calls: { file: string; args: string[]; opts: any }[] = [];
+  const ended: number[] = [];
+  const children: any[] = [];
+  const spawn = (file: string, args: string[], opts: any) => {
+    calls.push({ file, args, opts });
+    const child: any = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), exitCode: null, kill: () => ended.push(1) });
+    children.push(child);
+    child.stdin.on('data', (d: Buffer) => {
+      const reply = answer(JSON.parse(d.toString('utf8')));
+      if (reply) child.stdout.write(`${JSON.stringify(reply)}\n`);
+    });
+    if (isReady) setImmediate(() => child.stdout.write('{"ready":true}\n'));
+    return child;
+  };
+  const engine = makeEngine({ profile: 'everly', hearing: 'cohere', home: b.home, platform, arch, spawn, frenchOf: { pins, lockDir: b.lockDir }, frenchMs: ms } as object);
+  return { engine, calls, children, ended, french: () => engine.french() as any };
+}
+
+// Holds incantation C158.
+test('the engine speaks French from its own folder, in the picked voice, and in the first one when the pick is not there', async t => {
+  const b = bench(t);
+  assert.equal(engineOf(b).french(), null, 'none on disk');
+  await b.add();
+  await fetchFrenchVoice({ home: b.home, id: 'two', pins: PINS, transport: b.serve(TEXTS) } as any);
+  const voiceOf = (picked: string) => (writeWhole(frenchVoicePath(b.home), picked), engineOf(b).french().voice);
+  assert.deepEqual(['two\n', 'three', '../one', ''].map(voiceOf), ['two', 'one', 'one', 'one']);
+
+  const asked: any[] = [];
+  const e = engineOf(b, { answer: r => (asked.push(r), 'which' in r ? { ok: true, lang: 'fr' } : { ok: true, rate: 24_000, pcm: Buffer.alloc(8).toString('base64'), ms: 5 }) });
+  assert.equal(e.calls.length, 0, 'nothing starts before `load`');
+  assert.equal(await e.french().load(), true);
+  assert.deepEqual(e.calls.map(c => [c.file.startsWith(frenchDir(b.home)), c.args[0], c.args.slice(2), c.opts.shell]), [[true, '-I', [frenchDir(b.home), 'one'], false]]);
+  assert.equal(await e.french().which('Bonjour à tous'), 'fr');
+  const wav = await e.french().say('Bonjour — à tous.', 'two');
+  assert.deepEqual([wav.toString('latin1', 0, 4), wav.readUInt32LE(24), wav.length], ['RIFF', 24_000, 52]);
+  assert.deepEqual(asked, [{ which: 'Bonjour à tous' }, { text: 'Bonjour, à tous.', voice: 'two' }]);
+  const parakeet = makeEngine({ profile: 'everly', home: b.home, platform, arch, frenchOf: { pins: PINS, lockDir: b.lockDir } } as object);
+  assert.equal(parakeet.french(), null, 'the other model hears English alone');
+});
+
+// Holds incantation C157.
+test('French of an older release speaks, a damaged one does not, and a worker that does not answer in time is ended', async t => {
+  const b = bench(t);
+  await b.add();
+  const newer = pinsOf({ ...TEXTS, model: 'a newer model' });
+  assert.equal(b.state(newer), 'outdated');
+  assert.equal(engineOf(b, { pins: newer }).french().isWhole, true);
+  // A line that fails ends nothing.
+  const failing = engineOf(b, { answer: () => ({ ok: false }) });
+  await failing.french().load();
+  assert.equal(await failing.french().say('Bonjour.'), null);
+  assert.equal(failing.french().isOver(), false);
+  for (const o of [{ isReady: false, ms: { load: 20 } }, { answer: () => null, ms: { ask: 20 } }]) {
+    const e = engineOf(b, o);
+    assert.equal(await e.french().load(), !('isReady' in o));
+    if (!('isReady' in o)) assert.equal(await e.french().say('Bonjour.'), null);
+    assert.deepEqual([e.french().isOver(), e.ended.length], [true, 1]);
+  }
+  const crashed = engineOf(b);
+  await crashed.french().load();
+  crashed.children[0].emit('exit', 1);
+  assert.deepEqual([await crashed.french().say('Bonjour.'), crashed.french().isOver()], [null, true]);
+  writeFileSync(join(frenchDir(b.home), 'model', 'model.safetensors'), 'cut');
+  assert.equal(engineOf(b).french().isWhole, false);
+  writeWhole(join(frenchDir(b.home), 'parts.json'), '{"stamp":"","files":[null]}');
+  assert.equal(engineOf(b).french().isWhole, false, 'and a list that nobody can read stops nothing');
 });

@@ -9,6 +9,8 @@ import { lineMs, shareOf } from '../phone.mjs';
 
 /** The longest progress line, in characters. */
 export const PROGRESS_CHARS = 200;
+// The one progress line that asks something of the person. It has no French words yet, so a French conversation hears it as it is.
+const isForScreen = text => /\b(on|check) your screen\b|\blook at the screen\b/i.test(text);
 const isForChat = item => !item.backchannel && !item.roomTalk;
 const isQuestion = text => /\?["')\]\u201d\u2019]*\s*$/.test(text);
 
@@ -187,7 +189,7 @@ export function makeSpeak(voice, parts) {
     let wav = null;
     const make = async () => {
       try {
-        wav = await (line.voice ? state.engine.synthesize(line.text, line.voice) : state.engine.synthesize(line.text));
+        wav = await parts.languages.make(line);
       } catch {
         wav = null;
       }
@@ -362,9 +364,11 @@ export function makeSpeak(voice, parts) {
     const isPlain = parts.phones.isGroupRoom();
     // The full line is for a room with one person in it.
     const isStale = mine => !isQuietWork(mine) || says !== saysBefore || lanes.room.turns !== turnAt || (!isPlain && parts.phones.isGroupRoom());
-    const line = isPlain ? plain : text;
+    const isFrench = parts.languages.isFrench() && !isForScreen(text);
+    const line = isFrench ? parts.languages.progressDue(`${says} ${turnAt}`) : isPlain ? plain : text;
     try {
-      const wav = await Promise.resolve(state.engine.synthesize(line)).catch(() => null);
+      if (!line) return dropped();
+      const wav = await Promise.resolve(isFrench ? parts.languages.sayFrench(line, 'room') : state.engine.synthesize(line)).catch(() => null);
       if (!wav || isStale(0)) return dropped();
       lanes.room.inSay++;
       lanes.room.tail = lanes.room.tail
@@ -373,7 +377,7 @@ export function makeSpeak(voice, parts) {
           const lift = isDipped ? await dip.down() : 0;
           try {
             if (isStale(1)) return dropped();
-            await playLine({ by: 'room', text: line, reply: dropped, started: () => (answer('speaking'), () => {}), isProgress: true }, wav, lift, isDipped);
+            await playLine({ by: 'room', text: line, reply: dropped, started: () => (isFrench && parts.languages.progressSaid(), answer('speaking'), () => {}), isProgress: true }, wav, lift, isDipped);
           } finally {
             if (isDipped) dip.up();
           }

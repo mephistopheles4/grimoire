@@ -1,6 +1,7 @@
 // The spinner word said while the chat thinks: made ahead in each chat's voice, played, and known when a mic hears it back.
 // The exported `makeCues` makes what this file holds; the `makeCues` inside it makes one chat's clips,
 // and `voice` there is the voice that speaks them.
+import { FRENCH_CUES } from '../french-words.mjs';
 import { normalizeSpeech } from '../engines/sherpa.mjs';
 import { FAMILIAR_PRESETS, RETIRED_CUES, WISP_CUES, cleanCueText } from '../lib.mjs';
 
@@ -8,13 +9,13 @@ import { FAMILIAR_PRESETS, RETIRED_CUES, WISP_CUES, cleanCueText } from '../lib.
 export const SPINNERS = [...WISP_CUES, ...RETIRED_CUES];
 const cueKey = text => String(text).normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 const SPINNER_KEYS = new Set(SPINNERS.map(cueKey));
+const presetOf = s => (s?.preset && Object.hasOwn(FAMILIAR_PRESETS, s.preset) ? s.preset : 'wisp');
+const starterCues = s => (Array.isArray(s?.cues) ? s.cues : FAMILIAR_PRESETS[presetOf(s)].cues);
+const customCues = s => (Array.isArray(s?.customCues) ? s.customCues.filter(c => c?.on).map(c => c.text) : []);
 /** Active cue phrases from current settings (preset starter cues + enabled custom cues). */
-const activeCueTexts = s => {
-  const preset = s?.preset && Object.hasOwn(FAMILIAR_PRESETS, s.preset) ? s.preset : 'wisp';
-  const starter = Array.isArray(s?.cues) ? s.cues : FAMILIAR_PRESETS[preset].cues;
-  const custom = Array.isArray(s?.customCues) ? s.customCues.filter(c => c?.on).map(c => c.text) : [];
-  return [...starter, ...custom];
-};
+const activeCueTexts = s => [...starterCues(s), ...customCues(s)];
+/** The preset's French words: all of them when any of its English ones is on, else none (GRIM-823). */
+const frenchCueTexts = s => (starterCues(s).length ? FRENCH_CUES[presetOf(s)] : []);
 /** An index into `n` spinner words, never `last` again while there is another. */
 export function pickSpinner(n, last, rand = Math.random) {
   if (n <= 1) return 0;
@@ -57,9 +58,11 @@ export function makeCues(voice, parts) {
   // The spinner word (S5.2): one of the cues that the settings name. None on a muted voice, and it never
   // counts in `plays`. It may play over a line.
   const playSpinner = by => {
-    const { clips, keys, last } = cues[by];
+    const set = parts.languages.isFrench() ? cues[by].french : cues[by];
+    if (!set) return; // the French ones are not made yet
+    const { clips, keys, last } = set;
     if (state.voiceMuted || state.ending || !parts.speak.player.available || state.spinner || !clips.length) return;
-    const picked = (cues[by].last = pickSpinner(clips.length, last));
+    const picked = (set.last = pickSpinner(clips.length, last));
     let handle = null;
     try {
       handle = parts.speak.player.play(clips[picked]);
@@ -143,8 +146,34 @@ export function makeCues(voice, parts) {
       }
     }
     if (isStale()) return;
-    cues[by] = { clips, keys, last: -1 };
-    cueEchoKeys = new Set(texts.map(cueKey).filter(Boolean));
+    cues[by] = { clips, keys, last: -1, french: cues[by].french };
+    cueEchoKeys = new Set([...texts, ...(parts.languages.isReady() ? frenchCueTexts(state.settings) : [])].map(cueKey).filter(Boolean));
+    if (parts.languages.isReady()) await makeFrenchCues(by);
+  };
+  // The same for a French conversation: the preset's French words, and the person's own as they are in `cues`.
+  const makeFrenchCues = async by => {
+    const gen = cueGen;
+    const own = new Set(customCues(state.settings).map(cueKey));
+    const clips = [];
+    const keys = [];
+    for (const line of frenchCueTexts(state.settings)) {
+      const wav = await parts.languages.sayFrench(line, by).catch(() => null);
+      if (state.finished || gen !== cueGen || !Object.hasOwn(cues, by)) return;
+      if (!wav) continue;
+      clips.push(leadSilence(wav));
+      keys.push(cueKey(line));
+      cueEchoKeys.add(cueKey(line));
+    }
+    cues[by].keys.forEach((key, i) => {
+      if (!own.has(key)) return;
+      clips.push(cues[by].clips[i]);
+      keys.push(key);
+    });
+    cues[by].french = { clips, keys, last: -1 };
+  };
+  /** Called once French has loaded. */
+  const makeFrench = async () => {
+    for (const by of Object.keys(cues)) await makeFrenchCues(by);
   };
   const makeSpinners = async () => {
     cueGen++;
@@ -193,5 +222,5 @@ export function makeCues(voice, parts) {
     }
   };
 
-  return { isRecentCueEcho, isCueEcho, endSpinner, armCue, armChainCue, checkCue, dropCue, noCue, makeCues, makeSpinners, previewCue };
+  return { isRecentCueEcho, isCueEcho, endSpinner, armCue, armChainCue, checkCue, dropCue, noCue, makeCues, makeFrench, makeSpinners, previewCue };
 }

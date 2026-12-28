@@ -55,6 +55,7 @@ skills/incantation/scripts/engines/parakeet-worker.mjs
 skills/incantation/scripts/engines/parakeet.mjs
 skills/incantation/scripts/engines/sherpa.mjs
 skills/incantation/scripts/french-voices.mjs
+skills/incantation/scripts/french-words.mjs
 skills/incantation/scripts/gate.mjs
 skills/incantation/scripts/guard.mjs
 skills/incantation/scripts/holder.mjs
@@ -66,6 +67,7 @@ skills/incantation/scripts/listener/cues.mjs
 skills/incantation/scripts/listener/deliver.mjs
 skills/incantation/scripts/listener/hear.mjs
 skills/incantation/scripts/listener/joined.mjs
+skills/incantation/scripts/listener/languages.mjs
 skills/incantation/scripts/listener/mic.mjs
 skills/incantation/scripts/listener/mutes.mjs
 skills/incantation/scripts/listener/phones.mjs
