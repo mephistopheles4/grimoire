@@ -1050,6 +1050,46 @@ test('GRIM-845: in Chrome every text field of the voice page on a phone has text
   assert.deepEqual(seen, { atJoin: { 'join-person': 16, 'join-phone': 16, 'join-code': 16, weight: '600' }, joined: { 'phone-person': 16, 'wisp-name': 16, 'wisp-custom-cue': 16, 'The link that joins': 16 }, adjust: '100%', touch: 'auto', viewport: 'width=device-width, initial-scale=1' });
 });
 
+// Holds incantation C168.
+test('GRIM-846: in Chrome a phone that cannot open its mic says so, and the mic\'s button opens the sheet that says why', NEEDS_CHROME, async () => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const seen = await inPhone(chrome, phoneVoicePage(DEPS).html, UPRIGHT, phoneAnswer, async ({ until, press }) => {
+    await until(() => document.querySelector('form.join'));
+    press('Join');
+    const sheet = () => document.getElementById('phone-pop')!;
+    await until(() => document.querySelector('#page.on') && sheet()?.matches(':popover-open') && sheet().textContent!.includes('could not open its mic'));
+    sheet().hidePopover();
+    const line = document.querySelector('.band .row')!.textContent;
+    press("Use this phone's mic");
+    return { line, isOpen: sheet().matches(':popover-open'), says: sheet().textContent!.includes('could not open its mic') };
+  });
+  assert.deepEqual(seen, { line: "ListeningThis phone's mic is off", isOpen: true, says: true });
+});
+
+// Holds incantation C169.
+test('GRIM-846: in Chrome on a phone Multiplayer voice always shows Close, and does not scroll sideways at 320 px', NEEDS_CHROME, async () => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const browser: string = chrome;
+  for (const size of [[320, 454], UPRIGHT, ON_ITS_SIDE] as const) {
+    const seen = await inPhone(browser, phoneVoicePage(DEPS).html, size, phoneAnswer, async ({ until, press }) => {
+      document.body.classList.add('touch');
+      await until(() => document.querySelector('form.join'));
+      press('Join');
+      await until(() => document.querySelector('#page.on') && document.getElementById('phone-pop')?.matches(':popover-open'));
+      document.getElementById('phone-pop')!.hidePopover();
+      press('Multiplayer voice');
+      const pop = document.getElementById('multiplayer')!;
+      await until(() => pop.textContent!.includes('Share this room'));
+      press('Share this room');
+      await until(() => pop.querySelector('.find'));
+      const close = [...pop.querySelectorAll('button')].find(node => node.textContent === 'Close')!;
+      const at = close.getBoundingClientRect();
+      return { scrolls: pop.scrollHeight > pop.clientHeight, isCloseSeen: document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2) === close, sideways: pop.scrollWidth - pop.clientWidth };
+    });
+    assert.deepEqual(seen, { scrolls: true, isCloseSeen: true, sideways: 0 }, String(size));
+  }
+});
+
 // Holds incantation C167.
 test('GRIM-845: in Chrome on a phone the sheet of this phone and Wisp settings stand inside the screen, each way round, and Wisp settings always show Close, which hides nothing that takes the focus', NEEDS_CHROME, async () => {
   assert.ok(chrome, 'the runner has a Chrome');
@@ -1852,17 +1892,17 @@ test('the mic is asked to cancel all the speakers play, and again for the usual 
 });
 
 // Holds incantation C37.
-test('S8.3: the phone\'s mute is its own, with the mic or without it: it sends silence, and the computer is not asked', async () => {
+test('S8.3: the phone\'s mute is its own: it sends silence, and the computer is not asked', async () => {
   // The computer's own mute is the computer's: the phone shows its own.
   const on = { data: { state: 'on', mic: { word: 'muted', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   const page = await openWithMic({ answers: { voice_view: on } });
+  await page.click('Use this phone');
   await page.passed(3000);
   assert.ok(page.find('Mute the mic'), 'the computer\'s mute is not shown as this phone\'s');
-  await page.press('Mute the mic'); // before it holds the mic
-  await page.click('Use this phone');
+  await page.press('Mute the mic');
   assert.equal(page.calls('voice_mute').length, 0, 'no mute call reached the computer');
   page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
-  assert.deepEqual([...new Int16Array(page.sockets[0].sent.at(-1))], [0, 0], 'the mute set before the take holds');
+  assert.deepEqual([...new Int16Array(page.sockets[0].sent.at(-1))], [0, 0]);
   await page.press('Leave the room');
   for (let i = 0; i < 4; i++) await settle();
   await page.comeBack();
@@ -1881,6 +1921,30 @@ test('S8.3: the phone\'s mute is its own, with the mic or without it: it sends s
   page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
   assert.deepEqual([...new Int16Array(socket.sent.at(-1))], [1200, -1200]);
   assert.equal(page.calls('voice_mute').length, 0);
+});
+
+// Holds incantation C168.
+test('GRIM-846: a phone says how its own mic is, and never that it is open while the room does not hear it', async () => {
+  const view = (word: string, phoneMic: { isMine: boolean; isMutedAtPc?: boolean }) => ({ state: 'on', mic: { word, voice: 'on', digits: '0'.repeat(24) }, phoneMic, heard: '', said: [], missed: [], notices: [] });
+  const on = { data: view('muted', { isMine: false }) };
+  const page = await openWithMic({ answers: { voice_view: on } });
+  const told = async (word: string, phoneMic: { isMine: boolean; isMutedAtPc?: boolean }) => {
+    on.data = view(word, phoneMic); // The page writes in the answer it gets, so each look has a new one.
+    await page.passed(3000);
+    return page.seen();
+  };
+  assert.match(await told('muted', { isMine: false }), /^ListeningThis phone's mic is offUse this phone's mic/, 'none is open, with the computer muted');
+  assert.match(await told('listening', { isMine: false }), /^ListeningThis phone's mic is off/, 'nor with the computer\'s mic open');
+  await page.click('Use this phone');
+  assert.match(await told('listening', { isMine: true }), /^ListeningThe mic is openMute the mic/);
+  assert.match(await told('listening', { isMine: true, isMutedAtPc: true }), /^ListeningThe mic is muted at the computerMute the mic/);
+  await page.press('Mute the mic');
+  assert.match(await told('listening', { isMine: true, isMutedAtPc: true }), /^MutedThe mic is mutedUnmute the mic/, 'its own mute comes first');
+  await page.press('Unmute the mic');
+  assert.match(await told('listening', { isMine: true, isMutedAtPc: false }), /^ListeningThe mic is openMute the mic/);
+  page.server.isDown = true;
+  await page.drop();
+  assert.match(page.seen(), /This phone is reconnecting/);
 });
 
 test('GRIM-327, S8.3: a joined page\'s Mute the voice is its own speaker: it plays nothing there, lines or voices, and the computer is not asked', async () => {

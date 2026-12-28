@@ -6,3 +6,8 @@
 .join .bad { margin-top: 12px; }
 .join .bad:empty, .join [hidden], .join + #panel { display: none; }
 .join .button { width: 100%; min-height: 44px; margin-top: 20px; }
+/* On its side a phone has room for the keyboard and one bar, so the message box stands alone at the foot while someone writes. */
+@media (max-height: 419px) {
+  #panel:has(.chat-box:focus-within) footer { display: none; }
+  .chat-box:focus-within { bottom: 0; }
+}

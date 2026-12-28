@@ -3,4 +3,9 @@
 input, textarea { font-size: 16px !important; }
 /* Safari enlarges some lines and not others when the phone is on its side. It reads the -webkit- name alone, and the tests' Chrome cannot tell the two apart. */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* The phone room's popup is taller than a phone, so its row with Close stays in view under what scrolls. */
+.pop-foot { position: sticky; bottom: 0; background: var(--ground); }
+#multiplayer { scroll-padding-bottom: 66px; }
+/* The link's box gives way on a narrow phone, so the popup never scrolls sideways. */
+.code { grid-template-columns: minmax(0, 1fr); }
 .join h2 { font-size: 17px; font-weight: 600; line-height: 24px; }

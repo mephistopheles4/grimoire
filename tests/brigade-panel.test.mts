@@ -27,7 +27,7 @@ import { TOOLS_FOR } from '../brigade/service/panel-tools.ts';
 import { MIC_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
 import { qrLibrary } from '../brigade/voice/page.ts';
 import { openDocument, settle } from './page-stand-in.mts';
-import { inPhone, UPRIGHT } from './phone-in-chrome.mts';
+import { inPhone, ON_ITS_SIDE, UPRIGHT } from './phone-in-chrome.mts';
 
 const LEAD = '1f3c9a2b-1111-4222-8333-444444444444';
 const scriptOf = (page: string) => page.split('<script>')[1].split('</script>')[0];
@@ -3612,6 +3612,31 @@ test('GRIM-790: in Chrome with touch a card\'s title and work stand beside its d
     };
   }, [], { deviceCapabilities: { touch: true } });
   assert.deepEqual(measured, sameAt(widths, { isPair: true, isEven: true, heights: 44, isPillFree: true }));
+});
+
+// Holds brigade-panel C188.
+test('GRIM-846: in Chrome on a phone on its side the message box stands alone at the foot while someone writes, and Send with it', NEEDS_CHROME, async () => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const snapshot = { ...movable(), leads: LIVE, autonomy: { level: 3, setAt: Date.parse('2026-12-03T14:20:00Z') } };
+  const seen = await inPhone(chrome, phonePanelPage(deps.dir).html, ON_ITS_SIDE, path => (path === '/join' ? { key: 'the-key', isGuest: true } : { data: snapshot }), async ({ until, press }) => {
+    await until(() => document.querySelector('form.join'));
+    press('Join');
+    await until(() => document.querySelector('.name'));
+    document.querySelector<HTMLElement>('.name')!.click();
+    await until(() => document.querySelector('[id^=chat-open-]'));
+    document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
+    await until(() => document.getElementById('chat-box'));
+    const foot = document.querySelector('footer')!;
+    const under = () => Math.round(innerHeight - document.querySelector('.chat-box')!.getBoundingClientRect().bottom);
+    document.getElementById('chat-box')!.blur();
+    const before = { foot: foot.offsetHeight > 0, isOver: under() >= foot.offsetHeight };
+    document.getElementById('chat-box')!.focus();
+    const writing = { foot: foot.offsetHeight, under: under() };
+    document.getElementById('chat-send')!.focus();
+    const sending = { foot: foot.offsetHeight, under: under() };
+    return { before, writing, sending };
+  });
+  assert.deepEqual(seen, { before: { foot: true, isOver: true }, writing: { foot: 0, under: 0 }, sending: { foot: 0, under: 0 } });
 });
 
 // Holds brigade-panel C187.

@@ -918,6 +918,10 @@ function connectHost() {
       h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: PHONE_SIGN })),
       h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'This phone'));
     },
+    /** Why the room does not hear this phone's mic: none is open, the line is down, or the computer is muted. Undefined while it hears it, or while this phone's own mute says so. */
+    ownMic: () => (!sound.isMine ? 'off' : sound.down ? 'no line' : isMicOff() ? undefined : sound.isMutedAtPc ? 'unheard' : undefined),
+    /** The mic's button while no mic is open: the sheet, which says why and has Use this phone. */
+    openMic: showPop,
     /** Whether the mic is open and gives nothing but zeros, so the page's word says so and not Listening. */
     isDeaf: () => sound.isDeaf,
     /** The creature over other apps, while this phone holds the mic and where the browser can: its row in Wisp settings, and what the page says when the window did not open. */
