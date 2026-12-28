@@ -31,7 +31,8 @@ the port opens with a link and closes with its page.
   tells the service that it is there. A page opened by a link still starts voice in its own chat.
   Once that chat has closed, and on a joined phone for which no chat is known, **Start
   listening** opens the same list (GRIM-847, incantation C175). A page of a link then has the
-  lines and the room of the chat picked on it, and of no other.
+  lines and the room of the chat picked on it, and of no other. When that chat reconnects, a press
+  on the page brings them back (incantation C176).
 - **The app sees what a joined phone sees:** the heard lines of whichever Claude Code chat
   holds voice, and that chat's voice room, with **Add** and **Remove**.
 - **The port is this page's alone.** The browser keeps the key by the address, port
@@ -48,8 +49,8 @@ the port opens with a link and closes with its page.
   it can use a page that is open now, and can also make one, with no press.
 - Removing the app from the browser tells the service nothing. Its key ends by one of the
   ways above.
-- The app reaches further than a page opened by a link: any chat that holds voice, its voice room, and a start in
-  any open chat. The provider of the chat picked gets what is said, and the words can also reach claude.ai, the
+- The app reaches further than a page opened by a link: the lines and the voice room of any chat that holds
+  voice, with no pick. It starts voice in any open chat. The provider of the chat picked gets what is said, and the words can also reach claude.ai, the
   devices signed in there, and a Brigade member's lead.
 - A page opened by a link can make a key, so whatever acts in one, the Browser pane's included, can come to that reach.
 - With the browser's sync on, the browser saves the app's name and address, port included, to
@@ -72,3 +73,5 @@ All of these but the app's removal wait for the owner's own word, at the merge t
   port. With a port of its own, the browser asks for the mic there once more.
 - 2026-12-28: the lead of this work chose that the app has the voice room's list with **Add** and **Remove**, as a
   joined phone has it, and that the Browser pane may make a key but shows no **Install Incantation**.
+- 2026-12-28: at the owner's ask (GRIM-847), a joined phone and a page opened by a link open the app's list of chats
+  when they know no chat. Until then **Start listening** there was refused, with no way to choose a chat.

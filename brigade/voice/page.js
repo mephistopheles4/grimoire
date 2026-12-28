@@ -247,6 +247,7 @@
         speak(text);
       }
     }
+    if (given.lost !== undefined && was?.lost === undefined) speak(LOST_CHAT);
     if (given.state === 'over' && was && was.state !== 'over') speak(whyOver(given.why));
     if (given.wisp) wisp?.sync(given.wisp);
     pageMic?.see(given);
@@ -692,7 +693,8 @@
     h('span', { class: 'name' }, line.who),
     line.from !== 'chat' && h('span', { class: 'from' }, line.to ? `to ${line.to}` : (FROM[line.from] ?? FROM.mic)),
   ];
-  const showEmptyTalk = () => usesTalk && view?.state === 'on';
+  const showEmptyTalk = () => (usesTalk || view?.lost !== undefined) && view?.state === 'on';
+  const LOST_CHAT = 'This page lost the chat you picked, so what is said does not show here.';
   const hasList = () => showEmptyTalk() || words.said.length > 0 || words.lines.length > 0;
   const talk = () => (words.lines.length > 0 || showEmptyTalk()) && h('section', { key: 'said', class: 'said talk' },
     h('h3', {}, 'What was said'),
@@ -705,7 +707,10 @@
             spoken(line.text),
             isLost && h('p', { class: 'small warn lost-mark' }, icon('warning'), 'May not have reached the chat'));
         }))
-      : h('p', { class: 'soft' }, 'Nothing yet.'));
+      : view?.lost !== undefined
+        // The picked chat reconnected, and a page gets it back by a press alone (incantation C176).
+        ? [h('p', { key: 'lost-chat', class: 'any' }, LOST_CHAT), button('Show it again', () => press('lost-chat', 'voice_start', { chat: view.lost }), { key: 'again', off: busy.has('lost-chat') }), noteAt('lost-chat')]
+        : h('p', { class: 'soft' }, 'Nothing yet.'));
 
   const showNewer = () => newer > 0 && button(`${newer} newer ${newer === 1 ? 'line' : 'lines'}`, () => {
     isAtEnd = true;
@@ -764,7 +769,8 @@
     : h('p', { key: 'cannot' }, 'This app takes no messages from a page, so voice can’t work here.'));
   /** The chats that voice can start in, for a page that knows none: the person picks one (incantation C173, C175). */
   const chatRows = () => [
-    h('ul', { key: 'chats', class: 'chat-rows', role: 'list' }, (view.chats ?? []).map(({ chat, name }) => h('li', { key: `chat ${chat}` },
+    // The summary of the setup has these rows with no picker around them, so they say it there.
+    (view.chats ?? []).length === 0 ? h('p', { key: 'no-chat' }, 'No chat is open. Start one in Claude Code; it shows up here.') : h('ul', { key: 'chats', class: 'chat-rows', role: 'list' }, (view.chats ?? []).map(({ chat, name }) => h('li', { key: `chat ${chat}` },
       h('span', { class: 'name' }, showHidden(name).kids),
       button('Start listening', () => start(chat), { key: `start ${chat}`, off: !isStill() || busy.has('start'), look: 'button chat-start', 'data-chat': chat, 'aria-label': `Start listening in ${name}` })))),
     noteAt('start'),
