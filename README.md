@@ -808,6 +808,23 @@ node scripts/check.mjs
 Report security problems privately, not in a public issue: see
 [`SECURITY.md`](SECURITY.md).
 
+<table>
+<tr>
+<td>
+<a href="https://www.browserstack.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/browserstack/browserstack-logo-dark.svg"><img src="docs/brand/browserstack/browserstack-logo-light.svg" width="150" alt="BrowserStack"></picture></a>
+</td>
+<td>
+
+## Tested with BrowserStack
+
+This project is tested with BrowserStack.
+
+So far that is the help site, opened in Safari on a real iPhone.
+
+</td>
+</tr>
+</table>
+
 ## Licence
 
 [MIT](LICENSE). © 2026 Ayman Diab.

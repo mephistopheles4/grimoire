@@ -209,6 +209,17 @@ node scripts/incantation-sheets.mts docs/brand
 No text is smaller than 27 units on the 800-unit width, which is 12 px where a phone
 shows the README. A change to the words also changes the `alt` text in the README.
 
+## BrowserStack's logo
+
+[`browserstack/`](browserstack) holds the logo in the root README's credit. It belongs
+to BrowserStack and is not under this repository's licence. The two files are the
+full-colour ones from the logo pack on
+[BrowserStack's press page](https://www.browserstack.com/press), renamed and otherwise
+as delivered: `browserstack-logo-light.svg` has dark text for light pages, and
+`browserstack-logo-dark.svg` has white text for dark ones. The pack's guidelines ask
+for empty space of half the logo's height on every side, and no change to its shape
+or colours.
+
 ## Tokens
 
 | Token | Value | Rule |
