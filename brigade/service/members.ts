@@ -295,6 +295,8 @@ type Member = {
   tellings: { [kind in ProblemKind]?: Telling }
   /** When it last showed a sign of work. */
   activityAt?: number
+  /** The first line of its last message to its own lead, cut short, for the oracle's wake (brigade-service C118). In memory alone. */
+  toldLead?: { lead: string; line: string; at: number }
   /** Current live step while working, paused step during permission wait, and newest stage line (GRIM-585). Memory only. */
   now?: LiveActivity
   pausedNow?: LiveActivity
@@ -614,6 +616,8 @@ const QUIET_WORKING_MS = 20 * 60 * 1000
 const REGULAR_WAKE_MS = 30 * 60 * 1000
 /** How long a problem its lead was told of may last before the oracle is woken (brigade-service C117). */
 const STILL_THERE_MS = 30 * 60 * 1000
+/** How much of a member's last message to its lead a wake of the oracle quotes, in characters (brigade-service C118). */
+const MAX_TOLD = 200
 /** A client may give up on a call after 60 seconds, so a wait ends well before. */
 const WAIT_MS = 50000
 /** The longest a lead's own `wait` holds its chat: what the owner types reaches the chat only once the call ends. */
@@ -1495,12 +1499,13 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     // A wake that still waits is written anew, with its own reasons that hold.
     const about = new Set(due.filter(member => fresh.includes(member) || last?.about.has(member)))
     const isAlsoRegular = isRegular || last?.isRegular === true
-    const text = ORACLE_SAYS.wake(timeOf(now), isAlsoRegular, [...about].map(({ record }) => record.name), brigadesFor(about))
+    const text = ORACLE_SAYS.wake(timeOf(now), isAlsoRegular, [...about].map(({ record }) => record.name), brigadesFor(about, now))
     oracle.wake = { line: inboxes.replace(lead.id, last?.line, text), isRegular: isAlsoRegular, about }
   }
 
   /** Each lead with its live members, and the lost ones a wake is about: what a wake may hold (docs/security/brigade.md, "Summary, part 3"). */
-  function brigadesFor(about: ReadonlySet<Member>): OracleBrigade[] {
+  function brigadesFor(about: ReadonlySet<Member>, now: number): OracleBrigade[] {
+    const minutesTo = (at: number) => Math.floor((now - at) / 60000)
     const groups = new Map<LeadIdRecord | undefined, OracleBrigade>()
     for (const member of members.values()) {
       const { name, issue, state, stateAt, lead: key } = member.record
@@ -1508,7 +1513,13 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       const lead = leadOfKey(ownerLeadKey(member) ?? key)
       const group = groups.get(lead) ?? { ...(lead ? { id: lead.id, name: lead.name } : {}), isLive: lead !== undefined && isLiveLead(lead), members: [] }
       groups.set(lead, group)
-      group.members.push({ name, issue, state, since: timeOf(stateAt), problems: openProblems(member).map(({ kind, since }) => ({ kind, since: timeOf(since) })) })
+      const { activityAt, toldLead } = member
+      group.members.push({
+        name, issue, state, since: timeOf(stateAt),
+        problems: openProblems(member).map(({ kind, since }) => ({ kind, since: timeOf(since) })),
+        ...(activityAt === undefined ? {} : { activeAgo: minutesTo(activityAt) }),
+        ...(toldLead && toldLead.lead === lead?.id ? { told: { line: toldLead.line, ago: minutesTo(toldLead.at) } } : {}),
+      })
     }
     return [...groups.values()]
   }
@@ -2059,6 +2070,10 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
           : { kind: isOracle(who) ? 'oracle' : 'lead', firstLine: FIRST_LINES.fromLead(who.leadId), fromLead: who.leadId, ...folder }),
     })
     if (end === 'full') return { refused: REFUSALS.leadInboxFull }
+    if (who.member && leadOfKey(ownerLeadKey(who.member) ?? who.member.record.lead) === lead) {
+      const line = markForged(message).match(LINE)?.map(one => oneLine(one, MAX_TOLD)).find(one => one !== '')
+      if (line !== undefined) who.member.toldLead = { lead: lead.id, line, at: Date.now() }
+    }
     if (!isLiveLead(lead)) {
       const current = who.member && currentLeadOf(who.member)
       return { text: INBOX_SAYS.leadGone(lead.id, current && current.id !== lead.id ? current : undefined) }

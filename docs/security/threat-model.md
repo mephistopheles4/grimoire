@@ -278,6 +278,7 @@ A class covers only what its sentence names; nothing under Open issues is inside
 
 ## Open issues
 
+- For the owner to accept at GRIM-835's merge: the first line of what each member last told its own lead, cut to 200 characters, goes in the registered oracle's regular check, so to that chat, its model provider and its devices. It can hold anything the session wrote, a secret or a voice-room guest's words included, and the oracle is told to read it as data, which lowers the chance that it is swayed and doesn't remove it ([the wake's row](brigade.md#summary-part-3-where-the-head-chefs-data-lives)).
 - mirari (GRIM-5), for the owner at the merge: the words of a chat and of the ledger to the chat's model provider, to Remote Control's service and devices, and to whoever syncs the ledger's folder; ledger words in a command line, which a managed computer may log; and outside text in an old transcript read again in a later chat.
 - R1: what a steered session does, a misleading sheet first, is not covered by the class.
 - R2: the attribute rule is held by review, not by a parse of the page.
