@@ -54,8 +54,13 @@ skills/incantation/scripts/engines/index.mjs
 skills/incantation/scripts/engines/parakeet-worker.mjs
 skills/incantation/scripts/engines/parakeet.mjs
 skills/incantation/scripts/engines/sherpa.mjs
+skills/incantation/scripts/languages/dutch.mjs
 skills/incantation/scripts/languages/french.mjs
+skills/incantation/scripts/languages/german.mjs
 skills/incantation/scripts/languages/index.mjs
+skills/incantation/scripts/languages/italian.mjs
+skills/incantation/scripts/languages/portuguese.mjs
+skills/incantation/scripts/languages/spanish.mjs
 skills/incantation/scripts/gate.mjs
 skills/incantation/scripts/guard.mjs
 skills/incantation/scripts/holder.mjs

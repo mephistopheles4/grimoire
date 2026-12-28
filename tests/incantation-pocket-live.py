@@ -31,6 +31,7 @@ LINES = [
     "Il fait -12 °C dehors ce matin.",
     "Le fichier fait 219 Mo.",
     "La réponse arrive en 110 ms.",
+    "J'ai presque fini, il reste un test…",
 ]
 # Spoken for its time and its end, never judged by a machine: the hearing model adds a digit to it (GRIM-823).
 PHONE = "Appelle le 514 555-0199."
@@ -187,6 +188,8 @@ english.ask({"text": "The tests pass, and the build is green again."})
 for line, reply in zip(LINES, replies):
     heard = cohere.ask({"pcm": base64.b64encode(pcm16k(reply)).decode("ascii")}).get("text", "")
     check(f"{line!r} was heard as {heard!r}", numbers(heard) == numbers(line))
+    if line.endswith("…"):  # the voices of four other languages went on after such a line with words of their own
+        check("the voice says nothing after the dots", re.search(r"tests?\W*$", heard) is not None)
 # Two languages in one process, as a talk that goes from one to the other has them.
 both = Worker(sys.executable, "-c", TWICE, ENGINES, os.path.join(RUNTIME, "pocket"), FIRST)
 two = peak_mb(both)

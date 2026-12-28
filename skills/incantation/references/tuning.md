@@ -46,9 +46,9 @@ over the gate.
   beat while that holds. The time counts from the end of the last line. The
   listener holds the number; this file is where the person reads it.
 - **Who speaks:** the mod, at each check, so you say no progress line yourself. The
-  same step is said again after a minute, then every two minutes. In a French
-  conversation the listener says a short fixed French line in its place, which names
-  no step: at the first check, a minute later, then every two minutes.
+  same step is said again after a minute, then every two minutes. In a
+  conversation in an added language the listener says a short fixed line in that
+  language in its place, which names no step: at the first check, a minute later, then every two minutes.
 - **What it says:** the description of the current or last command or helper
   (`Agent`) call ("I'm reading the issue."), or plain words for the tool. So write
   each description in everyday words, starting with a verb, with no name of a
@@ -81,7 +81,8 @@ lands, or the person stops talking. It is never held past its deadline.
 
 These words, alone, while the session speaks or works, and after a say-back
 too, are not requests, not interruptions and never a yes: "mhm", "uh huh",
-"okay", "ok", "right", "sure", "got it", "go on", "d'accord". After a say-back that asks, ask at once
+"okay", "ok", "right", "sure", "got it", "go on", "d'accord", "genau", "alles klar", "vale",
+"claro", "tá bom", "certo", "va bene", "oké", "precies". After a say-back that asks, ask at once
 whether that was a yes. "Yeah" and "yep" alone are the exception: they count as
 a yes after a say-back, or over one.
 
@@ -117,7 +118,7 @@ Each comes with a delivery. `interrupted` is in `SKILL.md`.
 - `say-failed`: the player failed after a line had started; say so in chat only.
 - `dip-none`: say once, with your next line, that other sound can't be turned down on this machine.
 - `dropped <n>`: turns were lost; note it in chat.
-- `spoken <codes> answer <code>`: at least one turn was in another language than English. Write your spoken reply in the answer language, since the voice reads it as written: French after `spoken fr answer fr`, and English after any `answer en`, when no voice speaks that language now or the turns were in more than one. A line is read whole by one voice, so don't mix two languages in one.
+- `spoken <codes> answer <code>`: at least one turn was in another language than English. Write your spoken reply in the answer language, since the voice reads it as written: French after `spoken fr answer fr`, German after `spoken de answer de`, and English after any `answer en`, when no voice speaks that language now or the turns were in more than one. A line is read whole by one voice, so don't mix two languages in one.
 - `room: group` or `room: group proactive`: 2+ people are in the room (non-host phone joined); see "Group rooms" above.
 - `no name needed`: in a group room, a clear yes in the turn it stands under counts without your name; see "Group rooms" above.
 - `timing:` is for the practice record, not for speech. `plays <n>` counts the lines the listener said (played, or silent while your voice is muted) since the last delivery.

@@ -9,7 +9,7 @@
 # - `macos`: the Brigade service's tests, a real terminal window and, when a
 #   change touches it, Incantation's runtime and its macOS plumbing.
 # - `windows-service`: the Brigade service's tests, a real terminal window and,
-#   when a change touches it, Incantation's runtime with its French voice.
+#   when a change touches it, Incantation's runtime with its added languages.
 # - `windows-mod`: the Brigade mod's tests.
 # - `node24`: the check script on Node 24, the floor.
 # - `check`: the gate. It runs after the others and passes only when each one
@@ -231,7 +231,7 @@ jobs:
           elif [ "$EVENT" = pull_request ]; then
             if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
               run=true
-            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs|languages/.*|engines/sherpa\.mjs|engines/pocket/.*)|tests/incantation-dip-live\.py|tests/incantation-(pocket-live\.mts|pocket-live\.py|spoken-[a-z]+\.py)|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
+            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs|languages/.*|engines/sherpa\.mjs|engines/pocket/.*)|tests/incantation-dip-live\.py|tests/incantation-(pocket-live\.mts|pocket-live\.py|languages-live\.py|spoken-[a-z]+\.py)|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
               run=true
             fi
           fi
@@ -306,9 +306,9 @@ jobs:
           espeak-ng -v fr-fr -w "$RUNNER_TEMP/fr.wav" "Est-ce que tu peux ouvrir le fichier de test et vérifier pourquoi la compilation a échoué ce matin ?"
           R="$HOME/.grimoire/incantation/runtime"
           "$R/py/bin/python" -I tests/incantation-cohere-live.py skills/incantation/scripts/engines/cohere-worker.py "$R/cohere-nano" en="$RUNNER_TEMP/en.wav" fr="$RUNNER_TEMP/fr.wav"
-      # The French voice (GRIM-823): added, held to the plan's size, speaking lines that Cohere
-      # hears back, its speed and memory printed, then removed. About 500 MB each time.
-      - name: French is added, speaks and is removed
+      # The added languages (GRIM-823): each added, speaking lines that Cohere hears back, and removed; French
+      # held to the plan's size, its speed and memory printed. About 1.6 GB each time.
+      - name: each language is added, speaks and is removed
         if: steps.runtime.outputs.run == 'true'
         run: node tests/incantation-pocket-live.mts
 
@@ -591,7 +591,7 @@ jobs:
           elif [ "$EVENT" = pull_request ]; then
             if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
               run=true
-            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs|languages/.*|engines/sherpa\.mjs|engines/pocket/.*)|tests/incantation-dip-live\.py|tests/incantation-(pocket-live\.mts|pocket-live\.py|spoken-[a-z]+\.py)|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
+            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs|languages/.*|engines/sherpa\.mjs|engines/pocket/.*)|tests/incantation-dip-live\.py|tests/incantation-(pocket-live\.mts|pocket-live\.py|languages-live\.py|spoken-[a-z]+\.py)|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
               run=true
             fi
           fi
@@ -655,9 +655,9 @@ jobs:
           say -v "$FR" -o "$RUNNER_TEMP/fr.wav" --file-format=WAVE --data-format=LEI16@16000 "Est-ce que tu peux ouvrir le fichier de test et vérifier pourquoi la compilation a échoué ce matin ?"
           R="$HOME/.grimoire/incantation/runtime"
           "$R/py/bin/python" -I tests/incantation-cohere-live.py skills/incantation/scripts/engines/cohere-worker.py "$R/cohere-nano" en="$RUNNER_TEMP/en.wav" fr="$RUNNER_TEMP/fr.wav"
-      # The French voice (GRIM-823): added, held to the plan's size, speaking lines that Cohere
-      # hears back, its speed and memory printed, then removed. About 500 MB each time.
-      - name: French is added, speaks and is removed
+      # The added languages (GRIM-823): each added, speaking lines that Cohere hears back, and removed; French
+      # held to the plan's size, its speed and memory printed. About 1.6 GB each time.
+      - name: each language is added, speaks and is removed
         if: steps.runtime.outputs.run == 'true'
         run: node tests/incantation-pocket-live.mts
 
@@ -734,7 +734,7 @@ jobs:
           '
 
   windows-service:
-    # About 3x its time, and room for the French voice; a hang ends here, not at GitHub's 6 h (GRIM-331).
+    # About 3x its time, and room for the added languages; a hang ends here, not at GitHub's 6 h (GRIM-331).
     timeout-minutes: 45
     # Full tier only (FULL, at the top).
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
@@ -789,7 +789,7 @@ jobs:
         run: |
           node --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 --test-reporter=tap --test-name-pattern=^claim.16 brigade/service/terminal.test.mts | tee "$RUNNER_TEMP/window.txt"
           grep -q '^# pass 1$' "$RUNNER_TEMP/window.txt"
-      # The French voice on Windows (GRIM-823), only when a change touches the runtime, by the
+      # The added languages on Windows (GRIM-823), only when a change touches the runtime, by the
       # `linux` job's rule; change them together. Nothing else here installs the runtime for real.
       - name: Does the change touch Incantation's runtime?
         id: runtime
@@ -802,7 +802,7 @@ jobs:
           elif [ "$EVENT" = pull_request ]; then
             if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
               run=true
-            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs|languages/.*|engines/sherpa\.mjs|engines/pocket/.*)|tests/incantation-dip-live\.py|tests/incantation-(pocket-live\.mts|pocket-live\.py|spoken-[a-z]+\.py)|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
+            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs|languages/.*|engines/sherpa\.mjs|engines/pocket/.*)|tests/incantation-dip-live\.py|tests/incantation-(pocket-live\.mts|pocket-live\.py|languages-live\.py|spoken-[a-z]+\.py)|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
               run=true
             fi
           fi
@@ -818,7 +818,7 @@ jobs:
         run: |
           node skills/incantation/scripts/setup.mjs runtime install cohere | tee "$RUNNER_TEMP/install.txt"
           test "$(grep -cE '^(addon|hearing|detector|python|turn|phonon) ok$' "$RUNNER_TEMP/install.txt")" = 6
-      - name: French is added, speaks and is removed
+      - name: each language is added, speaks and is removed
         if: steps.runtime.outputs.run == 'true'
         run: node tests/incantation-pocket-live.mts
 

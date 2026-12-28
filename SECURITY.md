@@ -694,7 +694,7 @@ the test override: [`docs/security/edge-audit.md`](docs/security/edge-audit.md).
 ## What Incantation's runtime installer contacts
 
 `skills/incantation/scripts/runtime/install.mjs` runs only on the person's yes
-at `/incantation install`, and, for French, at `setup.mjs runtime add french`. It sends requests, with no cookie, token, credential
+at `/incantation install`, and, for a language beside English, at `setup.mjs runtime add <language>`. It sends requests, with no cookie, token, credential
 or proxy and a generic `incantation-installer` user agent, to the hosts in
 `scripts/runtime/pins.mjs`: `huggingface.co` and its CDN, `registry.npmjs.org`,
 `github.com` and its release hosts, `pypi.org` and `files.pythonhosted.org`;

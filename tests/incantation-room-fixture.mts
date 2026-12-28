@@ -8,6 +8,7 @@ import type { Socket } from 'node:net';
 import type { TestContext } from 'node:test';
 import { SPINNERS, readChannel } from '../skills/incantation/scripts/listen.mjs';
 import { FRENCH } from '../skills/incantation/scripts/languages/french.mjs';
+import { GERMAN } from '../skills/incantation/scripts/languages/german.mjs';
 import { VOICES } from '../skills/incantation/scripts/lib.mjs';
 import { looksLike } from '../skills/incantation/scripts/listener/languages.mjs';
 import { fakeEngine, rig, statusOf, until, wait, written } from './incantation-listen-fixture.mts';
@@ -77,19 +78,21 @@ export function voicedEngine({ voices = Object.keys(VOICES), ...options }: Engin
   return engine;
 }
 
-const CUES: string[] = Object.values(FRENCH.words.cues).flat();
-/** French on disk, as the engine gives it. `load` holds the loading until the test lets it go. */
-export function frenchPart({ isWhole = true, voices = ['estelle', 'fantine', 'marius'], load = async () => true }: { isWhole?: boolean; voices?: string[]; load?: () => Promise<boolean> } = {}) {
-  const isFrench = (lang: string) => assert.equal(lang, 'fr', 'the worker is asked for the language that is on disk');
+const CUES: string[] = [FRENCH, GERMAN].flatMap(language => Object.values(language.words.cues).flat());
+/** French on disk, as the engine gives it, and German beside it with `german`, its voices. `load` holds the loading until the
+ *  test lets it go. */
+export function frenchPart({ isWhole = true, voices = ['estelle', 'fantine', 'marius'], german, load = async () => true }: { isWhole?: boolean; voices?: string[]; german?: string[]; load?: (lang: string) => Promise<boolean> } = {}) {
+  const languages = [{ id: 'french', code: 'fr', isWhole, voices, voice: voices[0] }, ...(german ? [{ id: 'german', code: 'de', isWhole: true, voices: german, voice: german[0] }] : [])];
+  const isHere = (lang: string) => assert.ok(languages.some(language => language.code === lang), 'the worker is asked for a language that is on disk');
   const part = {
-    languages: [{ id: 'french', code: 'fr', isWhole, voices, voice: voices[0] }],
-    loads: 0, asked: [] as string[], cues: 0, isDead: false,
+    languages,
+    loads: 0, loaded: [] as string[], asked: [] as string[], cues: 0, isDead: false,
     isOver: () => part.isDead,
-    load: (lang: string) => (isFrench(lang), part.loads++, load()),
-    which: async (text: string) => (part.asked.push(text), part.isDead ? null : looksLike('fr', text) ? 'fr' : 'en'),
+    load: (lang: string) => (isHere(lang), part.loads++, part.loaded.push(lang), load(lang)),
+    which: async (text: string) => (part.asked.push(text), part.isDead ? null : languages.find(({ code }) => looksLike(code, text))?.code ?? 'en'),
     say: async (text: string, lang: string, voice: string) => {
-      isFrench(lang);
-      assert.ok(voices.includes(voice));
+      isHere(lang);
+      assert.ok(languages.find(({ code }) => code === lang)!.voices.includes(voice));
       if (part.isDead) return null;
       if (CUES.includes(text)) part.cues++;
       return Buffer.from(CUES.includes(text) ? `RIFF-spin-${voice} ${text}` : `RIFF-line ${voice}: ${text}`);

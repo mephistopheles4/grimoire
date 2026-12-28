@@ -17,11 +17,11 @@ added it, and the first of those that Kyutai's voices can speak: the code takes 
 of them as data, by the same rules. The delivery then says `spoken fr answer fr`. The line's own words choose
 the voice, and no setting pins it: `py3langid` tells French from English and from each other language added, and a line
 of four words or fewer, too short to tell, goes by the language last heard. One
-voice reads a whole line. When French can't speak, Wisp says so once and answers in
-English.
+voice reads a whole line. When a language can't speak, Wisp says so once and answers in
+English. German, Spanish, Portuguese, Italian and Dutch came next, by the same rules.
 
 **What it costs.** A turn in any other language gets its answer in English, with the
-chat told so. After a French turn, the French voice reads a short English line. A settings file that
+chat told so. After a turn in an added language, its voice reads a short English line. A settings file that
 names Cohere is refused by a grimoire from before the key, so choose Parakeet
 with `setup.mjs choose` before going back to one.
 
@@ -35,3 +35,5 @@ hears without the owner's choice.
   owner chose Kyutai's own `pocket-tts` over a lighter copy of it, by voice, as the lead
   relayed: "If it's gonna be easier to just use the bigger version and get all the voices
   and languages, then let's do that instead, no?"
+- 2026-12-27 (GRIM-823): German, Spanish, Portuguese, Italian and Dutch joined French. The owner, as
+  the oracle passed it on: "We should simply support all the languages that the model allows".
