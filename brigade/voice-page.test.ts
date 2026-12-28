@@ -664,12 +664,20 @@ describe('the Incantation page', () => {
     expect(w.skills).toEqual([{ args: '', kind: 'plugin' }])
     await pass(w, 5000)
     expect(w.skills.length).toBe(1)
-    // After a clear the page still names the chat by its old id.
+    // Incantation C177: after a clear this window holds another chat, and the one before may be open in a second window.
     const before = w.sid
     w.sid = '0b8f2c1e-0000-4000-8000-888888888888'
     ask(before)
     await pass(w, 2250)
+    expect(w.skills.length).toBe(1)
+    ask(w.sid)
+    await pass(w, 2250)
     expect(w.skills.length).toBe(2)
+    // It opens the first one again, so it takes that one's start again.
+    w.sid = before
+    ask(before)
+    await pass(w, 2250)
+    expect(w.skills.length).toBe(3)
     await finish($, w, band)
   })
   test('each heard line goes to the service once, in order, when the chat takes the turn, and the end of voice says so', async ($, on) => {

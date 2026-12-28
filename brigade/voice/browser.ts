@@ -551,7 +551,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
         if (isAgain === true) return { data: {} }
         // A chat picked on the page's list, and no other in its place (incantation C173, C175), or the page's own.
         const known = picked === undefined ? knownChat(isPhone, own) : undefined
-        const asked = picked === undefined ? known?.chat : chatsHere().find(({ chat }) => chat === picked)?.chat
+        // The mod answers for the chat that its window holds now and for no earlier one, so that one is asked (incantation C177).
+        const asked = picked === undefined ? known && hereNow(known)?.chat : chatsHere().find(({ chat }) => chat === picked)?.chat
         if (asked === undefined) return { refused: picked !== undefined || own?.isByKey ? VOICE_PAGE_SAYS.notListed : VOICE_PAGE_SAYS.noChat }
         if (!askStart(asked, home)) return { refused: VOICE_PAGE_SAYS.notSetUp }
         // A page of a link now gets the picked chat's lines, and no other's. The installed app and a phone get any chat's, so nothing is set for them.

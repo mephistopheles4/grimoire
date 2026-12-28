@@ -71,16 +71,12 @@ export function voicePageCommand(args: unknown): PageCommand | undefined {
   return asked ? ((asked[1]?.toLowerCase() as PageCommand | undefined) ?? 'open') : undefined
 }
 
-/** The ids of this chat that the service was given. A page from before a clear still names the old one. */
-const given = new Set<string>()
-
 type Place = { id: string; config: string }
 
 async function place($: EngineInterface): Promise<Place | undefined> {
   const id = await $.session.id()
   const { config } = dataPlace($.plugin.root, $.plugin.name, await read($, started))
   if (config === undefined || !SESSION_ID.test(id)) return undefined
-  given.add(id)
   return { id, config }
 }
 
@@ -177,11 +173,10 @@ export async function tellHere($: EngineInterface, now: number): Promise<void> {
 /** The time of the last request that was taken. */
 let taken = 0
 
-/** While no listener runs: a press on Start listening for this chat runs the skill's command, once. */
+/** While no listener runs: a press on Start listening for the chat that this window holds now runs the skill's command, once (incantation C177). */
 export async function takeStart($: EngineInterface, home: string, now: number): Promise<void> {
-  if (given.size === 0) return
   const asked = parseStart(await $.fs.read(startFile(home)).then(String, () => ''), now)
-  if (asked === null || asked.stamp === taken || !given.has(asked.chat)) return
+  if (asked === null || asked.stamp === taken || asked.chat !== (await $.session.id())) return
   taken = asked.stamp
   await $.command.run({ command: 'grimoire:incantation' })
 }
