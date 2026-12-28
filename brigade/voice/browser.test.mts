@@ -1539,7 +1539,7 @@ test('incantation C166: a page whose browser has gone silent keeps no key out', 
   assert.equal((await callAs(origin, given.token, 'voice_view')).status, 200);
 });
 
-test('incantation C166: a page signed in by its key has nothing of the last link, and no other page or phone may keep one', async () => {
+test('incantation C166: a page signed in by its key has nothing of the last link, and no phone may keep one', async () => {
   const { mod, origin, byKey, on, service, signIn } = await serveKept();
   await mod({ open: { session: CHAT, isInPane: true, setup: true } });
   await mod({ started: { session: CHAT } });
@@ -1550,9 +1550,6 @@ test('incantation C166: a page signed in by its key has nothing of the last link
   assert.deepEqual([data.state, data.byKey, data.inPane, data.setup, data.lines], ['on', true, undefined, undefined, undefined]);
   assert.deepEqual((await callAs(origin, token, 'voice_popout')).given, { refused: VOICE_PAGE_SAYS.tool });
   assert.deepEqual(await service!.voice.page({ tool: 'voice_keep' }), { refused: VOICE_PAGE_SAYS.tool }, 'a phone');
-  const inPane = new URL((await mod({ open: { session: CHAT, isInPane: true } })).link);
-  const pane = (await ask(origin, '/sign-in', { code: inPane.hash.slice(1) })).given.token;
-  assert.equal((await callAs(origin, pane, 'voice_keep')).given.refused, KEEP_REFUSALS.inPane);
   // The link's own page still has them.
   await mod({ open: { session: CHAT } });
   const page = await signIn();

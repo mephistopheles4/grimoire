@@ -476,12 +476,10 @@ export const VOICE_PAGE_SAYS = {
 /** Why a page's sign-in is not kept (ADR 0101). */
 export const KEEP_REFUSALS = {
   offPort: 'The page is not on its usual port, so its sign-in is not kept.',
-  inPane: 'A page beside the chat keeps no sign-in.',
 } as const
 
 export const KEEP_REFUSAL_NEXTS = {
   offPort: 'Close the other program that holds that port, then type /incantation browser and try again.',
-  inPane: 'Type /incantation browser default, and use the page that opens in your browser.',
 } as const satisfies Nexts<typeof KEEP_REFUSALS>
 
 /** What a phone is told (docs/spec/incantation/03-modules.md): fixed lines only. */

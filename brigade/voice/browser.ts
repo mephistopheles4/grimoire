@@ -490,11 +490,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       case 'voice_keep': {
         // Only of the page on 127.0.0.1. The key is in this answer alone (ADR 0101).
         if (isPhone || caller === undefined) return { refused: VOICE_PAGE_SAYS.tool }
-        const no = (why: keyof typeof KEEP_REFUSALS): PageAnswer & { next: string } => ({ refused: KEEP_REFUSALS[why], next: KEEP_REFUSAL_NEXTS[why] })
-        // No app is installed from the Browser pane, and the chat's model holds its tools: a sign-in there would outlast the page.
-        if (own?.isInPane) return no('inPane')
         const key = web.keep(caller)
-        return key === undefined ? no('offPort') : { data: { key } }
+        return key === undefined ? { refused: KEEP_REFUSALS.offPort, next: KEEP_REFUSAL_NEXTS.offPort } as PageAnswer : { data: { key } }
       }
       case 'voice_multiplayer':
       {

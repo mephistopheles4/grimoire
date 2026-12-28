@@ -21,8 +21,6 @@ the port opens with a link and closes with its page.
 - **Sign out ends the key,** on a page opened by a link too. `/incantation browser sign-out`
   ends all of them and the open page. A changed port ends all too, and so does a file that
   does not read, which is set aside.
-- **A page in Claude Desktop's Browser pane keeps none.** No app is installed from there, and
-  the chat's model holds the pane's tools.
 - **A page signed in by its key only shows, until a press.** A website can make a browser
   open this address, so such a page takes no mic, starts nothing and ends no other page. A
   link acts at once, since a person has just asked for it.
@@ -39,7 +37,7 @@ the port opens with a link and closes with its page.
 - A website can find the port whenever the service runs, and not only while the page is open.
   The checks on each request still keep it from reading or doing anything.
 - A sign-in has no end while it is used. Whatever acts in that browser's page can use it, as
-  it can use a page that is open now.
+  it can use a page that is open now, and can also make one, with no press.
 - Removing the app from the browser tells the service nothing. Its key ends by one of the
   ways above.
 
