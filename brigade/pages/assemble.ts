@@ -47,6 +47,7 @@ html.sp-in-app dialog:modal>.vl-tool-sheet{max-height:calc(100vh - var(--sp-safe
 html.sp-in-app .vl-tour{width:min(44ch,calc(100vw - var(--sp-safe-left,0px) - var(--sp-safe-right,0px) - 2*var(--vl-s2)));max-height:calc(100vh - var(--sp-safe-top,0px) - var(--sp-safe-bottom,0px) - 2*var(--vl-s2))}
 html.sp-in-app :is(.sp-hosted-bar,.sp-hosted-left,.sp-hosted-right){flex-wrap:wrap}
 html.sp-in-app body{margin:0}
+html.sp-in-app .sp-hosted-dock{line-height:normal}
 html.sp-hosted,html body{height:auto}
 html.sp-hosted body,html.sp-hosted .vl-tool{min-height:calc(100vh - var(--sp-dock-h,0px))}
 html.sp-in-chat body,html.sp-in-chat .vl-tool{height:auto;min-height:0;overflow:visible}
@@ -488,6 +489,7 @@ export function assembleSkillPageApp(depsDir: string, options: { views?: SkillTe
     "require-trusted-types-for 'script'",
   ].join('; ')
 
+  // `vl-paper` as each skill's own page has it: without it, text with no colour of its own takes the app's (GRIM-838).
   const html = `<!doctype html>
 <html lang="en" data-vl-theme="sheet">
 <head>
@@ -499,7 +501,7 @@ export function assembleSkillPageApp(depsDir: string, options: { views?: SkillTe
 <style>${vellumCss}</style>
 <style>${HOSTED_BAR_CSS}</style>
 </head>
-<body>
+<body class="vl-paper">
 ${bodySkeleton}
 </body>
 </html>`
