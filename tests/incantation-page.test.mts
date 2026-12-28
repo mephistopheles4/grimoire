@@ -718,7 +718,7 @@ test('incantation C173: a chat that has gone since is told with what to do next'
 
 test('incantation C173: the app says Voice is starting until the voice is ready, and Muted when the mic is', async () => {
   const { server, seen, passed } = await openApp(listening({ byKey: true, starting: true }));
-  assert.match(seen(), /^Voice is startingThe mic is opening/);
+  assert.match(seen(), /^Voice is startingThe mic is openThe voice warms up, which can take a minute\. What you say already goes to the chat\.Mute the micMute the voice/);
   server.view = listening({ byKey: true, starting: true, mic: mic('muted') });
   await passed(1000);
   assert.match(seen(), /^Muted/);
