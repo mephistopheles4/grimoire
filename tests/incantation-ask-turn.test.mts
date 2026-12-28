@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { ASK_WORDS, softWord } from '../skills/incantation/scripts/listener/ask-turn.mjs';
 import { FRENCH } from '../skills/incantation/scripts/languages/french.mjs';
 import { wavSamples } from '../skills/incantation/scripts/stream.mjs';
-import { byNow, cli, comes, heldRig, rig, spoken, until, wait } from './incantation-listen-fixture.mts';
+import { passing, byNow, cli, comes, heldRig, rig, spoken, until, wait } from './incantation-listen-fixture.mts';
 import type { HeldRig, Rig, RigOptions } from './incantation-listen-fixture.mts';
 import { CHEF, frenchPart, openRoom, voicedEngine } from './incantation-room-fixture.mts';
 import type { Room } from './incantation-room-fixture.mts';
@@ -615,7 +615,7 @@ test("GRIM-823: the words that ask for a turn are made again in the picked voice
   const phonon = engine.synthesize;
   engine.synthesize = (text: string, voice = own) => phonon(text, voice);
   engine.loadEnglish = () => new Promise<boolean>(res => (ends = ok => ((own = 'alba'), res(ok))));
-  const r = await group(t, { engine });
+  const r = await passing(t.mock, group(t, { engine }), 'Phonon goes on without the late voice');
   await until(() => engine.synthesized.filter(isWord).length === ASK_WORDS.length, 'the words are made');
   ends(true);
   await until(() => engine.synthesized.filter(isWord).length === 2 * ASK_WORDS.length, 'and made again');

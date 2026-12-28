@@ -4,7 +4,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { byNow, cli, quiet, spoken, until, wait, written } from './incantation-listen-fixture.mts';
+import { asked, byNow, cli, quiet, rig, spoken, until, wait, written } from './incantation-listen-fixture.mts';
 import { frenchPart, roomRig, voicedEngine } from './incantation-room-fixture.mts';
 import type { RoomRig, RoomRigOptions } from './incantation-room-fixture.mts';
 import { FRENCH } from '../skills/incantation/scripts/languages/french.mjs';
@@ -339,7 +339,7 @@ test('GRIM-823: German that can not load is lost alone, by its name, and French 
 });
 
 // Holds incantation C163.
-test("GRIM-823: a picked voice of Pocket TTS's English takes over the lines and the waiting words once it has loaded, and none is said when it can't", async t => {
+test("GRIM-823: a picked voice of Pocket TTS's English that is late takes over the lines and the waiting words once it has loaded, and none is said when it can't", async t => {
   for (const isUp of [true, false]) {
     let ends!: (ok: boolean) => void;
     const engine = voicedEngine({ text: () => 'run the tests' }) as any;
@@ -347,7 +347,7 @@ test("GRIM-823: a picked voice of Pocket TTS's English takes over the lines and 
     let own = 'everly';
     engine.synthesize = (text: string, voice = own) => phonon(text, voice);
     engine.loadEnglish = () => new Promise<boolean>(res => (ends = ok => (ok && (own = 'alba'), res(ok))));
-    const r = (await roomRig(t, { engine, settings: { preset: 'crisp', cues: ['One sec.'], customCues: [], nameGatedCues: false } })) as any;
+    const r = (await roomRig(t, { engine, knobs: { ownVoiceMs: 0 }, settings: { preset: 'crisp', cues: ['One sec.'], customCues: [], nameGatedCues: false } })) as any;
     const says = async (line: string, voice: string) => {
       const answer = spoken(r, line);
       await r.plays(`${voice}: ${line}`);
@@ -365,6 +365,33 @@ test("GRIM-823: a picked voice of Pocket TTS's English takes over the lines and 
     await until(() => r.player.spinners.length > 0, 'a word plays while it thinks');
     assert.equal(r.player.spinners[0].word, `${own}`);
     assert.equal(r.player.plays.length, 2, 'Wisp says nothing about it');
+  }
+});
+
+// Holds incantation C163.
+test("GRIM-841: `ready` waits for the picked voice of Pocket TTS's English and names the one that speaks, and words heard meanwhile go at once", async t => {
+  for (const isUp of [true, false]) {
+    let ends!: () => void;
+    let own: string | undefined;
+    const engine = voicedEngine() as any;
+    const phonon = engine.synthesize;
+    engine.synthesize = (text: string, voice = own) => phonon(text, voice);
+    engine.loadEnglish = () => new Promise<boolean>(res => (ends = () => (isUp && (own = 'caro_davy'), res(isUp))));
+    engine.ownVoice = () => own;
+    const words = ['Run the tests.'];
+    engine.transcribe = async () => words.shift();
+    const r = (await roomRig(t, { engine, knobs: { ownVoiceMs: HANG_MS }, make: options => rig(options) })) as any;
+    r.turn();
+    const heard = await wait(r.home);
+    assert.match(heard, /^Heard: "Run the tests\."$/m);
+    assert.doesNotMatch(heard, /^ready /m);
+    const answer = spoken(r, 'The tests are running.');
+    await asked(r.home);
+    assert.deepEqual(engine.synthesized, [], 'the answer waits for the voice too');
+    ends();
+    await r.plays(`${isUp ? 'caro_davy' : 'everly'}: The tests are running.`);
+    assert.equal(await answer, 'speaking\n');
+    assert.match(await wait(r.home), new RegExp(`^ready 42 voice ${isUp ? 'caro_davy' : 'everly'}$`, 'm'));
   }
 });
 
