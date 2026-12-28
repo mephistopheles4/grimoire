@@ -1,6 +1,6 @@
 # Contract: groundtrack
 
-Version: 0.1.3
+Version: 0.1.4
 Kind: skill
 Level: Thorough
 
@@ -120,6 +120,5 @@ When unsure, it finishes the drawing and lists what it couldn't settle, because 
 | Question | Why it is open | Settled when |
 | -- | -- | -- |
 | Whether one graph for each entry point is the right cut | It was worked out from one real change and never measured | Its cuts on several real changes are compared with cuts drawn by hand |
-| Whether an agent that follows the skill makes a drawing you can trust | The tests cover the renderer. Of the skill's four evals, two of the three on when it stops before drawing pass, `asks-which-files` has not run since its pass rule was made stricter, and `draws-what-the-code-does`, the only one that tests a drawing, has passed once, in one run | All four evals in `evals/groundtrack/` pass |
 
 * Retire it when you stop opening the pages, because reading the change or asking about it in chat tells you as much. *Confirmed*
