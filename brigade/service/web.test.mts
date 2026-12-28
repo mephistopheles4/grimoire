@@ -9,7 +9,7 @@ import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -509,6 +509,26 @@ test('claim 4: a request that no page of this server makes is refused with an em
   ];
   assert.deepEqual(passed.map(({ status }) => status), [200, 200, 200]);
   assert.equal(calls, 2);
+});
+
+test('incantation C172: the panel never listens on the port kept for the Incantation page', async t => {
+  const { at, link } = await serve();
+  const { listen } = net.Server.prototype;
+  // The first number that the system gives is written down as that page's before the panel hears of it.
+  let offered: number | undefined;
+  t.mock.method(net.Server.prototype, 'listen', function (this: net.Server, port: unknown, ...rest: any[]) {
+    if (port === 0 && offered === undefined) {
+      this.prependOnceListener('listening', () => {
+        offered = (this.address() as AddressInfo).port;
+        writeFileSync(join(at.folder, 'page-port.json'), JSON.stringify({ port: offered }));
+      });
+    }
+    return listen.call(this, port as number, ...rest);
+  });
+  const made = await link();
+  assert.ok(offered);
+  assert.notEqual(made.port, offered);
+  assert.ok((await signIn(made)).token);
 });
 
 test('claim 5: a token ends at sign-out, and not by its age', async t => {

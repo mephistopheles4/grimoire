@@ -465,7 +465,22 @@ export const VOICE_PAGE_SAYS = {
   unmuted: 'That could not be passed on. Use the mic band in the chat.',
   unstopped: 'Incantation did not answer, so the mic may still be open. Look in the chat.',
   tool: 'The Incantation page has no such tool here.',
+  signedOut: 'Every kept sign-in of the Incantation page on this computer has ended, and so has a page that was open.\nNEXT: Type /incantation browser to open the page again.',
+  signOutUnsaved: 'The kept sign-ins have ended, but that could not be saved, so they may count again after a restart.\nNEXT: Type /incantation browser sign-out again.',
+  /** Beside `opened`, while a sign-in is kept and another program holds the page's port. */
+  busyPort: "Another program holds the page's usual port, so the Incantation app can't open now.\nNEXT: Close that program. The app works again within half a minute.",
+  /** Beside `opened`, once the page's port was changed or its file no longer read. */
+  movedPort: "The page's port has changed, so the Incantation app that was installed no longer opens.\nNEXT: Remove that app, and install it again from this page.",
 } as const
+
+/** Why a page's sign-in is not kept (ADR 0101). */
+export const KEEP_REFUSALS = {
+  offPort: 'The page is not on its usual port, so its sign-in is not kept.',
+} as const
+
+export const KEEP_REFUSAL_NEXTS = {
+  offPort: 'Close the other program that holds that port, then type /incantation browser and try again.',
+} as const satisfies Nexts<typeof KEEP_REFUSALS>
 
 /** What a phone is told (docs/spec/incantation/03-modules.md): fixed lines only. */
 export const PHONE_SAYS = {
@@ -1321,6 +1336,7 @@ export const REFUSAL_TABLES: readonly (readonly [string, Readonly<Record<string,
   ['START_REFUSALS', START_REFUSALS, START_REFUSAL_NEXTS],
   ['DECISION_REFUSALS', DECISION_REFUSALS, DECISION_REFUSAL_NEXTS],
   ['SOUND_REFUSALS', SOUND_REFUSALS, SOUND_REFUSAL_NEXTS],
+  ['KEEP_REFUSALS', KEEP_REFUSALS, KEEP_REFUSAL_NEXTS],
   ['SKILL_PAGE_REFUSALS', SKILL_PAGE_REFUSALS, SKILL_PAGE_REFUSAL_NEXTS],
   ['VOICE_ROOM_REFUSALS', VOICE_ROOM_REFUSALS, VOICE_ROOM_REFUSAL_NEXTS],
   ['VOICE_LIST_REFUSALS', VOICE_LIST_REFUSALS, VOICE_LIST_REFUSAL_NEXTS],

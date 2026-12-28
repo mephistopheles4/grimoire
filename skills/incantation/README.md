@@ -135,6 +135,7 @@ show as your messages and are not repeated.
 | `/incantation browser` over Remote Control | Answers with the link that opens the page on your phone, while multiplayer is on |
 | `/incantation browser default` | Opens it in your default browser, and keeps it there |
 | `/incantation browser off` / `browser on` | Stops or lets the page open by itself when voice starts, in every chat; on at first |
+| `/incantation browser sign-out` | Ends every sign-in that a browser keeps for the page, and closes the open page; also over Remote Control |
 | `"stop"`, `"that's all"`, `"goodbye"`, `"we're done"` | Ends the listener and prints `Stopped listening.` |
 
 ## Quick start

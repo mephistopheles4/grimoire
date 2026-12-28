@@ -70,6 +70,8 @@ export type VoiceInput = {
   isThere?: { session: string; isSent?: true }
   /** One heard line of the chat that holds voice, or the end of its voice (incantation C48). */
   heard?: { session: string; text?: string; ended?: true }
+  /** Ends every sign-in that a browser keeps for the page, and a page that is open (ADR 0101). */
+  signOut?: { session: string }
 }
 
 /** What a Claude Code lead's mod keeps, as it reports it to the service (./service/reports.ts). A list that the mod cannot read is left out. */

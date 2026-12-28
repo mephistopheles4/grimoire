@@ -1,11 +1,18 @@
 // The page on this computer signs in with the code in its address (ADR 0021). Its token is kept for the tab, so the page goes
 // on when it is loaded again. The rest is in browser.js.
-function connectHost() {
+//
+// With `keepsSignIn`, the browser may also keep a key for this address, port included, which signs the page in with no link
+// (ADR 0101). It is in localStorage and in the body of a sign-in or a sign-out alone. While another page is signed in, a key gets no token
+// until the person presses **Use it here**: `isElsewhere` says so, and `useHere` is that press.
+function connectHost(page) {
   'use strict';
+  const keepsSignIn = page?.keepsSignIn === true;
   const code = location.hash.slice(1);
   // A page that is loaded again finds its place there. A new link starts anew.
   history.replaceState(code === '' ? history.state : null, '', '/');
   let token = sessionStorage.getItem('token') ?? undefined;
+  const KEY = 'key';
+  const keptKey = () => (keepsSignIn ? (localStorage.getItem(KEY) ?? undefined) : undefined);
 
   const post = (path, body, options) => fetch(path, {
     method: 'POST', body: JSON.stringify(body), ...options,
@@ -17,11 +24,16 @@ function connectHost() {
     sessionStorage.clear();
   }
 
+  function keepToken(given) {
+    for (const [name, value] of Object.entries(given)) sessionStorage.setItem(name, value);
+    token = sessionStorage.getItem('token') ?? undefined;
+  }
+
   async function signIn() {
     if (code !== '') {
       try {
         const answer = await post('/sign-in', { code });
-        if (answer.ok) for (const [name, value] of Object.entries(await answer.json())) sessionStorage.setItem(name, value);
+        if (answer.ok) keepToken(await answer.json());
       } catch {
         // The port is closed, so the link has ended.
       }
@@ -30,22 +42,73 @@ function connectHost() {
     return sessionStorage.getItem('lead') ?? undefined;
   }
 
-  return connectPage({
+  let useHere; // the press that a page waits for while another one is signed in
+  let hearElsewhere = () => {};
+  async function signInByKey() {
+    for (let take = false; ; take = true) {
+      const key = keptKey();
+      if (key === undefined) return;
+      let given;
+      try {
+        const answer = await post('/sign-in', { key, take });
+        // It has ended: another key took its place, it was signed out, or nobody used it for 90 days.
+        if (answer.status === 401) localStorage.removeItem(KEY);
+        if (!answer.ok) return;
+        given = await answer.json();
+      } catch {
+        // The service is not there, and the page asks again.
+        return;
+      }
+      if (given.elsewhere !== true) return keepToken(given);
+      const pressed = new Promise(done => (useHere = done));
+      hearElsewhere();
+      await pressed;
+      useHere = undefined;
+      hearElsewhere();
+    }
+  }
+  let signingIn;
+  const ready = async () => {
+    if (token === undefined && keptKey() !== undefined) await (signingIn ??= signInByKey().finally(() => (signingIn = undefined)));
+  };
+
+  // A window that closes says so, and the app's next window then signs in at once. One that loads again goes on with its token.
+  if (keepsSignIn) addEventListener('pagehide', () => {
+    if (token !== undefined && keptKey() !== undefined) post('/leave', {}, { keepalive: true }).catch(() => {});
+  });
+
+  const host = connectPage({
     path: '/call',
     maxCalls: 4,
     end: { title: 'This page has ended.', says: ['To go on, open the panel again from your lead.'] },
     post,
-    isIn: () => token !== undefined,
+    ready,
+    isIn: () => token !== undefined || keptKey() !== undefined,
+    // With a key the page signs in again, also after a restart of the service, however long that takes.
+    get isPatient() {
+      return keptKey() !== undefined;
+    },
     isOver: status => {
       if (status === 401) forget();
-      return status === 401;
+      return status === 401 && keptKey() === undefined;
     },
     ended: () => {},
     opened: signIn(),
-    leave: () => {
-      if (token === undefined) return;
-      post('/sign-out', {}, { keepalive: true }).catch(() => {});
+    // Answers whether it is done. The browser's key goes only once the service has ended its own side, or knows it no more.
+    leave: async () => {
+      const key = keptKey();
+      if (token === undefined && key === undefined) return true;
+      const sent = post('/sign-out', { key }, { keepalive: true }).then(({ ok, status }) => ok || status === 401, () => false);
       forget();
+      const isDone = await sent;
+      if (isDone && key !== undefined) localStorage.removeItem(KEY);
+      return isDone || key === undefined;
     },
+  });
+  if (!keepsSignIn) return host;
+  return Object.assign(host, {
+    isElsewhere: () => useHere !== undefined,
+    onElsewhere: then => (hearElsewhere = then),
+    useHere: () => useHere?.(),
   });
 }

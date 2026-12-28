@@ -21,7 +21,7 @@
   const NO_ANSWER = 'No answer came. It may have worked, so look before you press again.';
 
   const key = JSON.parse(document.getElementById('page-key').textContent);
-  const host = connectHost({ name: 'incantation', inputs: { key }, isVouched: true });
+  const host = connectHost({ name: 'incantation', inputs: { key }, isVouched: true, keepsSignIn: true });
   const { h, fill, showHidden } = drawing();
   const root = document.getElementById('page');
   const live = document.getElementById('live');
@@ -73,6 +73,12 @@
   const busy = new Set(); // the places of presses that have no answer yet (X7)
   const openedAt = Date.now();
 
+  /**
+   * Since when this window is up. A website can bring up the window of a page that a kept key signed in, under a double click,
+   * so what starts or takes something there counts no press in the first half second (ADR 0101).
+   */
+  let upSince = openedAt;
+  const isJustUp = () => (view?.byKey === true || host.isElsewhere?.() === true) && Date.now() - upSince < HALF_SECOND;
   const isActive = () => ACTIVE.includes(view?.state);
   const isSilent = () => isActive() && misses >= 2;
 
@@ -278,7 +284,12 @@
 
   async function start() {
     if (placeOf() !== still?.place) return render(); // It moved after the last drawing.
-    if (isBrowser) return void press('start', 'voice_start', {}, { taken: () => ASKED });
+    if (isJustUp()) return;
+    if (isBrowser) {
+      // It is the press for the mic too, so voice started here is heard here.
+      pageMic?.pressed();
+      return void press('start', 'voice_start', {}, { taken: () => ASKED });
+    }
     const data = await press('start', 'voice_start', {}, {
       taken: ({ state }) => {
         if (state !== 'elsewhere') begin();
@@ -296,7 +307,8 @@
   }
 
   const DONE = { 'mic-muted': 'The mic is muted', 'mic-unmuted': 'The mic is open', 'voice-muted': 'The voice is muted', 'voice-unmuted': 'The voice is on' };
-  const mute = act => () => press('mutes', 'voice_mute', { act }, {
+  // An unmute opens something, so it counts no press just after the window comes up.
+  const mute = act => () => act.startsWith('unmute') && isJustUp() ? undefined : press('mutes', 'voice_mute', { act }, {
     taken: ({ said }) => {
       if (said === 'failed') return NO_ANSWER;
       if (Object.hasOwn(DONE, said)) speak(DONE[said]);
@@ -581,7 +593,7 @@
   /** Whether this page holds the mic, or why not, and what to do (incantation C28). */
   function pageMicLine() {
     const said = pageMic?.line();
-    return said && h('p', { key: 'page-mic', class: 'small soft page-mic', role: 'status' }, said.text, said.next ? ` ${said.next}` : '', said.again && ' ', said.again && button(said.again, pageMic.again, { look: 'text-button' }));
+    return said && h('p', { key: 'page-mic', class: 'small soft page-mic', role: 'status' }, said.text, said.next ? ` ${said.next}` : '', said.again && ' ', said.again && button(said.again, () => isJustUp() || pageMic.again(), { look: 'text-button' }));
   }
 
   // --- what went wrong (I20) ---
@@ -735,7 +747,7 @@
       notices(), view.state !== 'starting' && !isBrowser && !usesTalk && words.lines.length === 0 && (words.heard || view.state === 'on') && heard(),
       h('div', { key: 'lines', class: 'lines', ...(hasList() && { tabindex: '0', role: 'region', 'aria-label': showEmptyTalk() || words.lines.length > 0 ? 'What was said' : 'What the chat said' }) }, (showEmptyTalk() || words.lines.length > 0) ? talk() : said(), showNewer(), fold())),
   ];
-  const hasBand = () => isActive() && host.isDocked() && !isEnded;
+  const hasBand = () => isActive() && host.isDocked() && !isEnded && !host.isElsewhere?.();
 
   async function expand() {
     const kept = await host.expand();
@@ -759,6 +771,7 @@
   function page() {
     const server = isBrowser ? 'Brigade service' : 'voice server';
     if (isEnded) return whole('This page has ended', h('p', {}, 'Press Open page in the chat’s mic band, or type /incantation browser default. If voice is on, it stays on.'));
+    if (host.isElsewhere?.()) return whole('Voice is open in another window.', button('Use it here', () => isJustUp() || host.useHere(), { key: 'here', look: 'button main' }));
     if (!view) {
       if (misses > 0) return whole(host.noView?.().title ?? `The ${server} does not answer`, againButton());
       return !isAhead(openedAt + HALF_SECOND) && whole('Incantation', h('p', { class: 'soft' }, `Connecting to the ${server}.`));
@@ -795,9 +808,12 @@
     poll();
   });
   host.onOpened(poll);
+  host.onElsewhere?.(() => render());
+  window.addEventListener('focus', () => (upSince = Date.now()));
   if (isBrowser) watch();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return clearTimeout(pollTimer);
+    upSince = Date.now();
     still = undefined;
     isAtEnd = true;
     render();
