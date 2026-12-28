@@ -338,6 +338,36 @@ test('GRIM-823: German that can not load is lost alone, by its name, and French 
   await r.chat('La branche est prête et je la pousse.', 'estelle');
 });
 
+// Holds incantation C163.
+test("GRIM-823: a picked voice of Pocket TTS's English takes over the lines and the waiting words once it has loaded, and none is said when it can't", async t => {
+  for (const isUp of [true, false]) {
+    let ends!: (ok: boolean) => void;
+    const engine = voicedEngine({ text: () => 'run the tests' }) as any;
+    const phonon = engine.synthesize;
+    let own = 'everly';
+    engine.synthesize = (text: string, voice = own) => phonon(text, voice);
+    engine.loadEnglish = () => new Promise<boolean>(res => (ends = ok => (ok && (own = 'alba'), res(ok))));
+    const r = (await roomRig(t, { engine, settings: { preset: 'crisp', cues: ['One sec.'], customCues: [], nameGatedCues: false } })) as any;
+    const says = async (line: string, voice: string) => {
+      const answer = spoken(r, line);
+      await r.plays(`${voice}: ${line}`);
+      assert.equal(await answer, 'speaking\n');
+      await r.ends();
+    };
+    await says('The build is still running.', 'everly');
+    ends(isUp);
+    if (isUp) await until(() => engine.synthesized.filter((text: string) => text === 'One sec.').length === 2, 'the waiting word is made again');
+    await says('The build is green now.', own);
+    r.turn();
+    await written(r, 1);
+    await wait(r.home);
+    r.push(1000, 100);
+    await until(() => r.player.spinners.length > 0, 'a word plays while it thinks');
+    assert.equal(r.player.spinners[0].word, `${own}`);
+    assert.equal(r.player.plays.length, 2, 'Wisp says nothing about it');
+  }
+});
+
 // Holds incantation C157 for each language, and what index.mjs says a language is.
 test('GRIM-823: each language has its parts, and its small words tell its lines from English and from the others', () => {
   const lines: Record<string, string[]> = {

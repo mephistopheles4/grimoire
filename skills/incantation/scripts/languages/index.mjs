@@ -17,6 +17,7 @@
 // Beside it stand its settings and its number words, engines/pocket/<id>.yaml and engines/pocket/spoken_<code>.py.
 import { byDistance } from '../lib.mjs';
 import { DUTCH } from './dutch.mjs';
+import { ENGLISH } from './english.mjs';
 import { FRENCH } from './french.mjs';
 import { GERMAN } from './german.mjs';
 import { ITALIAN } from './italian.mjs';
@@ -24,6 +25,9 @@ import { PORTUGUESE } from './portuguese.mjs';
 import { SPANISH } from './spanish.mjs';
 
 export const LANGUAGES = Object.freeze([FRENCH, GERMAN, SPANISH, PORTUGUESE, ITALIAN, DUTCH]);
+/** What can be added and removed: these, and Pocket TTS's own English. That one must stay out of LANGUAGES: it has no `small`, and
+ *  `hello` alone in `words`, since the English words and lines are the listener's own. */
+export const ADDABLE = Object.freeze([ENGLISH, ...LANGUAGES]);
 
 /** The voice of `here` that is furthest in pitch from those `taken`, or undefined when each is taken. */
 export const furthestVoice = (language, here, taken) => byDistance(here, taken, id => language.voices.find(voice => voice.id === id).pitch)[0];

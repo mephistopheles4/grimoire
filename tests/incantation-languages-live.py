@@ -17,7 +17,7 @@ sys.dont_write_bytecode = True
 sys.path.append(os.path.join(ENGINES, "pocket"))
 spoken = __import__(f"spoken_{CODE}").spoken
 
-# Six lines with numbers in each, one that ends in the character that made the voices invent words, and four more for
+# Six lines with numbers in each, one that ends in the character that made the voices invent words, and, but for English, four more for
 # telling the language from English and from the other added ones by the words of a line.
 LINES = {
     "de": ["Es sind noch 23 Tests, und um 14:45 Uhr sollte alles fertig sein.", "Das Treffen ist am 27.12.2026 um 9 Uhr.", "Das kostet 12,50 € im Monat.", "98,6 % der Tests laufen durch.", "Die erste Version kam 1998 heraus.", "Die Version 4.0.1 ist da."],
@@ -25,15 +25,16 @@ LINES = {
     "pt": ["Faltam 23 testes, e tudo deve ficar pronto às 14h45.", "A reunião é no dia 27/12/2026, às 9h.", "Custa R$ 12,50 por mês.", "98,6 % dos testes passam.", "A primeira versão saiu em 1998.", "A versão 4.0.1 já saiu."],
     "it": ["Restano 23 test, e tutto dovrebbe essere pronto alle 14:45.", "La riunione è il 27/12/2026 alle 9:00.", "Costa 12,50 € al mese.", "Il 98,6 % dei test passa.", "La prima versione è uscita nel 1998.", "La versione 4.0.1 è pronta."],
     "nl": ["Er zijn nog 23 tests, en alles zou om 14:45 uur klaar moeten zijn.", "De vergadering is op 27-12-2026 om 9 uur.", "Het kost € 12,50 per maand.", "98,6 % van de tests slaagt.", "De eerste versie kwam uit in 1998.", "Versie 4.0.1 is klaar."],
+    "en": ["There are 23 tests left, and all of it should be done at 2:45 pm.", "The meeting is on December 27, 2026 at 9:00.", "It costs $12.50 a month.", "98.6% of the tests pass.", "The first version came out in 1998.", "Version 4.0.1 is ready."],
 }[CODE]
-DOTS = {"de": "Ich sehe mir die Dateien an…", "es": "Voy a mirar los archivos…", "pt": "Vou olhar os arquivos…", "it": "Guardo subito i risultati…", "nl": "Ik kijk even naar de bestanden…"}[CODE]
+DOTS = {"de": "Ich sehe mir die Dateien an…", "es": "Voy a mirar los archivos…", "pt": "Vou olhar os arquivos…", "it": "Guardo subito i risultati…", "nl": "Ik kijk even naar de bestanden…", "en": "I'll look at the files…"}[CODE]
 WHICH = {
     "de": ["Ich habe den Pull Request geöffnet.", "Der Build ist grün und läuft durch.", "Soll ich jetzt damit weitermachen?", "Achtung, das löscht den ganzen Ordner."],
     "es": ["He abierto la pull request ahora mismo.", "Dos pruebas fallan en el listener.", "¿Quieres que siga con esto ahora?", "Atención, esto borra toda la carpeta."],
     "pt": ["Eu abri a pull request agora mesmo.", "Dois testes não passam no listener.", "Você quer que eu continue agora?", "Atenção, isso apaga a pasta inteira."],
     "it": ["Ho aperto la pull request proprio adesso.", "Due test non passano nel listener.", "Vuoi che vada avanti con questo?", "Attenzione, questo cancella tutta la cartella."],
     "nl": ["Ik heb de pull request net geopend.", "Twee tests slagen niet in de listener.", "Wil je dat ik nu verder ga?", "Let op, dit verwijdert de hele map."],
-}[CODE]
+}.get(CODE, [])
 ENGLISH = ["I opened the pull request just now.", "Two tests fail in the listener.", "Do you want me to go on now?", "Careful, this deletes the whole folder."]
 failed = False
 
@@ -71,11 +72,11 @@ def as_written(heard):
     """What the hearing model writes, in the shapes the number rules read: `12,50 Euro` is a price, and 14.45 a time."""
     heard = re.sub(r"(?<=\d) ?(?:euros?|Euros?)\b", " €", heard)
     heard = re.sub(r"(\d+(?:,\d+)?) ?reais\b", r"R$ \1", heard)
-    return re.sub(r"(?<![\d.,])([01]?\d|2[0-3])\.([0-5]\d)(?![\d.,]?\d)", r"\1:\2", heard)
+    return re.sub(r"(?<![\d.,$])([01]?\d|2[0-3])\.([0-5]\d)(?![\d.,]?\d)", r"\1:\2", heard)
 
 
 # Every word that a number up to 2100 or a day of a month can hold, but for "and" and the words that are articles too.
-NOT_COUNTED = set("uno una uma ein eine een und en y e dezember diciembre dezembro dicembre december de am".split())
+NOT_COUNTED = set("uno una uma ein eine een und en y e dezember diciembre dezembro dicembre december de am a an".split())
 NUMBERS = {w for n in range(2101) for w in words(spoken(str(n)))} | {w for d in range(1, 32) for w in words(spoken(f"{d}.12.2026"))}
 NUMBERS -= NOT_COUNTED
 
@@ -102,7 +103,7 @@ for line in [*LINES, DOTS]:
         sys.exit(f"no sound for {line!r}")
     speeds.append(len(base64.b64decode(reply["pcm"])) / 2 / reply["rate"] / took)
     replies.append(reply)
-for lang, lines in ((CODE, WHICH), ("en", ENGLISH)):
+for lang, lines in ([(CODE, WHICH)] if WHICH else []) + [("en", ENGLISH)]:
     wrong = [line for line in lines if ask(voice, {"which": line}).get("lang") != lang]
     check(f"{len(lines)} lines are told as {lang} {wrong or ''}", not wrong)
 voice.stdin.close()

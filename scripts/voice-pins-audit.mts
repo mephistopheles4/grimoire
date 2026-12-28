@@ -12,7 +12,7 @@
 
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { LANGUAGES } from '../skills/incantation/scripts/languages/index.mjs';
+import { ADDABLE } from '../skills/incantation/scripts/languages/index.mjs';
 import { voicePins } from '../skills/incantation/scripts/runtime/pocket.mjs';
 import { POCKET_PINS } from '../skills/incantation/scripts/runtime/pocket-pins.mjs';
 import { ARCHIVES, FILES, SOURCES } from '../skills/incantation/scripts/runtime/pins.mjs';
@@ -34,7 +34,7 @@ export const head: Head = async url => {
 export function wanted(): Wanted[] {
   const english = (FILES as readonly Pinned[]).flatMap(g => g.files.map(([name, size]) => ({ what: `${g.part} ${name}`, url: `${SOURCES[g.src as keyof typeof SOURCES].origin}${g.base}${name}`, size: size as number })));
   const archives = ARCHIVES.map(a => ({ what: `addon ${a.name}`, url: `${SOURCES.npm.origin}${a.url}`, size: null }));
-  const languages = LANGUAGES.flatMap(language => [...language.model, ...voicePins(language)].map(([name, path, size]) => ({ what: `${language.id} ${name}`, url: `${SOURCES.hf.origin}${path}`, size: size as number })));
+  const languages = ADDABLE.flatMap(language => [...language.model, ...voicePins(language)].map(([name, path, size]) => ({ what: `${language.id} ${name}`, url: `${SOURCES.hf.origin}${path}`, size: size as number })));
   const wheels = Object.values(POCKET_PINS.LOCKS).flatMap(({ file }) =>
     [...readFileSync(new URL(`../skills/incantation/scripts/runtime/${file}`, import.meta.url), 'utf8').matchAll(/^(\S+) @ (https:\/\/\S+)/gm)].map(m => ({ what: `${file} ${m[1]}`, url: m[2], size: null })));
   return [...english, ...archives, ...languages, ...wheels];

@@ -12,7 +12,7 @@ import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FRENCH } from '../skills/incantation/scripts/languages/french.mjs';
-import { LANGUAGES } from '../skills/incantation/scripts/languages/index.mjs';
+import { ADDABLE } from '../skills/incantation/scripts/languages/index.mjs';
 import { makeEngine } from '../skills/incantation/scripts/engines/sherpa.mjs';
 import { pocketDir, pocketPython } from '../skills/incantation/scripts/runtime/pocket.mjs';
 import { pythonExe, runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
@@ -53,8 +53,8 @@ if (heard.join() !== 'fr,en') throw new Error(`the engine takes the two language
 if (((await french.say('Les tests sont finis.', 'fr'))?.length ?? 0) < 24_000) throw new Error('the engine gives no sound for a French line');
 engine.close();
 run(python, ['-I', 'tests/incantation-spoken-languages.py', join(engines, 'pocket')]);
-const every = JSON.stringify(LANGUAGES.map(({ id, code, voices }) => ({ id, code, voice: voices[0].id })));
-for (const { id, code } of LANGUAGES.filter(language => language !== FRENCH)) {
+const every = JSON.stringify(ADDABLE.map(({ id, code, voices }) => ({ id, code, voice: voices[0].id })));
+for (const { id, code } of ADDABLE.filter(language => language !== FRENCH)) {
   const cost = Number(/^total download (\d+) MB/m.exec(setup('plan', id))?.[1]);
   if (!(cost > 200 && cost < 250)) throw new Error(`${id} beside French should be its model and one voice, and the plan says ${cost} MB`);
   if (!new RegExp(`^${id} ok$`, 'm').test(setup('add', id))) throw new Error(`${id} was not added`);

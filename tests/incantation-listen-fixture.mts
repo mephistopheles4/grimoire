@@ -48,6 +48,8 @@ export { HANG_MS, comes, onMockedClock, passing, shortTmp, until } from '../brig
 export type EngineOptions = { text?: string | (() => unknown); warm?: () => Promise<unknown>; health?: unknown; synth?: any };
 export type Engine = ReturnType<typeof fakeEngine> & {
   profiles?: () => Promise<{ id: string; name: string }[]>;
+  /** The pitch of the voice that speaks in place of the room's own. */
+  ownPitch?: () => number | undefined;
   /** A test's own hold on a line's audio. */
   holds?: (text: string) => unknown;
 };

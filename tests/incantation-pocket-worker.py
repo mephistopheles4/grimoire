@@ -46,6 +46,14 @@ class Kept(unittest.TestCase):
             self.assertEqual(voices.of(code), code)
         self.assertEqual(made, ["aa", "bb", "cc", "bb"])
 
+    def test_english_stays_whatever_else_is_spoken(self):
+        made = []
+        languages = [{"id": id, "code": id, "voice": "one"} for id in ("en", "aa", "bb")]
+        voices = w.Voices("root", languages, lambda folder, id, code, first: made.append(code) or code)
+        for code in ("en", "aa", "bb", "aa", "en"):
+            voices.of(code)
+        self.assertEqual(made, ["en", "aa", "bb", "aa"])
+
 
 class Words(unittest.TestCase):
     def test_each_language_has_its_own_number_words(self):

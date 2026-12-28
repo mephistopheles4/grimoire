@@ -25,9 +25,15 @@ upkeep is four more lock files, a CI step on each system and a weekly look at it
 files. A language loads at the first turn in it, so a talk in English starts nothing
 of it.
 
+A person may also add Pocket TTS's own English and pick one of its voices in place of Phonon's.
+Only then does a talk in English start that second engine.
+Phonon stays: it speaks until that voice has loaded, whenever it fails, and for each joined chat.
+
 ## How this was decided
 
 - **2026-12-09.** GRIM-363 recorded it, in place of the Voicebox service and a
   second local engine for Kokoro.
 - **2026-12-23.** GRIM-614 added the hearing model the owner can pick (0050).
 - **2026-12-27.** GRIM-823 added French as a part of its own.
+- **2026-12-27.** GRIM-823 added Pocket TTS's English, picked by hand. The owner, as the oracle
+  passed it on: "And I think I also want English."

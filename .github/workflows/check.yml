@@ -307,7 +307,7 @@ jobs:
           R="$HOME/.grimoire/incantation/runtime"
           "$R/py/bin/python" -I tests/incantation-cohere-live.py skills/incantation/scripts/engines/cohere-worker.py "$R/cohere-nano" en="$RUNNER_TEMP/en.wav" fr="$RUNNER_TEMP/fr.wav"
       # The added languages (GRIM-823): each added, speaking lines that Cohere hears back, and removed; French
-      # held to the plan's size, its speed and memory printed. About 1.6 GB each time.
+      # held to the plan's size, its speed and memory printed. About 1.9 GB each time.
       - name: each language is added, speaks and is removed
         if: steps.runtime.outputs.run == 'true'
         run: node tests/incantation-pocket-live.mts
@@ -656,7 +656,7 @@ jobs:
           R="$HOME/.grimoire/incantation/runtime"
           "$R/py/bin/python" -I tests/incantation-cohere-live.py skills/incantation/scripts/engines/cohere-worker.py "$R/cohere-nano" en="$RUNNER_TEMP/en.wav" fr="$RUNNER_TEMP/fr.wav"
       # The added languages (GRIM-823): each added, speaking lines that Cohere hears back, and removed; French
-      # held to the plan's size, its speed and memory printed. About 1.6 GB each time.
+      # held to the plan's size, its speed and memory printed. About 1.9 GB each time.
       - name: each language is added, speaks and is removed
         if: steps.runtime.outputs.run == 'true'
         run: node tests/incantation-pocket-live.mts

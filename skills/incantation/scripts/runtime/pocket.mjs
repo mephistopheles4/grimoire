@@ -1,4 +1,4 @@
-// The languages beside English (docs/spec/incantation/03-modules.md, GRIM-823), all in runtime/pocket/: one Python layer, in
+// The languages beside English, and Pocket TTS's own English (docs/spec/incantation/03-modules.md, GRIM-823), all in runtime/pocket/: one Python layer, in
 // py/, and a folder for each language, with its model and its voices. The guard and the English install never look at them,
 // and they touch nothing of theirs: they only run the CPython that uv already keeps for the English layer.
 //
@@ -100,14 +100,15 @@ export function voicesHere(home, language) {
   });
 }
 
-/** The voice a language speaks with: the picked one when it is on disk, else the first that is.
+/** The voice a language speaks with: the picked one when it is on disk, else the first that is. English has none without a
+ *  pick: Phonon speaks it.
  *  @param {string} home @param {{ code: string }} language @param {string[]} here */
 export function pickedVoice(home, { code }, here) {
   try {
     const picked = readFileSync(pickedVoicePath(home, code), 'utf8').trim();
     if (here.includes(picked)) return picked;
   } catch {}
-  return here[0];
+  return code === 'en' ? undefined : here[0];
 }
 
 // The files an add puts there for a language: the model, its first voice, and each voice already here.

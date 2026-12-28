@@ -13,7 +13,7 @@ export const stateDir = home => join(grimoireDir(home), 'incantation');
 export const runDir = home => join(stateDir(home), 'run');
 export const observeDir = home => join(stateDir(home), 'observe');
 export const settingsPath = home => join(stateDir(home), 'settings.json');
-export const pickedVoicePath = (home, code) => join(stateDir(home), `voice-${code}`); // the id of the voice picked for a language beside English, apart from the settings: an older version refuses a settings key it does not know
+export const pickedVoicePath = (home, code) => join(stateDir(home), `voice-${code}`); // the id of the voice picked for a language beside English, or of Pocket TTS's English in place of Phonon's, apart from the settings: an older version refuses a settings key it does not know
 export const statusPath = home => join(runDir(home), 'status');
 export const hiddenPath = home => join(runDir(home), 'hidden'); // the mods' word that the person hid the band in every chat (GRIM-828); a start removes it
 export const voicePath = home => join(runDir(home), 'voice'); // `muted` or `on`, while a listener runs (S5.6)
@@ -173,8 +173,10 @@ const VOICE_PITCH = Object.freeze({
 });
 /** The voices of the voice room. A chat that joins gets one that nobody there has, so one chat fewer than these can join. */
 export const ROOM_VOICES = Object.freeze(['everly', 'preston', 'pippa', 'trevor']);
-/** The room's voices that are not among `taken`, the one furthest in pitch from its nearest taken voice first. */
-export const freeVoices = taken => byDistance(ROOM_VOICES, taken, id => VOICE_PITCH[id]);
+/** The room's voices that are not among `taken`, the one furthest in pitch from its nearest taken voice first. The first of
+ *  `taken` is the room's own; `ownPitch` is that of Pocket TTS's English voice, when one speaks in its place.
+ *  @param {string[]} taken @param {number} [ownPitch] */
+export const freeVoices = (taken, ownPitch) => byDistance(ROOM_VOICES, taken, id => (id === taken[0] && ownPitch) || VOICE_PITCH[id]);
 /** The ids that are not among `taken`, the one furthest in pitch from its nearest taken voice first. */
 export const byDistance = (ids, taken, pitchOf) => {
   const distance = id => Math.min(...taken.map(other => Math.abs(Math.log2(pitchOf(id) / pitchOf(other)))));

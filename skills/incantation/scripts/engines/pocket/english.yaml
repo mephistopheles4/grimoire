@@ -1,6 +1,5 @@
 # The settings of Kyutai's small English model, as pocket-tts 4.0.1 ships them in config/english.yaml, but for the files' own
-# paths: these are local, from the language's folder, so the package has nothing to fetch. Not used yet: English still
-# speaks with Phonon (GRIM-823).
+# paths: these are local, from the language's folder, so the package has nothing to fetch.
 weights_path: model/model.safetensors
 # Human evals preferred this model at 0.3 (equal WER/similarity/speech rate).
 default_temperature: 0.3

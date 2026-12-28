@@ -125,7 +125,7 @@ function createSetupWizard(given) {
   /** What the summary says is kept, one row each, with the step that changes it. */
   const summary = () => [
     { title: 'Hears', value: st?.hearing === 'parakeet' ? 'English, with Parakeet' : `Every language of ${modelName('cohere')}`, to: 'hearing' },
-    { title: 'Voice', value: (voices?.voices ?? []).find(v => v.id === st?.voice)?.name ?? (st?.voice === 'everly' ? 'Everly' : st?.voice ?? ''), to: 'voice' },
+    { title: 'Voice', value: (english()?.state !== 'damaged' && st?.english) || (voices?.voices ?? []).find(v => v.id === st?.voice)?.name || (st?.voice === 'everly' ? 'Everly' : st?.voice ?? ''), to: 'voice' },
     // One line for each language that was added; with none, the summary is the one of English alone.
     ...(st?.languages ?? []).map(l => ({ title: `Voice in ${l.name}`, value: languageOf(l.id)?.state === 'damaged' ? 'Damaged, so Wisp answers in English' : st?.hearing === 'parakeet' ? `${l.voice}, not heard with Parakeet` : l.voice, to: 'voice' })),
     { title: 'Mic', value: st?.mic ?? 'Not found now', to: 'mic' },
@@ -261,11 +261,11 @@ function createSetupWizard(given) {
   /** The added languages of the summary, asked again: one came or went. */
   async function lookAtSummary() {
     const got = (await call('voice_setup', { act: 'state' }))?.data;
-    if (got?.languages) st = { ...st, languages: got.languages };
+    if (got?.languages) st = { ...st, english: got.english, languages: got.languages };
   }
   async function lookAgain() {
     const got = (await call('voice_setup', { act: 'voices' }))?.data;
-    if (got) voices = { ...voices, voices: got.voices, languages: got.languages };
+    if (got) voices = { ...voices, voices: got.voices, english: got.english, languages: got.languages };
   }
 
   /** Add or Update: the press is the yes to the download that its row shows. */
@@ -286,6 +286,7 @@ function createSetupWizard(given) {
     delete picks[l.id];
     delete speeds[l.id];
     if (prog) prog = { ...prog, adding: undefined };
+    if (l.id === 'english' && st) st = { ...st, english: undefined };
     if (st?.languages) st = { ...st, languages: st.languages.filter(x => x.id !== l.id) };
     await lookAgain();
     render();
@@ -326,6 +327,10 @@ function createSetupWizard(given) {
     }
     const data = await ask('finish', { act: 'choose', mic: String(mic), stamp: mics.stamp, voice, hearing });
     if (!data?.chosen) return;
+    // This pick goes after `choose`, which deletes it.
+    const own = englishPick();
+    if (own && !(await ask('finish', { act: 'pick', language: 'english', voice: own }))?.picked) return;
+    if (english()) english().kept = own;
     busy.add('finish');
     render();
     const got = await call('voice_setup', { act: 'state' });
@@ -351,9 +356,13 @@ function createSetupWizard(given) {
   const missing = () => (plan?.parts ?? []).filter(p => p.state === 'missing')
     .sort((a, b) => (plan.order ?? []).indexOf(a.part) - (plan.order ?? []).indexOf(b.part));
   const offeredLanguages = () => voices?.languages ?? [];
-  const languageOf = id => offeredLanguages().find(l => l.id === id);
+  /** Pocket TTS's own English: its picked voice speaks in place of the one of the list above it. */
+  const english = () => voices?.english;
+  const languageOf = id => [english(), ...offeredLanguages()].find(l => l?.id === id);
   /** The voice chosen for an added language: the press on this page, else the kept one. */
-  const pickOf = l => picks[l.id] ?? l.kept;
+  const pickOf = l => (picks[l.id] === undefined ? l.kept : picks[l.id]);
+  /** The voice of Pocket TTS's English chosen in place of Phonon's, or none. */
+  const englishPick = () => (['ok', 'outdated'].includes(english()?.state) ? pickOf(english()) : null);
   const isAdding = id => prog?.adding?.running === true && (id === undefined || prog.adding.language === id);
   const isInstalling = () => prog?.running === true;
   const hasEnded = () => prog?.ended === true && isOwn();
@@ -555,7 +564,7 @@ function createSetupWizard(given) {
   function speedNote(l) {
     const s = speeds[l.id];
     if (!s) return false;
-    return h('p', { key: 'speed', class: 'small soft', role: 'status' }, `Ready in ${seconds(s.madeMs)} on this computer.${s.ms < SLOW * s.madeMs ? ` ${l.name} will be slow here: expect a pause before each answer.` : ''}`);
+    return h('p', { key: 'speed', class: 'small soft', role: 'status' }, `Ready in ${seconds(s.madeMs)} on this computer.${s.ms < SLOW * s.madeMs ? ` ${l.id === 'english' ? 'Wisp' : l.name} will be slow here: expect a pause before each answer.` : ''}`);
   }
 
   /** One language: what it costs and Add, or its voices with Update, when it is older than this release, and Remove. */
@@ -564,7 +573,8 @@ function createSetupWizard(given) {
     const isHereNow = ['ok', 'outdated'].includes(l.state);
     const adding = prog?.adding?.language === l.id ? prog.adding : undefined;
     const waits = !ready || isInstalling() || isAdding() || busy.has(place) || Boolean(loading || playing);
-    const needsCohere = hearing !== 'cohere';
+    const isEnglish = l.id === 'english';
+    const needsCohere = hearing !== 'cohere' && !isEnglish;
     const cohere = () => button('Choose hearing', openHearing, { key: `hearing ${l.id}`, 'aria-label': `Choose hearing, for ${l.name}` });
     const add = label => button(label, () => addLanguage(l), { key: `add ${l.id}`, off: waits || Boolean(l.why), 'aria-label': `${label} ${l.name}` });
     const remove = asking === l.id
@@ -574,11 +584,12 @@ function createSetupWizard(given) {
     const text = (key, words) => h('p', { key, class: 'small soft' }, words);
     const noUv = () => text('why', 'It needs uv, which this computer does not have. See Incantation’s README, step 1.');
     const body = [];
-    if (l.state === 'unavailable') body.push(text('gap', `Not available on this computer: ${l.why}. English works here all the same.`));
+    if (isEnglish) body.push(text('what', `${l.voices.length} more English voices. The one you pick speaks in place of the voice above.`));
+    if (l.state === 'unavailable') body.push(text('gap', `Not available on this computer: ${l.why}. ${isEnglish ? 'The voices above work' : 'English works'} here all the same.`));
     else if (isAdding(l.id)) body.push(h('div', { key: 'adding', class: 'lang-acts', role: 'status' }, h('span', { class: 'spin', 'aria-hidden': 'true' }), h('span', {}, `Downloading ${l.name}${l.mb ? ` · ${mb(l.mb)}` : ''}. Closing this page does not stop it.`)));
     else if (busy.has(place) && !isAdding()) body.push(h('div', { key: 'busy', class: 'lang-acts', role: 'status' }, h('span', { class: 'spin', 'aria-hidden': 'true' }), h('span', {}, 'One moment')));
     else if (!isHereNow) {
-      if (l.state === 'damaged') body.push(text('damaged', `Some of ${l.name}’s files are damaged, so Wisp answers in English. Add it again to repair it.`));
+      if (l.state === 'damaged') body.push(text('damaged', `Some of ${l.name}’s files are damaged, so ${isEnglish ? 'the voice picked above speaks' : 'Wisp answers in English'}. Add it again to repair it.`));
       if (needsCohere) body.push(text('cohere', `Wisp has to hear ${l.name} to answer in it, and Parakeet hears English alone. Cohere hears it.`), row(cohere(), l.state === 'damaged' && remove));
       else body.push(text('cost', costOf(l)), l.why ? noUv() : !ready && text('waits', 'This waits until every part above it is on this computer.'), row(add(l.state === 'damaged' ? 'Add again' : 'Add'), l.state === 'damaged' && remove));
     }
@@ -589,7 +600,7 @@ function createSetupWizard(given) {
       if (!l.isChecked) body.push(text('unchecked', 'Nobody who speaks this language has checked these words.'));
       body.push(h('ul', { key: 'voices', class: 'choices', role: 'radiogroup', 'aria-label': `Voices in ${l.name}` }, l.voices.map(v => h('li', { key: v.id },
         h('label', { class: `choice${pickOf(l) === v.id ? ' on' : ''}` },
-          h('input', { class: 'radio', type: 'radio', name: `voice ${l.id}`, checked: pickOf(l) === v.id, onchange: () => { picks[l.id] = v.id; render(); } }),
+          h('input', { class: 'radio', type: 'radio', name: isEnglish ? 'voice' : `voice ${l.id}`, checked: pickOf(l) === v.id, onchange: () => { picks[l.id] = v.id; render(); } }),
           h('span', { class: 'what' }, h('span', { class: 'strong' }, v.name), v.from && h('p', { class: 'small soft' }, `Recorded in ${v.from}. We found no ${l.name} voice we may use.`)),
           h('span', { class: 'end' }, playButton(v, true, l)))))));
       body.push(speedNote(l));
@@ -607,16 +618,18 @@ function createSetupWizard(given) {
     const chosenAt = offered.findIndex(v => v.id === voice);
     const open = allVoices || chosenAt >= FIRST_VOICES || offered.length <= FIRST_VOICES + 1;
     const shown = open ? offered : offered.slice(0, FIRST_VOICES);
+    const isOn = v => voice === v.id && !englishPick();
     const list = shown.map(v => h('li', { key: v.id },
-      h('label', { class: `choice${voice === v.id ? ' on' : ''}` },
-        h('input', { class: 'radio', type: 'radio', name: 'voice', checked: voice === v.id, onchange: () => { voice = v.id; render(); } }),
+      h('label', { class: `choice${isOn(v) ? ' on' : ''}` },
+        h('input', { class: 'radio', type: 'radio', name: 'voice', checked: isOn(v), onchange: () => { voice = v.id; picks.english = null; render(); } }),
         h('span', { class: 'what' }, h('span', { class: 'strong' }, v.name), v.id === 'everly' && h('span', { class: 'facts' }, h('span', {}, 'the default voice'))),
         h('span', { class: 'end' }, playButton(v, here)))));
     const ready = isDownloaded() || (plan?.ok && !missing().length);
     // A voice comes with Install or with its own Play; Finish keeps only one on this computer.
     const languages = offeredLanguages();
+    const more = english();
     const isPickHere = l => !picks[l.id] || l.voices.find(v => v.id === picks[l.id])?.here !== false;
-    const voiceHere = offered.find(v => v.id === voice)?.here !== false && languages.every(isPickHere);
+    const voiceHere = offered.find(v => v.id === voice)?.here !== false && [...(more ? [more] : []), ...languages].every(isPickHere);
     return frame({ at: 'Voice', body: [
       strip(),
       h('h2', { tabindex: '-1' }, 'Choose Wisp’s voice'),
@@ -626,6 +639,7 @@ function createSetupWizard(given) {
       languages.length > 0 && h('h3', { key: 'english', class: 'lang-head' }, 'English'),
       h('ul', { class: 'choices', role: 'radiogroup', 'aria-label': 'Voices' }, list,
         !open && h('li', { key: 'all', class: 'more' }, button(`Show all ${offered.length}`, () => { allVoices = true; render(); }, { look: 'text-button', key: 'all' }))),
+      more && languageSection(more, ready),
       languages.map(l => languageSection(l, ready)),
       noteAt('finish'),
     ], foot: [isLater ? backToSummary() : back('mic'), !ready && h('span', { key: 'why', class: 'why' }, 'Finish waits for the download.'), ready && !voiceHere && h('span', { key: 'why', class: 'why' }, 'Press Play to bring this voice here.'), button(busy.has('finish') ? 'Finishing' : 'Finish', finish, { look: 'button main', key: 'next Finish', off: !ready || !voiceHere || mic === undefined || !mics || busy.has('finish'), 'aria-busy': busy.has('finish') ? 'true' : undefined })] });

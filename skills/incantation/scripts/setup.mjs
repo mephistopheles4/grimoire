@@ -10,7 +10,7 @@
 //   node setup.mjs runtime plan | install | verify [parakeet | cohere]
 //                                                       the speech runtime (docs/spec/incantation/03-modules.md), with the
 //                                                       hearing model named, else the settings' (incantation C59)
-//   node setup.mjs runtime plan | add | remove <language>   a language beside English, such as french: what it costs, fetch it, delete it (GRIM-823)
+//   node setup.mjs runtime plan | add | remove <language>   a language beside English, such as french, or english, Pocket TTS's own: what it costs, fetch it, delete it (GRIM-823)
 //   node setup.mjs wizard <act> ...                    the voice page's setup wizard, in JSON (incantation C57; wizard.mjs)
 //   node setup.mjs name [<8 hex>]                       prints the voice's name, or sets it from observe/name-<8 hex>.txt (incantation C45)
 
@@ -21,19 +21,19 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
 import { HEARING, checkRuntime, findUv, installRuntime, planRuntime, platformKey, verifyRuntime } from './runtime/install.mjs';
-import { LANGUAGES } from './languages/index.mjs';
+import { ADDABLE } from './languages/index.mjs';
 import { addLanguage, holdLanguages, languageState, planLanguage, removeLanguage, verifyLanguage } from './runtime/pocket.mjs';
 import { ask, readChannel } from './listen.mjs';
 import { listDevices, listingLines, resolveRecorder, stampOf } from './capture/ffmpeg.mjs';
 import { loadEngine } from './engines/index.mjs';
 import { makePlayer } from './player.mjs';
 import { runWizard } from './wizard.mjs';
-import { DEFAULT_NAME, SETTINGS_DEFAULTS, SETTINGS_KEYS, hearingOf, cleanCueText, cleanText, isName, observeDir, patchSettings, readSettings, writeName, deviceDigest, ensureKey, readText, runDir, ensureState, settingsPath, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, SETTINGS_DEFAULTS, SETTINGS_KEYS, hearingOf, cleanCueText, cleanText, isName, observeDir, patchSettings, pickedVoicePath, readSettings, writeName, deviceDigest, ensureKey, readText, runDir, ensureState, settingsPath, writeWhole } from './lib.mjs';
 
 // A refusal says what failed, then on a NEXT line what to do instead (AGENTS.md, "Refusals").
 export const LINES = {
   phoneOff: 'setup: multiplayer is off, or nothing listens.\nNEXT: Type /incantation phone on.',
-  usage: `usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> [parakeet | cohere] | runtime plan | install | verify [parakeet | cohere] | runtime plan | add | remove <${LANGUAGES.map(language => language.id).join(' | ')}> | name [<8 hex>] | settings --stdin | preview --stdin | wizard <act> | phone-link\nNEXT: Run it again as the usage line above shows.`,
+  usage: `usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> [parakeet | cohere] | runtime plan | install | verify [parakeet | cohere] | runtime plan | add | remove <${ADDABLE.map(language => language.id).join(' | ')}> | name [<8 hex>] | settings --stdin | preview --stdin | wizard <act> | phone-link\nNEXT: Run it again as the usage line above shows.`,
   recorder: 'setup: ffmpeg was not found on an absolute PATH entry outside this folder.\nNEXT: See README step 1.',
   devices: 'setup: ffmpeg listed no microphone.\nNEXT: See README step 4.',
   stale: 'setup: the microphone list changed since you listed it.\nNEXT: Run setup.mjs devices again.',
@@ -57,7 +57,7 @@ export const RUNTIME_NEXT = {
   verify: 'NEXT: Run setup.mjs runtime install to fetch the failed parts again.',
 };
 
-// The same for a language beside English.
+// The same for a language beside English, and for Pocket TTS's English.
 export const languageLines = ({ id, name }) => ({
   voiceOn: `setup: voice is on, and ${name} cannot be added or removed under it.\nNEXT: Stop voice, then run it again.`,
   busy: 'setup: another add or remove of a language is running.\nNEXT: Wait for it to end, then run it again. When none is running, delete languages.lock in ~/.grimoire/incantation first.',
@@ -88,7 +88,7 @@ const runUv = (file, args, { cwd, env, signal }) =>
 async function runtimeCommand(args, o, platform) {
   const arch = o.arch ?? process.arch;
   const key = platformKey(platform, arch);
-  const languages = o.languages ?? LANGUAGES;
+  const languages = o.languages ?? ADDABLE;
   const pocket = { home: o.home, platform, arch, release: o.release, pins: o.pocketPins, lockDir: o.lockDir };
   const language = languages.find(({ id }) => id === args[1]);
   // `runtime add <language> held`, as the voice server runs it: the end of stdin, so also of that server, ends the add.
@@ -439,6 +439,7 @@ export async function runSetup(argv, o) {
   const settings = { ...SETTINGS_DEFAULTS, engine: FRESH_ENGINE, profile: args[2], device: { index, stamp: args[1], id: deviceDigest(key, devices[index].id), name: deviceDigest(key, devices[index].name) }, recorder, ...kept(o.home), ...(hearing === 'cohere' ? { hearing } : {}) };
   for (const [k, v] of Object.entries(settings)) if (!SETTINGS_KEYS[k](v)) return { lines: [LINES.usage], code: 2 };
   writeWhole(settingsPath(o.home), `${JSON.stringify(settings, null, 2)}\n`);
+  rmSync(pickedVoicePath(o.home, 'en'), { force: true }); // one of Pocket TTS's in its place is a pick of its own, after this
   return { lines: [LINES.saved], code: 0 };
 }
 

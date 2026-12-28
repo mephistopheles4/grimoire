@@ -82,6 +82,15 @@ export function makeAskTurn(voice, parts) {
     }
   };
 
+  /** The room's own English words again: its voice has changed. The old ones play until then. */
+  const remakeOwn = async () => {
+    const old = made.en.get('room');
+    if (!old) return;
+    const wavs = [];
+    for (const word of WORDS.en) wavs.push(await parts.languages.say(word, { by: 'room' }, 'en').catch(() => null));
+    if (!state.finished) made.en.set('room', wavs);
+  };
+
   const openGates = () => [...(parts.mutes.silenced() ? [] : [gate]), ...[...phones.values()].map(phone => phone.gate)];
   const isShortSilence = () => clock() - Math.max(endedAt, ...openGates().map(g => g.lastVoiceAt ?? -Infinity)) >= knobs.askGapMs;
   // Kept words that may be for a chat and have not reached one yet: they go before the answer.
@@ -156,5 +165,5 @@ export function makeAskTurn(voice, parts) {
     finishWord();
   };
 
-  return { prepare, isOpen, isTooSoon, askWhenDue, isWord, end };
+  return { prepare, remakeOwn, isOpen, isTooSoon, askWhenDue, isWord, end };
 }
