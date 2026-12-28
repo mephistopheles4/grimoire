@@ -27,7 +27,8 @@ of it.
 
 A person may also add Pocket TTS's own English and pick one of its voices in place of Phonon's.
 Only then does a talk in English start that second engine.
-Phonon stays: it speaks until that voice has loaded, whenever it fails, and for each joined chat.
+The two load side by side, and `ready` waits up to 10 s for the picked voice, so the greeting is in it.
+Phonon stays: it speaks when that voice takes longer, whenever it fails, and for each joined chat.
 
 ## How this was decided
 
@@ -37,3 +38,5 @@ Phonon stays: it speaks until that voice has loaded, whenever it fails, and for 
 - **2026-12-27.** GRIM-823 added French as a part of its own.
 - **2026-12-27.** GRIM-823 added Pocket TTS's English, picked by hand. The owner, as the oracle
   passed it on: "And I think I also want English."
+- **2026-12-28.** GRIM-841 made `ready` wait for the picked voice. Before, the greeting came in Phonon's.
+  In a container with 2 or 4 CPUs, that voice was up about 3 s after Phonon.
