@@ -35,6 +35,7 @@ export type ViewCard = {
   group?: string
   since?: number
   waitsOnLead?: boolean
+  waitsOn?: string
   pulls?: ViewPull[]
   quickAction?: { action: string; label: string; line: string; quickDigest: string }
   member?: ViewMember

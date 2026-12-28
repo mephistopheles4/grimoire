@@ -43,7 +43,9 @@ const pr = (number: number, over: PrFields = {}) => ({
 const parsed = (...prs: object[]) => watchedOf(prs).map(one => {
   const { repo, ...form } = { repo: one.repo, ...formOf(one) };
   const back = watchedFrom(repo, JSON.parse(JSON.stringify(form)));
-  assert.deepEqual(back, one);
+  // Whether its checks still run is the service's own, for a card (GRIM-840): the form leaves it out, and no note reads it.
+  const { isChecking, ...rest } = one;
+  assert.deepEqual(back, rest);
   return back;
 });
 const cards = (...pairs: [n: number, title: string][]) => new Map(pairs.map(([n, title]) => [`o/r#${n}`, title]));

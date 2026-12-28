@@ -1233,6 +1233,8 @@ test('GRIM-556 C126: a member that sits idle past the wait, with no send from th
   await run(lead, 'worker');
   harness.members.get('waiter')!.events.state('idle');
   harness.members.get('worker')!.events.state('idle');
+  // One that waits on its own run is noted as any other (brigade-service C199).
+  harness.members.get('worker')!.events.background(true);
   // Another lead's member, idle as long: never in A's note.
   await run(lead, 'b-sitter', ofModel(B));
   harness.members.get('b-sitter')!.events.state('idle');

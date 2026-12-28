@@ -24,6 +24,7 @@ import type { PullRequests } from './pulls.ts'
 import type { Sessions } from './sessions.ts'
 import type { Gathered } from './snapshot.ts'
 import type { Graph, Usage } from './usage.ts'
+import { WAITS_ON } from './words.ts'
 
 /** The most of a request's input that the panel has before it asks for the rest. */
 export const MAX_SHOWN_INPUT = 2000
@@ -116,6 +117,12 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
     const terminal = inTerminals.get(found.id) ?? {}
     return { ...shownMember(found as DispatchRecord, now, graph, canOpenChats, terminal, liveNow, stage, members.isInVoiceRoom(found.id)), ...(settings ? { settings } : {}), ...(terminal.inTerminal === undefined ? {} : { since: terminal.inTerminal }) }
   }
+  /** What an idle card's session waits on: its own run first, then the checks of its pull request (brigade-panel C186). */
+  const waitOf = (word: string | undefined, member: { id: string; state?: unknown } | undefined, isChecking = false) => {
+    if (word !== 'idle' || (member && member.state !== 'idle')) return {}
+    if (member && members.figures(member.id)?.waitsOnRun) return { waitsOn: WAITS_ON.run }
+    return isChecking ? { waitsOn: WAITS_ON.checks } : {}
+  }
   const list = leads.roster(lead)
   const roster = 'value' in list ? list.value : undefined
   const ticks = leads.ticks(lead)
@@ -154,11 +161,12 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
         const pulls = shownPulls(rows, looked.cards[i], i)
         const member = memberOf(card, own, now)
         const graph = member ? undefined : graphOf(known?.get(card.title), now)
-        return { ...shownCard(card), ...sessionOfCard(card, own, { known, links: canOpenCards ? links : undefined, moves, reports, now }), ...(graph ? { graph } : {}), ...(pulls.length > 0 ? { pulls } : {}), ...shown(member), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
+        const session = sessionOfCard(card, own, { known, links: canOpenCards ? links : undefined, moves, reports, now })
+        return { ...shownCard(card), ...session, ...waitOf(session.word, member, looked.checking?.has(i)), ...(graph ? { graph } : {}), ...(pulls.length > 0 ? { pulls } : {}), ...shown(member), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, card.title, quick.line) } } : {}) }
       }),
       ...others.slice(0, MAX_CARDS).map(({ member, status }) => {
         const look = cardLook({ status, state: memberWord(member, now), isCard: false })
-        return { title: member.name, work: member.issue ?? '', ...look, since: member.stateAt, ...shown(member) }
+        return { title: member.name, work: member.issue ?? '', ...look, ...waitOf(look.word, member), since: member.stateAt, ...shown(member) }
       }),
     ],
     todos: (roster?.todos ?? []).map(todo => shownTodo(todo, 'value' in ticks ? ticks.value : undefined)),

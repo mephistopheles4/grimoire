@@ -176,6 +176,9 @@ export const UNDRAWN_SAYS = {
   notShown: "Claude didn't show the page in this chat, and no browser could be started on the computer this chat runs on.",
 } as const
 
+/** What an idle member waits on, as `status`, `view` and the page say it (brigade-service C199, brigade-panel C186). */
+export const WAITS_ON = { run: 'its run', checks: 'CI' } as const
+
 /** What a sender is told of a message that waits past the cap on wakes, besides `held` and `delivered` (brigade-service C19). */
 export const INBOX_SAYS = {
   cappedHeld: (name: string) => `held: ${name} has had as many wakes from other members this hour as the cap allows. It gets the message once a wake leaves the hour.`,
@@ -659,7 +662,7 @@ export const RESTART_SAYS = {
     return [
       ending.length > 0 ? `It ends these members${handsOver ? '' : ', and each loses its lead'}: ${ending.map(({ name }) => name).join(', ')}.` : 'It ends no member.',
       ...(midTurn.length > 0 ? [`These are mid-turn or starting, and a restart now cuts that short: ${midTurn.join(', ')}.`] : []),
-      // The service sees no work that a member left running in the background (GRIM-741).
+      // Said of every member: not each harness tells the service what a member left running (brigade-service C199).
       ...(ending.length > 0 ? ['Work a member left running in the background, such as a test run, ends too, even after a wait.'] : []),
       // brigade-service C193.
       ...(resumed.length > 0 ? [`The new service resumes these from their sessions, each idle ${handsOver ? 'and still under its lead until a message comes' : 'until its lead takes it over and sends it a message'}: ${resumed.join(', ')}.`] : []),

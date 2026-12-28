@@ -32,6 +32,8 @@ export type Looked = {
   loose: { repo: string; number: number }[]
   /** The answers for these cards, and for no other lead's. */
   answers: QuickAnswers
+  /** The places of the cards with an open pull request whose checks still run, by the last full pass that read checks. */
+  checking?: ReadonlySet<number>
   /** One of their repositories could not be read the last time. */
   isDown: boolean
 }
@@ -137,12 +139,17 @@ export function openPullRequests({ folder, leads, members, runs = run, everyMs =
     })
     const wanted = new Map<string, Map<number, Card['prState']>>()
     const answers = { base: new Map<number, GhPr>(), named: new Map<string, Map<number, GhPr>>() }
+    const checking = new Set<number>()
+    // With nobody looking there are no passes, and what the last one read is old.
+    const reading = Date.now() - lastFull.at < LOOK_LASTS_MS ? lastFull.reading : undefined
     // Each pull request a card carries (GRIM-415); one that names no repository is the pinned one's.
-    for (const p of cards.flatMap(card => cardPrs(card))) {
+    for (const [i, p] of cards.flatMap((card, i) => cardPrs(card).map(p => [i, p] as const))) {
       const repo = p.repo === undefined ? base : cardRepo(p)
       const number = Number(prNumber(p))
       if (repo === undefined || !number) continue
       wanted.set(repo, (wanted.get(repo) ?? new Map()).set(number, p.prState as Card['prState']))
+      const hasEnded = p.prState === 'merged' || p.prState === 'closed'
+      if (!hasEnded && reading?.get(repo)?.prs.some(pr => pr.number === number && pr.isChecking)) checking.add(i)
       const row = known.get(repo)?.rows?.get(number)
       if (!row) continue
       if (p.repo === undefined) answers.base.set(number, row)
@@ -158,7 +165,7 @@ export function openPullRequests({ folder, leads, members, runs = run, everyMs =
     const [row] = known.get(base ?? '')?.rows?.values() ?? []
     return {
       wanted,
-      looked: { cards, loose, answers: { ...answers, pinned: row?.repo ?? pinnedRepo }, isDown: [...wanted.keys()].some(repo => known.get(repo)?.isDown) },
+      looked: { cards, loose, checking, answers: { ...answers, pinned: row?.repo ?? pinnedRepo }, isDown: [...wanted.keys()].some(repo => known.get(repo)?.isDown) },
     }
   }
 

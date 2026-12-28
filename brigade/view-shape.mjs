@@ -68,6 +68,8 @@ const CARD = {
   // The card's final look, from `cardLook`. A card of no known status has none, and is drawn nowhere.
   word: maybe(TEXT), group: maybe(TEXT),
   since: maybe(NUMBER), waitsOnLead: maybe(FLAG),
+  // What an idle card's session waits on: `its run` or `CI`.
+  waitsOn: maybe(TEXT),
   // Its pull requests, in its own order. The rest of each is its row in `pullRequests`, which has the card's title,
   // this number and, when it is not the lead's own, this repository.
   pulls: maybe(list(shape({ number: TEXT, state: TEXT, repo: maybe(TEXT) }))),

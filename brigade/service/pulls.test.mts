@@ -642,6 +642,35 @@ test('GRIM-455: checks and reviews are read for an attached panel alone, in the 
   assert.deepEqual([asked.at(-1)?.pulls, readings.length], [['owner/repo#2'], 2]);
 });
 
+// Holds brigade-panel C186.
+test('GRIM-840: a card whose open pull request has checks running is one that waits on them, until a pass reads their end, and with no read of its own', async t => {
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '2', repo: 'owner/repo' })]);
+  const github = { 'owner/repo': [pull('owner/repo', 1, green), pull('owner/repo', 2, { ...green, checks: [{ name: 'test', conclusion: '' }] })] };
+  const { pulls, asked } = opened(t, github);
+  pulls.keep(APP, A);
+  const waits = () => [...pulls.look(APP, A).checking!];
+  await pass(t, 1, waits);
+  assert.deepEqual(waits(), [1]);
+  const reads = asked.length;
+  waits();
+  await settled();
+  assert.equal(asked.length, reads, 'a look asks GitHub nothing more');
+  // Its card can say that it was merged before a pass reads that.
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '2', repo: 'owner/repo', prState: 'merged' })]);
+  assert.deepEqual(waits(), []);
+  plant(A, [card('m1', { pr: '1', repo: 'owner/repo' }), card('m2', { pr: '2', repo: 'owner/repo' })]);
+  assert.deepEqual(waits(), [1]);
+  // After a while with nobody looking, what was read is too old to say.
+  await pass(t, 300);
+  assert.deepEqual(waits(), []);
+  pulls.keep(APP, A);
+  await pass(t, 61, waits);
+  assert.deepEqual(waits(), [1]);
+  github['owner/repo'][1] = pull('owner/repo', 2, green);
+  await pass(t, 61, waits);
+  assert.deepEqual(waits(), []);
+});
+
 // Holds brigade-panel C15.
 test("GRIM-691: a Claude Code lead's watch gets what the one pass read of its own pull requests, and no other lead's", async t => {
   const { pulls, asked } = opened(t, { 'owner/repo': [pull('owner/repo', 1, green), pull('owner/repo', 2, green), pull('owner/repo', 3, { ...green, checks: Array.from({ length: 700 }, () => ({ name: 'a', conclusion: 'SUCCESS' })) })], 'owner/other': [pull('owner/other', 4, green)] });
