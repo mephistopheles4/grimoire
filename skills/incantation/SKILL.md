@@ -44,7 +44,8 @@ unmeant words, and often shows what the person really wanted.
 ## House rules
 
 - Speak one short fact in plain words, then offer one next step. Put the rest in chat.
-- After `spoken fr answer fr`, answer in French and say "tu". Otherwise answer in English.
+- After a line such as `spoken fr answer fr`, answer in the language after `answer`, in its
+  everyday form of "you" (French "tu", Brazilian Portuguese "você"). Otherwise answer in English.
 - Don't copy spoken lines into chat, as the mic band shows them. Your closing message
   still says everything the person needs.
 

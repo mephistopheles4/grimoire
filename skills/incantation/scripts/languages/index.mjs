@@ -16,9 +16,14 @@
 //
 // Beside it stand its settings and its number words, engines/pocket/<id>.yaml and engines/pocket/spoken_<code>.py.
 import { byDistance } from '../lib.mjs';
+import { DUTCH } from './dutch.mjs';
 import { FRENCH } from './french.mjs';
+import { GERMAN } from './german.mjs';
+import { ITALIAN } from './italian.mjs';
+import { PORTUGUESE } from './portuguese.mjs';
+import { SPANISH } from './spanish.mjs';
 
-export const LANGUAGES = Object.freeze([FRENCH]);
+export const LANGUAGES = Object.freeze([FRENCH, GERMAN, SPANISH, PORTUGUESE, ITALIAN, DUTCH]);
 
 /** The voice of `here` that is furthest in pitch from those `taken`, or undefined when each is taken. */
 export const furthestVoice = (language, here, taken) => byDistance(here, taken, id => language.voices.find(voice => voice.id === id).pitch)[0];

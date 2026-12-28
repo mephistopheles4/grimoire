@@ -12,7 +12,8 @@ MONTHS = "janvier février mars avril mai juin juillet août septembre octobre n
 UNITS = {
     "%": ("pour cent", "pour cent", False),
     "°C": ("degré", "degrés", False), "°F": ("degré Fahrenheit", "degrés Fahrenheit", False), "°": ("degré", "degrés", False),
-    "ms": ("milliseconde", "millisecondes", True), "µs": ("microseconde", "microsecondes", True),
+    # With the hyphen: the voices clipped "millisecondes" at the end of a line, and it was heard as "millions".
+    "ms": ("milliseconde", "milli-secondes", True), "µs": ("microseconde", "microsecondes", True),
     "min": ("minute", "minutes", True), "s": ("seconde", "secondes", True), "j": ("jour", "jours", False),
     "Ko": ("kilooctet", "kilooctets", False), "ko": ("kilooctet", "kilooctets", False), "Mo": ("mégaoctet", "mégaoctets", False),
     "Go": ("gigaoctet", "gigaoctets", False), "To": ("téraoctet", "téraoctets", False),

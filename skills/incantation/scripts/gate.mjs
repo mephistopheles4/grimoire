@@ -497,7 +497,7 @@ const words = text =>
 const FRAGMENTS = new Set(['you', 'uh', 'um', 'uhm', 'er', 'erm', 'hmm', 'hm', 'mm', 'huh', 'ah', 'thank you', 'thanks for watching', 'thank you for watching']);
 // The backchannels of references/tuning.md, "Backchannels" (GRIM-429 S6.2a): alone, they are not a
 // request. "Yeah" and "yep" are not among them: they count as a yes. A test holds the two lists together.
-export const BACKCHANNELS = ['mhm', 'uh huh', 'okay', 'ok', 'right', 'sure', 'got it', 'go on', "d'accord"];
+export const BACKCHANNELS = ['mhm', 'uh huh', 'okay', 'ok', 'right', 'sure', 'got it', 'go on', "d'accord", 'genau', 'alles klar', 'vale', 'claro', 'tá bom', 'certo', 'va bene', 'oké', 'precies'];
 
 // Does the turn hold no word beyond backchannels and fragments (GRIM-429 S6.2)? Such a turn heard
 // over a line does not stop it. At each word the longest phrase that fits is taken, so "uh huh" before "uh".

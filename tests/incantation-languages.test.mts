@@ -3,11 +3,16 @@
 
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { byNow, cli, quiet, spoken, until, wait, written } from './incantation-listen-fixture.mts';
 import { frenchPart, roomRig, voicedEngine } from './incantation-room-fixture.mts';
 import type { RoomRig, RoomRigOptions } from './incantation-room-fixture.mts';
 import { FRENCH } from '../skills/incantation/scripts/languages/french.mjs';
-import { lostLine } from '../skills/incantation/scripts/languages/index.mjs';
+import { GERMAN } from '../skills/incantation/scripts/languages/german.mjs';
+import { FAMILIAR_PRESETS } from '../skills/incantation/scripts/lib.mjs';
+import { ASK_WORDS } from '../skills/incantation/scripts/listener/ask-turn.mjs';
+import { LANGUAGES, lostLine } from '../skills/incantation/scripts/languages/index.mjs';
+import { looksLike } from '../skills/incantation/scripts/listener/languages.mjs';
 import { readChannel, sendProgress } from '../skills/incantation/scripts/listen.mjs';
 import { SHAPES } from '../brigade/progress.ts';
 import { HANG_MS } from '../brigade/service/wait.mts';
@@ -247,5 +252,110 @@ test('GRIM-823: while it thinks, a French talk hears the preset\'s French words,
     assert.equal(r.player.spinners.some(spin => FRENCH_CUES.crisp.some(cue => spin.word === `estelle ${cue}`)), plays);
     assert.ok(r.player.spinners.every(spin => spin.word!.startsWith('estelle ')), 'and no English one, now that French has loaded');
     assert.equal(r.played().includes('everly: Hang on a tick.'), !plays, "the person's own words stay in the English voice");
+  }
+});
+
+const de = (text: string) => ({ text, lang: 'de' });
+const both = (options = {}) => frenchPart({ german: ['juergen', 'marius', 'michael'], ...options });
+// Holds incantation C156 and C159 for two languages in one talk.
+test('GRIM-823: a talk that goes from French to German has each in its own voice and words, and each loads once', async t => {
+  const r = await talk(t, both(), { settings: { preset: 'crisp', cues: ['One sec.'], customCues: [], nameGatedCues: false } });
+  const thinks = async (voice: string, words: readonly string[]) => {
+    const before = r.player.spinners.length;
+    r.push(1000, 100);
+    assert.equal(await cli(r.home, 'ping'), 'alive\n');
+    await until(() => r.player.spinners.length > before, 'a word plays while it thinks');
+    assert.ok(words.some(word => r.player.spinners.at(-1)!.word === `${voice} ${word}`), String(r.player.spinners.at(-1)!.word));
+  };
+  assert.match(await r.hears(fr('lance les tests')), /^spoken fr answer fr$/m);
+  await r.chat("J'ai lancé les tests et ils sont tous au vert.", 'estelle');
+  await until(() => r.part.cues === FRENCH_CUES.crisp.length, 'the French words are made');
+  assert.match(await r.hears(de('und wie steht es mit dem Build')), /^spoken de answer de$/m);
+  await r.chat('Der Build ist fertig und die Tests sind grün.', 'juergen');
+  await until(() => r.part.cues === 2 * FRENCH_CUES.crisp.length, 'the German words are made');
+  await r.hears(de('mach bitte weiter'));
+  await thinks('juergen', GERMAN.words.cues.crisp);
+  await r.chat('Alles klar.', 'juergen'); // four words or fewer go by the language last heard
+  await r.hears(fr('et maintenant en français'));
+  await thinks('estelle', FRENCH_CUES.crisp);
+  await r.chat('Alles klar.', 'estelle');
+  await r.chat('Der Build ist fertig und die Tests sind grün.', 'juergen'); // a longer one by its own words
+  assert.deepEqual(r.part.loaded, ['fr', 'de']);
+});
+
+// Holds incantation C61 and C156.
+test('GRIM-823: "okay" over a German line keeps the talk in German, and turns in both languages are answered in English', async t => {
+  const r = await talk(t, both());
+  await r.hears(de('starte die Tests'));
+  const line = 'Ich starte die Tests und sage dir dann, was dabei herauskommt.';
+  for (const word of ['Okay.', 'Alles klar.', 'Genau.']) {
+    const answer = spoken(r, line);
+    await r.plays(`juergen: ${line}`);
+    await answer;
+    assert.match(await r.hears(de(word)), /^spoken de answer de$/m, word);
+    assert.equal(r.player.stops, 0, word);
+    await r.ends();
+  }
+  await r.tells(de('und wie steht es mit dem Build'));
+  await r.tells(fr('et les tests'));
+  assert.match(await wait(r.home), /^spoken de fr answer en$/m);
+});
+
+// Holds incantation C158 and C159.
+test('GRIM-823: a joined chat keeps a voice of its own in each language, and a long job gives its line in the one last heard', async t => {
+  const r = await talk(t, both());
+  const chef = await r.join();
+  const lines = { fr: 'Les tests sont finis et tout est au vert.', de: 'Der Build ist fertig und die Tests sind grün.' };
+  const voices = { fr: 'marius', de: 'marius' }; // the one furthest from Estelle's pitch, and from Juergen's
+  for (const [n, said] of [fr('Chef, où en sont les tests'), de('Chef, wie steht es mit dem Build'), fr('Chef, et maintenant')].entries()) {
+    await r.tells(said);
+    const turn = await chef.turn(n + 1);
+    assert.deepEqual(turn.language, [said.lang, said.lang]);
+    const lang = said.lang as 'fr' | 'de';
+    assert.equal(await chef.say(lines[lang], turn.n), 'speaking');
+    await r.plays(`${voices[lang]}: ${lines[lang]}`);
+    await r.ends();
+  }
+  const own = await talk(t, both());
+  await own.hears(de('behebe diesen Fehler'));
+  await until(() => own.part.cues > 0, 'German has loaded');
+  assert.equal(await cli(own.home, 'working'), 'working\n');
+  await until(async () => (own.push(1000, 400), (await sendProgress(readChannel(own.home), { text: "I'm reading the issue.", plain: "I'm still working on it." }, HANG_MS)) === 'speaking'), 'the progress line is due');
+  assert.deepEqual(own.played(), [`juergen: ${GERMAN.words.progress[0]}`]);
+});
+
+// Holds incantation C157.
+test('GRIM-823: German that can not load is lost alone, by its name, and French goes on', async t => {
+  const r = await talk(t, both({ load: async (lang: string) => lang === 'fr' }));
+  await r.hears(fr('lance les tests'));
+  await r.chat("J'ai lancé les tests et ils sont au vert.", 'estelle');
+  await r.hears(de('und wie steht es mit dem Build'));
+  await r.plays(`everly: ${lostLine(GERMAN)}`);
+  await r.ends();
+  r.push(1000, 200); // the room, until a turn is no longer one said over that line
+  assert.match(await r.hears(de('sag es noch einmal')), /^spoken de answer en$/m);
+  assert.match(await r.hears(fr('et le build')), /^spoken fr answer fr$/m);
+  await r.chat('La branche est prête et je la pousse.', 'estelle');
+});
+
+// Holds incantation C157 for each language, and what index.mjs says a language is.
+test('GRIM-823: each language has its parts, and its small words tell its lines from English and from the others', () => {
+  const lines: Record<string, string[]> = {
+    fr: ["J'ai ouvert la pull request et les tests sont au vert.", 'Le build est prêt, tu veux que je continue ?'],
+    de: ['Ich habe den Pull Request geöffnet und die Tests sind grün.', 'Der Build ist fertig, soll ich das jetzt für dich machen?'],
+    es: ['He abierto la pull request y las pruebas están en verde.', 'El build ya está listo, pero falta una prueba.'],
+    pt: ['Eu abri a pull request e os testes não falham mais.', 'O build já está pronto, você quer que eu continue?'],
+    it: ['Ho aperto la pull request e i test sono più veloci adesso.', 'Il build è pronto, puoi dirmi di più?'],
+    nl: ['Ik heb de pull request geopend en het werkt nu.', 'De build is klaar, maar er is nog een test die niet slaagt.'],
+    en: ['I opened the pull request and all the tests are green.', 'Do you want me to go on? In the end it was a test of the listener.'],
+  };
+  const codes = LANGUAGES.map(language => language.code);
+  for (const [code, said] of Object.entries(lines)) for (const line of said) assert.deepEqual(codes.filter(other => looksLike(other, line)), code === 'en' ? [] : [code], line);
+  const engines = new URL('../skills/incantation/scripts/engines/pocket/', import.meta.url);
+  for (const language of LANGUAGES) {
+    assert.deepEqual(Object.keys(language.words.cues).sort(), Object.keys(FAMILIAR_PRESETS).sort(), language.id);
+    assert.equal(language.words.ask.length, ASK_WORDS.length, language.id);
+    assert.ok(language.words.progress.length > 1 && language.words.hello.includes('{name}'), language.id);
+    assert.deepEqual([`${language.id}.yaml`, `spoken_${language.code}.py`].filter(file => !existsSync(new URL(file, engines))), [], language.id);
   }
 });
