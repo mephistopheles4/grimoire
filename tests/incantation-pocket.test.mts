@@ -167,6 +167,8 @@ test('an update that fails leaves the language that was there, and one that pass
     assert.deepEqual(await b.add({ language: newer, ...over }), { lines: [`french failed ${why}`], code: 1 }, what);
     assert.deepEqual([b.state(), b.folders(), b.english()], ['ok', ['french', 'py'], 'as it was'], what);
   }
+  assert.deepEqual((await b.add({ language: newer, transport: b.serve(texts), isVoiceOn: async () => true })).lines, ['french failed voice was started meanwhile']);
+  assert.equal(b.state(), 'ok');
   // The layer has taken its place, and then the model's folder can't be renamed: both are the old ones again.
   const blocks = async (f: string, args: string[], o: any) => {
     mkdirSync(join(pocketDir(b.home), 'french.old', 'in the way'), { recursive: true });
@@ -261,6 +263,22 @@ test('an install fetches nothing for a language, and says when it is due; an add
   const cohere = { ...english, FILES: [{ part: 'hearing', model: 'cohere', src: 'hf', base: '/', dest: 'hearing/', files: english.FILES[0].files }, { ...english.FILES[0], model: 'parakeet', dest: 'parakeet/' }, ...english.FILES.slice(1)] };
   const added = await runSetup(['runtime', 'add', 'french'], { ...b.base, pins: cohere, pocketPins: PINS, languages: [LANGUAGE], isVoiceOn: async () => false });
   assert.deepEqual([added.lines.at(-1), added.code], ['french ok', 0]);
+
+  // `held`: the voice server that runs an add ends, while a file comes in or while uv runs. The add ends too, and nothing of it stays.
+  const texts = { ...TEXTS, model: 'b model' };
+  const newLock = mkdtempSync(join(tmpdir(), 'incantation-locks-'));
+  t.after(() => rmSync(newLock, { recursive: true, force: true }));
+  writeFileSync(join(newLock, 'lock.txt'), 'wheel==3\n');
+  let ends!: () => void;
+  const stops: Record<string, object> = {
+    'a download': { transport: async () => (setImmediate(ends), { status: 200, headers: {}, body: new PassThrough().on('error', () => {}) }) }, // never sends a byte
+    uv: { transport: b.serve(texts), runUv: (_: string, __: string[], { signal }: any) => new Promise(res => (signal.addEventListener('abort', () => res({ code: 1, stdout: '' })), setImmediate(ends))) },
+  };
+  for (const [what, over] of Object.entries(stops)) {
+    const stopped = await runSetup(['runtime', 'add', 'french', 'held'], { ...b.base, pins: cohere, pocketPins: PINS, languages: [languageOf(texts)], lockDir: newLock, isVoiceOn: async () => false, stdinEnded: () => new Promise<void>(res => (ends = res)), ...over } as any);
+    assert.deepEqual([stopped.lines.at(-2), stopped.code], ['french failed it was stopped', 1], what);
+    assert.deepEqual([b.state(), b.folders()], ['ok', ['french', 'py']], what);
+  }
 });
 
 test('the weekly look names a pinned file that is gone or changed, the added languages\' included', async () => {

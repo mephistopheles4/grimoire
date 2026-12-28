@@ -265,7 +265,10 @@ function createSetupWizard(given) {
   async function removeLanguage(l) {
     asking = undefined;
     const data = await ask(`language ${l.id}`, { act: 'remove', language: l.id });
-    if (!data?.removed) return;
+    if (!data?.removed) {
+      await lookAgain(); // part of it may be gone
+      return render();
+    }
     delete picks[l.id];
     delete speeds[l.id];
     if (prog) prog = { ...prog, adding: undefined };

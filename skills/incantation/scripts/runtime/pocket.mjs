@@ -194,6 +194,15 @@ function isAlive(pid) {
   }
 }
 
+// The downloads of an add that `signal` can end.
+const endable = (transport, signal) => async (...asked) => {
+  if (signal?.aborted) throw new Error('ended');
+  const res = await transport(...asked);
+  if (signal?.aborted) res.body?.destroy?.();
+  else signal?.addEventListener('abort', () => res.body?.destroy?.(), { once: true });
+  return res;
+};
+
 /** Adds a language, or builds it anew when it or the layer is damaged or outdated. `o` is what installRuntime takes, and
  *  `language`. Returns { lines, code }: one line, `<id> ok` or `<id> failed <why>`. A failure leaves what was there as it was.
  *  @param {{ language: Language, [option: string]: any }} o */
@@ -225,7 +234,7 @@ export async function addLanguage(o) {
   const build = {
     async [id](next) {
       const files = filesOf(home, language);
-      const transport = o.transport ?? makeTransport();
+      const transport = endable(o.transport ?? makeTransport(), o.signal);
       for (const file of files) {
         const [rel, urlPath, size, sha256] = file;
         const out = at(next, rel);
@@ -243,7 +252,7 @@ export async function addLanguage(o) {
     async [LAYER](next) {
       const cache = join(next, 'cache');
       const env = namedEnv(o.env ?? {}, { UV_CACHE_DIR: cache }, platform);
-      const run = args => o.runUv(uv, args, { cwd: next, env });
+      const run = args => o.runUv(uv, args, { cwd: next, env, signal: o.signal });
       // No Python is fetched: the plan names no host for one, and the English layer already brought it.
       if ((await run([...uvArgs.venv(join(next, 'env')), '--relocatable', '--no-python-downloads'])).code !== 0) return { why: `venv: when uv has no Python ${PYTHON.version} of its own, run setup.mjs runtime install first` };
       // Compiled now: a load takes 10 s without it and 5 s with it, and nothing writes there later.
@@ -263,9 +272,12 @@ export async function addLanguage(o) {
     for (const part of plan.needs) {
       ensureFolder(nextOf(part));
       const { why, ...list } = await build[part](nextOf(part));
+      if (o.signal?.aborted) return end('it was stopped');
       if (why) return end(why);
       writeWhole(join(nextOf(part), LIST), `${JSON.stringify(list)}\n`);
     }
+    // Voice may have started since, and it holds what is replaced here open. A first add replaces nothing.
+    if (plan.needs.some(part => existsSync(dirOf(home, part))) && (await o.isVoiceOn?.())) return end('voice was started meanwhile');
     // Both are whole before either takes its place, the layer first: cut off there, a first add leaves no language.
     for (const part of [...plan.needs].reverse()) {
       if (existsSync(dirOf(home, part))) renameWithRetry(dirOf(home, part), oldOf(part));
@@ -296,10 +308,12 @@ export function removeLanguage(home, { id }) {
   const folders = foldersOf(home, id);
   try {
     if (!isAllOurs(home, LAYER, id)) return 'failed';
+    // The layer alone counts too: it is what a remove leaves when it fails after the language's own folders.
     const isHere = folders.some(f => existsSync(f));
+    const hadAny = existsSync(pocketDir(home));
     for (const folder of folders) remove(folder);
     tidy(home);
-    return isHere ? 'ok' : 'absent';
+    return isHere || (hadAny && !existsSync(pocketDir(home))) ? 'ok' : 'absent';
   } catch {
     return 'failed';
   }
@@ -316,6 +330,11 @@ export async function fetchVoice({ home, language, id, transport = makeTransport
   const to = at(dirOf(home, language.id), rel);
   const out = `${to}.${randomUUID()}.partial`;
   try {
+    // What a Play that was ended left: none runs this long.
+    for (const name of readdirSync(dirname(to)).filter(n => n.endsWith('.partial'))) {
+      const left = join(dirname(to), name);
+      if (Date.now() - (statSync(left, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) > 600_000) rmSync(left, { force: true });
+    }
     if (!(await download({ src: 'hf', urlPath, size, sha256, out, transport, origins })).ok) return false;
     renameWithRetry(out, to);
     // Read again: another voice may have come in meanwhile.

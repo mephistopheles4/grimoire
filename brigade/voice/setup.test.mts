@@ -319,8 +319,8 @@ test('incantation C162: add, remove, pick and a language\'s Play run setup.mjs w
   await setup.answer(add);
   assert.deepEqual([fake.runs, fake.starts.map(s => s.args)], [
     [['runtime', 'remove', 'french'], ['wizard', 'pick', 'french', 'caro_davy']],
-    [['runtime', 'add', 'french'], ['wizard', 'speak', 'french', 'caro_davy', 'held'], ['runtime', 'add', 'french']],
+    [['runtime', 'add', 'french', 'held'], ['wizard', 'speak', 'french', 'caro_davy', 'held'], ['runtime', 'add', 'french', 'held']],
   ]);
   setup.close();
-  assert.ok(fake.starts[2].stopped, 'the server ending ends the add');
+  assert.ok(fake.starts[2].stdinEnded && !fake.starts[2].stopped, 'the server ending ends the add, which cleans up by itself');
 });

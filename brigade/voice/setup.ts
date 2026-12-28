@@ -98,7 +98,7 @@ type PartState = 'ok' | 'failed' | 'skipped'
 type Level = { mic: string; stamp: string; digits: string; seq: number; live: boolean; waiting: Set<() => void>; askedAt: number; refused?: string; ended: boolean; run: ReturnType<StartSetup> }
 type Install = { hearing: string; done: Record<string, PartState>; fetched: number; ended: boolean; code?: number; why?: string; run: { stop(): void } }
 /** A language that is being added or updated, from the press on, and how that ended. */
-type Adding = { language: string; ended: boolean; ok: boolean; why?: string; refused?: string; run: { stop(): void } }
+type Adding = { language: string; ended: boolean; ok: boolean; why?: string; refused?: string; run: ReturnType<StartSetup> }
 
 export type Setup = {
   answer(inputs: Record<string, unknown>): Promise<SetupAnswer>
@@ -139,7 +139,7 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
     const it: Adding = { language, ended: false, ok: false, run: { stop() {} } }
     adding = it
     const lines: string[] = []
-    it.run = start(['runtime', 'add', language], text => {
+    it.run = start(['runtime', 'add', language, 'held'], text => {
       // The plan's lines name hosts, so only its last word and a refusal of setup.mjs are kept.
       if (text.startsWith(`${language} failed `)) it.why = text.slice(`${language} failed `.length, 220)
       else if (lines.length || text.startsWith('setup: ')) lines.push(text)
@@ -363,7 +363,8 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
     close() {
       endLevel()
       install?.run.stop()
-      adding?.run.stop()
+      // Not killed: with its stdin over it ends uv, deletes what it fetched and exits.
+      adding?.run.stdin?.end()
       playing?.stop()
     },
   }
