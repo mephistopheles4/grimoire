@@ -522,6 +522,7 @@ test('C133: the voice page and the Brigade page each link an app of their own, n
   const voiceOnly = await get('/brigade');
   assert.match(voiceOnly.text, /Voice only/);
   const voice = await get('/voice');
+  assert.equal((await get('/worker.js')).status, 404, 'a phone gets no worker (C174)');
   for (const { text } of [voice, voiceOnly]) assert.ok(!text.includes(CODE), 'the page holds no join code');
   assert.ok(voiceOnly.text.includes('href="/voice"'));
   const brigade = phonePanelPage(DEPS);

@@ -44,7 +44,7 @@ export type KeptSignIns = {
 }
 
 export type WebOptions = {
-  /** What everyone gets who asks for the page: no secret may be in it. `policy` is its `Content-Security-Policy`; `worklet`, a mic's worklet served at /worklet.js; `files`, its manifest and icons by path. */
+  /** What everyone gets who asks for the page: no secret may be in it. `policy` is its `Content-Security-Policy`; `worklet`, a mic's worklet served at /worklet.js; `files`, its manifest, its icons and its service worker (`WORKER`), by path. */
   page: { html: string; policy: string; worklet?: string; files?: ReadonlyMap<string, { body: string | Buffer; type: string }> }
   /** The systems this server opens a browser on (incantation C28). Windows alone when not given. */
   platforms?: readonly string[]
@@ -118,6 +118,8 @@ const MAX_CONNECTIONS = 32
 const MAX_BODY = 64 * 1024
 
 const METHODS = new Map([['/', 'GET'], ['/worklet.js', 'GET'], ['/sign-in', 'POST'], ['/call', 'POST'], ['/sign-out', 'POST']])
+/** The path of a page's service worker, when its `files` have one: the one worker that its policy lets it have. */
+export const WORKER = '/worker.js'
 /** With kept keys: the page has left its window, so a key may take its place at once. Its next call says that it is back. */
 const LEAVE = '/leave'
 /** How often a kept port that another program holds is tried again. */
@@ -322,9 +324,10 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
         return reply(response, 200, page.worklet, { 'Content-Type': 'text/javascript; charset=utf-8' })
       }
       if (method === 'GET') {
-        // The one script by path is the mic's worklet, at this page's own address (incantation C28).
+        // Two scripts go by path, each at this page's own address: the mic's worklet (incantation C28) and the page's service worker (C174).
         const policy = page.worklet === undefined ? page.policy : page.policy.replace('script-src ', `script-src http://${own}/worklet.js `)
-        return reply(response, 200, page.html, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': policy })
+        const worker = page.files?.has(WORKER) ? `; worker-src http://${own}${WORKER}` : ''
+        return reply(response, 200, page.html, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': policy + worker })
       }
       if (origin !== `http://${own}` || site !== 'same-origin') return reply(response, 403)
       if (type !== 'application/json') return reply(response, 415)

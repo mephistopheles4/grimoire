@@ -21,12 +21,14 @@ brigade/voice/float.js
 brigade/voice/install.js
 brigade/voice/mic-sound.js
 brigade/voice/multiplayer.js
+brigade/voice/no-answer.js
 brigade/voice/page-mic.js
 brigade/voice/page.js
 brigade/voice/phone.js
 brigade/voice/qr.js
 brigade/voice/wisp-settings.js
 brigade/voice/wizard.js
+brigade/voice/worker.js
 brigade/voice/worklet.js
 lint/pact-selectors.mjs
 scripts/agent-check-guard.mjs

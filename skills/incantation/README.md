@@ -193,6 +193,7 @@ stop there, and start voice again with **Start listening**.
   icon then opens it in a window of its own, with no link. With voice off it lists the Claude Code chats that
   are open here, each with **Start listening**. With voice on it shows what is said in whichever
   chat has voice, and **Multiplayer voice** can add and remove chats there. Opening it starts nothing and takes no mic.
+  When nothing answers, because no chat is open, it says so and goes on by itself once one is.
   - **Sign out** in the app ends its sign-in, and `/incantation browser sign-out` ends every one. To
     sign the app in again, type `/incantation browser default` and press **Keep the app signed in** there.
   - Removing the app from the browser does not end its sign-in. Sign out first.

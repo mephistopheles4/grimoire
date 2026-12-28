@@ -141,6 +141,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C173.** Chrome and Edge can install the page on this computer as an app, which opens in a window of its own with no link. **Install Incantation** shows only when the browser can do it, and never in the Browser pane or on a free port; once installed, the browser keeps a sign-in (C170). With voice off the app lists each Claude Code chat that is open here and can start voice, a Brigade member's too, by the name Brigade shows or else its folder, and **Start listening** on one starts voice there alone; a chat not on the list is refused. With voice on in any Claude Code chat it shows that chat's lines, and in **Multiplayer voice** its room, with **Add** and **Remove**. A page opened by a link lists no chat and picks none. The app says when Brigade is not running, and when it is signed out.
 
+**C174.** While the browser keeps a sign-in (C170), and nothing answers at the page's address, the browser shows a page of grimoire's own there and not its error page. It says that Brigade is not running and what to do, looks every 2 seconds, and loads the real page once the service answers. A small worker in the browser has it, and nothing else: it answers no request but a page load that failed, sees no key, and stores no answer. **Sign out**, and a key that the service refuses, take it away. The page has a policy of its own and can't be framed. A phone gets none.
+
 **C55.** While a phone is joined, the voice page identifies who is speaking while it hears, and clears those names when it leaves Hearing. While the PC's mic is muted, joined devices still show the room's state and who is speaking, the muted mic is not named, and the PC's page says it is muted.
 
 ## Page apps
