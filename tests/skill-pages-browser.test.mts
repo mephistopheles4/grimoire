@@ -3483,9 +3483,10 @@ const HARD_TO_READ = `(() => {
   let count = 0;
   const hard = [];
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  while (texts.nextNode()) {
-    const el = texts.currentNode.parentElement;
-    const text = texts.currentNode.data.trim();
+  // What a field holds is no text node.
+  const shown = [...document.querySelectorAll('textarea, select, input:not([type="checkbox"], [type="radio"])')].map(el => [el, el.value.trim()]);
+  while (texts.nextNode()) shown.push([texts.currentNode.parentElement, texts.currentNode.data.trim()]);
+  for (const [el, text] of shown) {
     if (!text || el.closest('svg, script, style, :disabled, [aria-disabled="true"]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const paper = paperOf(el);
     const ratio = contrast(over(rgba(getComputedStyle(el).color), paper), paper);
@@ -3507,6 +3508,12 @@ for (const [skill, path] of SKILL_PAGES) {
     await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
     await systemIs(pane, 'dark');
     await pane.iframeJs(`document.head.append(Object.assign(document.createElement('meta'), { name: 'color-scheme', content: 'light dark' }))`);
+    // Contract opens with most of its text folded away, the fields among it.
+    if (skill === 'contract') {
+      assert.equal(await pane.iframeJs(pressing('Show everything')), true);
+      await pane.iframeJs(`document.querySelectorAll('details').forEach(one => { one.open = true; })`);
+      await waitFor(() => pane.iframeJs(`[...document.querySelectorAll('textarea.ed')].some(x => x.value && x.checkVisibility())`), 'a field of a schedule is in sight');
+    }
     for (const scheme of ['dark', 'light']) {
       await waitFor(async () => (await pane.iframeJs(SCHEME)) === scheme, `the page is ${scheme}`);
       // The colours fade from one look to the other.
