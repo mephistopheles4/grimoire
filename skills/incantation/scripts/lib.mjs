@@ -13,6 +13,7 @@ export const stateDir = home => join(grimoireDir(home), 'incantation');
 export const runDir = home => join(stateDir(home), 'run');
 export const observeDir = home => join(stateDir(home), 'observe');
 export const settingsPath = home => join(stateDir(home), 'settings.json');
+export const pickedVoicePath = (home, code) => join(stateDir(home), `voice-${code}`); // the id of the voice picked for a language beside English, or of Pocket TTS's English in place of Phonon's, apart from the settings: an older version refuses a settings key it does not know
 export const statusPath = home => join(runDir(home), 'status');
 export const hiddenPath = home => join(runDir(home), 'hidden'); // the mods' word that the person hid the band in every chat (GRIM-828); a start removes it
 export const voicePath = home => join(runDir(home), 'voice'); // `muted` or `on`, while a listener runs (S5.6)
@@ -172,10 +173,14 @@ const VOICE_PITCH = Object.freeze({
 });
 /** The voices of the voice room. A chat that joins gets one that nobody there has, so one chat fewer than these can join. */
 export const ROOM_VOICES = Object.freeze(['everly', 'preston', 'pippa', 'trevor']);
-/** The room's voices that are not among `taken`, the one furthest in pitch from its nearest taken voice first. */
-export const freeVoices = taken => {
-  const distance = id => Math.min(...taken.map(other => Math.abs(Math.log2(VOICE_PITCH[id] / VOICE_PITCH[other]))));
-  return ROOM_VOICES.filter(id => !taken.includes(id)).sort((a, b) => distance(b) - distance(a));
+/** The room's voices that are not among `taken`, the one furthest in pitch from its nearest taken voice first. The first of
+ *  `taken` is the room's own; `ownPitch` is that of Pocket TTS's English voice, when one speaks in its place.
+ *  @param {string[]} taken @param {number} [ownPitch] */
+export const freeVoices = (taken, ownPitch) => byDistance(ROOM_VOICES, taken, id => (id === taken[0] && ownPitch) || VOICE_PITCH[id]);
+/** The ids that are not among `taken`, the one furthest in pitch from its nearest taken voice first. */
+export const byDistance = (ids, taken, pitchOf) => {
+  const distance = id => Math.min(...taken.map(other => Math.abs(Math.log2(pitchOf(id) / pitchOf(other)))));
+  return ids.filter(id => !taken.includes(id)).sort((a, b) => distance(b) - distance(a));
 };
 
 // The language each voice speaks (incantation C61). Every Phonon voice offered is English.
@@ -186,14 +191,20 @@ export const voiceLanguage = profile => (isProfile(profile) ? VOICE_LANGUAGES[pr
  *  voice speaks it, and otherwise in the main voice's language. */
 export const answerLanguage = (spoken, voiceLanguages, mainLanguage) => (voiceLanguages.includes(spoken) ? spoken : mainLanguage);
 
-/** The delivery line that tells the model the answer language, or null when the turns were in it, or
- *  carry no language. `langs` are the turns' languages; the one kept voice is the settings' profile. */
-export function spokenLine(langs, profile) {
+/** The language to answer turns in these languages in: theirs when they share one that a voice speaks, else the main voice's.
+ *  `others` are the languages beside the main voice's that can be spoken now. */
+export function answerFor(langs, main, others = []) {
+  const codes = new Set(langs);
+  return codes.size === 1 ? answerLanguage([...codes][0], [main, ...others], main) : main;
+}
+
+/** The delivery line that tells the model the answer language, or null when every turn was in the main voice's language, or
+ *  they carry none. `langs` are the turns' languages; the main voice is the settings' profile, and `others` as in `answerFor`. */
+export function spokenLine(langs, profile, others = []) {
   const main = voiceLanguage(profile);
   const codes = [...new Set(langs)].filter(l => /^[a-z]{2}$/.test(l)).sort();
-  if (!main || !codes.length) return null;
-  const answer = codes.length === 1 ? answerLanguage(codes[0], [main], main) : main;
-  return codes.every(l => l === answer) ? null : `spoken ${codes.join(' ')} answer ${answer}`;
+  if (!main || codes.every(l => l === main)) return null;
+  return `spoken ${codes.join(' ')} answer ${answerFor(codes, main, others)}`;
 }
 
 // Wisp-native starter cues and presets (incantation C56).

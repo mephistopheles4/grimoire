@@ -116,7 +116,9 @@ show as your messages and are not repeated.
   can still be spoken when it is in small letters, comes first or is in up to five
   capitals, and so can a secret made only of letters. With the phone of anyone else in the room
   the line never holds a description or a connected service's words. No page lists the
-  progress lines, and muting the voice stops them. A waiting permission prompt nudges
+  progress lines, and muting the voice stops them. In a conversation in an added
+  language it is a short fixed line in that language, which names no step: at the first check, a minute later, then every
+  two minutes. A waiting permission prompt nudges
   `"I need your OK on screen."` at most once every `20 s`. Voice never answers
   permission prompts on screen.
 
@@ -145,7 +147,8 @@ show as your messages and are not repeated.
 2. **Install.** Install the `grimoire@mephistopheles4` plugin (required for the
    mod that relays `[voice]` messages into chat and draws the mic band), then
    type `/incantation install` in a session. The voice page opens on the setup: pick
-   the hearing model, press Install (your yes to the download), then pick your mic and voice.
+   the hearing model, press Install (your yes to the download), then pick your mic and voice. The Voice step also adds
+   other languages, each with its size beside its own **Add**.
 3. **Start.** Type `/incantation` in any Claude Code session (including a
    brigade lead).
 
@@ -332,7 +335,8 @@ A chat that you don't speak to costs nothing until you name it. Then it reads wh
   of a call included, and so do the words of whoever joined by phone.
 - **Each chat has a voice of its own:** Everly, Preston, Pippa or Trevor, the one that sounds least like
   those in the room. When no free one is on your computer, the join is refused, and the refusal names the missing voices. Fetch
-  one in **Wisp settings** on the computer; a new install has Everly alone.
+  one in **Wisp settings** on the computer; a new install has Everly alone. In an added language each chat has the
+  voice of that language on the computer that sounds least like the others, and shares yours when there is no other.
 - Three joined chats at most. When a chat's link drops, it is out, and you bring it in again.
 
 The code is the same on Windows, macOS and Linux. Nobody has tried a voice room with other chats on macOS
@@ -518,7 +522,8 @@ the microphone later, run the second and the fourth again.
 To hear with Cohere Transcribe 2.0 nano in place of Parakeet, add `cohere` to the first
 command and to the fourth: `runtime install cohere` and `choose <number> <stamp> <voice id> cohere`.
 It understands 14 languages and finds which one each turn was spoken in. Wisp answers in
-the language of its voice, English, whatever language you speak to it. `choose … parakeet`
+English, or in the language you speak when you have added it: French, German, Spanish,
+Portuguese, Italian or Dutch (`setup.mjs runtime add french`). `choose … parakeet`
 goes back to Parakeet; run it before you install an older grimoire, which does not read
 the choice.
 
@@ -608,19 +613,68 @@ nowhere else.
 | End of turn: Smart Turn v3.2 (CPU) | 9 MB | BSD-2-Clause |
 | Phonon's English model, `phonon-31m-en`, loaded by `ptts`, with its 37 English voices: Everly, the default, and 36 more, 256 KB each, which an install or a voice's own Play fetches | 113 MB | Apache-2.0 |
 
+**Other languages, only if you add them.** Wisp can speak `french`, `german`, `spanish`,
+`portuguese`, `italian` and `dutch`. `setup.mjs runtime plan french` shows what one
+costs, `setup.mjs runtime add french` fetches it, and `setup.mjs runtime remove
+french` deletes it. A language needs the six parts above, and voice off. It sits in
+`runtime/pocket/`, apart from them. The first one takes about 1.1 GB on macOS, 1.2 GB on
+Windows and 1.5 GB on Linux: most of that is a Python layer that every added
+language shares: it comes with the first and goes with the last. With Cohere
+hearing, Wisp then answers a turn in that language
+in it. A language loads at your first turn in it, which takes a few seconds and
+about 1.2 GB of memory, until voice stops.
+`english` adds Pocket TTS's own English in the same way, with four voices: Alba, Fantine, Caro
+Davy and Michael. It needs no Cohere. Pick one under **English by Pocket TTS** in the setup
+page's Voice step, and it speaks in place of your Phonon voice, from a few seconds after voice
+starts. Phonon speaks until then and whenever that voice can't, and other chats in the voice room
+keep their Phonon voices.
+No speaker of German, Spanish, Portuguese, Italian or Dutch has checked its words yet;
+a computer checked that its numbers are heard right.
+`runtime install` never fetches a language; it says when one must be added again.
+`runtime verify` checks its model and voices by hash, and the Python layer by size.
+
+| Part | About | Licence |
+|---|---|---|
+| The Python layer they share: `torch` (the build for processors), `pocket-tts`, `unicode-rbnf`, `py3langid` and their dependencies | 180 MB on macOS, 208 MB on Windows, 303 MB on Linux, 255 MB on Linux for ARM | BSD, MIT, Apache-2.0 and similar |
+| Pocket TTS, one small model for each language | 219 MB each | CC-BY-4.0, see below |
+| The voice each language comes with: Estelle (French), Juergen (German), Lola (Spanish and Portuguese), Giovanni (Italian), Daan (Dutch), Alba (English) | 4 to 8 MB each | CC0 or CC-BY-4.0, see below |
+| More voices, in any of them: Estelle, Fantine, Caro Davy, Marius and Michael (English has Fantine, Caro Davy and Michael), each fetched when you press its **Play** in the setup page's Voice step | 5 to 8 MB each | CC0 or CC-BY-4.0, see below |
+
+The Portuguese is Brazilian. It comes with Lola, a Spanish voice: we found no Portuguese one we may use yet.
+
+An Intel Mac cannot have an added language: PyTorch no longer publishes a build for it.
+
 **Attribution.** The hearing model is NVIDIA's Parakeet TDT 0.6b v2, licensed
 [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), here as the int8 ONNX
 conversion the sherpa-onnx project publishes. It is not changed beyond that.
 Cohere Transcribe 2.0 nano is Cohere's, licensed Apache-2.0, here as the q4 ONNX
 conversion that onnx-community publishes, unchanged.
+[Pocket TTS](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning) by
+Kyutai, [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), unchanged.
+The voice Alba: recorded by Alba MacKenna and turned into a voice file by Kyutai,
+[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/).
+The voices Fantine and Michael: made by Kyutai from the
+[CSTR VCTK Corpus](https://datashare.ed.ac.uk/handle/10283/3443) (version 0.92)
+by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of
+Edinburgh, 2019, [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/); the
+recordings were cleaned and turned into voice files. The Dutch voice Daan: made by
+Kyutai from [CML-TTS](https://www.openslr.org/146/) by Frederico S. Oliveira, Edresson
+Casanova, Arnaldo Cândido Júnior, Anderson S. Soares and Arlindo R. Galvão Filho, 2023,
+[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/); the recording was cut and
+turned into a voice file. Estelle (Kyutai), Caro Davy (Voice-Zero, from LibriVox),
+Marius (Unmute Voice Donation Project), and Juergen, Lola and Giovanni (Mozilla Common
+Voice) are
+[CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 **Where it comes from.** Downloads come from `huggingface.co` and its CDN,
 `registry.npmjs.org`, `github.com` and its release hosts
 (`release-assets.githubusercontent.com`, `objects.githubusercontent.com`), and,
-for the Python layer, `pypi.org` and `files.pythonhosted.org`; `uv` also fetches
+for the Python layers, `pypi.org` and `files.pythonhosted.org`; an added language on Linux
+also takes one file, PyTorch, from `download-r2.pytorch.org`; `uv` also fetches
 its own CPython from Astral's mirror (`releases.astral.sh`) or GitHub and checks
 it. Sources and redirect hosts are fixed in code and no proxy variable is read.
-Every file has a size and sha256 in `scripts/runtime/pins.mjs` and is checked
+Every file has a size and sha256 in `scripts/runtime/pins.mjs` or in its
+language's file in `scripts/languages/`, and is checked
 before it is kept, loaded, or run; archives are checked whole before opening
 and unpacked with no links or escapes; Python packages install by hash only with
 no build step. Two pins are trust on first use, taken from the files the owner

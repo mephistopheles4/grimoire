@@ -79,6 +79,8 @@ function makeRepository() {
   const author = `${made}-author`;
   mkdirSync(bare, { recursive: true });
   git(bare, 'init', '--quiet', '--bare', '--initial-branch=trunk');
+  // The `-c` above does not reach the far side of a push: its upkeep, in the background, would remove a file while this is copied.
+  git(bare, 'config', 'receive.autogc', 'false');
   mkdirSync(author);
   git(author, 'init', '--quiet', '--initial-branch=trunk');
   writeFileSync(join(author, '.gitignore'), 'installed.txt\nnode_modules\n');

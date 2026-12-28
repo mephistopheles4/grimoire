@@ -14,6 +14,8 @@ import { performance } from 'node:perf_hooks';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { VOICES, hearingOf, isProfile, phononVoiceId, stateDir, voiceFile } from '../lib.mjs';
+import { ADDABLE } from '../languages/index.mjs';
+import { languageState, pickedVoice, pocketDir, pocketPython, voicesHere } from '../runtime/pocket.mjs';
 import { checkRuntime, filesHere, platformKey, pythonExe, runtimeDir, workerEnv } from '../runtime/install.mjs';
 import { WORKERS, decodeWith, recognizerConfig, recognizerPool, threadWorker } from './parakeet.mjs';
 
@@ -58,6 +60,7 @@ const inThreadWorker = (sherpa, dir) => () => {
   return worker;
 };
 const PHONON_WORKER = fileURLToPath(new URL('./phonon-worker.py', import.meta.url));
+const POCKET_WORKER = fileURLToPath(new URL('./pocket-worker.py', import.meta.url));
 const COHERE_WORKER = fileURLToPath(new URL('./cohere-worker.py', import.meta.url));
 
 // One long-running Python worker; replies come back in order, one JSON line
@@ -74,6 +77,7 @@ function lineWorker(script, args, { python, home, spawn, env, platform }) {
   });
   readyP.catch(() => {});
   let buf = '';
+  let isOver = false;
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', d => {
     buf += d;
@@ -94,6 +98,7 @@ function lineWorker(script, args, { python, home, spawn, env, platform }) {
   });
   child.stdin.on('error', () => {});
   const fail = () => {
+    isOver = true;
     ready.rej(new Error('worker'));
     while (waiting.length) waiting.shift()(null);
   };
@@ -101,9 +106,10 @@ function lineWorker(script, args, { python, home, spawn, env, platform }) {
   child.on('error', fail);
   return {
     ready: readyP,
+    isOver: () => isOver,
     ask(request) {
       return new Promise(res => {
-        if (child.exitCode !== null) return res(null);
+        if (isOver || child.exitCode !== null) return res(null);
         waiting.push(res);
         child.stdin.write(`${JSON.stringify(request)}\n`);
       });
@@ -127,6 +133,60 @@ const phononWorker = (voice, o) => {
   const w = lineWorker(PHONON_WORKER, [voice], o);
   return { ready: w.ready, say: (text, other) => w.ask(other ? { text, voice: other } : { text }), close: w.close };
 };
+
+/** How long a language may take to load, and to answer one request, from the moment that the one before it is answered: the
+ *  longest line takes about 13 s on a fast computer, and its language may have to load again first. */
+const POCKET_MS = Object.freeze({ load: 60_000, ask: 80_000 });
+/** How long a line in Pocket TTS's English may take, the wait for another language included, before Phonon says it. */
+const ENGLISH_MS = 20_000;
+const LATE = Symbol('late');
+const within = (promise, ms) => {
+  let timer;
+  return Promise.race([promise, new Promise(res => (timer = setTimeout(res, ms, LATE)))]).finally(() => clearTimeout(timer));
+};
+// The languages beside the main voice (GRIM-823): one worker for them all, from its own folder, started by the first `load`
+// and never before. One that does not answer in time is ended, and `isOver` says so. `languages` are those on disk, each
+// { id, code, voices, isWhole }: one that is not whole is damaged, and can't speak. Pocket TTS's own English is one of them
+// when it is picked.
+function pocketPart(o, languages) {
+  const here = languages.map(language => ({ ...language, voice: pickedVoice(o.home, language, language.voices) ?? language.voices[0] }));
+  let w = null;
+  let isEnded = false;
+  const end = () => {
+    isEnded = true;
+    w?.close();
+  };
+  let before = Promise.resolve();
+  const ask = (request, ms) => (before = before.then(() => askNow(request, ms)));
+  const askNow = async (request, ms = POCKET_MS.ask) => {
+    if (isEnded) return null;
+    const answer = await within(w.ask(request), ms);
+    if (answer !== LATE) return answer;
+    end();
+    return null;
+  };
+  return {
+    languages: here,
+    isOver: () => isEnded || w?.isOver() === true,
+    async load(code) {
+      if (isEnded) return false;
+      w ??= lineWorker(POCKET_WORKER, [pocketDir(o.home), JSON.stringify(here.filter(l => l.isWhole).map(({ id, code, voice }) => ({ id, code, voice })))], o);
+      const isUp = await within(w.ready.then(() => true, () => false), POCKET_MS.load);
+      if (isUp !== true) {
+        end();
+        return false;
+      }
+      return (await ask({ load: code }, POCKET_MS.load)) !== null;
+    },
+    /** The language of a line, English or one of these, or null. */
+    which: async text => (await ask({ which: text }))?.lang ?? null,
+    async say(text, code, id = here.find(l => l.code === code).voice) {
+      const clean = normalizeSpeech(text);
+      return clean ? wavOf(await ask({ text: clean, lang: code, voice: id })) : null;
+    },
+    close: end,
+  };
+}
 
 // Cohere Transcribe 2.0 nano (incantation C60 and C61), in place of the
 // recognizer pool: one worker, turns in order. A turn resolves to { text, lang },
@@ -170,9 +230,18 @@ function wav16(samples, rate) {
   return buf;
 }
 
+/** A worker's spoken answer as a WAV, or null for none. */
+function wavOf(r) {
+  if (!r) return null;
+  const pcm = Buffer.from(r.pcm, 'base64');
+  const samples = new Float32Array(pcm.length / 2);
+  for (let i = 0; i < samples.length; i++) samples[i] = pcm.readInt16LE(i * 2) / 32768;
+  return wav16(samples, r.rate);
+}
+
 // `load` loads the addon, `spawn` starts a worker, `exists` checks a file: all
-// replaceable by a test. Everything else comes from the settings and the home.
-export function makeEngine({ profile, hearing, home = homedir(), platform = process.platform, arch = process.arch, env = process.env, load, spawn = nodeSpawn, exists = existsSync, pins, workers = WORKERS, ttsOnly = false } = {}) {
+// replaceable by a test, as `pocketOf` (what is added to it and the pins) is. Everything else comes from the settings and the home.
+export function makeEngine({ profile, hearing, home = homedir(), platform = process.platform, arch = process.arch, env = process.env, load, spawn = nodeSpawn, exists = existsSync, pins, workers = WORKERS, ttsOnly = false, pocketOf = {} } = {}) {
   let sherpa = null;
   let asr = null; // the recognizer pool
   const key = platformKey(platform, arch);
@@ -196,6 +265,25 @@ export function makeEngine({ profile, hearing, home = homedir(), platform = proc
     }
     if (phonon) return;
     phonon = phononWorker(phononVoice, { python: pythonExe(home, platform), home, spawn, env, platform });
+  };
+  // Only Cohere hears more than English; the setup page's Play needs no hearing, and no pick of English. What is on disk can't change while voice is on, so it is looked at once.
+  let pocket;
+  const pocketWithEnglish = () => (pocket ??= { part: findPocket() }).part;
+  let isEnglishUp = false; // the picked voice of Pocket TTS's English has loaded
+  const findPocket = () => {
+    const python = pocketPython(home, platform);
+    const here = (pocketOf.languages ?? ADDABLE).flatMap(language => {
+      if (!ttsOnly && language.code !== 'en' && model !== 'cohere') return [];
+      let is = 'damaged';
+      let voices = [];
+      try {
+        is = languageState(home, key, language, pocketOf);
+        voices = voicesHere(home, language);
+      } catch {} // one that can't be read is damaged: it never keeps voice from starting
+      if (!ttsOnly && language.code === 'en' && !pickedVoice(home, language, voices)) return [];
+      return is === 'absent' ? [] : [{ id: language.id, code: language.code, voices, isWhole: is !== 'damaged' && voices.length > 0 && exists(python) }];
+    });
+    return here.length ? pocketPart({ python, home, spawn, env, platform }, here) : null;
   };
   const samplesOf = pcm => {
     const n = Math.floor(pcm.length / 2);
@@ -241,27 +329,45 @@ export function makeEngine({ profile, hearing, home = homedir(), platform = proc
     async warm() {
       const began = performance.now();
       loadModels();
+      this.pocket(); // reads every file's size, so not at the first turn in an added language
       await phonon.ready;
       if ((await asr.warmAll(samplesOf(Buffer.alloc(RATE * 2)))).includes(null)) throw new Error('warm');
       return Math.round(performance.now() - began);
     },
+    /** The languages beside English (`pocketPart`), or null without one, or with a model that hears English alone. With `ttsOnly`, Pocket TTS's English too. */
+    pocket() {
+      const part = pocketWithEnglish();
+      const languages = part?.languages.filter(language => ttsOnly || language.code !== 'en') ?? [];
+      return languages.length ? { ...part, languages } : null;
+    },
+    /** Loads the picked voice of Pocket TTS's English, when there is one: is it ready? Until then, and when it fails, Phonon speaks. */
+    async loadEnglish() {
+      const part = pocketWithEnglish();
+      if (!part?.languages.some(language => language.code === 'en' && language.isWhole)) return false;
+      return (isEnglishUp = await part.load('en').catch(() => false));
+    },
+    /** The pitch of the picked voice of Pocket TTS's English, from before it has loaded; undefined when Phonon speaks. */
+    ownPitch() {
+      const part = pocketWithEnglish();
+      const own = part?.isOver() ? undefined : part?.languages.find(language => language.code === 'en' && language.isWhole);
+      return own && (pocketOf.languages ?? ADDABLE).find(({ code }) => code === 'en').voices.find(({ id }) => id === own.voice).pitch;
+    },
     close() {
       asr?.close();
       phonon?.close();
+      pocket?.part?.close();
     },
-    // In the voice the engine was made for, or in `other`'s, a profile whose file is on disk (GRIM-622).
+    // In the voice the engine was made for, or the English one of Pocket TTS that is picked in its place, or in `other`'s, a profile whose file is on disk (GRIM-622).
+    /** @returns {Promise<Buffer | null>} */
     async synthesize(text, other) {
       if (typeof text !== 'string' || !text || !phononVoice || (other !== undefined && !isProfile(other))) return null;
       const clean = normalizeSpeech(text);
       if (!clean) return wav16(new Float32Array(160), 16000);
       try {
+        const wav = other === undefined && isEnglishUp ? await within(pocketWithEnglish().say(text, 'en'), ENGLISH_MS) : null;
+        if (wav && wav !== LATE) return wav;
         loadModels();
-        const r = await phonon.say(clean, phononVoiceId(other));
-        if (!r) return null;
-        const pcm = Buffer.from(r.pcm, 'base64');
-        const samples = new Float32Array(pcm.length / 2);
-        for (let i = 0; i < samples.length; i++) samples[i] = pcm.readInt16LE(i * 2) / 32768;
-        return wav16(samples, r.rate);
+        return wavOf(await phonon.say(clean, phononVoiceId(other)));
       } catch {
         return null;
       }

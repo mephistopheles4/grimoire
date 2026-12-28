@@ -90,6 +90,13 @@ function voicesAfter(first: string) {
 }
 
 // Holds incantation C110.
+test("a chat that joins gets the voice furthest from Pocket TTS's English one, when that speaks for the room", async t => {
+  const r = await roomRig(t);
+  r.engine.ownPitch = () => 96; // Michael's
+  await r.join({}, 'pippa');
+});
+
+// Holds incantation C110.
 test('GRIM-749: beside each of the 37 voices three chats get three others of the room\'s, the furthest in pitch first', () => {
   assert.equal(Object.keys(VOICES).length, 37);
   for (const first of Object.keys(VOICES)) {

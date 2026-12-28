@@ -667,14 +667,15 @@ The script asks the npm registry, so the check script does not run it; run
 ## OSV-Scanner: the pinned Python packages
 
 The same job then runs `node scripts/python-audit.mts`, which runs
-[OSV-Scanner](https://github.com/google/osv-scanner) over the five
-`skills/incantation/scripts/runtime/lock-*.txt` files (GRIM-571) and
+[OSV-Scanner](https://github.com/google/osv-scanner) over the
+`skills/incantation/scripts/runtime/lock-*.txt` files, five for the voice (GRIM-571) and four for the languages beside English (GRIM-823), and
 `tests/container/skillspector-deps.txt` (GRIM-576). It only reads
-the pins, so Linux covers all five systems, and it resolves nothing, so it reads what is
+the pins, so Linux covers every system, and it resolves nothing, so it reads what is
 installed. The bar is the npm audit's: GitHub's own
 label of high or critical fails the job. An advisory with no GitHub label goes by
 its CVSS score, 7.0 and up, and one with neither fails too. The script also fails
-when the scanner's report leaves out a package that a lock file pins.
+when the scanner's report leaves out a package that a lock file pins. PyTorch on Linux is
+named by a wheel's address, so the scanner gets a copy of the lock that names its version.
 
 An accepted advisory goes in `scripts/python-audit-ignore.json`, with a reason and
 an `until` date, as for npm. The scanner runs from its own image, pinned by digest
@@ -685,9 +686,13 @@ and versions to osv.dev. The script needs Docker.
 
 [`.github/workflows/weekly-audit.yml`](../../.github/workflows/weekly-audit.yml)
 runs both scripts on `main` every Monday, and by hand, and nothing else of the
-check (GRIM-572). It gates no merge. When it does not pass, a second job
-opens a GitHub issue assigned to the owner that links the run and names no
-advisory. While that issue is open, a later failure opens no other.
+check (GRIM-572). It also runs `node scripts/voice-pins-audit.mts`, which asks
+whether each file the voice installer fetches is still at its address, at its
+pinned size, and downloads none (GRIM-823). It gates no
+merge. When the audits do not pass, or the look at the voice's files does not,
+another job opens a GitHub issue for that one, assigned to the owner, that links
+the run and names no advisory. While that issue is open, a later failure of the
+same kind opens no other.
 
 ## What is deliberately not installed
 

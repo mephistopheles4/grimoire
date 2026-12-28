@@ -21,6 +21,8 @@ export const KNOBS = {
   echoHoldMs: 1500, // a turn that starts this soon after a reply ends may be its echo (646 trial)
   workingMs: 10 * 60_000, // "working" shows this long after the session says it is acting, at most
   progressMs: 12_000, // working, with no line spoken and no turn heard this long: a progress line is due (L5)
+  stillAgainMs: 60_000, // the second progress line of a job in an added language comes this long after the first (GRIM-823)
+  stillLaterMs: 120_000, // and each after it this long after the one before
   holdSayMs: 45_000, // a line waits at most this long for the person to finish talking, then fails
   holdPollMs: 50, // and looks this often whether they have
   // In a group room, an answer that waits on talk says a small word to ask for a turn (GRIM-815; listener/ask-turn.mjs).
@@ -495,11 +497,11 @@ const words = text =>
 const FRAGMENTS = new Set(['you', 'uh', 'um', 'uhm', 'er', 'erm', 'hmm', 'hm', 'mm', 'huh', 'ah', 'thank you', 'thanks for watching', 'thank you for watching']);
 // The backchannels of references/tuning.md, "Backchannels" (GRIM-429 S6.2a): alone, they are not a
 // request. "Yeah" and "yep" are not among them: they count as a yes. A test holds the two lists together.
-export const BACKCHANNELS = ['mhm', 'uh huh', 'okay', 'ok', 'right', 'sure', 'got it', 'go on'];
+export const BACKCHANNELS = ['mhm', 'uh huh', 'okay', 'ok', 'right', 'sure', 'got it', 'go on', "d'accord", 'genau', 'alles klar', 'vale', 'claro', 'tá bom', 'certo', 'va bene', 'oké', 'precies'];
 
 // Does the turn hold no word beyond backchannels and fragments (GRIM-429 S6.2)? Such a turn heard
 // over a line does not stop it. At each word the longest phrase that fits is taken, so "uh huh" before "uh".
-const NOT_A_REQUEST = [...new Set([...BACKCHANNELS, ...FRAGMENTS])].map(p => p.split(' ')).sort((a, b) => b.length - a.length);
+const NOT_A_REQUEST = [...new Set([...BACKCHANNELS.map(words), ...FRAGMENTS])].map(p => p.split(' ')).sort((a, b) => b.length - a.length);
 export function isBackchannel(text) {
   if (isFragment(text)) return true;
   const w = words(text).split(' ');

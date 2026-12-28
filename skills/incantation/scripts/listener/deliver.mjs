@@ -74,8 +74,10 @@ export function makeDeliver(voice, parts) {
       for (const name of state.leftNames.splice(0)) lines.push(`left the room: ${name}`);
       for (const { name, app } of room.joined.values()) lines.push(`in the room: ${name} on ${app}`);
       room.delivered(taken.turns.map(t => t.said ?? t));
-      const answerIn = spokenLine(taken.turns.flatMap(t => t.langs ?? []), state.settings.profile);
+      const langs = taken.turns.flatMap(t => t.langs ?? []);
+      const answerIn = spokenLine(langs, state.settings.profile, parts.languages.others());
       if (answerIn) lines.push(answerIn);
+      parts.languages.tells('room', parts.languages.answerIn(langs));
       lines.push(`timing: wait ${Math.round(taken.turns.at(-1).waitMs)} stt ${Math.round(state.sttMs)}`);
       // Lines the listener played since the last delivery: the skill counts a
       // heard yes only when exactly one, its own say-back, came between.

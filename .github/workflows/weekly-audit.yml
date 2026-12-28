@@ -1,5 +1,5 @@
 # The dependency audits of check.yml's `linux-mod` job, once a week on `main`
-# (GRIM-572). An advisory can be published in a week with no push and no pull
+# (GRIM-572), and whether the voice's pinned files are still there (GRIM-823). An advisory can be published in a week with no push and no pull
 # request, and check.yml would not see it until the next one.
 #
 # **How the owner hears.** GitHub sends a scheduled run's failure notice to the
@@ -10,7 +10,7 @@
 # public and an open finding stays off it (docs/agents/issue-tracker.md). It links
 # the run. While one is open, a later failed run opens no second one.
 #
-# **Two jobs, for the token.** The audit runs the repository's scripts, npm and
+# **Apart, for the token.** The audits run the repository's scripts, npm and
 # a scanner image, with a read-only token. The job that may write issues checks
 # out nothing and runs only `gh`.
 #
@@ -47,22 +47,46 @@ jobs:
       - run: node scripts/python-audit.mts
         if: ${{ !cancelled() }}
 
+  # A job and an issue of its own: a file that its page has lost can stay lost for weeks,
+  # and must not hide an advisory behind the issue it opened.
+  voice-files:
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          check-latest: true
+      - run: node scripts/voice-pins-audit.mts
+
   tell-the-owner:
-    needs: audit
+    needs: [audit, voice-files]
     # always(), so a job that timed out or was cancelled is told of too.
-    if: ${{ always() && needs.audit.result != 'success' }}
+    if: ${{ always() && (needs.audit.result != 'success' || needs.voice-files.result != 'success') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - job: audit
+            title: The weekly dependency audit failed
+          - job: voice-files
+            title: The weekly look at the voice's files failed
     timeout-minutes: 5
     runs-on: ubuntu-24.04
     permissions:
       issues: write # opens the one issue below
     steps:
       - name: Open an issue for the owner, unless one is open
+        if: needs[matrix.job].result != 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TITLE: The weekly dependency audit failed
+          TITLE: ${{ matrix.title }}
         # The author is the bot's login: `app/github-actions`, the form gh prints, matches nothing here.
         run: |
           open="$(gh issue list --state open --author 'github-actions[bot]' --limit 100 --json title --jq '[.[] | select(.title == env.TITLE)] | length')"
@@ -70,6 +94,6 @@ jobs:
             echo "An issue from an earlier failed run is still open."
             exit 0
           fi
-          gh issue create --title "$TITLE" --assignee "$OWNER" --body "The weekly dependency audit did not pass: $RUN_URL
+          gh issue create --title "$TITLE" --assignee "$OWNER" --body "$TITLE: $RUN_URL
 
           The run's log says why. Close this issue once a run passes; while it is open, a later failure opens no second one."

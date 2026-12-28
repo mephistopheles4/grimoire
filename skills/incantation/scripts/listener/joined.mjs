@@ -50,7 +50,7 @@ export function makeJoined(voice, parts) {
       chain: item.chain,
       more: item.cut && !endedChains.has(item.chain),
       interrupted: Object.fromEntries([...state.links.keys()].map(key => [key, lanes[key].cut])),
-      language: main && spokenIn ? [spokenIn, main] : null,
+      language: main && spokenIn ? [spokenIn, parts.languages.answerIn(item.langs)] : null,
     };
     return { said, ...room.place(said, { now: clock(), isGroup: parts.phones.isGroupRoom(), isProactive: state.settings.proactiveGroup === true }) };
   };
@@ -86,6 +86,7 @@ export function makeJoined(voice, parts) {
     lanes[key].heard = [];
     lanes[key].cut = null;
     state.links.get(key).send(turn);
+    parts.languages.tells(key, turn.language?.[1]);
     if (isShown) holder?.joined?.({ turn: { to: room.joined.get(key).name, text: turn.heard, tag: tag ?? null, isHanded: turn.handed !== null } });
     parts.show.writeJoined();
   };
@@ -154,7 +155,7 @@ export function makeJoined(voice, parts) {
     const taken = [state.settings.name ?? DEFAULT_NAME, 'You', 'Owner', ...joined.map(seat => seat.name)].map(nameKey);
     const isTaken = wanted => taken.includes(nameKey(wanted));
     if (name !== null && isTaken(name)) return { word: 'name-taken' };
-    const free = freeVoices([ownProfile, ...joined.map(seat => seat.voice)]);
+    const free = freeVoices([ownProfile, ...joined.map(seat => seat.voice)], state.engine.ownPitch?.());
     const here = free.filter(id => voices.some(v => v.id === id));
     if (!here.length) return { word: ['no-voice', ...free.map(id => VOICES[id])].join(' ') };
     const voice = here.find(id => name !== null || !isTaken(VOICES[id]));

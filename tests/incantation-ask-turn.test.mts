@@ -6,10 +6,11 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { ASK_WORDS, softWord } from '../skills/incantation/scripts/listener/ask-turn.mjs';
+import { FRENCH } from '../skills/incantation/scripts/languages/french.mjs';
 import { wavSamples } from '../skills/incantation/scripts/stream.mjs';
 import { byNow, cli, comes, heldRig, rig, spoken, until, wait } from './incantation-listen-fixture.mts';
 import type { HeldRig, Rig, RigOptions } from './incantation-listen-fixture.mts';
-import { CHEF, openRoom, voicedEngine } from './incantation-room-fixture.mts';
+import { CHEF, frenchPart, openRoom, voicedEngine } from './incantation-room-fixture.mts';
 import type { Room } from './incantation-room-fixture.mts';
 
 const ANA = '[voice from Ana on "Kitchen"]';
@@ -27,7 +28,7 @@ const tone = (amp: number) => {
 const passThroughAec = () => ({ active: true, ready: Promise.resolve(true), process: async (frame: Buffer) => frame, close() {} });
 /** What each play of a line or a word says, without the voice of it. */
 const saysOf = (r: Rig) => r.player.plays.map(play => String(play.wav).replace(/^RIFF-line \w+: /, ''));
-const isWord = (text: string) => (ASK_WORDS as readonly string[]).includes(text);
+const isWord = (text: string) => ([...ASK_WORDS, ...FRENCH.words.ask] as string[]).includes(text);
 
 /** The listener's side of the phone pipe, as the listener calls it. */
 type On = { open(n: number, tag: string): void; samples(n: number, body: Buffer): void; room(peers: number): void };
@@ -579,4 +580,50 @@ test('GRIM-815: a word is cut to its sound and is 5 dB under the answer, whateve
     const top = samples.reduce((most: number, s: number) => Math.max(most, Math.abs(s)), 0);
     assert.ok(Math.abs(20 * Math.log10(top / 8000) + 5) < 0.2, `${top} is 5 dB under 8000`);
   }
+});
+
+// Holds incantation C148, C152 and C159.
+test('GRIM-823: a French answer asks for its turn with a French word, in the French voice, and an English one with an English word', async t => {
+  const part = frenchPart();
+  const said: string[] = [];
+  const say = part.say;
+  part.say = (text, lang, voice) => (said.push(text), say(text, lang, voice));
+  const engine = Object.assign(voicedEngine({ text: () => ({ text: 'Passe-moi le café.', lang: 'fr' }) }), { pocket: () => part });
+  const r = await group(t, { engine });
+  await r.sound(600, VOICE);
+  await r.sound(2100, ROOM);
+  await until(() => FRENCH.words.ask.every(word => said.includes(word)), 'the French words are made');
+  for (const [answer, word] of [['Les tests sont finis et tout est au vert.', 'Hé !'], ['The tests are done and the build is green.', 'Oh!']]) {
+    await r.sound(600, VOICE);
+    const plays = r.player.plays.length;
+    r.say(answer);
+    await until(() => said.includes(answer) || r.engine.synthesized.includes(answer), 'the audio of the line is made');
+    await r.sound(4400, VOICE);
+    await r.sound(1260, ROOM);
+    assert.deepEqual(saysOf(r).slice(plays), [word, answer]);
+    r.player.plays.at(-1)!.end();
+    await r.sound(12_000, ROOM);
+  }
+  assert.match(String(r.player.plays[0].wav), /^RIFF-line estelle: /);
+});
+
+// Holds incantation C148 and C163.
+test("GRIM-823: the words that ask for a turn are made again in the picked voice of Pocket TTS's English", async t => {
+  let ends!: (ok: boolean) => void;
+  let own = 'everly';
+  const engine = voicedEngine({ text: () => 'Pass the coffee.' }) as any;
+  const phonon = engine.synthesize;
+  engine.synthesize = (text: string, voice = own) => phonon(text, voice);
+  engine.loadEnglish = () => new Promise<boolean>(res => (ends = ok => ((own = 'alba'), res(ok))));
+  const r = await group(t, { engine });
+  await until(() => engine.synthesized.filter(isWord).length === ASK_WORDS.length, 'the words are made');
+  ends(true);
+  await until(() => engine.synthesized.filter(isWord).length === 2 * ASK_WORDS.length, 'and made again');
+  await r.sound(600, VOICE);
+  r.say('The tests are done and the build is green.');
+  await until(() => engine.synthesized.includes('The tests are done and the build is green.'), 'the audio of the line is made');
+  await r.sound(4400, VOICE);
+  await r.sound(1260, ROOM);
+  assert.match(String(r.player.plays[0].wav), /^RIFF-line alba: /);
+  assert.ok(isWord(saysOf(r)[0]));
 });

@@ -54,6 +54,14 @@ skills/incantation/scripts/engines/index.mjs
 skills/incantation/scripts/engines/parakeet-worker.mjs
 skills/incantation/scripts/engines/parakeet.mjs
 skills/incantation/scripts/engines/sherpa.mjs
+skills/incantation/scripts/languages/dutch.mjs
+skills/incantation/scripts/languages/english.mjs
+skills/incantation/scripts/languages/french.mjs
+skills/incantation/scripts/languages/german.mjs
+skills/incantation/scripts/languages/index.mjs
+skills/incantation/scripts/languages/italian.mjs
+skills/incantation/scripts/languages/portuguese.mjs
+skills/incantation/scripts/languages/spanish.mjs
 skills/incantation/scripts/gate.mjs
 skills/incantation/scripts/guard.mjs
 skills/incantation/scripts/holder.mjs
@@ -65,6 +73,7 @@ skills/incantation/scripts/listener/cues.mjs
 skills/incantation/scripts/listener/deliver.mjs
 skills/incantation/scripts/listener/hear.mjs
 skills/incantation/scripts/listener/joined.mjs
+skills/incantation/scripts/listener/languages.mjs
 skills/incantation/scripts/listener/mic.mjs
 skills/incantation/scripts/listener/mutes.mjs
 skills/incantation/scripts/listener/phones.mjs
@@ -77,6 +86,8 @@ skills/incantation/scripts/phone.mjs
 skills/incantation/scripts/player.mjs
 skills/incantation/scripts/room-link.mjs
 skills/incantation/scripts/room.mjs
+skills/incantation/scripts/runtime/pocket-pins.mjs
+skills/incantation/scripts/runtime/pocket.mjs
 skills/incantation/scripts/runtime/install.mjs
 skills/incantation/scripts/runtime/pins.mjs
 skills/incantation/scripts/setup.mjs

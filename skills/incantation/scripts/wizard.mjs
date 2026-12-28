@@ -9,8 +9,10 @@
 //   wizard level <index> <stamp> [listed]       the mic's level digits, until stdin closes or 60 s; with `listed`,
 //                                               stdin's first line is the list `devices` made, for the voice server
 //   wizard hear <index> <stamp> <model>         one line said into the mic, written out
-//   wizard voices                               the voices offered, with their language
+//   wizard voices                               the voices offered, and each language beside English, and Pocket TTS's English, with its state, size and voices
 //   wizard play <voice>                         that voice says its own line
+//   wizard speak <language> <voice>             a voice of an added language says its own line
+//   wizard pick <language> <voice>              that voice speaks the language from the next start on
 
 import { execFile } from 'node:child_process';
 import { captureArgs, listDevices, pickDevice, resolveRecorder, stampOf } from './capture/ffmpeg.mjs';
@@ -19,8 +21,10 @@ import { frameBytes, levelDb } from './gate.mjs';
 import { openWith, stopRecorder } from './listener/mic.mjs';
 import { METER, Meter } from './meter.mjs';
 import { makePlayer } from './player.mjs';
-import { HEARING, INSTALL_ORDER, PARTS, checkRuntime, fetchOptional, filesHere, findUv, planRuntime, platformKey } from './runtime/install.mjs';
-import { VOICES, cleanText, deviceDigest, hearingOf, readKey, readSettings, readText, readWispSettings, runDir, settingsPath, voiceFile, voiceLanguage } from './lib.mjs';
+import { HEARING, INSTALL_ORDER, PARTS, RATE_BYTES_PER_S, checkRuntime, fetchOptional, filesHere, findUv, planRuntime, mb as mbOf, platformKey } from './runtime/install.mjs';
+import { ADDABLE } from './languages/index.mjs';
+import { fetchVoice, languageState, pickedVoice, planLanguage, pocketGap, voicesHere } from './runtime/pocket.mjs';
+import { VOICES, cleanText, deviceDigest, hearingOf, readKey, readSettings, readText, readWispSettings, runDir, settingsPath, pickedVoicePath, voiceFile, voiceLanguage, writeWhole } from './lib.mjs';
 
 // The line every voice says on Play (GRIM-388): Wisp, by the name the person gave it, greets in that voice and asks
 // one short, warm thing, the greeting and the ask each picked at random.
@@ -46,7 +50,7 @@ export const HEAR_MS = 5_000;
 const RATE = 16_000;
 
 export const WIZARD_LINES = {
-  usage: 'usage: setup.mjs wizard state | plan <model> | devices | level <index> <stamp> | hear <index> <stamp> <model> | voices | play <voice>\nNEXT: Run it again as the usage line above shows.',
+  usage: 'usage: setup.mjs wizard state | plan <model> | devices | level <index> <stamp> | hear <index> <stamp> <model> | voices | play <voice> | speak <language> <voice> | pick <language> <voice>\nNEXT: Run it again as the usage line above shows.',
   recorder: 'setup: ffmpeg was not found on an absolute PATH entry outside this folder.\nNEXT: See README step 1.',
   devices: 'setup: ffmpeg listed no microphone.\nNEXT: Plug a mic in, then look again.',
   stale: 'setup: the microphone list changed since it was shown.\nNEXT: Look at the list again, and pick the mic once more.',
@@ -54,6 +58,8 @@ export const WIZARD_LINES = {
   hearing: 'setup: the hearing model is not on this computer.\nNEXT: Wait for the download to finish, then try again.',
   heard: 'setup: the line could not be written out.\nNEXT: Try again, a little closer to the mic.',
   voice: 'setup: no voice with that id.\nNEXT: Pick a voice from the list.',
+  absent: 'setup: that voice is not on this computer.\nNEXT: Press Play to bring it here, then pick it again.',
+  speak: 'setup: that voice could not play.\nNEXT: Press Play again. When it fails again, press Remove, then Add.',
   play: 'setup: that voice could not play.\nNEXT: Wait for the download to finish, then press Play again.',
 };
 
@@ -119,7 +125,14 @@ async function state(o, platform, arch) {
   const found = await listing(o, platform);
   const index = found.devices ? keptIndex(o.home, found.devices, settings) : null;
   const mic = index === null ? null : cleanText(found.devices[index].name, 64);
-  return answer({ set: true, hearing, runtime, voice: settings.profile, mic });
+  // The languages that are set up, for the summary, by their voices alone: the page's Voice step looks at every file.
+  const languages = languagesOf(o).flatMap(language => {
+    const here = voicesHere(o.home, language);
+    return here.length ? [{ id: language.id, name: language.name, voice: language.voices.find(v => v.id === pickedVoice(o.home, language, here)).name }] : [];
+  });
+  const english = englishOf(o);
+  const own = english && pickedVoice(o.home, english, voicesHere(o.home, english));
+  return answer({ set: true, hearing, runtime, voice: settings.profile, ...(own ? { english: english.voices.find(v => v.id === own).name } : {}), mic, languages });
 }
 
 // The plan's lines as the page draws them: no host, no path.
@@ -281,53 +294,115 @@ async function hear(args, o, platform, arch) {
   }
 }
 
+const allOf = o => o.languages ?? ADDABLE;
+const languagesOf = o => allOf(o).filter(language => language.code !== 'en');
+/** Pocket TTS's own English, whose picked voice speaks in place of Phonon's. */
+const englishOf = o => allOf(o).find(language => language.code === 'en');
+
+// A language beside English, or Pocket TTS's English, as the page draws it: `state` is languageState's, or `unavailable`, and `why` says what stands
+// in the way of an add. `mb`, `diskMb` and `minutes` are what Add or Update costs.
+function languageRow(language, o, platform, arch) {
+  const { id, name, isChecked } = language;
+  const key = platformKey(platform, arch);
+  const asked = { pins: o.pocketPins, lockDir: o.lockDir };
+  const here = voicesHere(o.home, language);
+  const row = { id, name, isChecked, voices: language.voices.map(v => ({ id: v.id, name: v.name, here: here.includes(v.id), ...(v.from ? { from: v.from } : {}) })), kept: pickedVoice(o.home, language, here) ?? null };
+  const gap = pocketGap(key, o.release, o.pocketPins);
+  if (gap) return { ...row, state: 'unavailable', why: gap };
+  const state = languageState(o.home, key, language, asked);
+  if (state === 'ok') return { ...row, state };
+  const uv = findUv({ platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs });
+  const { ok, download, disk } = planLanguage({ home: o.home, platform, arch, language, uv, release: o.release, ...asked });
+  return { ...row, state, mb: mbOf(download), diskMb: mbOf(disk), minutes: Math.max(1, Math.ceil(download / RATE_BYTES_PER_S / 60)), ...(ok ? {} : { why: 'uv is required' }) };
+}
+
 // Every English voice, each with whether its file is on this computer: Everly's comes with Phonon, the others
 // when Install or Play fetches them (GRIM-388).
 function voices(o, platform, arch) {
   const kept = settingsOf(o.home)?.profile;
   const here = filesHere(o.home, 'phonon', platformKey(platform, arch), o.pins);
-  return answer({ voices: Object.entries(VOICES).map(([id, name]) => ({ id, name, lang: voiceLanguage(id), here: here.has(voiceFile(id)) })), kept: kept ?? null });
+  return answer({ voices: Object.entries(VOICES).map(([id, name]) => ({ id, name, lang: voiceLanguage(id), here: here.has(voiceFile(id)) })), kept: kept ?? null, ...(englishOf(o) ? { english: languageRow(englishOf(o), o, platform, arch) } : {}), languages: languagesOf(o).map(language => languageRow(language, o, platform, arch)) });
 }
 
 // `play <voice> held`, as the voice server runs it: the end of stdin is the page's Stop, which ends the line at once,
 // or the load before it (GRIM-388). Run without `held`, from a terminal, stdin is not read.
-async function play(args, o, platform, arch) {
-  if (args.length === 2 && args[1] !== 'held') return usage();
-  if (args.length !== 1 && args.length !== 2) return usage();
+//
+// `make` brings the voice's file when it is not here, and answers the line as { wav, madeMs }, or null. `madeMs` is how long
+// the line alone took to make.
+async function sound(held, make, failed, o, platform) {
   let stopped = false;
   let stopNow = () => {};
-  if (args[1] === 'held') void o.stdinEnded?.().then(() => ((stopped = true), stopNow()));
-  if (!Object.hasOwn(VOICES, args[0])) return refusal(WIZARD_LINES.voice);
+  if (held) void o.stdinEnded?.().then(() => ((stopped = true), stopNow()));
   const recorder = recorderOf(o, platform);
   if (!recorder) return refusal(WIZARD_LINES.recorder);
-  let engine;
+  const engines = [];
+  const load = async settings => {
+    const engine = await (o.loadEngine ?? loadEngine)('sherpa', { home: o.home, platform, arch: o.arch ?? process.arch, env: o.env ?? process.env, ttsOnly: true, ...settings });
+    engines.push(engine);
+    return engine;
+  };
   let handle;
   try {
-    // A voice not on this computer comes first, alone: the press of Play is the yes for its one file (GRIM-388).
-    const key = platformKey(platform, arch);
-    if (!filesHere(o.home, 'phonon', key, o.pins).has(voiceFile(args[0]))) {
-      const got = await (o.fetchOptional ?? fetchOptional)({ home: o.home, platform, arch, part: 'phonon', file: voiceFile(args[0]), ...(o.pins ? { pins: o.pins } : {}), ...(o.transport ? { transport: o.transport } : {}) });
-      if (!got) return refusal(WIZARD_LINES.play);
-    }
+    const made = await make(load, () => stopped);
     if (stopped) return answer({ stopped: true });
-    engine = await (o.loadEngine ?? loadEngine)('sherpa', { home: o.home, platform, arch, env: o.env ?? process.env, profile: args[0], ttsOnly: true });
-    const wav = await engine.synthesize(playLine(readWispSettings(o.home).name, o.random));
-    if (!wav) return refusal(WIZARD_LINES.play);
-    if (stopped) return answer({ stopped: true });
+    if (!made?.wav) return refusal(failed);
+    const { wav, madeMs } = made;
     const player = o.player ?? makePlayer({ platform, recorder, tempDir: runDir(o.home), env: o.env ?? process.env });
     handle = player.play(wav);
     // The page's Play turns from loading to playing on this line, for as long as the line plays.
-    o.emit?.({ sounding: true, ms: wavMs(wav) });
+    o.emit?.({ sounding: true, ms: wavMs(wav), ...(madeMs === undefined ? {} : { madeMs }) });
     const ended = new Promise(done => (stopNow = done));
     const done = await Promise.race([handle.done, ended.then(() => 'stopped')]);
     if (done === 'stopped') return answer({ stopped: true });
-    return done ? answer({ played: true }) : refusal(WIZARD_LINES.play);
+    return done ? answer({ played: true }) : refusal(failed);
   } catch {
-    return refusal(WIZARD_LINES.play);
+    return refusal(failed);
   } finally {
     try { handle?.stop(); } catch {}
-    try { engine?.close?.(); } catch {}
+    for (const engine of engines) try { engine.close?.(); } catch {}
   }
+}
+
+async function play(args, o, platform, arch) {
+  const [voice, held] = args;
+  if (args.length < 1 || args.length > 2 || (args.length === 2 && held !== 'held')) return usage();
+  if (!Object.hasOwn(VOICES, voice)) return refusal(WIZARD_LINES.voice);
+  return sound(held, async (load, isStopped) => {
+    // A voice not on this computer comes first, alone: the press of Play is the yes for its one file (GRIM-388).
+    const key = platformKey(platform, arch);
+    if (!filesHere(o.home, 'phonon', key, o.pins).has(voiceFile(voice))) {
+      const got = await (o.fetchOptional ?? fetchOptional)({ home: o.home, platform, arch, part: 'phonon', file: voiceFile(voice), ...(o.pins ? { pins: o.pins } : {}), ...(o.transport ? { transport: o.transport } : {}) });
+      if (!got) return null;
+    }
+    if (isStopped()) return null;
+    return { wav: await (await load({ profile: voice })).synthesize(playLine(readWispSettings(o.home).name, o.random)) };
+  }, WIZARD_LINES.play, o, platform);
+}
+
+// The same for an added language, with the time that making the line took: the page says so when it is slow here.
+async function speak(args, o, platform) {
+  const [id, voice, held] = args;
+  if (args.length < 2 || args.length > 3 || (args.length === 3 && held !== 'held')) return usage();
+  const language = allOf(o).find(l => l.id === id);
+  if (!language?.voices.some(v => v.id === voice)) return refusal(WIZARD_LINES.voice);
+  return sound(held, async (load, isStopped) => {
+    if (!(await (o.fetchVoice ?? fetchVoice)({ home: o.home, language, id: voice, ...(o.transport ? { transport: o.transport } : {}) }))) return null;
+    if (isStopped()) return null;
+    const pocket = (await load({})).pocket();
+    if (!pocket?.languages.some(l => l.code === language.code && l.isWhole) || !(await pocket.load(language.code)) || isStopped()) return null;
+    const began = performance.now();
+    const wav = await pocket.say(language.words.hello.replace('{name}', () => readWispSettings(o.home).name), language.code, voice);
+    return { wav, madeMs: Math.round(performance.now() - began) };
+  }, WIZARD_LINES.speak, o, platform);
+}
+
+function pick(args, o) {
+  if (args.length !== 2) return usage();
+  const language = allOf(o).find(l => l.id === args[0]);
+  if (!language?.voices.some(v => v.id === args[1])) return refusal(WIZARD_LINES.voice);
+  if (!voicesHere(o.home, language).includes(args[1])) return refusal(WIZARD_LINES.absent);
+  writeWhole(pickedVoicePath(o.home, language.code), args[1]);
+  return answer({ picked: true });
 }
 
 // One act of the wizard. Returns the objects to print, one per line, and the exit code; `level`
@@ -350,6 +425,10 @@ export async function runWizard(args, o, platform) {
       return rest.length ? usage() : voices(o, platform, arch);
     case 'play':
       return play(rest, o, platform, arch);
+    case 'speak':
+      return speak(rest, o, platform);
+    case 'pick':
+      return pick(rest, o);
     default:
       return usage();
   }

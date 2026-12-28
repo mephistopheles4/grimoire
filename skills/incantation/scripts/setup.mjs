@@ -10,6 +10,7 @@
 //   node setup.mjs runtime plan | install | verify [parakeet | cohere]
 //                                                       the speech runtime (docs/spec/incantation/03-modules.md), with the
 //                                                       hearing model named, else the settings' (incantation C59)
+//   node setup.mjs runtime plan | add | remove <language>   a language beside English, such as french, or english, Pocket TTS's own: what it costs, fetch it, delete it (GRIM-823)
 //   node setup.mjs wizard <act> ...                    the voice page's setup wizard, in JSON (incantation C57; wizard.mjs)
 //   node setup.mjs name [<8 hex>]                       prints the voice's name, or sets it from observe/name-<8 hex>.txt (incantation C45)
 
@@ -19,17 +20,20 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
-import { HEARING, findUv, installRuntime, planRuntime, verifyRuntime } from './runtime/install.mjs';
+import { HEARING, checkRuntime, findUv, installRuntime, planRuntime, platformKey, verifyRuntime } from './runtime/install.mjs';
+import { ADDABLE } from './languages/index.mjs';
+import { addLanguage, holdLanguages, languageState, planLanguage, removeLanguage, verifyLanguage } from './runtime/pocket.mjs';
+import { ask, readChannel } from './listen.mjs';
 import { listDevices, listingLines, resolveRecorder, stampOf } from './capture/ffmpeg.mjs';
 import { loadEngine } from './engines/index.mjs';
 import { makePlayer } from './player.mjs';
 import { runWizard } from './wizard.mjs';
-import { DEFAULT_NAME, SETTINGS_DEFAULTS, SETTINGS_KEYS, hearingOf, cleanCueText, cleanText, isName, observeDir, patchSettings, readSettings, writeName, deviceDigest, ensureKey, readText, runDir, ensureState, settingsPath, writeWhole } from './lib.mjs';
+import { DEFAULT_NAME, SETTINGS_DEFAULTS, SETTINGS_KEYS, hearingOf, cleanCueText, cleanText, isName, observeDir, patchSettings, pickedVoicePath, readSettings, writeName, deviceDigest, ensureKey, readText, runDir, ensureState, settingsPath, writeWhole } from './lib.mjs';
 
 // A refusal says what failed, then on a NEXT line what to do instead (AGENTS.md, "Refusals").
 export const LINES = {
   phoneOff: 'setup: multiplayer is off, or nothing listens.\nNEXT: Type /incantation phone on.',
-  usage: 'usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> [parakeet | cohere] | runtime plan | install | verify [parakeet | cohere] | name [<8 hex>] | settings --stdin | preview --stdin | wizard <act> | phone-link\nNEXT: Run it again as the usage line above shows.',
+  usage: `usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> [parakeet | cohere] | runtime plan | install | verify [parakeet | cohere] | runtime plan | add | remove <${ADDABLE.map(language => language.id).join(' | ')}> | name [<8 hex>] | settings --stdin | preview --stdin | wizard <act> | phone-link\nNEXT: Run it again as the usage line above shows.`,
   recorder: 'setup: ffmpeg was not found on an absolute PATH entry outside this folder.\nNEXT: See README step 1.',
   devices: 'setup: ffmpeg listed no microphone.\nNEXT: See README step 4.',
   stale: 'setup: the microphone list changed since you listed it.\nNEXT: Run setup.mjs devices again.',
@@ -53,15 +57,26 @@ export const RUNTIME_NEXT = {
   verify: 'NEXT: Run setup.mjs runtime install to fetch the failed parts again.',
 };
 
+// The same for a language beside English, and for Pocket TTS's English.
+export const languageLines = ({ id, name }) => ({
+  voiceOn: `setup: voice is on, and ${name} cannot be added or removed under it.\nNEXT: Stop voice, then run it again.`,
+  busy: 'setup: another add or remove of a language is running.\nNEXT: Wait for it to end, then run it again. When none is running, delete languages.lock in ~/.grimoire/incantation first.',
+  absent: `setup: ${name} is not installed, so there is nothing to remove.\nNEXT: To add it, run setup.mjs runtime add ${id}.`,
+  stays: `setup: ${name} could not be deleted: one of its folders is a link, or a file in it is in use.\nNEXT: Stop voice, look at ${id}, ${id}.next and ${id}.old in ~/.grimoire/incantation/runtime/pocket, then run setup.mjs runtime remove ${id} again.`,
+  due: `${id} left as it is: it is damaged, or older than this release.\nNEXT: Stop voice, then run setup.mjs runtime add ${id}. It shows the download first.`,
+  plan: `NEXT: See README, "Other languages, only if you add them", for which computers can have ${name}, and step 1 for uv, then run setup.mjs runtime plan ${id} again. The English voice works without it.`,
+  add: `NEXT: Fix what the line above names (README step 1 lists what this machine needs), then run setup.mjs runtime add ${id} again. The English voice works as before.`,
+});
+
 // Every fresh `choose` writes this engine.
 export const FRESH_ENGINE = 'sherpa';
 
 // uv, run by the installer: no shell, no window, a named environment and the
 // runtime folder as its working folder, all handed in. Its own words are not
 // printed: they carry paths.
-const runUv = (file, args, { cwd, env }) =>
+const runUv = (file, args, { cwd, env, signal }) =>
   new Promise(resolve =>
-    execFile(file, args, { cwd, env, shell: false, windowsHide: true, timeout: 40 * 60_000, maxBuffer: 10_000_000, encoding: 'utf8' }, (error, stdout) =>
+    execFile(file, args, { cwd, env, signal, shell: false, windowsHide: true, timeout: 40 * 60_000, maxBuffer: 10_000_000, encoding: 'utf8' }, (error, stdout) =>
       resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout: stdout ?? '' }),
     ),
   );
@@ -72,20 +87,87 @@ const runUv = (file, args, { cwd, env }) =>
 // own then.
 async function runtimeCommand(args, o, platform) {
   const arch = o.arch ?? process.arch;
+  const key = platformKey(platform, arch);
+  const languages = o.languages ?? ADDABLE;
+  const pocket = { home: o.home, platform, arch, release: o.release, pins: o.pocketPins, lockDir: o.lockDir };
+  const language = languages.find(({ id }) => id === args[1]);
+  // `runtime add <language> held`, as the voice server runs it: the end of stdin, so also of that server, ends the add.
+  const isHeld = args[0] === 'add' && args[2] === 'held';
+  if (language && args.length === (isHeld ? 3 : 2) && ['plan', 'add', 'remove'].includes(args[0])) return languageCommand(args[0], o, { ...pocket, language, signal: isHeld ? endOf(o) : undefined }, key);
   if (!['plan', 'install', 'verify'].includes(args[0]) || args.length > 2 || (args.length === 2 && !HEARING.includes(args[1]))) return { lines: [LINES.usage], code: 2 };
   const hearing = args[1] ?? keptHearing(o.home);
   if (args[0] === 'verify') {
     const verified = verifyRuntime({ home: o.home, platform, arch, hearing });
-    return { lines: verified.code ? [...verified.lines, RUNTIME_NEXT.verify] : verified.lines, code: verified.code };
+    const lines = verified.code ? [...verified.lines, RUNTIME_NEXT.verify] : verified.lines;
+    let { code } = verified;
+    for (const each of languages) {
+      const checked = verifyLanguage(o.home, each);
+      if (!checked) continue;
+      lines.push(checked.line, ...(checked.code ? [languageLines(each).due] : []));
+      code ||= checked.code;
+    }
+    return { lines, code };
   }
   const find = () => findUv({ platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs });
   if (args[0] === 'plan') {
     const planned = planRuntime({ home: o.home, platform, arch, uv: find(), release: o.release, hearing });
     return { lines: planned.ok ? planned.lines : [...planned.lines, RUNTIME_NEXT.plan], code: planned.ok ? 0 : 1 };
   }
-  const done = await installRuntime({ home: o.home, platform, arch, hearing, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs, env: o.env ?? process.env, release: o.release, runUv: o.runUv ?? runUv, transport: o.transport, free: o.free, log: o.log });
+  const tools = { pathValue: o.pathValue, startDir: o.startDir, fs: o.fs, env: o.env ?? process.env, runUv: o.runUv ?? runUv, transport: o.transport, free: o.free, log: o.log };
+  const done = await installRuntime({ home: o.home, platform, arch, hearing, release: o.release, pins: o.pins, lockDir: o.lockDir, ...tools });
+  // No language is fetched here: its own add shows what that costs, and which hosts it asks, first.
+  for (const each of languages) {
+    if (!['damaged', 'outdated'].includes(languageState(o.home, key, each, pocket))) continue;
+    o.log?.(languageLines(each).due);
+    done.lines.push(languageLines(each).due);
+  }
   if (done.code) o.log?.(RUNTIME_NEXT.install);
   return { lines: o.log ? [] : done.code ? [...done.lines, RUNTIME_NEXT.install] : done.lines, code: done.code };
+}
+
+function endOf(o) {
+  const stop = new AbortController();
+  void o.stdinEnded?.().then(() => stop.abort());
+  return stop.signal;
+}
+
+// Whether a listener answers on the channel, so voice is on in some chat of this account.
+const isVoiceOn = async home => (await ask(readChannel(home), 'ping', 2000)) === 'alive\n';
+
+// The command is the person's yes to the download, as `runtime install` is, and its cost comes first.
+async function languageCommand(act, o, asked, key) {
+  const { language } = asked;
+  const says = languageLines(language);
+  const plan = () => planLanguage({ ...asked, uv: findUv({ platform: asked.platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs }) });
+  if (act === 'plan') {
+    const planned = plan();
+    return { lines: planned.ok ? planned.lines : [...planned.lines, says.plan], code: planned.ok ? 0 : 1 };
+  }
+  if (await (o.isVoiceOn ?? isVoiceOn)(o.home)) return { lines: [says.voiceOn], code: 1 };
+  ensureState(o.home);
+  const letGo = holdLanguages(o.home);
+  if (!letGo) return { lines: [says.busy], code: 1 };
+  try {
+    return await changeLanguage(act, o, asked, key, { says, plan });
+  } finally {
+    letGo();
+  }
+}
+
+async function changeLanguage(act, o, asked, key, { says, plan }) {
+  const { language } = asked;
+  if (act === 'remove') {
+    const removed = removeLanguage(o.home, language);
+    return { ok: { lines: [`${language.id} removed`], code: 0 }, absent: { lines: [says.absent], code: 1 }, failed: { lines: [says.stays], code: 1 } }[removed];
+  }
+  const planned = plan();
+  if (!planned.ok) return { lines: [...planned.lines, says.plan], code: 1 };
+  // Either hearing model will do: the choice of one is kept only once the person has chosen a mic.
+  if (!HEARING.some(h => checkRuntime(o.home, key, o.pins, h).ok)) return { lines: [LINES.runtime], code: 1 };
+  planned.lines.forEach(l => o.log?.(l));
+  const done = await addLanguage({ ...asked, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs, env: o.env ?? process.env, runUv: o.runUv ?? runUv, transport: o.transport, free: o.free, log: o.log, isVoiceOn: () => (o.isVoiceOn ?? isVoiceOn)(o.home) });
+  if (done.code) o.log?.(says.add);
+  return { lines: o.log ? [] : [...planned.lines, ...done.lines, ...(done.code ? [says.add] : [])], code: done.code };
 }
 
 const runListing = cwd => (file, args) =>
@@ -357,6 +439,7 @@ export async function runSetup(argv, o) {
   const settings = { ...SETTINGS_DEFAULTS, engine: FRESH_ENGINE, profile: args[2], device: { index, stamp: args[1], id: deviceDigest(key, devices[index].id), name: deviceDigest(key, devices[index].name) }, recorder, ...kept(o.home), ...(hearing === 'cohere' ? { hearing } : {}) };
   for (const [k, v] of Object.entries(settings)) if (!SETTINGS_KEYS[k](v)) return { lines: [LINES.usage], code: 2 };
   writeWhole(settingsPath(o.home), `${JSON.stringify(settings, null, 2)}\n`);
+  rmSync(pickedVoicePath(o.home, 'en'), { force: true }); // one of Pocket TTS's in its place is a pick of its own, after this
   return { lines: [LINES.saved], code: 0 };
 }
 
@@ -395,6 +478,7 @@ function stdinLines() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let result;
+  process.stdout.on('error', () => {}); // the voice server that reads it has ended: an add still has to clean up
   try {
     result = await runSetup(process.argv.slice(2), { home: homedir(), pathValue: process.env.PATH ?? process.env.Path, startDir: process.cwd(), env: process.env, log: l => process.stdout.write(`${l}\n`), ...stdinLines() });
   } catch (e) {

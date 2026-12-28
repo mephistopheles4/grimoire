@@ -117,6 +117,10 @@
 .wiz .notice { margin: 12px 0 0; border: 0; border-radius: var(--r); }
 
 .lang-head { margin: 14px 0 6px; font-size: 14px; font-weight: 600; }
+.lang > p, .lang > .notice { margin: 0 0 8px; }
+.lang > .choices + p { margin-top: 8px; }
+.lang-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 40px; }
+.lang-acts > .text-button:first-child { margin-left: -6px; }
 
 /* The summary, which is also where a later visit starts. */
 /* No column gap: each cell carries the row's line, so a gap would break it. */

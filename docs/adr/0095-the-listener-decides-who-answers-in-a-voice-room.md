@@ -40,7 +40,8 @@ to give.
   furthest in pitch from every voice in the room. The pitch of each kept voice was
   measured once and is a table in the code. The number of voices less one is how many
   chats can join. With no free voice on the computer the join is refused, and nothing
-  is downloaded.
+  is downloaded. In an added language each chat has the voice on the computer furthest in pitch
+  from the others, and shares the picked one when there is no other (GRIM-823).
 - **Joining is open to all.** No setting turns it on or off. It was closed until
   the owner had tried it (GRIM-626). An invite by voice needs the owner's yes, which
   the skill's text holds. On the voice page the press on **Add** is the yes, and the list
@@ -79,3 +80,6 @@ room chat. A rule for names that sound alike: the speech model writes down one o
   **Remove**, for everyone who has the page, a joined phone included. The owner, by voice, as the
   lead relayed: "right now the QR code button is pretty much our multiplayer voice, and we
   already have a list of people there. So nothing stops us from having a list of chatbots there."
+- 2026-12-27 (GRIM-823): a chat has a French voice as well as its English one. It shares the
+  picked French voice when there is no other, since French comes with one voice and a join
+  should not wait for a download. The approved spec of GRIM-823 has it.

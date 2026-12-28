@@ -4,9 +4,10 @@
 //
 //   node scripts/python-audit.mts
 //
-// Runs OSV-Scanner over the five lock files of skills/incantation/scripts/runtime,
-// one per system, and tests/container/skillspector-deps.txt, which CI and athanor's
-// image install SkillSpector from. Exits 1 on a high or critical advisory that
+// Runs OSV-Scanner over the lock files of skills/incantation/scripts/runtime,
+// five for the voice and four for the languages beside English, one per system, and
+// tests/container/skillspector-deps.txt, which CI and athanor's image install
+// SkillSpector from. Exits 1 on a high or critical advisory that
 // scripts/python-audit-ignore.json does not name. It asks osv.dev, so the check
 // script does not run it. It needs Docker: the scanner runs from its own image,
 // pinned by digest, and sees the lock files and nothing else.
@@ -24,7 +25,8 @@
 // Dependabot does not watch this pin.
 
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readIgnores, type Ignore } from './npm-audit.mts';
@@ -53,8 +55,12 @@ export function lockfiles() {
   return [...locks.map(name => join(RUNTIME, name)), SCANNER_LIST];
 }
 
+// A lock file with each package that it names by a wheel's address (PyTorch on Linux) named by its version instead: an
+// advisory is looked up by version, and the scanner reads none from an address.
+export const byVersion = (text: string) => text.replace(/^([A-Za-z0-9][\w.-]*) @ https:\/\/\S+\/[\w.]+-(\d[\d.]*)(?:%2B[\w.]+)?-[^\s\/]+\.whl(?=\s)/gm, '$1==$2');
+
 // The packages a lock file pins, as `name==version`.
-export const pinsOf = (text: string) => [...text.matchAll(/^([A-Za-z0-9][\w.-]*)==([^\s;\\]+)/gm)].map(m => `${m[1]}==${m[2]}`);
+export const pinsOf = (text: string) => [...byVersion(text).matchAll(/^([A-Za-z0-9][\w.-]*)==([^\s;\\]+)/gm)].map(m => `${m[1]}==${m[2]}`);
 
 const canonical = (pin: string) => pin.toLowerCase().replace(/[-_.]+(?=.*==)/g, '-');
 
@@ -110,9 +116,13 @@ export function reportOf(r: Ran): Report {
   }
 }
 
-function scan(files: string[]) {
-  // Each lock file is mounted by itself, so no osv-scanner.toml beside them can quietly ignore an advisory.
-  const mounts = files.flatMap(path => ['-v', `${path}:/src/${basename(path)}:ro`]);
+function scan(files: string[], folder: string) {
+  // Each lock file is read as a copy, by version, and mounted by itself, so no osv-scanner.toml beside them can quietly ignore an advisory.
+  const mounts = files.flatMap(path => {
+    const copy = join(folder, basename(path));
+    writeFileSync(copy, byVersion(readFileSync(path, 'utf8')));
+    return ['-v', `${copy}:/src/${basename(path)}:ro`];
+  });
   const locks = files.flatMap(path => ['-L', `requirements.txt:/src/${basename(path)}`]);
   // --no-resolve: the lists are complete, so the audit reads what is installed and nothing a package merely asks for.
   return reportOf(spawnSync('docker', ['run', '--rm', ...mounts, IMAGE, 'scan', 'source', '--format', 'json', '--all-packages', '--no-resolve', ...locks], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
@@ -129,22 +139,25 @@ function main() {
     return 1;
   }
   let result;
+  const folder = mkdtempSync(join(tmpdir(), 'python-audit-'));
   try {
     const files = lockfiles();
     const pins = Object.fromEntries(files.map(path => [basename(path), pinsOf(readFileSync(path, 'utf8'))]));
-    result = verdict(scan(files), pins, ignores, today);
+    result = verdict(scan(files, folder), pins, ignores, today);
     console.log(`read: ${Object.entries(pins).map(([name, list]) => `${name} (${list.length} packages)`).join(', ')}`);
   } catch (e) {
     console.error(`FAILED: ${(e as Error).message}`);
     console.error('NEXT: run `node scripts/python-audit.mts` again; if it fails the same way, check that Docker runs and that ghcr.io and osv.dev are reachable.');
     return 1;
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
   for (const f of result.ignored) console.log(`ignored: ${f.file}: ${f.name} ${f.id} (${f.severity}), as python-audit-ignore.json says`);
   for (const f of result.blocking) console.error(`FAILED: ${f.file}: ${f.name} ${f.version} has ${f.severity} advisory ${f.id}: ${f.title}`);
   const expired = ignores.filter(e => e.until < today);
   for (const e of expired) console.error(`FAILED: python-audit-ignore.json: ${e.id} was ignored until ${e.until}, which has passed`);
   if (result.blocking.length > 0 || expired.length > 0) {
-    console.error('NEXT: move the package to a fixed version in every lock file that pins it, as skills/incantation/scripts/runtime/pins.mjs says for lock-*.txt and docs/security/scanners.md ("Bumping the scanner") for skillspector-deps.txt; if no fixed version exists, add the advisory to scripts/python-audit-ignore.json with a reason and an until date, or renew an expired entry with a new reason.');
+    console.error('NEXT: move the package to a fixed version in every lock file that pins it, as pins.mjs in skills/incantation/scripts/runtime says for lock-*.txt, pocket-pins.mjs for lock-pocket-*.txt and docs/security/scanners.md ("Bumping the scanner") for skillspector-deps.txt; if no fixed version exists, add the advisory to scripts/python-audit-ignore.json with a reason and an until date, or renew an expired entry with a new reason.');
     return 1;
   }
   console.log('ok: no high or critical advisory');
