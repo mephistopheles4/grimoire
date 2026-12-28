@@ -462,7 +462,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('incantation C167: `browser sign-out` typed here or over Remote Control asks the service to end every kept sign-in, and from elsewhere does nothing', async ($, on) => {
+  test('incantation C169: `browser sign-out` typed here or over Remote Control asks the service to end every kept sign-in, and from elsewhere does nothing', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     w.asked.length = 0
@@ -482,7 +482,7 @@ describe('the Incantation page', () => {
     await finish($, w, band)
   })
 
-  test('incantation C168: beside the chat too, the command says that the port is busy', async ($, on) => {
+  test('incantation C170: beside the chat too, the command says that the port is busy', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     w.tools = [PANE_TOOL, SHOW_TOOL]
