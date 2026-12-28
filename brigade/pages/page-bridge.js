@@ -1229,8 +1229,9 @@
           return p.then(function () { return handleSyncCommand(c); });
         }, Promise.resolve()).then(function () {
           /* After a held call, with no timer: a browser holds those of a hidden page back, up to a minute, and the service would
-             take the pane for closed. One answered at once, as while the service restarts, waits for a timer, so the pane never spins. */
-          if (Date.now() - began >= 500) step();
+             take the pane for closed. The same after a command, which comes once. An empty answer at once, as while the service
+             restarts, waits for a timer, so the pane never spins. */
+          if (cmds.length > 0 || Date.now() - began >= 500) step();
           else setTimeout(step, 0);
         });
       }).catch(function () {

@@ -97,6 +97,11 @@ export type SkillPageSubmission = {
   notice?: LeadNotice
 }
 
+/** A send given to the pane. `hasLeftInbox` when an older copy of it waited in the inbox, where it goes back if the app refuses it. */
+type Wake = { wakeText: string; sub: SkillPageSubmission; claimedBy?: string; hasLeftInbox?: boolean }
+
+type Relayed = { ok: true } | { ok: false; error: string; next: string; isKept?: true }
+
 export type SkillPageSession = {
   pageId: string
   leadId: string
@@ -154,7 +159,9 @@ export type SkillPageSession = {
   pendingAcks: Map<string, { timer: ReturnType<typeof setTimeout>; resolve: (res: AckResult) => void }>
   waiters: Set<(sub: SkillPageSubmission | null) => void>
   /** The sends given to the pane, by the command that names each, until the app has said what became of it. The pane gets the text when it claims one. */
-  wakes: Map<string, { wakeText: string; sub: SkillPageSubmission; claimedBy?: string }>
+  wakes: Map<string, Wake>
+  /** What becomes of each text that is on its way to the chat, so that a second press shares the answer of the first. */
+  sending: Map<string, Promise<Relayed>>
   /** Runs from the pane's last call until its next one is overdue. */
   quietTimer?: ReturnType<typeof setTimeout>
 }
@@ -562,10 +569,33 @@ export function openSkillPages(options: SkillPagesOptions) {
     session.quietTimer.unref?.()
   }
 
+  /** The app said no. One that timed out, or whose page loaded again first, may be in the chat all the same. */
+  function isRefusal(answer: AckResult): boolean {
+    return !answer.ok && answer.code !== 'actTimeout' && answer.code !== 'cutOff'
+  }
+
+  /** Gives a send to the agent that waits for one. */
+  function handToWaiter(session: SkillPageSession, sub: SkillPageSubmission): boolean {
+    if (session.waiters.size === 0) return false
+    sub.consumed = true
+    for (const wake of [...session.waiters]) wake(sub)
+    session.waiters.clear()
+    return true
+  }
+
+  function putInInbox(session: SkillPageSession, sub: SkillPageSubmission): void {
+    sub.notice = options.members.enqueueLeadNotice(session.leadId, { firstLine: sub.firstLine, text: sub.envelope })
+  }
+
+  /** The agent gets a send that the app refused: at once when it waits for one, else where an older copy waited. */
+  function keepRefused(session: SkillPageSession, wake: Wake): void {
+    if (!handToWaiter(session, wake.sub) && wake.hasLeftInbox) putInInbox(session, wake.sub)
+  }
+
   /** Gives a send to the chat through the pane. `unclaimed` when no pane asked for the text, which none can get after that. */
   async function sendThroughPane(session: SkillPageSession, wakeText: string, sub: SkillPageSubmission): Promise<AckResult | 'unclaimed'> {
     for (;;) {
-      const wake: { wakeText: string; sub: SkillPageSubmission; claimedBy?: string } = { wakeText, sub }
+      const wake: Wake = { wakeText, sub }
       let id = ''
       const answer = await sendAppCommandRpc(session, given => {
         id = given
@@ -578,6 +608,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       if (answer.ok || answer.code === 'closed') return answer
       if (wake.claimedBy !== undefined) {
         sub.consumed = false
+        if (isRefusal(answer)) keepRefused(session, wake)
         return answer
       }
       // The page loaded again before it claimed the send, so its new copy is asked.
@@ -585,11 +616,32 @@ export function openSkillPages(options: SkillPagesOptions) {
     }
   }
 
-  /** The same answers sent again take the place of those that still wait for the agent. */
-  function replaceWaiting(session: SkillPageSession, sub: SkillPageSubmission): void {
+  /** The same answers sent again take the place of those that still wait for the agent. True when one of those left the inbox. */
+  function replaceWaiting(session: SkillPageSession, sub: SkillPageSubmission): boolean {
+    let hasLeftInbox = false
     for (const one of session.submissions) {
-      if (one !== sub && !one.consumed && one.text === sub.text && (one.notice === undefined || one.notice.takeBack())) one.consumed = true
+      if (one === sub || one.consumed || one.text !== sub.text) continue
+      if (one.notice?.takeBack()) hasLeftInbox = true
+      one.consumed = true
     }
+    return hasLeftInbox
+  }
+
+  /** Gives a send to the chat through the pane beside the browser, or keeps it for the agent. */
+  async function relay(session: SkillPageSession, wakeText: string, sub: SkillPageSubmission): Promise<Relayed> {
+    const answer = session.appAttached ? await sendThroughPane(session, wakeText, sub) : 'unclaimed'
+    // A page that the chat closes takes its submissions with it.
+    if (answer !== 'unclaimed' && !answer.ok && answer.code === 'closed') return { ok: false, error: SKILL_PAGE_REFUSALS.closedForPerson, next: SKILL_PAGE_REFUSAL_NEXTS.closedForPerson }
+    // The chat took it, or the agent read it with `skill_page_wait` meanwhile.
+    if (sub.consumed) return { ok: true }
+    if (answer === 'unclaimed') {
+      if (session.appAttached) setPane(session, false)
+      replaceWaiting(session, sub)
+      putInInbox(session, sub)
+      return { ok: false, error: SKILL_PAGE_REFUSALS.chatWaits, next: SKILL_PAGE_REFUSAL_NEXTS.chatWaits, isKept: true }
+    }
+    const why = isRefusal(answer) ? 'chatRefused' : 'chatSilent'
+    return { ok: false, error: SKILL_PAGE_REFUSALS[why], next: SKILL_PAGE_REFUSAL_NEXTS[why], isKept: true }
   }
 
   async function handleSubmission(
@@ -635,6 +687,11 @@ export function openSkillPages(options: SkillPagesOptions) {
     const prefix = vouch ? `[brigade ${vouch}]` : '[brigade]'
     const wakeText = `${prefix} ${firstLine}\n${envelope}`
 
+    // Such an app's chat hears of the inbox only when something there asks for it, so a send that waits there is never told as sent.
+    const isRelayed = pageOf(session.host) !== undefined && (session.poppedOut || session.surface === 'browser')
+    const same = isRelayed ? session.sending.get(text) : undefined
+    if (same) return same
+
     const sub: SkillPageSubmission = {
       seq: seq++,
       at: now(),
@@ -647,43 +704,28 @@ export function openSkillPages(options: SkillPagesOptions) {
     }
     session.submissions.push(sub)
 
+    if (isRelayed) {
+      const asked = session.appAttached ? [...session.wakes.values()].find(one => one.claimedBy === session.view && one.sub.text === text) : undefined
+      if (asked) {
+        // The app still asks the person about these same answers. This copy waits in place of that one, and the app's answer is for it.
+        if (replaceWaiting(session, sub)) asked.hasLeftInbox = true
+        asked.sub = sub
+        return { ok: false, error: SKILL_PAGE_REFUSALS.chatSilent, next: SKILL_PAGE_REFUSAL_NEXTS.chatSilent, isKept: true }
+      }
+    }
+
     if (session.waiters.size > 0) {
-      sub.consumed = true
-      for (const wake of [...session.waiters]) wake(sub)
-      session.waiters.clear()
+      if (isRelayed) replaceWaiting(session, sub)
+      handToWaiter(session, sub)
       return { ok: true }
     }
 
+    if (isRelayed) {
+      const sent = relay(session, wakeText, sub).finally(() => session.sending.delete(text))
+      session.sending.set(text, sent)
+      return sent
+    }
     if (pageOf(session.host)) {
-      // Such an app's chat hears of the inbox only when something there asks for it, so a send that waits there is never told as sent.
-      if (session.poppedOut || session.surface === 'browser') {
-        // The app still asks the person about these same answers, so a second copy would only come beside them.
-        if (session.appAttached && [...session.wakes.values()].some(one => one.claimedBy === session.view && one.sub.text === text)) {
-          sub.consumed = true
-          return { ok: false, error: SKILL_PAGE_REFUSALS.chatSilent, next: SKILL_PAGE_REFUSAL_NEXTS.chatSilent, isKept: true }
-        }
-        const answer = session.appAttached ? await sendThroughPane(session, wakeText, sub) : 'unclaimed'
-        if (answer === 'unclaimed') {
-          // The agent may have read it with `skill_page_wait` meanwhile.
-          if (sub.consumed) return { ok: true }
-          if (session.appAttached) setPane(session, false)
-          replaceWaiting(session, sub)
-          sub.notice = options.members.enqueueLeadNotice(session.leadId, { firstLine, text: envelope })
-          return { ok: false, error: SKILL_PAGE_REFUSALS.chatWaits, next: SKILL_PAGE_REFUSAL_NEXTS.chatWaits, isKept: true }
-        }
-        if (answer.ok) return { ok: true }
-        // A page that the chat closes takes its submissions with it.
-        if (answer.code === 'closed') return { ok: false, error: SKILL_PAGE_REFUSALS.closedForPerson, next: SKILL_PAGE_REFUSAL_NEXTS.closedForPerson }
-        // A page that loaded again before it said so may have put it in the chat.
-        const why = answer.code === 'actTimeout' || answer.code === 'cutOff' ? 'chatSilent' : 'chatRefused'
-        // The agent may have begun to wait for it while the app had it.
-        if (why === 'chatRefused' && session.waiters.size > 0) {
-          sub.consumed = true
-          for (const wake of [...session.waiters]) wake(sub)
-          return { ok: true }
-        }
-        return { ok: false, error: SKILL_PAGE_REFUSALS[why], next: SKILL_PAGE_REFUSAL_NEXTS[why], isKept: true }
-      }
       if (session.surface === 'mcp-app' && !session.poppedOut) {
         return { ok: true, wakeText, submission: sub.seq, ifRefused: { error: SKILL_PAGE_REFUSALS.chatRefused, next: SKILL_PAGE_REFUSAL_NEXTS.chatRefused } }
       }
@@ -957,6 +999,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         pendingAcks: new Map(),
         waiters: new Set(),
         wakes: new Map(),
+        sending: new Map(),
       }
       sessions.set(pageId, session)
       noteCard(session, args.card)
@@ -1269,7 +1312,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         wake.claimedBy = session.view
         // `skill_page_wait` does not give it as well, unless the app refuses it.
         wake.sub.consumed = true
-        replaceWaiting(session, wake.sub)
+        wake.hasLeftInbox = replaceWaiting(session, wake.sub)
         return { ok: true, wakeText: wake.wakeText }
       }
 
@@ -1287,7 +1330,10 @@ export function openSkillPages(options: SkillPagesOptions) {
         const late = pending ? undefined : session.wakes.get(reqId)
         if (late) {
           session.wakes.delete(reqId)
-          if (args.ok !== false) late.sub.consumed = true
+          if (args.ok !== false) {
+            late.sub.consumed = true
+            replaceWaiting(session, late.sub)
+          } else if (!late.sub.consumed) keepRefused(session, late)
         }
         if (pending) {
           clearTimeout(pending.timer)

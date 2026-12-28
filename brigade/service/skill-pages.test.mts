@@ -1959,7 +1959,9 @@ async function besidePane(times: Parameters<typeof pageTools>[0]) {
   ws.on('message', (data: unknown) => heard.push(JSON.parse(String(data))));
   const hears = (type: string, id?: string) => until(() => heard.find(one => one.type === type && one.id === id), `the browser hears ${type}`);
   await tools.pane({ op: 'init', pageId });
-  return { ...tools, pageId, heard, hears, send: (id: string, text = id) => ws.send(JSON.stringify({ type: 'submit', id, text })) };
+  /** Once the service has read every send before it. */
+  const isRead = () => new Promise<void>(done => { ws.once('pong', () => done()); ws.ping(); });
+  return { ...tools, pageId, heard, hears, isRead, send: (id: string, text = id) => ws.send(JSON.stringify({ type: 'submit', id, text })) };
 }
 
 // Holds page-link C14: an app that drops the pane without a word, with no `detach` and no held call cut off.
@@ -2031,6 +2033,118 @@ test('a send that the agent read before the pane claimed it does not go into the
   assert.match((await codex('skill_page_wait', { pageId })).content[0].text, /\none\n/);
   assert.deepEqual((await pane({ op: 'claim', pageId, requestId: wake.id })).structuredContent, { ok: true, isOver: true });
   assert.equal(notices.length, 0);
+});
+
+const SILENT = { ok: false, error: SKILL_PAGE_REFUSALS.chatSilent, next: SKILL_PAGE_REFUSAL_NEXTS.chatSilent, isKept: true };
+const REFUSED = { ok: false, error: SKILL_PAGE_REFUSALS.chatRefused, next: SKILL_PAGE_REFUSAL_NEXTS.chatRefused, isKept: true };
+
+/** Beside a pane that has claimed a send, "one", for its app, which has not said yet what became of it. The pane goes on calling. */
+async function besideAsking(t: TestContext) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const page = await besidePane({ ackTimeoutMs: 5000, waitTimeoutMs: 1 });
+  const { pane, pageId } = page;
+  const held = pane({ op: 'poll', pageId });
+  page.send('one');
+  const [wake] = (await held).structuredContent!.commands;
+  assert.match((await pane({ op: 'claim', pageId, requestId: wake.id })).structuredContent!.wakeText, /\none\n/);
+  return {
+    ...page,
+    waits: async () => (await page.codex('skill_page_wait', { pageId })).content[0].text,
+    goesOn: () => void pane({ op: 'poll', pageId }),
+    says: (ok: boolean) => pane({ op: 'ack', pageId, requestId: wake.id, ok }),
+    /** The 5 s that a pane has for an answer go by. After it, time is real again. */
+    pass: () => { t.mock.timers.tick(5000); t.mock.timers.reset(); },
+  };
+}
+
+test('two presses in a row share one send: neither is told as sent when no pane claims it, and one waits', async () => {
+  const { hears, notices, send } = await besidePane({ ackTimeoutMs: 50 });
+  send('one');
+  send('two', 'one');
+  assert.deepEqual(await hears('submit_ack', 'one'), { type: 'submit_ack', id: 'one', ...WAITS });
+  assert.deepEqual(await hears('submit_ack', 'two'), { type: 'submit_ack', id: 'two', ...WAITS });
+  assert.equal(notices.length, 1);
+});
+
+test('two presses in a row share one send: both hear that the app refused it, and the agent reads it once', async t => {
+  const { hears, isRead, pass, says, send, waits } = await besideAsking(t);
+  send('two', 'one');
+  await isRead();
+  await says(false);
+  assert.deepEqual(await hears('submit_ack', 'one'), { type: 'submit_ack', id: 'one', ...REFUSED });
+  assert.deepEqual(await hears('submit_ack', 'two'), { type: 'submit_ack', id: 'two', ...REFUSED });
+  pass();
+  assert.match(await waits(), /\none\n/);
+  assert.doesNotMatch(await waits(), /\none\n/);
+});
+
+test('the same answers sent again while the app still asks are kept for the agent, also when it read the first copy', async t => {
+  const { goesOn, hears, pass, send, waits } = await besideAsking(t);
+  goesOn();
+  pass();
+  assert.deepEqual(await hears('submit_ack', 'one'), { type: 'submit_ack', id: 'one', ...SILENT });
+  assert.match(await waits(), /\none\n/);
+  send('two', 'one');
+  assert.deepEqual(await hears('submit_ack', 'two'), { type: 'submit_ack', id: 'two', ...SILENT });
+  assert.match(await waits(), /\none\n/, 'the second copy');
+  assert.doesNotMatch(await waits(), /\none\n/);
+});
+
+test('when the app takes a send late, no copy of it waits any more, in the inbox or for skill_page_wait', async t => {
+  const { hears, notices, pane, pageId, pass, says, send, waits } = await besideAsking(t);
+  pass();
+  await hears('submit_ack', 'one');
+  await pane({ op: 'detach', pageId });
+  send('two', 'one');
+  assert.deepEqual(await hears('submit_ack', 'two'), { type: 'submit_ack', id: 'two', ...WAITS });
+  assert.equal(notices.length, 1);
+  await says(true);
+  assert.equal(notices.length, 0);
+  assert.doesNotMatch(await waits(), /\none\n/);
+});
+
+test('a send that the app refuses goes to the agent that already waits for one', async t => {
+  const { hears, says, waits } = await besideAsking(t);
+  const waiting = waits();
+  await says(false);
+  assert.match(await waiting, /\none\n/);
+  assert.deepEqual(await hears('submit_ack', 'one'), { type: 'submit_ack', id: 'one', ok: true });
+});
+
+test('a send that the app refuses late goes to the agent that already waits for one', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { codex, hears, pane, pageId, send } = await besidePane({ ackTimeoutMs: 5000, waitTimeoutMs: 30_000 });
+  const held = pane({ op: 'poll', pageId });
+  send('one');
+  const [wake] = (await held).structuredContent!.commands;
+  await pane({ op: 'claim', pageId, requestId: wake.id });
+  const waiting = codex('skill_page_wait', { pageId });
+  t.mock.timers.tick(5000);
+  assert.deepEqual(await hears('submit_ack', 'one'), { type: 'submit_ack', id: 'one', ...SILENT });
+  await pane({ op: 'ack', pageId, requestId: wake.id, ok: false });
+  assert.match((await waiting).content[0].text, /\none\n/);
+});
+
+test('a copy that left the inbox for the chat is back there when the app refuses it', async () => {
+  const { hears, notices, pane, pageId, send } = await besidePane({});
+  await pane({ op: 'detach', pageId });
+  send('one');
+  await hears('submit_ack', 'one');
+  await pane({ op: 'init', pageId });
+  const held = pane({ op: 'poll', pageId });
+  send('two', 'one');
+  const [wake] = (await held).structuredContent!.commands;
+  await pane({ op: 'claim', pageId, requestId: wake.id });
+  assert.equal(notices.length, 0);
+  await pane({ op: 'ack', pageId, requestId: wake.id, ok: false });
+  assert.deepEqual(await hears('submit_ack', 'two'), { type: 'submit_ack', id: 'two', ...REFUSED });
+  assert.equal(notices.length, 1);
+});
+
+test('a pane that is dropped after it claimed a send is noticed as closed', async t => {
+  const { hears, pass } = await besideAsking(t);
+  pass();
+  await hears('pane_detached');
 });
 
 test('a pane that loads again before it claims a send is asked anew, and gives it once', async () => {
