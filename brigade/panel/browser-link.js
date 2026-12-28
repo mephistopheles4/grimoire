@@ -72,7 +72,7 @@ function connectHost(page) {
     if (token === undefined && keptKey() !== undefined) await (signingIn ??= signInByKey().finally(() => (signingIn = undefined)));
   };
 
-  // A window that closes ends its page and keeps its key, so the app's next window finds no other page signed in.
+  // A window that closes says so, and the app's next window then signs in at once. One that loads again goes on with its token.
   if (keepsSignIn) addEventListener('pagehide', () => {
     if (token !== undefined && keptKey() !== undefined) post('/leave', {}, { keepalive: true }).catch(() => {});
   });
@@ -94,12 +94,15 @@ function connectHost(page) {
     },
     ended: () => {},
     opened: signIn(),
-    leave: () => {
+    // Answers whether it is done. The browser's key goes only once the service has ended its own side, or knows it no more.
+    leave: async () => {
       const key = keptKey();
-      if (key !== undefined) localStorage.removeItem(KEY);
-      if (token === undefined) return;
-      post('/sign-out', { key }, { keepalive: true }).catch(() => {});
+      if (token === undefined && key === undefined) return true;
+      const sent = post('/sign-out', { key }, { keepalive: true }).then(({ ok, status }) => ok || status === 401, () => false);
       forget();
+      const isDone = await sent;
+      if (isDone && key !== undefined) localStorage.removeItem(KEY);
+      return isDone || key === undefined;
     },
   });
   if (!keepsSignIn) return host;

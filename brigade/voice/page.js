@@ -307,7 +307,8 @@
   }
 
   const DONE = { 'mic-muted': 'The mic is muted', 'mic-unmuted': 'The mic is open', 'voice-muted': 'The voice is muted', 'voice-unmuted': 'The voice is on' };
-  const mute = act => () => press('mutes', 'voice_mute', { act }, {
+  // An unmute opens something, so it counts no press just after the window comes up.
+  const mute = act => () => act.startsWith('unmute') && isJustUp() ? undefined : press('mutes', 'voice_mute', { act }, {
     taken: ({ said }) => {
       if (said === 'failed') return NO_ANSWER;
       if (Object.hasOwn(DONE, said)) speak(DONE[said]);

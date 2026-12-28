@@ -15,6 +15,8 @@ import { NO_HOLDER } from './voice-relay.ts'
 // pressed, a command is typed, and the page asks for a start. The Brigade service is a script of
 // answers. Runs under `claude plugin test .`. The claim numbers are the spec's S9.
 
+/** What the service says once every kept sign-in has ended. */
+const SIGNED_OUT = 'Every kept sign-in has ended.'
 const ON_WINDOWS = /^file:\/\/\/[A-Za-z]:/.test(import.meta.url)
 const SEP = ON_WINDOWS ? '\\' : '/'
 const HOME = ON_WINDOWS ? 'C:\\Work\\owner' : '/work/owner'
@@ -73,6 +75,7 @@ function world(on: On, { hasPane = false } = {}) {
     submits: [] as string[],
     room: ROOM as object, // what the service says of the phone room
     phones: [] as object[], // the mod's calls for it
+    beside: undefined as string | undefined, // what the service says beside a link for the pane
     paneKey: undefined as string | undefined, // the key the service gives this connection
   }
   w.clock = mock.clock(on)
@@ -142,13 +145,13 @@ function world(on: On, { hasPane = false } = {}) {
       return { value: { content: [{ type: 'text', text: w.service === 'errs' ? 'boom' : '{}' }], isError: w.service === 'errs' } } as any
     }
     w.asked.push(voice)
-    if (w.noAnswer && voice.isThere) throw new Error('the service fell over')
+    if (w.noAnswer && (voice.isThere || voice.signOut)) throw new Error('the service fell over')
     if (voice.started) {
       w.order.push('started')
       if (w.startRefused) return { value: { content: [{ type: 'text', text: JSON.stringify({ refused: 'session: not an id' }) }], isError: false } } as any
       if (w.taking) w.holds = 'this chat'
     }
-    const given = w.isOld ? { members: [] } : (voice.started ?? voice.isThere) ? { isThere: w.isThere } : { ...(voice.open.isInPane ? { link: LINK } : { said: w.said }), ...(w.pageKey && { pageKey: w.pageKey }) }
+    const given = w.isOld ? { members: [] } : (voice.started ?? voice.isThere) ? { isThere: w.isThere } : voice.signOut ? { said: SIGNED_OUT } : { ...(voice.open.isInPane ? { link: LINK, ...(w.beside && { said: w.beside }) } : { said: w.said }), ...(w.pageKey && { pageKey: w.pageKey }) }
     return { value: { content: [{ type: 'text', text: JSON.stringify(given) }], isError: false } } as any
   })
   on('command.run', { command: 'grimoire:incantation' }, (_$, e: any) => {
@@ -456,6 +459,35 @@ describe('the Incantation page', () => {
     expect(w.skills.map((one: any) => one.args)).toEqual(['', 'mute', 'browser now', 'browser defaults', 'observe browser'])
     w.isOld = true
     expect((await typed($, 'browser')).text).toBe(BROWSER_SAYS.updating)
+    await finish($, w, band)
+  })
+
+  test('incantation C167: `browser sign-out` typed here or over Remote Control asks the service to end every kept sign-in, and from elsewhere does nothing', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    w.asked.length = 0
+    expect((await typed($, 'browser sign-out', 'peer')).text).toBe(BROWSER_SAYS.elsewhere)
+    expect(w.asked).toEqual([])
+    for (const kind of ['composer', 'sdk', 'bridge']) {
+      w.asked.length = 0
+      expect((await typed($, 'browser sign-out', kind)).text).toBe(SIGNED_OUT)
+      expect(w.asked).toEqual([{ signOut: { session: w.sid } }])
+    }
+    expect(w.skills).toEqual([])
+    w.noAnswer = true
+    expect((await typed($, 'browser sign-out')).text).toContain('did not pass the call on to the Brigade service')
+    w.noAnswer = false
+    w.isOld = true
+    expect((await typed($, 'browser sign-out')).text).toBe(BROWSER_SAYS.updating)
+    await finish($, w, band)
+  })
+
+  test('incantation C168: beside the chat too, the command says that the port is busy', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    w.tools = [PANE_TOOL, SHOW_TOOL]
+    w.beside = 'The port is busy.'
+    expect((await typed($, 'browser')).text).toBe(`${VOICE_SAYS.beside} The port is busy.`)
     await finish($, w, band)
   })
 

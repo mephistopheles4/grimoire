@@ -30,13 +30,15 @@ function isKept(value: unknown): value is Kept {
 
 export type PageKeys = KeptSignIns & {
   /** The port the page has now. A browser keeps a key for the address with its port, so on another one every key ends. Answers whether any did. */
-  isMovedTo(port: number | undefined): boolean
+  endIfMoved(port: number | undefined): boolean
 }
 
 /** The kept sign-ins of one state folder. It reads the file once and writes it after each change, in full, by a rename. */
 export function openPageKeys(folder: string, { now = Date.now, failed = () => {} }: { now?: () => number; failed?(what: string, problem: unknown): void } = {}): PageKeys {
   const file = join(folder, PAGE_KEYS_FILE)
   let port: number | undefined
+  /** Whether the file holds what `keys` does. */
+  let isSaved = true
   let keys: Kept[] = read()
 
   function read(): Kept[] {
@@ -66,20 +68,28 @@ export function openPageKeys(folder: string, { now = Date.now, failed = () => {}
     renameSync(beside, file)
     keys = next
     port = at
+    isSaved = true
   }
 
   const isLive = ({ usedAt }: Kept) => now() - usedAt <= UNUSED_MS
   const live = () => keys.filter(isLive)
 
-  /** Ends keys in memory whatever the disk says, so none opens the door again while the service runs. */
-  function endAllBut(next: Kept[]): void {
-    if (next.length === keys.length) return
-    keys = next
+  /** Answers whether it is on the disk. */
+  function save(): boolean {
     try {
-      write(next)
+      write(keys)
     } catch (problem) {
+      isSaved = false
       failed('page keys', problem)
     }
+    return isSaved
+  }
+
+  /** Ends keys in memory whatever the disk says, so none opens the door again while the service runs. Answers whether the disk has it too: else they count again after a restart. */
+  function endAllBut(next: Kept[]): boolean {
+    if (next.length === keys.length && isSaved) return true
+    keys = next
+    return save()
   }
 
   return {
@@ -101,15 +111,14 @@ export function openPageKeys(folder: string, { now = Date.now, failed = () => {}
       const found = keys.find(({ hash }) => hash === id)
       if (!found || (!isSignIn && now() - found.usedAt < DAY_MS)) return
       found.usedAt = now()
-      try {
-        write(keys)
-      } catch (problem) {
-        failed('page keys', problem)
-      }
+      save()
     },
     end: id => endAllBut(keys.filter(({ hash }) => hash !== id)),
     clear: () => endAllBut([]),
-    isMovedTo(at) {
+    settle() {
+      if (!isSaved) save()
+    },
+    endIfMoved(at) {
       if (keys.length === 0 || at === port) return false
       endAllBut([])
       return true

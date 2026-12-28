@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
+import { browserScript } from '../brigade/panel/assemble.ts';
 import { browserVoicePage } from '../brigade/voice/page.ts';
 import { openDocument, settle } from './page-stand-in.mts';
 
@@ -16,7 +17,7 @@ const PRESS = "Use this page's mic";
 const SCRIPT = browserVoicePage((await loadBrigadeDeps()).dir).html.split('<script>')[1].split('</script>')[0];
 
 /** The PC's page in a browser, signed in, with voice on: it asks for the mic by itself. */
-async function openWithSound(resumes: Resume, platform = 'Win32') {
+async function openWithSound(resumes: Resume, platform = 'Win32', given: { key?: string; isElsewhere?: boolean; view?: object } = {}) {
   const browser = {
     resumes,
     resumed: 0,
@@ -108,16 +109,18 @@ async function openWithSound(resumes: Resume, platform = 'Win32') {
   let isVoiceOn = true;
   const waiting: ((given: unknown) => void)[] = [];
   const answers: Record<string, () => unknown> = {
-    voice_view: () => ({ data: { ...ON, state: isVoiceOn ? 'on' : 'off' } }),
+    voice_view: () => ({ data: { ...ON, state: isVoiceOn ? 'on' : 'off', ...given.view } }),
     voice_setup: () => ({ data: { set: true, runtime: true } }),
     voice_next: () => new Promise(done => waiting.push(done)),
     voice_sound: () => ({ data: { ticket: 't'.repeat(43) } }),
   };
   const kept = new Map<string, string>();
+  /** What the page asked of its server. */
+  const asked: { path: string; body: any }[] = [];
   const around = (window: object) => Object.assign(window, {
     sessionStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: string) => kept.set(name, value), clear: () => kept.clear() },
-    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    location: { hash: '#the-code', host: '127.0.0.1:20000' },
+    localStorage: { getItem: () => given.key ?? null, setItem() {}, removeItem() {} },
+    location: { hash: given.key === undefined ? '#the-code' : '', host: '127.0.0.1:20000' },
     history: { replaceState() {} },
     AbortSignal: { timeout: () => undefined },
     navigator: { platform, mediaDevices: { getUserMedia }, permissions: { query: async () => (await browser.said, { state: browser.permission }) } },
@@ -127,8 +130,10 @@ async function openWithSound(resumes: Resume, platform = 'Win32') {
     AudioWorkletNode: FakeWorklet,
     WebSocket: FakeSocket,
     fetch: async (path: string, { body }: { body: string }) => {
-      const given = path === '/sign-in' ? { token: 'the-token', lead: '' } : await (answers[JSON.parse(body).tool] ?? (() => ({ data: {} })))();
-      return { status: 200, ok: true, json: async () => structuredClone(given) };
+      const sent = JSON.parse(body);
+      asked.push({ path, body: sent });
+      const answer = path !== '/sign-in' ? await (answers[sent.tool] ?? (() => ({ data: {} })))() : given.isElsewhere && !sent.take ? { elsewhere: true } : { token: 'the-token', lead: '' };
+      return { status: 200, ok: true, json: async () => structuredClone(answer) };
     },
   });
   const page = await openDocument({ script: SCRIPT, roots: ['page', 'live', 'creature'], data: { 'page-key': '' }, tools: {}, around: around as unknown as () => void });
@@ -146,7 +151,7 @@ async function openWithSound(resumes: Resume, platform = 'Win32') {
     waiting.shift()!({ data: { isOn } });
     await rest();
   };
-  return { ...page, browser, frameGoesUp, voiceIs };
+  return { ...page, browser, asked, frameGoesUp, voiceIs };
 }
 
 /** All that is under way and waits for no clock is done: the page's clock moves only in `passed`. */
@@ -171,6 +176,53 @@ async function assertGivenUp({ browser, seen, passed }: Awaited<ReturnType<typeo
   assert.equal(browser.mics.length, asked, 'no new take in this voice');
   assert.match(seen(), LOST);
 }
+
+const KEY = 'k'.repeat(43);
+const toolsOf = (asked: { body: any }[]) => asked.map(({ body }) => body.tool);
+
+test('incantation C166: a page signed in by its key takes no mic and starts nothing by itself, and an unmute in its first half second does nothing', async () => {
+  const { asked, browser, press, passed } = await openWithSound('runs', 'Win32', { key: KEY, view: { byKey: true, mic: { ...ON.mic, word: 'muted' } } });
+  assert.deepEqual(asked[0], { path: '/sign-in', body: { key: KEY, take: false } });
+  await press('Unmute the mic');
+  assert.ok(!toolsOf(asked).includes('voice_mute'), 'a press that a website set up');
+  await passed(500);
+  await press('Unmute the mic');
+  assert.ok(toolsOf(asked).includes('voice_mute'));
+  assert.ok(!toolsOf(asked).includes('voice_start'));
+  assert.equal(browser.mics.length, 0);
+});
+
+test('incantation C166: Use it here counts from half a second after the window came up', async () => {
+  const { asked, press, passed } = await openWithSound('runs', 'Win32', { key: KEY, isElsewhere: true, view: { byKey: true } });
+  const takes = () => asked.filter(({ body }) => body.take === true).length;
+  await press('Use it here');
+  assert.equal(takes(), 0);
+  await passed(500);
+  await press('Use it here');
+  assert.equal(takes(), 1);
+});
+
+test('incantation C167: Sign out sends the key, and the browser forgets it only once the service has ended it', async () => {
+  for (const [status, isDone] of [[204, true], [401, true], [500, false], [undefined, false]] as [number | undefined, boolean][]) {
+    const kept = new Map([['key', KEY]]);
+    const sent: { path: string; body: any }[] = [];
+    const around = (window: object) => Object.assign(window, {
+      sessionStorage: { getItem: () => null, setItem() {}, clear() {} },
+      localStorage: { getItem: (name: string) => kept.get(name) ?? null, removeItem: (name: string) => kept.delete(name) },
+      location: { hash: '' },
+      history: { replaceState() {} },
+      fetch: async (path: string, { body }: { body: string }) => {
+        sent.push({ path, body: JSON.parse(body) });
+        if (status === undefined) throw new TypeError('no answer');
+        return { status, ok: status === 204 };
+      },
+    });
+    const { page } = await openDocument({ script: `${browserScript()}\nwindow.host = connectHost({ keepsSignIn: true });`, roots: ['page'], data: {}, tools: {}, around: around as unknown as () => void });
+    assert.equal(await page.window.host.leave(), isDone, `${status}`);
+    assert.deepEqual(sent, [{ path: '/sign-out', body: { key: KEY } }], 'also with no token');
+    assert.equal(kept.has('key'), !isDone);
+  }
+});
 
 // Holds incantation C120.
 test('GRIM-663 C1: a sound the device paused is resumed, with no new mic and no new socket', async () => {

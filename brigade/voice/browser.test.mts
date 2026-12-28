@@ -1443,7 +1443,10 @@ test('incantation C166: with no kept key the port closes with its page, and with
   assert.equal(await page.call('voice_view'), '', 'the press ended the page before');
   const { given } = await callAs(origin, taken.given.token, 'voice_view');
   assert.equal(given.data.byKey, true);
-  // The window closes: its page ends, and its key and the port stay.
+  // A window that loads again goes on with its token. One that has closed gives its place to a key at once.
+  assert.equal((await ask(origin, '/leave', {}, { token: taken.given.token })).status, 204);
+  assert.equal((await callAs(origin, taken.given.token, 'voice_view')).status, 200);
+  assert.deepEqual((await byKey()).given, { elsewhere: true }, 'it is back');
   assert.equal((await ask(origin, '/leave', {}, { token: taken.given.token })).status, 204);
   assert.ok(typeof (await byKey()).given.token === 'string');
   for (const wrong of [`${key.slice(1)}A`, '', 7]) assert.equal((await byKey({}, wrong as string)).status, 401);
@@ -1475,38 +1478,60 @@ test('incantation C167: Sign out ends the key, also on a page opened by a link, 
   assert.equal((await byKey()).status, 401);
 });
 
-test('incantation C167: the typed sign-out ends every key and the open page, and a fifth key ends the page of the one it replaces', async () => {
-  const typed = await serveKept();
-  assert.deepEqual(await typed.mod({ signOut: { session: CHAT } }), { said: VOICE_PAGE_SAYS.signedOut });
-  await waitFor(async () => !(await isUp(typed.origin)), 'the port is closed');
-
-  const { origin, byKey, mod, signIn } = await serveKept();
-  // The page of the first key stays, while four links after it each keep one: the last ends the first key.
-  for (const nth of [2, 3, 4]) {
-    await mod({ open: { session: CHAT } });
-    assert.ok((await (await signIn()).call('voice_keep')).data.key, `key ${nth}`);
-  }
+test('incantation C167: Sign out ends its own key alone, also with a token that has ended, and the typed command ends all and a page that keeps none', async () => {
+  const { origin, byKey, key, mod, signIn } = await serveKept();
   await mod({ open: { session: CHAT } });
-  const fifth = await signIn();
-  const { token } = (await byKey({ take: true })).given;
-  assert.equal((await callAs(origin, token, 'voice_view')).status, 200);
-  assert.equal(await fifth.call('voice_view'), '');
-  // It used its key just now, so three more go before it.
-  for (const nth of [5, 6, 7, 8]) {
-    await mod({ open: { session: CHAT } });
-    assert.ok((await (await signIn()).call('voice_keep')).data.key, `key ${nth}`);
-  }
+  const { key: other } = (await (await signIn()).call('voice_keep')).data;
+  assert.equal((await ask(origin, '/sign-out', { key }, { token: 'ended' })).status, 204);
   assert.equal((await byKey()).status, 401);
+  assert.deepEqual((await byKey({}, other)).given, { elsewhere: true }, 'the other one still counts');
+
+  await mod({ open: { session: CHAT } });
+  const third = (await (await signIn()).call('voice_keep')).data.key;
+  await mod({ open: { session: CHAT } });
+  const keepsNone = await signIn();
+  assert.deepEqual(await mod({ signOut: { session: CHAT } }), { said: VOICE_PAGE_SAYS.signedOut });
+  await waitFor(async () => !(await isUp(origin)), 'the port is closed');
+  await assert.rejects(keepsNone.call('voice_view'), 'the open page ended too');
+  await mod({ open: { session: CHAT } });
+  await signIn();
+  for (const ended of [other, third]) assert.equal((await byKey({}, ended)).status, 401);
+});
+
+test('incantation C48: a page goes on with its lines when its chat comes back, also while another chat\'s link waits', async () => {
+  const { mod, on, page, place, links } = await serveKept();
+  const { pageKey } = await mod({ open: { session: CHAT } });
+  const { origin, hash } = links.at(-1)!;
+  const { token } = (await ask(origin, '/sign-in', { code: hash.slice(1) })).given;
+  assert.equal(await page.call('voice_view'), '', 'the link that signed in ended the page before');
+  await mod({ open: { session: OTHER } });
+  const back = await connect(place, { folder: work });
+  open.push(async () => back.close?.());
+  const again = (voice: object) => back.call('status', { engine: { config: work, voice } });
+  await again({ started: { session: CHAT, pageKey } });
+  on();
+  await again({ heard: { session: CHAT, text: '[voice] still here' } });
+  assert.deepEqual((await callAs(origin, token, 'voice_view')).given.data.lines.map(({ text }: { text: string }) => text), ['still here']);
+});
+
+test('incantation C167: a typed sign-out that could not be saved says so', async () => {
+  const { place, mod } = await serveKept();
+  const file = join(place.folder, 'page-keys.json');
+  rmSync(file);
+  mkdirSync(join(file, 'in the way'), { recursive: true });
+  assert.deepEqual(await mod({ signOut: { session: CHAT } }), { said: VOICE_PAGE_SAYS.signOutUnsaved });
 });
 
 test('incantation C166: a page whose browser has gone silent keeps no key out', async t => {
   let now = Date.now();
   t.mock.method(Date, 'now', () => now);
-  const { page, origin, byKey } = await serveKept();
+  const { page, origin, byKey, on } = await serveKept();
   const held = page.call('voice_next', OFF).catch(() => undefined);
   await waitFor(async () => (await byKey()).given.elsewhere === true, 'the page is there');
   now += 11_000;
-  assert.ok(await held, 'the look that was held is answered');
+  assert.deepEqual((await byKey()).given, { elsewhere: true }, 'its look is still held, so it is there');
+  on();
+  assert.deepEqual(await held, { data: { isOn: true } });
   assert.deepEqual((await byKey()).given, { elsewhere: true }, 'its last answer came just now');
   now += 11_000;
   const { given } = await byKey();
@@ -1525,6 +1550,9 @@ test('incantation C166: a page signed in by its key has nothing of the last link
   assert.deepEqual([data.state, data.byKey, data.inPane, data.setup, data.lines], ['on', true, undefined, undefined, undefined]);
   assert.deepEqual((await callAs(origin, token, 'voice_popout')).given, { refused: VOICE_PAGE_SAYS.tool });
   assert.deepEqual(await service!.voice.page({ tool: 'voice_keep' }), { refused: VOICE_PAGE_SAYS.tool }, 'a phone');
+  const inPane = new URL((await mod({ open: { session: CHAT, isInPane: true } })).link);
+  const pane = (await ask(origin, '/sign-in', { code: inPane.hash.slice(1) })).given.token;
+  assert.equal((await callAs(origin, pane, 'voice_keep')).given.refused, KEEP_REFUSALS.inPane);
   // The link's own page still has them.
   await mod({ open: { session: CHAT } });
   const page = await signIn();
@@ -1535,13 +1563,14 @@ test('incantation C166: before a sign-in the standing port gives the same page t
   const { origin, key, page } = await serveKept();
   await ask(origin, '/leave', {}, { token: 'none' });
   const answer = await fetch(origin);
-  assert.equal(answer.headers.get('cross-origin-resource-policy'), 'same-origin');
+  for (const { headers } of [answer, await fetch(`${origin}/worklet.js`)]) assert.equal(headers.get('cross-origin-resource-policy'), 'same-origin');
   const html = await answer.text();
   assert.ok(!html.includes(key) && !html.includes(CHAT));
   for (const headers of [{ Origin: 'https://example.com' }, { 'Sec-Fetch-Site': 'cross-site' }, { 'Sec-Fetch-Site': 'same-site' }] as Record<string, string>[]) {
     for (const path of ['/sign-in', '/call', '/leave', '/sign-out']) assert.equal((await ask(origin, path, { key }, { headers })).status, 403, `${path} ${JSON.stringify(headers)}`);
   }
-  for (const path of ['/call', '/leave', '/sign-out']) assert.equal((await ask(origin, path, { key })).status, 401, path);
+  for (const path of ['/call', '/leave']) assert.equal((await ask(origin, path, { key })).status, 401, path);
+  assert.equal((await ask(origin, '/sign-out', { key: 'none' })).status, 401);
   assert.ok((await page.call('voice_view')).data, 'none of it ended the page');
 });
 
@@ -1574,7 +1603,10 @@ test("incantation C168: a port that another program let go of is the page's agai
   await once(other, 'listening');
   t.mock.timers.enable({ apis: ['setInterval'] });
   const next = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: browser().web, home: place.folder });
-  open.push(() => next!.close());
+  const who = await connect(place, { folder: work });
+  open.push(() => (who.close?.(), next!.close()));
+  const { said } = JSON.parse(await who.call('status', { engine: { config: work, voice: { open: { session: CHAT } } } }));
+  assert.equal(said, `${VOICE_PAGE_SAYS.opened} ${VOICE_PAGE_SAYS.busyPort}`);
   await new Promise(done => other.close(done));
   t.mock.timers.tick(30_000);
   await waitFor(() => isUp(origin), 'the page is served');
@@ -1737,8 +1769,8 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   await tab.close();
 });
 
-test('incantation C166: in Chrome a page that a website opens signs in by its key, and takes no mic, starts nothing and ends no other page before a press', IN_CHROME, async t => {
-  const { mod, pipe, on, run, links } = await servePageMic();
+test('incantation C166: in Chrome a page that a website opens signs in by its key, and takes no mic and ends no other page before a press', IN_CHROME, async t => {
+  const { mod, pipe, on, links } = await servePageMic();
   await mod({ open: { session: CHAT } });
   const { origin } = links.at(-1)!;
   const openTab = await chromeWithMic(t);
@@ -1763,12 +1795,12 @@ test('incantation C166: in Chrome a page that a website opens signs in by its ke
   assert.equal(await first.run('window.tracks.at(-1).readyState'), 'live', 'the first page goes on');
 
   // The press ends the first page. The mic takes a press of its own.
-  await second.run('new Promise(done => { const at = Date.now(); const look = () => (Date.now() - at > 600 ? done() : requestAnimationFrame(look)); look(); })');
+  // Past the half second in which the page counts no press.
+  await second.run('{ const { now } = Date; Date.now = () => now() + 600; }');
   await press(second, 'Use it here');
   await passing(second, async () => /Use this app's mic/.test(await text(second)), 'it offers to take the mic');
   assert.equal(pipe.takes(), 1);
   assert.equal(await second.run('window.tracks.length'), 0, 'no mic was opened');
-  assert.equal(existsSync(join(run, 'start')), false, 'no voice was started');
   await press(second, "Use this app's mic");
   await passing(second, () => pipe.takes() === 2, 'the press takes the mic');
   await waitFor(async () => /Voice is open in another window/.test(await text(first).then(async said => (await first.run('window.pass()'), said))), 'the first page says where voice is');

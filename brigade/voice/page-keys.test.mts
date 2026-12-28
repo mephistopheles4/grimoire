@@ -2,7 +2,7 @@
 
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { UNUSED_MS } from '../service/phone-store.ts';
@@ -49,6 +49,25 @@ test('incantation C167: a fifth key takes the place of the one unused longest', 
   assert.deepEqual([...made, fifth].map(({ id }) => keys.has(id)), [true, false, true, true, true]);
 });
 
+test('incantation C167: an end is of one key alone, and one that could not be saved says so and is saved later', () => {
+  const dir = folder();
+  const store = openPageKeys(dir);
+  const [first, second] = [store.make(PORT), store.make(PORT)];
+  assert.equal(store.end(first.id), true);
+  assert.deepEqual([store.find(first.key), store.find(second.key)], [undefined, second.id]);
+  // A folder in its place takes no file, on every system.
+  const file = join(dir, PAGE_KEYS_FILE);
+  rmSync(file);
+  mkdirSync(join(file, 'in the way'), { recursive: true });
+  assert.equal(store.clear(), false);
+  assert.equal(store.any(), false, 'it has ended for this service');
+  assert.equal(store.clear(), false, 'nor is the next try called done');
+  rmSync(file, { recursive: true });
+  store.settle();
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).keys, []);
+  assert.equal(store.clear(), true);
+});
+
 test('incantation C167: a file that does not read is set aside, and a changed port ends every key', () => {
   for (const text of ['{', '[]', '{"port":20001,"keys":[{"hash":"x"}]}']) {
     const at = folder();
@@ -59,10 +78,10 @@ test('incantation C167: a file that does not read is set aside, and a changed po
   }
   const at = folder();
   const keys = openPageKeys(at);
-  assert.equal(keys.isMovedTo(PORT + 1), false, 'with no key there is none to end');
+  assert.equal(keys.endIfMoved(PORT + 1), false, 'with no key there is none to end');
   keys.make(PORT);
-  assert.deepEqual([keys.isMovedTo(PORT), keys.any()], [false, true]);
-  assert.deepEqual([keys.isMovedTo(PORT + 1), keys.any(), openPageKeys(at).any()], [true, false, false]);
+  assert.deepEqual([keys.endIfMoved(PORT), keys.any()], [false, true]);
+  assert.deepEqual([keys.endIfMoved(PORT + 1), keys.any(), openPageKeys(at).any()], [true, false, false]);
 });
 
 test("incantation C168: the page's port and the pop-out's are never the same number, whichever is picked first", () => {

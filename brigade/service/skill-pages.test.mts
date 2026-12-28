@@ -613,6 +613,23 @@ test('members.enqueueLeadNotice -> members.queue -> lead-relay wakeLine collapse
   assert.ok(!collapsed.includes('secret body paragraph'));
 });
 
+test('incantation C168: neither host of the skill pages opens on the port kept for the Incantation page', async () => {
+  const dir = nextDir();
+  const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-skill-apart-${process.pid}-${seq}` : join(dir, 'service.sock');
+  const opened: string[] = [];
+  const port = await freePort();
+  for (const name of ['page-port.json', 'skill-pages-port.json', 'outside-pages-port.json']) writeFileSync(join(dir, name), JSON.stringify({ port }));
+  const service = await startService({ place: { folder: dir, address: pipe }, version: '1.0.0', settings: DEFAULTS, harnesses: new Map(), skillPages: { skillLoaders: makeMockLoaders() as Loaders, opener: url => void opened.push(url), holdMs: NEVER_MS, ackTimeoutMs: NEVER_MS, waitTimeoutMs: NEVER_MS } });
+  cleanupTasks.push(() => service!.close());
+  const client = await connect({ folder: dir, address: pipe }, { folder: dir });
+  await client.ask('initialize', { clientInfo: { name: 'claude-code' } });
+  // The skills' own host first, which then keeps another number, so only the page's is left to keep the second host off it.
+  await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'groundtrack', data: { title: 'Trace 1' } } });
+  await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'page', path: writePage(dir) } });
+  assert.equal(opened.length, 2);
+  for (const url of opened) assert.notEqual(Number(new URL(url).port), port);
+});
+
 // Holds brigade-service C103.
 test('service.ts wires skill-page extension end-to-end: resource read, held app poll does not block restart, end() closes skill-web', async () => {
   const dir = nextDir();

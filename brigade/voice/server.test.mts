@@ -15,6 +15,7 @@ import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { ownPlace, VERSION, VOICE_CHATS } from '../service/names.ts';
 import { VOICE_PAGE_SAYS, voiceListRefusal } from '../service/words.ts';
+import { freePort } from '../service/free-port.mts';
 import { onMockedClock, shortTmp, until } from '../service/wait.mts';
 import { LISTEN_ARGS, openListener, runListener } from './listener.ts';
 import { speakerOf } from './voice.ts';
@@ -1646,6 +1647,25 @@ for (const name of APPS) {
     }
   });
 }
+
+test('incantation C168: the pop-out opens on a kept port of its own, never the one kept for the Incantation page', async () => {
+  mock.timers.reset();
+  const opener = keptOpener();
+  const { folder, room } = await roomOptions();
+  const { app, page } = await voiceOn({ hasRoom: true, room, opener });
+  try {
+    const kept = await freePort();
+    writeFileSync(join(folder, 'page-port.json'), JSON.stringify({ port: kept }));
+    assert.equal((await page.multiplayer({ isOn: true })).isOn, true);
+    await page.popout();
+    const port = Number(new URL(opener.links[0]).port);
+    assert.notEqual(port, kept);
+    assert.deepEqual(JSON.parse(readFileSync(join(folder, 'popout-port.json'), 'utf8')), { port });
+  } finally {
+    await app.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
 
 test('the browser command gives a next step without leaking the sign-in link when the opener fails', async () => {
   const failures: string[] = [];

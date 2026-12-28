@@ -176,7 +176,7 @@ async function reply($: EngineInterface, asked: PageCommand, origin: { kind?: st
     if (!isHere(origin) && !isTypedAway(origin)) return BROWSER_SAYS.elsewhere
     const at = await place($)
     if (at === undefined) return VOICE_SAYS.notSignedOut
-    const answer = await ask($, at, { signOut: { session: at.id } })
+    const answer = await ask($, at, { signOut: { session: at.id } }).catch(() => undefined)
     if (answer === undefined) return VOICE_SAYS.notSignedOut
     // A service from before kept sign-ins says nothing here, and keeps none.
     return 'refused' in answer ? refusalSays(answer) : (answer.said ?? BROWSER_SAYS.updating)
