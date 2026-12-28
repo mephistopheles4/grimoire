@@ -211,14 +211,14 @@ shows the README. A change to the words also changes the `alt` text in the READM
 
 ## BrowserStack's logo
 
-[`browserstack/`](browserstack) holds the logo in the root README's credit. It belongs
-to BrowserStack and is not under this repository's licence. The two files are the
-full-colour ones from the logo pack on
-[BrowserStack's press page](https://www.browserstack.com/press), renamed and otherwise
-as delivered: `browserstack-logo-light.svg` has dark text for light pages, and
-`browserstack-logo-dark.svg` has white text for dark ones. The pack's guidelines ask
-for empty space of half the logo's height on every side, and no change to its shape
-or colours.
+[`browserstack/`](browserstack) holds the symbol in the root README's credit. It belongs
+to BrowserStack and is not under this repository's licence. `browserstack-symbol.svg` is
+the symbol file from the logo pack on
+[BrowserStack's press page](https://www.browserstack.com/press), renamed and otherwise as
+delivered; the one file is made for light and dark pages. The pack's guidelines keep the
+symbol for places where the full logo can't fit. The credit uses it because the name
+stands right beside it. They also ask for empty space of half the symbol's height on
+every side, and no change to its shape or colours.
 
 ## Tokens
 

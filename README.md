@@ -810,8 +810,8 @@ Report security problems privately, not in a public issue: see
 
 <table>
 <tr>
-<td width="176">
-<a href="https://www.browserstack.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/browserstack/browserstack-logo-dark.svg"><img src="docs/brand/browserstack/browserstack-logo-light.svg" width="150" alt="BrowserStack"></picture></a>
+<td width="130" align="center">
+<a href="https://www.browserstack.com/"><img src="docs/brand/browserstack/browserstack-symbol.svg" width="64" alt="BrowserStack"></a>
 </td>
 <td>
 
