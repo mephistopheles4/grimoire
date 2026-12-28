@@ -399,8 +399,8 @@ The button shows only while the phone holds the mic, in a browser that can float
 Android. On an iPhone it has not been tried.
 
 **Keep it on your home screen.** There are two icons, **Incantation** for the voice page and **Brigade** for
-the Brigade page, and a phone can have both. Open the page on the phone and choose **Add to
-Home screen** in the browser's menu. The icon opens that page. It holds no join code, so
+the Brigade page, and a phone can have both. Open the page on the phone (**Open Brigade** and
+**Open Voice** lead from one to the other) and choose **Add to Home screen** in the browser's menu. The icon opens that page. It holds no join code, so
 nobody joins with it alone.
 
 - **Android** has not been tried with this certificate. The icon should open in a browser tab, with the certificate
@@ -410,11 +410,11 @@ nobody joins with it alone.
   the icon again with **Open as Web App** turned off.
 - **If the browser says that it can't reach the page,** the room is off, the computer is off or asleep, or
   your phone is not on the home network or its VPN.
-- **When the computer gets a new address,** the icon leads nowhere. Join again and add a new one.
+- **When the computer gets a new address,** the icons lead nowhere. Join again and add new ones.
 - **If you installed Brigade before Incantation had an icon,** Android may offer no install for Incantation, and
-  voice opens inside Brigade. Brigade should take up the change by itself in a day or two. To have it at once,
-  remove Brigade from the phone and install both again, and don't clear the site's data, so that the phone stays joined. On an
-  iPhone, add Incantation beside it.
+  voice opens inside Brigade. Brigade should take up the change by itself in a day or two; then add
+  Incantation. To have it at once, remove Brigade from the phone, but keep the site's data if the phone asks, so that the
+  phone stays joined. Then install both. On an iPhone, add Incantation beside Brigade.
 - **In Codex and Antigravity,** when their voice holds the room, the Brigade icon opens a page that says so, with a
   link to Voice.
 
@@ -448,8 +448,8 @@ knows nothing of your VPN. Set it up once:
    ```
 
 Within a minute, with nothing restarted, the QR code and the link take the name. No certificate warning should come; if one
-does, don't go past it. Join with the link, add the icon again from
-that page, and remove the phone's old row, which says **by address**, and any row you don't know. A phone joins once for each way, since the name is a
+does, don't go past it. Join with the link, add each icon again from
+its page, and remove the phone's old row, which says **by address**, and any row you don't know. A phone joins once for each way, since the name is a
 new place to its browser. From then on it stays joined on every system, also when the room was off or Grimoire restarted, until you press
 **Remove** or it goes unused for 90 days. On macOS and Linux you still turn the room on again after a restart.
 

@@ -49,3 +49,5 @@ server's room, and the Brigade page for the Brigade service's.
   join it? Right now, it's really hard to join the room when things are like that." It also
   let `renew` and `erase` count over Remote Control, and `/incantation browser` answer with the
   link there.
+- **2026-12-28.** GRIM-842 gave each of the room's two pages a join link of its own, since voice moved
+  to `/voice`. The plain address still leads there.

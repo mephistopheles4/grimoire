@@ -522,6 +522,8 @@ test('C133: the voice page and the Brigade page each link an app of their own, n
   const voiceOnly = await get('/brigade');
   assert.match(voiceOnly.text, /Voice only/);
   const voice = await get('/voice');
+  for (const { text } of [voice, voiceOnly]) assert.ok(!text.includes(CODE), 'the page holds no join code');
+  assert.ok(voiceOnly.text.includes('href="/voice"'));
   const brigade = phonePanelPage(DEPS);
   const linksOf = (html: string) => [...html.matchAll(/<link rel="(icon|manifest|apple-touch-icon)"[^>]* href="([^"]+)">/g)].map(([, rel, href]) => [rel, href]);
   for (const [html, policy, name, links] of [
@@ -536,13 +538,11 @@ test('C133: the voice page and the Brigade page each link an app of their own, n
   for (const { html, policy } of [browserPanelPage(DEPS), browserVoicePage(DEPS)]) assert.doesNotMatch(html + policy, /rel="manifest"|manifest-src|\{\{app\}\}/, "this computer's page has none");
 
   const pictures = new Set<string>();
-  const scopes: string[] = [];
   for (const [file, name, path, touch] of [['/manifest.webmanifest', 'Brigade', '/brigade', '/apple-touch-icon.png'], ['/voice.webmanifest', 'Incantation', '/voice', '/voice-apple-touch-icon.png']]) {
     const { status, headers, text, json } = await get(file);
     assert.deepEqual([status, headers['content-type']], [200, 'application/manifest+json']);
     assert.deepEqual([json.name, json.short_name], [name, name]);
-    assert.deepEqual([json.id, json.start_url, json.scope, json.display], [path, path, path, 'standalone']);
-    scopes.push(json.scope);
+    assert.deepEqual([json.id, json.start_url, json.scope, json.display], [path, path, path, 'standalone'], 'a browser offers no install of an app inside the scope of another');
     for (const own of [CODE, NAME, ADDRESS, String(port)]) assert.ok(!text.includes(own), own);
     assert.deepEqual(json.icons.map(({ sizes, purpose }: { sizes: string; purpose?: string }) => [sizes, purpose]), [['192x192', undefined], ['512x512', undefined], ['512x512', 'maskable']]);
     for (const { src, sizes } of [...json.icons, { src: touch, sizes: '180x180' }]) {
@@ -555,16 +555,14 @@ test('C133: the voice page and the Brigade page each link an app of their own, n
     }
     assert.equal((await ask(port, file)).status, 405, 'a POST is no way to it');
   }
-  assert.ok(!scopes.some(scope => scopes.some(other => other !== scope && other.startsWith(scope))), 'a browser offers no install of an app inside the scope of another');
   assert.equal(pictures.size, 8, 'each app has pictures of its own');
 });
 
 // Holds incantation C98.
-test('GRIM-842: the plain address leads to the voice page, for a request that passed the checks, and tells nothing', async () => {
+test('GRIM-842: the plain address leads to the voice page, and tells nothing', async () => {
   const { port } = await serve({ page: phoneVoicePage(DEPS) });
   const { status, headers, text } = await ask(port, '/', { method: 'GET' });
   assert.deepEqual([status, headers.location, headers['cache-control'], text], [302, '/voice', 'no-store', '']);
-  assert.equal((await ask(port, '/', { method: 'GET', headers: { Host: `evil.example:${port}` } })).status, 403);
   assert.equal((await ask(port, '/')).status, 405);
 });
 

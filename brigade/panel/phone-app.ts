@@ -32,7 +32,7 @@ export function pageApp({ name, path, file, icons }: { name: string; path: strin
   return {
     /** What the page has in its head. iOS takes its icon and name from lines of its own. */
     head: `<link rel="icon" type="image/png" href="${manifest.icons[0]!.src}"><link rel="manifest" href="${file}"><link rel="apple-touch-icon" href="${touchIcon}"><meta name="apple-mobile-web-app-title" content="${name}">`,
-    /** What the page's policy has besides. */
+    /** What the page's policy has beside what the computer's page has. */
     policy: "; manifest-src 'self'; img-src 'self'",
     /** The manifest and the icons, by path. */
     files(): Map<string, { body: string | Buffer; type: string }> {
