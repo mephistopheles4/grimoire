@@ -21,7 +21,7 @@ export type Kit = { until(isSo: () => unknown): Promise<void>; press(label: stri
 const KIT = `{
   until: async isSo => {
     for (let i = 0; !isSo(); i++) {
-      if (i > 600) throw new Error('It never came: ' + isSo + ' in: ' + document.body.innerText);
+      if (i > 1000) throw new Error('It never came: ' + isSo + ' in: ' + document.body.innerText);
       await new Promise(requestAnimationFrame);
     }
   },

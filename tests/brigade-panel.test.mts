@@ -3616,9 +3616,10 @@ test('GRIM-790: in Chrome with touch a card\'s title and work stand beside its d
 
 // Holds brigade-panel C187.
 test('GRIM-845: in Chrome every text field of the Brigade page on a phone has text of 16 px or more, and nothing stops a zoom by hand', NEEDS_CHROME, async () => {
+  assert.ok(chrome, 'the runner has a Chrome');
   const snapshot = { ...movable(), decisions: full().decisions, fallbackMode: true, leads: LIVE, autonomy: { level: 3, setAt: Date.parse('2026-12-03T14:20:00Z') } };
   const room = { isOn: true, link: 'https://192.0.2.1:47613/', code: 'ABCD-EFGH', joined: [] };
-  const seen = await inPhone(chrome!, phonePanelPage(deps.dir).html, UPRIGHT, (path, { tool }) => (path === '/join' ? { key: 'the-key', isGuest: true } : { data: tool === 'panel_room' ? room : snapshot }), async ({ until, press, fields }) => {
+  const seen = await inPhone(chrome, phonePanelPage(deps.dir).html, UPRIGHT, (path, { tool }) => (path === '/join' ? { key: 'the-key', isGuest: true } : { data: tool === 'panel_room' ? room : snapshot }), async ({ until, press, fields }) => {
     await until(() => document.querySelector('form.join'));
     const atJoin = { ...fields(), weight: getComputedStyle(document.querySelector('.join h2')!).fontWeight };
     press('Join');
@@ -3643,9 +3644,9 @@ test('GRIM-845: in Chrome every text field of the Brigade page on a phone has te
     await until(() => document.querySelector('[id^=chat-open-]'));
     document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
     await until(() => document.getElementById('chat-box'));
-    return { atJoin, joined: { ...atRoom, ...atGoal, ...atSearch, ...fields() }, adjust: getComputedStyle(document.documentElement).getPropertyValue('text-size-adjust'), viewport: document.querySelector<HTMLMetaElement>('meta[name=viewport]')!.content };
+    return { atJoin, joined: { ...atRoom, ...atGoal, ...atSearch, ...fields() }, adjust: getComputedStyle(document.documentElement).getPropertyValue('text-size-adjust'), touch: getComputedStyle(document.documentElement).touchAction, viewport: document.querySelector<HTMLMetaElement>('meta[name=viewport]')!.content };
   });
-  assert.deepEqual(seen, { atJoin: { 'join-person': 16, 'join-phone': 16, 'join-code': 16, weight: '600' }, joined: { 'The link that joins': 16, goal: 16, search: 16, 'chat-box': 16 }, adjust: '100%', viewport: 'width=device-width, initial-scale=1' });
+  assert.deepEqual(seen, { atJoin: { 'join-person': 16, 'join-phone': 16, 'join-code': 16, weight: '600' }, joined: { 'The link that joins': 16, goal: 16, search: 16, 'chat-box': 16 }, adjust: '100%', touch: 'auto', viewport: 'width=device-width, initial-scale=1' });
 });
 
 // Holds brigade-panel C181.

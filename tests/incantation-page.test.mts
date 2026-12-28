@@ -1030,8 +1030,9 @@ const phoneAnswer = (path: string, { tool }: { tool?: string }) =>
 
 // Holds incantation C166.
 test('GRIM-845: in Chrome every text field of the voice page on a phone has text of 16 px or more, and nothing stops a zoom by hand', NEEDS_CHROME, async () => {
+  assert.ok(chrome, 'the runner has a Chrome');
   const { html } = phoneVoicePage(DEPS);
-  const seen = await inPhone(chrome!, html, UPRIGHT, phoneAnswer, async ({ until, press, fields }) => {
+  const seen = await inPhone(chrome, html, UPRIGHT, phoneAnswer, async ({ until, press, fields }) => {
     await until(() => document.querySelector('form.join'));
     const atJoin = { ...fields(), weight: getComputedStyle(document.querySelector('.join h2')!).fontWeight };
     press('Join');
@@ -1044,21 +1045,23 @@ test('GRIM-845: in Chrome every text field of the voice page on a phone has text
     await until(() => document.getElementById('multiplayer')!.textContent!.includes('Share this room'));
     press('Share this room');
     await until(() => document.querySelector('#multiplayer .find'));
-    return { atJoin, joined: fields(), adjust: getComputedStyle(document.documentElement).getPropertyValue('text-size-adjust'), viewport: document.querySelector<HTMLMetaElement>('meta[name=viewport]')!.content };
+    return { atJoin, joined: fields(), adjust: getComputedStyle(document.documentElement).getPropertyValue('text-size-adjust'), touch: getComputedStyle(document.documentElement).touchAction, viewport: document.querySelector<HTMLMetaElement>('meta[name=viewport]')!.content };
   });
-  assert.deepEqual(seen, { atJoin: { 'join-person': 16, 'join-phone': 16, 'join-code': 16, weight: '600' }, joined: { 'phone-person': 16, 'wisp-name': 16, 'wisp-custom-cue': 16, 'The link that joins': 16 }, adjust: '100%', viewport: 'width=device-width, initial-scale=1' });
+  assert.deepEqual(seen, { atJoin: { 'join-person': 16, 'join-phone': 16, 'join-code': 16, weight: '600' }, joined: { 'phone-person': 16, 'wisp-name': 16, 'wisp-custom-cue': 16, 'The link that joins': 16 }, adjust: '100%', touch: 'auto', viewport: 'width=device-width, initial-scale=1' });
 });
 
 // Holds incantation C167.
 test('GRIM-845: in Chrome on a phone the sheet of this phone and Wisp settings stand inside the screen, each way round, and Wisp settings always show Close', NEEDS_CHROME, async () => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const browser: string = chrome;
   for (const size of [UPRIGHT, ON_ITS_SIDE]) {
-    const seen = await inPhone(chrome!, phoneVoicePage(DEPS).html, size, phoneAnswer, async ({ until, press }) => {
+    const seen = await inPhone(browser, phoneVoicePage(DEPS).html, size, phoneAnswer, async ({ until, press }) => {
       await until(() => document.querySelector('form.join'));
       press('Join');
       await until(() => document.querySelector('#page.on') && document.getElementById('phone-pop')?.matches(':popover-open'));
       const sheet = document.getElementById('phone-pop')!;
       await until(() => sheet.getAnimations().length === 0);
-      const { top, bottom } = sheet.getBoundingClientRect();
+      const sheetAt = sheet.getBoundingClientRect();
       sheet.hidePopover();
       press('Wisp settings');
       const pop = document.getElementById('wisp-settings')!;
@@ -1068,12 +1071,13 @@ test('GRIM-845: in Chrome on a phone the sheet of this phone and Wisp settings s
         const at = close.getBoundingClientRect();
         return document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2) === close;
       };
+      const popAt = pop.getBoundingClientRect();
       const scrolls = pop.scrollHeight > pop.clientHeight;
       const atTop = isSeen();
       pop.scrollTop = pop.scrollHeight;
-      return { isInside: top >= 0 && bottom <= innerHeight, scrolls, atTop, atEnd: isSeen() };
+      return { isSheetInside: sheetAt.top >= 0 && sheetAt.bottom <= innerHeight - 21, isPopInside: popAt.top >= 0 && popAt.bottom <= innerHeight, scrolls, atTop, atEnd: isSeen() };
     }, 21);
-    assert.deepEqual(seen, { isInside: true, scrolls: true, atTop: true, atEnd: true }, String(size));
+    assert.deepEqual(seen, { isSheetInside: true, isPopInside: true, scrolls: true, atTop: true, atEnd: true }, String(size));
   }
 });
 
