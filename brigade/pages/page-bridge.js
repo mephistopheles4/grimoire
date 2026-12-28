@@ -308,6 +308,8 @@
     refs.elsewhereText.textContent = !state.elsewhere ? '' : state.quiet
       ? 'The chat has changed this page since. NEXT: Press Use it here. Your answers here stay.'
       : (surface === 'mcp-app' ? 'This page is open in another card of this chat.' : state.opening ? 'This page is now open in your browser.' : 'This page is open in another tab or window.') + ' This copy is paused, so nothing changed here is kept.' + (state.lost && ' ' + state.lost);
+    /* Its own observer comes a frame later, and a press until then could land on the bar (GRIM-838). */
+    measureDock();
   }
 
   /* While another copy has the page, this one takes no input: its changes could not be kept. */
