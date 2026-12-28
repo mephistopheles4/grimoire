@@ -101,6 +101,9 @@ export function assembleBrowserPage(style: string, script: string, template = re
   }
 }
 
+/** What a phone's page has last, over every other rule: the Brigade page and the voice page alike. */
+export const phoneStyle = () => slim(read('phone-page.css'), 'style')
+
 /** The phone room's popup is the voice page's (../voice/multiplayer.js), so there is one switch to keep right. */
 const voicePart = (name: string) => readPart(join(import.meta.dirname, '..', 'voice'), name)
 
@@ -120,7 +123,7 @@ export const browserPanelPage = (depsDir: string) =>
 /** The same for a phone that joined the room: it joins in place of the sign-in of a link. */
 export const phonePanelPage = (depsDir: string) =>
   assembleBrowserPage(
-    panelStyle() + roomStyle() + slim(read('phone-bridge.css'), 'style'),
+    panelStyle() + roomStyle() + slim(read('phone-bridge.css'), 'style') + phoneStyle(),
     markdownLibrary(depsDir) + `${qrPackage(depsDir)}\n` + panelScript(popoverScript() + voicePart('qr.js') + voicePart('multiplayer.js') + read('browser.js') + read('phone-bridge.js') + read('draw.js')),
     read('browser.html'),
     PHONE_APPS.brigade,

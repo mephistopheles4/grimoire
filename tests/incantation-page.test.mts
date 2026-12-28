@@ -25,6 +25,7 @@ import { REFUSED, VOICE_ROOM } from '../brigade/voice/tools.ts';
 import { Gate } from '../skills/incantation/scripts/gate.mjs';
 import { FAMILIAR_PRESETS, ROOM_VOICES, WISP_CUES } from '../skills/incantation/scripts/lib.mjs';
 import { openDocument, settle } from './page-stand-in.mts';
+import { inPhone, ON_ITS_SIDE, UPRIGHT } from './phone-in-chrome.mts';
 
 /** The folder of the pinned packages: the pages' QR code comes from there. */
 const DEPS = (await loadBrigadeDeps()).dir;
@@ -1019,6 +1020,69 @@ test('GRIM-275: in a real Chrome at a phone\'s size, the phone\'s page with voic
     }
   } finally {
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
+
+const NEEDS_CHROME = { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
+const PHONE_ROOM = { isOn: true, link: 'https://192.0.2.1:47613/', code: 'ABCD-EFGH', joined: [] };
+const phoneAnswer = (path: string, { tool }: { tool?: string }) =>
+  path === '/join' ? { key: 'k'.repeat(22), person: 'Guest 1', phone: 'Phone 1', isGuest: true } : { data: tool === 'voice_multiplayer' ? PHONE_ROOM : on() };
+
+// Holds incantation C166.
+test('GRIM-845: in Chrome every text field of the voice page on a phone has text of 16 px or more, and nothing stops a zoom by hand', NEEDS_CHROME, async () => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const { html } = phoneVoicePage(DEPS);
+  const seen = await inPhone(chrome, html, UPRIGHT, phoneAnswer, async ({ until, press, fields }) => {
+    await until(() => document.querySelector('form.join'));
+    const atJoin = { ...fields(), weight: getComputedStyle(document.querySelector('.join h2')!).fontWeight };
+    press('Join');
+    await until(() => document.querySelector('#page.on') && document.getElementById('phone-pop')?.matches(':popover-open'));
+    document.getElementById('phone-pop')!.hidePopover();
+    press('Wisp settings');
+    await until(() => document.getElementById('wisp-name'));
+    document.getElementById('wisp-settings')!.hidePopover();
+    press('Multiplayer voice');
+    await until(() => document.getElementById('multiplayer')!.textContent!.includes('Share this room'));
+    press('Share this room');
+    await until(() => document.querySelector('#multiplayer .find'));
+    return { atJoin, joined: fields(), adjust: getComputedStyle(document.documentElement).getPropertyValue('text-size-adjust'), touch: getComputedStyle(document.documentElement).touchAction, viewport: document.querySelector<HTMLMetaElement>('meta[name=viewport]')!.content };
+  });
+  assert.deepEqual(seen, { atJoin: { 'join-person': 16, 'join-phone': 16, 'join-code': 16, weight: '600' }, joined: { 'phone-person': 16, 'wisp-name': 16, 'wisp-custom-cue': 16, 'The link that joins': 16 }, adjust: '100%', touch: 'auto', viewport: 'width=device-width, initial-scale=1' });
+});
+
+// Holds incantation C167.
+test('GRIM-845: in Chrome on a phone the sheet of this phone and Wisp settings stand inside the screen, each way round, and Wisp settings always show Close, which hides nothing that takes the focus', NEEDS_CHROME, async () => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const browser: string = chrome;
+  for (const size of [UPRIGHT, ON_ITS_SIDE]) {
+    const seen = await inPhone(browser, phoneVoicePage(DEPS).html, size, phoneAnswer, async ({ until, press }) => {
+      await until(() => document.querySelector('form.join'));
+      press('Join');
+      await until(() => document.querySelector('#page.on') && document.getElementById('phone-pop')?.matches(':popover-open'));
+      const sheet = document.getElementById('phone-pop')!;
+      await until(() => sheet.getAnimations().length === 0);
+      const sheetAt = sheet.getBoundingClientRect();
+      sheet.hidePopover();
+      press('Wisp settings');
+      const pop = document.getElementById('wisp-settings')!;
+      await until(() => document.getElementById('wisp-name'));
+      const close = [...pop.querySelectorAll('button')].find(node => node.textContent === 'Close')!;
+      const isSeen = () => {
+        const at = close.getBoundingClientRect();
+        return document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2) === close;
+      };
+      const popAt = pop.getBoundingClientRect();
+      const scrolls = pop.scrollHeight > pop.clientHeight;
+      const atTop = isSeen();
+      const foot = pop.querySelector('.wisp-foot')!;
+      const hidden = [...pop.querySelectorAll<HTMLElement>('button, input')].filter(node => !foot.contains(node) && node.getClientRects().length > 0).filter(node => {
+        node.focus();
+        return node.getBoundingClientRect().bottom > foot.getBoundingClientRect().top;
+      }).map(node => node.textContent || node.id);
+      pop.scrollTop = pop.scrollHeight;
+      return { isSheetInside: sheetAt.top >= 0 && sheetAt.bottom <= innerHeight - 21, isPopInside: popAt.top >= 0 && popAt.bottom <= innerHeight, scrolls, atTop, hidden, atEnd: isSeen() };
+    }, 21);
+    assert.deepEqual(seen, { isSheetInside: true, isPopInside: true, scrolls: true, atTop: true, hidden: [], atEnd: true }, String(size));
   }
 });
 

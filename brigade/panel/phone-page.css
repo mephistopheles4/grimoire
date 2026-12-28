@@ -1,0 +1,6 @@
+/* What the phone room's two pages share, after every other sheet (docs/spec/incantation/03-modules.md). */
+/* Safari zooms in on a field whose text is under 16px, and stays there. No part's own rule may make one smaller. */
+input, textarea { font-size: 16px !important; }
+/* Safari enlarges some lines and not others when the phone is on its side. It reads the -webkit- name alone, and the tests' Chrome cannot tell the two apart. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.join h2 { font-size: 17px; font-weight: 600; line-height: 24px; }
