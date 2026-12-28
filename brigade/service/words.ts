@@ -508,6 +508,10 @@ export const OWN_NAME_SAYS = {
   settings: { text: "Brigade's settings file is not valid JSON, so its settings are not used.", next: 'Correct it; write Windows paths with /.' },
   elsewhere: { text: '{name} does not lead to this computer.', next: "Set its DNS record to this computer's address, or let the name through your router's rebind protection." },
   address: { text: 'Phones cannot join by address until the certificate is renewed.', next: 'Press Renew certificate, or type /incantation phone renew.' },
+  kept: { text: 'The certificate was not renewed. The old one is still in use.', next: 'Press Renew certificate again, or type /incantation phone renew.', isOnPage: true as const },
+  placeless: { text: 'The certificate was not renewed: the room has let go of its network.', next: 'Turn the room off and on again, which makes a new one.', isOnPage: true as const },
+  none: { text: 'Nothing was renewed: this computer keeps no certificate while the room is off.', next: 'Type /incantation phone on, which makes a new one.' },
+  unmade: { text: 'The certificate was not renewed.', next: 'Press Renew certificate again, or type /incantation phone renew.', isOnPage: true as const },
 } as const
 
 /** What the popup says of a display name it did not save (docs/spec/incantation/03-modules.md). */

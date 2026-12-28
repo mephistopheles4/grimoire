@@ -257,6 +257,17 @@ describe('phone access at the PC', () => {
     expect((await typed($, 'phone link', 'bridge')).text).toContain(`${CERTIFICATE_SAYS.fallback} ${CERTIFICATE_SAYS.compare}`)
   })
 
+  // Holds incantation C164.
+  test('GRIM-833: the reply of renew says that it failed, with the room on and off', async ($, on) => {
+    const w = world(on)
+    await chat($, w)
+    const notices = [{ text: 'The certificate was not renewed.', next: 'Type /incantation phone renew.' }]
+    for (const isOn of [true, false]) {
+      w.status = { isOn, ...(isOn ? { link: LINK } : {}), notices, phones: [] }
+      expect((await typed($, 'phone renew')).text).toContain('The certificate was not renewed.\nNEXT: Type /incantation phone renew.')
+    }
+  })
+
   test('S6.5: erase tells the owner to clear each phone\'s site data', async ($, on) => {
     const w = world(on)
     await chat($, w)

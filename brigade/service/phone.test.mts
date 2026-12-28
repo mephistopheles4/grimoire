@@ -1025,6 +1025,7 @@ test("GRIM-680: a joined phone's presses reach the lead under its person's name,
     assert.deepEqual((await brigade(phone, 'panel_popout')).json, { refused: PHONE_BRIGADE_SAYS.here });
     const inHand = (await brigade(phone, 'panel_room')).json.data;
     assert.deepEqual([inHand.isOn, inHand.code, inHand.joined.length], [true, CODE, 1], 'the room\'s controls are on the phone too');
+    assert.equal(inHand.joined[0].isYours, true, 'GRIM-833: its own row is marked here too');
     assert.deepEqual((await pc.call('panel_room')).data.joined.map(({ person, phone: name }: { person: string; phone: string }) => [person, name]), [['Maya', 'Pixel']]);
     assert.equal((await brigade(phone, 'panel_set_autonomy', { lead, level: 2 })).json.data.level, 2);
     const { phones: [{ id }] } = await mod({ status: {} });
@@ -1267,8 +1268,8 @@ test('claim 2, S4.1, GRIM-724: the popup\'s calls are the same from the page on 
     assert.match(maya.ref, /^[0-9a-f]{16}$/);
     assert.ok(!readFileSync(join(folder, 'phones.json'), 'utf8').includes(maya.ref), 'the handle is not the store id');
     assert.equal((await call('voice_multiplayer')).data.joined[0].ref, maya.ref, 'the same phone keeps its handle');
-    // The same call from a phone gets the same answer.
-    assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_multiplayer', inputs: {} }) })).json, await call('voice_multiplayer'));
+    // The same call from a phone gets the same answer, with its own row marked (GRIM-833).
+    assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_multiplayer', inputs: {} }) })).json, { data: { ...(await call('voice_multiplayer')).data, joined: [{ ...maya, isYours: true }] } });
     // So does the list of chats (GRIM-749): no voice runs here.
     for (const inputs of [{}, { add: 'a'.repeat(32) }, { remove: 'Chef' }]) {
       const listed = (await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_chats', inputs }) })).json;

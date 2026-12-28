@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { fakeCertificate } from '../service/fake-certificate.mts';
 import { freePort } from '../service/free-port.mts';
 import { HOST_LOCK, openHostLock } from '../service/room-door.ts';
+import type { Network } from '../service/room-door.ts';
 import { PHONE_HOST_SAYS } from '../service/words.ts';
 import { until } from '../service/wait.mts';
 import { openRoom } from './room.ts';
@@ -26,11 +27,12 @@ import { loadBrigadeDeps } from '../service/deps.ts';
 type Given = {
   make?: () => Promise<boolean>; erase?: () => unknown; voice?: ReturnType<typeof voiceOf>; pid?: number; alive?: () => boolean;
   load?: () => Promise<{ tls: { cert: string; key: string | Buffer }; endsAt: number; sha256: string }>;
+  network?: () => Promise<Network>; oneNetwork?: boolean;
 };
 /** The room, each of whose presses and page asks a test expects to be answered and not refused. */
 type Pressed = Omit<Room, 'multiplayer' | 'phonePage'> & {
   multiplayer: (change: RoomChange, press?: RoomPress) => Promise<Multiplayer>;
-  phonePage: (ask: { tool: string; inputs: object }, tag?: string, after?: (act: () => Promise<unknown>) => void) => Promise<{ data: any }>;
+  phonePage: (ask: { tool: string; inputs: object }, tag?: string, after?: (act: () => Promise<unknown>) => void, phone?: string) => Promise<{ data: any }>;
 };
 type Opened = { room: Pressed; folder: string; home: string; port: number; told: { changed: boolean[]; failed: string[]; removed: unknown[]; stopped: number; settings: object[] }; voiceOff: () => boolean };
 
@@ -66,7 +68,7 @@ const joins = (port: number) => new Promise((resolve, reject) => {
   }).on('error', reject).end(body);
 });
 
-async function room({ make = async () => true, erase = () => {}, voice = voiceOf(), load, pid = 777, alive = () => true }: Given = {}): Promise<Opened> {
+async function room({ make = async () => true, erase = () => {}, voice = voiceOf(), load, pid = 777, alive = () => true, network = async () => ({ address: ADDRESS, name: NAME }), oneNetwork = false }: Given = {}): Promise<Opened> {
   const folder = join(work, String(folders++));
   const home = join(work, `home-${folders}`);
   mkdirSync(folder);
@@ -87,8 +89,8 @@ async function room({ make = async () => true, erase = () => {}, voice = voiceOf
     changed: isOn => told.changed.push(isOn),
     failed: line => told.failed.push(line),
     phone: {
-      oneNetwork: false,
-      readNetwork: async () => ({ address: ADDRESS, name: NAME }),
+      oneNetwork,
+      readNetwork: network,
       interfaces: () => 'a',
       newCode: () => CODE,
       certificate: { load: load ?? (async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256: CERT.sha256 })), make, erase } as unknown as NonNullable<NonNullable<RoomOptions['phone']>['certificate']>,
@@ -181,6 +183,81 @@ test('GRIM-514: the page in a browser alone renews the certificate and erases', 
   assert.equal(erased.isOn, false);
   assert.deepEqual(erased.joined, []);
   assert.deepEqual(made, ['make', 'make', 'erase']);
+});
+
+// Holds incantation C164.
+test('GRIM-833: a renewal that fails is told on the phone that pressed it, on the computer\'s page and on stderr, until one works', async () => {
+  let sha256 = CERT.sha256;
+  let makes = false; // whether Windows makes the certificate this time
+  const { room: it, port, told } = await room({
+    make: async () => (makes && (sha256 = `${CERT.sha256}, new`), makes),
+    load: async () => ({ tls: { cert: CERT.cert, key: CERT.key }, endsAt: CERT.endsAt, sha256 }),
+  });
+  const notices = async (press: () => Promise<{ notices?: { text: string }[] }>) => (await press()).notices ?? [];
+  const onComputer = () => notices(() => it.multiplayer({}, { hasControls: true }));
+  const onPhone = () => notices(async () => (await it.phonePage({ tool: 'voice_multiplayer', inputs: {} })).data);
+  const renew = async () => {
+    const later: (() => Promise<unknown>)[] = [];
+    await it.phonePage({ tool: 'voice_multiplayer', inputs: { renew: true } }, undefined, act => later.push(act));
+    await later.pop()!();
+  };
+  await it.multiplayer({ isOn: true });
+  assert.equal(await joins(port), 200);
+  assert.deepEqual(await onComputer(), []);
+  await renew();
+  assert.equal(it.access().status().sha256, CERT.sha256, 'the old certificate goes on serving');
+  for (const look of [onPhone, onComputer]) assert.deepEqual((await look()).map(({ text }) => text), ['The certificate was not renewed. The old one is still in use.']);
+  assert.deepEqual(told.failed, ['phone room: the certificate was not renewed']);
+  makes = true;
+  await renew();
+  for (const look of [onPhone, onComputer]) assert.deepEqual(await look(), []);
+  assert.equal(told.failed.length, 1);
+  makes = false;
+  await renew();
+  assert.equal((await onComputer()).length, 1);
+  await it.multiplayer({ erase: true }, { hasControls: true });
+  await it.multiplayer({ isOn: true });
+  assert.deepEqual(await onComputer(), [], 'an erase ends it too');
+});
+
+// Holds incantation C164.
+test('GRIM-833: a renewal that throws is told as one that fails, and one with the room off tells whoever typed it', async () => {
+  const { room: it, told } = await room({ make: async () => { throw new Error('no answer'); } });
+  const texts = ({ notices = [] }: { notices?: { text: string }[] }) => notices.map(({ text }) => text);
+  assert.deepEqual(texts(await it.access().renew()), ['The certificate was not renewed.']);
+  assert.deepEqual(texts(it.access().status()), [], 'a room that is off shows nothing to press');
+  await it.multiplayer({ isOn: true });
+  const answer = await it.multiplayer({ renew: true }, { hasControls: true });
+  assert.equal(answer.renewed, false);
+  assert.deepEqual(texts(answer), ['The certificate was not renewed. The old one is still in use.']);
+  assert.deepEqual(told.failed, Array(2).fill('phone room: the certificate was not renewed'));
+});
+
+// Holds incantation C164.
+test('GRIM-833: a renewal fails the same way with no usable network, and where the room holds to one network', async () => {
+  let isRead = true;
+  const place = { interface: 'en0', address: ADDRESS, prefix: 8, router: '192.0.2.1', hardware: '0a:1b:2c:3d:4e:5f' };
+  const unread = await room({ network: async () => (isRead ? { address: ADDRESS, name: NAME } : { refused: 'unread' }) });
+  const held = await room({ oneNetwork: true, make: async () => false, network: async () => ({ address: ADDRESS, place }) });
+  for (const { room: it, told } of [unread, held]) {
+    await it.multiplayer({ isOn: true });
+    isRead = false;
+    const { notices = [] } = await it.multiplayer({ renew: true }, { hasControls: true });
+    assert.match(notices[0]?.text ?? '', /^The certificate was not renewed\./);
+    assert.deepEqual(told.failed, ['phone room: the certificate was not renewed']);
+    await it.close();
+  }
+});
+
+// Holds incantation C165.
+test('GRIM-833: with several phones joined, each phone\'s list marks its own row alone, and the computer\'s list marks none', async () => {
+  const { room: it, port } = await room();
+  await it.multiplayer({ isOn: true });
+  for (let i = 0; i < 2; i++) assert.equal(await joins(port), 200);
+  const { phones } = it.access().status();
+  const marked = (joined: Multiplayer['joined']) => joined.filter(one => one.isYours).map(one => one.mark);
+  for (const { id, mark } of phones) assert.deepEqual(marked((await it.phonePage({ tool: 'voice_multiplayer', inputs: {} }, undefined, undefined, id)).data.joined), [mark]);
+  assert.deepEqual(marked((await it.multiplayer({}, { hasControls: true })).joined), []);
 });
 
 test('while another live process holds the lock the room opens nothing, and its switch is refused with its NEXT line', async () => {

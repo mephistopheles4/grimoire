@@ -125,7 +125,7 @@ const noticesSay = ({ notices = [] }: PhoneStatus): string => notices.map(({ tex
 
 /** That multiplayer is on, with the link where the answer has it (S4.6), or why nothing listens. */
 export function onSays(status: PhoneStatus, now: number): string {
-  if (!status.isOn) return offSays(status)
+  if (!status.isOn) return `${offSays(status)}${noticesSay(status)}`
   if (status.why || !status.link) return `Multiplayer is on. ${PHONE_WHY_SAYS[status.why ?? 'unread']}${noticesSay(status)}`
   const link = joinLink(status)
   const ends = status.certificate !== 'name' && status.endsAt !== undefined && status.endsAt - now < RENEW_MS ? ` The phone certificate ends on ${new Date(status.endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.` : ''

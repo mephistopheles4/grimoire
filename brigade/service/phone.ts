@@ -27,8 +27,8 @@ export type VoiceRoomOptions = {
   /** The service's one pipe to the listener, which the PC's page shares (incantation C28). With it, `home` names no pipe of its own. */
   sound?: SharedSound
   /** Answers one call of the voice page, as for the page on this computer. */
-  /** `tag` is the calling phone's own, so its view can mark it among those heard (incantation C55). */
-  answerPage(body: unknown, tag: string, after: After): Promise<object>
+  /** `tag` is the calling phone's own, so its view can mark it among those heard (incantation C55), and `id` its store id, for its own row in the list of phones. */
+  answerPage(body: unknown, tag: string, after: After, id: string): Promise<object>
   /** Here for the tests: fewer bytes a phone may leave unread. */
   limits?: { unread?: number }
   /** Here for the tests: wraps the mic's pipe, so a test can hold a take while it joins. */
@@ -153,7 +153,7 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
     // this computer's mic or its voice for everyone (GRIM-327, the owner: "It's supposed to mute the speaker, not you").
     if (tool === 'voice_mute') return { refused: PHONE_SAYS.unmute }
     try {
-      const answer = await answerPage({ tool, inputs }, tagOf(phone), after)
+      const answer = await answerPage({ tool, inputs }, tagOf(phone), after, phone.id)
       return tool === 'voice_view' ? withMic(answer, phone) : answer
     } catch (problem) {
       failed('phone call', problem)

@@ -14,7 +14,7 @@ import type { PhoneName } from './names.ts'
 import { OWN_NAME_SAYS, OWN_PAIR_SAYS } from './words.ts'
 
 /** One line for the person at the computer: what is wrong, and what to do. `{name}` stands for the name (`named`). */
-export type Notice = { text: string; next: string; /** The app on the phone stops, or soon will, so the Brigade page says it too, with the popup closed. */ isOnPage?: true }
+export type Notice = { text: string; next: string; /** The app on the phone stops, or soon will, or a renewal failed, so the Brigade page says it too, with the popup closed. */ isOnPage?: true }
 
 export type OwnNameOptions = {
   /** The service's state folder, whose `settings.json` holds the entry. */

@@ -78,7 +78,7 @@ export type Room = {
   joined(): number
   /** Here for the tests: the phone access, and a phone's call as phone.ts hands it on. */
   access(): PhoneAccess
-  phonePage(body: unknown, tag?: string, after?: After): Promise<object>
+  phonePage(body: unknown, tag?: string, after?: After, phone?: string): Promise<object>
   /** Turns the room off, frees its port and lets the lock go. */
   close(): Promise<void>
 }
@@ -110,7 +110,7 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chat
     hostSays: PHONE_HOST_SAYS.service,
     answerPage: phonePage,
     // Fixed words alone: no error text, address, port, path, name, code or ticket (S4.2).
-    failed: what => failed(`phone room: ${what === 'phone call' ? 'a call failed' : 'a check failed'}`),
+    failed: what => failed(`phone room: ${what === 'phone call' ? 'a call failed' : what === 'phone renewal' ? 'the certificate was not renewed' : 'a check failed'}`),
     changed: () => {
       const isOn = access.status().isOn
       if (isOn === wasOn) return
@@ -162,14 +162,14 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chat
   }
 
   /** What a phone may call, which phone.ts has already narrowed (docs/spec/incantation/03-modules.md). */
-  async function phonePage(body: unknown, tag?: string, after?: After): Promise<object> {
+  async function phonePage(body: unknown, tag?: string, after?: After, phone?: string): Promise<object> {
     const { tool, inputs } = (body ?? {}) as { tool?: unknown; inputs?: { isOn?: unknown } }
     if (tool === 'voice_view') return phoneView(tag)
     if (tool === 'voice_next') return phoneNext(inputs?.isOn)
     if (tool === 'voice_multiplayer') {
       const change = roomChange(inputs)
       if (!change) return { refused: VOICE_PAGE_SAYS.tool }
-      const answer = await multiplayer(change, { hasControls: true, after })
+      const answer = await multiplayer(change, { hasControls: true, after, phone })
       return 'refused' in answer ? answer : { data: answer }
     }
     if (tool === 'voice_settings') return (await voice()?.settings(inputs ?? {})) ?? { refused: PHONE_HOST_SAYS.service }

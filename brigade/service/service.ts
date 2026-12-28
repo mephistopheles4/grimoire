@@ -520,7 +520,7 @@ export async function startService({ place, version, settings, harnesses = new M
     opener, depsDir: deps.dir, ws: deps.ws, home, answered: endOrWait, failed: openFiles(place.folder).error, folder: place.folder, sound,
     // A refused socket or a malformed frame leaves its reason alone in the log: never an address, a frame's text or sound (incantation C28).
     counted: what => openFiles(place.folder).noted({ what: `page sound ${what}` }),
-    multiplayer: (change, after) => pressRoom(change, { hasControls: true, after }),
+    multiplayer: (change, after, id) => pressRoom(change, { hasControls: true, after, phone: id }),
     ownerName: () => phone.ownerName(),
     chats: (connection, add) => members.roomList({ connection }, add),
     // A paired phone is not joined while the room is off.
@@ -545,8 +545,8 @@ export async function startService({ place, version, settings, harnesses = new M
     // The listener's run folder names its pipe there.
     home: home ?? homedir(),
     sound,
-    answerPage: (body, tag, after) => voice.page(body, tag, after),
-    brigade: { page: phonePanelPage(deps.dir), answer: (body, caller, { after, ...from }) => (body as { tool?: unknown }).tool === ROOM_TOOL ? roomCall((body as { inputs?: unknown }).inputs, { hasControls: true, after }) : panel.callInBrowser(body, caller, from) },
+    answerPage: (body, tag, after, id) => voice.page(body, tag, after, id),
+    brigade: { page: phonePanelPage(deps.dir), answer: (body, caller, { after, id, ...from }) => (body as { tool?: unknown }).tool === ROOM_TOOL ? roomCall((body as { inputs?: unknown }).inputs, { hasControls: true, after, phone: id }) : panel.callInBrowser(body, caller, from) },
     failed: openFiles(place.folder).error,
     // The chat that holds voice learns from this file that the switch is on.
     changed: () => {

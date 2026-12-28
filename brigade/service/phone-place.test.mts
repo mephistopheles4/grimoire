@@ -23,7 +23,7 @@ import { openPhoneAccess } from './phone.ts';
 import { COOKIE, HOST_LOCK, type PhoneAccess } from './room-door.ts';
 import { startService } from './service.ts';
 import { connect, modOf } from './stand-in.mts';
-import { PHONE_SAYS } from './words.ts';
+import { OWN_NAME_SAYS, PHONE_SAYS } from './words.ts';
 import { comes, passing, shortTmp, until } from './wait.mts';
 import { loadBrigadeDeps } from './deps.ts';
 import { freePort } from './free-port.mts';
@@ -273,6 +273,7 @@ test('M3: only on opens the room: a network that comes after an on with none ope
   await access.renew();
   assert.ok(isClosedFor(access, 'moved'));
   assert.equal(access.status().sha256, undefined, 'M8: renew with no place makes nothing');
+  assert.deepEqual(access.status().notices, [OWN_NAME_SAYS.placeless], 'GRIM-833: and says so');
   held.interfaces = 'b';
   const { reads } = held;
   t.mock.timers.tick(LOOK_MS);
@@ -281,7 +282,9 @@ test('M3: only on opens the room: a network that comes after an on with none ope
   assert.ok(isClosedFor(access, 'moved'));
   await access.on();
   assert.ok(access.listening());
+  assert.equal(access.status().notices, undefined, 'on made a new one');
   await access.off();
+  assert.deepEqual((await access.renew()).notices, [OWN_NAME_SAYS.none], 'GRIM-833: whoever types renew with the room off hears that nothing was renewed');
   assert.equal(readFileSync(join(folder, 'phone.on'), 'utf8'), 'x', 'neither read, written nor deleted');
 });
 

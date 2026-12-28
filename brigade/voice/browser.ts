@@ -44,7 +44,7 @@ export type VoiceBrowser = {
    *  (docs/spec/incantation/03-modules.md): as this computer's page has it, but for the
    *  setup, the pop-out and the computer's sound. `tag` is the calling phone's own, which its view marks `me` among those heard
    *  (incantation C55). */
-  page(body: unknown, tag?: string, after?: After): Promise<object>
+  page(body: unknown, tag?: string, after?: After, phone?: string): Promise<object>
   close(): void
   /** A turn that went to a joined chat of a voice room, for the page's list, and one that did not get there after all (GRIM-624). */
   heardForJoined(turn: ShownTurn): void
@@ -73,7 +73,7 @@ export type VoiceBrowserOptions = {
    * turned on or off, or the owner's display name saved (S6.8.1), or a joined phone removed by its handle (S4.6), as the page
    * draws it; or why the name was not saved.
    */
-  multiplayer?(change: RoomChange, after?: After): Promise<Multiplayer | { refused: string }>
+  multiplayer?(change: RoomChange, after?: After, phone?: string): Promise<Multiplayer | { refused: string }>
   /** Who can join the voice room of the chat on this connection, with the chat of the id `add` brought in first (incantation C129). */
   chats?(connection: string, add?: string): Promise<RoomList | undefined>
   /** The owner's display name, or undefined for none (docs/spec/incantation/03-modules.md). */
@@ -114,8 +114,8 @@ export type Multiplayer = {
   oneNetwork?: true
   /** The list of joined phones could not be read, so each phone joins again. */
   isListLost?: true
-  /** Each joined phone, with the handle **Remove** sends back (S4.6). */
-  joined: { person: string; phone: string; ref: string; mark?: string; way?: 'name' | 'address' }[] }
+  /** Each joined phone, with the handle **Remove** sends back (S4.6). `isYours` is the one whose page asks. */
+  joined: { person: string; phone: string; ref: string; mark?: string; way?: 'name' | 'address'; isYours?: true }[] }
 /** A handle of S4.6, as the service makes it. */
 const REF = /^[0-9a-f]{16}$/
 
@@ -436,7 +436,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   }
 
   /** All that the page may call. Any other name is refused, those of the voice server's own page included. */
-  async function answerPage(body: unknown, isPhone = false, caller?: object, me?: string, after?: After): Promise<PageAnswer> {
+  async function answerPage(body: unknown, isPhone = false, caller?: object, me?: string, after?: After, phone?: string): Promise<PageAnswer> {
     const { tool, inputs } = (body ?? {}) as Args
     const { act, isOn } = (inputs ?? {}) as Args
     switch (tool) {
@@ -467,7 +467,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       {
         const change = roomChange(inputs)
         if (!multiplayer || !change) return { refused: VOICE_PAGE_SAYS.tool }
-        const answer = await multiplayer(change, after)
+        const answer = await multiplayer(change, after, phone)
         return 'refused' in answer ? answer : { data: answer }
       }
       case 'voice_popout': {
@@ -617,7 +617,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       }
     },
     answering: () => web.answering() - waiting.size,
-    page: (body, tag, after) => (['voice_sound', 'voice_popout', 'voice_setup'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag, after)),
+    page: (body, tag, after, phone) => (['voice_sound', 'voice_popout', 'voice_setup'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag, after, phone)),
     close: () => {
       wizard.close()
       emptyLines()
