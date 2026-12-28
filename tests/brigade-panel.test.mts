@@ -3615,12 +3615,14 @@ test('GRIM-790: in Chrome with touch a card\'s title and work stand beside its d
 });
 
 // Holds brigade-panel C188.
-test('GRIM-846: in Chrome on a phone on its side the message box stands alone at the foot while someone writes, and over Autonomy again after', NEEDS_CHROME, async () => {
+test('GRIM-846: in Chrome on a phone on its side the message box stands over Autonomy from the start, alone at the foot while someone writes, and over Autonomy again after', NEEDS_CHROME, async () => {
   assert.ok(chrome, 'the runner has a Chrome');
   const browser: string = chrome;
   const snapshot = { ...movable(), leads: LIVE, autonomy: { level: 3, setAt: Date.parse('2026-12-03T14:20:00Z') } };
   for (const [size, isAlone] of [[ON_ITS_SIDE, true], [[932, 380], true], [UPRIGHT, false]] as const) {
-    const seen = await inPhone(browser, phonePanelPage(deps.dir).html, size, path => (path === '/join' ? { key: 'the-key', isGuest: true } : { data: snapshot }), async ({ until, press }) => {
+    // On a phone 100vh counts the room under the browser's own bars. Chrome here has none, so the page gets that taller height by hand.
+    const html = phonePanelPage(deps.dir).html.replaceAll('100vh', `${size[1] + 148}px`);
+    const seen = await inPhone(browser, html, size, path => (path === '/join' ? { key: 'the-key', isGuest: true } : { data: snapshot }), async ({ until, press }) => {
       await until(() => document.querySelector('form.join'));
       press('Join');
       await until(() => document.querySelector('.name'));

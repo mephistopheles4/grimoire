@@ -13,5 +13,5 @@
   .chat-box:focus-within { bottom: 0; }
 }
 @media (max-height: 419px) and (min-width: 900px) {
-  .chat-view:has(.chat-box:focus-within) { height: calc(100vh - var(--head)); }
+  .chat-view:has(.chat-box:focus-within) { height: calc(100vh - var(--head)); height: calc(100dvh - var(--head)); }
 }

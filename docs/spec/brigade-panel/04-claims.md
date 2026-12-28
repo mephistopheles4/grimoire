@@ -315,7 +315,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C187.** Every text field of the Brigade page on a phone has text of 16 px or more, so Safari does not zoom in when one is pressed, and every line keeps its size when the phone is on its side. Nothing stops a zoom with two fingers (GRIM-845).
 
-**C188.** On a phone on its side, the message box of a chat stands alone at the foot of the page while someone writes in it, so Autonomy does not push it out of the room that the keyboard leaves. When the writing ends, the box stands over Autonomy again at once (GRIM-846).
+**C188.** On a phone on its side, the message box of a chat stands over Autonomy from the start, also while the browser shows its own bars. While the box has the focus it stands alone at the foot of the page, so Autonomy does not push it out of the room that the keyboard leaves. Once the focus leaves it, it stands over Autonomy again at once (GRIM-846).
 
 **C189.** On a phone, the row with **Close** in the phone room's popup on the Brigade page stays in view while the rest scrolls, and the popup does not scroll sideways at 320 px (GRIM-846).
 

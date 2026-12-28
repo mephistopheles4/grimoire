@@ -472,7 +472,8 @@ header > .note { margin: 0; padding: 6px var(--side); }
   /* The chat's column runs from the tabs' line to the foot and to the page's edge, and scrolls on its own. */
   .views.with-chat { padding-bottom: 0; }
   .views.with-chat .sessions { padding-bottom: 24px; }
-  .chat-view { position: sticky; top: var(--head); display: flex; flex-direction: column; height: calc(100vh - var(--head) - var(--foot)); margin: 0 calc(-1 * var(--side)) 0 -17px; border-left: 1px solid var(--line); overflow-y: scroll; scrollbar-color: light-dark(#77847f, #7b8985) light-dark(#eef1ef, #1f2423); }
+  /* On a phone 100vh counts the room under the browser's own bars, and 100dvh only what is in sight. */
+  .chat-view { position: sticky; top: var(--head); display: flex; flex-direction: column; height: calc(100vh - var(--head) - var(--foot)); height: calc(100dvh - var(--head) - var(--foot)); margin: 0 calc(-1 * var(--side)) 0 -17px; border-left: 1px solid var(--line); overflow-y: scroll; scrollbar-color: light-dark(#77847f, #7b8985) light-dark(#eef1ef, #1f2423); }
   /* Its line, messages and box share both edges, and stand in the middle of a column with more room than they take. */
   .chat-view .chat { --gutter: max(24px, (100% - 720px) / 2); flex: 1 0 auto; }
   .chat-view .chat > * { padding-left: max(16px, (100% - 720px) / 2); }
