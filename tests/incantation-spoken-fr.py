@@ -135,9 +135,9 @@ for written, said in SAID.items():
 # they take, which is printed, and what it stops is a rule that never ends.
 slowest = 0.0
 for odd in ("8" * 800, "1 " * 400, "1," * 400, "1." * 400, "1-" * 400, "12:" * 266, "514 " * 200, "1 234" * 160, "$1" * 400, "-" * 799 + "1", " " * 799 + "1", "v1.2" * 200, "1e" * 400, "\u00b2\u0665" * 400, "1/2" * 266, "é1" * 400, "555-0199" * 100):
-    began = time.perf_counter()
+    began = time.process_time()
     said = w.spoken(odd)
-    slowest = max(slowest, time.perf_counter() - began)
+    slowest = max(slowest, time.process_time() - began)
     check(f"a digit is left in {odd[:12]!r}...: {said[:80]!r}", not any(c.isdigit() for c in said))
 check(f"the number rules took {slowest:.2f} s", slowest < 1)
 check("800 digits are all said", len(re.findall("huit", w.spoken("8" * 800))) == 800)

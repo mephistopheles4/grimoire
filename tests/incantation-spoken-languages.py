@@ -138,11 +138,11 @@ for code, shapes in SAID.items():
         check(f"{code} {written} -> {spoken(written)!r}, not {said!r}", spoken(written) == said)
     slowest = 0.0
     for odd in ODD:
-        began = time.perf_counter()
+        began = time.process_time()
         said = spoken(odd)
-        slowest = max(slowest, time.perf_counter() - began)
+        slowest = max(slowest, time.process_time() - began)
         check(f"{code}: a digit is left in {odd[:12]!r}...: {said[:80]!r}", not any(c.isdigit() for c in said))
-    # Whatever the line, the rules take under a second (incantation C155). What this stops is a rule that never ends.
+    # Whatever the line, the rules take under a second of processor time (incantation C155), so a busy computer fails none. What this stops is a rule that never ends.
     check(f"{code}: the number rules took {slowest:.2f} s", slowest < 1)
     eight = spoken("8").strip()
     check(f"{code}: 800 digits are all said", len(re.findall(eight, spoken("8" * 800))) == 800)
