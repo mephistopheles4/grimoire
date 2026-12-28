@@ -541,10 +541,13 @@ export type Members = {
   /** Who the registered oracle is to this caller: the caller itself, another lead, or undefined with none (brigade-service C115). */
   oracleTo(caller: Caller, lead: string | undefined): 'self' | 'other' | undefined
   /** Enqueues a non-member notice (such as a skill-page submission) into a lead's inbox and wakes its queue. */
-  enqueueLeadNotice(leadId: string, notice: { firstLine: string; text: string; folder?: string }): void
+  enqueueLeadNotice(leadId: string, notice: { firstLine: string; text: string; folder?: string }): LeadNotice
   /** Attaches the Antigravity wake tracker after service startup. */
   setWakes?(wakes: Wakes): void
 }
+
+/** A notice in a lead's inbox. `takeBack` takes it out again, and says false when it went to the chat or is on its way there. */
+export type LeadNotice = { takeBack(): boolean }
 
 export type MembersOptions = {
   /** How long a carried member waits for its lead before it reads as left (GRIM-563). */
@@ -4000,7 +4003,16 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       wakes = nextWakes
     },
     oracleTo: (caller, lead) => (oracle === undefined ? undefined : isOracle(actingLead(caller, lead)) ? 'self' : 'other'),
-    enqueueLeadNotice: (id, notice) => void inboxes.put(id, notice),
+    enqueueLeadNotice: (id, notice) => {
+      const line = inboxes.put(id, notice)
+      return {
+        takeBack: () => {
+          if (inboxes.stateOf(id, line) !== 'waiting') return false
+          inboxes.withdraw(id, line)
+          return true
+        },
+      }
+    },
     reachOf,
     reset: who => reset(who),
     rejoinNotes,

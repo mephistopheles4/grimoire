@@ -68,7 +68,7 @@ from the file.
 - **Antigravity and Codex UI Apps (`hasPanel`):** `skill_page_open` attaches
   `_meta.ui.resourceUri = 'ui://brigade/pages/skill-page.html'` and opens inside
   the host's MCP App pane. `page-bridge.js` communicates with the service via
-  app-only `skill_page_sync` (`init`, held `poll` via `openHolds`, `ack`,
+  app-only `skill_page_sync` (`init`, held `poll` via `openHolds`, `claim`, `ack`,
   `state`, `submit`, `sent`, `popout`, `detach`, and `check` for the self-check alone) and delivers submissions via
   `ui/message` (with `[brigade <code>]` vouching on Codex). It speaks to the
   host through the `App` class of `@modelcontextprotocol/ext-apps`, whose

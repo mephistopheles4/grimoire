@@ -221,7 +221,7 @@
     bar.appendChild(left);
     bar.appendChild(right);
 
-    var detachedBanner = el('div', 'sp-detached-banner', 'The chat pane closed. Your work here is still connected to the Brigade service — send from this page or reopen from chat.');
+    var detachedBanner = el('div', 'sp-detached-banner', 'The chat pane closed. Your work here is still connected to the Brigade service. What you send from this page waits there for the agent, so look in the chat after you send.');
     detachedBanner.id = 'sp-detached-banner';
     detachedBanner.setAttribute('role', 'status');
     detachedBanner.hidden = !state.paneDetached;
@@ -787,6 +787,11 @@
         updateBar();
         return;
       }
+      if (msg.type === 'pane_attached') {
+        state.paneDetached = false;
+        updateBar();
+        return;
+      }
       if (msg.type === 'open_failed') {
         state.opening = false;
         setBarNotice([msg.error, msg.next ? 'NEXT: ' + msg.next : ''].filter(Boolean).join(' '));
@@ -1138,9 +1143,15 @@
       return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: true });
     }
     if (cmd.kind === 'wake') {
-      return sendToChat(cmd.wakeText).then(function (taken) {
-        return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: taken });
-      });
+      /* Only a send that is still this pane's to give comes with its text, so none gets into the chat twice. */
+      callSync({ op: 'claim', pageId: state.pageId, requestId: cmd.id }).then(function (claimed) {
+        if (!claimed || !claimed.wakeText) return undefined;
+        return sendToChat(claimed.wakeText).then(function (taken) {
+          return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: taken });
+        });
+      }).catch(function () {});
+      /* The app may ask the person first. The pane goes on calling meanwhile, or the service would take it for closed. */
+      return Promise.resolve();
     }
     if (cmd.kind === 'close') {
       state.polling = false;
@@ -1178,6 +1189,7 @@
         state.polling = false;
         return;
       }
+      var began = Date.now();
       callSync({
         op: 'poll',
         pageId: state.pageId,
@@ -1216,7 +1228,11 @@
         return cmds.reduce(function (p, c) {
           return p.then(function () { return handleSyncCommand(c); });
         }, Promise.resolve()).then(function () {
-          setTimeout(step, 0);
+          /* After a held call, with no timer: a browser holds those of a hidden page back, up to a minute, and the service would
+             take the pane for closed. The same after a command, which comes once. An empty answer at once, as while the service
+             restarts, waits for a timer, so the pane never spins. */
+          if (cmds.length > 0 || Date.now() - began >= 500) step();
+          else setTimeout(step, 0);
         });
       }).catch(function () {
         if (!state.closed) setTimeout(step, 500);

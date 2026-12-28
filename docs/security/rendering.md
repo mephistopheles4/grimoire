@@ -228,8 +228,10 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   `skill_page_wait` hold ids and status, and for the self-check its result, and a refusal is in the service's own
   words.
   `skill_page_close` closes the hosted page and stops `skill-web.ts` when the
-  last browser page closes; if an MCP App pane closes while popped out,
-  `skill-web.ts` sends `pane_detached` to warn the browser tab.
+  last browser page closes. When an MCP App pane closes while popped out, or makes no
+  call for longer than it has for an answer, `skill-web.ts` sends `pane_detached` to warn the browser tab, and
+  `pane_attached` once the pane calls again. What is sent meanwhile waits in the lead's inbox, in memory
+  (page-link C14).
 
 **What a page in a Claude chat passes through.** Each call between the page and the
 service goes through Claude Desktop, Claude Code and the hooks of the owner's own programs, which
