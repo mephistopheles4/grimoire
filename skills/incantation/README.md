@@ -612,23 +612,26 @@ nowhere else.
 | End of turn: Smart Turn v3.2 (CPU) | 9 MB | BSD-2-Clause |
 | Phonon's English model, `phonon-31m-en`, loaded by `ptts`, with its 37 English voices: Everly, the default, and 36 more, 256 KB each, which an install or a voice's own Play fetches | 113 MB | Apache-2.0 |
 
-**French, only if you add it.** `setup.mjs runtime plan french` shows what it
+**Other languages, only if you add them.** French is the one there is so far.
+`setup.mjs runtime plan french` shows what it
 costs, `setup.mjs runtime add french` fetches it, and `setup.mjs runtime remove
 french` deletes it. It needs the six parts above, and voice off. It sits in
-`runtime/french/`, apart from them, and takes about 1.1 GB on macOS, 1.2 GB on
-Windows and 1.5 GB on Linux. With Cohere hearing, Wisp then answers a French turn
+`runtime/pocket/`, apart from them, and takes about 1.1 GB on macOS, 1.2 GB on
+Windows and 1.5 GB on Linux. Most of that is a Python layer that every added
+language shares: it comes with the first and goes with the last. With Cohere
+hearing, Wisp then answers a French turn
 in French. French loads at your first French turn, which takes a few seconds and
 about 1.2 GB of memory, until voice stops.
-`runtime install` never fetches French; it says when French must be added again.
-`runtime verify` checks its model and voices by hash, and its Python layer by size.
+`runtime install` never fetches a language; it says when one must be added again.
+`runtime verify` checks its model and voices by hash, and the Python layer by size.
 
-| French part | About | Licence |
+| Part | About | Licence |
 |---|---|---|
-| Its Python layer: `torch` (the build for processors), `pocket-tts`, `unicode-rbnf`, `py3langid` and their dependencies | 180 MB on macOS, 208 MB on Windows, 303 MB on Linux, 255 MB on Linux for ARM | BSD, MIT, Apache-2.0 and similar |
+| The Python layer they share: `torch` (the build for processors), `pocket-tts`, `unicode-rbnf`, `py3langid` and their dependencies | 180 MB on macOS, 208 MB on Windows, 303 MB on Linux, 255 MB on Linux for ARM | BSD, MIT, Apache-2.0 and similar |
 | Pocket TTS, the small French model | 219 MB | CC-BY-4.0, see below |
-| Its voices: Estelle comes with it; Fantine, Caro Davy, Marius and Michael will be fetched one at a time | 5 to 8 MB each | CC0 or CC-BY-4.0, see below |
+| The French voices: Estelle comes with it; Fantine, Caro Davy, Marius and Michael will be fetched one at a time | 5 to 8 MB each | CC0 or CC-BY-4.0, see below |
 
-An Intel Mac cannot have French: PyTorch no longer publishes a build for it.
+An Intel Mac cannot have an added language: PyTorch no longer publishes a build for it.
 
 **Attribution.** The hearing model is NVIDIA's Parakeet TDT 0.6b v2, licensed
 [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), here as the int8 ONNX
@@ -652,8 +655,8 @@ for the Python layers, `pypi.org` and `files.pythonhosted.org`; French on Linux
 also takes one file, PyTorch, from `download-r2.pytorch.org`; `uv` also fetches
 its own CPython from Astral's mirror (`releases.astral.sh`) or GitHub and checks
 it. Sources and redirect hosts are fixed in code and no proxy variable is read.
-Every file has a size and sha256 in `scripts/runtime/pins.mjs` or
-`french-pins.mjs` and is checked
+Every file has a size and sha256 in `scripts/runtime/pins.mjs` or in its
+language's file in `scripts/languages/`, and is checked
 before it is kept, loaded, or run; archives are checked whole before opening
 and unpacked with no links or escapes; Python packages install by hash only with
 no build step. Two pins are trust on first use, taken from the files the owner

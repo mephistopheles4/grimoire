@@ -1,9 +1,9 @@
-# The French voice on its real model: french-worker.py speaks, and cohere-worker.py turns each line back into text, which
-# must hold the same numbers. tests/incantation-french-live.mts runs it on Linux, macOS and Windows.
-#   <french python> -I incantation-french-live.py <engines dir> <runtime dir> <runtime python> <default voice>
-# It prints the speed, the loading time, and the memory with the English voice and the hearing loaded too. No sound is played and no mic is opened.
+# The French voice on its real model: pocket-worker.py speaks, and cohere-worker.py turns each line back into text, which
+# must hold the same numbers. tests/incantation-pocket-live.mts runs it on Linux, macOS and Windows.
+#   <the languages' python> -I incantation-pocket-live.py <engines dir> <runtime dir> <runtime python> <default voice>
+# It prints the speed, the loading time, and the memory with a second language, the English voice and the hearing loaded too.
+# That second language is French again under another code: what counts here is the size of its model. No sound is played and no mic is opened.
 import base64
-import importlib.util
 import json
 import os
 import re
@@ -15,11 +15,10 @@ import time
 import numpy as np
 
 ENGINES, RUNTIME, PYTHON, FIRST = sys.argv[1:5]
-FRENCH, COHERE, PHONON = (os.path.join(ENGINES, f"{name}-worker.py") for name in ("french", "cohere", "phonon"))
+POCKET, COHERE, PHONON = (os.path.join(ENGINES, f"{name}-worker.py") for name in ("pocket", "cohere", "phonon"))
 sys.dont_write_bytecode = True
-spec = importlib.util.spec_from_file_location("french_worker", FRENCH)
-w = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(w)
+sys.path.append(os.path.join(ENGINES, "pocket"))
+import spoken_fr as w  # noqa: E402
 
 LINES = [
     "Il reste 23 tests, et tout devrait être fini vers 14 h 45.",
@@ -41,6 +40,21 @@ WHICH = {
     "en": ["I opened the pull request.", "The build is green.", "Shall I merge the main branch?", "Two tests fail in the listener.", "Careful, this deletes the folder.", "The commit is pushed to origin main."],
 }
 NUMBER_WORDS = set("un deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize vingt trente quarante cinquante soixante cent mille virgule midi minuit premier".split())
+# Loads French twice, with a line in each: a longer one is cut into pieces of this size, through the worker's own code.
+TWICE = """
+import importlib.util, json, os, sys
+sys.dont_write_bytecode = True
+os.environ["HF_HUB_OFFLINE"] = "1"
+spec = importlib.util.spec_from_file_location("pocket_worker", os.path.join(sys.argv[1], "pocket-worker.py"))
+w = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(w)
+voices = w.Voices(sys.argv[2], [{"id": "french", "code": code, "voice": sys.argv[3]} for code in ("fr", "xx")], lambda folder, id, code, first: w.Voice(folder, id, "fr", first))
+for code in ("fr", "xx", "fr"):
+    voices.of(code).speak("Le premier test passe, et je regarde maintenant pourquoi le deuxième prend autant de temps.")
+assert len(voices.kept) == 2
+print(json.dumps({"ready": True}), flush=True)
+sys.stdin.read()
+"""
 failed = False
 
 
@@ -53,14 +67,14 @@ def check(what, ok):
 class Worker:
     def __init__(self, python, *args, **env):
         self.began = time.perf_counter()
+        self.most = 0.0
         self.p = subprocess.Popen([python, "-I", *args], env={**os.environ, **env}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        if sys.platform == "darwin":
+            threading.Thread(target=self.watch, daemon=True).start()
         ready = self.p.stdout.readline()
         if '"ready": true' not in ready:
             sys.exit(f"no ready mark: {ready!r}")
         self.loading = time.perf_counter() - self.began
-        self.most = 0.0
-        if sys.platform == "darwin":
-            threading.Thread(target=self.watch, daemon=True).start()
 
     def ask(self, request):
         self.p.stdin.write(json.dumps(request, ensure_ascii=False) + "\n")
@@ -70,9 +84,12 @@ class Worker:
     def watch(self):
         """macOS tells no peak of another process, so the memory held is read four times a second and the most is kept."""
         while self.p.poll() is None:
-            held = subprocess.run(["ps", "-o", "rss=", "-p", str(self.p.pid)], capture_output=True, text=True, timeout=60).stdout
-            self.most = max(self.most, int(held or 0) * 1024 / 1e6)
+            self.look()
             time.sleep(0.25)
+
+    def look(self):
+        held = subprocess.run(["ps", "-o", "rss=", "-p", str(self.p.pid)], capture_output=True, text=True, timeout=60).stdout
+        self.most = max(self.most, int(held or 0) * 1024 / 1e6)
 
     def end(self):
         self.p.stdin.close()
@@ -110,6 +127,7 @@ def peak_mb(worker):
     if sys.platform == "linux":
         with open(f"/proc/{p.pid}/status") as f:
             return int(re.search(r"VmHWM:\s+(\d+)", f.read())[1]) * 1024 / 1e6
+    worker.look()
     return worker.most
 
 
@@ -127,11 +145,14 @@ def numbers(text):
 
 # A proxy that is not there: were the worker to fetch anything, it would fail to start.
 NOWHERE = "http://127.0.0.1:9"
-french = Worker(sys.executable, FRENCH, os.path.join(RUNTIME, "french"), FIRST, HTTPS_PROXY=NOWHERE, HTTP_PROXY=NOWHERE, ALL_PROXY=NOWHERE)
+began = time.perf_counter()
+french = Worker(sys.executable, POCKET, os.path.join(RUNTIME, "pocket"), json.dumps([{"id": "french", "code": "fr", "voice": FIRST}]), HTTPS_PROXY=NOWHERE, HTTP_PROXY=NOWHERE, ALL_PROXY=NOWHERE)
+check("French loads", french.ask({"load": "fr"}) == {"ok": True})
+loading = time.perf_counter() - began
 replies, speeds, slowest = [], [], 0.0
 for line in [*LINES, PHONE]:
     began = time.perf_counter()
-    reply = french.ask({"text": line})
+    reply = french.ask({"text": line, "lang": "fr"})
     took = time.perf_counter() - began
     if not reply.get("ok") or not reply.get("pcm"):
         sys.exit(f"no sound for {line!r}")
@@ -140,19 +161,20 @@ for line in [*LINES, PHONE]:
     speeds.append(seconds / took)
     replies.append(reply)
 speed = sorted(speeds)[len(speeds) // 2]
-long = french.ask({"text": LONG})
+long = french.ask({"text": LONG, "lang": "fr"})
 long_seconds = len(base64.b64decode(long.get("pcm", ""))) / 2 / long.get("rate", 1)
-word = french.ask({"text": "a" * 150})  # one word with no place to cut it
+word = french.ask({"text": "a" * 150, "lang": "fr"})  # one word with no place to cut it
 memory = peak_mb(french)
-print(f"loading {french.loading:.1f} s, speed {speed:.1f}x real time (slowest {min(speeds):.1f}x), slowest line {slowest:.1f} s, memory {memory:.0f} MB")
+print(f"loading {loading:.1f} s, speed {speed:.1f}x real time (slowest {min(speeds):.1f}x), slowest line {slowest:.1f} s, memory {memory:.0f} MB")
 check("French is faster than real time", speed > 1)
 check("the French process stays under 1300 MB", 0 < memory < 1300)
 # 800 characters are about 50 s of speech: a line cut short would be far under half of it.
 check(f"a line of {len(LONG)} characters is read to its end ({long_seconds:.0f} s of sound)", long.get("ok") and long_seconds > 25)
 check("a word of 150 letters is read", word.get("ok") and word.get("pcm"))
-check("a line with nothing to say gives no sound", french.ask({"text": " ... "}).get("pcm") == "")
-check("a voice that is not there fails alone", french.ask({"text": "Oui.", "voice": "../voices/estelle"}) == {"ok": False})
-check("a request that is no line fails alone", french.ask({"text": 5}) == {"ok": False} and french.ask({"text": "Oui."}).get("ok"))
+check("a line with nothing to say gives no sound", french.ask({"text": " ... ", "lang": "fr"}).get("pcm") == "")
+check("a voice that is not there fails alone", french.ask({"text": "Oui.", "lang": "fr", "voice": "../voices/estelle"}) == {"ok": False})
+check("a language that is not there fails alone", french.ask({"load": "zz"}) == {"ok": False})
+check("a request that is no line fails alone", french.ask({"text": 5, "lang": "fr"}) == {"ok": False} and french.ask({"text": "Oui.", "lang": "fr"}).get("ok"))
 for lang, lines in WHICH.items():
     wrong = [line for line in lines if french.ask({"which": line}).get("lang") != lang]
     check(f"{len(lines)} lines are told as {lang} {wrong or ''}", not wrong)
@@ -165,8 +187,14 @@ english.ask({"text": "The tests pass, and the build is green again."})
 for line, reply in zip(LINES, replies):
     heard = cohere.ask({"pcm": base64.b64encode(pcm16k(reply)).decode("ascii")}).get("text", "")
     check(f"{line!r} was heard as {heard!r}", numbers(heard) == numbers(line))
-held = [memory, peak_mb(english), peak_mb(cohere)]
-print(f"memory with French, English and the hearing loaded: {' + '.join(f'{m:.0f}' for m in held)} = {sum(held):.0f} MB")
+# Two languages in one process, as a talk that goes from one to the other has them.
+both = Worker(sys.executable, "-c", TWICE, ENGINES, os.path.join(RUNTIME, "pocket"), FIRST)
+two = peak_mb(both)
+both.end()
+held = [two, peak_mb(english), peak_mb(cohere)]
+print(f"memory with one language {memory:.0f} MB; with two, English and the hearing: {' + '.join(f'{m:.0f}' for m in held)} = {sum(held):.0f} MB")
+# So that a computer with 8 GB keeps more than half of it for everything else.
+check("all of it stays under 3000 MB", min(held) > 0 and sum(held) < 3000)
 english.end()
 cohere.end()
 sys.exit(1 if failed else 0)

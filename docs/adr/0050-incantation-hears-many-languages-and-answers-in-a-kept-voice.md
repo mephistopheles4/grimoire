@@ -13,8 +13,9 @@ the language just spoken when a kept voice speaks it, and otherwise in the main
 voice's language, and the delivery tells the chat which.
 
 **French** is the second language that Wisp speaks (GRIM-823), when the person has
-added it. The delivery then says `spoken fr answer fr`. The line's own words choose
-the voice, and no setting pins it: `py3langid` tells French from English, and a line
+added it, and the first of those that Kyutai's voices can speak: the code takes any
+of them as data, by the same rules. The delivery then says `spoken fr answer fr`. The line's own words choose
+the voice, and no setting pins it: `py3langid` tells French from English and from each other language added, and a line
 of four words or fewer, too short to tell, goes by the language last heard. One
 voice reads a whole line. When French can't speak, Wisp says so once and answers in
 English.

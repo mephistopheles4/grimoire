@@ -1,19 +1,19 @@
-// Which language the listener speaks (GRIM-823; ADR 0050): the voice of each line, French's
-// loading at the first French turn, and what happens when it can't speak. Until that turn every line is English and no
-// French process runs. The engine holds the French part as `french()`: null without one.
+// Which language the listener speaks (GRIM-823; ADR 0050): the voice of each line, the loading of a language at its first
+// turn, and what happens when it can't speak. Until the first turn in an added language every line is English and no
+// process runs. `lang` is a language's code everywhere here.
 import { answerFor, voiceLanguage } from '../lib.mjs';
-import { furthestVoice } from '../french-voices.mjs';
-import { FRENCH_LOST, FRENCH_PROGRESS } from '../french-words.mjs';
+import { LANGUAGES, furthestVoice, lostLine } from '../languages/index.mjs';
 
 // A line of this many words or fewer goes by the language last heard: too short to tell by its words.
 const SHORT = 4;
 const wordsOf = text => text.toLowerCase().match(/[\p{L}\p{N}]+(?:[.-][\p{L}\p{N}]+)*['’]?/gu) ?? [];
-const FRENCH_ONLY = new Set("le la les un une des du je tu il elle nous vous est sont et ou que qui pas ne dans pour avec sur c' j' l' d' n' qu' s'".split(' '));
 const ENGLISH_ONLY = new Set("the is are was i i' you it to of and in for my your we have has do not with that this there done".split(' '));
+const smallWords = new Map(LANGUAGES.map(language => [language.code, new Set(language.small.split(' '))]));
 const countOf = (text, small) => wordsOf(text).filter(word => small.has(word.replace('’', "'"))).length;
-/** Without the French worker, which tells the two apart: is this line French? Two of its small words say so. */
-export const looksFrench = text => countOf(text, FRENCH_ONLY) >= 2;
+/** Without the worker, which tells the languages apart: is this line in that one? Two of its small words say so. */
+export const looksLike = (lang, text) => countOf(text, smallWords.get(lang)) >= 2;
 const looksEnglish = text => countOf(text, ENGLISH_ONLY) > 0;
+const dataOf = lang => LANGUAGES.find(language => language.code === lang);
 
 // `voice` holds what is never replaced, so it may be taken apart; `state` in it may not. `parts` is not full yet when this
 // runs: write `parts.<part>.<function>()` where it is used, and never take one out up here.
@@ -21,93 +21,105 @@ export function makeLanguages(voice, parts) {
   const { clock, knobs, room, state } = voice;
 
   let last = null; // the language last heard
-  let loading = null; // from the first French turn on
-  let isReady = false;
-  let isLost = false; // French can't speak until the next start
-  let isTold = false; // and the person has heard so
-  const toldFrench = new Set(); // the chats, by key, whose last delivery told them to answer in French
-  const voices = new Map(); // the French voice of each joined chat, by its key
+  const loading = new Map(); // by language, from its first turn on
+  const ready = new Set();
+  const lost = new Set(); // can't speak until the next start
+  const saidLost = new Set(); // and the person has heard so
+  const told = new Map(); // by a chat's key: the language that its last delivery told it to answer in
+  const voices = new Map(); // by language: the voice of each joined chat, by its key
   const progress = { job: null, count: 0, at: 0, next: 0 };
 
-  const french = () => state.engine.french?.() ?? null;
+  const pocket = () => state.engine.pocket?.() ?? null;
+  const partOf = lang => pocket()?.languages.find(language => language.code === lang);
   /** Can a line be said in this language, beside the main voice's? */
-  const speaks = lang => lang === 'fr' && !isLost && french()?.isWhole === true;
-  const isFrench = () => last === 'fr' && speaks('fr');
+  const speaks = lang => !lost.has(lang) && partOf(lang)?.isWhole === true;
+  /** The added languages that a line can be said in. */
+  const others = () => (pocket()?.languages ?? []).map(language => language.code).filter(speaks);
+  /** The language of the talk now. */
+  const talksIn = () => (last !== null && speaks(last) ? last : 'en');
 
-  const lose = () => {
-    if (isLost || state.finished) return;
-    isLost = true;
-    isReady = false;
-    tell();
-  };
-  // A muted voice, or a person who talks on, can keep it from playing: the next French turn tries again.
-  const tell = () => parts.speak.sayOwn(FRENCH_LOST, () => isTold, { starts: () => (isTold = true) });
-  const load = async part => {
-    if (!(await part.load().catch(() => false))) return lose();
+  // One that can't speak is lost alone; with the worker over, all are.
+  const lose = lang => {
     if (state.finished) return;
-    isReady = true;
-    // Each is made alone, after the one before, so the first line waits for one of them at most.
-    parts.cues.makeFrench().then(() => parts.askTurn.prepare()).catch(() => {});
+    const gone = pocket().isOver() ? others() : [lang].filter(code => !lost.has(code));
+    if (!gone.length) return;
+    for (const code of gone) {
+      lost.add(code);
+      ready.delete(code);
+    }
+    tell(gone.includes(lang) ? lang : gone.find(code => loading.has(code)) ?? gone[0]);
   };
-  /** A turn that is kept. The first French one loads the voice. */
+  // A muted voice, or a person who talks on, can keep it from playing: the next turn in that language tries again.
+  const tell = lang => parts.speak.sayOwn(lostLine(dataOf(lang)), () => saidLost.has(lang), { starts: () => saidLost.add(lang) });
+  const load = async lang => {
+    if (!(await pocket().load(lang).catch(() => false))) return lose(lang);
+    if (state.finished) return;
+    ready.add(lang);
+    // Each is made alone, after the one before, so the first line waits for one of them at most.
+    parts.cues.makeIn(lang).then(() => parts.askTurn.prepare()).catch(() => {});
+  };
+  const loaded = lang => {
+    if (!loading.has(lang)) loading.set(lang, load(lang));
+    return loading.get(lang);
+  };
+  /** A turn that is kept. The first one in an added language loads its voice. */
   const heard = lang => {
     if (lang === null) return;
-    if (isReady && french().isOver()) lose();
+    if (loading.size && pocket().isOver()) lose(lang);
     last = lang;
-    if (lang !== 'fr') return;
-    if (isLost && !isTold) return tell();
-    if (loading || isLost) return;
-    const part = french();
+    const part = partOf(lang);
     if (!part) return;
-    if (part.isWhole) loading = load(part);
-    else lose();
+    if (lost.has(lang)) return void (saidLost.has(lang) || tell(lang));
+    if (part.isWhole) loaded(lang);
+    else lose(lang);
   };
 
-  /** The languages of a turn, for the answer's. With French here, words said over a line (`isBackchannel`) keep the talk in its language. */
+  /** The languages of a turn, for the answer's. With an added language here, words said over a line (`isBackchannel`) keep the talk in its language. */
   const turnLangs = (lang, isBackchannel) => {
-    if (isBackchannel && speaks('fr')) return last === 'fr' ? ['fr'] : [];
+    if (isBackchannel && others().length) return talksIn() === 'en' ? [] : [last];
     return lang ? [lang] : [];
   };
 
   // The room's own chat has the picked voice, and each other one the voice furthest in pitch from those in use.
-  const voiceOf = by => {
-    const { voice: picked, voices: here } = french();
+  const voiceOf = (by, lang) => {
+    const { voice: picked, voices: here } = partOf(lang);
     if (by === 'room') return picked;
-    if (!voices.has(by)) {
-      for (const key of voices.keys()) if (!room.joined.has(key)) voices.delete(key);
-      voices.set(by, furthestVoice(here, [picked, ...voices.values()]) ?? picked);
+    if (!voices.has(lang)) voices.set(lang, new Map());
+    const own = voices.get(lang);
+    if (!own.has(by)) {
+      for (const key of own.keys()) if (!room.joined.has(key)) own.delete(key);
+      own.set(by, furthestVoice(dataOf(lang), here, [picked, ...own.values()]) ?? picked);
     }
-    return voices.get(by);
+    return own.get(by);
   };
-  /** A line in a chat's French voice, or null. */
-  const sayFrench = async (text, by) => {
-    await loading;
-    if (!isReady) return null;
-    const wav = await french().say(text, voiceOf(by));
-    if (french().isOver()) lose();
+
+  /** A text in one chat's voice for that language, or null. `own` is its English voice, none for the room's own chat. */
+  const say = async (text, { by, voice: own }, lang) => {
+    if (lang === 'en') return own ? state.engine.synthesize(text, own) : state.engine.synthesize(text);
+    if (!speaks(lang)) return null;
+    await loaded(lang);
+    if (!ready.has(lang)) return null;
+    const wav = await pocket().say(text, lang, voiceOf(by, lang));
+    if (pocket().isOver()) lose(lang);
     return wav;
   };
 
-  /** A text in one chat's voice for that language. `own` is its English voice, none for the room's own chat. */
-  const say = async (text, { by, voice: own }, lang) => {
-    if (lang === 'fr') return sayFrench(text, by);
-    return own ? state.engine.synthesize(text, own) : state.engine.synthesize(text);
-  };
-
-  // The language of a line, by its own words, or null for a French one that nobody can say.
+  // The language of a line, by its own words, or null for one that no voice here can say.
   const languageOf = async ({ by, text }) => {
     if (by === null) return 'en';
-    // With French lost, the English voice still gets what looks English. A chat that was told to answer in French may still
-    // do so, until its next delivery: then a line has to show that it is English.
-    const withoutFrench = () => (isLost && (looksFrench(text) || (toldFrench.has(by) && !looksEnglish(text))) ? null : 'en');
-    if (!loading) return withoutFrench();
-    await loading;
-    if (isReady) {
-      const lang = wordsOf(text).length <= SHORT ? last : await french().which(text);
-      if (!french().isOver()) return lang === 'fr' ? 'fr' : 'en';
-      lose();
+    // With a language lost, the English voice still gets what looks English. A chat that was told to answer in that
+    // language may still do so, until its next delivery: then a line has to show that it is English.
+    const withoutWorker = () => ([...lost].some(lang => looksLike(lang, text)) || (lost.has(told.get(by)) && !looksEnglish(text)) ? null : 'en');
+    if (!loading.size) return withoutWorker();
+    await Promise.all(loading.values());
+    if (ready.size) {
+      const isShort = wordsOf(text).length <= SHORT;
+      const lang = isShort ? last : await pocket().which(text);
+      if (pocket().isOver()) lose(last);
+      else if (speaks(lang)) return lang;
+      else if (!isShort && lost.has(lang)) return null;
     }
-    return withoutFrench();
+    return withoutWorker();
   };
   /** The audio of a line, in the voice that its words ask for, or null. `line.lang` says which that was. */
   const make = async line => {
@@ -116,17 +128,18 @@ export function makeLanguages(voice, parts) {
   };
 
   /** A chat gets a delivery, which tells it to answer in this language. */
-  const told = (by, lang) => void (lang === 'fr' ? toldFrench.add(by) : toldFrench.delete(by));
+  const tells = (by, lang) => void told.set(by, lang);
   /** The language to answer in, for the turns' languages. */
-  const answerIn = langs => answerFor(langs, voiceLanguage(state.settings.profile), speaks('fr') ? ['fr'] : []);
+  const answerIn = langs => answerFor(langs, voiceLanguage(state.settings.profile), others());
 
-  // The French progress lines: the first at the first progress check, the next a minute later, then one every two minutes, even
-  // when the step changes. A line of the chat's or a turn heard begins another job.
-  /** The French progress line that is due now, or null. */
-  const progressDue = job => {
+  // The progress lines of an added language: the first at the first progress check, the next a minute later, then one every
+  // two minutes, even when the step changes. A line of the chat's or a turn heard begins another job.
+  /** The progress line that is due now in that language, or null. */
+  const progressDue = (job, lang) => {
     if (progress.job !== job) Object.assign(progress, { job, count: 0 });
-    const gap = [0, knobs.frenchAgainMs, knobs.frenchLaterMs][Math.min(progress.count, 2)];
-    return clock() - progress.at >= gap || progress.count === 0 ? FRENCH_PROGRESS[progress.next % FRENCH_PROGRESS.length] : null;
+    const gap = [0, knobs.stillAgainMs, knobs.stillLaterMs][Math.min(progress.count, 2)];
+    const lines = dataOf(lang).words.progress;
+    return clock() - progress.at >= gap || progress.count === 0 ? lines[progress.next % lines.length] : null;
   };
   const progressSaid = () => {
     progress.count++;
@@ -134,5 +147,5 @@ export function makeLanguages(voice, parts) {
     progress.at = clock();
   };
 
-  return { speaks, isFrench, isReady: () => isReady, heard, turnLangs, say, sayFrench, make, answerIn, told, progressDue, progressSaid };
+  return { speaks, others, talksIn, ready: () => [...ready], heard, turnLangs, say, make, answerIn, tells, progressDue, progressSaid };
 }

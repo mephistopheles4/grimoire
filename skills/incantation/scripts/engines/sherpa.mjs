@@ -13,8 +13,9 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { VOICES, frenchVoicePath, hearingOf, isProfile, phononVoiceId, stateDir, voiceFile } from '../lib.mjs';
-import { frenchDir, frenchPython, frenchState, frenchVoices } from '../runtime/french.mjs';
+import { VOICES, hearingOf, isProfile, phononVoiceId, stateDir, voiceFile, pickedVoicePath } from '../lib.mjs';
+import { LANGUAGES } from '../languages/index.mjs';
+import { languageState, pocketDir, pocketPython, voicesHere } from '../runtime/pocket.mjs';
 import { checkRuntime, filesHere, platformKey, pythonExe, runtimeDir, workerEnv } from '../runtime/install.mjs';
 import { WORKERS, decodeWith, recognizerConfig, recognizerPool, threadWorker } from './parakeet.mjs';
 
@@ -59,7 +60,7 @@ const inThreadWorker = (sherpa, dir) => () => {
   return worker;
 };
 const PHONON_WORKER = fileURLToPath(new URL('./phonon-worker.py', import.meta.url));
-const FRENCH_WORKER = fileURLToPath(new URL('./french-worker.py', import.meta.url));
+const POCKET_WORKER = fileURLToPath(new URL('./pocket-worker.py', import.meta.url));
 const COHERE_WORKER = fileURLToPath(new URL('./cohere-worker.py', import.meta.url));
 
 // One long-running Python worker; replies come back in order, one JSON line
@@ -133,50 +134,62 @@ const phononWorker = (voice, o) => {
   return { ready: w.ready, say: (text, other) => w.ask(other ? { text, voice: other } : { text }), close: w.close };
 };
 
-/** How long French may take to load, and to answer one request: the longest line takes about 13 s on a fast computer. */
-const FRENCH_MS = Object.freeze({ load: 60_000, ask: 80_000 });
+/** How long a language may take to load, and to answer one request, from the moment that the one before it is answered: the
+ *  longest line takes about 13 s on a fast computer, and its language may have to load again first. */
+const POCKET_MS = Object.freeze({ load: 60_000, ask: 80_000 });
 const LATE = Symbol('late');
 const within = (promise, ms) => {
   let timer;
   return Promise.race([promise, new Promise(res => (timer = setTimeout(res, ms, LATE)))]).finally(() => clearTimeout(timer));
 };
-// French beside the main voice (GRIM-823): a worker of its own, from its own folder, started by `load` and never before. One that
-// does not answer in time is ended, and `isOver` says so. `isWhole` is false for a part that is damaged: it can't speak.
-function frenchPart(o, { voices, isWhole, times }) {
-  const picked = (() => {
+// The languages beside the main voice (GRIM-823): one worker for them all, from its own folder, started by the first `load`
+// and never before. One that does not answer in time is ended, and `isOver` says so. `languages` are those on disk, each
+// { id, code, voices, isWhole }: one that is not whole is damaged, and can't speak.
+function pocketPart(o, languages) {
+  const pickedFor = code => {
     try {
-      return readFileSync(frenchVoicePath(o.home), 'utf8').trim();
+      return readFileSync(pickedVoicePath(o.home, code), 'utf8').trim();
     } catch {
       return null;
     }
-  })();
-  const voice = voices.includes(picked) ? picked : voices[0];
+  };
+  const here = languages.map(language => {
+    const picked = pickedFor(language.code);
+    return { ...language, voice: language.voices.includes(picked) ? picked : language.voices[0] };
+  });
   let w = null;
   let isEnded = false;
   const end = () => {
     isEnded = true;
     w?.close();
   };
-  const ask = async request => {
-    const answer = await within(w.ask(request), times.ask);
+  let before = Promise.resolve();
+  const ask = (request, ms) => (before = before.then(() => askNow(request, ms)));
+  const askNow = async (request, ms = POCKET_MS.ask) => {
+    if (isEnded) return null;
+    const answer = await within(w.ask(request), ms);
     if (answer !== LATE) return answer;
     end();
     return null;
   };
   return {
-    isWhole, voice, voices,
+    languages: here,
     isOver: () => isEnded || w?.isOver() === true,
-    async load() {
-      w = lineWorker(FRENCH_WORKER, [frenchDir(o.home), voice], o);
-      const isReady = await within(w.ready.then(() => true, () => false), times.load);
-      if (isReady !== true) end();
-      return isReady === true;
+    async load(code) {
+      if (isEnded) return false;
+      w ??= lineWorker(POCKET_WORKER, [pocketDir(o.home), JSON.stringify(here.filter(l => l.isWhole).map(({ id, code, voice }) => ({ id, code, voice })))], o);
+      const isUp = await within(w.ready.then(() => true, () => false), POCKET_MS.load);
+      if (isUp !== true) {
+        end();
+        return false;
+      }
+      return (await ask({ load: code }, POCKET_MS.load)) !== null;
     },
-    /** `fr` or `en`, or null. */
+    /** The language of a line, English or one of these, or null. */
     which: async text => (await ask({ which: text }))?.lang ?? null,
-    async say(text, id = voice) {
+    async say(text, code, id = here.find(l => l.code === code).voice) {
       const clean = normalizeSpeech(text);
-      return clean ? wavOf(await ask({ text: clean, voice: id })) : null;
+      return clean ? wavOf(await ask({ text: clean, lang: code, voice: id })) : null;
     },
     close: end,
   };
@@ -234,9 +247,8 @@ function wavOf(r) {
 }
 
 // `load` loads the addon, `spawn` starts a worker, `exists` checks a file: all
-// replaceable by a test, as `frenchOf` (the pins of French) and `frenchMs` (its time limits) are. Everything else comes
-// from the settings and the home.
-export function makeEngine({ profile, hearing, home = homedir(), platform = process.platform, arch = process.arch, env = process.env, load, spawn = nodeSpawn, exists = existsSync, pins, workers = WORKERS, ttsOnly = false, frenchOf = {}, frenchMs } = {}) {
+// replaceable by a test, as `pocketOf` (the languages beside English and their pins) is. Everything else comes from the settings and the home.
+export function makeEngine({ profile, hearing, home = homedir(), platform = process.platform, arch = process.arch, env = process.env, load, spawn = nodeSpawn, exists = existsSync, pins, workers = WORKERS, ttsOnly = false, pocketOf = {} } = {}) {
   let sherpa = null;
   let asr = null; // the recognizer pool
   const key = platformKey(platform, arch);
@@ -261,19 +273,21 @@ export function makeEngine({ profile, hearing, home = homedir(), platform = proc
     if (phonon) return;
     phonon = phononWorker(phononVoice, { python: pythonExe(home, platform), home, spawn, env, platform });
   };
-  // Only Cohere hears French. The part can't change while voice is on, so it is looked at once.
-  let french;
-  const findFrench = () => {
+  // Only Cohere hears more than English. What is on disk can't change while voice is on, so it is looked at once.
+  let pocket;
+  const findPocket = () => {
     if (ttsOnly || model !== 'cohere') return null;
-    let is = 'damaged';
-    let voices = [];
-    try {
-      is = frenchState(home, key, frenchOf);
-      voices = frenchVoices(home, frenchOf.pins);
-    } catch {} // one that can't be read is damaged: it never keeps voice from starting
-    if (is === 'absent') return null;
-    const o = { python: frenchPython(home, platform), home, spawn, env, platform };
-    return frenchPart(o, { voices, isWhole: is !== 'damaged' && voices.length > 0 && exists(o.python), times: { ...FRENCH_MS, ...frenchMs } });
+    const python = pocketPython(home, platform);
+    const here = (pocketOf.languages ?? LANGUAGES).flatMap(language => {
+      let is = 'damaged';
+      let voices = [];
+      try {
+        is = languageState(home, key, language, pocketOf);
+        voices = voicesHere(home, language);
+      } catch {} // one that can't be read is damaged: it never keeps voice from starting
+      return is === 'absent' ? [] : [{ id: language.id, code: language.code, voices, isWhole: is !== 'damaged' && voices.length > 0 && exists(python) }];
+    });
+    return here.length ? pocketPart({ python, home, spawn, env, platform }, here) : null;
   };
   const samplesOf = pcm => {
     const n = Math.floor(pcm.length / 2);
@@ -319,17 +333,17 @@ export function makeEngine({ profile, hearing, home = homedir(), platform = proc
     async warm() {
       const began = performance.now();
       loadModels();
-      this.french(); // reads every file's size, so not at the first French turn
+      this.pocket(); // reads every file's size, so not at the first turn in an added language
       await phonon.ready;
       if ((await asr.warmAll(samplesOf(Buffer.alloc(RATE * 2)))).includes(null)) throw new Error('warm');
       return Math.round(performance.now() - began);
     },
-    /** The French part (`frenchPart`), or null without one, or with a model that hears English alone. */
-    french: () => (french ??= { part: findFrench() }).part,
+    /** The languages beside English (`pocketPart`), or null without one, or with a model that hears English alone. */
+    pocket: () => (pocket ??= { part: findPocket() }).part,
     close() {
       asr?.close();
       phonon?.close();
-      french?.part?.close();
+      pocket?.part?.close();
     },
     // In the voice the engine was made for, or in `other`'s, a profile whose file is on disk (GRIM-622).
     async synthesize(text, other) {

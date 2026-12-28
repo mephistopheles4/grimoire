@@ -668,7 +668,7 @@ The script asks the npm registry, so the check script does not run it; run
 
 The same job then runs `node scripts/python-audit.mts`, which runs
 [OSV-Scanner](https://github.com/google/osv-scanner) over the
-`skills/incantation/scripts/runtime/lock-*.txt` files, five for the voice (GRIM-571) and four for French (GRIM-823), and
+`skills/incantation/scripts/runtime/lock-*.txt` files, five for the voice (GRIM-571) and four for the languages beside English (GRIM-823), and
 `tests/container/skillspector-deps.txt` (GRIM-576). It only reads
 the pins, so Linux covers every system, and it resolves nothing, so it reads what is
 installed. The bar is the npm audit's: GitHub's own

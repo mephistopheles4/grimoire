@@ -86,7 +86,7 @@ export function makeJoined(voice, parts) {
     lanes[key].heard = [];
     lanes[key].cut = null;
     state.links.get(key).send(turn);
-    parts.languages.told(key, turn.language?.[1]);
+    parts.languages.tells(key, turn.language?.[1]);
     if (isShown) holder?.joined?.({ turn: { to: room.joined.get(key).name, text: turn.heard, tag: tag ?? null, isHanded: turn.handed !== null } });
     parts.show.writeJoined();
   };

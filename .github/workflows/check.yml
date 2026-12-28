@@ -231,7 +231,7 @@ jobs:
           elif [ "$EVENT" = pull_request ]; then
             if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
               run=true
-            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs|french-voices\.mjs|engines/sherpa\.mjs|engines/french\.yaml)|tests/incantation-dip-live\.py|tests/incantation-french-(live\.mts|live\.py|words\.py)|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
+            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs|languages/.*|engines/sherpa\.mjs|engines/pocket/.*)|tests/incantation-dip-live\.py|tests/incantation-(pocket-live\.mts|pocket-live\.py|spoken-[a-z]+\.py)|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
               run=true
             fi
           fi
@@ -310,7 +310,7 @@ jobs:
       # hears back, its speed and memory printed, then removed. About 500 MB each time.
       - name: French is added, speaks and is removed
         if: steps.runtime.outputs.run == 'true'
-        run: node tests/incantation-french-live.mts
+        run: node tests/incantation-pocket-live.mts
 
   linux-mod:
     # About 3x its time; a hang ends here, not at GitHub's 6 h (GRIM-331).
@@ -487,7 +487,7 @@ jobs:
       # runner's OS, so another OS would report the same advisories again.
       #
       # scripts/python-audit.mts does the same for the voice runtime's
-      # Python lock files (GRIM-571), French's own included, one per system, and for SkillSpector's list
+      # Python lock files (GRIM-571), the added languages' included, one per system, and for SkillSpector's list
       # (GRIM-576), all read here.
       #
       # Each runs even when a step before it failed, so one run names every
@@ -591,7 +591,7 @@ jobs:
           elif [ "$EVENT" = pull_request ]; then
             if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
               run=true
-            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs|french-voices\.mjs|engines/sherpa\.mjs|engines/french\.yaml)|tests/incantation-dip-live\.py|tests/incantation-french-(live\.mts|live\.py|words\.py)|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
+            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs|languages/.*|engines/sherpa\.mjs|engines/pocket/.*)|tests/incantation-dip-live\.py|tests/incantation-(pocket-live\.mts|pocket-live\.py|spoken-[a-z]+\.py)|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
               run=true
             fi
           fi
@@ -659,7 +659,7 @@ jobs:
       # hears back, its speed and memory printed, then removed. About 500 MB each time.
       - name: French is added, speaks and is removed
         if: steps.runtime.outputs.run == 'true'
-        run: node tests/incantation-french-live.mts
+        run: node tests/incantation-pocket-live.mts
 
       # **The listener's macOS plumbing**, with real processes: the listener's
       # tests on darwin, the recorder's stop with a real child, and the steady
@@ -802,7 +802,7 @@ jobs:
           elif [ "$EVENT" = pull_request ]; then
             if ! names=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD); then
               run=true
-            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs|french-voices\.mjs|engines/sherpa\.mjs|engines/french\.yaml)|tests/incantation-dip-live\.py|tests/incantation-french-(live\.mts|live\.py|words\.py)|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
+            elif grep -qE '^(skills/incantation/scripts/(runtime/.*|listener/.*|engines/[^/]*-worker\.py|setup\.mjs|stream\.mjs|listen\.mjs|dip\.mjs|wizard\.mjs|languages/.*|engines/sherpa\.mjs|engines/pocket/.*)|tests/incantation-dip-live\.py|tests/incantation-(pocket-live\.mts|pocket-live\.py|spoken-[a-z]+\.py)|tests/incantation-recorder\.test\.mts|\.github/workflows/check\.yml)$' <<< "$names"; then
               run=true
             fi
           fi
@@ -820,7 +820,7 @@ jobs:
           test "$(grep -cE '^(addon|hearing|detector|python|turn|phonon) ok$' "$RUNNER_TEMP/install.txt")" = 6
       - name: French is added, speaks and is removed
         if: steps.runtime.outputs.run == 'true'
-        run: node tests/incantation-french-live.mts
+        run: node tests/incantation-pocket-live.mts
 
   windows-mod:
     # About 3x its time; a hang ends here, not at GitHub's 6 h (GRIM-331).

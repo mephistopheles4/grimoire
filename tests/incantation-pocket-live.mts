@@ -1,18 +1,18 @@
-// The French part, for real, on the machine it runs on: check.yml runs this on Linux, macOS and Windows after
+// A language beside English, for real, on the machine it runs on: check.yml runs this on Linux, macOS and Windows after
 // `runtime install cohere`. It adds French through setup.mjs, holds the plan's size to what is on disk, speaks and hears
 // the number lines back, then removes French and checks that the English runtime is whole.
 //
-//   node tests/incantation-french-live.mts
+//   node tests/incantation-pocket-live.mts
 //
-// It downloads about 500 MB into ~/.grimoire/incantation/runtime/french, so it runs in CI alone: it refuses elsewhere.
+// It downloads about 500 MB into ~/.grimoire/incantation/runtime/pocket, so it runs in CI alone: it refuses elsewhere.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { FRENCH_VOICES } from '../skills/incantation/scripts/french-voices.mjs';
+import { FRENCH } from '../skills/incantation/scripts/languages/french.mjs';
 import { makeEngine } from '../skills/incantation/scripts/engines/sherpa.mjs';
-import { frenchDir, frenchPython } from '../skills/incantation/scripts/runtime/french.mjs';
+import { pocketDir, pocketPython } from '../skills/incantation/scripts/runtime/pocket.mjs';
 import { pythonExe, runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
 
 const home = homedir();
@@ -37,22 +37,22 @@ const said = Number(/on disk about (\d+) MB/.exec(setup('plan', 'french'))?.[1])
 const began = Date.now();
 // In this order: the cost and the hosts, then the download, then the result.
 if (!/^total download [^]*^hosts [^]*^fetched french [^]*^french ok$/m.test(setup('add', 'french'))) throw new Error('add did not show its cost, fetch and end `french ok`, in that order');
-const got = Math.round(bytesIn(frenchDir(home)) / 1e6);
+const got = Math.round(bytesIn(pocketDir(home)) / 1e6);
 console.log(`added in ${Math.round((Date.now() - began) / 1000)} s, ${got} MB on disk, the plan said ${said} MB`);
-const python = frenchPython(home);
-run(python, ['-I', 'tests/incantation-french-words.py', join(engines, 'french-worker.py')]);
-run(python, ['-I', 'tests/incantation-french-live.py', engines, runtimeDir(home), pythonExe(home), FRENCH_VOICES[0].id]);
+const python = pocketPython(home);
+run(python, ['-I', 'tests/incantation-spoken-fr.py', join(engines, 'pocket', 'spoken_fr.py')]);
+run(python, ['-I', 'tests/incantation-pocket-live.py', engines, runtimeDir(home), pythonExe(home), FRENCH.voices[0].id]);
 // As a conversation has it: the listener's own engine starts the worker, tells the languages apart and gets the sound.
 const engine = makeEngine({ profile: 'everly', hearing: 'cohere' } as object);
-const french = engine.french();
-if (!french?.isWhole || !(await french.load())) throw new Error('the engine does not load French');
+const french = engine.pocket();
+if (!french?.languages[0].isWhole || !(await french.load('fr'))) throw new Error('the engine does not load French');
 const heard = [await french.which('Les tests sont finis et tout est au vert.'), await french.which('The tests are done and the build is green.')];
 if (heard.join() !== 'fr,en') throw new Error(`the engine takes the two languages for ${heard}`);
-if (((await french.say('Les tests sont finis.'))?.length ?? 0) < 24_000) throw new Error('the engine gives no sound for a French line');
+if (((await french.say('Les tests sont finis.', 'fr'))?.length ?? 0) < 24_000) throw new Error('the engine gives no sound for a French line');
 engine.close();
 if (!/^french ok$/m.test(setup('verify'))) throw new Error('verify does not name French');
 setup('remove', 'french');
-if (['french', 'french.next', 'french.old'].some(name => existsSync(join(runtimeDir(home), name)))) throw new Error('a French folder is left');
+if (existsSync(pocketDir(home))) throw new Error('a folder of the languages is left');
 if (/french/.test(setup('verify'))) throw new Error('verify still names French');
 // Not true for a plan with no size either, as when French was there before the add.
-if (!(Math.abs(got - said) <= said * 0.1)) throw new Error(`french-pins.mjs says ${said} MB on disk, and it is ${got} MB`);
+if (!(Math.abs(got - said) <= said * 0.1)) throw new Error(`pocket-pins.mjs says ${said} MB on disk, and it is ${got} MB`);

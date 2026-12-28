@@ -10,7 +10,7 @@
 //   node setup.mjs runtime plan | install | verify [parakeet | cohere]
 //                                                       the speech runtime (docs/spec/incantation/03-modules.md), with the
 //                                                       hearing model named, else the settings' (incantation C59)
-//   node setup.mjs runtime plan | add | remove french   the French voice: what it costs, fetch it, delete it (GRIM-823)
+//   node setup.mjs runtime plan | add | remove <language>   a language beside English, such as french: what it costs, fetch it, delete it (GRIM-823)
 //   node setup.mjs wizard <act> ...                    the voice page's setup wizard, in JSON (incantation C57; wizard.mjs)
 //   node setup.mjs name [<8 hex>]                       prints the voice's name, or sets it from observe/name-<8 hex>.txt (incantation C45)
 
@@ -21,7 +21,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
 import { HEARING, checkRuntime, findUv, installRuntime, planRuntime, platformKey, verifyRuntime } from './runtime/install.mjs';
-import { addFrench, frenchState, planFrench, removeFrench, verifyFrench } from './runtime/french.mjs';
+import { LANGUAGES } from './languages/index.mjs';
+import { addLanguage, holdLanguages, languageState, planLanguage, removeLanguage, verifyLanguage } from './runtime/pocket.mjs';
 import { ask, readChannel } from './listen.mjs';
 import { listDevices, listingLines, resolveRecorder, stampOf } from './capture/ffmpeg.mjs';
 import { loadEngine } from './engines/index.mjs';
@@ -32,16 +33,12 @@ import { DEFAULT_NAME, SETTINGS_DEFAULTS, SETTINGS_KEYS, hearingOf, cleanCueText
 // A refusal says what failed, then on a NEXT line what to do instead (AGENTS.md, "Refusals").
 export const LINES = {
   phoneOff: 'setup: multiplayer is off, or nothing listens.\nNEXT: Type /incantation phone on.',
-  usage: 'usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> [parakeet | cohere] | runtime plan | install | verify [parakeet | cohere] | runtime plan | add | remove french | name [<8 hex>] | settings --stdin | preview --stdin | wizard <act> | phone-link\nNEXT: Run it again as the usage line above shows.',
+  usage: `usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> [parakeet | cohere] | runtime plan | install | verify [parakeet | cohere] | runtime plan | add | remove <${LANGUAGES.map(language => language.id).join(' | ')}> | name [<8 hex>] | settings --stdin | preview --stdin | wizard <act> | phone-link\nNEXT: Run it again as the usage line above shows.`,
   recorder: 'setup: ffmpeg was not found on an absolute PATH entry outside this folder.\nNEXT: See README step 1.',
   devices: 'setup: ffmpeg listed no microphone.\nNEXT: See README step 4.',
   stale: 'setup: the microphone list changed since you listed it.\nNEXT: Run setup.mjs devices again.',
   index: 'setup: there is no microphone with that index.\nNEXT: Use a number that setup.mjs devices lists.',
   runtime: 'setup: the speech runtime is not installed.\nNEXT: Run /incantation install.',
-  voiceOn: 'setup: voice is on, and French cannot be added or removed under it.\nNEXT: Stop voice, then run it again.',
-  frenchAbsent: 'setup: French is not installed, so there is nothing to remove.\nNEXT: To add it, run setup.mjs runtime add french.',
-  frenchStays: 'setup: French could not be deleted: one of its folders is a link, or a file in it is in use.\nNEXT: Stop voice, look at french, french.next and french.old in ~/.grimoire/incantation/runtime, then run setup.mjs runtime remove french again.',
-  frenchDue: 'french left as it is: it is damaged, or older than this release.\nNEXT: Stop voice, then run setup.mjs runtime add french. It shows the download first.',
   profile: 'setup: no Phonon voice with that id.\nNEXT: Run setup.mjs profiles, and use an id it lists.',
   voices: 'setup: no voice is installed.\nNEXT: Run setup.mjs runtime install first.',
   state: "setup: the ~/.grimoire/incantation folder cannot be used: part of it is missing or cannot be made or read, or a file and a folder stand in each other's place.\nNEXT: See README step 3.",
@@ -58,9 +55,18 @@ export const RUNTIME_NEXT = {
   plan: 'NEXT: See README step 1 for what this machine needs, then run setup.mjs runtime plan again.',
   install: 'NEXT: Fix what the lines above name (README step 1 lists what this machine needs), then run setup.mjs runtime install again: it fetches only the parts that are not ok.',
   verify: 'NEXT: Run setup.mjs runtime install to fetch the failed parts again.',
-  french: 'NEXT: See README, "French, only if you add it", for which computers can have it, and step 1 for uv, then run setup.mjs runtime plan french again. The English voice works without it.',
-  add: 'NEXT: Fix what the line above names (README step 1 lists what this machine needs), then run setup.mjs runtime add french again. The English voice works as before.',
 };
+
+// The same for a language beside English.
+export const languageLines = ({ id, name }) => ({
+  voiceOn: `setup: voice is on, and ${name} cannot be added or removed under it.\nNEXT: Stop voice, then run it again.`,
+  busy: 'setup: another add or remove of a language is running.\nNEXT: Wait for it to end, then run it again. When none is running, delete languages.lock in ~/.grimoire/incantation first.',
+  absent: `setup: ${name} is not installed, so there is nothing to remove.\nNEXT: To add it, run setup.mjs runtime add ${id}.`,
+  stays: `setup: ${name} could not be deleted: one of its folders is a link, or a file in it is in use.\nNEXT: Stop voice, look at ${id}, ${id}.next and ${id}.old in ~/.grimoire/incantation/runtime/pocket, then run setup.mjs runtime remove ${id} again.`,
+  due: `${id} left as it is: it is damaged, or older than this release.\nNEXT: Stop voice, then run setup.mjs runtime add ${id}. It shows the download first.`,
+  plan: `NEXT: See README, "Other languages, only if you add them", for which computers can have ${name}, and step 1 for uv, then run setup.mjs runtime plan ${id} again. The English voice works without it.`,
+  add: `NEXT: Fix what the line above names (README step 1 lists what this machine needs), then run setup.mjs runtime add ${id} again. The English voice works as before.`,
+});
 
 // Every fresh `choose` writes this engine.
 export const FRESH_ENGINE = 'sherpa';
@@ -82,17 +88,23 @@ const runUv = (file, args, { cwd, env }) =>
 async function runtimeCommand(args, o, platform) {
   const arch = o.arch ?? process.arch;
   const key = platformKey(platform, arch);
-  const french = { home: o.home, platform, arch, release: o.release, pins: o.frenchPins, lockDir: o.lockDir };
-  if (args[1] === 'french' && args.length === 2 && ['plan', 'add', 'remove'].includes(args[0])) return frenchCommand(args[0], o, french, key);
+  const languages = o.languages ?? LANGUAGES;
+  const pocket = { home: o.home, platform, arch, release: o.release, pins: o.pocketPins, lockDir: o.lockDir };
+  const language = languages.find(({ id }) => id === args[1]);
+  if (language && args.length === 2 && ['plan', 'add', 'remove'].includes(args[0])) return languageCommand(args[0], o, { ...pocket, language }, key);
   if (!['plan', 'install', 'verify'].includes(args[0]) || args.length > 2 || (args.length === 2 && !HEARING.includes(args[1]))) return { lines: [LINES.usage], code: 2 };
   const hearing = args[1] ?? keptHearing(o.home);
   if (args[0] === 'verify') {
     const verified = verifyRuntime({ home: o.home, platform, arch, hearing });
-    const checked = verifyFrench(o.home);
     const lines = verified.code ? [...verified.lines, RUNTIME_NEXT.verify] : verified.lines;
-    if (checked) lines.push(checked.line);
-    if (checked?.code) lines.push(LINES.frenchDue);
-    return { lines, code: verified.code || (checked?.code ?? 0) };
+    let { code } = verified;
+    for (const each of languages) {
+      const checked = verifyLanguage(o.home, each);
+      if (!checked) continue;
+      lines.push(checked.line, ...(checked.code ? [languageLines(each).due] : []));
+      code ||= checked.code;
+    }
+    return { lines, code };
   }
   const find = () => findUv({ platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs });
   if (args[0] === 'plan') {
@@ -101,10 +113,11 @@ async function runtimeCommand(args, o, platform) {
   }
   const tools = { pathValue: o.pathValue, startDir: o.startDir, fs: o.fs, env: o.env ?? process.env, runUv: o.runUv ?? runUv, transport: o.transport, free: o.free, log: o.log };
   const done = await installRuntime({ home: o.home, platform, arch, hearing, release: o.release, pins: o.pins, lockDir: o.lockDir, ...tools });
-  // French is never fetched here: its own add shows what that costs, and which hosts it asks, first.
-  if (['damaged', 'outdated'].includes(frenchState(o.home, key, french))) {
-    o.log?.(LINES.frenchDue);
-    done.lines.push(LINES.frenchDue);
+  // No language is fetched here: its own add shows what that costs, and which hosts it asks, first.
+  for (const each of languages) {
+    if (!['damaged', 'outdated'].includes(languageState(o.home, key, each, pocket))) continue;
+    o.log?.(languageLines(each).due);
+    done.lines.push(languageLines(each).due);
   }
   if (done.code) o.log?.(RUNTIME_NEXT.install);
   return { lines: o.log ? [] : done.code ? [...done.lines, RUNTIME_NEXT.install] : done.lines, code: done.code };
@@ -114,25 +127,39 @@ async function runtimeCommand(args, o, platform) {
 const isVoiceOn = async home => (await ask(readChannel(home), 'ping', 2000)) === 'alive\n';
 
 // The command is the person's yes to the download, as `runtime install` is, and its cost comes first.
-async function frenchCommand(act, o, french, key) {
-  const plan = () => planFrench({ ...french, uv: findUv({ platform: french.platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs }) });
+async function languageCommand(act, o, asked, key) {
+  const { language } = asked;
+  const says = languageLines(language);
+  const plan = () => planLanguage({ ...asked, uv: findUv({ platform: asked.platform, pathValue: o.pathValue, startDir: o.startDir, home: o.home, fs: o.fs }) });
   if (act === 'plan') {
     const planned = plan();
-    return { lines: planned.ok ? planned.lines : [...planned.lines, RUNTIME_NEXT.french], code: planned.ok ? 0 : 1 };
+    return { lines: planned.ok ? planned.lines : [...planned.lines, says.plan], code: planned.ok ? 0 : 1 };
   }
-  if (await (o.isVoiceOn ?? isVoiceOn)(o.home)) return { lines: [LINES.voiceOn], code: 1 };
+  if (await (o.isVoiceOn ?? isVoiceOn)(o.home)) return { lines: [says.voiceOn], code: 1 };
+  ensureState(o.home);
+  const letGo = holdLanguages(o.home);
+  if (!letGo) return { lines: [says.busy], code: 1 };
+  try {
+    return await changeLanguage(act, o, asked, key, { says, plan });
+  } finally {
+    letGo();
+  }
+}
+
+async function changeLanguage(act, o, asked, key, { says, plan }) {
+  const { language } = asked;
   if (act === 'remove') {
-    const removed = removeFrench(o.home);
-    return { ok: { lines: ['french removed'], code: 0 }, absent: { lines: [LINES.frenchAbsent], code: 1 }, failed: { lines: [LINES.frenchStays], code: 1 } }[removed];
+    const removed = removeLanguage(o.home, language);
+    return { ok: { lines: [`${language.id} removed`], code: 0 }, absent: { lines: [says.absent], code: 1 }, failed: { lines: [says.stays], code: 1 } }[removed];
   }
   const planned = plan();
-  if (!planned.ok) return { lines: [...planned.lines, RUNTIME_NEXT.french], code: 1 };
+  if (!planned.ok) return { lines: [...planned.lines, says.plan], code: 1 };
   // Either hearing model will do: the choice of one is kept only once the person has chosen a mic.
   if (!HEARING.some(h => checkRuntime(o.home, key, o.pins, h).ok)) return { lines: [LINES.runtime], code: 1 };
   planned.lines.forEach(l => o.log?.(l));
-  const done = await addFrench({ ...french, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs, env: o.env ?? process.env, runUv: o.runUv ?? runUv, transport: o.transport, free: o.free, log: o.log });
-  if (done.code) o.log?.(RUNTIME_NEXT.add);
-  return { lines: o.log ? [] : [...planned.lines, ...done.lines, ...(done.code ? [RUNTIME_NEXT.add] : [])], code: done.code };
+  const done = await addLanguage({ ...asked, pathValue: o.pathValue, startDir: o.startDir, fs: o.fs, env: o.env ?? process.env, runUv: o.runUv ?? runUv, transport: o.transport, free: o.free, log: o.log });
+  if (done.code) o.log?.(says.add);
+  return { lines: o.log ? [] : [...planned.lines, ...done.lines, ...(done.code ? [says.add] : [])], code: done.code };
 }
 
 const runListing = cwd => (file, args) =>

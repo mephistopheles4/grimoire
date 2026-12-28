@@ -701,7 +701,7 @@ or proxy and a generic `incantation-installer` user agent, to the hosts in
 the person's own `uv` also contacts those it needs and fetches its own CPython
 (from Astral's mirror, `releases.astral.sh`, or GitHub), with its own client
 details. Those hosts see the machine's address and the
-files asked for. French uses the same hosts, named in `french-pins.mjs`, and on
+files asked for. An added language uses the same hosts, named in `pocket-pins.mjs`, and on
 Linux one more, `download-r2.pytorch.org`, for one file. Every file is pinned by
 size and sha256, and each Python package by sha256, before it is kept or run. The plan prints the hosts and the size before anything downloads. Outside
 the installer, the ONNX runtime in the sherpa-onnx addon sends Windows
