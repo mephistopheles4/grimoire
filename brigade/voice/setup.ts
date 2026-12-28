@@ -157,7 +157,9 @@ export function openSetup({ home = homedir(), isVoiceOn, run = runSetup(home), s
     removing = true
     try {
       const done = await run(['runtime', 'remove', language], LIMIT_MS.remove!)
-      return done.code === 0 ? { data: { removed: true } } : answerOf(done)
+      if (done.code !== 0) return answerOf(done)
+      if (adding?.language === language) adding = undefined // how its add ended says nothing now
+      return { data: { removed: true } }
     } finally {
       removing = false
     }

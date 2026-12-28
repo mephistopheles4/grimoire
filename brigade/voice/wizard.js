@@ -47,6 +47,7 @@ function createSetupWizard(given) {
   let picks = {}; // by an added language's id: the voice chosen here, kept by Finish
   let speeds = {}; // by that id: how long its last Play took to make and how long it lasted, in ms
   let asking; // the language whose Remove waits for its second press
+  let heldHearing; // the model chosen before that press: Back puts it back
   let isForVoice = false; // Hearing was opened from a language's row, and leads back there
   let playing;
   let loading; // the voice whose Play was pressed, until its sound starts (GRIM-388)
@@ -59,6 +60,9 @@ function createSetupWizard(given) {
   const minutes = n => (n <= 1 ? 'about 1 minute' : `about ${n} minutes`);
   const mb = n => `${Number(n).toLocaleString('en')} MB`;
 
+  /** A refusal's words, without the name of the program that says them. */
+  const said = text => text.replace(/^(?:Refused|setup): (.)/, (_, first) => first.toUpperCase());
+
   async function ask(place, inputs) {
     busy.add(place);
     if (note?.place === place) note = undefined;
@@ -67,7 +71,7 @@ function createSetupWizard(given) {
     busy.delete(place);
     if (got?.refused !== undefined) {
       const [text, next] = String(got.refused).split('\nNEXT: ');
-      note = { place, text: text.replace(/^Refused: /, ''), next };
+      note = { place, text: said(text), next };
     } else if (!got?.data) note = { place, text: 'Setup did not answer.', next: 'Try again.' };
     render();
     return got?.data;
@@ -86,6 +90,7 @@ function createSetupWizard(given) {
     // A first setup starts on Cohere (decision 8 of setup-design.md); a done one on the model it keeps.
     if (st.set && st.hearing) hearing = st.hearing;
     if (st.voice) voice = st.voice;
+    picks = {};
     if (step === undefined && (!st.set || !st.runtime)) {
       isLater = false;
       go(st.set ? 'download' : 'welcome');
@@ -106,6 +111,7 @@ function createSetupWizard(given) {
 
   /** One step of a later visit, from Wisp settings (incantation C63): its Back goes to the summary. */
   async function openAt(to) {
+    isForVoice = false;
     // The answers can take seconds, so the page says at once that the step is coming.
     go('opening');
     await check();
@@ -121,7 +127,7 @@ function createSetupWizard(given) {
     { title: 'Hears', value: st?.hearing === 'parakeet' ? 'English, with Parakeet' : `Every language of ${modelName('cohere')}`, to: 'hearing' },
     { title: 'Voice', value: (voices?.voices ?? []).find(v => v.id === st?.voice)?.name ?? (st?.voice === 'everly' ? 'Everly' : st?.voice ?? ''), to: 'voice' },
     // One line for each language that was added; with none, the summary is the one of English alone.
-    ...(st?.languages ?? []).map(l => ({ title: `Voice in ${l.name}`, value: st?.hearing === 'parakeet' ? `${l.voice}, not heard with Parakeet` : l.voice, to: 'voice' })),
+    ...(st?.languages ?? []).map(l => ({ title: `Voice in ${l.name}`, value: languageOf(l.id)?.state === 'damaged' ? 'Damaged, so Wisp answers in English' : st?.hearing === 'parakeet' ? `${l.voice}, not heard with Parakeet` : l.voice, to: 'voice' })),
     { title: 'Mic', value: st?.mic ?? 'Not found now', to: 'mic' },
   ];
 
@@ -141,15 +147,17 @@ function createSetupWizard(given) {
   async function loadPlan() {
     plan = undefined;
     plan = await ask('plan', { act: 'plan', hearing });
-    if (!prog?.running) prog = (await call('voice_setup', { act: 'progress' }))?.data;
+    // While something downloads, followInstall alone moves this on: it has to see it end.
+    if (!prog?.running && !isAdding()) prog = (await call('voice_setup', { act: 'progress' }))?.data;
     render();
   }
 
   async function install() {
     const data = await ask('install', { act: 'install', hearing });
     if (data?.started) {
-      prog = { running: true, hearing, done: {} };
+      prog = { ...prog, running: true, hearing, done: {}, ended: undefined, ok: undefined };
       followInstall();
+      render();
     }
   }
 
@@ -157,12 +165,13 @@ function createSetupWizard(given) {
     clearTimeout(progTimer);
     progTimer = setTimeout(async () => {
       const wasInstalling = prog?.running;
-      const wasAdding = prog?.adding?.running;
+      const wasAdding = prog ? isAdding() : st?.adding === true;
       const got = await call('voice_setup', { act: 'progress' });
       if (got?.data) prog = got.data;
       if (prog?.running || prog?.adding?.running) followInstall();
       const isInstalled = wasInstalling && prog?.ended && prog.ok;
       if (isInstalled) st = { ...st, runtime: true };
+      if (wasAdding && !isAdding()) await lookAtSummary();
       // What came is here now: the list learns it, and the choices stay.
       if (voices && (isInstalled || (wasAdding && !prog?.adding?.running))) await lookAgain();
       render();
@@ -185,7 +194,7 @@ function createSetupWizard(given) {
         if (levelRun !== run) return;
         if (got?.refused !== undefined) {
           const [text, next] = String(got.refused).split('\nNEXT: ');
-          note = { place: 'level', text: text.replace(/^Refused: /, ''), next };
+          note = { place: 'level', text: said(text), next };
           levelRun = undefined;
           render();
           return;
@@ -249,6 +258,11 @@ function createSetupWizard(given) {
     if (voices?.kept) voice = voices.kept;
     render();
   }
+  /** The added languages of the summary, asked again: one came or went. */
+  async function lookAtSummary() {
+    const got = (await call('voice_setup', { act: 'state' }))?.data;
+    if (got?.languages) st = { ...st, languages: got.languages };
+  }
   async function lookAgain() {
     const got = (await call('voice_setup', { act: 'voices' }))?.data;
     if (got) voices = { ...voices, voices: got.voices, languages: got.languages };
@@ -266,7 +280,7 @@ function createSetupWizard(given) {
     asking = undefined;
     const data = await ask(`language ${l.id}`, { act: 'remove', language: l.id });
     if (!data?.removed) {
-      await lookAgain(); // part of it may be gone
+      await Promise.all([lookAgain(), lookAtSummary()]); // part of it may be gone
       return render();
     }
     delete picks[l.id];
@@ -293,6 +307,7 @@ function createSetupWizard(given) {
     const v = (l ? languageOf(l.id)?.voices : voices?.voices)?.find(x => x.id === id);
     if (l && got?.madeMs !== undefined && got.ms > 0) speeds[l.id] = { ms: got.ms, madeMs: got.madeMs };
     if ((got?.sounding || got?.played) && v) v.here = true;
+    if (l && !got) await lookAgain(); // it may have been removed elsewhere
     if (got?.sounding && !stopping) {
       playing = key;
       clearTimeout(playTimer);
@@ -328,8 +343,11 @@ function createSetupWizard(given) {
 
   // --- what each part of the download shows ---
 
+  /** Whether the last install was of the hearing model chosen now. One of the other says nothing of this one. */
+  const isOwn = () => prog?.hearing === hearing;
+  const doneOf = part => (part === 'hearing' && !isOwn() ? undefined : prog?.done?.[part]);
   /** Whether a part is on this computer, by the plan and the install since. */
-  const isHere = part => prog?.done?.[part] === 'ok' || (plan?.parts ?? []).some(p => p.part === part && p.state === 'present');
+  const isHere = part => doneOf(part) === 'ok' || (plan?.parts ?? []).some(p => p.part === part && p.state === 'present');
   const missing = () => (plan?.parts ?? []).filter(p => p.state === 'missing')
     .sort((a, b) => (plan.order ?? []).indexOf(a.part) - (plan.order ?? []).indexOf(b.part));
   const offeredLanguages = () => voices?.languages ?? [];
@@ -338,7 +356,8 @@ function createSetupWizard(given) {
   const pickOf = l => picks[l.id] ?? l.kept;
   const isAdding = id => prog?.adding?.running === true && (id === undefined || prog.adding.language === id);
   const isInstalling = () => prog?.running === true;
-  const hasFailed = () => prog?.ended === true && !prog.ok;
+  const hasEnded = () => prog?.ended === true && isOwn();
+  const hasFailed = () => hasEnded() && !prog.ok;
   const isDownloaded = () => plan?.ok === true && missing().every(p => isHere(p.part));
   const doneMb = () => missing().reduce((n, p) => n + (isHere(p.part) ? p.mb : 0), 0);
   /** How far the download has to go before Play works: the parts up to Phonon, in the order they download. */
@@ -359,14 +378,14 @@ function createSetupWizard(given) {
   const back = to => button('Back', () => go(to), { look: 'text-button', key: 'back' });
   /** Hearing, from a language's row and back: leaving it with Back changes nothing. */
   function openHearing() {
+    heldHearing = hearing;
     go('hearing');
     isForVoice = true;
     render();
   }
   function backToVoice() {
-    const was = st?.hearing ?? hearing;
-    if (hearing !== was || !plan) {
-      hearing = was;
+    if (hearing !== heldHearing || !plan) {
+      hearing = heldHearing;
       void loadPlan();
     }
     go('voice');
@@ -403,7 +422,7 @@ function createSetupWizard(given) {
 
   /** The strip that follows the steps while the download runs. */
   const strip = () => (isInstalling() || hasFailed()) && h('div', { key: 'strip', class: 'fetching', role: 'status' },
-    h('span', {}, hasFailed() ? 'One part did not arrive' : `Downloading · ${doneMb()} of ${mb(plan?.mb ?? 0)}`),
+    h('span', {}, hasFailed() ? 'One part did not arrive' : plan ? `Downloading · ${doneMb()} of ${mb(plan.mb)}` : 'Downloading'),
     button('Details', () => go('download'), { look: 'text-button', key: 'details' }),
     bar(doneMb(), plan?.mb ?? 0));
 
@@ -429,11 +448,11 @@ function createSetupWizard(given) {
   ], foot: [isForVoice ? button('Back', backToVoice, { look: 'text-button', key: 'back' }) : isLater && backToSummary(), h('span', { key: 'why', class: 'why' }, 'You can change this later. The other model stays on disk.'), next('Continue', () => go('download'))] });
 
   function partRow(p) {
-    const state = prog?.done?.[p.part];
+    const state = doneOf(p.part);
     const name = partName(p.part, hearing);
     if (state === 'failed') return h('li', { key: p.part, class: 'failed' }, sign('bad', 'state-bad'), h('span', { class: 'name' }, name), h('span', { class: 'size' }, 'did not arrive'));
     if (isHere(p.part)) return h('li', { key: p.part }, sign('check', 'state-done'), h('span', { class: 'name' }, name), h('span', { class: 'size' }, mb(p.mb)));
-    const current = isInstalling() && missing().find(m => !isHere(m.part) && prog?.done?.[m.part] === undefined)?.part === p.part;
+    const current = isInstalling() && missing().find(m => !isHere(m.part) && doneOf(m.part) === undefined)?.part === p.part;
     if (current) return h('li', { key: p.part }, h('span', { class: 'spin', 'aria-hidden': 'true' }), h('span', { class: 'name' }, name), h('span', { class: 'size' }, mb(p.mb)));
     return h('li', { key: p.part }, h('span', {}), h('span', { class: 'name soft' }, name), h('span', { class: 'size' }, isInstalling() ? 'waiting' : mb(p.mb)));
   }
@@ -449,7 +468,7 @@ function createSetupWizard(given) {
       h('h2', { tabindex: '-1' }, 'Everything is here'),
       h('p', {}, `Every part for ${modelName(hearing)} is on this computer already. Nothing downloads.`),
     ], foot: [back('hearing'), next('Continue', () => go(isForVoice ? 'voice' : 'mic'))] });
-    if (!isInstalling() && !prog?.ended) return frame({ at: 'Download', body: [
+    if (!isInstalling() && !hasEnded()) return frame({ at: 'Download', body: [
       h('h2', { tabindex: '-1' }, 'Ready to download'),
       h('p', {}, `${parts.length === 1 ? 'One part' : `${parts.length} parts`}. Each file is checked before it is used, and no sound ever leaves this computer.`),
       h('ul', { class: 'parts' }, parts.map(p => h('li', { key: p.part }, sign('disk', 'soft'), h('span', { class: 'name' }, partName(p.part, hearing)), h('span', { class: 'size' }, mb(p.mb))))),
@@ -553,6 +572,7 @@ function createSetupWizard(given) {
       : [button('Remove', () => { asking = l.id; render(); }, { look: 'text-button', key: `remove ${l.id}`, off: waits, 'aria-label': `Remove ${l.name}` })];
     const row = (...kids) => h('div', { key: 'acts', class: 'lang-acts' }, kids);
     const text = (key, words) => h('p', { key, class: 'small soft' }, words);
+    const noUv = () => text('why', 'It needs uv, which this computer does not have. See Incantation’s README, step 1.');
     const body = [];
     if (l.state === 'unavailable') body.push(text('gap', `Not available on this computer: ${l.why}. English works here all the same.`));
     else if (isAdding(l.id)) body.push(h('div', { key: 'adding', class: 'lang-acts', role: 'status' }, h('span', { class: 'spin', 'aria-hidden': 'true' }), h('span', {}, `Downloading ${l.name}${l.mb ? ` · ${mb(l.mb)}` : ''}. Closing this page does not stop it.`)));
@@ -560,7 +580,7 @@ function createSetupWizard(given) {
     else if (!isHereNow) {
       if (l.state === 'damaged') body.push(text('damaged', `Some of ${l.name}’s files are damaged, so Wisp answers in English. Add it again to repair it.`));
       if (needsCohere) body.push(text('cohere', `Wisp has to hear ${l.name} to answer in it, and Parakeet hears English alone. Cohere hears it.`), row(cohere(), l.state === 'damaged' && remove));
-      else body.push(text('cost', costOf(l)), l.why ? text('why', 'It needs uv, which this computer does not have. See Incantation’s README, step 1.') : !ready && text('waits', 'This waits for the download of English.'), row(add(l.state === 'damaged' ? 'Add again' : 'Add'), l.state === 'damaged' && remove));
+      else body.push(text('cost', costOf(l)), l.why ? noUv() : !ready && text('waits', 'This waits until every part above it is on this computer.'), row(add(l.state === 'damaged' ? 'Add again' : 'Add'), l.state === 'damaged' && remove));
     }
     if (adding && !adding.running && !adding.ok) body.unshift(h('div', { key: 'failed', class: 'notice warn refusal', role: 'alert' }, h('div', { class: 'grow' },
       h('p', { class: 'strong' }, `${l.name} was not ${isHereNow ? 'updated' : 'added'}.`), h('p', { class: 'any' }, (adding.refused ?? adding.why ?? 'The download stopped.').split('\n')[0]), h('p', { class: 'next' }, 'Press it again. What was here before is as it was.'))));
@@ -573,7 +593,7 @@ function createSetupWizard(given) {
           h('span', { class: 'what' }, h('span', { class: 'strong' }, v.name), v.from && h('p', { class: 'small soft' }, `Recorded in ${v.from}. We found no ${l.name} voice we may use.`)),
           h('span', { class: 'end' }, playButton(v, true, l)))))));
       body.push(speedNote(l));
-      if (l.state === 'outdated') body.push(text('older', `An update of ${l.name} is here: ${mb(l.mb)} to download. It keeps speaking as it is until then.`));
+      if (l.state === 'outdated') body.push(text('older', `An update of ${l.name} is here: ${mb(l.mb)} to download. It keeps speaking as it is until then.`), l.why && noUv());
       body.push(row(l.state === 'outdated' && add('Update'), remove));
     }
     const failedPlay = l.voices.map(v => `play ${playKey(v.id, l)}`).find(p => note?.place === p);

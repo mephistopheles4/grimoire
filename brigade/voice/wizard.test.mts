@@ -433,22 +433,24 @@ test('incantation C66: Stop, pressed while a line plays or loads, stops it at on
   assert.ok(button('Play Voice 1') && !button('Stop Voice 1'), 'no line plays after a Stop');
 });
 
-/** A computer whose English setup is done, that can add French and Portuguese, as setup.mjs answers for it. */
-function speaking({ hearing = 'cohere', french = 'absent', portuguese = 'absent', addFails = false, madeMs = 1100 } = {}) {
+const MODEL_IDS = ['cohere', 'parakeet'];
+/** A computer whose English setup is done, or not begun (`isNew`), that can add French and Portuguese, as setup.mjs answers for it. */
+function speaking({ hearing = 'cohere', isNew = false, uv = true, french = 'absent', portuguese = 'absent', addFails = false, madeMs = 1100 } = {}) {
   const languages: any[] = [
     { id: 'french', name: 'French', isChecked: true, state: french, mb: 435, diskMb: 1210, minutes: 1, voices: [{ id: 'estelle', name: 'Estelle', here: false }, { id: 'caro_davy', name: 'Caro Davy', here: false }] },
     { id: 'portuguese', name: 'Portuguese', isChecked: false, state: portuguese, mb: 230, diskMb: 240, minutes: 1, voices: [{ id: 'lola', name: 'Lola', here: false, from: 'Spanish' }] },
-  ].map(l => ({ ...l, kept: null }));
+  ].map(l => ({ ...l, kept: null, ...(uv ? {} : { why: 'no uv' }) }));
   const arrived = (l: any) => Object.assign(l, { state: 'ok', kept: l.voices[0].id, voices: l.voices.map((v: any, i: number) => ({ ...v, here: i === 0 })) });
   languages.filter(l => ['ok', 'outdated'].includes(l.state)).forEach(l => Object.assign(arrived(l), { state: l.id === 'french' ? french : portuguese }));
   const of = (id: string) => languages.find(l => l.id === id);
   const kept = { hearing };
-  let isCohereHere = hearing === 'cohere';
+  const kinds = new Set(isNew ? [] : [hearing]); // the hearing models on disk
+  let isEnglishHere = !isNew;
   let progress: Record<string, unknown> = { running: false };
   const w = wizard({
-    state: () => ({ data: { set: true, hearing: kept.hearing, runtime: true, voice: 'everly', mic: 'Desk Mic One', installing: false, languages: languages.filter(l => l.kept).map(l => ({ id: l.id, name: l.name, voice: l.voices.find((v: any) => v.id === l.kept).name })) } }),
-    plan: ({ hearing: model }: { hearing: string }) => ({ data: { ...PLAN, mb: 546, parts: PLAN.parts.map(p => ({ ...p, state: p.part === 'hearing' && model === 'cohere' && !isCohereHere ? 'missing' : 'present' })) } }),
-    install: () => ((isCohereHere = true), (progress = { running: false, hearing: 'cohere', done: { hearing: 'ok' }, ended: true, ok: true }), { data: { started: true } }),
+    state: () => ({ data: { set: isEnglishHere, hearing: kept.hearing, runtime: isEnglishHere, voice: 'everly', mic: 'Desk Mic One', installing: false, languages: languages.filter(l => l.kept).map(l => ({ id: l.id, name: l.name, voice: l.voices.find((v: any) => v.id === l.kept).name })) } }),
+    plan: ({ hearing: model }: { hearing: string }) => ({ data: { ...PLAN, mb: 546, parts: PLAN.parts.map(p => ({ ...p, state: (p.part === 'hearing' ? kinds.has(model) : isEnglishHere) ? 'present' : 'missing' })) } }),
+    install: ({ hearing: model }: { hearing: string }) => (kinds.add(model), (isEnglishHere = true), (progress = { ...progress, running: false, hearing: model, done: Object.fromEntries(PLAN.parts.map(p => [p.part, 'ok'])), ended: true, ok: true }), { data: { started: true } }),
     progress: () => ({ data: progress }),
     devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }], kept: 0 } },
     voices: () => ({ data: structuredClone({ voices: [{ id: 'everly', name: 'Everly', lang: 'en', here: true }], kept: 'everly', languages }) }),
@@ -461,12 +463,13 @@ function speaking({ hearing = 'cohere', french = 'absent', portuguese = 'absent'
     pick: ({ language, voice }: any) => ((of(language).kept = voice), { data: { picked: true } }),
     choose: ({ hearing: model }: any) => ((kept.hearing = model), { data: { chosen: true } }),
   });
+  const choose = (model: number) => nodes(w.it.draw()).filter(n => n.tag === 'input')[model].props.onchange();
   /** The add under way ends, as the next look at the progress says. */
-  const arrives = async (language: string) => {
+  const lands = (language: string) => {
     progress = { ...progress, adding: { language, running: false, ...(addFails ? { ok: false, why: 'not enough free disk space on the home drive' } : { ok: true }) } };
     if (!addFails) arrived(of(language));
-    await w.tick();
   };
+  const arrives = async (language: string) => (lands(language), w.tick());
   const labelled = (label: string) => nodes(w.it.draw()).find(n => n.tag === 'button' && n.props['aria-label'] === label);
   const click = async (label: string) => {
     const b = labelled(label);
@@ -475,7 +478,7 @@ function speaking({ hearing = 'cohere', french = 'absent', portuguese = 'absent'
     await settle();
   };
   const acts = (...names: string[]) => w.calls.filter(c => names.includes(c.act));
-  return { ...w, text: () => textOf(w.it.draw()), arrives, labelled, click, acts };
+  return { ...w, text: () => textOf(w.it.draw()), choose, lands, arrives, labelled, click, acts };
 }
 
 test('incantation C160 and incantation C161: from Parakeet to a voice in French on the page alone: Choose hearing and back, Cohere, Add with its size, Play, a pick, Finish and the summary', async () => {
@@ -561,4 +564,79 @@ test('incantation C160: a language that is older, damaged, not for this computer
   await settle();
   assert.match(textOf(none.it.draw()), /Not available on this computer: no build for Intel Macs\. English works here all the same\./);
   assert.equal(buttonOf(none.it.draw(), 'Add'), undefined);
+});
+
+test('incantation C160 and incantation C161: a first setup with one hearing model can download the other in the same sitting, and Back keeps the choice', async () => {
+  for (const [first, second] of [[1, 0], [0, 1]]) {
+    const w = speaking({ hearing: MODEL_IDS[first], isNew: true });
+    await w.it.openSummary();
+    await press(w, 'Begin');
+    w.choose(first);
+    await press(w, 'Continue');
+    await press(w, 'Install');
+    await w.tick();
+    await press(w, 'Continue');
+    await press(w, 'Continue');
+    if (first === 1) await w.click('Choose hearing, for French');
+    else await w.it.openAt('hearing');
+    w.choose(second);
+    await press(w, 'Continue');
+    assert.match(w.text(), /Ready to download/, `${MODEL_IDS[second]} did not come with ${MODEL_IDS[first]}`);
+    await press(w, 'Install');
+    await w.tick();
+    assert.deepEqual(w.acts('install').map(c => c.hearing), [MODEL_IDS[first], MODEL_IDS[second]]);
+    if (first === 1) {
+      await press(w, 'Continue');
+      assert.ok(w.labelled('Add French')!.props['aria-disabled'] === undefined);
+    }
+  }
+  // Parakeet chosen here and not kept: Choose hearing and Back leave it chosen.
+  const w = speaking();
+  await w.it.openAt('hearing');
+  w.choose(1);
+  await press(w, 'Continue');
+  await press(w, 'Install');
+  await w.tick();
+  await w.it.openAt('voice');
+  await settle();
+  await w.it.openAt('hearing');
+  w.choose(1);
+  await press(w, 'Continue');
+  await press(w, 'Continue');
+  await press(w, 'Continue');
+  await w.click('Choose hearing, for French');
+  await press(w, 'Back');
+  assert.match(w.text(), /Parakeet hears English alone/);
+});
+
+test('incantation C160 and incantation C161: a language that comes while another step is open is on the summary and in its row; a missing uv says why Update is off', async () => {
+  const w = speaking();
+  await w.it.openAt('voice');
+  await settle();
+  await w.click('Add French');
+  await press(w, 'Finish');
+  assert.match(w.text(), /French is still downloading/);
+  assert.doesNotMatch(w.text(), /Voice in French/);
+  await w.arrives('french');
+  assert.match(w.text(), /Voice in French Estelle/, 'with no press');
+
+  // It ends while the Download step asks for the plan: the list still learns of it.
+  const away = speaking();
+  await away.it.openAt('voice');
+  await settle();
+  await away.click('Add French');
+  await away.it.openAt('hearing');
+  away.lands('french');
+  await press(away, 'Continue');
+  await away.tick();
+  await press(away, 'Continue');
+  await press(away, 'Continue');
+  assert.equal(away.labelled('Add French'), undefined);
+  assert.ok(away.labelled('Play Estelle'));
+
+  const old = speaking({ french: 'outdated', portuguese: 'ok', uv: false });
+  await old.it.openAt('voice');
+  await settle();
+  assert.equal(old.labelled('Update French')!.props['aria-disabled'], 'true');
+  assert.match(old.text(), /It needs uv, which this computer does not have\./);
 });

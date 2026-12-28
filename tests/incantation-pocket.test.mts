@@ -423,5 +423,8 @@ test('the setup page hears what each language costs and has, and Play and a pick
   assert.deepEqual(await wizard('pick', 'french', 'two'), { picked: true });
   const now = await row();
   assert.deepEqual([now.kept, now.voices.map((v: any) => v.here)], ['two', [true, true]]);
+  removeLanguage(b.home, LANGUAGE);
+  await b.add();
+  assert.equal((await row()).kept, 'one', 'added again, it starts with its first voice');
   for (const args of [['speak', 'french', 'three'], ['speak', 'other', 'one'], ['pick', 'other', 'one']]) assert.match(await wizard(...args), /no voice with that id/);
 });

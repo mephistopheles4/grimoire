@@ -304,7 +304,7 @@ export async function addLanguage(o) {
 
 /** Deletes a language's three folders, and with the last language the layer. `ok`, `absent`, or `failed` when a link stands
  *  there or a file is in use. */
-export function removeLanguage(home, { id }) {
+export function removeLanguage(home, { id, code }) {
   const folders = foldersOf(home, id);
   try {
     if (!isAllOurs(home, LAYER, id)) return 'failed';
@@ -312,6 +312,7 @@ export function removeLanguage(home, { id }) {
     const isHere = folders.some(f => existsSync(f));
     const hadAny = existsSync(pocketDir(home));
     for (const folder of folders) remove(folder);
+    rmSync(pickedVoicePath(home, code), { force: true }); // added again, it starts with its own first voice
     tidy(home);
     return isHere || (hadAny && !existsSync(pocketDir(home))) ? 'ok' : 'absent';
   } catch {

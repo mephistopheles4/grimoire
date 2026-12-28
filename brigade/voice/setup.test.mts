@@ -285,8 +285,9 @@ test('incantation C66: stop ends the Play under way through its stdin, and stops
 });
 
 test('incantation C162: add, remove, pick and a language\'s Play run setup.mjs with words from fixed forms, one at a time and never while voice is on, and no host reaches the page', async () => {
+  let isRemoved = false;
   const fake = fakeSetup({
-    'runtime remove': { code: 1, stdout: 'setup: French could not be deleted.\nNEXT: Stop voice, then try again.\n' },
+    'runtime remove': () => (isRemoved ? { code: 0, stdout: 'french removed\n' } : { code: 1, stdout: 'setup: French could not be deleted.\nNEXT: Stop voice, then try again.\n' }),
     'wizard pick': { code: 0, stdout: '{"picked":true}\n' },
   });
   let isOn = true;
@@ -311,6 +312,10 @@ test('incantation C162: add, remove, pick and a language\'s Play run setup.mjs w
 
   assert.deepEqual(await setup.answer(remove), { refused: 'setup: French could not be deleted.\nNEXT: Stop voice, then try again.' });
   assert.deepEqual(await setup.answer({ act: 'pick', language: 'french', voice: 'caro_davy' }), { data: { picked: true } });
+  // How an add ended is forgotten once the language is removed.
+  isRemoved = true;
+  assert.deepEqual(await setup.answer(remove), { data: { removed: true } });
+  assert.deepEqual(await setup.answer({ act: 'progress' }), { data: { running: false } });
   const playing = setup.answer(speak);
   fake.starts[1].line('{"sounding":true,"ms":2400,"madeMs":800}');
   assert.deepEqual(await playing, { data: { sounding: true, ms: 2400, madeMs: 800 } });
@@ -318,7 +323,7 @@ test('incantation C162: add, remove, pick and a language\'s Play run setup.mjs w
   fake.starts[1].ended(0);
   await setup.answer(add);
   assert.deepEqual([fake.runs, fake.starts.map(s => s.args)], [
-    [['runtime', 'remove', 'french'], ['wizard', 'pick', 'french', 'caro_davy']],
+    [['runtime', 'remove', 'french'], ['wizard', 'pick', 'french', 'caro_davy'], ['runtime', 'remove', 'french']],
     [['runtime', 'add', 'french', 'held'], ['wizard', 'speak', 'french', 'caro_davy', 'held'], ['runtime', 'add', 'french', 'held']],
   ]);
   setup.close();
