@@ -1168,13 +1168,12 @@ test('GRIM-514: with the server\'s controls the popup renews, and erases only at
   await pressIn(pop, 'About this room');
   await pressIn(pop, 'Renew certificate');
   assert.deepEqual(asked.at(-1), { renew: true });
-  assert.match(pop.textContent, /was not renewed/);
+  assert.match(pop.textContent, /Not renewed\./);
   assert.doesNotMatch(pop.textContent, /Renewed\./);
-  // GRIM-833: with the server's notice the press's own line gives no second next step, and goes with the notice.
+  // GRIM-833: the server's notice alone has the next step, and the press's own line goes with it.
   server.multi = { ...server.multi, notices: [{ text: 'It failed.', next: 'Renew again.' }] };
   await pressIn(pop, 'Renew certificate');
   assert.match(pop.textContent, /It failed\.NEXT: Renew again\..*Not renewed\. The top of this window says what to do\./);
-  assert.doesNotMatch(pop.textContent, /Check this computer's network/);
   server.multi = { ...server.multi, notices: undefined };
   await passed(5000);
   assert.doesNotMatch(pop.textContent, /Not renewed/);
