@@ -153,8 +153,8 @@ export type SkillPageSession = {
   appCommands: SkillPageCommand[]
   pendingAcks: Map<string, { timer: ReturnType<typeof setTimeout>; resolve: (res: AckResult) => void }>
   waiters: Set<(sub: SkillPageSubmission | null) => void>
-  /** The sends that wait for the pane, by the command that names each. The pane gets the text when it claims one. */
-  wakes: Map<string, { wakeText: string; sub: SkillPageSubmission; isClaimed: boolean }>
+  /** The sends given to the pane, by the command that names each, until the app has said what became of it. The pane gets the text when it claims one. */
+  wakes: Map<string, { wakeText: string; sub: SkillPageSubmission; claimedBy?: string }>
   /** Runs from the pane's last call until its next one is overdue. */
   quietTimer?: ReturnType<typeof setTimeout>
 }
@@ -565,18 +565,30 @@ export function openSkillPages(options: SkillPagesOptions) {
   /** Gives a send to the chat through the pane. `unclaimed` when no pane asked for the text, which none can get after that. */
   async function sendThroughPane(session: SkillPageSession, wakeText: string, sub: SkillPageSubmission): Promise<AckResult | 'unclaimed'> {
     for (;;) {
-      const wake = { wakeText, sub, isClaimed: false }
+      const wake: { wakeText: string; sub: SkillPageSubmission; claimedBy?: string } = { wakeText, sub }
       let id = ''
       const answer = await sendAppCommandRpc(session, given => {
         id = given
         session.wakes.set(id, wake)
         return { id, kind: 'wake' }
       })
-      session.wakes.delete(id)
       session.appCommands = session.appCommands.filter(one => one.id !== id)
-      if (answer.ok || wake.isClaimed || answer.code === 'closed') return answer
+      // The app may still ask the person about one that was claimed, and take it later.
+      if (wake.claimedBy === undefined || answer.code !== 'actTimeout') session.wakes.delete(id)
+      if (answer.ok || answer.code === 'closed') return answer
+      if (wake.claimedBy !== undefined) {
+        sub.consumed = false
+        return answer
+      }
       // The page loaded again before it claimed the send, so its new copy is asked.
       if (answer.code !== 'cutOff') return 'unclaimed'
+    }
+  }
+
+  /** The same answers sent again take the place of those that still wait for the agent. */
+  function replaceWaiting(session: SkillPageSession, sub: SkillPageSubmission): void {
+    for (const one of session.submissions) {
+      if (one !== sub && !one.consumed && one.text === sub.text && (one.notice === undefined || one.notice.takeBack())) one.consumed = true
     }
   }
 
@@ -645,13 +657,17 @@ export function openSkillPages(options: SkillPagesOptions) {
     if (pageOf(session.host)) {
       // One that no card has asked for yet never had a pane to lose, and its sends go to the inbox alone, below.
       if (session.poppedOut && session.view !== undefined) {
+        // The app still asks the person about these same answers, so a second copy would only come beside them.
+        if (session.appAttached && [...session.wakes.values()].some(one => one.claimedBy === session.view && one.sub.text === text)) {
+          sub.consumed = true
+          return { ok: false, error: SKILL_PAGE_REFUSALS.chatSilent, next: SKILL_PAGE_REFUSAL_NEXTS.chatSilent, isKept: true }
+        }
         const answer = session.appAttached ? await sendThroughPane(session, wakeText, sub) : 'unclaimed'
         if (answer === 'unclaimed') {
           // The agent may have read it with `skill_page_wait` meanwhile.
           if (sub.consumed) return { ok: true }
           if (session.appAttached) setPane(session, false)
-          // Pressed again, the same answers take the place of those that still wait.
-          for (const one of session.submissions) if (one !== sub && !one.consumed && one.text === text && one.notice?.takeBack()) one.consumed = true
+          replaceWaiting(session, sub)
           sub.notice = options.members.enqueueLeadNotice(session.leadId, { firstLine, text: envelope })
           return { ok: false, error: SKILL_PAGE_REFUSALS.chatWaits, next: SKILL_PAGE_REFUSAL_NEXTS.chatWaits, isKept: true }
         }
@@ -660,6 +676,12 @@ export function openSkillPages(options: SkillPagesOptions) {
         if (answer.code === 'closed') return { ok: false, error: SKILL_PAGE_REFUSALS.closedForPerson, next: SKILL_PAGE_REFUSAL_NEXTS.closedForPerson }
         // A page that loaded again before it said so may have put it in the chat.
         const why = answer.code === 'actTimeout' || answer.code === 'cutOff' ? 'chatSilent' : 'chatRefused'
+        // The agent may have begun to wait for it while the app had it.
+        if (why === 'chatRefused' && session.waiters.size > 0) {
+          sub.consumed = true
+          for (const wake of [...session.waiters]) wake(sub)
+          return { ok: true }
+        }
         return { ok: false, error: SKILL_PAGE_REFUSALS[why], next: SKILL_PAGE_REFUSAL_NEXTS[why], isKept: true }
       }
       if (session.surface === 'mcp-app' && !session.poppedOut) {
@@ -1234,17 +1256,19 @@ export function openSkillPages(options: SkillPagesOptions) {
       const isDraft = args.rev !== undefined && isQuiet(session)
       if (isDraft ? args.rev !== session.rev : args.view !== session.view && !isLateSave) return { elsewhere: true, ...(op === 'state' && session.poppedOut ? { poppedOut: true } : {}) }
 
-      // Whatever the pane asks, it is there. While it puts a send in the chat the app may ask the person, so no call is due then.
+      // Whatever the pane asks, it is there.
       if (!isDraft && op !== 'detach' && !isLateSave && pageOf(session.host)) {
         if (session.paneDetached) setPane(session, true)
-        if (op === 'claim') clearTimeout(session.quietTimer)
-        else expectCall(session)
+        expectCall(session)
       }
 
       if (op === 'claim') {
         const wake = typeof args.requestId === 'string' ? session.wakes.get(args.requestId) : undefined
-        if (!wake || wake.isClaimed || wake.sub.consumed) return { ok: true, isOver: true }
-        wake.isClaimed = true
+        if (!wake || wake.claimedBy !== undefined || wake.sub.consumed) return { ok: true, isOver: true }
+        wake.claimedBy = session.view
+        // `skill_page_wait` does not give it as well, unless the app refuses it.
+        wake.sub.consumed = true
+        replaceWaiting(session, wake.sub)
         return { ok: true, wakeText: wake.wakeText }
       }
 
@@ -1259,6 +1283,11 @@ export function openSkillPages(options: SkillPagesOptions) {
         const reqId = typeof args.requestId === 'string' ? args.requestId : ''
         if (reqId.startsWith('reload-')) session.viewKey = session.stateKey
         const pending = session.pendingAcks.get(reqId)
+        const late = pending ? undefined : session.wakes.get(reqId)
+        if (late) {
+          session.wakes.delete(reqId)
+          if (args.ok !== false) late.sub.consumed = true
+        }
         if (pending) {
           clearTimeout(pending.timer)
           session.pendingAcks.delete(reqId)

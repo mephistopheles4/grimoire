@@ -3629,6 +3629,32 @@ test('in an app pane, a closed page says so and pauses, and closing the pane det
 });
 
 // Holds page-link C14.
+test('while the app asks the person about a send, the pane counts as there and the same answers sent again make no second copy', IN_CHROME, async () => {
+  const { client, openedUrls } = await openServiceAndClient({ holdMs: 1_000, ackTimeoutMs: 1_000 });
+  const opened = await openOwn(client);
+  const { pageId } = opened.structuredContent;
+  const host = await openPaneHost(client, [opened]);
+  const openTab = await getBrowser();
+  const pane = await openTab(host.urlOf(pageId));
+  cleanups.push(() => pane.close());
+  await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane is live');
+  // The app takes the message and says nothing.
+  await pane.js('window.__messageAnswer = undefined');
+  const tab = await openTab(openedUrls.at(-1)!);
+  cleanups.push(() => tab.close());
+  await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the page is live');
+  const SILENT = `${SKILL_PAGE_REFUSALS.chatSilent} NEXT: ${SKILL_PAGE_REFUSAL_NEXTS.chatSilent}`;
+  for (const time of ['first', 'second']) {
+    assert.equal(await tab.js('window.pageLink.send("same")'), false);
+    assert.equal(await noticeOf(tab), SILENT, `the ${time} press`);
+  }
+  assert.equal(await pane.js(`window.__uiMessages.filter(m => m.method === 'ui/message').length`), 1);
+  const polls = () => host.hostCalls.filter(c => c.arguments?.op === 'poll').length;
+  const before = polls();
+  await waitFor(() => polls() > before, 'the pane goes on calling');
+});
+
+// Holds page-link C14.
 test('an app that drops the pane without a word: the browser page says so, its send waits for the agent, and a new pane ends the line', IN_CHROME, async () => {
   const { client, openedUrls } = await openServiceAndClient({ holdMs: 1_000, ackTimeoutMs: 1_000 });
   const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' } });

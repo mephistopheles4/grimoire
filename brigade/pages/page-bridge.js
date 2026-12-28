@@ -1144,12 +1144,14 @@
     }
     if (cmd.kind === 'wake') {
       /* Only a send that is still this pane's to give comes with its text, so none gets into the chat twice. */
-      return callSync({ op: 'claim', pageId: state.pageId, requestId: cmd.id }).then(function (claimed) {
+      callSync({ op: 'claim', pageId: state.pageId, requestId: cmd.id }).then(function (claimed) {
         if (!claimed || !claimed.wakeText) return undefined;
         return sendToChat(claimed.wakeText).then(function (taken) {
           return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: taken });
         });
-      });
+      }).catch(function () {});
+      /* The app may ask the person first. The pane goes on calling meanwhile, or the service would take it for closed. */
+      return Promise.resolve();
     }
     if (cmd.kind === 'close') {
       state.polling = false;

@@ -2004,6 +2004,35 @@ test('what the chat took from the inbox is not given again by skill_page_wait', 
   assert.match((await codex('skill_page_wait', { pageId })).content[0].text, /\ntwo\n/);
 });
 
+test('the same answers sent again once the pane is back take the place of those in the inbox, and skill_page_wait gives neither', async () => {
+  const { codex, pane, pageId, hears, notices, send } = await besidePane({ waitTimeoutMs: 1 });
+  await pane({ op: 'detach', pageId });
+  send('one');
+  await hears('submit_ack', 'one');
+  assert.equal(notices.length, 1);
+  await pane({ op: 'init', pageId });
+  const held = pane({ op: 'poll', pageId });
+  send('two', 'one');
+  const [wake] = (await held).structuredContent!.commands;
+  await pane({ op: 'claim', pageId, requestId: wake.id });
+  assert.equal(notices.length, 0);
+  const waits = async () => (await codex('skill_page_wait', { pageId })).content[0].text;
+  assert.doesNotMatch(await waits(), /\none\n/, 'the app has it');
+  await pane({ op: 'ack', pageId, requestId: wake.id, ok: true });
+  assert.deepEqual(await hears('submit_ack', 'two'), { type: 'submit_ack', id: 'two', ok: true });
+  assert.doesNotMatch(await waits(), /\none\n/, 'the chat has it');
+});
+
+test('a send that the agent read before the pane claimed it does not go into the chat as well', async () => {
+  const { codex, pane, pageId, notices, send } = await besidePane({});
+  const held = pane({ op: 'poll', pageId });
+  send('one');
+  const [wake] = (await held).structuredContent!.commands;
+  assert.match((await codex('skill_page_wait', { pageId })).content[0].text, /\none\n/);
+  assert.deepEqual((await pane({ op: 'claim', pageId, requestId: wake.id })).structuredContent, { ok: true, isOver: true });
+  assert.equal(notices.length, 0);
+});
+
 test('a pane that loads again before it claims a send is asked anew, and gives it once', async () => {
   const { pane, pageId, hears, notices, send } = await besidePane({});
   const held = pane({ op: 'poll', pageId });
