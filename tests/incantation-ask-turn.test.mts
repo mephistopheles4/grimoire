@@ -582,12 +582,12 @@ test('GRIM-815: a word is cut to its sound and is 5 dB under the answer, whateve
   }
 });
 
-// Holds incantation C159.
+// Holds incantation C148, C152 and C159.
 test('GRIM-823: a French answer asks for its turn with a French word, in the French voice, and an English one with an English word', async t => {
   const part = frenchPart();
   const said: string[] = [];
   const say = part.say;
-  part.say = (text, voice) => (said.push(text), say(text, voice));
+  part.say = (text, lang, voice) => (said.push(text), say(text, lang, voice));
   const engine = Object.assign(voicedEngine({ text: () => ({ text: 'Passe-moi le café.', lang: 'fr' }) }), { pocket: () => part });
   const r = await group(t, { engine });
   await r.sound(600, VOICE);

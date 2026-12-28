@@ -335,15 +335,6 @@
     },
     {
       "skill": "incantation",
-      "path": "scripts/runtime/pocket-pins.mjs",
-      "reason_code": "static_parse_limit",
-      "analyzers": [
-        "static_patterns_tool_misuse"
-      ],
-      "reason": "The pins of the Python layer that the languages beside English run on (GRIM-823): the names of its lock files, their sizes and hosts. The destructive-command parser stops partway through a long expression and marks the file partial for that one check; every other check reads it in full. Read by hand on 2026-12-27 (GRIM-823): the file holds data alone. It has no eval, no Function constructor, no program start, no removal and no network call."
-    },
-    {
-      "skill": "incantation",
       "path": "scripts/runtime/pocket.mjs",
       "reason_code": "static_parse_limit",
       "analyzers": [

@@ -22,7 +22,7 @@ import { pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
 import { HEARING, checkRuntime, findUv, installRuntime, planRuntime, platformKey, verifyRuntime } from './runtime/install.mjs';
 import { LANGUAGES } from './languages/index.mjs';
-import { addLanguage, languageState, planLanguage, removeLanguage, verifyLanguage } from './runtime/pocket.mjs';
+import { addLanguage, holdLanguages, languageState, planLanguage, removeLanguage, verifyLanguage } from './runtime/pocket.mjs';
 import { ask, readChannel } from './listen.mjs';
 import { listDevices, listingLines, resolveRecorder, stampOf } from './capture/ffmpeg.mjs';
 import { loadEngine } from './engines/index.mjs';
@@ -60,6 +60,7 @@ export const RUNTIME_NEXT = {
 // The same for a language beside English.
 export const languageLines = ({ id, name }) => ({
   voiceOn: `setup: voice is on, and ${name} cannot be added or removed under it.\nNEXT: Stop voice, then run it again.`,
+  busy: 'setup: another add or remove of a language is running.\nNEXT: Wait for it to end, then run it again. When none is running, delete languages.lock in ~/.grimoire/incantation first.',
   absent: `setup: ${name} is not installed, so there is nothing to remove.\nNEXT: To add it, run setup.mjs runtime add ${id}.`,
   stays: `setup: ${name} could not be deleted: one of its folders is a link, or a file in it is in use.\nNEXT: Stop voice, look at ${id}, ${id}.next and ${id}.old in ~/.grimoire/incantation/runtime/pocket, then run setup.mjs runtime remove ${id} again.`,
   due: `${id} left as it is: it is damaged, or older than this release.\nNEXT: Stop voice, then run setup.mjs runtime add ${id}. It shows the download first.`,
@@ -135,6 +136,18 @@ async function languageCommand(act, o, asked, key) {
     return { lines: planned.ok ? planned.lines : [...planned.lines, says.plan], code: planned.ok ? 0 : 1 };
   }
   if (await (o.isVoiceOn ?? isVoiceOn)(o.home)) return { lines: [says.voiceOn], code: 1 };
+  ensureState(o.home);
+  const letGo = holdLanguages(o.home);
+  if (!letGo) return { lines: [says.busy], code: 1 };
+  try {
+    return await changeLanguage(act, o, asked, key, { says, plan });
+  } finally {
+    letGo();
+  }
+}
+
+async function changeLanguage(act, o, asked, key, { says, plan }) {
+  const { language } = asked;
   if (act === 'remove') {
     const removed = removeLanguage(o.home, language);
     return { ok: { lines: [`${language.id} removed`], code: 0 }, absent: { lines: [says.absent], code: 1 }, failed: { lines: [says.stays], code: 1 } }[removed];

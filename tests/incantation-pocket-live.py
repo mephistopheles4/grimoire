@@ -40,7 +40,7 @@ WHICH = {
     "en": ["I opened the pull request.", "The build is green.", "Shall I merge the main branch?", "Two tests fail in the listener.", "Careful, this deletes the folder.", "The commit is pushed to origin main."],
 }
 NUMBER_WORDS = set("un deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize vingt trente quarante cinquante soixante cent mille virgule midi minuit premier".split())
-# Loads French twice, with a long line in each, through the worker's own code.
+# Loads French twice, with a line in each: a longer one is cut into pieces of this size, through the worker's own code.
 TWICE = """
 import importlib.util, json, os, sys
 sys.dont_write_bytecode = True
@@ -67,14 +67,14 @@ def check(what, ok):
 class Worker:
     def __init__(self, python, *args, **env):
         self.began = time.perf_counter()
+        self.most = 0.0
         self.p = subprocess.Popen([python, "-I", *args], env={**os.environ, **env}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        if sys.platform == "darwin":
+            threading.Thread(target=self.watch, daemon=True).start()
         ready = self.p.stdout.readline()
         if '"ready": true' not in ready:
             sys.exit(f"no ready mark: {ready!r}")
         self.loading = time.perf_counter() - self.began
-        self.most = 0.0
-        if sys.platform == "darwin":
-            threading.Thread(target=self.watch, daemon=True).start()
 
     def ask(self, request):
         self.p.stdin.write(json.dumps(request, ensure_ascii=False) + "\n")
@@ -84,9 +84,12 @@ class Worker:
     def watch(self):
         """macOS tells no peak of another process, so the memory held is read four times a second and the most is kept."""
         while self.p.poll() is None:
-            held = subprocess.run(["ps", "-o", "rss=", "-p", str(self.p.pid)], capture_output=True, text=True, timeout=60).stdout
-            self.most = max(self.most, int(held or 0) * 1024 / 1e6)
+            self.look()
             time.sleep(0.25)
+
+    def look(self):
+        held = subprocess.run(["ps", "-o", "rss=", "-p", str(self.p.pid)], capture_output=True, text=True, timeout=60).stdout
+        self.most = max(self.most, int(held or 0) * 1024 / 1e6)
 
     def end(self):
         self.p.stdin.close()
@@ -124,6 +127,7 @@ def peak_mb(worker):
     if sys.platform == "linux":
         with open(f"/proc/{p.pid}/status") as f:
             return int(re.search(r"VmHWM:\s+(\d+)", f.read())[1]) * 1024 / 1e6
+    worker.look()
     return worker.most
 
 
@@ -189,7 +193,8 @@ two = peak_mb(both)
 both.end()
 held = [two, peak_mb(english), peak_mb(cohere)]
 print(f"memory with one language {memory:.0f} MB; with two, English and the hearing: {' + '.join(f'{m:.0f}' for m in held)} = {sum(held):.0f} MB")
-check("all of it stays under 3000 MB", 0 < sum(held) < 3000)
+# So that a computer with 8 GB keeps more than half of it for everything else.
+check("all of it stays under 3000 MB", min(held) > 0 and sum(held) < 3000)
 english.end()
 cohere.end()
 sys.exit(1 if failed else 0)

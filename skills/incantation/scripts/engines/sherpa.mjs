@@ -134,8 +134,8 @@ const phononWorker = (voice, o) => {
   return { ready: w.ready, say: (text, other) => w.ask(other ? { text, voice: other } : { text }), close: w.close };
 };
 
-/** How long a language may take to load, and to answer one request: the longest line takes about 13 s on a fast computer, and
- *  one more language may have to load again first. */
+/** How long a language may take to load, and to answer one request, from the moment that the one before it is answered: the
+ *  longest line takes about 13 s on a fast computer, and its language may have to load again first. */
 const POCKET_MS = Object.freeze({ load: 60_000, ask: 80_000 });
 const LATE = Symbol('late');
 const within = (promise, ms) => {
@@ -145,7 +145,7 @@ const within = (promise, ms) => {
 // The languages beside the main voice (GRIM-823): one worker for them all, from its own folder, started by the first `load`
 // and never before. One that does not answer in time is ended, and `isOver` says so. `languages` are those on disk, each
 // { id, code, voices, isWhole }: one that is not whole is damaged, and can't speak.
-function pocketPart(o, languages, times) {
+function pocketPart(o, languages) {
   const pickedFor = code => {
     try {
       return readFileSync(pickedVoicePath(o.home, code), 'utf8').trim();
@@ -163,7 +163,10 @@ function pocketPart(o, languages, times) {
     isEnded = true;
     w?.close();
   };
-  const ask = async (request, ms = times.ask) => {
+  let before = Promise.resolve();
+  const ask = (request, ms) => (before = before.then(() => askNow(request, ms)));
+  const askNow = async (request, ms = POCKET_MS.ask) => {
+    if (isEnded) return null;
     const answer = await within(w.ask(request), ms);
     if (answer !== LATE) return answer;
     end();
@@ -175,12 +178,12 @@ function pocketPart(o, languages, times) {
     async load(code) {
       if (isEnded) return false;
       w ??= lineWorker(POCKET_WORKER, [pocketDir(o.home), JSON.stringify(here.filter(l => l.isWhole).map(({ id, code, voice }) => ({ id, code, voice })))], o);
-      const isUp = await within(w.ready.then(() => true, () => false), times.load);
+      const isUp = await within(w.ready.then(() => true, () => false), POCKET_MS.load);
       if (isUp !== true) {
         end();
         return false;
       }
-      return (await ask({ load: code }, times.load)) !== null;
+      return (await ask({ load: code }, POCKET_MS.load)) !== null;
     },
     /** The language of a line, English or one of these, or null. */
     which: async text => (await ask({ which: text }))?.lang ?? null,
@@ -244,9 +247,8 @@ function wavOf(r) {
 }
 
 // `load` loads the addon, `spawn` starts a worker, `exists` checks a file: all
-// replaceable by a test, as `pocketOf` (the languages beside English and their pins) and `pocketMs` (their time limits) are. Everything else comes
-// from the settings and the home.
-export function makeEngine({ profile, hearing, home = homedir(), platform = process.platform, arch = process.arch, env = process.env, load, spawn = nodeSpawn, exists = existsSync, pins, workers = WORKERS, ttsOnly = false, pocketOf = {}, pocketMs } = {}) {
+// replaceable by a test, as `pocketOf` (the languages beside English and their pins) is. Everything else comes from the settings and the home.
+export function makeEngine({ profile, hearing, home = homedir(), platform = process.platform, arch = process.arch, env = process.env, load, spawn = nodeSpawn, exists = existsSync, pins, workers = WORKERS, ttsOnly = false, pocketOf = {} } = {}) {
   let sherpa = null;
   let asr = null; // the recognizer pool
   const key = platformKey(platform, arch);
@@ -285,7 +287,7 @@ export function makeEngine({ profile, hearing, home = homedir(), platform = proc
       } catch {} // one that can't be read is damaged: it never keeps voice from starting
       return is === 'absent' ? [] : [{ id: language.id, code: language.code, voices, isWhole: is !== 'damaged' && voices.length > 0 && exists(python) }];
     });
-    return here.length ? pocketPart({ python, home, spawn, env, platform }, here, { ...POCKET_MS, ...pocketMs }) : null;
+    return here.length ? pocketPart({ python, home, spawn, env, platform }, here) : null;
   };
   const samplesOf = pcm => {
     const n = Math.floor(pcm.length / 2);

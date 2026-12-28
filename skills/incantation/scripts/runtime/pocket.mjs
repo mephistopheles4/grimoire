@@ -13,7 +13,7 @@
 // The layer comes with the first language and goes with the last. uv gets a cache inside py.next/, which goes before the
 // folder takes its name: the layer is over 1 GB, and a copy left in the person's own cache would stay after a remove.
 import { createHash, randomUUID } from 'node:crypto';
-import { constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { release as osRelease } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -151,15 +151,41 @@ export function planLanguage({ home, platform, arch, language, uv, release = osR
   };
 }
 
-// Is any language here? One that this release does not know counts too: it may be a newer one's.
-const hasLanguages = home => existsSync(pocketDir(home)) && readdirSync(pocketDir(home)).some(name => name !== LAYER && !name.includes('.'));
+// Is any language here? One that this release does not know counts too: it may be a newer one's. So does one that an update
+// cut off left as `.old` alone.
+const hasLanguages = home => existsSync(pocketDir(home)) && readdirSync(pocketDir(home)).some(name => /^[^.]+(\.old)?$/.test(name) && name !== LAYER && name !== `${LAYER}.old`);
 /** The layer alone is of no use. */
 const tidy = home => {
   if (isAllOurs(home, LAYER) && !hasLanguages(home)) remove(pocketDir(home));
 };
 
+/** Holds the languages' folders for one add or remove: two at once would build in the same ones. Returns what lets them go,
+ *  or null while another live process has them. */
+export function holdLanguages(home) {
+  const lock = join(stateDir(home), 'languages.lock');
+  for (let tries = 0; tries < 2; tries++) {
+    try {
+      writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 });
+      return () => rmSync(lock, { force: true });
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      if (isAlive(Number(readFileSync(lock, 'utf8')))) return null;
+      rmSync(lock, { force: true }); // its process was ended before it let go
+    }
+  }
+  return null;
+}
+function isAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    return process.kill(pid, 0);
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+}
+
 /** Adds a language, or builds it anew when it or the layer is damaged or outdated. `o` is what installRuntime takes, and
- *  `language`. Returns { lines, code }: one line, `french ok` or `french failed <why>`. A failure leaves what was there as it was.
+ *  `language`. Returns { lines, code }: one line, `<id> ok` or `<id> failed <why>`. A failure leaves what was there as it was.
  *  @param {{ language: Language, [option: string]: any }} o */
 export async function addLanguage(o) {
   const { home, platform, arch, language } = o;

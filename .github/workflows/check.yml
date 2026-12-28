@@ -487,7 +487,7 @@ jobs:
       # runner's OS, so another OS would report the same advisories again.
       #
       # scripts/python-audit.mts does the same for the voice runtime's
-      # Python lock files (GRIM-571), French's own included, one per system, and for SkillSpector's list
+      # Python lock files (GRIM-571), the added languages' included, one per system, and for SkillSpector's list
       # (GRIM-576), all read here.
       #
       # Each runs even when a step before it failed, so one run names every

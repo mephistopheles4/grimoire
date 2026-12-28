@@ -80,13 +80,16 @@ export function voicedEngine({ voices = Object.keys(VOICES), ...options }: Engin
 const CUES: string[] = Object.values(FRENCH.words.cues).flat();
 /** French on disk, as the engine gives it. `load` holds the loading until the test lets it go. */
 export function frenchPart({ isWhole = true, voices = ['estelle', 'fantine', 'marius'], load = async () => true }: { isWhole?: boolean; voices?: string[]; load?: () => Promise<boolean> } = {}) {
+  const isFrench = (lang: string) => assert.equal(lang, 'fr', 'the worker is asked for the language that is on disk');
   const part = {
     languages: [{ id: 'french', code: 'fr', isWhole, voices, voice: voices[0] }],
     loads: 0, asked: [] as string[], cues: 0, isDead: false,
     isOver: () => part.isDead,
-    load: () => (part.loads++, load()),
+    load: (lang: string) => (isFrench(lang), part.loads++, load()),
     which: async (text: string) => (part.asked.push(text), part.isDead ? null : looksLike('fr', text) ? 'fr' : 'en'),
-    say: async (text: string, _lang: string, voice: string) => {
+    say: async (text: string, lang: string, voice: string) => {
+      isFrench(lang);
+      assert.ok(voices.includes(voice));
       if (part.isDead) return null;
       if (CUES.includes(text)) part.cues++;
       return Buffer.from(CUES.includes(text) ? `RIFF-spin-${voice} ${text}` : `RIFF-line ${voice}: ${text}`);

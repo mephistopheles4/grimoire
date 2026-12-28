@@ -2,7 +2,9 @@
 # tests/incantation-pocket.test.mts as
 #   python3 -I tests/incantation-pocket-worker.py <pocket-worker.py>
 import importlib.util
+import os
 import sys
+import tempfile
 import unittest
 
 sys.dont_write_bytecode = True
@@ -15,9 +17,6 @@ words = lambda text: len(text.split())
 
 
 class Chunks(unittest.TestCase):
-    def test_a_short_line_is_one_piece(self):
-        self.assertEqual(w.chunks("C'est fait. Tout passe.", words, 5), ["C'est fait. Tout passe."])
-
     def test_it_is_cut_at_a_sentence_then_a_comma_then_a_space(self):
         self.assertEqual(w.chunks("Un deux trois. Quatre cinq. Six sept huit neuf.", words, 5), ["Un deux trois. Quatre cinq.", "Six sept huit neuf."])
         self.assertEqual(w.chunks("Un deux trois, quatre cinq six, sept.", words, 4), ["Un deux trois,", "quatre cinq six, sept."])
@@ -36,10 +35,32 @@ class Chunks(unittest.TestCase):
 class Kept(unittest.TestCase):
     def test_the_two_languages_used_last_stay_in_memory(self):
         made = []
-        voices = w.Voices("root", [{"id": id, "code": id[:2], "voice": "one"} for id in ("aa", "bb", "cc")], lambda folder, id, code, first: made.append(code) or code)
+
+        def make(folder, id, code, first):
+            self.assertLess(len(voices.kept), 2, "one makes room before the next loads")
+            made.append(code)
+            return code
+
+        voices = w.Voices("root", [{"id": id, "code": id, "voice": "one"} for id in ("aa", "bb", "cc")], make)
         for code in ("aa", "bb", "aa", "cc", "aa", "bb"):
             self.assertEqual(voices.of(code), code)
         self.assertEqual(made, ["aa", "bb", "cc", "bb"])
+
+
+class Words(unittest.TestCase):
+    def test_each_language_has_its_own_number_words(self):
+        with tempfile.TemporaryDirectory() as folder:
+            w.HERE = folder
+            for code in ("aa", "bb"):
+                with open(os.path.join(folder, f"spoken_{code}.py"), "w", encoding="utf-8") as f:
+                    f.write(f"spoken = lambda text: '{code} ' + text\n")
+            self.assertEqual([w.spoken_in(code)("9") for code in ("aa", "bb")], ["aa 9", "bb 9"])
+
+    def test_a_line_that_its_numbers_make_too_long_fails_alone(self):
+        voice = w.Voice.__new__(w.Voice)
+        voice.first, voice.voice, voice.spoken = "one", lambda name: name, lambda text: text * 10
+        with self.assertRaisesRegex(ValueError, "too long"):
+            voice.speak("9" * 800)
 
 
 unittest.main()

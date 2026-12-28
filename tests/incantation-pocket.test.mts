@@ -15,7 +15,7 @@ import { join, posix, win32 } from 'node:path';
 import { ensureState, runDir, pickedVoicePath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { FRENCH } from '../skills/incantation/scripts/languages/french.mjs';
 import { POCKET_PINS } from '../skills/incantation/scripts/runtime/pocket-pins.mjs';
-import { addLanguage, fetchVoice, languageState, planLanguage, pocketDir, removeLanguage, verifyLanguage, voicesHere } from '../skills/incantation/scripts/runtime/pocket.mjs';
+import { addLanguage, fetchVoice, holdLanguages, languageState, planLanguage, pocketDir, removeLanguage, verifyLanguage, voicesHere } from '../skills/incantation/scripts/runtime/pocket.mjs';
 import { runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
 import { LINES, languageLines, runSetup } from '../skills/incantation/scripts/setup.mjs';
 import { makeEngine } from '../skills/incantation/scripts/engines/sherpa.mjs';
@@ -69,7 +69,7 @@ function bench(t: TestContext) {
   };
   const runUv = async (_: string, args: string[], { env }: any) => {
     uv.push({ args, env });
-    const py = args[0] === 'venv' ? join(args.find(a => /[\\/]env$/.test(a))!, win ? 'Scripts' : 'bin') : join(args[args.indexOf('--python') + 1], '..', '..', 'lib');
+    const py = args[0] === 'venv' ? join(args.find(a => /[\\/](env|py)$/.test(a))!, win ? 'Scripts' : 'bin') : join(args[args.indexOf('--python') + 1], '..', '..', 'lib');
     mkdirSync(py, { recursive: true });
     writeFileSync(join(py, args[0] === 'venv' ? (win ? 'python.exe' : 'python') : 'torch.py'), 'x');
     mkdirSync(env.UV_CACHE_DIR, { recursive: true });
@@ -135,6 +135,12 @@ test('a second language brings no package, each is removed alone, and the Python
   assert.equal(removeLanguage(b.home, LANGUAGE), 'ok');
   assert.deepEqual(b.folders(), ['other', 'py']);
   assert.equal(removeLanguage(b.home, LANGUAGE), 'absent');
+  // An update cut off between its two renames left the other one as `.old` alone: it is still a language.
+  await b.add();
+  await b.add({ language: OTHER });
+  renameSync(join(pocketDir(b.home), 'other'), join(pocketDir(b.home), 'other.old'));
+  assert.equal(removeLanguage(b.home, LANGUAGE), 'ok');
+  assert.equal(b.state(OTHER), 'ok');
   assert.equal(removeLanguage(b.home, OTHER), 'ok');
   assert.ok(!existsSync(pocketDir(b.home)));
 });
@@ -205,6 +211,11 @@ test('a language is refused where it cannot run, while voice is on, and through 
   assert.deepEqual((await runSetup(['runtime', 'add', 'french'], { ...b.base, pins: undefined, pocketPins: PINS })).lines, [LINE.voiceOn]);
   assert.deepEqual((await setup('remove', true)).lines, [LINE.voiceOn]);
   assert.deepEqual((await setup('remove', false)).lines, [LINE.absent]);
+  const letGo = holdLanguages(b.home)!;
+  assert.deepEqual([(await setup('add', false)).lines, (await setup('remove', false)).lines], [[LINE.busy], [LINE.busy]], 'one at a time');
+  letGo();
+  const ended = spawnSync(process.execPath, ['-e', ''], { timeout: 60_000 }).pid;
+  writeFileSync(join(runtimeDir(b.home), '..', 'languages.lock'), String(ended));
   assert.deepEqual((await setup('add', false)).lines, [LINES.runtime], 'English comes first');
 
   const elsewhere = join(b.lockDir, 'elsewhere');
@@ -264,7 +275,7 @@ test("the worker's cuts of a long line, and the languages it keeps", { skip: pyt
 });
 
 /** The engine over a bench's languages, with a stand-in for its worker: `answer` gives its reply to a request, or null for none. */
-function engineOf(b: ReturnType<typeof bench>, { answer = () => ({ ok: true }), isReady = true, languages = [LANGUAGE], ms = {} }: { answer?: (asked: any) => object | null; isReady?: boolean; languages?: Language[]; ms?: object } = {}) {
+function engineOf(b: ReturnType<typeof bench>, { answer = () => ({ ok: true }), isReady = true, languages = [LANGUAGE] }: { answer?: (asked: any) => object | null; isReady?: boolean; languages?: Language[] } = {}) {
   const calls: { file: string; args: string[]; opts: any }[] = [];
   const ended: number[] = [];
   const children: any[] = [];
@@ -279,7 +290,7 @@ function engineOf(b: ReturnType<typeof bench>, { answer = () => ({ ok: true }), 
     if (isReady) setImmediate(() => child.stdout.write('{"ready":true}\n'));
     return child;
   };
-  const engine = makeEngine({ profile: 'everly', hearing: 'cohere', home: b.home, platform, arch, spawn, pocketOf: { languages, pins: PINS, lockDir: b.lockDir }, pocketMs: ms } as object);
+  const engine = makeEngine({ profile: 'everly', hearing: 'cohere', home: b.home, platform, arch, spawn, pocketOf: { languages, pins: PINS, lockDir: b.lockDir } } as object);
   return { engine, calls, children, ended, pocket: () => engine.pocket() as any };
 }
 
@@ -301,6 +312,21 @@ test('the engine speaks a language from its own folder, in the picked voice, and
   const wav = await e.pocket().say('Bonjour — à tous.', 'fr', 'two');
   assert.deepEqual([wav.toString('latin1', 0, 4), wav.readUInt32LE(24), wav.length], ['RIFF', 24_000, 52]);
   assert.deepEqual(asked, [{ load: 'fr' }, { which: 'Bonjour à tous' }, { text: 'Bonjour, à tous.', lang: 'fr', voice: 'two' }]);
+  // Two languages, one worker: each with its own pick, and one that does not load takes nothing of the other's.
+  await b.add({ language: OTHER });
+  await fetchVoice({ home: b.home, language: OTHER, id: 'two', transport: b.serve(TEXTS) });
+  writeWhole(pickedVoicePath(b.home, 'xx'), 'two');
+  asked.length = 0;
+  const two = engineOf(b, { languages: [LANGUAGE, OTHER], answer: r => (asked.push(r), { ok: r.load !== 'fr', rate: 24_000, pcm: 'AAAA' }) });
+  assert.deepEqual([await two.pocket().load('xx'), await two.pocket().load('fr'), two.pocket().isOver()], [true, false, false]);
+  assert.ok(await two.pocket().say('Bonjour.', 'xx'));
+  assert.deepEqual([asked.at(-1), two.calls.length], [{ text: 'Bonjour.', lang: 'xx', voice: 'two' }, 1]);
+  assert.deepEqual(JSON.parse(two.calls[0].args.at(-1)!), [{ id: 'french', code: 'fr', voice: 'one' }, { id: 'other', code: 'xx', voice: 'two' }]);
+  writeFileSync(join(pocketDir(b.home), 'french', 'model', 'model.safetensors'), 'cut');
+  const one = engineOf(b, { languages: [LANGUAGE, OTHER] });
+  await one.pocket().load('xx');
+  assert.deepEqual(JSON.parse(one.calls[0].args.at(-1)!).map((l: any) => l.code), ['xx'], 'the worker is never given a damaged one');
+
   const parakeet = makeEngine({ profile: 'everly', home: b.home, platform, arch, pocketOf: { languages: [LANGUAGE], pins: PINS, lockDir: b.lockDir } } as object);
   assert.equal(parakeet.pocket(), null, 'the other model hears English alone');
 });
@@ -317,12 +343,23 @@ test('a language of an older release speaks, a damaged one does not, and a worke
   await failing.pocket().load('fr');
   assert.equal(await failing.pocket().say('Bonjour.', 'fr'), null);
   assert.equal(failing.pocket().isOver(), false);
-  for (const o of [{ isReady: false, ms: { load: 20 } }, { answer: (r: any) => ('load' in r ? { ok: true } : null), ms: { ask: 20 } }]) {
-    const e = engineOf(b, o);
-    assert.equal(await e.pocket().load('fr'), !('isReady' in o));
-    if (!('isReady' in o)) assert.equal(await e.pocket().say('Bonjour.', 'fr'), null);
-    assert.deepEqual([e.pocket().isOver(), e.ended.length], [true, 1]);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const passes = async (ms: number) => (await new Promise(setImmediate), t.mock.timers.tick(ms));
+  const stuck = engineOf(b, { isReady: false });
+  const isLoaded = stuck.pocket().load('fr');
+  await passes(60_000);
+  assert.deepEqual([await isLoaded, stuck.pocket().isOver(), stuck.ended.length], [false, true, 1]);
+  const slow = engineOf(b, { answer: r => ('load' in r ? { ok: true } : null) });
+  await slow.pocket().load('fr');
+  const said = [1, 2, 3].map(() => slow.pocket().say('Bonjour.', 'fr'));
+  for (let i = 0; i < 2; i++) {
+    await passes(79_999);
+    slow.children[0].stdout.write('{"ok":true,"rate":24000,"pcm":"AAAA"}\n');
+    assert.ok(await said[i], 'its time starts when the line before it is made');
   }
+  assert.equal(slow.pocket().isOver(), false);
+  await passes(80_000);
+  assert.deepEqual([await said[2], slow.pocket().isOver(), slow.ended.length], [null, true, 1]);
   const crashed = engineOf(b);
   await crashed.pocket().load('fr');
   crashed.children[0].emit('exit', 1);

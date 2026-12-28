@@ -152,7 +152,7 @@ test('GRIM-823: in a room, a chat told to answer in French is not read in Englis
   await r.chat('All done.', 'everly');
 });
 
-// Holds incantation C156.
+// Holds incantation C61 and C156.
 test('GRIM-823: French words over a line stop it, "d\'accord" does not, and another language still does not', async t => {
   for (const [said, stops] of [[fr('non, pas ça'), 1], [fr("D'accord."), 0], [{ text: 'わかるわかる', lang: 'ja' }, 0]] satisfies [object, number][]) {
     const r = await talk(t);
@@ -177,6 +177,7 @@ test('GRIM-823: two chats in a room speak French in voices far apart, and share 
   for (const [voices, chef, second] of [[['estelle', 'fantine', 'marius'], 'marius', 'fantine'], [['estelle', 'fantine'], 'fantine', 'estelle'], [['estelle'], 'estelle', 'estelle']] satisfies [string[], string, string][]) {
     const r = await talk(t, frenchPart({ voices }));
     const line = 'Les tests sont finis et tout est au vert.';
+    const rooms: Awaited<ReturnType<typeof r.join>>[] = [];
     for (const [chat, name, own, voice] of [['c2', 'Chef', 'preston', chef], ['c4', 'Cook', 'pippa', second]]) {
       const room = await r.join({ chat, name }, own);
       await r.tells(fr(`${name}, où en sont les tests`));
@@ -185,7 +186,13 @@ test('GRIM-823: two chats in a room speak French in voices far apart, and share 
       assert.equal(await room.say(line, turn.n), 'speaking');
       await r.plays(`${voice}: ${line}`);
       await r.ends();
+      rooms.push(room);
     }
+    await r.tells(fr('Chef, et le build'));
+    const again = await rooms[0].turn(2);
+    assert.equal(await rooms[0].say(line, again.n), 'speaking');
+    await r.plays(`${chef}: ${line}`); // it keeps its voice
+    await r.ends();
   }
 });
 

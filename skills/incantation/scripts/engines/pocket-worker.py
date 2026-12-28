@@ -33,6 +33,9 @@ def spoken_in(code):
 
 SEED = 823  # the same line always sounds the same
 PIECE = 48  # tokens: past 50 the model skips words, and pocket-tts adds a capital and a full stop of its own
+# Characters, once the numbers are words: a line of long numbers grows ten times, and making it would outlast the time limit
+# in sherpa.mjs, which ends the worker for every language.
+LONGEST = 2000
 
 
 def chunks(text, size, limit):
@@ -87,6 +90,8 @@ class Voice:
         """The line as 16-bit mono sound at `rate`; empty when it holds nothing to say."""
         voice = self.voice(name or self.first)
         text = self.spoken(text)
+        if len(text) > LONGEST:
+            raise ValueError("too long")
         if not any(c.isalnum() for c in text):
             return b""
         self.torch.manual_seed(SEED)

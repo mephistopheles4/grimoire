@@ -40,7 +40,7 @@ to give.
   furthest in pitch from every voice in the room. The pitch of each kept voice was
   measured once and is a table in the code. The number of voices less one is how many
   chats can join. With no free voice on the computer the join is refused, and nothing
-  is downloaded. In French each chat has the voice on the computer furthest in pitch
+  is downloaded. In an added language each chat has the voice on the computer furthest in pitch
   from the others, and shares the picked one when there is no other (GRIM-823).
 - **Joining is open to all.** No setting turns it on or off. It was closed until
   the owner had tried it (GRIM-626). An invite by voice needs the owner's yes, which
