@@ -1933,10 +1933,10 @@ test('S8.3: the phone\'s mute is its own: it sends silence, and the computer is 
 
 // Holds incantation C168.
 test('GRIM-846: a phone says how its own mic is, and never that it is open while the room does not hear it', async () => {
-  const view = (word: string, phoneMic: { isMine: boolean; isMutedAtPc?: boolean }) => ({ state: 'on', mic: { word, voice: 'on', digits: '0'.repeat(24) }, phoneMic, heard: '', said: [], missed: [], notices: [] });
+  const view = (word: string, phoneMic: { isMine: boolean }) => ({ state: 'on', mic: { word, voice: 'on', digits: '0'.repeat(24) }, phoneMic, heard: '', said: [], missed: [], notices: [] });
   const on = { data: view('muted', { isMine: false }) };
   const page = await openWithMic({ answers: { voice_view: on } });
-  const told = async (word: string, phoneMic: { isMine: boolean; isMutedAtPc?: boolean }) => {
+  const told = async (word: string, phoneMic: { isMine: boolean }) => {
     on.data = view(word, phoneMic); // The page writes in the answer it gets, so each look has a new one.
     await page.passed(3000);
     return page.seen();
@@ -1945,18 +1945,15 @@ test('GRIM-846: a phone says how its own mic is, and never that it is open while
   assert.match(await told('listening', { isMine: false }), /^ListeningThis phone's mic is off/, 'nor with the computer\'s mic open');
   await page.click('Use this phone');
   assert.match(await told('listening', { isMine: true }), /^ListeningThe mic is openMute the mic/);
-  assert.match(await told('listening', { isMine: true, isMutedAtPc: true }), /^ListeningThe mic is muted at the computerMute the mic/);
-  await told('listening', { isMine: true, isMutedAtPc: false });
-  page.sockets[0].onmessage({ data: JSON.stringify({ mutedAtPc: true }) });
-  assert.match(page.seen(), /^ListeningThe mic is muted at the computer/, 'at once, with no look');
+  assert.match(await told('muted', { isMine: true }), /^ListeningThe mic is openMute the mic/, 'the computer\'s mute is not the phone\'s');
   await page.press('Mute the mic');
-  assert.match(await told('listening', { isMine: true, isMutedAtPc: true }), /^MutedThe mic is mutedUnmute the mic/, 'its own mute comes first');
+  assert.match(await told('listening', { isMine: true }), /^MutedThe mic is mutedUnmute the mic/);
   await page.press('Unmute the mic');
-  assert.match(await told('listening', { isMine: true, isMutedAtPc: false }), /^ListeningThe mic is openMute the mic/);
+  assert.match(await told('listening', { isMine: true }), /^ListeningThe mic is openMute the mic/);
   for (const act of page.page.getElementById('phone-sound').listeners.get('click')) act({});
   assert.match(page.seen(), /The mic is muted/, 'Sound off mutes the mic, and the line says so before the next look');
   for (const act of page.page.getElementById('phone-sound').listeners.get('click')) act({});
-  await told('listening', { isMine: true, isMutedAtPc: false });
+  await told('listening', { isMine: true });
   page.server.isDown = true;
   await page.drop();
   assert.match(page.seen(), /This phone is reconnecting/);

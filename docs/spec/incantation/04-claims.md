@@ -241,7 +241,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C167.** On a phone, **This phone** and Wisp settings (C56) stand inside the screen, upright and on its side, and the row with **Close** in Wisp settings stays in view while the rest scrolls, and hides nothing that takes the focus (GRIM-845).
 
-**C168.** On a joined phone, the line at the top says how that phone's own mic is, and never that it is open while the room does not hear it: off, reconnecting, muted, or muted at the computer, which it names as the computer's. With no mic open, the mic's button opens **This phone**, which says why and has **Use this phone**. Both hold while voice starts and while the computer gives no answer (GRIM-846).
+**C168.** On a joined phone, the line at the top says how that phone's own mic is, and never that it is open while the room does not hear it: off, reconnecting or muted. The computer's own mute does not change it, since the room still hears the phone. With no mic open, the mic's button opens **This phone**, which says why and has **Use this phone**. Both hold while voice starts and while the computer gives no answer (GRIM-846).
 
 **C169.** On a phone, the row with **Close** in Multiplayer voice stays in view while the rest scrolls and hides nothing that takes the focus, and the popup does not scroll sideways at 320 px (GRIM-846).
 

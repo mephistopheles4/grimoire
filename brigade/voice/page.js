@@ -452,7 +452,7 @@
 
   const MIC = { 'no sound': 'The mic gives no sound', starting: 'The mic is opening', stopping: 'The mic is off', 'no answer': 'The mic may be open', on: 'The mic may be open', muted: 'The mic is muted' };
   /** What a phone says of its own mic while it is not open to the room (incantation C168), by the host's `ownMic`. The page on the computer has none. */
-  const OWN_MIC = { off: "This phone's mic is off", muted: 'The mic is muted', 'no line': 'This phone is reconnecting', unheard: 'The mic is muted at the computer' };
+  const OWN_MIC = { off: "This phone's mic is off", muted: 'The mic is muted', 'no line': 'This phone is reconnecting' };
   const HINTS = {
     'no sound': 'Talk, and it hears you again by itself. If it does not, another app may have the mic: close that app, then leave this page and come back.',
     starting: 'The voice warms up, which can take a minute. Wait for the greeting before you talk.',
