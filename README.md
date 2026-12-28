@@ -808,22 +808,11 @@ node scripts/check.mjs
 Report security problems privately, not in a public issue: see
 [`SECURITY.md`](SECURITY.md).
 
-<table>
-<tr>
-<td width="130" align="center">
-<a href="https://www.browserstack.com/"><img src="docs/brand/browserstack/browserstack-symbol.svg" width="64" alt="BrowserStack"></a>
-</td>
-<td>
+---
 
-## Tested with BrowserStack
+<a href="https://www.browserstack.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/browserstack/browserstack-logo-dark.svg"><img src="docs/brand/browserstack/browserstack-logo-light.svg" width="180" alt="BrowserStack"></picture></a>
 
 This project is tested with BrowserStack.
-
-So far that is the help site, opened in Safari on a real iPhone.
-
-</td>
-</tr>
-</table>
 
 ## Licence
 
