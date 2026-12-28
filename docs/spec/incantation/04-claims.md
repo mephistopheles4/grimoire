@@ -247,6 +247,10 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C167.** On a phone, **This phone** and Wisp settings (C56) stand inside the screen, upright and on its side, and the row with **Close** in Wisp settings stays in view while the rest scrolls, and hides nothing that takes the focus (GRIM-845).
 
+**C168.** On a joined phone, the line at the top says how that phone's own mic is, and never that it is open while the room does not hear it: off, reconnecting or muted. The computer's own mute does not change it, since the room still hears the phone. With no mic open, the mic's button opens **This phone**, which says why and has **Use this phone**. Both hold while voice starts and while the computer gives no answer (GRIM-846).
+
+**C169.** On a phone, the row with **Close** in Multiplayer voice stays in view while the rest scrolls and hides nothing that takes the focus, and the popup does not scroll sideways at 320 px (GRIM-846).
+
 **C97.** Every phone command counts typed at this computer or over Remote Control. From any other origin every command changes nothing.
 
 **C98.** There is one join link for each page of the room, `/voice` or `/brigade`: the page's address with the join code after `#join=`, and either joins the phone for both. The room's plain address leads to `/voice`, so a link made for it joins too. The link is the QR code, the line under it with its **Copy**, and the replies to `on` and `link`, and to `/brigade` and `/incantation browser` over Remote Control. The phone's page takes the code off its address at once, and joins with one press and no names; it asks for the code only when the link had none or the computer refused it. A code ends when the room is turned on and when a phone is removed: `disconnect` makes a new one, so neither that phone's key nor the code from before lets it in.

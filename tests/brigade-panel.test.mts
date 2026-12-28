@@ -27,7 +27,7 @@ import { TOOLS_FOR } from '../brigade/service/panel-tools.ts';
 import { MIC_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
 import { qrLibrary } from '../brigade/voice/page.ts';
 import { openDocument, settle } from './page-stand-in.mts';
-import { inPhone, UPRIGHT } from './phone-in-chrome.mts';
+import { inPhone, ON_ITS_SIDE, UPRIGHT } from './phone-in-chrome.mts';
 
 const LEAD = '1f3c9a2b-1111-4222-8333-444444444444';
 const scriptOf = (page: string) => page.split('<script>')[1].split('</script>')[0];
@@ -3612,6 +3612,72 @@ test('GRIM-790: in Chrome with touch a card\'s title and work stand beside its d
     };
   }, [], { deviceCapabilities: { touch: true } });
   assert.deepEqual(measured, sameAt(widths, { isPair: true, isEven: true, heights: 44, isPillFree: true }));
+});
+
+// Holds brigade-panel C188.
+test('GRIM-846: in Chrome on a phone on its side the message box stands over Autonomy from the start, alone at the foot while someone writes, and over Autonomy again after', NEEDS_CHROME, async () => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const browser: string = chrome;
+  const snapshot = { ...movable(), leads: LIVE, autonomy: { level: 3, setAt: Date.parse('2026-12-03T14:20:00Z') } };
+  for (const [size, isAlone] of [[ON_ITS_SIDE, true], [[932, 380], true], [UPRIGHT, false]] as const) {
+    // On a phone 100vh counts the room under the browser's own bars. Chrome here has none, so the page gets that taller height by hand.
+    const html = phonePanelPage(deps.dir).html.replaceAll('100vh', `${size[1] + 148}px`);
+    const seen = await inPhone(browser, html, size, path => (path === '/join' ? { key: 'the-key', isGuest: true } : { data: snapshot }), async ({ until, press }) => {
+      await until(() => document.querySelector('form.join'));
+      press('Join');
+      await until(() => document.querySelector('.name'));
+      document.querySelector<HTMLElement>('.name')!.click();
+      await until(() => document.getElementById('chat-box') ?? document.querySelector('[id^=chat-open-]'));
+      if (!document.getElementById('chat-box')) document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
+      await until(() => document.getElementById('chat-box'));
+      const box = () => document.getElementById('chat-box') as HTMLTextAreaElement;
+      const at = () => {
+        const foot = document.querySelector('footer')!;
+        const { top, bottom } = document.querySelector('.chat-box')!.getBoundingClientRect();
+        const isFootSeen = getComputedStyle(foot).visibility === 'visible';
+        return { isFootSeen, isInside: top >= 0, isInPlace: Math.abs((isFootSeen ? foot.getBoundingClientRect().top : innerHeight) - bottom) <= 1 };
+      };
+      box().blur();
+      const before = at();
+      box().focus();
+      const writing = at();
+      box().value = 'a';
+      box().dispatchEvent(new Event('input', { bubbles: true }));
+      dispatchEvent(new Event('resize')); // The page draws again.
+      const written = at();
+      document.getElementById('chat-send')!.focus();
+      const sending = at();
+      (document.activeElement as HTMLElement).blur();
+      return { before, writing, written, sending, after: at() };
+    });
+    const beside = { isFootSeen: true, isInside: true, isInPlace: true };
+    const alone = { ...beside, isFootSeen: !isAlone };
+    assert.deepEqual(seen, { before: beside, writing: alone, written: alone, sending: alone, after: beside }, String(size));
+  }
+});
+
+// Holds brigade-panel C189.
+test('GRIM-846: in Chrome on a phone the phone room\'s popup on the Brigade page always shows Close, and does not scroll sideways at 320 px', NEEDS_CHROME, async () => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const room = { isOn: true, link: 'https://192.0.2.1:47613/', code: 'ABCD-EFGH', joined: [] };
+  const seen = await inPhone(chrome, phonePanelPage(deps.dir).html, [320, 454], (path, { tool }) => (path === '/join' ? { key: 'the-key', isGuest: true } : { data: tool === 'panel_room' ? room : { ...movable(), decisions: full().decisions, fallbackMode: true, leads: LIVE, autonomy: { level: 3, setAt: Date.parse('2026-12-03T14:20:00Z') } } }), async ({ until, press }) => {
+    document.body.classList.add('touch');
+    await until(() => document.querySelector('form.join'));
+    press('Join');
+    await until(() => document.querySelector('.name'));
+    await until(() => document.getElementById('multiplayer-button'));
+    press('Phone room');
+    const pop = document.getElementById('multiplayer')!;
+    await until(() => pop.textContent!.includes('Share this room'));
+    press('Share this room');
+    await until(() => pop.querySelector('.find'));
+    press('About this room');
+    await until(() => pop.querySelectorAll('.more-inside').length === 2);
+    const close = [...pop.querySelectorAll('button')].find(node => node.textContent === 'Close')!;
+    const at = close.getBoundingClientRect();
+    return { scrolls: pop.scrollHeight > pop.clientHeight, isCloseSeen: document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2) === close, sideways: pop.scrollWidth - pop.clientWidth };
+  });
+  assert.deepEqual(seen, { scrolls: true, isCloseSeen: true, sideways: 0 });
 });
 
 // Holds brigade-panel C187.

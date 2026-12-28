@@ -315,6 +315,10 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C187.** Every text field of the Brigade page on a phone has text of 16 px or more, so Safari does not zoom in when one is pressed, and every line keeps its size when the phone is on its side. Nothing stops a zoom with two fingers (GRIM-845).
 
+**C188.** On a phone on its side, the message box of a chat stands over Autonomy from the start, also while the browser shows its own bars. While the box has the focus it stands alone at the foot of the page, so Autonomy does not push it out of the room that the keyboard leaves. Once the focus leaves it, it stands over Autonomy again at once (GRIM-846).
+
+**C189.** On a phone, the row with **Close** in the phone room's popup on the Brigade page stays in view while the rest scrolls, and the popup does not scroll sideways at 320 px (GRIM-846).
+
 **C181.** The phone room's popup stays where the reader scrolled it when a new answer comes, when a phone joins or leaves, and when the window changes its size (GRIM-788).
 
 **C182.** While the Brigade service's phone room is on and no other host holds it, the page says at its top, with the popup closed, that the certificate of the owner's own name for the room ends soon, has ended or cannot be used, or that the last renewal of the room's certificate failed (incantation C164), with the next step and without the name, and says so no more once that is put right. It stands with a lead shown, with none and where one is picked. The lead's own view, a model's call of `panel_room` and the snapshot that a Claude Code lead's mod asks for hold no word of it.

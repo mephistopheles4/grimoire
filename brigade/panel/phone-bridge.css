@@ -6,3 +6,12 @@
 .join .bad { margin-top: 12px; }
 .join .bad:empty, .join [hidden], .join + #panel { display: none; }
 .join .button { width: 100%; min-height: 44px; margin-top: 20px; }
+/* On its side a phone has room for the keyboard and one bar, so the message box stands alone at the foot while someone writes. */
+@media (max-height: 419px) {
+  /* The bar keeps its height, which panel.js measures for --foot, so the box stands over it again when the writing ends. */
+  #panel:has(.chat-box:focus-within) footer { visibility: hidden; margin-top: calc(-1 * var(--foot, 0px)); }
+  .chat-box:focus-within { bottom: 0; }
+}
+@media (max-height: 419px) and (min-width: 900px) {
+  .chat-view:has(.chat-box:focus-within) { height: calc(100vh - var(--head)); height: calc(100dvh - var(--head)); }
+}
