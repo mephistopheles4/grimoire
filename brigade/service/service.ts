@@ -49,6 +49,7 @@ import type { Web, WebOptions } from './web.ts'
 import { openVoiceBrowser, roomChange } from '../voice/browser.ts'
 import { homedir } from 'node:os'
 import { phoneVoicePage } from '../voice/page.ts'
+import { PAGE_PORT_FILE, portOfPage } from '../voice/page-port.ts'
 import { openPhoneAccess } from './phone.ts'
 import { openDropLog } from './room-door.ts'
 import { openSharedSound } from './phone-sound.ts'
@@ -493,7 +494,7 @@ export async function startService({ place, version, settings, harnesses = new M
     return 'refused' in answer ? answer : { data: answer }
   }
   // The panel opens on every system with an opener, each with its fixed environment (ADR 0021).
-  web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], mostPages: MOST_PAGES, page: browserPanelPage(deps.dir), answer: (body, page) => (body as { tool?: unknown } | null)?.tool === ROOM_TOOL ? roomCall((body as { inputs?: unknown }).inputs, { hasControls: true }) : panel.callInBrowser(body, page, { presser: 'owner' }), answered: endOrWait, ended: () => { if (!phone.status().isOn) seats.over() }, failed: openFiles(place.folder).error, ...webOptions })
+  web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], mostPages: MOST_PAGES, apartFrom: () => portOfPage(place.folder), page: browserPanelPage(deps.dir), answer: (body, page) => (body as { tool?: unknown } | null)?.tool === ROOM_TOOL ? roomCall((body as { inputs?: unknown }).inputs, { hasControls: true }) : panel.callInBrowser(body, page, { presser: 'owner' }), answered: endOrWait, ended: () => { if (!phone.status().isOn) seats.over() }, failed: openFiles(place.folder).error, ...webOptions })
   sessions = openSessions()
   const reports = openReports({ members, pullRequests, sessions })
   seats = openSeats({
@@ -573,9 +574,11 @@ export async function startService({ place, version, settings, harnesses = new M
   panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, room: inputs => roomCall(inputs, {}), roomNotices: () => pageNotices(phone.status()) })
   const skillPort = join(place.folder, 'skill-pages-port.json')
   const outsidePort = join(place.folder, 'outside-pages-port.json')
+  // A browser keeps a sign-in for the Incantation page's address, so no skill's page is ever served there.
+  const pagePort = join(place.folder, PAGE_PORT_FILE)
   const shared = { ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: skillPagesOptions?.authTimeoutMs }
-  skillWeb = openSkillWeb({ portFile: skillPort, apartFrom: outsidePort, ...shared })
-  outsideWeb = openSkillWeb({ portFile: outsidePort, apartFrom: skillPort, ...shared })
+  skillWeb = openSkillWeb({ portFile: skillPort, apartFrom: [outsidePort, pagePort], ...shared })
+  outsideWeb = openSkillWeb({ portFile: outsidePort, apartFrom: [skillPort, pagePort], ...shared })
   skillPageExt = openSkillPageTools({
     dataDir: place.folder,
     depsDir: deps.dir,

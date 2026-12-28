@@ -643,6 +643,7 @@ async function openInBrowser(view: any, options: Partial<Parameters<typeof openD
   const kept = new Map<string, any>();
   const around = (window: any, app: any) => Object.assign(window, {
     sessionStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: unknown) => kept.set(name, value), clear: () => kept.clear() },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     location: { hash: '#the-code' }, history: { replaceState() {} }, AbortSignal: { timeout: () => undefined },
     navigator: { platform: 'Win32', clipboard: { writeText: async (text: string) => { if (server.isClipboardShut) throw new Error('NotAllowedError'); server.copied = text; } } },
     fetch: async (path: string, { body }: { body: string }) => {

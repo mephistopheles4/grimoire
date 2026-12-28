@@ -7,6 +7,8 @@
 // ending, a phone taking the mic, the listener's let-go or a closed socket, and sends nothing more.
 // A sound that stops under it is repaired as on a phone's page (mic-sound.js); when that fails, the page lets go of the mic,
 // says so, and takes it again only at the person's press or in the next voice (GRIM-663).
+// A page that a kept key signed in takes no mic until the person presses, here or on Start listening, as a website can make
+// the browser open it (ADR 0101).
 //
 // `call(tool, inputs, isPoll)` is the page's own call to its server; `changed()` draws the page again.
 function createPageMic(given) {
@@ -21,6 +23,8 @@ function createPageMic(given) {
     lost: "The page lost its line to the computer, so the PC's mic is used.",
     soundLost: "The page's sound stopped, so the PC's mic is used.",
     again: "Use this page's mic",
+    byKey: "The computer's mic stays as it is.",
+    take: "Use this app's mic",
     busyPort: 'The browser may ask for the mic again: its usual port was busy.',
   };
 
@@ -33,6 +37,8 @@ function createPageMic(given) {
   let why; // why this page does not hold the mic, for as long as this voice lasts: a refusal and its next step, a stopped sound and its button, or `{}` in the Browser pane, which is told nothing (GRIM-589, the owner)
   let isOffKeptPort = false;
   let isInPane = false; // Claude Desktop's Browser pane shows this page, with its pop-out sign
+  let isWaiting = false; // signed in by a kept key, with no press yet in this voice, while the PC's own mic is the one heard
+  let isPressed = false;
   let looking = false;
   /** After the listener refused a take (S5.3), no take before this time; each refusal in a row waits twice as long, up to a minute. */
   let calmUntil = 0;
@@ -195,6 +201,10 @@ function createPageMic(given) {
     isOn = true;
     // A phone holds the mic, or it left and the PC's mic stays closed (S4.4): the page lets go.
     if (isHolding && (view.micFrom === 'phone' || view.micFrom === 'none')) letGo();
+    const was = isWaiting;
+    isWaiting = view.byKey === true && !isPressed && view.state === 'on' && view.micFrom === 'pc' && !isHolding;
+    if (was !== isWaiting) changed();
+    if (isWaiting) return;
     if (view.state === 'on' && view.micFrom === 'pc' && !isHolding && !taking && why === undefined && Date.now() >= calmUntil) void take();
   }
 
@@ -220,15 +230,24 @@ function createPageMic(given) {
     if (taking) parts.close(taking);
     taking = undefined;
     why = undefined;
+    isWaiting = false;
+    isPressed = false;
     [calmUntil, calmMs] = [0, 0];
     letGo();
   }
 
-  /** The person's press after a stopped sound: the page takes the mic again. */
+  /** The person's press, after a stopped sound or on a page that a kept key signed in: the page takes the mic. */
   function again() {
+    pressed();
     why = undefined;
     changed();
     void look();
+  }
+
+  /** A press that counts for the mic: this one or Start listening. It holds until the voice ends. */
+  function pressed() {
+    isPressed = true;
+    isWaiting = false;
   }
 
   /** The one line the page shows of its mic, or nothing: none while it holds the mic (the owner's ask, 2026-12-09). */
@@ -236,6 +255,7 @@ function createPageMic(given) {
     if (isHolding) return undefined;
     if (!isOn) return undefined;
     if (why) return why.text === undefined ? undefined : why;
+    if (isWaiting) return { text: SAYS.byKey, again: SAYS.take };
     if (isOffKeptPort) return { text: SAYS.busyPort };
     return undefined;
   }
@@ -245,5 +265,5 @@ function createPageMic(given) {
     letGo();
   });
 
-  return { see, voiceIs, line, again, isHolding: () => isHolding };
+  return { see, voiceIs, line, again, pressed, isHolding: () => isHolding };
 }

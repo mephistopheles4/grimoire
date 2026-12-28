@@ -65,8 +65,8 @@ type PendingRpc = {
 
 export type SkillWebOptions = {
   portFile: string
-  /** The port file of the host this one shares no origin with: the number in it is never taken. */
-  apartFrom?: string
+  /** The port files of the pages this host shares no origin with: a number in them is never taken. */
+  apartFrom?: readonly string[]
   ws: WsModule
   parseHtml: HtmlModule['parse']
   authTimeoutMs?: number
@@ -424,9 +424,9 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
     })
   }
 
-  const isTaken = (port: number) => options.apartFrom !== undefined && readKeptPort(options.apartFrom) === port
+  const isTaken = (port: number) => options.apartFrom?.some(file => readKeptPort(file) === port) === true
 
-  /** Listens on a port the system picks, and holds each one that belongs to the other host until it has one that does not. */
+  /** Listens on a port the system picks, and holds each one that belongs to another page until it has one that does not. */
   async function listenApart(): Promise<number> {
     const port = await listenOn(0)
     if (!isTaken(port)) return port

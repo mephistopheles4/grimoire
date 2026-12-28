@@ -116,6 +116,7 @@ async function openWithSound(resumes: Resume, platform = 'Win32') {
   const kept = new Map<string, string>();
   const around = (window: object) => Object.assign(window, {
     sessionStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: string) => kept.set(name, value), clear: () => kept.clear() },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     location: { hash: '#the-code', host: '127.0.0.1:20000' },
     history: { replaceState() {} },
     AbortSignal: { timeout: () => undefined },

@@ -24,9 +24,10 @@ import { knowsPage, versionsDiffer } from '../service/phone-sound.ts'
 import type { SharedSound } from '../service/phone-sound.ts'
 import { refusalOf } from '../service/seats.ts'
 import { openWeb } from '../service/web.ts'
-import { REFUSALS, SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS, voiceListRefusal } from '../service/words.ts'
+import { KEEP_REFUSALS, KEEP_REFUSAL_NEXTS, REFUSALS, SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS, voiceListRefusal } from '../service/words.ts'
 import { voiceChats } from './chats.ts'
 import { browserVoicePage } from './page.ts'
+import { openPageKeys } from './page-keys.ts'
 import { keptPagePort } from './page-port.ts'
 import { openPageSound } from './page-sound.ts'
 import { applyWispPatch, readWispSettings, runOffVoicePreview, validateWispAction } from './settings.ts'
@@ -82,6 +83,8 @@ export type VoiceBrowserOptions = {
   joined?(): number
   /** The service's state folder, where the page's port is kept (incantation C28). With none, a new port at each link. */
   folder?: string
+  /** Here for the tests: the clock of the kept sign-ins. */
+  now?(): number
   /** The service's one pipe to the listener, which the phone listener shares (incantation C28). With none, the page holds no mic. */
   sound?: SharedSound
   /** Hears of one counted event: a refused socket, by its reason. Nothing else. */
@@ -148,6 +151,15 @@ export function inRoom(app: RoomApp, home = homedir()): { inRoom?: RoomChat[] } 
 export type Speaker = { from: 'mic' | 'phone'; who?: string; host?: true; me?: true }
 /** Who holds voice, or opened the page: a mod's connection and its chat. */
 type Chat = { connection: string; chat: string }
+/**
+ * What the service knows of one page, from its link or from its key. `key` is what the mod that opened it was given for it: a
+ * chat's id is no secret, and its connection changes when its app reconnects, so a new connection gets the page's list by this
+ * key alone (incantation C48). `isInPane`: it was opened in the Browser pane of Claude Desktop, whose tools the chat's model
+ * holds (incantation C28). `isSetup`: by `/incantation install`, so it opens on the setup's summary (incantation C64).
+ */
+type PageFacts = { opener?: Chat; key?: string; isInPane: boolean; isSetup: boolean; isByKey: boolean }
+/** A page that a kept key signed in: no chat opened it, and it takes nothing from the last link's page (ADR 0101). */
+const BY_KEY: Readonly<PageFacts> = { isInPane: false, isSetup: false, isByKey: true }
 
 /** What a phone's page says the owner is called with no display name set (docs/spec/incantation/03-modules.md). */
 export const NO_OWNER_NAME = 'the owner'
@@ -237,7 +249,7 @@ export function speakersOf(tags: readonly string[], owner: string | undefined, m
   })
 }
 
-export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, chats, ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
+export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, chats, ownerName = () => undefined, joined = () => 0, folder, now, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let chat: string | undefined
   /** Where a phone's press does: that chat, or the one that sent a phone here since. */
@@ -250,11 +262,11 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   let takeLink: ((link: string) => void) | undefined
   /** The chat that holds voice: the connection and chat of the mod's last `started` (incantation C48). */
   let holder: Chat | undefined
-  /** Who asked for the page that is open now. */
-  let pageOpener: Chat | undefined
-  /** What the mod that opened the page was given for it. A chat's id is no secret, and its connection changes when its app
-   *  reconnects, so a new connection gets the page's list by this key alone (incantation C48). */
-  let pageKey: string | undefined
+  /** Of the newest link, whose page may not have signed in yet, and of each page that has. */
+  let linked: PageFacts | undefined
+  const facts = new WeakMap<object, PageFacts>()
+  /** The page's port changed, so every kept sign-in ended, and no link has said so yet. */
+  let hasMoved = false
   /** What was said in this voice, the newest last, and the spoken lines as last read. */
   let lines: Line[] = []
   let spokenSeen: string[] = []
@@ -274,14 +286,15 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     return next
   }
 
-  /** Whether the page open now was opened in the Browser pane of Claude Desktop, whose tools the chat's model holds (incantation C28). */
-  let isInPaneNow = false
-  /** Whether the page open now was opened by `/incantation install`, so it opens on the setup's summary (incantation C64). */
-  let isSetupAsked = false
-
   /** The setup wizard's acts (incantation C57). A listener of any chat or app holds the mic. */
   const wizard = openSetup({ home: home ?? homedir(), isVoiceOn: () => readMic(home) !== null, ...(setupRun ? { run: setupRun } : {}), ...(setupStart ? { start: setupStart } : {}) })
   const pageSound = openPageSound({ ws, ...(sound ? { sound } : {}), ...(counted ? { counted } : {}) })
+  const keys = folder === undefined ? undefined : openPageKeys(folder, { ...(now ? { now } : {}), failed })
+  const pagePort = (at: string) => {
+    const port = keptPagePort(at)
+    if (keys?.isMovedTo(port)) hasMoved = true
+    return port
+  }
   const web = openWeb({
     page: browserVoicePage(depsDir),
     answer: (body, caller) => answerPage(body, false, caller),
@@ -291,10 +304,17 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     failed,
     // Every OS with an opener: each runs by full path with a fixed environment, never the service's own (incantation C28).
     platforms: ['win32', 'darwin', 'linux'],
-    ...(folder === undefined ? {} : { keptPort: () => keptPagePort(folder) }),
+    ...(folder === undefined ? {} : { keptPort: () => pagePort(folder) }),
+    ...(keys ? { keys } : {}),
+    signedIn: (page, isByKey) => {
+      if (isByKey) seenAt = Date.now()
+      facts.set(page, isByKey ? BY_KEY : (linked ?? { ...BY_KEY, isByKey: false }))
+    },
     upgrade: (request, socket, caller, head) => pageSound.upgrade(request, socket, caller, head),
     ...(counted ? { counted } : {}),
   })
+  // The app that the browser installed opens with no link, so its port is there from the start (ADR 0101).
+  void web.stand()
 
   // --- the page's calls (S3) ---
 
@@ -390,7 +410,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   const named = (kept: Line[], isPhone = false): Line[] => namedLines(kept, ownerName(), readWispSettings(home ?? homedir()).name, isPhone)
   const speakersNow = (me: string | undefined): Speaker[] => speakersOf(readSpeakers(home), ownerName(), me)
 
-  function view(isPhone: boolean, me?: string): PageAnswer {
+  function view(isPhone: boolean, page?: PageFacts, me?: string): PageAnswer {
     const pcMic = readMic(home)
     const mic = pcMic && isPhone ? micOfRoom(pcMic) : pcMic
     // A phone's page says whose session it is (docs/spec/incantation/03-modules.md).
@@ -399,16 +419,18 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     // Debug mode is on (GRIM-429 S3.3a): every page shows its badge, a phone's included.
     const debug = readWispSettings(home ?? homedir()).debugTrace ? { debug: true } : {}
     // The page in the Browser pane shows its pop-out sign (incantation C28, GRIM-326).
-    const pane = !isPhone && isInPaneNow ? { inPane: true } : {}
-    const asked = !isPhone && isSetupAsked ? { setup: true } : {}
+    const pane = page?.isInPane ? { inPane: true } : {}
+    const asked = page?.isSetup ? { setup: true } : {}
+    // Signed in by a kept key, so the page takes no mic before a press (ADR 0101).
+    const byKey = page?.isByKey ? { byKey: true } : {}
     if (!mic) {
       emptyLines()
-      return { data: { state: 'ready', ...host, ...wisp, ...pane, ...asked, ...debug } }
+      return { data: { state: 'ready', ...host, ...wisp, ...pane, ...asked, ...byKey, ...debug } }
     }
     sound?.syncRoom()
     // The page that the holder opened gets the list (incantation C48), and so does every joined phone: the same chat
     // everywhere, by the owner's ask (docs/spec/incantation/03-modules.md).
-    const isHolders = isPhone || isSame(pageOpener, holder)
+    const isHolders = isPhone || isSame(page?.opener, holder)
     if (isHolders) add()
     // Whose mic is heard, for the page's take (incantation C28), and whether its port is not the kept one (S7.2). Neither goes to a phone.
     const own = isPhone ? {} : { micFrom: readMicFrom(home), ...(web.isOffKeptPort() && { isOffKeptPort: true }) }
@@ -416,7 +438,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     const versions = versionsDiffer(home ?? homedir()) ? { versions: true } : {}
     // Who is heard now, while it hears and a phone is joined (incantation C55): on every page, a phone's included (S4).
     const speakers = mic.word === 'hearing' && joined() > 0 ? { speakers: speakersNow(me) } : {}
-    return { data: { state: 'on', mic, heard: '', said: readSpoken(home).map(({ text }) => text), ...(isHolders && { lines: named(lines, isPhone), ...inRoom('claude-code', home) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane, ...debug } }
+    return { data: { state: 'on', mic, heard: '', said: readSpoken(home).map(({ text }) => text), ...(isHolders && { lines: named(lines, isPhone), ...inRoom('claude-code', home) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane, ...byKey, ...debug } }
   }
 
   /** A refusal of the page's mic, with its next step (incantation C28). */
@@ -438,12 +460,13 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   /** All that the page may call. Any other name is refused, those of the voice server's own page included. */
   async function answerPage(body: unknown, isPhone = false, caller?: object, me?: string, after?: After, phone?: string): Promise<PageAnswer> {
     const { tool, inputs } = (body ?? {}) as Args
+    const own = caller && facts.get(caller)
     const { act, isOn } = (inputs ?? {}) as Args
     switch (tool) {
       case 'voice_next':
         return next(isOn, isPhone)
       case 'voice_view':
-        return view(isPhone, me)
+        return view(isPhone, own, me)
       case 'voice_mute':
         // The listener does it a moment later, and the page sees that at a next look.
         return 'refused' in writeMicCommand(act, home) ? { refused: VOICE_PAGE_SAYS.unmuted } : { data: {} }
@@ -452,7 +475,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       case 'voice_chats': {
         const at = holder?.connection
         // A listener that Codex or Antigravity holds has its own page, and another chat's page shows nobody.
-        if (at === undefined || isOver || hasLeft || !(isPhone || isSame(pageOpener, holder))) return { refused: voiceListRefusal(isOnNow() ? 'elsewhere' : 'voice-off') }
+        if (at === undefined || isOver || hasLeft || !(isPhone || isSame(own?.opener, holder))) return { refused: voiceListRefusal(isOnNow() ? 'elsewhere' : 'voice-off') }
         return voiceChats({ home: home ?? homedir(), app: 'claude-code', ask: async add => chats?.(at, add), remove: name => removeJoined(name, home) }, inputs)
       }
       case 'voice_start':
@@ -463,6 +486,12 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       case 'voice_sound':
         // Only by the page on 127.0.0.1: `page` below, which the phone listener answers with, refuses it.
         return isPhone || caller === undefined ? { refused: VOICE_PAGE_SAYS.tool } : soundTicket(caller)
+      case 'voice_keep': {
+        // Only of the page on 127.0.0.1. The key is in this answer alone (ADR 0101).
+        if (isPhone || caller === undefined) return { refused: VOICE_PAGE_SAYS.tool }
+        const key = web.keep(caller)
+        return key === undefined ? { refused: KEEP_REFUSALS.offPort, next: KEEP_REFUSAL_NEXTS.offPort } as PageAnswer : { data: { key } }
+      }
       case 'voice_multiplayer':
       {
         const change = roomChange(inputs)
@@ -472,10 +501,9 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       }
       case 'voice_popout': {
         // The pane's pop-out sign (incantation C28, GRIM-326): the page opens in the default browser, which ends the pane's copy.
-        if (isPhone || caller === undefined || !isInPaneNow || pageOpener === undefined) return { refused: VOICE_PAGE_SAYS.tool }
+        if (isPhone || !own?.isInPane || own.opener === undefined) return { refused: VOICE_PAGE_SAYS.tool }
         // After this answer has gone: the new page ends this one, and its server with it.
-        const opener = pageOpener
-        const key = pageKey
+        const { opener, key } = own
         setTimeout(() => void openInTurn(false, opener, false, key), POP_OUT_MS)
         return { data: { said: POP_OUT_SAYS } }
       }
@@ -526,15 +554,17 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   async function open(isInPane: boolean, asker: Chat, setup: boolean, key: string | undefined): Promise<BrowserAnswer> {
     let link: string | undefined
     takeLink = isInPane ? given => void (link = given) : undefined
-    isInPaneNow = isInPane
-    isSetupAsked = setup
+    const before = linked
+    // A pop-out keeps the page's key, and its chat may have come back on a new connection since the press.
+    linked = { opener: before?.opener !== undefined && before.key === key ? before.opener : asker, key, isInPane, isSetup: setup, isByKey: false }
     const opened = await web.open('')
-    // Each open ends the page before, so the new one is the asker's. A pop-out keeps the page's key, and its chat may have
-    // come back on a new connection since the press.
-    if (key !== pageKey) pageOpener = asker
-    pageKey = key
+    // No page of that link comes, so what is known of the one before stands.
     if (opened === 'opened') seenAt = Date.now()
-    return link === undefined ? { said: VOICE_PAGE_SAYS[opened] } : { link }
+    else linked = before
+    const beside = web.isKeptPortBusy() ? VOICE_PAGE_SAYS.busyPort : hasMoved ? VOICE_PAGE_SAYS.movedPort : undefined
+    if (opened === 'opened') hasMoved = false
+    if (link !== undefined) return { link, ...(beside === undefined ? {} : { said: beside }) }
+    return { said: [VOICE_PAGE_SAYS[opened], ...(opened === 'opened' && beside !== undefined ? [beside] : [])].join(' ') }
   }
 
   // One after another, as the link of one could else go where the other's belongs.
@@ -582,11 +612,15 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   async function answerMod(who: Caller, engine: Args, meta: unknown): Promise<BrowserAnswer | object> {
     const why = refusalOf(who, engine, meta)
     if (why) return { refused: why }
-    const { open: wanted, started, isThere, heard } = (engine.voice ?? {}) as VoiceInput
-    const session = (wanted ?? started ?? isThere ?? heard)?.session
+    const { open: wanted, started, isThere, heard, signOut } = (engine.voice ?? {}) as VoiceInput
+    const session = (wanted ?? started ?? isThere ?? heard ?? signOut)?.session
     if (typeof session !== 'string' || !SESSION_ID.test(session)) return { refused: SEAT_REFUSALS.session }
     const asker = { connection: who.connection, chat: session }
     if (heard) return hear(asker, heard)
+    if (signOut) {
+      web.endKept()
+      return { said: VOICE_PAGE_SAYS.signedOut }
+    }
     // A chat that only asks whether a page is there has started nothing. One that sends a phone here is where a phone starts voice.
     if (wanted || started) chat = session
     if (wanted || started || isThere?.isSent) phoneChat = session
@@ -594,7 +628,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       // A new holder, or a new voice of the same chat: the list starts empty (incantation C48).
       holder = asker
       // The page that this chat opened on an earlier connection is still its own.
-      if (pageOpener?.chat === session && pageKey !== undefined && started.pageKey === pageKey) pageOpener = asker
+      if (linked?.opener?.chat === session && linked.key !== undefined && started.pageKey === linked.key) linked.opener = asker
       isOver = false
       hasLeft = false
       forget()
@@ -617,7 +651,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       }
     },
     answering: () => web.answering() - waiting.size,
-    page: (body, tag, after, phone) => (['voice_sound', 'voice_popout', 'voice_setup'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag, after, phone)),
+    page: (body, tag, after, phone) => (['voice_sound', 'voice_popout', 'voice_setup', 'voice_keep'].includes((body as Args | null)?.tool as string) ? Promise.resolve({ refused: VOICE_PAGE_SAYS.tool }) : answerPage(body, true, undefined, tag, after, phone)),
     close: () => {
       wizard.close()
       emptyLines()

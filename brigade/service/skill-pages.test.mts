@@ -107,7 +107,7 @@ type PageTools = Omit<Required<ReturnType<typeof openSkillPageTools>>, 'callTool
   callTool(name: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<{ content: { type: string; text: string }[]; structuredContent?: any; isError?: boolean }>;
 };
 
-const outsideHost = (dir: string) => openSkillWeb({ portFile: join(dir, 'outside-pages-port.json'), apartFrom: join(dir, 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
+const outsideHost = (dir: string) => openSkillWeb({ portFile: join(dir, 'outside-pages-port.json'), apartFrom: [join(dir, 'skill-pages-port.json')], ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
 
 function httpGet(port: number, path: string, headers: Record<string, string> = {}) {
   return new Promise<{ status: number | undefined; headers: http.IncomingHttpHeaders; body: string }>((resolve, reject) => {
@@ -961,7 +961,7 @@ function pageTools({ opener = () => undefined, ...times }: { opener?: () => unkn
   const dir = nextDir();
   const notices: Notice[] = [];
   const openedUrls: string[] = [];
-  const skillWeb = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), apartFrom: join(dir, 'outside-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
+  const skillWeb = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), apartFrom: [join(dir, 'outside-pages-port.json')], ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
   const outsideWeb = outsideHost(dir);
   const ext = openSkillPageTools({
     dataDir: dir,
@@ -2327,7 +2327,7 @@ test('neither page host takes the number in the port file of the other, kept fro
         }
         return listen.call(this, at as number, ...rest);
       });
-      const web = openSkillWeb({ portFile: mine, apartFrom: other, ws: deps.ws, parseHtml: deps.html.parse });
+      const web = openSkillWeb({ portFile: mine, apartFrom: [join(dir, 'unused-port.json'), other], ws: deps.ws, parseHtml: deps.html.parse });
       const opened = await web.openPage(page);
       offers.mock.restore();
       assert.deepEqual(asked, wanted, `kept ${kept}: the number of the other host was asked for, or taken`);

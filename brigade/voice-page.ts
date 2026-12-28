@@ -41,6 +41,7 @@ export const VOICE_SAYS = {
   off: 'The Incantation page no longer opens by itself. Open page in the mic band and /incantation browser still open it.',
   unkept: 'That could not be kept, so it is as it was. Try again.',
   failed: '/incantation browser failed. Try again.',
+  notSignedOut: 'The Brigade service did not answer, so a kept sign-in may still count.\nNEXT: Try again.',
   notHidden: 'The band stays: no Incantation page is open in a browser to show that the mic is on.',
 } as const
 
@@ -64,9 +65,10 @@ export function isInstallCommand(args: unknown): boolean {
   return typeof args === 'string' && /^\s*install\s*$/i.test(args)
 }
 
-export function voicePageCommand(args: unknown): 'open' | 'default' | 'on' | 'off' | undefined {
-  const asked = typeof args === 'string' ? /^\s*browser(?:\s+(on|off|default))?\s*$/i.exec(args) : null
-  return asked ? ((asked[1]?.toLowerCase() as 'default' | 'on' | 'off' | undefined) ?? 'open') : undefined
+type PageCommand = 'open' | 'default' | 'on' | 'off' | 'sign-out'
+export function voicePageCommand(args: unknown): PageCommand | undefined {
+  const asked = typeof args === 'string' ? /^\s*browser(?:\s+(on|off|default|sign-out))?\s*$/i.exec(args) : null
+  return asked ? ((asked[1]?.toLowerCase() as PageCommand | undefined) ?? 'open') : undefined
 }
 
 /** The ids of this chat that the service was given. A page from before a clear still names the old one. */
@@ -88,15 +90,17 @@ async function ask($: EngineInterface, { id, config }: Place, voice: VoiceInput)
   return answer
 }
 
-/** Opens the link that the service answers in the Browser pane. False when the app lacks one of the two tools, or one refused: a page that nobody sees is none. */
-async function openInPane($: EngineInterface, at: Place, setup: boolean): Promise<boolean> {
+/** Opens the link that the service answers in the Browser pane, and answers what the owner is told. Undefined when the app lacks one of the two tools, or one refused: a page that nobody sees is none. */
+async function openInPane($: EngineInterface, at: Place, setup: boolean): Promise<string | undefined> {
   try {
-    if (!(await hasPane($))) return false
+    if (!(await hasPane($))) return undefined
     const answer = await ask($, at, { open: { session: at.id, isInPane: true, ...(setup && { setup }) } })
-    if (answer === undefined || 'refused' in answer || answer.link === undefined) return false
-    return await showInPane($, answer.link)
+    if (answer === undefined || 'refused' in answer || answer.link === undefined) return undefined
+    if (!(await showInPane($, answer.link))) return undefined
+    // Beside a link the service says only what the owner has to do.
+    return answer.said === undefined ? VOICE_SAYS.beside : `${VOICE_SAYS.beside} ${answer.said}`
   } catch {
-    return false
+    return undefined
   }
 }
 
@@ -104,7 +108,8 @@ async function openInPane($: EngineInterface, at: Place, setup: boolean): Promis
 export async function openVoicePage($: EngineInterface, inDefault = false, setup = false): Promise<string> {
   const at = await place($)
   if (at === undefined) return BROWSER_SAYS.noFolder
-  if (!inDefault && (await openInPane($, at, setup))) return VOICE_SAYS.beside
+  const beside = inDefault ? undefined : await openInPane($, at, setup)
+  if (beside !== undefined) return beside
   const answer = await ask($, at, { open: { session: at.id, ...(setup && { setup }) } })
   if (answer === undefined) return BROWSER_SAYS.noAnswer
   if ('refused' in answer) return refusalSays(answer)
@@ -165,7 +170,17 @@ export async function takeStart($: EngineInterface, home: string, now: number): 
 /** Typed at this computer, at the prompt or in an app that hosts the chat. Anywhere else the page would open where nobody is. */
 const isHere = (origin: { kind?: string } | undefined) => origin?.kind === 'composer' || origin?.kind === 'sdk'
 
-async function reply($: EngineInterface, asked: 'open' | 'default' | 'on' | 'off', origin: { kind?: string } | undefined): Promise<string> {
+async function reply($: EngineInterface, asked: PageCommand, origin: { kind?: string } | undefined): Promise<string> {
+  if (asked === 'sign-out') {
+    // It only closes, so it counts over Remote Control too.
+    if (!isHere(origin) && !isTypedAway(origin)) return BROWSER_SAYS.elsewhere
+    const at = await place($)
+    if (at === undefined) return VOICE_SAYS.notSignedOut
+    const answer = await ask($, at, { signOut: { session: at.id } })
+    if (answer === undefined) return VOICE_SAYS.notSignedOut
+    // A service from before kept sign-ins says nothing here, and keeps none.
+    return 'refused' in answer ? refusalSays(answer) : (answer.said ?? BROWSER_SAYS.updating)
+  }
   if (asked === 'open' || asked === 'default') {
     if (isTypedAway(origin)) {
       // The phone's Start listening then starts voice in this chat.
@@ -189,7 +204,7 @@ async function reply($: EngineInterface, asked: 'open' | 'default' | 'on' | 'off
 }
 
 export function registerVoicePage(on: On): void {
-  // `browser`, with `on`, `off` and `default`, is the mod's. All else goes on to the skill.
+  // `browser`, with `on`, `off`, `default` and `sign-out`, is the mod's. All else goes on to the skill.
   on('command.run', { command: 'grimoire:incantation' }, async ($, e, next) => {
     // The page walks the setup, and the skill checks Node and uv in the chat.
     if (isInstallCommand(e.args)) {

@@ -28,7 +28,7 @@ import { openListener, runGuard, runListener, SKILL } from './listener.ts'
 import { openRoom } from './room.ts'
 import type { Room, RoomOptions } from './room.ts'
 import { browserVoicePage, KEY_MARK, voicePage } from './page.ts'
-import { keptPagePort } from './page-port.ts'
+import { keptPopoutPort, portOfPage } from './page-port.ts'
 import { openPageSound } from './page-sound.ts'
 import type { PageSound } from './page-sound.ts'
 import { applyWispPatch, readWispSettings, runOffVoicePreview, validateWispAction } from './settings.ts'
@@ -216,8 +216,9 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
       // Fixed words alone: an opener's error holds the link in its arguments (S4.2).
       failed: what => failed(`pop-out: ${what === 'browser' ? 'the browser did not open' : 'a call failed'}`),
       platforms: ['win32', 'darwin', 'linux'],
-      // The kept page port is the lock holder's to use (S4.4): only while this server's room is on, which holds the lock.
-      keptPort: () => (room?.isOn() ? keptPagePort(stateFolder()) : undefined),
+      // The kept pop-out port is the lock holder's to use (S4.4): only while this server's room is on, which holds the lock.
+      keptPort: () => (room?.isOn() ? keptPopoutPort(stateFolder()) : undefined),
+      apartFrom: () => portOfPage(stateFolder()),
       // With no ticket given in this voice, the socket meets a page sound with no pipe, which refuses it.
       upgrade: (request, socket, caller, head) => (pageSound ?? openPageSound({ ws: deps.ws })).upgrade(request, socket, caller, head),
     })
