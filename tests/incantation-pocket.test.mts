@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSy
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
-import { ensureState, runDir, pickedVoicePath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
+import { ensureState, runDir, pickedVoicePath, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { FRENCH } from '../skills/incantation/scripts/languages/french.mjs';
 import { POCKET_PINS } from '../skills/incantation/scripts/runtime/pocket-pins.mjs';
 import { addLanguage, fetchVoice, holdLanguages, languageState, planLanguage, pocketDir, removeLanguage, verifyLanguage, voicesHere } from '../skills/incantation/scripts/runtime/pocket.mjs';
@@ -284,6 +284,7 @@ test('an install fetches nothing for a language, and says when it is due; an add
 test('the weekly look names a pinned file that is gone or changed, the added languages\' included', async () => {
   const files = wanted();
   assert.deepEqual(files.filter(f => f.what.startsWith('french voices/')).map(f => f.what), FRENCH.voices.map(v => `french voices/${v.id}.safetensors`));
+  assert.ok(files.some(f => f.what === 'english model/model.safetensors'));
   assert.equal(files.filter(f => f.url.startsWith('https://download-r2.pytorch.org/')).length, 2, 'PyTorch for the two Linux systems');
   const gone = files.find(f => f.what.startsWith('lock-pocket-linux-x64'))!;
   const grown = files.find(f => f.what === 'french model/tokenizer.json')!;
@@ -300,7 +301,7 @@ test("the worker's cuts of a long line, and the languages it keeps", { skip: pyt
 });
 
 /** The engine over a bench's languages, with a stand-in for its worker: `answer` gives its reply to a request, or null for none. */
-function engineOf(b: ReturnType<typeof bench>, { answer = () => ({ ok: true }), isReady = true, languages = [LANGUAGE] }: { answer?: (asked: any) => object | null; isReady?: boolean; languages?: Language[] } = {}) {
+function engineOf(b: ReturnType<typeof bench>, { answer = () => ({ ok: true }), isReady = true, languages = [LANGUAGE], hearing = 'cohere', ttsOnly = false }: { hearing?: string; ttsOnly?: boolean;  answer?: (asked: any) => object | null; isReady?: boolean; languages?: Language[] } = {}) {
   const calls: { file: string; args: string[]; opts: any }[] = [];
   const ended: number[] = [];
   const children: any[] = [];
@@ -315,7 +316,7 @@ function engineOf(b: ReturnType<typeof bench>, { answer = () => ({ ok: true }), 
     if (isReady) setImmediate(() => child.stdout.write('{"ready":true}\n'));
     return child;
   };
-  const engine = makeEngine({ profile: 'everly', hearing: 'cohere', home: b.home, platform, arch, spawn, pocketOf: { languages, pins: PINS, lockDir: b.lockDir } } as object);
+  const engine = makeEngine({ profile: 'everly', hearing, ttsOnly, home: b.home, platform, arch, spawn, load: () => ({ OfflineRecognizer: class {} }), pocketOf: { languages, pins: PINS, lockDir: b.lockDir } } as object);
   return { engine, calls, children, ended, pocket: () => engine.pocket() as any };
 }
 
@@ -354,6 +355,66 @@ test('the engine speaks a language from its own folder, in the picked voice, and
 
   const parakeet = makeEngine({ profile: 'everly', home: b.home, platform, arch, pocketOf: { languages: [LANGUAGE], pins: PINS, lockDir: b.lockDir } } as object);
   assert.equal(parakeet.pocket(), null, 'the other model hears English alone');
+});
+
+// Holds incantation C163.
+test("Pocket TTS's English speaks in the room's own voice only when it is picked and has loaded, else Phonon does", async t => {
+  const b = bench(t);
+  const own = { ...LANGUAGE, id: 'english', code: 'en' } as unknown as Language;
+  await b.add({ language: own });
+  const asked: any[] = [];
+  const pcm = Buffer.alloc(8).toString('base64');
+  let isSpeaking = true;
+  let loadsWell = true;
+  const engineWith = (hearing: string) => engineOf(b, { languages: [own, LANGUAGE], hearing, answer: r => (asked.push(r), 'load' in r ? { ok: loadsWell } : r.lang === 'en' && !isSpeaking ? { ok: false } : { ok: true, rate: r.lang ? 24_000 : 48_000, pcm }) });
+  const spokenBy = async (e: ReturnType<typeof engineOf>, other?: string) => ({ 24_000: 'pocket', 48_000: 'phonon' })[(await e.engine.synthesize('The build is done.', other))!.readUInt32LE(24) as 24_000 | 48_000];
+  const unpicked = engineWith('parakeet');
+  assert.deepEqual([await unpicked.engine.loadEnglish(), await spokenBy(unpicked), unpicked.calls.length], [false, 'phonon', 1], 'installed alone, it starts nothing');
+  // The setup page's Play comes before any pick.
+  const page = engineOf(b, { languages: [own], ttsOnly: true, answer: () => ({ ok: true, rate: 24_000, pcm }) });
+  assert.deepEqual([page.pocket().languages.map((l: any) => l.code), await page.pocket().load('en')], [['en'], true]);
+  assert.ok(await page.pocket().say('Hi.', 'en', 'one'));
+
+  writeWhole(pickedVoicePath(b.home, 'en'), 'one');
+  for (const hearing of ['parakeet', 'cohere']) {
+    asked.length = 0;
+    isSpeaking = true;
+    const e = engineWith(hearing);
+    assert.equal(e.pocket(), null, 'it is no language beside English');
+    assert.equal(e.engine.ownPitch(), 100);
+    assert.equal(await spokenBy(e), 'phonon', 'until it has loaded');
+    const isLoaded = e.engine.loadEnglish();
+    assert.equal(await Promise.race([spokenBy(e), isLoaded.then(() => 'loaded first')]), 'phonon', 'a line does not wait for the load');
+    assert.equal(await isLoaded, true);
+    assert.equal(await spokenBy(e), 'pocket');
+    assert.deepEqual(asked.at(-1), { text: 'The build is done.', lang: 'en', voice: 'one' });
+    assert.equal(await spokenBy(e, 'preston'), 'phonon', 'a joined chat keeps its own');
+    isSpeaking = false;
+    assert.equal(await spokenBy(e), 'phonon', 'a line that fails');
+    isSpeaking = true;
+    e.children.find((_, i) => e.calls[i].args[1].includes('pocket-worker'))!.emit('exit', 1);
+    assert.equal(await spokenBy(e), 'phonon', 'and a worker that is gone');
+    assert.equal(e.engine.ownPitch(), undefined);
+  }
+  // A worker that hangs: Phonon says the line after 20 s.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const hung = engineOf(b, { languages: [own], answer: r => ('load' in r ? { ok: true } : r.lang ? null : { ok: true, rate: 48_000, pcm }) });
+  assert.equal(await hung.engine.loadEnglish(), true);
+  const late = spokenBy(hung);
+  await new Promise(setImmediate);
+  t.mock.timers.tick(20_000);
+  assert.equal(await late, 'phonon');
+  t.mock.timers.reset();
+  loadsWell = false;
+  const unloaded = engineWith('parakeet');
+  assert.deepEqual([await unloaded.engine.loadEnglish(), await spokenBy(unloaded)], [false, 'phonon']);
+  // A damaged one is Phonon's too, and so is one that is removed.
+  writeFileSync(join(pocketDir(b.home), 'english', 'model', 'model.safetensors'), 'cut');
+  const damaged = engineWith('parakeet');
+  assert.deepEqual([await damaged.engine.loadEnglish(), await spokenBy(damaged)], [false, 'phonon']);
+  removeLanguage(b.home, own);
+  const removed = engineWith('parakeet');
+  assert.deepEqual([await removed.engine.loadEnglish(), await spokenBy(removed)], [false, 'phonon']);
 });
 
 // Holds incantation C157.
@@ -407,8 +468,9 @@ test('the setup page hears what each language costs and has, and Play and a pick
     pocket: () => ({ languages: [{ code: 'fr', isWhole: true }], load: async (code: string) => (asked.push([settings.ttsOnly, code]), true), say: async (...said: string[]) => (asked.push(said), wav) }),
     close: () => asked.push('closed'),
   });
+  const languages: Language[] = [LANGUAGE];
   const wizard = async (...args: string[]) => {
-    const r = await runSetup(['wizard', ...args], { ...b.base, pins: undefined, pocketPins: PINS, languages: [LANGUAGE], loadEngine, fs: { isFile: (p: any) => p === UV || p === FFMPEG, realpath: (p: any) => p }, player: { play: () => ({ done: Promise.resolve(true), stop() {} }) }, emit: (v: any) => emitted.push(v) } as any);
+    const r = await runSetup(['wizard', ...args], { ...b.base, pins: undefined, pocketPins: PINS, languages, loadEngine, fs: { isFile: (p: any) => p === UV || p === FFMPEG, realpath: (p: any) => p }, player: { play: () => ({ done: Promise.resolve(true), stop() {} }) }, emit: (v: any) => emitted.push(v) } as any);
     return r.code ? r.lines[0] : JSON.parse(r.lines.at(-1)!);
   };
   const row = async () => (await wizard('voices')).languages[0];
@@ -426,5 +488,20 @@ test('the setup page hears what each language costs and has, and Play and a pick
   removeLanguage(b.home, LANGUAGE);
   await b.add();
   assert.equal((await row()).kept, 'one', 'added again, it starts with its first voice');
+  // English has a place of its own, and no voice until one is picked.
+  const own = { ...LANGUAGE, id: 'english', code: 'en' } as unknown as Language;
+  await b.add({ language: own });
+  languages.push(own);
+  const all = await wizard('voices');
+  assert.deepEqual([all.languages.map((l: any) => l.id), all.english.state, all.english.kept], [['french'], 'ok', null]);
+  assert.deepEqual(await wizard('pick', 'english', 'one'), { picked: true });
+  assert.equal((await wizard('voices')).english.kept, 'one');
+  writeWhole(settingsPath(b.home), JSON.stringify({ engine: 'sherpa', profile: 'everly', device: { index: 0, stamp: '0'.repeat(16) }, recorder: FFMPEG, endOfSpeechMs: 300 }));
+  assert.deepEqual(['everly', 'one'], await wizard('state').then(({ voice, english }) => [voice, english]));
+  removeLanguage(b.home, own);
+  assert.equal('english' in (await wizard('state')), false);
+  await b.add({ language: own });
+  assert.equal((await wizard('voices')).english.kept, null, 'added again, it is not picked');
+  languages.pop();
   for (const args of [['speak', 'french', 'three'], ['speak', 'other', 'one'], ['pick', 'other', 'one']]) assert.match(await wizard(...args), /no voice with that id/);
 });

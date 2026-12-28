@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import { stampOf } from '../skills/incantation/scripts/capture/ffmpeg.mjs';
-import { deviceDigest, observeDir, parseSettings, readKey, ensureState, settingsPath, writeDip } from '../skills/incantation/scripts/lib.mjs';
+import { deviceDigest, observeDir, parseSettings, pickedVoicePath, readKey, ensureState, settingsPath, writeDip } from '../skills/incantation/scripts/lib.mjs';
 import { ARCHIVES, FILES } from '../skills/incantation/scripts/runtime/pins.mjs';
 import { PARTS, platformKey, runtimeDir } from '../skills/incantation/scripts/runtime/install.mjs';
 import { LINES, RUNTIME_NEXT, runSetup } from '../skills/incantation/scripts/setup.mjs';
@@ -61,6 +61,15 @@ test('choose writes settings whose every key is in range, with the pinned record
   assert.deepEqual((s as Record<string, any>).device, { index: 1, stamp: STAMP, id: deviceDigest(key, DEVICES[1].id), name: deviceDigest(key, DEVICES[1].name) });
   assert.deepEqual({ ...s, device: null }, { engine: 'sherpa', endOfSpeechMs: 1500, profile: 'everly', device: null, recorder: RECORDER });
   assert.ok(!text.includes(DEVICES[1].name) && !text.includes(DEVICES[1].id), 'no device name or id is kept in the file');
+});
+
+// Holds incantation C163.
+test("a choose ends a pick of Pocket TTS's English, and no other language's", async t => {
+  const r = await setup(['choose', '1', STAMP, 'everly']);
+  t.after(r.remove);
+  for (const code of ['en', 'fr']) writeFileSync(pickedVoicePath(r.home, code), 'fantine');
+  await runSetup(['choose', '0', STAMP, 'everly'], { home: r.home, pathValue: BIN, startDir: r.home, fs, list: async () => LISTING, engine });
+  assert.deepEqual(['en', 'fr'].map(code => existsSync(pickedVoicePath(r.home, code))), [false, true]);
 });
 
 test('a second choose keeps the key, so the digests stay comparable', async t => {

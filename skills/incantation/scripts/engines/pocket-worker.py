@@ -1,4 +1,4 @@
-# The worker of the languages beside English (docs/spec/incantation/03-modules.md). It loads Kyutai's Pocket TTS once, then the
+# The worker of the languages beside English, and of Pocket TTS's own English (docs/spec/incantation/03-modules.md). It loads Kyutai's Pocket TTS once, then the
 # small model of each language when that language is first asked for, and keeps them warm across turns. One JSON line in per
 # request, one JSON line out, {"ok": false} for one that failed:
 #   {"load": "fr"}               ->  {"ok": true}, with the language ready to speak
@@ -19,7 +19,7 @@ import re
 import sys
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pocket")
-KEPT = 2  # languages in memory at once: the one used longest ago makes room
+KEPT = 2  # languages in memory at once: the one used longest ago makes room, but never English, which any talk comes back to: a load takes seconds
 
 
 def spoken_in(code):
@@ -116,7 +116,7 @@ class Voices:
         if voice is None:
             asked = self.languages[code]
             while len(self.kept) >= KEPT:
-                del self.kept[next(iter(self.kept))]
+                del self.kept[next(kept for kept in self.kept if kept != "en")]
             voice = self.make(os.path.join(self.root, asked["id"]), asked["id"], code, asked["voice"])
         self.kept[code] = voice
         return voice
@@ -134,7 +134,7 @@ def main():
 
     languages = json.loads(sys.argv[2])
     voices = Voices(os.path.abspath(sys.argv[1]), languages)
-    py3langid.set_languages(["en", *(language["code"] for language in languages)])
+    py3langid.set_languages(sorted({"en", *(language["code"] for language in languages)}))
     py3langid.classify("Hello.")
     out = sys.stdout
     out.write(json.dumps({"ready": True}) + "\n")

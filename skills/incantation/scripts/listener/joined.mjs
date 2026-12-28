@@ -155,7 +155,7 @@ export function makeJoined(voice, parts) {
     const taken = [state.settings.name ?? DEFAULT_NAME, 'You', 'Owner', ...joined.map(seat => seat.name)].map(nameKey);
     const isTaken = wanted => taken.includes(nameKey(wanted));
     if (name !== null && isTaken(name)) return { word: 'name-taken' };
-    const free = freeVoices([ownProfile, ...joined.map(seat => seat.voice)]);
+    const free = freeVoices([ownProfile, ...joined.map(seat => seat.voice)], state.engine.ownPitch?.());
     const here = free.filter(id => voices.some(v => v.id === id));
     if (!here.length) return { word: ['no-voice', ...free.map(id => VOICES[id])].join(' ') };
     const voice = here.find(id => name !== null || !isTaken(VOICES[id]));

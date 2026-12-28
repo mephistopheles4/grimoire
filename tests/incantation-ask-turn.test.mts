@@ -606,3 +606,24 @@ test('GRIM-823: a French answer asks for its turn with a French word, in the Fre
   }
   assert.match(String(r.player.plays[0].wav), /^RIFF-line estelle: /);
 });
+
+// Holds incantation C148 and C163.
+test("GRIM-823: the words that ask for a turn are made again in the picked voice of Pocket TTS's English", async t => {
+  let ends!: (ok: boolean) => void;
+  let own = 'everly';
+  const engine = voicedEngine({ text: () => 'Pass the coffee.' }) as any;
+  const phonon = engine.synthesize;
+  engine.synthesize = (text: string, voice = own) => phonon(text, voice);
+  engine.loadEnglish = () => new Promise<boolean>(res => (ends = ok => ((own = 'alba'), res(ok))));
+  const r = await group(t, { engine });
+  await until(() => engine.synthesized.filter(isWord).length === ASK_WORDS.length, 'the words are made');
+  ends(true);
+  await until(() => engine.synthesized.filter(isWord).length === 2 * ASK_WORDS.length, 'and made again');
+  await r.sound(600, VOICE);
+  r.say('The tests are done and the build is green.');
+  await until(() => engine.synthesized.includes('The tests are done and the build is green.'), 'the audio of the line is made');
+  await r.sound(4400, VOICE);
+  await r.sound(1260, ROOM);
+  assert.match(String(r.player.plays[0].wav), /^RIFF-line alba: /);
+  assert.ok(isWord(saysOf(r)[0]));
+});

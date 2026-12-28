@@ -1,5 +1,5 @@
-# English for Pocket TTS's own English voices (GRIM-823): what spoken_common.py's shapes say in it. Not used yet: English
-# still speaks with Phonon.
+# English for Pocket TTS's own English voices (GRIM-823): what spoken_common.py's shapes say in it. Phonon's
+# voices don't use it.
 import re
 
 from spoken_common import GAP, Language

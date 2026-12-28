@@ -623,6 +623,11 @@ language shares: it comes with the first and goes with the last. With Cohere
 hearing, Wisp then answers a turn in that language
 in it. A language loads at your first turn in it, which takes a few seconds and
 about 1.2 GB of memory, until voice stops.
+`english` adds Pocket TTS's own English in the same way, with four voices: Alba, Fantine, Caro
+Davy and Michael. It needs no Cohere. Pick one under **English by Pocket TTS** in the setup
+page's Voice step, and it speaks in place of your Phonon voice, from a few seconds after voice
+starts. Phonon speaks until then and whenever that voice can't, and other chats in the voice room
+keep their Phonon voices.
 No speaker of German, Spanish, Portuguese, Italian or Dutch has checked its words yet;
 a computer checked that its numbers are heard right.
 `runtime install` never fetches a language; it says when one must be added again.
@@ -632,8 +637,8 @@ a computer checked that its numbers are heard right.
 |---|---|---|
 | The Python layer they share: `torch` (the build for processors), `pocket-tts`, `unicode-rbnf`, `py3langid` and their dependencies | 180 MB on macOS, 208 MB on Windows, 303 MB on Linux, 255 MB on Linux for ARM | BSD, MIT, Apache-2.0 and similar |
 | Pocket TTS, one small model for each language | 219 MB each | CC-BY-4.0, see below |
-| The voice each language comes with: Estelle (French), Juergen (German), Lola (Spanish and Portuguese), Giovanni (Italian), Daan (Dutch) | 4 to 8 MB each | CC0 or CC-BY-4.0, see below |
-| More voices, in any of them: Estelle, Fantine, Caro Davy, Marius and Michael, each fetched when you press its **Play** in the setup page's Voice step | 5 to 8 MB each | CC0 or CC-BY-4.0, see below |
+| The voice each language comes with: Estelle (French), Juergen (German), Lola (Spanish and Portuguese), Giovanni (Italian), Daan (Dutch), Alba (English) | 4 to 8 MB each | CC0 or CC-BY-4.0, see below |
+| More voices, in any of them: Estelle, Fantine, Caro Davy, Marius and Michael (English has Fantine, Caro Davy and Michael), each fetched when you press its **Play** in the setup page's Voice step | 5 to 8 MB each | CC0 or CC-BY-4.0, see below |
 
 The Portuguese is Brazilian. It comes with Lola, a Spanish voice: we found no Portuguese one we may use yet.
 
@@ -646,6 +651,8 @@ Cohere Transcribe 2.0 nano is Cohere's, licensed Apache-2.0, here as the q4 ONNX
 conversion that onnx-community publishes, unchanged.
 [Pocket TTS](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning) by
 Kyutai, [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), unchanged.
+The voice Alba: recorded by Alba MacKenna and turned into a voice file by Kyutai,
+[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/).
 The voices Fantine and Michael: made by Kyutai from the
 [CSTR VCTK Corpus](https://datashare.ed.ac.uk/handle/10283/3443) (version 0.92)
 by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of

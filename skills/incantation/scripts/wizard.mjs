@@ -9,7 +9,7 @@
 //   wizard level <index> <stamp> [listed]       the mic's level digits, until stdin closes or 60 s; with `listed`,
 //                                               stdin's first line is the list `devices` made, for the voice server
 //   wizard hear <index> <stamp> <model>         one line said into the mic, written out
-//   wizard voices                               the voices offered, and each language beside English with its state, size and voices
+//   wizard voices                               the voices offered, and each language beside English, and Pocket TTS's English, with its state, size and voices
 //   wizard play <voice>                         that voice says its own line
 //   wizard speak <language> <voice>             a voice of an added language says its own line
 //   wizard pick <language> <voice>              that voice speaks the language from the next start on
@@ -22,7 +22,7 @@ import { openWith, stopRecorder } from './listener/mic.mjs';
 import { METER, Meter } from './meter.mjs';
 import { makePlayer } from './player.mjs';
 import { HEARING, INSTALL_ORDER, PARTS, RATE_BYTES_PER_S, checkRuntime, fetchOptional, filesHere, findUv, planRuntime, mb as mbOf, platformKey } from './runtime/install.mjs';
-import { LANGUAGES } from './languages/index.mjs';
+import { ADDABLE } from './languages/index.mjs';
 import { fetchVoice, languageState, pickedVoice, planLanguage, pocketGap, voicesHere } from './runtime/pocket.mjs';
 import { VOICES, cleanText, deviceDigest, hearingOf, readKey, readSettings, readText, readWispSettings, runDir, settingsPath, pickedVoicePath, voiceFile, voiceLanguage, writeWhole } from './lib.mjs';
 
@@ -130,7 +130,9 @@ async function state(o, platform, arch) {
     const here = voicesHere(o.home, language);
     return here.length ? [{ id: language.id, name: language.name, voice: language.voices.find(v => v.id === pickedVoice(o.home, language, here)).name }] : [];
   });
-  return answer({ set: true, hearing, runtime, voice: settings.profile, mic, languages });
+  const english = englishOf(o);
+  const own = english && pickedVoice(o.home, english, voicesHere(o.home, english));
+  return answer({ set: true, hearing, runtime, voice: settings.profile, ...(own ? { english: english.voices.find(v => v.id === own).name } : {}), mic, languages });
 }
 
 // The plan's lines as the page draws them: no host, no path.
@@ -292,9 +294,12 @@ async function hear(args, o, platform, arch) {
   }
 }
 
-const languagesOf = o => o.languages ?? LANGUAGES;
+const allOf = o => o.languages ?? ADDABLE;
+const languagesOf = o => allOf(o).filter(language => language.code !== 'en');
+/** Pocket TTS's own English, whose picked voice speaks in place of Phonon's. */
+const englishOf = o => allOf(o).find(language => language.code === 'en');
 
-// A language beside English as the page draws it: `state` is languageState's, or `unavailable`, and `why` says what stands
+// A language beside English, or Pocket TTS's English, as the page draws it: `state` is languageState's, or `unavailable`, and `why` says what stands
 // in the way of an add. `mb`, `diskMb` and `minutes` are what Add or Update costs.
 function languageRow(language, o, platform, arch) {
   const { id, name, isChecked } = language;
@@ -316,7 +321,7 @@ function languageRow(language, o, platform, arch) {
 function voices(o, platform, arch) {
   const kept = settingsOf(o.home)?.profile;
   const here = filesHere(o.home, 'phonon', platformKey(platform, arch), o.pins);
-  return answer({ voices: Object.entries(VOICES).map(([id, name]) => ({ id, name, lang: voiceLanguage(id), here: here.has(voiceFile(id)) })), kept: kept ?? null, languages: languagesOf(o).map(language => languageRow(language, o, platform, arch)) });
+  return answer({ voices: Object.entries(VOICES).map(([id, name]) => ({ id, name, lang: voiceLanguage(id), here: here.has(voiceFile(id)) })), kept: kept ?? null, ...(englishOf(o) ? { english: languageRow(englishOf(o), o, platform, arch) } : {}), languages: languagesOf(o).map(language => languageRow(language, o, platform, arch)) });
 }
 
 // `play <voice> held`, as the voice server runs it: the end of stdin is the page's Stop, which ends the line at once,
@@ -378,7 +383,7 @@ async function play(args, o, platform, arch) {
 async function speak(args, o, platform) {
   const [id, voice, held] = args;
   if (args.length < 2 || args.length > 3 || (args.length === 3 && held !== 'held')) return usage();
-  const language = languagesOf(o).find(l => l.id === id);
+  const language = allOf(o).find(l => l.id === id);
   if (!language?.voices.some(v => v.id === voice)) return refusal(WIZARD_LINES.voice);
   return sound(held, async (load, isStopped) => {
     if (!(await (o.fetchVoice ?? fetchVoice)({ home: o.home, language, id: voice, ...(o.transport ? { transport: o.transport } : {}) }))) return null;
@@ -393,7 +398,7 @@ async function speak(args, o, platform) {
 
 function pick(args, o) {
   if (args.length !== 2) return usage();
-  const language = languagesOf(o).find(l => l.id === args[0]);
+  const language = allOf(o).find(l => l.id === args[0]);
   if (!language?.voices.some(v => v.id === args[1])) return refusal(WIZARD_LINES.voice);
   if (!voicesHere(o.home, language).includes(args[1])) return refusal(WIZARD_LINES.absent);
   writeWhole(pickedVoicePath(o.home, language.code), args[1]);

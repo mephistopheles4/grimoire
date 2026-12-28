@@ -1,6 +1,6 @@
 // Which language the listener speaks (GRIM-823; ADR 0050): the voice of each line, the loading of a language at its first
 // turn, and what happens when it can't speak. Until the first turn in an added language every line is English and no
-// process runs. `lang` is a language's code everywhere here.
+// process of theirs runs, but the one that a picked voice of Pocket TTS's English needs. `lang` is a language's code everywhere here.
 import { answerFor, voiceLanguage } from '../lib.mjs';
 import { LANGUAGES, furthestVoice, lostLine } from '../languages/index.mjs';
 

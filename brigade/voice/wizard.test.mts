@@ -435,25 +435,26 @@ test('incantation C66: Stop, pressed while a line plays or loads, stops it at on
 
 const MODEL_IDS = ['cohere', 'parakeet'];
 /** A computer whose English setup is done, or not begun (`isNew`), that can add French and Portuguese, as setup.mjs answers for it. */
-function speaking({ hearing = 'cohere', isNew = false, uv = true, french = 'absent', portuguese = 'absent', addFails = false, madeMs = 1100 } = {}) {
+function speaking({ hearing = 'cohere', isNew = false, uv = true, french = 'absent', portuguese = 'absent', english, addFails = false, madeMs = 1100 }: { hearing?: string; isNew?: boolean; uv?: boolean; french?: string; portuguese?: string; english?: string; addFails?: boolean; madeMs?: number } = {}) {
   const languages: any[] = [
     { id: 'french', name: 'French', isChecked: true, state: french, mb: 435, diskMb: 1210, minutes: 1, voices: [{ id: 'estelle', name: 'Estelle', here: false }, { id: 'caro_davy', name: 'Caro Davy', here: false }] },
     { id: 'portuguese', name: 'Portuguese', isChecked: false, state: portuguese, mb: 230, diskMb: 240, minutes: 1, voices: [{ id: 'lola', name: 'Lola', here: false, from: 'Spanish' }] },
   ].map(l => ({ ...l, kept: null, ...(uv ? {} : { why: 'no uv' }) }));
   const arrived = (l: any) => Object.assign(l, { state: 'ok', kept: l.voices[0].id, voices: l.voices.map((v: any, i: number) => ({ ...v, here: i === 0 })) });
   languages.filter(l => ['ok', 'outdated'].includes(l.state)).forEach(l => Object.assign(arrived(l), { state: l.id === 'french' ? french : portuguese }));
-  const of = (id: string) => languages.find(l => l.id === id);
+  const own: any = english && { id: 'english', name: 'English by Pocket TTS', isChecked: true, state: english, mb: 230, diskMb: 240, minutes: 1, kept: null, voices: ['alba', 'michael'].map(id => ({ id, name: id === 'alba' ? 'Alba' : 'Michael', here: english === 'ok' && id === 'alba' })) };
+  const of = (id: string) => (id === 'english' ? own : languages.find(l => l.id === id));
   const kept = { hearing };
   const kinds = new Set(isNew ? [] : [hearing]); // the hearing models on disk
   let isEnglishHere = !isNew;
   let progress: Record<string, unknown> = { running: false };
   const w = wizard({
-    state: () => ({ data: { set: isEnglishHere, hearing: kept.hearing, runtime: isEnglishHere, voice: 'everly', mic: 'Desk Mic One', installing: false, languages: languages.filter(l => l.kept).map(l => ({ id: l.id, name: l.name, voice: l.voices.find((v: any) => v.id === l.kept).name })) } }),
+    state: () => ({ data: { set: isEnglishHere, hearing: kept.hearing, runtime: isEnglishHere, voice: 'everly', ...(own?.kept ? { english: own.voices.find((v: any) => v.id === own.kept).name } : {}), mic: 'Desk Mic One', installing: false, languages: languages.filter(l => l.kept).map(l => ({ id: l.id, name: l.name, voice: l.voices.find((v: any) => v.id === l.kept).name })) } }),
     plan: ({ hearing: model }: { hearing: string }) => ({ data: { ...PLAN, mb: 546, parts: PLAN.parts.map(p => ({ ...p, state: (p.part === 'hearing' ? kinds.has(model) : isEnglishHere) ? 'present' : 'missing' })) } }),
     install: ({ hearing: model }: { hearing: string }) => (kinds.add(model), (isEnglishHere = true), (progress = { ...progress, running: false, hearing: model, done: Object.fromEntries(PLAN.parts.map(p => [p.part, 'ok'])), ended: true, ok: true }), { data: { started: true } }),
     progress: () => ({ data: progress }),
     devices: { data: { stamp: STAMP, mics: [{ index: 0, name: 'Desk Mic One' }], kept: 0 } },
-    voices: () => ({ data: structuredClone({ voices: [{ id: 'everly', name: 'Everly', lang: 'en', here: true }], kept: 'everly', languages }) }),
+    voices: () => ({ data: structuredClone({ voices: [{ id: 'everly', name: 'Everly', lang: 'en', here: true }], kept: 'everly', ...(own ? { english: own } : {}), languages }) }),
     add: ({ language }: { language: string }) => {
       progress = { ...progress, adding: { language, running: true } };
       return { data: { started: true } };
@@ -461,13 +462,13 @@ function speaking({ hearing = 'cohere', isNew = false, uv = true, french = 'abse
     remove: ({ language }: { language: string }) => (Object.assign(of(language), { state: 'absent', kept: null }), { data: { removed: true } }),
     play: ({ language, voice }: any) => ((of(language).voices.find((v: any) => v.id === voice).here = true), { data: { sounding: true, ms: 3000, madeMs } }),
     pick: ({ language, voice }: any) => ((of(language).kept = voice), { data: { picked: true } }),
-    choose: ({ hearing: model }: any) => ((kept.hearing = model), { data: { chosen: true } }),
+    choose: ({ hearing: model }: any) => ((kept.hearing = model), own && (own.kept = null), { data: { chosen: true } }),
   });
   const choose = (model: number) => nodes(w.it.draw()).filter(n => n.tag === 'input')[model].props.onchange();
   /** The add under way ends, as the next look at the progress says. */
   const lands = (language: string) => {
     progress = { ...progress, adding: { language, running: false, ...(addFails ? { ok: false, why: 'not enough free disk space on the home drive' } : { ok: true }) } };
-    if (!addFails) arrived(of(language));
+    if (!addFails) Object.assign(arrived(of(language)), language === 'english' ? { kept: null } : {});
   };
   const arrives = async (language: string) => (lands(language), w.tick());
   const labelled = (label: string) => nodes(w.it.draw()).find(n => n.tag === 'button' && n.props['aria-label'] === label);
@@ -639,4 +640,52 @@ test('incantation C160 and incantation C161: a language that comes while another
   await settle();
   assert.equal(old.labelled('Update French')!.props['aria-disabled'], 'true');
   assert.match(old.text(), /It needs uv, which this computer does not have\./);
+});
+
+test('incantation C160 and incantation C161: Pocket TTS\'s English has its own Add under the English list, needs no Cohere, and a pick there and one of the list above take each other\'s place', async () => {
+  const w = speaking({ hearing: 'parakeet', english: 'absent' });
+  await w.it.openAt('voice');
+  await settle();
+  const picks = () => nodes(w.it.draw()).filter(n => n.props?.name === 'voice');
+  assert.match(w.text(), /English by Pocket TTS 2 more English voices\. The one you pick speaks in place of the voice above\. 230 MB to download, 240 MB on disk/);
+  assert.deepEqual(picks().map(n => n.props.checked), [true], 'Everly');
+  await w.click('Add English by Pocket TTS');
+  await w.arrives('english');
+  assert.deepEqual(picks().map(n => n.props.checked), [true, false, false], 'an add picks nothing');
+  picks()[2].props.onchange();
+  assert.equal(buttonsOf(w.it.draw(), 'Finish')[0].props['aria-disabled'], 'true', 'its file is not here yet');
+  await w.click('Play Michael');
+  assert.deepEqual(picks().map(n => n.props.checked), [false, false, true]);
+  await press(w, 'Finish');
+  const choice = { act: 'choose', mic: '0', stamp: STAMP, voice: 'everly', hearing: 'parakeet' };
+  assert.deepEqual(w.acts('pick', 'choose'), [choice, { act: 'pick', language: 'english', voice: 'michael' }], 'the pick comes last: the choice ends one');
+  assert.match(w.text(), /Voice Michael/);
+  keepsTheRules(w.text());
+
+  await w.it.openAt('voice');
+  await settle();
+  assert.deepEqual(picks().map(n => n.props.checked), [false, false, true], 'it is still the kept one');
+  await press(w, 'Finish');
+  assert.deepEqual(w.acts('pick', 'choose').slice(2), [choice, { act: 'pick', language: 'english', voice: 'michael' }], 'and another Finish keeps it');
+  await w.it.openAt('voice');
+  await settle();
+  picks()[0].props.onchange();
+  assert.deepEqual(picks().map(n => n.props.checked), [true, false, false]);
+  await press(w, 'Finish');
+  assert.deepEqual(w.acts('pick', 'choose').slice(4), [choice]);
+  assert.match(w.text(), /Voice Everly/);
+
+  // Removed while it is the kept one, it is on the summary no longer.
+  await w.it.openAt('voice');
+  await settle();
+  picks()[2].props.onchange();
+  await press(w, 'Finish');
+  assert.match(w.text(), /Voice Michael/);
+  await w.it.openAt('voice');
+  await settle();
+  await w.click('Remove English by Pocket TTS');
+  await w.click('Remove English by Pocket TTS now');
+  assert.deepEqual(picks().map(n => n.props.checked), [true], 'Everly is the voice again');
+  await press(w, 'Back');
+  assert.match(w.text(), /Voice Everly/);
 });

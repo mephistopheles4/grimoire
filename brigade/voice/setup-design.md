@@ -18,7 +18,7 @@ Hearing finds the language of each turn by itself. Wisp answers:
 1. in the language just spoken, when a kept voice speaks it, with that voice;
 2. otherwise with the main voice, in the main voice's language.
 
-The main voice is one of Phonon's English voices, and the person can add other languages, each with a voice of its own. A turn in a language that is not added gets an English answer. That is a normal case: the Voice step says `Wisp answers in the language you speak when you have added it here, and in English when not.`, and nothing on any screen words it as a limit or as something to come.
+The main voice is one of Phonon's English voices, or one of Pocket TTS's when the person adds and picks it, and the person can add other languages, each with a voice of its own. A turn in a language that is not added gets an English answer. That is a normal case: the Voice step says `Wisp answers in the language you speak when you have added it here, and in English when not.`, and nothing on any screen words it as a limit or as something to come.
 
 ## The walk, step by step
 
@@ -32,7 +32,7 @@ The main voice is one of Phonon's English voices, and the person can add other l
 
 **Every later visit** opens on that summary, titled `Voice setup`. A change goes to its step and back. When it needs a new part, such as Cohere after Parakeet, the Download step shows that part alone, and its own Install is the yes for it.
 
-**Other languages.** The Voice step draws a heading and a list per language. A language is no part of Install: its own **Add** shows the size first and is the yes for it. Phonon's other models are gated, so the added languages speak with Kyutai's Pocket TTS, which needs no sign-in (GRIM-823).
+**Other languages.** The Voice step draws a heading and a list per language. A language is no part of Install: its own **Add** shows the size first and is the yes for it. Phonon's other models are gated, so the added languages speak with Kyutai's Pocket TTS, which needs no sign-in (GRIM-823). Pocket TTS's own English is a row of the same kind right under the English list, and its voices and that list are one choice.
 
 ## The yes to a download
 
