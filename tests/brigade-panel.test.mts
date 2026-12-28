@@ -1233,6 +1233,18 @@ test('C5: Working and idle draws its working cards first and says how many work 
   assert.match(all.seen(), /Working and idle1(?! ·)/, 'no working count when every card works');
 });
 
+// Holds brigade-panel C186.
+test('GRIM-840: an idle card that waits on its run or on CI says so, with an hourglass in place of the moon', async () => {
+  const { seen, root } = await openPage({ cards: [card('rests'), card('tests', { waitsOn: 'its run' }), card('ships', { waitsOn: 'CI' })] });
+  assert.match(seen(), /rests does its workidle/);
+  assert.match(seen(), /tests does its workwaiting on its run/);
+  assert.match(seen(), /ships does its workwaiting on CI/);
+  const [moon, ...glasses] = root.querySelectorAll('.sign').map((sign: any) => sign.getAttribute('d'));
+  assert.equal(glasses.length, 2);
+  assert.equal(glasses[0], glasses[1]);
+  assert.notEqual(glasses[0], moon);
+});
+
 const graph = (more: Partial<ViewGraph> = {}): ViewGraph => ({ used: 284000, full: 400000, warmUntil: Date.parse('2026-12-03T15:01:30Z'), burn: [...Array(28).fill(0), 330000, 330000], ...more });
 
 test('C13: an idle sign shades from soft toward amber over the last 20 warm minutes, and turns red only once the cache is cold (GRIM-531)', async () => {

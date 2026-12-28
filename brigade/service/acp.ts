@@ -219,6 +219,7 @@ function codex(home: string, owner: readonly string[], runs: typeof run, temps: 
     ...(owner.length > 0 ? {} : { voiceApp: 'codex' as const }),
     mode: 'agent',
     needsMode: true,
+    leavesRuns: true,
     withheld: OF_A_CHAT,
     writesGit: true,
     given: async folder => {
@@ -350,7 +351,7 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
         ...(ownerSkips(home) ? {} : { allowDangerouslySkipPermissions: false }),
         ...(keptOff.length > 0 ? { settings: { disabledMcpjsonServers: keptOff } } : {}),
       }
-      return { claudeCode: { ...(Object.keys(options).length > 0 ? { options } : {}), emitRawSDKMessages: [{ type: 'system', subtype: SESSION_STATE }, { type: 'assistant' }, { type: 'result' }] } }
+      return { claudeCode: { ...(Object.keys(options).length > 0 ? { options } : {}), emitRawSDKMessages: [{ type: 'system', subtype: SESSION_STATE }, { type: 'system', subtype: BACKGROUND_TASKS }, { type: 'assistant' }, { type: 'result' }] } }
     },
     // Without the variable, `/background` or an exit prompt can keep the session running after the window closes.
     // A server that the owner has not approved stays off there too, also one that the branch's own settings approve.
@@ -547,6 +548,8 @@ type Own = {
   closesSession?: boolean
   /** It starts turns of its own, with no prompt open: each makes it working until its usage comes (brigade-service C93). */
   peerTurns?: boolean
+  /** A command that it leaves running stays an open tool call past its turn, and that call ends with the command (brigade-service C199). */
+  leavesRuns?: boolean
   /** The first version of the agent that takes a prompt sent in a turn into that turn (ADR 0047). Missing, and only `_session/steering` steers it. */
   promptSteersFrom?: string
   /** Where each member gets a temp folder of its own, which goes when it ends with nothing in it. With none it has the service's. */
@@ -757,6 +760,9 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
 
   const agent = talk(sdk, child, ended, events, own.maxLine ?? MAX_LINE, (kind, fields) => {
     if (own.namesMode && kind === 'current_mode_update' && typeof fields.currentModeId === 'string') events.bypass(fields.currentModeId === BYPASS)
+    // Claude Code gives the whole set at each change, so no missed end leaves the member waiting (brigade-service C199).
+    if (kind === BACKGROUND_TASKS) return events.background(list(fields.tasks).some(task => object(task).ambient !== true))
+    if (own.leavesRuns) followRun(kind, fields)
     if (kind === SESSION_STATE) idleWordAt = fields.state === 'idle' ? Date.now() : undefined
     else if (SIGNS_OF_WORK.has(kind)) idleWordAt = undefined
     // A stop waits for the end of a turn under way, and no other begins.
@@ -789,6 +795,14 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
       endOwnTurn()
     }
   }, toolOf)
+
+  /** The commands of its own that have not ended, by their calls. One still there once the turn is over runs in the background. */
+  const openRuns = new Set<unknown>()
+  function followRun(kind: unknown, { toolCallId, kind: does, status }: Message): void {
+    if (kind === 'tool_call' && does === 'execute' && !hasFinished(status)) openRuns.add(toolCallId)
+    else if (!(kind === 'tool_call_update' && hasFinished(status) && openRuns.delete(toolCallId))) return
+    events.background(openRuns.size > 0)
+  }
 
   async function stop(why?: StopWhy): Promise<void> {
     isStopped = true
@@ -1390,11 +1404,16 @@ const QUIET = new Set<unknown>(['usage_update', 'tool_call_update', 'available_c
 
 /** Claude Code's own word for whether its session works or is idle, which its adapter passes on when the session asks for it (brigade-service C93). */
 const SESSION_STATE = 'session_state_changed'
+/** Its whole set of live background tasks, at each change of it. An `ambient` one is no work of the member's. */
+const BACKGROUND_TASKS = 'background_tasks_changed'
 
 /** The updates that show an agent at work: its text, its thoughts, its plan and its tool calls (brigade-service C106). */
 const SIGNS_OF_WORK = new Set<unknown>(['agent_message_chunk', 'agent_thought_chunk', 'plan', 'tool_call', 'tool_call_update'])
 /** How long Claude Code's word that it is idle stands inside an open prompt, with no sign of work after it, before the monitor suspects it. */
 const SUSPECT_MS = 2 * 60 * 1000
+
+const isCallKind = (kind: unknown) => kind === 'tool_call' || kind === 'tool_call_update'
+const hasFinished = (status: unknown) => status === 'completed' || status === 'failed'
 
 /** What the session's own updates are, as they come, for the member's state: the kind of each and its fields. */
 type Heard = (kind: unknown, fields: Message) => void
@@ -1577,8 +1596,9 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
       try {
         const { sessionId, message: told } = object(params)
         if (sessionId !== agent.session || agent.isLoading) return
-        const { type, subtype, state } = object(told)
+        const { type, subtype, state, tasks } = object(told)
         if (subtype === SESSION_STATE) heard(SESSION_STATE, { state })
+        else if (subtype === BACKGROUND_TASKS) heard(BACKGROUND_TASKS, { tasks })
         else if (type === 'assistant' || type === 'result') burned(object(told))
       } catch (problem) {
         connection.close(problem)
@@ -1639,9 +1659,9 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
   function update({ sessionId, update: given }: Message): void {
     const { sessionUpdate: kind, toolCallId: id, ...fields } = object(given)
     const isOwn = typeof sessionId === 'string' && sessionId === agent.session
-    const isCall = kind === 'tool_call' || kind === 'tool_call_update'
+    const isCall = isCallKind(kind)
     // Known at once, whoever's turn it is: a permission request may name only its call.
-    if (isCall && (fields.status === 'completed' || fields.status === 'failed')) calls.delete(id)
+    if (isCall && hasFinished(fields.status)) calls.delete(id)
     else if (isCall) calls.set(id, { ...calls.get(id), ...fields })
     const { capture } = agent
     // A change of the session's mode or settings is no part of what the turn says, so it counts at once.
@@ -1658,7 +1678,7 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
 
   /** An update of the session's, or another's, as it counts for the member: its state, then what it tells. */
   function live(kind: unknown, isOwn: boolean, fields: Message, id: unknown): void {
-    if (isOwn) heard(kind, fields)
+    if (isOwn) heard(kind, isCallKind(kind) ? { ...fields, toolCallId: id } : fields)
     // Another session's is a helper's of the agent's own, so the member works.
     if (SIGNS_OF_WORK.has(kind)) events.activity()
     if (isOwn) {

@@ -182,6 +182,10 @@ idle and from a fresh read, so a minute or more after your turn.
 - When `status` or `view` shows `inVoiceRoom` on a member, the owner may be
   talking with it aloud. You get no words from there: ask the member when you
   need to know. `status` also names the chats that can join while voice runs.
+- When `status` or `view` shows `waitsOn` on an idle member, something it
+  started still runs: `its run`, or `CI` for its pull request's checks, which
+  only `view` says. Don't ask it why it is idle. The runs of an Antigravity
+  member never show, so its idle can also be such a wait.
 - Answer a session's question yourself when the owner's direction already
   covers it, and tell the owner in one line.
 - Label each decision you send. The rule: it says whether an answer is the owner's words or its own pick. A finding the member's rules keep for the owner goes to the owner. What a member takes from a lead's message is its own rules' call.

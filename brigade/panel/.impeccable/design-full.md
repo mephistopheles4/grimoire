@@ -175,6 +175,7 @@ C5. A **session row** has, from left to right: its [dial](#the-dial-and-the-figu
 | --- | --- | --- |
 | `word` working | a pulse line | `working` |
 | `word` idle | a moon | `idle` |
+| `word` idle, with `waitsOn` | an hourglass, in the colours of the moon | `waiting on its run` or `waiting on CI`, in place of the `word` |
 | `word` done | a tick, green outside a dial | `done` |
 | `word` stopped | a square | `stopped` |
 | `member.state` waiting | as its `word` | adds `waits for a permission` |

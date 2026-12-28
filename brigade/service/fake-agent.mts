@@ -123,9 +123,12 @@ function setOption(id: string, { configId, value }: { configId: string; value: s
 
 /** Claude Code's own word for its session, as the adapter passes it on to a session that asked for it. */
 let isStateAsked = false;
+let areTasksAsked = false;
 let areMessagesAsked = false;
 let areResultsAsked = false;
 const state = (said: string) => isStateAsked && write({ method: '_claude/sdkMessage', params: { sessionId, message: { type: 'system', subtype: 'session_state_changed', state: said } } });
+/** Claude Code's whole set of live background tasks, to a session that asked for it: the kinds of task, `ambient` for one that is no work. */
+const tasks = (...kinds: string[]) => areTasksAsked && write({ method: '_claude/sdkMessage', params: { sessionId, message: { type: 'system', subtype: 'background_tasks_changed', tasks: kinds.map((kind, n) => ({ task_id: `t${n}`, task_type: 'local_bash', description: 'PLANTED_COMMAND', ...(kind === 'ambient' ? { ambient: true } : {}) })) } } });
 
 let turn: string | number | null | undefined;
 let isAskingIdle = false;
@@ -281,6 +284,20 @@ const acts = {
       whenMade('compact-turn', () => (say('A peer wrote.'), whenMade('compact-turn-end', () => state('idle'))));
     });
   },
+  // As Claude Code, it leaves a run in the background past its turn, beside a task that is no work. The run ends once the test makes `run-end`.
+  leavesTask() {
+    tasks('run', 'ambient');
+    endTurn();
+    whenMade('run-end', () => tasks('ambient'));
+  },
+  // As Codex, it leaves a command's call open past its turn. The call ends once the test makes `run-end`.
+  leavesCall() {
+    update({ sessionUpdate: 'tool_call', toolCallId: 'e1', status: 'in_progress', kind: 'execute', title: 'Run the tests' });
+    update({ sessionUpdate: 'tool_call', toolCallId: 'e2', status: 'in_progress', kind: 'execute', title: 'List the files' });
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'e2', status: 'completed' });
+    endTurn();
+    whenMade('run-end', () => update({ sessionUpdate: 'tool_call_update', toolCallId: 'e1', status: 'completed' }));
+  },
   // After a turn's end, the adapter closes a call that the turn left open.
   stray() {
     endTurn();
@@ -408,6 +425,7 @@ function onLine(line: string) {
   }
   if (method === 'session/new' || method === 'session/load' || method === 'session/resume') {
     isStateAsked = (params._meta?.claudeCode?.emitRawSDKMessages ?? []).some((one: any) => one.type === 'system' && one.subtype === 'session_state_changed');
+    areTasksAsked = (params._meta?.claudeCode?.emitRawSDKMessages ?? []).some((one: any) => one.type === 'system' && one.subtype === 'background_tasks_changed');
     areMessagesAsked = (params._meta?.claudeCode?.emitRawSDKMessages ?? []).some((one: any) => one.type === 'assistant');
     areResultsAsked = (params._meta?.claudeCode?.emitRawSDKMessages ?? []).some((one: any) => one.type === 'result');
   }

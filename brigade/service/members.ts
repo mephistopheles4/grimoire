@@ -50,7 +50,7 @@ import { readTerminals, TICKET_MS, WINDOW_MS, writeTerminals } from './terminal.
 import type { HolderEnd, HolderLink, KeptTerminal, TerminalRun } from './terminal.ts'
 import type { LeftWindow } from './picks.ts'
 import type { Opener } from './opener.ts'
-import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, NOT_RESUMED, ORACLE_SAYS, PAUSE_SAYS, nextOf, POLICY_SAYS, PRESSED_BY_OWNER, REFUSALS, RESTART_SAYS, RESUME_SAYS, ResumeFailed, StartFailed, startNext, TERMINAL_SAYS, VOICE_ROOM_REFUSAL_NEXTS, voiceListRefusal, VOICE_ROOM_REFUSALS, VOICE_ROOM_SAYS } from './words.ts'
+import { COLD_PEER_NEXT, FAILED, FIRST_LINES, INBOX_SAYS, KEPT, NEXT_LINE, NOT_RESUMED, ORACLE_SAYS, PAUSE_SAYS, nextOf, POLICY_SAYS, PRESSED_BY_OWNER, REFUSALS, RESTART_SAYS, RESUME_SAYS, ResumeFailed, StartFailed, startNext, TERMINAL_SAYS, VOICE_ROOM_REFUSAL_NEXTS, voiceListRefusal, VOICE_ROOM_REFUSALS, VOICE_ROOM_SAYS, WAITS_ON } from './words.ts'
 import type { FailedReason, KeptReason, OracleBrigade, ProblemKind } from './words.ts'
 import { leftoversOf, mayStillRun } from './leftovers.ts'
 import { readChannel } from './mic.ts'
@@ -102,6 +102,8 @@ export type Events = {
   activity(): void
   /** The member's current live step while working, or undefined to clear it (GRIM-585). */
   now?(activity: LiveActivity | undefined): void
+  /** Whether work that it started runs on by itself, such as a test run, as its harness says it (brigade-service C199). */
+  background(isRunning: boolean): void
   /** The agent no longer waits on a request it asked: its turn was cancelled, or it was answered elsewhere (brigade-service C27). */
   withdrawn(ask: Ask): void
   /** Whether it is in the voice room now, where its own `voice_room` calls need no yes (docs/spec/brigade-service/03-modules.md). */
@@ -239,6 +241,7 @@ type CardFigures = {
   burnSource?: BurnSource
   now?: LiveActivity
   stage?: string
+  waitsOnRun?: boolean
 }
 
 type Member = {
@@ -269,6 +272,8 @@ type Member = {
   isBypass?: boolean
   /** Whether Remote Control started for it, once known (docs/security/brigade.md, "Claude Code members"). In memory alone, and never its address. */
   isRemote?: boolean
+  /** Work that it started runs on by itself. In memory alone, and of the program it has now. */
+  hasRun?: boolean
   /** Once its request is answered it goes to idle, not to working: it has no turn under way. */
   goesIdle?: boolean
   /** Its inbox (brigade-service C19): the messages that wait for it, the oldest first. */
@@ -1425,6 +1430,9 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     move(member, state, undefined, state === 'working')
   }
 
+  /** An idle member whose own work runs on. A turn, a stop and the end of its program each end that. */
+  const waitsOnRun = ({ record, running, hasRun }: Member) => record.state === 'idle' && running !== undefined && hasRun === true
+
   const timeOf = (at: number) => new Date(at).toISOString()
 
   /** Puts the service's own message in the inbox of the member's lead. False when that lead has gone. */
@@ -1566,6 +1574,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   const events = (member: Member): Events => ({
     runs: running => {
       member.running = running
+      // What an earlier program ran in the background ended with it.
+      member.hasRun = undefined
       // A new program of its harness is asked again whether it takes a message mid-work.
       member.noSteer = undefined
       member.record.child = running.child
@@ -1618,6 +1628,11 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       member.isUnreadCut ||= whole.length > MAX_READ
     },
     activity: () => (member.activityAt = Date.now()),
+    background: isRunning => {
+      if (member.hasRun === isRunning) return
+      member.hasRun = isRunning
+      if (member.record.state === 'idle') changed()
+    },
     now: next => {
       if (next !== undefined && member.record.state !== 'working') return
       if (member.now?.label === next?.label && member.now?.since === next?.since) return
@@ -2442,6 +2457,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       depth: record.depth,
       starter: record.starter === (who.member?.record.id ?? who.leadKey) ? 'you' : (members.get(record.starter)?.record.name ?? 'a lead'),
       state,
+      ...(state === 'idle' && waitsOnRun(member) ? { waitsOn: WAITS_ON.run } : {}),
       since: new Date(record.stateAt).toISOString(),
       ...(isWithOwner(member) && member.terminal ? { inTerminal: new Date(member.terminal.openedAt).toISOString() } : {}),
       leadGone,
@@ -4057,6 +4073,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       return {
         ...member.figures,
         ...(member.now !== undefined ? { now: member.now } : {}),
+        ...(waitsOnRun(member) ? { waitsOnRun: true } : {}),
         ...(member.stage !== undefined ? { stage: member.stage } : {}),
       }
     },

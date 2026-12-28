@@ -2969,7 +2969,7 @@ const ADAPTER_INFO = { name: '@agentclientprotocol/claude-agent-acp', title: 'Cl
 const claudeModes = (current = 'default') => ({ currentModeId: current, availableModes: ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions'].map(id => ({ id, name: id })) });
 const RC_TEXT = 'Remote Control is active.';
 const RC_URL = 'https://claude.ai/code/session_';
-const STATES = { emitRawSDKMessages: [{ type: 'system', subtype: 'session_state_changed' }, { type: 'assistant' }, { type: 'result' }] };
+const STATES = { emitRawSDKMessages: [{ type: 'system', subtype: 'session_state_changed' }, { type: 'system', subtype: 'background_tasks_changed' }, { type: 'assistant' }, { type: 'result' }] };
 const NO_SKIP = { claudeCode: { options: { allowDangerouslySkipPermissions: false }, ...STATES } };
 
 /** Claude Code's list of trusted folders, in the `.claude.json` of `where`: the home folder, or the config folder. */
@@ -3448,6 +3448,58 @@ test("GRIM-452: a compaction that the adapter runs in an idle member makes it wo
   await becomes('idle');
   writeFileSync(join(seat, 'stray'), '');
   await waitFor('the mode that follows it was heard', async () => /bypass/i.test(await lead.call('status')));
+  assert.equal(recordOf().state, 'idle');
+});
+
+// Holds brigade-service C199.
+test('GRIM-840: an idle Claude Code member waits on its run until the run ends, it works, it is stopped or its program is new', LIMIT, async t => {
+  const { lead } = await claudeReady(t, { capabilities: RESUMES });
+  await runClaude(lead);
+  await becomes('idle');
+  const shown = async () => (({ state, waitsOn }) => [state, waitsOn])(await statusOf(lead));
+  assert.deepEqual(await shown(), ['idle', undefined]);
+  await lead.call('send', { member: 'worker', message: 'leavesTask' });
+  await waitFor('it waits on its run', async () => (await statusOf(lead)).waitsOn === 'its run');
+  assert.deepEqual(await shown(), ['idle', 'its run']);
+  assert.ok(!(await lead.call('status')).includes('PLANTED_COMMAND'), 'what runs is not told');
+
+  // A message reaches it as it reaches any idle member, and it waits on nothing while it works.
+  await lead.call('send', { member: 'worker', message: 'costed' });
+  await waitFor('it works', async () => (await lead.call('read', { member: 'worker' })).includes('Costs.'));
+  assert.deepEqual(await shown(), ['working', undefined]);
+  writeFileSync(join(seat, 'costed-end'), '');
+  await becomes('idle');
+  assert.deepEqual(await shown(), ['idle', 'its run'], 'the run goes on past that turn');
+  writeFileSync(join(seat, 'run-end'), '');
+  await waitFor('its run has ended', async () => (await statusOf(lead)).waitsOn === undefined);
+  assert.deepEqual(await shown(), ['idle', undefined], 'a task that is no work is left');
+
+  rmSync(join(seat, 'run-end'));
+  await lead.call('send', { member: 'worker', message: 'leavesTask' });
+  await waitFor('it waits again', async () => (await statusOf(lead)).waitsOn === 'its run');
+  await lead.call('stop', { member: 'worker' });
+  await becomes('stopped');
+  assert.deepEqual(await shown(), ['stopped', undefined]);
+  await lead.call('resume', { member: 'worker' });
+  await becomes('idle');
+  assert.deepEqual(await shown(), ['idle', undefined], 'its run ended with the program before');
+});
+
+// Holds brigade-service C199.
+test('GRIM-840: an idle Codex member waits on its run while a command it started has not ended', LIMIT, async t => {
+  const { command } = codexSetup(t);
+  codexTrust(entry(folder));
+  plan({ modes: CODEX_MODES });
+  await serve(harnessesOf({ codex: command }));
+  const lead = await connect(at, { folder });
+  await run(lead, { harness: 'codex' });
+  await becomes('idle');
+  assert.equal((await statusOf(lead)).waitsOn, undefined);
+  await lead.call('send', { member: 'worker', message: 'leavesCall' });
+  await waitFor('it waits on its run', async () => (await statusOf(lead)).waitsOn === 'its run');
+  assert.equal(recordOf().state, 'idle');
+  writeFileSync(join(seat, 'run-end'), '');
+  await waitFor('its run has ended', async () => (await statusOf(lead)).waitsOn === undefined);
   assert.equal(recordOf().state, 'idle');
 });
 

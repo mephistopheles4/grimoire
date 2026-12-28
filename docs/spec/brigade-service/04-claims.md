@@ -90,6 +90,8 @@ These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../..
 
 **C198.** From Claude Code, the service takes a `status` call with the mod's own input only with the mark that Claude puts on a mod's call. When Claude puts none, `/brigade` and `/brigade browser` say so with the next step and show no page.
 
+**C199.** An idle Claude Code or Codex member whose own background work still runs has `waitsOn` `its run` in `status`. It goes when that work ends, a turn starts, the member stops or its program is a new one. Its state stays `idle`, so messages and the note after 20 minutes are as for any idle member. What runs is never told. A server or a watch that the member leaves running counts as a run. Antigravity tells the service of no such work, so its members never have it.
+
 ## Starting a member
 
 **C12.** A start on an unknown harness or from a folder that fails its check is refused; a start at depth 3 or under a live name is refused, and neither a start nor a resume is refused for how many members are live. On Windows a start's folder may be written with forward slashes, which are turned round before the check; no other folder is let in by it. A checkout may lie below another repository, such as a home folder that is one, and off Windows its path may hold a `~`.

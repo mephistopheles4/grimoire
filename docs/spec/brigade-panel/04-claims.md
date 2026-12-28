@@ -65,6 +65,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C185.** A clear hides no question without an answer and no unread or flagged decision, and changes nothing in To review or Flagged. A decision that waited at the clear stays in History once it is read, until the next clear. One that is flagged after a clear shows in History again.
 
+**C186.** An idle card says `waiting on its run` while its member's own background work runs (brigade-service C199), else `waiting on CI` while an open pull request that it carries has a check that has not ended. An hourglass then stands in place of the moon, and the lead's `view` has the same in `waitsOn`. The checks are those the page has read already, on any harness, and the word goes with the next read that finds them ended. With no read in the last two minutes, or for a card at work or ended, there is no such word.
+
 ## Notes to the lead
 
 **C13.** A working member whose session vanishes, or whose run ends done or failed, with no report is noted to the lead once, after the grace period, in fixed text, and one that only goes idle is not (GRIM-645); a report or a new send re-arms or stops the note.

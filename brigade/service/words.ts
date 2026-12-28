@@ -176,6 +176,9 @@ export const UNDRAWN_SAYS = {
   notShown: "Claude didn't show the page in this chat, and no browser could be started on the computer this chat runs on.",
 } as const
 
+/** What an idle member waits on, as `status`, `view` and the page say it (brigade-service C199, brigade-panel C186). */
+export const WAITS_ON = { run: 'its run', checks: 'CI' } as const
+
 /** What a sender is told of a message that waits past the cap on wakes, besides `held` and `delivered` (brigade-service C19). */
 export const INBOX_SAYS = {
   cappedHeld: (name: string) => `held: ${name} has had as many wakes from other members this hour as the cap allows. It gets the message once a wake leaves the hour.`,

@@ -79,6 +79,8 @@ export type WatchedPr = {
   /** GitHub says the branch lacks its target's commits. */
   behind: boolean
   standing: ReadonlyMap<Standing, boolean | undefined>
+  /** Set while a check of its head has not ended. */
+  isChecking?: true
   reviews: readonly Review[]
 }
 
@@ -209,6 +211,7 @@ export function watchedOf(list: readonly unknown[]): WatchedPr[] {
       head: e.headRefOid,
       base: typeof e.tip === 'string' ? { name: e.base, tip: e.tip } : undefined,
       behind: merge === 'BEHIND',
+      ...(checks === 'running' ? { isChecking: true as const } : {}),
       standing: new Map<Standing, boolean | undefined>([
         ['has failed checks', checks === 'failed'],
         [CONFLICT, e.mergeable === 'UNKNOWN' ? undefined : e.mergeable === 'CONFLICTING'],

@@ -35,10 +35,10 @@ type Logs = Parameters<typeof withLeadFlags>[1];
 /** A view or a state, seen as its lists by name. */
 type Lists = Partial<Record<'cards' | 'todos' | 'requests' | 'ownerList' | 'leftovers' | 'rejoins', unknown[]>>;
 /** What a test puts in a lead's state. */
-type State = Partial<Record<'cards' | 'todos' | 'done' | 'records' | 'entries' | 'plans' | 'requests' | 'ownerList' | 'left' | 'rejoins', any[]>> & { figures?: Partial<NonNullable<ReturnType<Members['figures']>>>; rows?: Map<number, unknown>; isDown?: boolean; terminal?: ReturnType<Members['terminal']> };
+type State = Partial<Record<'cards' | 'todos' | 'done' | 'records' | 'entries' | 'plans' | 'requests' | 'ownerList' | 'left' | 'rejoins', any[]>> & { figures?: Partial<NonNullable<ReturnType<Members['figures']>>>; rows?: Map<number, unknown>; isDown?: boolean; checking?: Set<number>; terminal?: ReturnType<Members['terminal']> };
 
 /** What ./panel-view.ts makes of a lead's own state. */
-function gathered({ cards = [], todos = [], done = [], records = [], entries = [], plans = [], requests = [], ownerList = [], figures, rows = new Map(), isDown = false, left = [], rejoins = [], terminal = {} }: State = {}, wanted: Parameters<typeof viewOf>[3] = {}) {
+function gathered({ cards = [], todos = [], done = [], records = [], entries = [], plans = [], requests = [], ownerList = [], figures, rows = new Map(), isDown = false, checking, left = [], rejoins = [], terminal = {} }: State = {}, wanted: Parameters<typeof viewOf>[3] = {}) {
   const logs = [{ sid: LEAD, writer: '', log: { entries } }] as unknown as Logs;
   const sources = {
     leads: {
@@ -46,7 +46,7 @@ function gathered({ cards = [], todos = [], done = [], records = [], entries = [
       review: () => ({ value: { logs, states: withLeadFlags(new Map(), logs, LEAD) } }), autonomy: () => ({ level: 2, setAt: NOW }),
     },
     members: { of: () => records, leftovers: () => left, figures: () => figures, rejoins: () => rejoins, terminal: () => terminal, isInVoiceRoom: () => false },
-    pullRequests: { look: () => ({ cards, answers: { base: rows, pinned: 'owner/repository' }, isDown }) },
+    pullRequests: { look: () => ({ cards, answers: { base: rows, pinned: 'owner/repository' }, isDown, checking }) },
     usage: { plans: () => plans },
   };
   return { ...viewOf(sources as unknown as Parameters<typeof viewOf>[0], 'c-1', LEAD, wanted, true), requests, ownerList };
@@ -134,6 +134,24 @@ test('brigade-panel C61: a failed member with no roster card is failed, under Wo
   // The pane's own rule for a move: an idle session can be asked, and one that ended cannot, whatever its card says.
   const asks = (state: string) => sealed({ cards: [card(1), card(2, { status: 'idle' })], records: [record(1, { state }), record(2, { state })] }).cards.map(({ quickAction }) => quickAction?.action);
   assert.deepEqual([asks('idle'), asks('done'), asks('stopped')], [['ask', 'ask'], [undefined, undefined], [undefined, undefined]]);
+});
+
+// Holds brigade-panel C186.
+test('GRIM-840: an idle card says what its session waits on, its own run before the checks, on the page and to the lead', () => {
+  const waits = (state: State, audience: Audience = 'page') => sealed(state, audience).cards.map(({ word, waitsOn }) => [word, waitsOn]);
+  const idle = { cards: [card(1, { status: 'idle' }), card(2, { status: 'idle' })], records: [record(1, { state: 'idle' }), record(2, { state: 'idle' })] };
+  const checking = new Set([1]);
+  assert.deepEqual(waits(idle), [['idle', undefined], ['idle', undefined]]);
+  for (const audience of ['page', 'lead'] as const) {
+    assert.deepEqual(waits({ ...idle, checking }, audience), [['idle', undefined], ['idle', 'CI']]);
+    assert.deepEqual(waits({ ...idle, checking, figures: { waitsOnRun: true } }, audience), [['idle', 'its run'], ['idle', 'its run']]);
+  }
+  assert.deepEqual(waits({ records: idle.records, figures: { waitsOnRun: true } }), [['idle', 'its run'], ['idle', 'its run']], 'also with no roster');
+  // Only an idle session waits: one at work or ended says that alone.
+  for (const state of ['working', 'done', 'stopped', 'failed']) {
+    const [, [, waitsOn]] = waits({ cards: idle.cards, records: [record(1), record(2, { state })], checking });
+    assert.equal(waitsOn, undefined, state);
+  }
 });
 
 test('each member has the acts the service would take now', () => {

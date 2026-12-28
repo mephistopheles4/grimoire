@@ -1111,7 +1111,7 @@
   /** The disc behind the sign is the part of an hour that the cache stays warm. It is neutral, shades to a light amber
    *  over its last minutes, and once the cache is cold an idle sign is red (GRIM-531). */
   function dial(one) {
-    const { graph, look } = one;
+    const { graph, look, waitsOn } = one;
     const percent = hasContext(graph) && percentOf(graph);
     const isCached = graph?.warmUntil !== undefined;
     const isCold = isCached && look.word === 'idle' && warmFor(one) === 0;
@@ -1121,7 +1121,7 @@
       h('path', { class: 'track', d: round(16) }), hasContext(graph) && arc(16, percent, percent >= NEARLY ? 'arc low' : 'arc'),
       look.word === 'working'
         ? beat('sign', 'translate(10.5 10.5) scale(0.94)')
-        : h('path', { class: isBad(look.word) ? 'sign bad' : look.word === 'idle' ? idleSign : 'sign', d: ICONS[isBad(look.word) ? 'lost' : look.word], transform: 'translate(10.5 10.5) scale(0.94)' }));
+        : h('path', { class: isBad(look.word) ? 'sign bad' : look.word === 'idle' ? idleSign : 'sign', d: ICONS[isBad(look.word) ? 'lost' : waitsOn ? 'hours' : look.word], transform: 'translate(10.5 10.5) scale(0.94)' }));
   }
 
   /** GRIM-417: an opened card's burn of the last 30 minutes, a bar a minute on the session's own scale, so it reads as a trend. */
@@ -1161,9 +1161,9 @@
     ];
   }
 
-  function stateWords({ look, member, waitsOnLead }) {
+  function stateWords({ look, member, waitsOn, waitsOnLead }) {
     const extra = { waiting: 'waits for a permission', starting: 'starting' }[member?.state];
-    return [look.word === IN_TERMINAL ? 'in your terminal' : look.word, extra, waitsOnLead && 'waits on the lead'].filter(Boolean).join(', ');
+    return [look.word === IN_TERMINAL ? 'in your terminal' : waitsOn ? `waiting on ${waitsOn}` : look.word, extra, waitsOnLead && 'waits on the lead'].filter(Boolean).join(', ');
   }
   /** The state of a pull request for a screen reader, which sees no icon. */
   const said = state => h('span', { class: 'unseen' }, `${state} pull request `);
