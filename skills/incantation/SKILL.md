@@ -237,7 +237,8 @@ Mute and unmute the mic or your voice when asked, typed (`/incantation mute`, `u
 `node <skill base>/scripts/listen.mjs mute`, `unmute`, `mute-voice` or `unmute-voice`, and show
 the one line. Never mute or unmute the PC mic for a joined phone.
 
-While the mic is muted, go on speaking as before and answer aloud. Only a muted voice silences you.
+While the mic is muted, go on speaking as before and answer aloud, typed turns too.
+Only a muted voice silences you.
 
 With no listener running, say so in one line.
 
