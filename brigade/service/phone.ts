@@ -275,7 +275,9 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
 
   return {
     pages: new Map<string, Served>([
-      ['/', pageFor],
+      ['/voice', pageFor],
+      // Links and icons made before the voice page had a path of its own: a browser carries the join code after '#' along.
+      ['/', () => ({ leadsTo: '/voice' })],
       ['/worklet.js', () => (page.worklet === undefined ? undefined : { body: page.worklet, type: 'text/javascript; charset=utf-8', policy: undefined })],
     ]),
     calls: new Map([['/call', call]]),

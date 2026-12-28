@@ -221,7 +221,7 @@ function createMultiplayer(given) {
   }
 
   /** The page that a phone opens: the Brigade page from the Brigade page, where nothing asks for a mic, and else the voice page. */
-  const address = () => (state.link && room ? `${state.link}${room.path}` : state.link);
+  const address = () => (state.link ? `${state.link}${room ? room.path : 'voice'}` : undefined);
 
   /** The address with the join code after '#', which the phone's page reads and no request carries. */
   const joinLink = () => (state.code ? `${address()}#join=${state.code}` : address());
@@ -379,7 +379,7 @@ function createMultiplayer(given) {
           isOn
             ? h('p', { key: 'phone-off', id: 'multiplayer-off', class: 'small soft' }, 'Turning it off disconnects this phone too.')
             : h('p', { key: 'phone-over', class: 'blocked', role: 'status' }, 'The room is off. Turn it on at the computer or over Remote Control.'),
-          room && h('a', { key: 'way', class: 'button way', href: '/' }, 'Open Voice'),
+          room && h('a', { key: 'way', class: 'button way', href: '/voice' }, 'Open Voice'),
           alerts,
           people,
           caution,

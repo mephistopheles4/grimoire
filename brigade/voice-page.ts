@@ -186,7 +186,7 @@ async function reply($: EngineInterface, asked: PageCommand, origin: { kind?: st
       // The phone's Start listening then starts voice in this chat.
       const at = await place($)
       if (at !== undefined) await ask($, at, { isThere: { session: at.id, isSent: true } }).catch(() => undefined)
-      return (await pageLink($, await phoneSigner($), '')).text
+      return (await pageLink($, await phoneSigner($), 'voice')).text
     }
     if (!isHere(origin)) return BROWSER_SAYS.elsewhere
     // The owner's last choice of where the page goes is kept for the band's Open page and for voice's start. Unkept, it still opens.

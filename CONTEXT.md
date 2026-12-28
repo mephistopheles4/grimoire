@@ -102,7 +102,7 @@ Joining is its only gate: whoever joined can do everything the owner can.
 _Avoid_: multiplayer session, lobby
 
 **Join link**:
-The phone room's address with its join code after `#join=`, as text and as a QR code. Opening it and pressing Join lets a phone in.
+The address of one of the phone room's two pages, `/voice` or `/brigade`, with the room's join code after `#join=`, as text and as a QR code. Opening it and pressing Join lets a phone in.
 _Avoid_: one-time link, invite
 
 **Decision log**:

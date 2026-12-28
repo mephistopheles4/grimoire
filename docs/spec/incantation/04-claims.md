@@ -169,7 +169,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C50.** The phone room caps connections and sound sockets per address and limits failed join attempts from an address.
 
-**C133.** Each page of the phone room, the "Voice only" page of a page app's room included, links one web app manifest, **Brigade**, which starts at `/brigade`. The room serves it and its icons to anyone who reaches its address, joined or not, and they hold no join code, name or address of the computer. The pages on the computer link none.
+**C133.** The phone room has two web apps, and each page links its own: **Brigade** at `/brigade`, the "Voice only" page of a page app's room included, and **Incantation** at `/voice`. Each starts at its page's path and covers that path alone, so a phone can hold both. The room serves the manifests and icons to anyone who reaches its address, joined or not, and they hold no join code, name or address of the computer. The pages on the computer link none.
 
 **C134.** With no `phoneName` in the settings the phone room answers for its address and `.local` name alone, with the certificate, link, words and status it had before there was such a name. The entry counts, and stops counting, at the next 30-second check with no restart.
 
@@ -245,7 +245,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C97.** Every phone command counts typed at this computer or over Remote Control. From any other origin every command changes nothing.
 
-**C98.** There is one join link: the room's address with the join code after `#join=`. It is the QR code, the line under it with its **Copy**, and the replies to `on` and `link`, and to `/brigade` and `/incantation browser` over Remote Control. The phone's page takes the code off its address at once, and joins with one press and no names; it asks for the code only when the link had none or the computer refused it. A code ends when the room is turned on and when a phone is removed: `disconnect` makes a new one, so neither that phone's key nor the code from before lets it in.
+**C98.** There is one join link for each page of the room, `/voice` or `/brigade`: the page's address with the join code after `#join=`, and either joins the phone for both. The room's plain address leads to `/voice`, so a link made for it joins too. The link is the QR code, the line under it with its **Copy**, and the replies to `on` and `link`, and to `/brigade` and `/incantation browser` over Remote Control. The phone's page takes the code off its address at once, and joins with one press and no names; it asks for the code only when the link had none or the computer refused it. A code ends when the room is turned on and when a phone is removed: `disconnect` makes a new one, so neither that phone's key nor the code from before lets it in.
 
 **C99.** No file or log that Grimoire writes holds the join code. The replies to `on` and `link`, and to `/brigade` and `/incantation browser` over Remote Control, hold the link, so the chat's transcript does too, and the note in the conversation holds none. A model's own call of the switch is refused, and its look at the room gets neither the address nor the code; a page shown to a person gets both, in an app's frame too.
 

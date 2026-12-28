@@ -172,8 +172,8 @@ test('C134: with no name in the settings the room, its link, its answers and its
   const { phones: _, ...status } = access.status();
   assert.deepEqual(status, { isOn: true, link: `https://${ADDRESS}:${port}/`, endsAt: CERT.endsAt, sha256: CERT.sha256 });
   assert.equal(held.looked, 0, 'no name is looked up');
-  assert.equal((await ask(port, '/')).headers['strict-transport-security'], undefined);
-  assert.equal((await ask(port, '/', { host: `${NAME}:${port}` })).status, 403);
+  assert.equal((await ask(port, '/voice')).headers['strict-transport-security'], undefined);
+  assert.equal((await ask(port, '/voice', { host: `${NAME}:${port}` })).status, 403);
   await joinBy(port, access.joinCode());
   assert.ok(!('way' in access.status().phones[0]));
   assert.ok(!('byName' in JSON.parse(readFileSync(join(folder, 'phones.json'), 'utf8'))[0]));
@@ -185,15 +185,15 @@ test('C134: with no name in the settings the room, its link, its answers and its
   await check();
   const { phones, ...after } = access.status();
   assert.deepEqual([after, says(), 'way' in phones[0]], [status, [], false]);
-  assert.ok(await fails(ask(port, '/', byName)), 'the name has no certificate here');
+  assert.ok(await fails(ask(port, '/voice', byName)), 'the name has no certificate here');
 });
 
 // Holds incantation C135.
 test('C135: the name and the address each have their own certificate, and a connection may show only the Host it asked for', async t => {
   const { access, port, held } = await open(t);
-  const page = await ask(port, '/', byName);
+  const page = await ask(port, '/voice', byName);
   assert.deepEqual([page.status, page.peer, page.headers['strict-transport-security']], [200, NAME, 'max-age=7776000']);
-  const plain = await ask(port, '/');
+  const plain = await ask(port, '/voice');
   assert.deepEqual([plain.status, plain.peer, plain.headers['strict-transport-security']], [200, 'grimoire test', undefined]);
 
   const phone = keysOf(await joinBy(port, access.joinCode(), byName));
@@ -205,13 +205,13 @@ test('C135: the name and the address each have their own certificate, and a conn
   assert.equal((await post(port, '/call', { ...phone, host: `${NAME}:${port}` })).status, 403, 'the address with the name as Host');
   assert.equal((await upgrade(port, { servername: `${PC}.local`, host: `${NAME}:${port}`, ticket: json.ticket, cookie: phone.cookie })).status, 403);
 
-  const again = await ask(port, '/', { ...byName, session: page.session });
+  const again = await ask(port, '/voice', { ...byName, session: page.session });
   assert.deepEqual([again.isResumed, again.status], [true, 200]);
   const crossed = await post(port, '/call', { ...byName, ...phone, session: page.session, host: `${ADDRESS}:${port}` });
   assert.deepEqual([crossed.isResumed, crossed.status], [true, 403]);
   // A resumed session asks for no certificate, so the door looks for itself.
   held.now = GOOD.endsAt + 1000;
-  assert.ok(await fails(ask(port, '/', { ...byName, session: page.session })));
+  assert.ok(await fails(ask(port, '/voice', { ...byName, session: page.session })));
   assert.ok(held.counted.includes('refused: certificate'));
 });
 
@@ -268,7 +268,7 @@ test('C137: a pair that is ended, foreign, self-signed, without its intermediate
   ];
   for (const [pair, said] of cases) {
     const { access, port, folder, files } = await open(t, { pair });
-    assert.ok(await fails(ask(port, '/', byName)), said);
+    assert.ok(await fails(ask(port, '/voice', byName)), said);
     const status = access.status();
     assert.deepEqual([status.link, status.certificate, status.why], [`https://${ADDRESS}:${port}/`, 'fallback', undefined], said);
     assert.equal(status.notices!.length, 1, said);
@@ -276,7 +276,7 @@ test('C137: a pair that is ended, foreign, self-signed, without its intermediate
     assert.ok(text.includes(said), `${text} | ${said}`);
     assert.match(next, /^Run your certificate tool/);
     for (const secret of [folder, files.certificate, 'own.crt', 'ENOENT', 'PEM', 'Error']) assert.ok(!JSON.stringify(status).includes(secret), secret);
-    assert.equal((await ask(port, '/')).status, 200, 'the address goes on');
+    assert.equal((await ask(port, '/voice')).status, 200, 'the address goes on');
     t.mock.timers.reset();
   }
 });
@@ -285,7 +285,7 @@ test('C137: a pair that is ended, foreign, self-signed, without its intermediate
 test('C137: a pair that ends while the room is open is served no more, and the notice comes', async t => {
   const { access, port, held, check, says } = await open(t);
   held.now = GOOD.endsAt + 1000;
-  assert.ok(await fails(ask(port, '/', byName)));
+  assert.ok(await fails(ask(port, '/voice', byName)));
   assert.deepEqual(says(), ['The certificate for {name} has ended, so the app on the phone does not open.']);
   assert.deepEqual([access.status().link, access.status().certificate], [`https://${ADDRESS}:${port}/`, 'fallback'], 'at once, with the address in its place');
   await check();
@@ -370,11 +370,11 @@ test('C139: a good name keeps the room open while this computer’s own certific
   assert.equal(socket.destroyed, false);
   assert.deepEqual(says(), ['Phones cannot join by address until the certificate is renewed.']);
   assert.deepEqual([access.status().why, access.status().link], [undefined, `https://${NAME}:${port}/`]);
-  assert.ok(await fails(ask(port, '/')));
+  assert.ok(await fails(ask(port, '/voice')));
   await access.renew();
   assert.equal(held.made, 1);
   assert.deepEqual(says(), []);
-  assert.deepEqual([(await ask(port, '/')).status, (await ask(port, '/', byName)).status], [200, 200]);
+  assert.deepEqual([(await ask(port, '/voice')).status, (await ask(port, '/voice', byName)).status], [200, 200]);
 });
 
 // Holds incantation C140.
@@ -389,7 +389,7 @@ test('C140: the link takes the name only while it leads here, and a name that le
     const away = await open(t, { lookup });
     assert.deepEqual([away.access.status().link, away.access.status().certificate, away.says()], [`https://${ADDRESS}:${away.port}/`, 'elsewhere', ['{name} does not lead to this computer.']]);
     assert.ok(!JSON.stringify(away.access.status()).includes('192.0.2.7'), 'no address from the answer');
-    assert.equal((await ask(away.port, '/', byName)).status, 200, 'it never stops the room');
+    assert.equal((await ask(away.port, '/voice', byName)).status, 200, 'it never stops the room');
   }
 });
 
@@ -646,7 +646,7 @@ test('C135: the voice server of Codex or Antigravity reads the same entry, serve
     const on = (await room.multiplayer({ isOn: true })) as { link?: string; certificate?: string; hasName?: boolean; notices?: { text: string }[] };
     assert.deepEqual([on.link, on.certificate, on.hasName], [`https://${NAME}:${port}/`, 'name', true]);
     assert.match(on.notices![0]!.text, /^The certificate for brigade\.example\.com ends on \d{4}-\d\d-\d\d and was not renewed\.$/);
-    assert.equal((await ask(port, '/', byName)).peer, NAME);
+    assert.equal((await ask(port, '/voice', byName)).peer, NAME);
   } finally {
     await room.close();
   }

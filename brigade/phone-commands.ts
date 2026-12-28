@@ -115,8 +115,11 @@ export const PHONE_COMMAND_SAYS = {
 } as const
 
 
-/** The address with the room's code after '#', which the phone's page reads and no request carries: opening it is enough to join. */
-const joinLink = ({ link, code }: PhoneStatus, path = ''): string | undefined => (link && code ? `${link}${path}#join=${code}` : undefined)
+/** The room's two pages, by the path that a link to each names. */
+type RoomPath = 'voice' | 'brigade'
+
+/** The page's address with the room's code after '#', which the phone's page reads and no request carries: opening it is enough to join. */
+const joinLink = ({ link, code }: PhoneStatus, path: RoomPath = 'voice'): string | undefined => (link && code ? `${link}${path}#join=${code}` : undefined)
 
 const linkLine = (link: string): string => `Open this on each phone that should join, on this Wi-Fi or your home network's VPN: ${link}\n${PHONE_COMMAND_SAYS.everyone} The link works until multiplayer is off or you disconnect a phone.`
 
@@ -138,8 +141,8 @@ const shaSays = (status: PhoneStatus): string => (status.sha256 ? `\n\nCertifica
 const shaOfLink = (status: PhoneStatus): string => (status.certificate === 'name' ? '' : shaSays(status))
 
 /** The reply to `link`, or why there is none. */
-export function linkSays(status: PhoneStatus, now: number, path = ''): string {
-  if (!status.isOn) return path === '' ? PHONE_COMMAND_SAYS.noLink : PHONE_COMMAND_SAYS.noPage
+export function linkSays(status: PhoneStatus, now: number, path: RoomPath = 'voice'): string {
+  if (!status.isOn) return path === 'voice' ? PHONE_COMMAND_SAYS.noLink : PHONE_COMMAND_SAYS.noPage
   const link = joinLink(status, path)
   return link ? `${linkLine(link)}${shaOfLink(status)}${noticesSay(status)}` : onSays(status, now)
 }
@@ -198,7 +201,7 @@ async function awaySays($: EngineInterface, { oneNetwork, certificate }: PhoneSt
 }
 
 /** `/brigade` and `/incantation browser` over Remote Control (GRIM-712, GRIM-724): the link that joins on the Brigade page or the voice page, or why there is none. */
-export async function pageLink($: EngineInterface, sign: Signer, path: '' | 'brigade'): Promise<{ text: string; isLinked: boolean }> {
+export async function pageLink($: EngineInterface, sign: Signer, path: RoomPath): Promise<{ text: string; isLinked: boolean }> {
   const proof = sign('link')
   const given = await ask($, { link: {}, ...(proof ? { proof } : {}) })
   if ('refused' in given) return { text: refusal(given), isLinked: false }

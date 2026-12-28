@@ -10,7 +10,7 @@ allows in [ADR 0036](0036-only-the-owner-allows-a-members-request.md).
 computer itself. The owner, 2026-12-25: "the mod pane can't be seen on mobile and we
 can use a similar mechanism to incantation for remote or outside control".
 
-**Decision.** The phone room has two pages behind one door. `/` is voice, as it was,
+**Decision.** The phone room has two pages behind one door. `/voice` is voice,
 and `/brigade` is the Brigade page. One join, one key and one switch serve both.
 Voice need not be on, and the page asks for no mic.
 
@@ -27,6 +27,11 @@ Voice need not be on, and the page asks for no mic.
 - **One popup on every page.** The room's switch, the QR code, the link and the list of who
   joined are the same popup on every Brigade and voice page, on the computer, in an app and on
   a joined phone. No model can call it.
+- **Each page is an app of its own on the home screen**, Brigade and Incantation. Each app covers its
+  page's path alone, since a browser offers no install of an app inside another's scope. `/` leads to
+  `/voice`, so older links and codes still join. A link from one page to the other leaves its app. In
+  Chrome on Android, with both installed, it opens the other's window. A phone that installed Brigade while
+  its app covered both pages has to remove it and install it again before it is offered Incantation.
 - **One link lets a phone in** ([ADR 0092](0092-the-phone-room-is-switched-over-remote-control.md)).
 - **`/brigade` typed over Remote Control answers with such a link** to the page, and
   opens nothing on the computer. The lead's chat is in the page for as long as the room is on.
@@ -58,6 +63,9 @@ server of somebody else's.
 
 ## How this was decided
 
+- **2026-12-28.** GRIM-842 moved voice from `/` to `/voice` and made it an app of its own. Before it one
+  app, Brigade, covered both pages. The owner, about Incantation: "Would I be able to install that app on my homepage on the
+  phone and join from the phone that way too?"
 - **2026-12-25.** GRIM-712. Before it, the switch and the QR code were in the computer's own
   browser alone, a phone could share the room from its voice page alone, and its Brigade page
   ended after about a minute with no answer. The owner: "We should just allow joins from

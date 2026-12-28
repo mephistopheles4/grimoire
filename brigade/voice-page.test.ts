@@ -29,7 +29,7 @@ const LINK = 'http://127.0.0.1:50000/#the-one-time-code'
 const ROOM = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', phones: [] }
 const PANE_KEY = 'ab'.repeat(32)
 const NONCE = 'cd'.repeat(16)
-const JOIN = `${ROOM.link}#join=${ROOM.code}`
+const JOIN = `${ROOM.link}voice#join=${ROOM.code}`
 const OPENED = 'Opened the Incantation page in your browser.'
 const SAFE_PATH = ON_WINDOWS ? 'C:\\Windows\\System32' : '/usr/bin:/bin'
 const ROOT = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '').replace(/\/$/, '')

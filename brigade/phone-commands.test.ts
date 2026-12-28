@@ -21,7 +21,7 @@ const PHONE_ID = '0b8f2c1e-0000-4000-8000-0000000000aa'
 const PANE_KEY = 'ab'.repeat(32)
 const NONCE = 'cd'.repeat(16)
 const CODE = 'ABCD-EFGH'
-const JOIN = `${LINK}#join=${CODE}`
+const JOIN = `${LINK}voice#join=${CODE}`
 
 let chats = 0
 
@@ -244,7 +244,7 @@ describe('phone access at the PC', () => {
     const byName = { isOn: true, link: 'https://brigade.example.com:47613/', ownName: 'brigade.example.com', certificate: 'name', sha256: 'ab'.repeat(32), endsAt: Date.now() + 86400000, phones }
     w.status = byName
     const link = (await typed($, 'phone link', 'bridge')).text
-    expect(link).toContain('https://brigade.example.com:47613/#join=')
+    expect(link).toContain('https://brigade.example.com:47613/voice#join=')
     expect(link).toContain(CERTIFICATE_SAYS.byName)
     expect(link).not.toContain(CERTIFICATE_SAYS.usual)
     expect(link).not.toContain('SHA-256')
