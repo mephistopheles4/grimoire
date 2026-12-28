@@ -161,7 +161,9 @@ type Chat = { connection: string; chat: string }
  */
 type PageFacts = { opener?: Chat; pageKey?: string; isInPane: boolean; isSetup: boolean; isByKey: boolean
   /** `opener` was picked on the page's list, so no key brings its page along when it reconnects (incantation C176). */
-  isPicked?: true }
+  isPicked?: true
+  /** Where that chat started voice since, while the page has not got it back. */
+  lost?: Chat }
 /** A page that a kept key signed in, called the installed app: no chat opened it, and it takes nothing from the last link's page (ADR 0101). */
 const BY_KEY: Readonly<PageFacts> = { isInPane: false, isSetup: false, isByKey: true }
 
@@ -417,18 +419,20 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
    * The chat that a page's press starts voice in with none picked, or undefined when the page has to list the chats: none is known, or
    * it has closed (incantation C175). A chat that came back on a new connection is known by its id, and one with a new id by its connection.
    */
-  function knownChat(isPhone: boolean, page?: PageFacts): string | undefined {
-    const known = page?.isByKey ? undefined : isPhone ? phoneChat : pageChat
-    return known && (here.has(known.connection) || [...here.values()].some(({ chat }) => chat === known.chat)) ? known.chat : undefined
+  function knownChat(isPhone: boolean, page?: PageFacts): Chat | undefined {
+    // Another chat may have used voice last and closed, while the one that opened the page, or was picked on it, is open.
+    const known = page?.isByKey ? [] : isPhone ? [phoneChat] : [pageChat, page?.opener]
+    return known.find(one => one && (here.has(one.connection) || [...here.values()].some(({ chat }) => chat === one.chat)))
   }
 
   const isSame = (a: Chat | undefined, b: Chat | undefined) => a !== undefined && b !== undefined && a.connection === b.connection && a.chat === b.chat
 
+  /** Whether `one` is the chat picked on this page, also on a new connection or under a new session id. */
+  const isPickedOn = (page: PageFacts | undefined, one: Chat) => page?.isPicked === true && [page.opener, page.lost].some(own => own?.chat === one.chat || own?.connection === one.connection)
+
   /** The picked chat of a page that lost it: it holds voice on a new connection or under a new session id, and the page has none of it until a press (incantation C176). */
   function lostOn(page?: PageFacts): Chat | undefined {
-    const picked = page?.isPicked ? page.opener : undefined
-    if (!picked || !holder || isOver || isSame(picked, holder)) return undefined
-    return picked.chat === holder.chat || picked.connection === holder.connection ? holder : undefined
+    return holder && !isOver && !isSame(page?.opener, holder) && isPickedOn(page, holder) ? holder : undefined
   }
 
   /** Answers when voice is no longer as the page knows it, and at the latest after `NEXT_MS`. A phone's
@@ -527,22 +531,30 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
         return voiceChats({ home: home ?? homedir(), app: 'claude-code', ask: async add => chats?.(at, add), remove: name => removeJoined(name, home) }, inputs)
       }
       case 'voice_start': {
-        const { chat: picked } = (inputs ?? {}) as Args
+        const { chat: picked, isAgain } = (inputs ?? {}) as Args
         if (isOnNow()) {
           // Voice goes on as it is. A page that lost its picked chat gets that one back, and no other (incantation C176).
           const lost = lostOn(own)
-          if (own && lost && picked === lost.chat) own.opener = lost
+          if (own && lost && picked === lost.chat) {
+            own.opener = lost
+            delete own.lost
+          }
           return { data: {} }
         }
+        // **Show it again**, pressed as voice ended: it starts nothing.
+        if (isAgain === true) return { data: {} }
         // A chat picked on the page's list, and no other in its place (incantation C173, C175), or the page's own.
-        const asked = picked === undefined ? knownChat(isPhone, own) : chatsHere().find(({ chat }) => chat === picked)?.chat
+        const known = picked === undefined ? knownChat(isPhone, own) : undefined
+        const asked = picked === undefined ? known?.chat : chatsHere().find(({ chat }) => chat === picked)?.chat
         if (asked === undefined) return { refused: picked !== undefined || own?.isByKey ? VOICE_PAGE_SAYS.notListed : VOICE_PAGE_SAYS.noChat }
         if (!askStart(asked, home)) return { refused: VOICE_PAGE_SAYS.notSetUp }
         // A page of a link now gets the picked chat's lines, and no other's. The installed app and a phone get any chat's, so nothing is set for them.
-        const [connection] = [...here].find(([, one]) => one.chat === picked) ?? []
-        if (connection !== undefined && own && !own.isByKey) {
-          own.opener = { connection, chat: asked }
+        // A press with no pick, for the chat picked there before, brings that one along too: it may have reconnected while voice was off.
+        const [connection, at] = [...here].find(([one]) => one === known?.connection) ?? [...here].find(([, one]) => one.chat === asked) ?? []
+        if (connection !== undefined && at && own && !own.isByKey && (!known || isPickedOn(own, known))) {
+          own.opener = { connection, chat: at.chat }
           own.isPicked = true
+          delete own.lost
         }
         return { data: {} }
       }
@@ -567,7 +579,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
         if (isPhone || !own?.isInPane || own.opener === undefined) return { refused: VOICE_PAGE_SAYS.tool }
         // After this answer has gone: the new page ends this one, and its server with it.
         const { opener, pageKey } = own
-        setTimeout(() => void openInTurn(false, opener, false, pageKey), POP_OUT_MS)
+        setTimeout(() => void openInTurn(false, opener, false, pageKey, own), POP_OUT_MS)
         return { data: { said: POP_OUT_SAYS } }
       }
       case 'voice_setup':
@@ -614,13 +626,15 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
 
   // --- the mod's calls (S5) ---
 
-  async function open(isInPane: boolean, asker: Chat, setup: boolean, key: string | undefined): Promise<BrowserAnswer> {
+  /** `from` is the page that a pop-out takes the place of. */
+  async function open(isInPane: boolean, asker: Chat, setup: boolean, key: string | undefined, from?: PageFacts): Promise<BrowserAnswer> {
     let link: string | undefined
     takeLink = isInPane ? given => void (link = given) : undefined
     const before = linked
     // A pop-out keeps the page's key, and its chat may have come back on a new connection since the press.
     const isSamePage = before?.opener !== undefined && before.pageKey === key
-    linked = { opener: isSamePage ? before.opener : asker, pageKey: key, isInPane, isSetup: setup, isByKey: false, ...(isSamePage && before.isPicked && { isPicked: true }) }
+    const { isPicked, lost } = (isSamePage ? before : from) ?? {}
+    linked = { opener: isSamePage ? before.opener : asker, pageKey: key, isInPane, isSetup: setup, isByKey: false, ...(isPicked && { isPicked }), ...(lost && { lost }) }
     const opened = await web.open('')
     // No page of that link comes, so what is known of the one before stands.
     if (opened === 'opened') seenAt = Date.now()
@@ -633,8 +647,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
 
   // One after another, as the link of one could else go where the other's belongs.
   let opening: Promise<unknown> = Promise.resolve()
-  function openInTurn(isInPane: boolean, asker: Chat, setup: boolean, key: string | undefined): Promise<BrowserAnswer> {
-    const mine = opening.then(() => open(isInPane, asker, setup, key))
+  function openInTurn(isInPane: boolean, asker: Chat, setup: boolean, key: string | undefined, from?: PageFacts): Promise<BrowserAnswer> {
+    const mine = opening.then(() => open(isInPane, asker, setup, key, from))
     opening = mine.catch(() => {})
     return mine
   }
@@ -696,6 +710,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       for (const one of [linked, shown]) if (one?.opener?.chat === session && one.pageKey !== undefined && started.pageKey === one.pageKey) one.opener = asker
       isOver = false
       hasLeft = false
+      // It may change once more before the person presses, so each page keeps up with the chat it lost.
+      for (const one of [linked, shown]) if (one && lostOn(one)) one.lost = asker
       forget()
       sound?.syncRoom()
     }

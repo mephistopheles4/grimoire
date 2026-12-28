@@ -709,7 +709,7 @@
         }))
       : view?.lost !== undefined
         // The picked chat reconnected, and a page gets it back by a press alone (incantation C176).
-        ? [h('p', { key: 'lost-chat', class: 'any' }, LOST_CHAT), button('Show it again', () => press('lost-chat', 'voice_start', { chat: view.lost }), { key: 'again', off: busy.has('lost-chat') }), noteAt('lost-chat')]
+        ? [h('p', { key: 'lost-chat', class: 'any' }, LOST_CHAT), button('Show it again', () => press('lost-chat', 'voice_start', { chat: view.lost, isAgain: true }), { key: 'again', off: busy.has('lost-chat') }), noteAt('lost-chat')]
         : h('p', { class: 'soft' }, 'Nothing yet.'));
 
   const showNewer = () => newer > 0 && button(`${newer} newer ${newer === 1 ? 'line' : 'lines'}`, () => {

@@ -772,7 +772,7 @@ test('incantation C176: a page that lost the chat picked on it says so, and Show
     return { data: {} };
   };
   await press('Show it again');
-  assert.deepEqual(callsOf('voice_start'), [{ tool: 'voice_start', chat: TIDES.chat }]);
+  assert.deepEqual(callsOf('voice_start'), [{ tool: 'voice_start', chat: TIDES.chat, isAgain: true }]);
   assert.match(seen(), /What was saidNothing yet\./);
 });
 
