@@ -1,8 +1,7 @@
 // Every test CI runs has a local route through an athanor command (GRIM-185).
 //
-// The guard in scripts/agent-check-guard.mjs refuses a host `node --test`
-// while athanor is on the machine, so a test file CI runs and no athanor
-// command runs can be proved only in CI. Brigade's tests were in that state.
+// Local runs go through athanor (CONTRIBUTING.md), so a test file CI runs and
+// no athanor command runs can be proved only in CI. Brigade's tests were in that state.
 // scripts/check.mjs runs routeProblems() over the workflows and athanor.json.
 //
 // What counts as a test CI runs, read from each workflow line that is not a

@@ -87,19 +87,6 @@ const { rel, relRaw } = pathsIn(root);
 const { files, notes: walkNotes } = walk(root);
 for (const n of walkNotes) console.log(`note: ${n}`);
 
-// A host fallback named on the command line (issue 377). scripts/agent-check-guard.mjs
-// refuses `node scripts/check.mjs` from an agent while athanor is on the
-// machine, and tells the agent to add `--host-fallback=<reason>` when athanor
-// produced no result. This is the only thing the flag does: the note puts the
-// reason in the output, so the skip shows in the record. It changes no rule,
-// no other line and no exit code. The reason is the agent's own text, so it
-// prints through `shown`, which masks a home path and escapes a line break or
-// a hidden character, and then it is cut at 200 characters (the other strings
-// here are cut at 120 by `excerpt`; a reason is a sentence, not a name).
-const fallbackArg = process.argv.slice(2).find(a => a.startsWith('--host-fallback='));
-const fallbackReason = fallbackArg ? shown(fallbackArg.slice('--host-fallback='.length).trim()) : '';
-if (fallbackReason) console.log(`note: host fallback named: ${fallbackReason.length > 200 ? `${fallbackReason.slice(0, 197)}...` : fallbackReason}`);
-
 const pluginNames = pluginNamesIn(root);
 
 // 1. Artifacts validate, against the renderer their registry row names.
@@ -408,9 +395,8 @@ if (!mergeBase) {
 for (const p of dependencyProblems(root, files)) fail(p);
 
 // Every test CI runs has a local route through an athanor command (GRIM-185).
-// The agent guard refuses a host `node --test` while athanor is on the
-// machine, so a test CI runs and no athanor command runs can only be proved in
-// CI. What counts as a test and as a route is in scripts/lib/ci-routes.mts.
+// Local runs go through athanor (CONTRIBUTING.md), so a test CI runs and no
+// athanor command runs can only be proved in CI. What counts as a test and as a route is in scripts/lib/ci-routes.mts.
 // An athanor.json that does not parse is failed above; here it covers nothing.
 {
   const athanorConfig = files.find(f => relRaw(f) === 'athanor.json');

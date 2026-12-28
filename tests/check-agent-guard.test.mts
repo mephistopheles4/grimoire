@@ -1,7 +1,6 @@
-// Tests of scripts/check.mjs for the agent guard (issue 377): the fallback flag
-// the guard tells an agent to use, and the rules that hold the two files which
-// run when an agent session opens, .claude/settings.json and
-// scripts/agent-check-guard.mjs. The fixture they share is in check-fixture.mts.
+// Tests of scripts/check.mjs for the agent guard (issue 377): the rules that
+// hold the files which run when an agent session opens, .claude/settings.json
+// and scripts/agent-check-guard.mjs among them. The fixture they share is in check-fixture.mts.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,8 +10,7 @@ import { tree, modFile, assertPasses, checkIn, calls } from './check-fixture.mts
 import { guardFileProblems } from '../scripts/lib/guard-files.mts';
 import { skillFileProblems } from '../scripts/lib/skill-files.mts';
 import { loadSurfaceProblems } from '../scripts/lib/load-surface.mts';
-import { root, run } from './helpers.mts';
-import type { RunResult } from './helpers.mts';
+import { root } from './helpers.mts';
 
 // The rules that the cases here break, called on the copy with no start of the script.
 const { fails } = calls(guardFileProblems, skillFileProblems, loadSurfaceProblems);
@@ -34,7 +32,6 @@ const settingsIn = (dir: string) => join(dir, '.claude', 'settings.json');
 const guardIn = (dir: string) => join(dir, 'scripts', 'agent-check-guard.mjs');
 const readSettings = (dir: string) => JSON.parse(readFileSync(settingsIn(dir), 'utf8'));
 const writeSettings = (dir: string, value: unknown) => writeFileSync(settingsIn(dir), typeof value === 'string' ? value : JSON.stringify(value));
-const note = (r: RunResult) => r.stdout.split('\n').filter(l => l.includes('host fallback'));
 
 test('the settings file in the repository holds exactly the one guard entry', () => {
   assert.deepEqual(JSON.parse(readFileSync(join(root, '.claude', 'settings.json'), 'utf8')), GUARD_ENTRY);
@@ -42,40 +39,6 @@ test('the settings file in the repository holds exactly the one guard entry', ()
 
 test('the check passes with the settings file and the guard in the tree', () => {
   assertPasses(tree());
-});
-
-test('a named host fallback is printed as one note and changes nothing else', () => {
-  const dir = tree();
-  const plain = run(checkIn(dir), [], { cwd: dir, env: { GITHUB_BASE_REF: null } });
-  const named = run(checkIn(dir), ['--host-fallback=docker is down, exit 137'], { cwd: dir, env: { GITHUB_BASE_REF: null } });
-  assert.equal(plain.code, 0);
-  assert.equal(named.code, 0);
-  assert.deepEqual(note(plain), [], 'no flag, no note');
-  assert.deepEqual(note(named), ['note: host fallback named: docker is down, exit 137']);
-  assert.equal(named.stdout.replace(note(named)[0] + '\n', ''), plain.stdout);
-  assert.equal(named.stderr, plain.stderr);
-});
-
-test('a fallback reason with a line break or an escape prints as one escaped line, capped', () => {
-  const dir = tree();
-  const nasty = run(checkIn(dir), ['--host-fallback=a\nb\rc\u001b[31md'], { cwd: dir, env: { GITHUB_BASE_REF: null } });
-  assert.equal(nasty.code, 0);
-  const [line, ...more] = note(nasty);
-  assert.deepEqual(more, []);
-  for (const escaped of ['\\u{a}', '\\u{d}', '\\u{1b}']) assert.ok(line.includes(escaped), escaped);
-  assert.ok(!nasty.stdout.includes('\u001b'), 'no raw escape reaches the log');
-  assert.ok(!nasty.stdout.split('\n').some(l => l.startsWith('b') || l.startsWith('c')), 'no line break splits the note');
-  const long = run(checkIn(dir), [`--host-fallback=${'x'.repeat(500)}`], { cwd: dir, env: { GITHUB_BASE_REF: null } });
-  const [capped] = note(long);
-  assert.equal(capped.length, 'note: host fallback named: '.length + 200);
-  assert.ok(capped.endsWith('...'));
-});
-
-test('an empty fallback reason prints no note', () => {
-  const dir = tree();
-  for (const arg of ['--host-fallback=', '--host-fallback=   ']) {
-    assert.deepEqual(note(run(checkIn(dir), [arg], { cwd: dir, env: { GITHUB_BASE_REF: null } })), [], arg);
-  }
 });
 
 test('the settings file fails the check when it holds anything but the guard entry', () => {
@@ -150,18 +113,6 @@ test('a file or link named .claude, which the walk cannot look through, fails th
   // An install that folds case reads this one too.
   modFile(dir, 'skills/.Claude', 'not a folder\n');
   fails(dir, /skills\/\.Claude is a file or a link named \.claude/);
-});
-
-test('a flag does not turn a failing check into a passing one', () => {
-  const dir = tree();
-  const settings = readSettings(dir);
-  settings.env = { SECRET: 'x' };
-  writeSettings(dir, settings);
-  const plain = run(checkIn(dir), [], { cwd: dir, env: { GITHUB_BASE_REF: null } });
-  const named = run(checkIn(dir), ['--host-fallback=docker is down'], { cwd: dir, env: { GITHUB_BASE_REF: null } });
-  assert.equal(plain.code, 1);
-  assert.equal(named.code, 1);
-  assert.equal(named.stderr, plain.stderr);
 });
 
 test('a settings file that is not JSON fails the check', () => {

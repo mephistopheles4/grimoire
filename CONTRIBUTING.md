@@ -202,7 +202,7 @@ such a package without asking when no one is at a terminal.
   free slot and building the image do not count. An athanor older than 0.2.0 refuses every command
   here, with "must be an array of strings" or with an unknown key
   `commands.check.base`, exit 125: install 0.6.0 or later, and use the host check until you have. Run `node scripts/check.mjs` on the host,
-  with `--host-fallback=<reason>` if you are an agent (see "The agent guard").
+  and say so in your report, with the reason, if you are an agent.
   A hash mismatch in the image build, Claude Code's sha512, npm's or pip's, also exits
   125; it is not a Docker fault, so stop and tell the owner.
 - The cap on concurrent runs is athanor's machine setting `maxRuns`, 2 unless
@@ -248,34 +248,14 @@ such a package without asking when no one is at a terminal.
 `.claude/settings.json` registers one Claude Code hook, `scripts/agent-check-guard.mjs`,
 which runs before every Bash and PowerShell call an agent makes in this
 repository. `.codex/hooks.json` registers the same script for Codex's shell
-calls, and `.agents/hooks.json` for Antigravity's (GRIM-410). When the call is `node scripts/check.mjs` or `node --test` in any of its forms (the
-plain, `./` and backslash paths, quoted or not, behind `cd`, `;`, `&&`, `&`,
-`FOO=1` or `timeout`) and `athanor` works on the machine, the hook refuses it
-and tells the agent to run `athanor run check`. Avoid the host fallback. When
-the agent cannot run the check in athanor (on Codex, it asks to escalate the
-athanor call first), it may add `--host-fallback=<reason>` to the same command,
-last, after any test files, with the reason in its own words (no path, token or
-pasted error text), and says so in its report. `node scripts/check.mjs` prints
-the reason as one note and runs as it always does. A hash mismatch in the image
-build (Claude Code's sha512, npm's or pip's) is not a fallback case: stop and tell the
-owner. The flag is a way to make a skip visible, not to stop one: the refusal
-names it.
+calls, and `.agents/hooks.json` for Antigravity's (GRIM-410).
 
-The same hook refuses `gh pr merge`, by any path to `gh` and through a helper
-that runs it, whether athanor works or not (GRIM-353). Its `NEXT:` names
+The hook refuses `gh pr merge`, by any path to `gh` and through a helper
+that runs it (GRIM-353). Its `NEXT:` names
 `gh stack merge` for a stack and the asynchronous merge for a single pull
 request. It reads the words only: it asks GitHub nothing and reads no REST
 path, so a merge made another way passes.
 
-- **Athanor works** when `athanor --version` exits 0 and prints a version
-  within five seconds. A shim that dangles (mise says "athanor is not a valid
-  shim"), a missing program and a hang all mean athanor is missing, so the
-  host check is allowed and nothing has to be done. The probe goes through the
-  shell, because an npm install on Windows leaves a `.cmd` shim. It runs from a
-  fixed folder (on Windows the system folder, with the lookup in the current
-  folder switched off), so a file named `athanor` in the branch is not run. Like
-  any program it starts, the probe inherits the session's environment, and it
-  finds the first `athanor` on `PATH`.
 - **Codex and Antigravity** read the refusal from the script's standard
   output, as Claude Code does: Codex the same `hookSpecificOutput`, and
   Antigravity `{ "decision": "deny", "reason" }`. Both hooks find the script
@@ -287,11 +267,9 @@ path, so a merge made another way passes.
   permission rules decide, as they would without it. The same holds when it
   fails. A hook that cannot start because `node` or the script is missing makes
   Claude Code print a hook error on every shell call, and lets the call go.
-- **You are not affected** when you run `node scripts/check.mjs` in your own
-  terminal, and neither is CI. The hook acts on an agent's tool calls only.
-- **It is not a control.** An agent can type the flag or run the check some
-  way the hook does not read, and a branch's code runs on the host whenever
-  anyone runs it. The hook only makes the order visible.
+- **You are not affected** in your own terminal, and neither is CI. The hook
+  acts on an agent's tool calls only.
+- **It is not a control.** It points an agent at the merge that works here.
 - **Opening an agent session on a branch runs that branch's hooks.** The hook
   is tracked code, so a pull request that edits `scripts/agent-check-guard.mjs`
   or `.claude/settings.json` (or `.agents/hooks.json` for Antigravity) runs its code when a session opens on it, with

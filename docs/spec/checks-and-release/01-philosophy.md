@@ -15,8 +15,8 @@ each, and a tool that already exists over one of our own.
 - **The evidence is CI's.** A local run saves a cycle. Where the two differ, CI
   decides.
 - **Local runs don't break each other.** athanor runs each check in a fresh
-  container and caps how many go at once. The host run is the fallback, named out
-  loud when an agent takes it.
+  container and caps how many go at once. The host run is the fallback, and
+  an agent that takes it says so in its report.
 - **A test must be able to fail.** Speed comes from fewer processes, fewer
   copies and waiting on a state, never from a weaker assertion.
 - **A pull request leaves the version alone.** Only the release pull request
