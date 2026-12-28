@@ -15,11 +15,11 @@ import type { IncomingMessage } from 'node:http';
 import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { userInfo } from 'node:os';
-import { join, posix, win32 } from 'node:path';
+import { basename, join, posix, win32 } from 'node:path';
 import { DEFAULTS } from '../service/names.ts';
 import { makeOpener, systemFolder, unixEnv } from '../service/opener.ts';
 import { startService } from '../service/service.ts';
-import { browser, connect, sidesAt, whyOf } from '../service/stand-in.mts';
+import { browser, checkout, connect, request, sidesAt, standIn, whyOf } from '../service/stand-in.mts';
 import { KEEP_REFUSALS, SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS, voiceListRefusal } from '../service/words.ts';
 import { Duplex, PassThrough } from 'node:stream';
 import { takeSocket } from '../service/sound-socket.ts';
@@ -62,13 +62,13 @@ const { ws: WS } = await loadBrigadeDeps();
 /** The page's own options, as the service takes them. */
 type Web = NonNullable<Parameters<typeof startService>[0]['web']>;
 /** A service, the mod of one chat on it, and a listener's files. */
-async function serve({ platform, web = {} }: { platform?: string; web?: Web } = {}) {
+async function serve({ platform, web = {}, harnesses }: { platform?: string; web?: Web } & Pick<Parameters<typeof startService>[0], 'harnesses'> = {}) {
   const folder = join(work, String(places++));
   const run = join(folder, '.grimoire', 'incantation', 'run');
   mkdirSync(run, { recursive: true });
   const place = { folder, address: process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-voice-page-${process.pid}-${places}` : join(folder, 's') };
   const inBrowser = browser(platform);
-  const service = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: { ...inBrowser.web, ...web }, home: folder });
+  const service = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: { ...inBrowser.web, ...web }, home: folder, ...(harnesses && { harnesses }) });
   const who = await connect(place, { folder: work });
   open.push(() => (who.close?.(), service!.close()));
   return {
@@ -1573,7 +1573,7 @@ test('incantation C170: a page signed in by its key has nothing of the last link
   await mod({ heard: { session: CHAT, text: '[voice] a line of this chat' } });
   const { token } = (await byKey({ take: true })).given;
   const { data } = (await callAs(origin, token, 'voice_view')).given;
-  assert.deepEqual([data.state, data.byKey, data.inPane, data.setup, data.lines], ['on', true, undefined, undefined, undefined]);
+  assert.deepEqual([data.state, data.byKey, data.inPane, data.setup], ['on', true, undefined, undefined]);
   assert.deepEqual((await callAs(origin, token, 'voice_popout')).given, { refused: VOICE_PAGE_SAYS.tool });
   assert.deepEqual(await service!.voice.page({ tool: 'voice_keep' }), { refused: VOICE_PAGE_SAYS.tool }, 'a phone');
   // The link's own page still has them.
@@ -1597,6 +1597,143 @@ test('incantation C170: before a sign-in the standing port gives the same page t
   assert.ok((await page.call('voice_view')).data, 'none of it ended the page');
 });
 
+// --- the page as an app that the browser installs ---
+
+/** A second chat on the service, in a folder of its own. */
+async function chatIn(place: Awaited<ReturnType<typeof serve>>['place'], folder: string) {
+  const who = await connect(place, { folder });
+  // A connection closes once: a second wait for it would not end.
+  let ended: Promise<unknown> | undefined;
+  const end = () => (ended ??= who.close());
+  open.push(end);
+  return { end, mod: async (voice: object) => JSON.parse(await who.call('status', { engine: { config: work, voice } })) };
+}
+const THIRD = '3f2504e0-4f89-41d3-9a0c-0305e82c3303';
+
+test('incantation C173: the app lists the chats that can take a start, hears of each that comes or goes, and starts voice in the one picked', async () => {
+  const { mod, service, origin, byKey, place, run, on, off, page } = await serveKept();
+  const { token } = (await byKey({ take: true })).given;
+  const view = async () => (await callAs(origin, token, 'voice_view')).given.data;
+  const start = async (inputs: object) => (await callAs(origin, token, 'voice_start', inputs)).given;
+  const asked = () => readFileSync(join(run, 'start'), 'utf8').trim().split(' ')[1];
+  const own = { chat: CHAT, name: basename(work) };
+  assert.deepEqual((await view()).chats, [own]);
+
+  // The page's open call answers at once, not at the end of its wait: a phone's, which began before it, is still open then.
+  const wait = async () => {
+    const order: string[] = [];
+    void service!.voice.page({ tool: 'voice_next', inputs: OFF }).then(() => order.push('phone'));
+    const held = callAs(origin, token, 'voice_next', OFF).then(answer => (order.push('page'), answer));
+    // Answered after the call above has come in.
+    await view();
+    return { held, order };
+  };
+  const { held, order } = await wait();
+  const harbour = await chatIn(place, join(work, 'harbour'));
+  assert.deepEqual(await harbour.mod({ here: { session: OTHER } }), {});
+  assert.deepEqual((await comes(held, 'the wait ends')).given, { data: { isOn: false } });
+  assert.deepEqual(order, ['page']);
+  assert.deepEqual((await view()).chats, [own, { chat: OTHER, name: 'harbour' }]);
+
+  assert.deepEqual(await start({ chat: OTHER }), { data: {} });
+  assert.equal(asked(), OTHER);
+  assert.deepEqual(await start({ chat: CHAT }), { data: {} });
+  assert.equal(asked(), CHAT);
+  rmSync(join(run, 'start'));
+  for (const inputs of [{}, { chat: THIRD }, { chat: 5 }]) assert.deepEqual(await start(inputs), { refused: VOICE_PAGE_SAYS.notListed }, JSON.stringify(inputs));
+  assert.ok(!existsSync(join(run, 'start')), 'no chat is asked');
+
+  // Two chats of one name are told apart, and a new session in the same window takes the place of the one before.
+  const twin = await chatIn(place, join(work, 'other', 'harbour'));
+  await twin.mod({ here: { session: THIRD } });
+  assert.deepEqual((await view()).chats.slice(1), [{ chat: OTHER, name: `harbour (${OTHER.slice(0, 8)})` }, { chat: THIRD, name: `harbour (${THIRD.slice(0, 8)})` }]);
+  await harbour.mod({ here: { session: THIRD } });
+  assert.deepEqual((await view()).chats.slice(1), [{ chat: THIRD, name: 'harbour' }]);
+
+  const leaving = await wait();
+  await harbour.end();
+  assert.deepEqual((await comes(leaving.held, 'the wait ends')).given, { data: { isOn: false } });
+  assert.deepEqual(leaving.order, ['page']);
+  await twin.end();
+  await waitFor(async () => (await view()).chats.length === 1, 'the chats that ended are off the list');
+  assert.deepEqual(await start({ chat: THIRD }), { refused: VOICE_PAGE_SAYS.notListed });
+
+  on();
+  assert.equal((await view()).chats, undefined, 'voice is on');
+  off();
+  // The page of a link has no list.
+  await mod({ open: { session: CHAT } });
+  assert.equal(page.origin, origin);
+  const linked = (await ask(origin, '/sign-in', { code: new URL((await mod({ open: { session: CHAT, isInPane: true } })).link).hash.slice(1) })).given.token;
+  assert.equal((await callAs(origin, linked, 'voice_view')).given.data.chats, undefined);
+});
+
+test('incantation C173: a chat goes by the name that Brigade shows, and a Claude Code member is on the list where another app\'s is not', async () => {
+  const { who, origin, byKey, place, run } = await serveKept({ harnesses: new Map([['stand-in', standIn()]]) });
+  const { token } = (await byKey({ take: true })).given;
+  const folder = checkout(join(work, 'berth'));
+  assert.match(await who.call('start', request({ folder, name: 'worker' })), /worker/);
+  const records = join(place.folder, 'records');
+  const [{ id }] = readdirSync(records).map(file => JSON.parse(readFileSync(join(records, file), 'utf8'))).filter(record => record.name === 'worker');
+  const member = await connect(place, { folder, member: id });
+  open.push(() => member.close());
+  const here = async () => JSON.parse(await member.call('status', { engine: { config: work, voice: { here: { session: OTHER } } } }));
+  member.client({ ui: false, page: true, name: 'codex' });
+  assert.match((await here()).refused, new RegExp(SEAT_REFUSALS.client));
+  member.client({ ui: false, page: true, name: 'claude-code' });
+  assert.deepEqual(await here(), {});
+  const { chats } = (await callAs(origin, token, 'voice_view')).given.data;
+  assert.deepEqual(chats, [{ chat: CHAT, name: basename(work) }, { chat: OTHER, name: 'worker' }]);
+  assert.deepEqual((await callAs(origin, token, 'voice_start', { chat: OTHER })).given, { data: {} });
+  assert.equal(readFileSync(join(run, 'start'), 'utf8').trim().split(' ')[1], OTHER);
+});
+
+test('incantation C173: the app hears that the voice is still starting, and a page of a link does not', async () => {
+  const { mod, page, origin, byKey, run, on } = await serveKept();
+  await mod({ started: { session: CHAT } });
+  on();
+  writeFileSync(join(run, 'speakers'), JSON.stringify({ stamp: Date.now(), tags: [], starting: true }));
+  assert.equal((await page.call('voice_view')).data.starting, undefined);
+  const { token } = (await byKey({ take: true })).given;
+  assert.equal((await callAs(origin, token, 'voice_view')).given.data.starting, true);
+  writeFileSync(join(run, 'speakers'), JSON.stringify({ stamp: Date.now(), tags: [] }));
+  assert.equal((await callAs(origin, token, 'voice_view')).given.data.starting, undefined);
+});
+
+test('incantation C173: the app has the lines of the chat that voice is on in, whichever it is, and its room', async () => {
+  const { mod, origin, byKey, on, off } = await serveKept();
+  const { token } = (await byKey({ take: true })).given;
+  const lines = async () => (await callAs(origin, token, 'voice_view')).given.data.lines;
+  const room = async () => (await callAs(origin, token, 'voice_chats')).given;
+  assert.deepEqual(await room(), { refused: voiceListRefusal('voice-off') });
+  on();
+  await mod({ started: { session: OTHER } });
+  await mod({ heard: { session: OTHER, text: '[voice] a line of that chat' } });
+  assert.deepEqual(await lines(), [{ from: 'mic', who: 'You', text: 'a line of that chat' }]);
+  assert.ok(Array.isArray((await room()).data.chats));
+  off();
+  assert.equal(await lines(), undefined, 'voice is off');
+});
+
+test('incantation C173: the port serves the manifest and the icons under the page\'s own headers, and they hold nothing of this computer', async () => {
+  const { origin } = await serveKept();
+  const html = await (await fetch(origin)).text();
+  assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest">/);
+  const answer = await fetch(`${origin}/manifest.webmanifest`);
+  assert.deepEqual([answer.status, answer.headers.get('content-type'), answer.headers.get('cross-origin-resource-policy')], [200, 'application/manifest+json', 'same-origin']);
+  const text = await answer.text();
+  const manifest = JSON.parse(text);
+  assert.deepEqual([manifest.name, manifest.id, manifest.start_url, manifest.scope, manifest.display, manifest.launch_handler], ['Incantation', '/', '/', '/', 'standalone', { client_mode: 'focus-existing' }]);
+  for (const own of [new URL(origin).port, work, CHAT]) assert.ok(!text.includes(own));
+  assert.ok(manifest.icons.length >= 3);
+  for (const { src } of manifest.icons) {
+    const icon = await fetch(origin + src);
+    assert.deepEqual([icon.status, icon.headers.get('content-type'), icon.headers.get('cross-origin-resource-policy')], [200, 'image/png', 'same-origin'], src);
+    assert.equal(Buffer.from(await icon.arrayBuffer()).subarray(1, 4).toString('latin1'), 'PNG', src);
+  }
+  assert.equal((await ask(origin, '/manifest.webmanifest')).status, 405);
+});
+
 test('incantation C172: with the port busy no key is made, and the command says so; with the port changed every key ends', async () => {
   const { service, place, origin } = await serveKept();
   await service!.close();
@@ -1612,6 +1749,7 @@ test('incantation C172: with the port busy no key is made, and the command says 
   const page = await again.signIn();
   assert.notEqual(page.origin, origin);
   assert.equal((await page.call('voice_keep')).refused, KEEP_REFUSALS.offPort);
+  assert.equal((await page.call('voice_view')).data.isOffKeptPort, true, 'so the page offers no install');
 
   writeFileSync(join(place.folder, 'page-port.json'), 'not a port');
   assert.equal((await mod({ open: { session: CHAT } })).said, `${VOICE_PAGE_SAYS.opened} ${VOICE_PAGE_SAYS.movedPort}`);
@@ -1660,12 +1798,12 @@ const HELD_LOOKS = `{
 }`;
 
 /** Starts a headless Chrome with a made-up mic that it grants with no question, driven over its own debugging connection. */
-async function startChromeWithMic(t: TestContext) {
-  assert.ok(chrome, 'the runner has a Chrome');
+async function startChromeWithMic(t: TestContext, browser = chrome) {
+  assert.ok(browser, 'the runner has this browser');
   // One of its own, for Chrome leaves the file with its port behind.
   const profile = mkdtempSync(join(work, 'profile-'));
   // On a Mac, `--use-mock-keychain` keeps Chrome from waiting on a keychain dialog that nobody sees. That this is what silenced one is not shown (GRIM-694).
-  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--use-mock-keychain', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  const child = spawn(browser, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--use-mock-keychain', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   // A Chrome that never started sends no exit, and waiting for one would hang the run (GRIM-491).
   await once(child, 'spawn');
   const gone = new Promise(done => child.once('exit', done));
@@ -1694,8 +1832,8 @@ async function startChromeWithMic(t: TestContext) {
 }
 
 /** A headless Chrome with a made-up mic, that answers. Gives what opens a tab. */
-async function chromeWithMic(t: TestContext) {
-  const { tell, logs } = await answeringChrome(() => startChromeWithMic(t), t);
+async function chromeWithMic(t: TestContext, browser?: string) {
+  const { tell, logs } = await answeringChrome(() => startChromeWithMic(t, browser), t);
   return async (url: string) => {
     const { targetId } = await tell('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
@@ -1708,7 +1846,9 @@ async function chromeWithMic(t: TestContext) {
     await tell('Page.addScriptToEvaluateOnNewDocument', { source: HELD_LOOKS }, sessionId);
     await tell('Page.navigate', { url }, sessionId);
     const run = async (expression: string) => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
-    return { run, logs, close: () => tell('Target.closeTarget', { targetId }) };
+    /** What keeps the browser from installing the page as an app, as the browser itself says. */
+    const installErrors = async () => (await tell('Page.getInstallabilityErrors', {}, sessionId)).installabilityErrors.map(({ errorId }: { errorId: string }) => errorId);
+    return { run, logs, installErrors, close: () => tell('Target.closeTarget', { targetId }) };
   };
 }
 
@@ -1828,6 +1968,19 @@ test('incantation C170: in Chrome a page that a website opens signs in by its ke
   await passing(second, () => pipe.takes() === 2, 'the press takes the mic');
   await waitFor(async () => /Voice is open in another window/.test(await text(first).then(async said => (await first.run('window.pass()'), said))), 'the first page says where voice is');
 });
+
+const EDGES = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/usr/bin/microsoft-edge'];
+for (const [name, path] of [['Chrome', chrome], ['Edge', EDGES.find(path => existsSync(path))]] as const) {
+  test(`incantation C173: ${name} finds nothing that keeps the page from being installed as an app`, { timeout: 280_000, skip: path === undefined && !process.env.GITHUB_ACTIONS && `no ${name} here` }, async t => {
+    const { mod, links } = await serve();
+    await mod({ open: { session: CHAT } });
+    assert.ok(path, `the runner has ${name}`);
+    const tab = await (await chromeWithMic(t, path))(links.at(-1)!.href);
+    await waitFor(async () => /Voice is ready/.test(await tab.run('document.body.innerText') as string), 'the page is signed in');
+    assert.deepEqual(await tab.installErrors(), []);
+    assert.deepEqual(tab.logs.filter(line => /manifest|Content Security Policy/i.test(line)), [], "the page's own policy lets its manifest and icons load");
+  });
+}
 
 /** What the page's mic did: what it asked for, and what it let go of. */
 type Seen = { mics: number; calls: string[]; sockets: number; tickets: string[]; stopped: number; played: number; lines: unknown[][]; sound: (...given: any[]) => unknown };

@@ -18,6 +18,7 @@ brigade/view-shape.mjs
 brigade/voice/chat-list.js
 brigade/voice/creature.js
 brigade/voice/float.js
+brigade/voice/install.js
 brigade/voice/mic-sound.js
 brigade/voice/multiplayer.js
 brigade/voice/page-mic.js

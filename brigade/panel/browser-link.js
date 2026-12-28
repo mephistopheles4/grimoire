@@ -13,6 +13,8 @@ function connectHost(page) {
   let token = sessionStorage.getItem('token') ?? undefined;
   const KEY = 'key';
   const keptKey = () => (keepsSignIn ? (localStorage.getItem(KEY) ?? undefined) : undefined);
+  /** This browser had a key while the page was open, so a page that has ended with none was signed out. */
+  let hadKey = keptKey() !== undefined;
 
   const post = (path, body, options) => fetch(path, {
     method: 'POST', body: JSON.stringify(body), ...options,
@@ -77,6 +79,11 @@ function connectHost(page) {
     if (token !== undefined && keptKey() !== undefined) post('/leave', {}, { keepalive: true }).catch(() => {});
   });
 
+  // Another window of this browser keeps a sign-in again, so one that was signed out goes on.
+  if (keepsSignIn) addEventListener('storage', ({ key, newValue }) => {
+    if (key === KEY && newValue !== null && token === undefined) location.reload();
+  });
+
   const host = connectPage({
     path: '/call',
     maxCalls: 4,
@@ -107,6 +114,12 @@ function connectHost(page) {
   });
   if (!keepsSignIn) return host;
   return Object.assign(host, {
+    hasKey: () => keptKey() !== undefined,
+    keep: key => {
+      localStorage.setItem(KEY, key);
+      hadKey = true;
+    },
+    isSignedOut: () => hadKey && keptKey() === undefined,
     isElsewhere: () => useHere !== undefined,
     onElsewhere: then => (hearElsewhere = then),
     useHere: () => useHere?.(),

@@ -100,6 +100,16 @@
 .start p { max-width: 60ch; }
 .start p + p { margin-top: 8px; }
 .start .button { margin-top: 12px; }
+/* The installed app: the chats that voice can start in, and what the page has for the app itself (incantation C173). */
+.chat-rows { max-width: 60ch; margin: 14px 0; padding: 0; list-style: none; }
+.chat-rows li { display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.chat-rows li:last-child { border-bottom: 1px solid var(--line); }
+.chat-rows .name { min-width: 0; min-height: 0; font-weight: 600; overflow-wrap: anywhere; }
+.start .chat-rows .button { flex: none; margin-top: 0; }
+.app-part { padding: 14px var(--side) 20px; border-top: 1px solid var(--line); }
+.app-part .text-button { margin-left: -6px; }
+.app-part .button + p { max-width: 60ch; margin-top: 6px; }
+.app-part > .start-actions:first-child { margin-top: 0; }
 .room { display: flex; justify-content: flex-end; padding: 0 var(--side) 20px; }
 .steps { margin: 12px 0 0; padding: 0; list-style: none; }
 .steps > li { display: grid; grid-template-columns: 20px minmax(0, 1fr); }

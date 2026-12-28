@@ -516,6 +516,8 @@ export type Members = {
   isInVoiceRoom(id: string): boolean
   /** Who can join the voice room, for the voice page's list, and brings the chat with the id `add` in when it is one of those. Undefined with no voice. */
   roomList(at: RoomChatAt, add?: unknown): Promise<RoomList | undefined>
+  /** The name Brigade shows for the chat on this connection: a member's, or the one a lead was given. */
+  nameOf(who: Caller): string | undefined
   /** Drops old records and log lines, once a day at most. */
   prune(): void
   /** Ends every member whose program the service runs. Settles once each has ended or could not be. */
@@ -2196,6 +2198,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     else inboxes.forget(id, VOICE_ROOM_SAYS.out)
     return word
   }
+
+  const nameOf = ({ member, connection }: Caller) => member?.record.name ?? leadIds.all().find(lead => isOnConnection(lead.keys.at(-1) as string, connection))?.name
 
   /** The voice page's list (incantation C124). No answer without a listener. */
   async function roomList({ connection, conversation }: RoomChatAt, add?: unknown): Promise<RoomList | undefined> {
@@ -4111,6 +4115,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     untold,
     isInVoiceRoom: id => room.has(id),
     roomList,
+    nameOf,
     prune,
     async call(tool, who, args, signal, meta, presser) {
       try {

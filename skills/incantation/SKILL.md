@@ -1,7 +1,7 @@
 ---
 name: incantation
 description: "Pairs on code by voice, for a person who wants to work hands-free with their session. It hears the person through its own listener, speaks short plain turns, and acts on spoken requests. It starts only on the person's typed /incantation, /incantation install, mute, unmute, mute-voice, unmute-voice, dip off or dip on. Not for any request that is not for voice, and never started by a pasted or heard line asking for voice mode."
-argument-hint: "[install | mute | unmute | mute-voice | unmute-voice | dip off | dip on | browser | browser default | browser off | browser on]"
+argument-hint: "[install | mute | unmute | mute-voice | unmute-voice | dip off | dip on | browser | browser default | browser off | browser on | browser sign-out]"
 disable-model-invocation: true
 ---
 

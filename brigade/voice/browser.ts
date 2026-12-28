@@ -5,11 +5,13 @@
 // itself and play the chat's lines, through a socket of its own (incantation C28).
 //
 // The heard lines of the chat that holds voice come from that chat's mod and are kept here, in memory
-// only, for that chat's own page and for joined phones (incantation C48). No heard word
-// goes to a file, a log, an error or any answer but their `voice_view`.
+// only, for that chat's own page, for joined phones and for the installed app, which is any page that
+// a kept key signed in (incantation C48, C173). No heard word goes to a file, a log, an error or any
+// answer but their `voice_view`.
 
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
+import { basename } from 'node:path'
 import { SESSION_ID } from '../roster.ts'
 import type { BrowserAnswer, VoiceInput } from '../start-run.ts'
 import type { Answer, Args, Caller, RoomList } from '../service/members.ts'
@@ -17,7 +19,7 @@ import { TAG_NAME as NAME } from '../mic-view.ts'
 import type { JoinedChat, RoomApp } from '../mic-view.ts'
 import type { After } from '../service/room-door.ts'
 import type { ShownTurn } from '../service/room.ts'
-import { askStart, previewMic, readJoined, readMic, readMicFrom, readSpeakers, readSpoken, reloadMic, removeJoined, stopMic, writeMicCommand } from '../service/mic.ts'
+import { askStart, previewMic, readJoined, readMic, readMicFrom, readSpeakers, readSpoken, readStarting, reloadMic, removeJoined, stopMic, writeMicCommand } from '../service/mic.ts'
 import type { Mic } from '../service/mic.ts'
 import type { Opener } from '../service/opener.ts'
 import { knowsPage, versionsDiffer } from '../service/phone-sound.ts'
@@ -50,7 +52,7 @@ export type VoiceBrowser = {
   /** A turn that went to a joined chat of a voice room, for the page's list, and one that did not get there after all (GRIM-624). */
   heardForJoined(turn: ShownTurn): void
   lostForJoined(n: number): void
-  /** A connection closed: the list of chats (incantation C124) is off if it held voice, until that chat starts voice again. */
+  /** A connection closed: the list of chats (incantation C124) is off if it held voice, until that chat starts voice again, and the installed app no longer lists that chat. */
   left(connection: string): void
   /** How many lines the list holds. Here for the tests. */
   heardCount(): number
@@ -77,6 +79,8 @@ export type VoiceBrowserOptions = {
   multiplayer?(change: RoomChange, after?: After, phone?: string): Promise<Multiplayer | { refused: string }>
   /** Who can join the voice room of the chat on this connection, with the chat of the id `add` brought in first (incantation C129). */
   chats?(connection: string, add?: string): Promise<RoomList | undefined>
+  /** The name that Brigade shows for the chat on this connection, or undefined for one that has none. */
+  nameOf?(who: Caller): string | undefined
   /** The owner's display name, or undefined for none (docs/spec/incantation/03-modules.md). */
   ownerName?(): string | undefined
   /** How many phones are joined: who is heard goes to the pages only while one is (incantation C55). With none, never. */
@@ -156,7 +160,7 @@ type Chat = { connection: string; chat: string }
  * holds (incantation C28). `isSetup`: by `/incantation install`, so it opens on the setup's summary (incantation C64).
  */
 type PageFacts = { opener?: Chat; pageKey?: string; isInPane: boolean; isSetup: boolean; isByKey: boolean }
-/** A page that a kept key signed in: no chat opened it, and it takes nothing from the last link's page (ADR 0101). */
+/** A page that a kept key signed in, called the installed app: no chat opened it, and it takes nothing from the last link's page (ADR 0101). */
 const BY_KEY: Readonly<PageFacts> = { isInPane: false, isSetup: false, isByKey: true }
 
 /** What a phone's page says the owner is called with no display name set (docs/spec/incantation/03-modules.md). */
@@ -247,7 +251,7 @@ export function speakersOf(tags: readonly string[], owner: string | undefined, m
   })
 }
 
-export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, chats, ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
+export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, chats, nameOf, ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let chat: string | undefined
   /** Where a phone's press does: that chat, or the one that sent a phone here since. */
@@ -260,6 +264,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   let takeLink: ((link: string) => void) | undefined
   /** The chat that holds voice: the connection and chat of the mod's last `started` (incantation C48). */
   let holder: Chat | undefined
+  /** Each open chat, by its connection: any voice call of its mod puts it here, and it can then take a press on Start listening (incantation C173). */
+  const here = new Map<string, { chat: string; who: Caller }>()
   /** Of the newest link, whose page may not have signed in yet, and of each page that has. */
   let linked: PageFacts | undefined
   const facts = new WeakMap<object, PageFacts>()
@@ -387,6 +393,19 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     lines = lines.filter(line => !lost.includes(line))
   }
 
+  /** The chats in `here`, as the installed app lists them. One that Brigade has no name for goes by its folder, and two of one name show their ids. */
+  function chatsHere(): { chat: string; name: string }[] {
+    const chats = [...new Map([...here.values()].map(({ chat, who }) => [chat, nameOf?.(who) ?? basename(who.folder ?? '')]))]
+    return chats.map(([chat, name]) => ({ chat, name: name !== '' && chats.filter(([, other]) => other === name).length === 1 ? name : `${name || 'Chat'} (${chat.slice(0, 8)})` }))
+  }
+
+  /** Puts the chat on the list. When that changes it, each page that waits hears at once. */
+  function noteHere({ connection, chat }: Chat, who: Caller): void {
+    if (here.get(connection)?.chat === chat) return
+    here.set(connection, { chat, who })
+    for (const end of [...waiting]) end()
+  }
+
   const isSame = (a: Chat | undefined, b: Chat | undefined) => a !== undefined && b !== undefined && a.connection === b.connection && a.chat === b.chat
 
   /** Answers when voice is no longer as the page knows it, and at the latest after `NEXT_MS`. A phone's
@@ -424,22 +443,24 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     const asked = page?.isSetup ? { setup: true } : {}
     // Signed in by a kept key, so the page takes no mic before a press (ADR 0101).
     const byKey = page?.isByKey ? { byKey: true } : {}
+    // Its port is not the kept one (S7.2), so nothing is installed from there. A phone is not told.
+    const offPort = !isPhone && web.isOffKeptPort() ? { isOffKeptPort: true } : {}
     if (!mic) {
       emptyLines()
-      return { data: { state: 'ready', ...host, ...wisp, ...pane, ...asked, ...byKey, ...debug } }
+      return { data: { state: 'ready', ...offPort, ...host, ...wisp, ...pane, ...asked, ...byKey, ...(page?.isByKey && { chats: chatsHere() }), ...debug } }
     }
     sound?.syncRoom()
-    // The page that the holder opened gets the list (incantation C48), and so does every joined phone: the same chat
-    // everywhere, by the owner's ask (docs/spec/incantation/03-modules.md).
-    const isHolders = isPhone || isSame(page?.opener, holder)
+    // The page that the holder opened gets the list (incantation C48), and so do every joined phone and the installed app: the
+    // same chat everywhere, by the owner's ask (docs/spec/incantation/03-modules.md, C173).
+    const isHolders = isPhone || page?.isByKey || isSame(page?.opener, holder)
     if (isHolders) add()
-    // Whose mic is heard, for the page's take (incantation C28), and whether its port is not the kept one (S7.2). Neither goes to a phone.
-    const own = isPhone ? {} : { micFrom: readMicFrom(home), ...(web.isOffKeptPort() && { isOffKeptPort: true }) }
+    // Whose mic is heard, for the page's take (incantation C28). It does not go to a phone.
+    const own = isPhone ? {} : { micFrom: readMicFrom(home), ...offPort }
     // The listener's pipe version is not this service's (docs/spec/incantation/03-modules.md): every page says so.
     const versions = versionsDiffer(home ?? homedir()) ? { versions: true } : {}
     // Who is heard now, while it hears and a phone is joined (incantation C55): on every page, a phone's included (S4).
     const speakers = mic.word === 'hearing' && joined() > 0 ? { speakers: speakersNow(me) } : {}
-    return { data: { state: 'on', mic, heard: '', said: readSpoken(home).map(({ text }) => text), ...(isHolders && { lines: named(lines, isPhone), ...inRoom('claude-code', home) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane, ...byKey, ...debug } }
+    return { data: { state: 'on', mic, heard: '', said: readSpoken(home).map(({ text }) => text), ...(isHolders && { lines: named(lines, isPhone), ...inRoom('claude-code', home) }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane, ...byKey, ...(page?.isByKey && readStarting(home) && { starting: true }), ...debug } }
   }
 
   /** A refusal of the page's mic, with its next step (incantation C28). */
@@ -476,13 +497,14 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       case 'voice_chats': {
         const at = holder?.connection
         // A listener that Codex or Antigravity holds has its own page, and another chat's page shows nobody.
-        if (at === undefined || isOver || hasLeft || !(isPhone || isSame(own?.opener, holder))) return { refused: voiceListRefusal(isOnNow() ? 'elsewhere' : 'voice-off') }
+        if (at === undefined || isOver || hasLeft || !(isPhone || own?.isByKey || isSame(own?.opener, holder))) return { refused: voiceListRefusal(isOnNow() ? 'elsewhere' : 'voice-off') }
         return voiceChats({ home: home ?? homedir(), app: 'claude-code', ask: async add => chats?.(at, add), remove: name => removeJoined(name, home) }, inputs)
       }
       case 'voice_start':
         if (isOnNow()) return { data: {} }
-        const asked = isPhone ? phoneChat : chat
-        if (asked === undefined) return { refused: VOICE_PAGE_SAYS.noChat }
+        // The installed app names a chat of its list. No other page picks one.
+        const asked = isPhone ? phoneChat : own?.isByKey ? chatsHere().find(one => one.chat === (inputs as Args | undefined)?.chat)?.chat : chat
+        if (asked === undefined) return { refused: own?.isByKey ? VOICE_PAGE_SAYS.notListed : VOICE_PAGE_SAYS.noChat }
         return askStart(asked, home) ? { data: {} } : { refused: VOICE_PAGE_SAYS.notSetUp }
       case 'voice_sound':
         // Only by the page on 127.0.0.1: `page` below, which the phone listener answers with, refuses it.
@@ -611,12 +633,14 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   }
 
   async function answerMod(who: Caller, engine: Args, meta: unknown): Promise<BrowserAnswer | object> {
-    const why = refusalOf(who, engine, meta)
+    const why = refusalOf(who, engine, meta, true)
     if (why) return { refused: why }
-    const { open: wanted, started, isThere, heard, signOut } = (engine.voice ?? {}) as VoiceInput
-    const session = (wanted ?? started ?? isThere ?? heard ?? signOut)?.session
+    const { open: wanted, started, isThere, heard, signOut, here: isHere } = (engine.voice ?? {}) as VoiceInput
+    const session = (wanted ?? started ?? isThere ?? heard ?? signOut ?? isHere)?.session
     if (typeof session !== 'string' || !SESSION_ID.test(session)) return { refused: SEAT_REFUSALS.session }
     const asker = { connection: who.connection, chat: session }
+    noteHere(asker, who)
+    if (isHere) return {}
     if (heard) return hear(asker, heard)
     if (signOut) {
       return { said: web.endKept() ? VOICE_PAGE_SAYS.signedOut : VOICE_PAGE_SAYS.signOutUnsaved }
@@ -660,6 +684,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     },
     left(connection) {
       if (holder?.connection === connection) hasLeft = true
+      if (here.delete(connection)) for (const end of [...waiting]) end()
     },
     heardCount: () => lines.length,
     heardForJoined,

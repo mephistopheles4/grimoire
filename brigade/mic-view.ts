@@ -159,6 +159,16 @@ export function parseRoomWord(text: unknown, now: number): MicWord | undefined {
   }
 }
 
+/** Whether that file says that the voice is still loading; false with an older listener (incantation C173). */
+export function parseStarting(text: unknown, now: number): boolean {
+  try {
+    const { stamp, starting } = JSON.parse(String(text)) as { stamp?: unknown; starting?: unknown }
+    return starting === true && typeof stamp === 'number' && Math.abs(now - stamp) <= FRESH_MS
+  } catch {
+    return false
+  }
+}
+
 /** The Incantation page's request to start voice, written by the Brigade service: `<epoch ms> <chat id>`. */
 export const startFile = (home: string): string => runFile(home, 'start')
 

@@ -190,6 +190,12 @@ test('incantation C170: a page signed in by its key takes no mic and starts noth
   assert.ok(toolsOf(asked).includes('voice_mute'));
   assert.ok(!toolsOf(asked).includes('voice_start'));
   assert.equal(browser.mics.length, 0);
+  // With voice off too.
+  const off = await openWithSound('runs', 'Win32', { key: KEY, view: { byKey: true, state: 'ready', mic: undefined, chats: [] } });
+  await off.passed(2000);
+  assert.ok(toolsOf(off.asked).includes('voice_view'));
+  assert.ok(!toolsOf(off.asked).includes('voice_start'));
+  assert.equal(off.browser.mics.length, 0);
 });
 
 test('incantation C170: Use it here counts from half a second after the window came up', async () => {

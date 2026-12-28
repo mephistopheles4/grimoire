@@ -57,6 +57,7 @@ function world(on: On, { hasPane = false } = {}) {
     said: OPENED,
     pageKey: undefined as undefined | string, // what the service gives with a page it opened
     isOld: false, // the service is an older one
+    here: [] as string[], // the chats that said they can take a start (incantation C173)
     asked: [] as Record<string, unknown>[], // what the service was asked, without the config folder
     called: [] as Record<string, unknown>[], // what the app's tools were called with
     skills: [] as object[], // the commands that went on to the skill
@@ -144,6 +145,10 @@ function world(on: On, { hasPane = false } = {}) {
       }
       return { value: { content: [{ type: 'text', text: w.service === 'errs' ? 'boom' : '{}' }], isError: w.service === 'errs' } } as any
     }
+    if (voice.here) {
+      w.here.push(voice.here.session)
+      return { value: { content: [{ type: 'text', text: '{}' }], isError: false } } as any
+    }
     w.asked.push(voice)
     if (w.noAnswer && (voice.isThere || voice.signOut)) throw new Error('the service fell over')
     if (voice.started) {
@@ -230,6 +235,40 @@ describe('the Incantation page', () => {
     await startVoice($, w)
     expect(w.asked.slice(2)).toEqual([{ started: { session: w.sid } }])
     await stopVoice(w)
+    await finish($, w, band)
+  })
+
+  // Holds incantation C173.
+  test('a chat that can take a start says so to the service every 30 seconds, at once for a new session, and not while voice is on', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    await pass(w, 2250)
+    expect(w.here).toEqual([w.sid])
+    await pass(w, 20_000)
+    expect(w.here.length).toBe(1)
+    await pass(w, 12_000)
+    expect(w.here).toEqual([w.sid, w.sid])
+    await startVoice($, w)
+    const before = w.here.length
+    await goOn(w, 40_000)
+    expect(w.here.length).toBe(before)
+    await stopVoice(w)
+    w.sid = '0b8f2c1e-0000-4000-8000-666666666666'
+    await pass(w, 2250)
+    expect(w.here.at(-1)).toBe(w.sid)
+    await finish($, w, band)
+  })
+
+  // Holds incantation C173.
+  test('a chat that no service heard says so again at the next beat, not 30 seconds later', async ($, on) => {
+    const w = world(on)
+    w.service = 'gone'
+    const band = await chat($, w)
+    await pass(w, 2250)
+    expect(w.here).toEqual([])
+    w.service = 'answers'
+    await pass(w, 4500)
+    expect(w.here).toEqual([w.sid])
     await finish($, w, band)
   })
 
@@ -614,15 +653,12 @@ describe('the Incantation page', () => {
     const w = world(on)
     const band = await chat($, w)
     const ask = (chatId: string, at = w.clock.now()) => w.files.set(START, `${at} ${chatId}\n`)
-    ask(w.sid)
-    await pass(w, 2250)
-    expect(w.skills).toEqual([]) // this chat has opened no page
-    await typed($, 'browser')
     ask('0b8f2c1e-0000-4000-8000-999999999999')
     await pass(w, 2250)
     ask(w.sid, w.clock.now() - 10_001)
     await pass(w, 2250)
     expect(w.skills).toEqual([])
+    // It has opened no page: the installed app lists it, and that is enough (incantation C173).
     ask(w.sid)
     await pass(w, 2250)
     expect(w.skills).toEqual([{ args: '', kind: 'plugin' }])

@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.42.0
+Version: 0.42.1
 Kind: skill
 Level: Thorough
 
@@ -141,8 +141,8 @@ rather than refusing to start, and the greeting says which (**Decided**: the own
 
 **The hint after its name** (*Proposed*): the words it takes, as the description
 lists them, which Claude Code shows after a typed `/incantation`, from the
-frontmatter line `argument-hint`. It also has `browser`, `browser default`, `browser off` and
-`browser on`, which the mod answers, so the skill never gets them.
+frontmatter line `argument-hint`. It also has `browser`, `browser default`, `browser off`,
+`browser on` and `browser sign-out`, which the mod answers, so the skill never gets them.
 
 **Browser and phone in the page apps** (*Proposed*, GRIM-511): the typed
 browser command opens this chat's existing local browser page. Start listening
