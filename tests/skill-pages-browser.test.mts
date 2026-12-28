@@ -890,6 +890,13 @@ test('groundtrack puts the note and its button on one row at one height, with no
   }
 });
 
+/** How far apart two colours are, 1 to 21, as WCAG counts it. */
+const CONTRAST = `
+  const rgba = v => { const [r, g, b, a = 1] = v.match(/[\\d.]+/g).map(Number); return [r, g, b, a]; };
+  const over = (top, under) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3]));
+  const light = c => { const [r, g, b] = c.map(v => v / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (one, other) => { const [hi, lo] = [light(one), light(other)].sort((a, b) => b - a); return (hi + 0.05) / (lo + 0.05); };`;
+
 test('the bar status reads at 4.5 to 1 or better on every skill page, light and dark', IN_CHROME, async t => {
   for (const [skill, path] of SKILL_PAGES) {
     const tab = await openBuilt(skill, path);
@@ -899,13 +906,10 @@ test('the bar status reads at 4.5 to 1 or better on every skill page, light and 
           document.documentElement.setAttribute('data-vl-scheme', ${JSON.stringify(scheme)});
           const dot = document.querySelector('.sp-hosted-status');
           dot.className = 'sp-hosted-status sp-status-${status}';
-          const rgba = v => { const [r, g, b, a = 1] = v.match(/[\\d.]+/g).map(Number); return [r, g, b, a]; };
-          const over = (top, under) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3]));
+          ${CONTRAST}
           const dock = rgba(getComputedStyle(document.getElementById('sp-hosted-dock')).backgroundColor);
           const ground = over(rgba(getComputedStyle(document.getElementById('sp-hosted-bar')).backgroundColor), dock);
-          const light = c => { const [r, g, b] = c.map(v => v / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-          const [hi, lo] = [light(rgba(getComputedStyle(dot).color).slice(0, 3)), light(ground)].sort((a, b) => b - a);
-          return (hi + 0.05) / (lo + 0.05);
+          return contrast(rgba(getComputedStyle(dot).color).slice(0, 3), ground);
         })()`);
         t.diagnostic(`${skill} ${scheme} ${status}: ${contrast.toFixed(2)}`);
         assert.ok(contrast >= 4.5, `${skill}, ${scheme}, ${status}: ${contrast.toFixed(2)} to 1`);
@@ -1809,7 +1813,7 @@ for (const [what, greeting] of [['in a Claude chat', CLAUDE_DRAWS], ['in the app
     assert.equal(await tab.js(shows), last);
 
     // What was done there since stays when the card opens it again.
-    await tab.js(byHand('#viewSheet'));
+    assert.equal(await tab.js(byHand('#viewSheet')), true);
     assert.equal(await tab.js(byHand('[data-cell]', 4)), true);
     const newest = await tab.js(shows);
     assert.notEqual(newest, last);
@@ -1833,7 +1837,7 @@ for (const [what, greeting] of [['in a Claude chat', CLAUDE_DRAWS], ['in the app
     const pane = await openTab(host.urlOf(0, { card: 'toolu_1' }));
     cleanups.push(() => pane.close());
     await isNow(pane, greeting ? 'Ready' : 'Live', 'the page is drawn');
-    await pane.iframeJs(byHand('#viewSheet'));
+    assert.equal(await pane.iframeJs(byHand('#viewSheet')), true);
     const inBrowser = async () => {
       const tab = await openTab(openedUrls.at(-1)!);
       cleanups.push(() => tab.close());
@@ -1871,7 +1875,7 @@ for (const [what, greeting] of [['in a Claude chat', CLAUDE_DRAWS], ['in the app
     await waitFor(() => openedUrls.length === 2, 'the browser opens');
     const tab = await inBrowser();
     assert.equal(await tab.js(shows), inCard, 'with what was done in the card since the browser did not start');
-    await tab.js(byHand('#viewSheet'));
+    assert.equal(await tab.js(byHand('#viewSheet')), true);
     assert.equal(await tab.js(byHand('[data-cell]', 2)), true);
     const newest = await tab.js(shows);
     assert.notEqual(newest, inCard);
@@ -1909,6 +1913,29 @@ async function opensOut(isClaude: boolean, opener?: () => void, skill: 'eagle-ey
 }
 const pickIn = (pane: Tab, nth: number) => pane.iframeJs(byHand('[data-cell]', nth));
 
+// The card is as low as its opening line until the app has made it taller, and the bar takes most of it.
+test('in a Claude chat a press lands on the page from the moment it is drawn, while the card is still low (GRIM-838)', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...inClaude('toolu_1') });
+  const host = await openPaneHost(client, [opened], LOOKS, OF_CLAUDE_PAGE, undefined, true);
+  const isDrawn = Promise.withResolvers<void>();
+  let isAsked = false;
+  host.holds = args => (args.op === 'init' ? ((isAsked = true), isDrawn.promise) : undefined);
+  const pane = await (await getBrowser())(host.urlOf(0, { card: 'toolu_1' }));
+  cleanups.push(() => pane.close());
+  await waitFor(() => isAsked, 'the page asks for its data');
+  await waitFor(async () => (await pane.iframeJs('innerHeight')) < 150, 'the card is as low as its opening line');
+  await pane.js(`(() => { const { style } = document.getElementById('app'); style.maxHeight = style.height; })()`);
+  await pane.iframeJs(`new MutationObserver((_, seen) => {
+    if (!document.getElementById('viewSheet')) return;
+    seen.disconnect();
+    window.__landed = ${byHand('#viewSheet')};
+  }).observe(document.body, { childList: true, subtree: true })`);
+  isDrawn.resolve();
+  await isNow(pane, 'Ready', 'the page is drawn');
+  assert.equal(await pane.iframeJs('window.__landed'), true);
+});
+
 // Holds page-link C43.
 test('in a Claude chat what the person did after a press that opened nothing goes along with the next one, also when the card has loaded again', IN_CHROME, async () => {
   let opens = 0;
@@ -1916,7 +1943,7 @@ test('in a Claude chat what the person did after a press that opened nothing goe
   const opened = await open('toolu_1');
   const { host, pane } = await show('toolu_1', opened);
   await isNow(pane, 'Ready', 'the page is drawn');
-  await pane.iframeJs(byHand('#viewSheet'));
+  assert.equal(await pane.iframeJs(byHand('#viewSheet')), true);
   await pane.iframeJs(pressing('Open in browser'));
   await waitFor(() => pickIn(pane, 1), 'the card takes input again');
   const newest = await pane.iframeJs(shows);
@@ -1934,7 +1961,7 @@ test('in a Claude chat a page that takes input again after a refused press has n
   const { open, show, inBrowser, openedUrls, shows } = await opensOut(true);
   const { host, pane } = await show('toolu_1', await open('toolu_1'));
   await isNow(pane, 'Ready', 'the page is drawn');
-  await pane.iframeJs(byHand('#viewSheet'));
+  assert.equal(await pane.iframeJs(byHand('#viewSheet')), true);
   assert.equal(await pickIn(pane, 1), true);
   const last = await pane.iframeJs(shows);
   const first = Promise.withResolvers<void>();
@@ -1961,7 +1988,7 @@ for (const isClaude of [true, false]) {
     const opened = await open('toolu_1');
     const { host, pane } = await show('toolu_1', opened);
     await isNow(pane, isClaude ? 'Ready' : 'Live', 'the page is drawn');
-    await pane.iframeJs(byHand('#viewSheet'));
+    assert.equal(await pane.iframeJs(byHand('#viewSheet')), true);
     assert.equal(await pickIn(pane, 1), true);
     const kept = await pane.iframeJs(shows);
     if (isClaude) {
@@ -2028,7 +2055,7 @@ test('in a Claude chat a page that is gone when the person opens it in the brows
   const opened = await open('toolu_1');
   const { host, pane } = await show('toolu_1', opened);
   await isNow(pane, 'Ready', 'the page is drawn');
-  await pane.iframeJs(byHand('#viewSheet'));
+  assert.equal(await pane.iframeJs(byHand('#viewSheet')), true);
   assert.equal(await pickIn(pane, 1), true);
   const last = await pane.iframeJs(shows);
   await close(opened.structuredContent.pageId);
@@ -2050,7 +2077,7 @@ test('in the app a save that was on its way at Open in browser does not go over 
   const { open, show, inBrowser, openedUrls, shows } = await opensOut(false);
   const { host, pane } = await show('toolu_1', await open('toolu_1'));
   await isNow(pane, 'Live', 'the page is drawn');
-  await pane.iframeJs(byHand('#viewSheet'));
+  assert.equal(await pane.iframeJs(byHand('#viewSheet')), true);
   const late = Promise.withResolvers<void>();
   let held = 0;
   host.holds = args => (args.op === 'state' ? (held++, late.promise) : undefined);
@@ -2059,7 +2086,7 @@ test('in the app a save that was on its way at Open in browser does not go over 
   await pane.iframeJs(pressing('Open in browser'));
   await isNow(pane, 'Popped out', 'the page is in the browser');
   const tab = await inBrowser();
-  await tab.js(byHand('#viewSheet'));
+  assert.equal(await tab.js(byHand('#viewSheet')), true);
   assert.equal(await tab.js(byHand('[data-cell]', 2)), true);
   const newest = await tab.js(shows);
   await pane.js('window.__told = null');
@@ -3465,6 +3492,60 @@ for (const [skill, path] of SKILL_PAGES) {
     await isIn('light');
     await reload(tab);
     await isIn('light');
+  });
+}
+
+/** The texts in sight, and those that read at less than 4.5 to 1 against what lies under them. Text in a drawing is left out: it has a fill, and no colour of its own. */
+const HARD_TO_READ = `(() => {
+  ${CONTRAST}
+  const paperOf = el => {
+    const layers = [];
+    for (let at = el; at; at = at.parentElement) layers.push(rgba(getComputedStyle(at).backgroundColor));
+    return layers.reverse().reduce((under, top) => over(top, under), [255, 255, 255]);
+  };
+  let count = 0;
+  const hard = [];
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  // What a field holds is no text node.
+  const shown = [...document.querySelectorAll('textarea, select, input:not([type="checkbox"], [type="radio"])')].map(el => [el, el.value.trim()]);
+  while (texts.nextNode()) shown.push([texts.currentNode.parentElement, texts.currentNode.data.trim()]);
+  for (const [el, text] of shown) {
+    if (!text || el.closest('svg, script, style, :disabled, [aria-disabled="true"]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const paper = paperOf(el);
+    const ratio = contrast(over(rgba(getComputedStyle(el).color), paper), paper);
+    count++;
+    if (ratio < 4.5) hard.push(text.slice(0, 40) + ': ' + ratio.toFixed(2));
+  }
+  return { count, hard };
+})()`;
+
+// An app can give the page's frame a colour scheme of its own, as Codex seems to (GRIM-838). A text with no colour of its
+// own then takes the app's, whatever the page's button says.
+for (const [skill, path] of SKILL_PAGES) {
+  test(`in a dark app all text of a skill page reads at 4.5 to 1 or better, light and dark: ${skill}`, IN_CHROME, async () => {
+    const { client } = await openServiceAndClient();
+    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' } });
+    const host = await openPaneHost(client, [opened], { theme: 'dark' });
+    const pane = await (await getBrowser())(host.urlOf(opened.structuredContent.pageId));
+    cleanups.push(() => pane.close());
+    await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
+    await systemIs(pane, 'dark');
+    await pane.iframeJs(`document.head.append(Object.assign(document.createElement('meta'), { name: 'color-scheme', content: 'light dark' }))`);
+    // Contract opens with most of its text folded away, the fields among it.
+    if (skill === 'contract') {
+      assert.equal(await pane.iframeJs(pressing('Show everything')), true);
+      await pane.iframeJs(`document.querySelectorAll('details').forEach(one => { one.open = true; })`);
+      await waitFor(() => pane.iframeJs(`[...document.querySelectorAll('textarea.ed')].some(x => x.value && x.checkVisibility())`), 'a field of a schedule is in sight');
+    }
+    for (const scheme of ['dark', 'light']) {
+      await waitFor(async () => (await pane.iframeJs(SCHEME)) === scheme, `the page is ${scheme}`);
+      // The colours fade from one look to the other.
+      await pane.iframeJs(`document.getAnimations().forEach(one => one.finish())`);
+      const { count, hard } = await pane.iframeJs(HARD_TO_READ);
+      assert.ok(count > 10, `the page shows its text, ${scheme}`);
+      assert.deepEqual(hard, [], scheme);
+      await pane.iframeJs(PRESS_SCHEME);
+    }
   });
 }
 
