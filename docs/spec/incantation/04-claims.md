@@ -237,6 +237,10 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C165.** On a phone its own row in **Joined** says that whoever removes it has to join again with the new link, and **Remove** still takes one press. No other row says so, and no list at the computer (GRIM-833).
 
+**C166.** Every text field of the voice page on a phone has text of 16 px or more, so Safari does not zoom in when one is pressed, and every line keeps its size when the phone is on its side. Nothing stops a zoom with two fingers (GRIM-845).
+
+**C167.** On a phone, **This phone** and Wisp settings (C56) stand inside the screen, upright and on its side, and the row with **Close** in Wisp settings stays in view while the rest scrolls (GRIM-845).
+
 **C97.** Every phone command counts typed at this computer or over Remote Control. From any other origin every command changes nothing.
 
 **C98.** There is one join link for each page of the room, `/voice` or `/brigade`: the page's address with the join code after `#join=`, and either joins the phone for both. The room's plain address leads to `/voice`, so a link made for it joins too. The link is the QR code, the line under it with its **Copy**, and the replies to `on` and `link`, and to `/brigade` and `/incantation browser` over Remote Control. The phone's page takes the code off its address at once, and joins with one press and no names; it asks for the code only when the link had none or the computer refused it. A code ends when the room is turned on and when a phone is removed: `disconnect` makes a new one, so neither that phone's key nor the code from before lets it in.

@@ -1,17 +1,16 @@
 /* The voice page on a phone: what it adds to page.css (docs/spec/incantation/03-modules.md). */
 /* Join: one column at the page's own side margin, labels close over their fields, and the press across the width. */
 .join { max-width: 640px; margin: 0 auto; }
-.join h2 { font-size: 17px; line-height: 24px; }
 .join > p:not(.hint, .bad) { color: var(--soft); }
 .join label { display: block; margin-top: 16px; font-weight: 600; }
-.join .find { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 10px; font-size: 16px; color: var(--text); }
+.join .find { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 10px; color: var(--text); }
 .join .hint { margin-top: 6px; }
 .join .bad:empty { display: none; }
 .join .bad { margin-top: 12px; }
 .join .button { width: 100%; min-height: 44px; margin-top: 20px; }
 .join + #page { display: none; }
 /* The popover, made for a phone: a sheet at the foot of the screen, over the page, within reach of the thumb. */
-.phone-pop { position: fixed; inset: auto 8px calc(8px + env(safe-area-inset-bottom)) 8px; width: auto; max-width: 560px; max-height: calc(100dvh - 24px); margin: 0 auto; padding: 0; overflow-y: auto; border: 1px solid var(--edge); border-radius: 12px; background: var(--ground); color: var(--text); box-shadow: 0 16px 40px -8px rgb(0 0 0 / .4), 0 2px 8px rgb(0 0 0 / .16); }
+.phone-pop { position: fixed; inset: auto 8px calc(8px + env(safe-area-inset-bottom)) 8px; width: auto; max-width: 560px; max-height: calc(100dvh - 24px - env(safe-area-inset-bottom)); margin: 0 auto; padding: 0; overflow-y: auto; border: 1px solid var(--edge); border-radius: 12px; background: var(--ground); color: var(--text); box-shadow: 0 16px 40px -8px rgb(0 0 0 / .4), 0 2px 8px rgb(0 0 0 / .16); }
 .phone-pop::backdrop { background: rgb(0 0 0 / .32); }
 .phone-pop:popover-open { opacity: 1; transform: none; transition: opacity 180ms cubic-bezier(.2, .8, .2, 1), transform 220ms cubic-bezier(.2, .8, .2, 1); }
 @starting-style { .phone-pop:popover-open { opacity: 0; transform: translateY(16px); } }
@@ -21,7 +20,7 @@
 .phone-top h2 { font-size: 17px; font-weight: 600; line-height: 24px; }
 .phone-top .host { margin-top: 2px; overflow-wrap: anywhere; }
 .phone-mic label { display: block; font-weight: 600; }
-.phone-mic .find { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 10px; font-size: 16px; color: var(--text); }
+.phone-mic .find { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 10px; color: var(--text); }
 .phone-mic .asked .hint { margin-top: 6px; }
 .phone-mic > .button { width: 100%; min-height: 44px; }
 .phone-mic .bad:empty, .phone-mic .soft:empty { display: none; }
@@ -29,6 +28,8 @@
 .phone-sound { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .phone-pop .pop-foot { display: flex; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--line); }
 .phone-pop .pop-foot .button { min-height: 44px; padding: 4px 16px; }
+/* Wisp settings are taller than a phone, so the row with Close stays in view under what scrolls. */
+.wisp-foot { position: sticky; bottom: 0; background: var(--ground); }
 /* The creature over other apps (float.js): its button, and what to expect of it. */
 .float-row p { margin-top: 8px; }
 .float-row .button { min-height: 44px; }
