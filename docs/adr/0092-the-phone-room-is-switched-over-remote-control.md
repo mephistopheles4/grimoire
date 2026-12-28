@@ -11,7 +11,7 @@ it from a phone, with an address they can tap in chat.
 
 - A phone command typed over Remote Control (origin `bridge`) counts as one typed
   at the computer (`composer`), whichever command it is. Every other origin is refused.
-- There is one join link: the room's address with the join code after `#join=`. It is
+- There is one join link for each of the room's two pages: the page's address with the join code after `#join=`. It is
   the QR code, the line under it and its **Copy**, the reply to `/incantation phone on` and
   to `/incantation phone link`, and, typed over Remote Control, the reply to `/brigade` for the
   Brigade page and to `/incantation browser` for the voice page. Opening it and pressing **Join** is all that joining takes.

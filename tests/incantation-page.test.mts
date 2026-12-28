@@ -1050,9 +1050,9 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   const code = pop.all().find((node: any) => node.tag === 'svg');
   assert.equal(code.getAttribute('viewBox'), '0 0 37 37', 'version 3, with its quiet zone');
   const qr = new Function(`${qrLibrary(DEPS)}; return { qrModules, qrPath };`)();
-  assert.equal(code.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=ABCD-EFGH')), 'S6.1: the QR code carries the code after #');
+  assert.equal(code.kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/voice#join=ABCD-EFGH')), 'S6.1: the QR code carries the code after #');
   await pressIn(pop, 'Copy');
-  assert.equal(server.copied, 'https://192.168.1.23:47613/#join=ABCD-EFGH', 'GRIM-724: the link that joins');
+  assert.equal(server.copied, 'https://192.168.1.23:47613/voice#join=ABCD-EFGH', 'GRIM-724: the link that joins');
   assert.match(pop.textContent, /Go past the browser's warning only on your home network or its VPN\.CopiedOr type the code: ABCD-EFGH.*JoinedNobody yet\./);
   assert.doesNotMatch(pop.textContent, /until you clear it/);
   const says = `${CERTIFICATE_SAYS.usual} ${CERTIFICATE_SAYS.goPast}`;
@@ -1103,7 +1103,7 @@ test('GRIM-724: when the clipboard takes nothing, Copy does not say Copied, and 
   assert.doesNotMatch(pop.textContent, /Copied/);
   // The whole link is there to select: a tap or the focus takes it all, and typing changes nothing.
   const box = pop.all().find((node: any) => node.getAttribute('aria-label') === 'The link that joins');
-  assert.equal(box.value, 'https://192.168.1.23:47613/#join=ABCD-EFGH');
+  assert.equal(box.value, 'https://192.168.1.23:47613/voice#join=ABCD-EFGH');
   assert.equal(box.getAttribute('readonly'), '');
   for (const act of ['onfocus', 'onclick']) {
     let selected = 0;
@@ -1318,10 +1318,10 @@ for (const app of APPS) {
     await settle();
     const pop = popOf(page);
     assert.equal(pop.isOpen, true);
-    assert.equal(pop.all().find((node: any) => node.getAttribute('aria-label') === 'The link that joins').value, 'https://192.168.1.23:47613/#join=ABCD-EFGH');
+    assert.equal(pop.all().find((node: any) => node.getAttribute('aria-label') === 'The link that joins').value, 'https://192.168.1.23:47613/voice#join=ABCD-EFGH');
     assert.match(pop.textContent, /Or type the code: ABCD-EFGH/);
     const qr = new Function(`${qrLibrary(DEPS)}; return { qrModules, qrPath };`)();
-    assert.equal(pop.all().find((node: any) => node.tag === 'svg').kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=ABCD-EFGH')));
+    assert.equal(pop.all().find((node: any) => node.tag === 'svg').kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/voice#join=ABCD-EFGH')));
     assert.ok(!pop.all().some((node: any) => node.tag === 'button' && node.textContent === 'Copy'), 'no Copy: the frame\'s clipboard is refused (P3)');
     await pressIn(pop, 'About this room');
     await pressIn(pop, 'Renew or erase in your browser');
@@ -1432,7 +1432,7 @@ test('GRIM-724: a phone\'s page has the computer\'s popup: the QR code and the l
   await pressIn(pop, 'Share this room');
   await pressIn(pop, 'About this room');
   const qr = new Function(`${qrLibrary(DEPS)}; return { qrModules, qrPath };`)();
-  assert.equal(pop.all().find((node: any) => node.tag === 'svg' && node.kids[0].getAttribute('fill') === '#000').kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/#join=WXYZ-2345')));
+  assert.equal(pop.all().find((node: any) => node.tag === 'svg' && node.kids[0].getAttribute('fill') === '#000').kids[0].getAttribute('d'), qr.qrPath(qr.qrModules('https://192.168.1.23:47613/voice#join=WXYZ-2345')));
   assert.match(pop.textContent, /Renewing cuts this page off/);
   assert.match(pop.textContent, /Group rooms/);
   await pressIn(pop, 'Renew certificate');

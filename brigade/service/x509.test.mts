@@ -202,7 +202,7 @@ test('a TLS client that trusts it alone completes a handshake with the listener,
     const seen: any[] = [];
     const { tls, sha256 } = await certificate.load({ address: ADDRESS }) as Loaded;
     const get = (host: string) => new Promise<{ status: number; text: string }>((done, failed) => {
-      const socket = tlsClient.connect({ host: ADDRESS, port, ca: tls.cert }, () => socket.write(`GET / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`));
+      const socket = tlsClient.connect({ host: ADDRESS, port, ca: tls.cert }, () => socket.write(`GET /voice HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`));
       let text = '';
       socket.on('data', part => (text += part));
       socket.on('error', failed);

@@ -185,7 +185,7 @@ test('claim 1: with the switch off nothing listens, and on it listens on the one
   await access.on();
   assert.deepEqual(access.listening(), { address: ADDRESS, port });
   assert.equal(access.status().link, `https://${ADDRESS}:${port}/`);
-  assert.equal((await ask(port, '/', { method: 'GET' })).status, 200);
+  assert.equal((await ask(port, '/voice', { method: 'GET' })).status, 200);
 });
 
 test('claim 1: on a Public network or another adapter nothing listens, and the status says why', async () => {
@@ -516,33 +516,56 @@ test('claim 5: a phone\'s two calls, its opening sound socket, the manifest and 
 });
 
 // Holds incantation C133.
-test('C133: each page of the room links one manifest, which anyone gets with its icons, before a join and with nothing of this computer in them', async () => {
+test('C133: the voice page and the Brigade page each link an app of their own, neither inside the other, which anyone gets with its icons, before a join and with nothing of this computer in them', async () => {
   const { port } = await serve({ page: phoneVoicePage(DEPS) });
   const get = (path: string) => ask(port, path, { method: 'GET' });
   const voiceOnly = await get('/brigade');
   assert.match(voiceOnly.text, /Voice only/);
-  const voice = await get('/');
+  const voice = await get('/voice');
   const brigade = phonePanelPage(DEPS);
-  for (const [html, policy] of [[voice.text, voice.headers['content-security-policy'] as string], [voiceOnly.text, voiceOnly.headers['content-security-policy'] as string], [brigade.html, brigade.policy]]) {
-    assert.match(html, /<link rel="icon" type="image\/png" href="\/icon-192\.png"><link rel="manifest" href="\/manifest\.webmanifest"><link rel="apple-touch-icon" href="\/apple-touch-icon\.png"><meta name="apple-mobile-web-app-title" content="Brigade">/);
+  const linksOf = (html: string) => [...html.matchAll(/<link rel="(icon|manifest|apple-touch-icon)"[^>]* href="([^"]+)">/g)].map(([, rel, href]) => [rel, href]);
+  for (const [html, policy, name, links] of [
+    [voice.text, voice.headers['content-security-policy'], 'Incantation', [['icon', '/voice-icon-192.png'], ['manifest', '/voice.webmanifest'], ['apple-touch-icon', '/voice-apple-touch-icon.png']]],
+    [voiceOnly.text, voiceOnly.headers['content-security-policy'], 'Brigade', [['icon', '/icon-192.png'], ['manifest', '/manifest.webmanifest'], ['apple-touch-icon', '/apple-touch-icon.png']]],
+    [brigade.html, brigade.policy, 'Brigade', [['icon', '/icon-192.png'], ['manifest', '/manifest.webmanifest'], ['apple-touch-icon', '/apple-touch-icon.png']]],
+  ] as [string, string, string, string[][]][]) {
+    assert.deepEqual(linksOf(html), links);
+    assert.ok(html.includes(`<meta name="apple-mobile-web-app-title" content="${name}">`), name);
     assert.match(policy, /; manifest-src 'self'; img-src 'self'$/);
   }
   for (const { html, policy } of [browserPanelPage(DEPS), browserVoicePage(DEPS)]) assert.doesNotMatch(html + policy, /rel="manifest"|manifest-src|\{\{app\}\}/, "this computer's page has none");
 
-  const { status, headers, text, json } = await get('/manifest.webmanifest');
-  assert.deepEqual([status, headers['content-type']], [200, 'application/manifest+json']);
-  assert.deepEqual([json.name, json.short_name], ['Brigade', 'Brigade']);
-  assert.deepEqual([json.id, json.start_url, json.scope, json.display], ['/brigade', '/brigade', '/', 'standalone']);
-  for (const own of [CODE, NAME, ADDRESS, String(port)]) assert.ok(!text.includes(own), own);
-  assert.deepEqual(json.icons.map(({ sizes, purpose }: { sizes: string; purpose?: string }) => [sizes, purpose]), [['192x192', undefined], ['512x512', undefined], ['512x512', 'maskable']]);
-  for (const { src, sizes } of [...json.icons, { src: '/apple-touch-icon.png', sizes: '180x180' }]) {
-    const icon = await askBytes(port, src);
-    assert.equal(icon.type, 'image/png');
-    assert.equal(icon.body.subarray(1, 4).toString('latin1'), 'PNG');
-    assert.equal(`${icon.body.readUInt32BE(16)}x${icon.body.readUInt32BE(20)}`, sizes);
-    assert.equal(icon.body[25], 2, 'opaque: a phone draws what is see-through in a colour of its own');
+  const pictures = new Set<string>();
+  const scopes: string[] = [];
+  for (const [file, name, path, touch] of [['/manifest.webmanifest', 'Brigade', '/brigade', '/apple-touch-icon.png'], ['/voice.webmanifest', 'Incantation', '/voice', '/voice-apple-touch-icon.png']]) {
+    const { status, headers, text, json } = await get(file);
+    assert.deepEqual([status, headers['content-type']], [200, 'application/manifest+json']);
+    assert.deepEqual([json.name, json.short_name], [name, name]);
+    assert.deepEqual([json.id, json.start_url, json.scope, json.display], [path, path, path, 'standalone']);
+    scopes.push(json.scope);
+    for (const own of [CODE, NAME, ADDRESS, String(port)]) assert.ok(!text.includes(own), own);
+    assert.deepEqual(json.icons.map(({ sizes, purpose }: { sizes: string; purpose?: string }) => [sizes, purpose]), [['192x192', undefined], ['512x512', undefined], ['512x512', 'maskable']]);
+    for (const { src, sizes } of [...json.icons, { src: touch, sizes: '180x180' }]) {
+      const icon = await askBytes(port, src);
+      assert.equal(icon.type, 'image/png');
+      assert.equal(icon.body.subarray(1, 4).toString('latin1'), 'PNG');
+      assert.equal(`${icon.body.readUInt32BE(16)}x${icon.body.readUInt32BE(20)}`, sizes);
+      assert.equal(icon.body[25], 2, 'opaque: a phone draws what is see-through in a colour of its own');
+      pictures.add(icon.body.toString('base64'));
+    }
+    assert.equal((await ask(port, file)).status, 405, 'a POST is no way to it');
   }
-  assert.equal((await ask(port, '/manifest.webmanifest')).status, 405, 'a POST is no way to it');
+  assert.ok(!scopes.some(scope => scopes.some(other => other !== scope && other.startsWith(scope))), 'a browser offers no install of an app inside the scope of another');
+  assert.equal(pictures.size, 8, 'each app has pictures of its own');
+});
+
+// Holds incantation C98.
+test('GRIM-842: the plain address leads to the voice page, for a request that passed the checks, and tells nothing', async () => {
+  const { port } = await serve({ page: phoneVoicePage(DEPS) });
+  const { status, headers, text } = await ask(port, '/', { method: 'GET' });
+  assert.deepEqual([status, headers.location, headers['cache-control'], text], [302, '/voice', 'no-store', '']);
+  assert.equal((await ask(port, '/', { method: 'GET', headers: { Host: `evil.example:${port}` } })).status, 403);
+  assert.equal((await ask(port, '/')).status, 405);
 });
 
 test('claim 5: no malformed request stops the listener', async () => {
@@ -559,7 +582,7 @@ test('claim 5: no malformed request stops the listener', async () => {
   bad.on('error', () => {});
   bad.resume();
   await closed(bad);
-  assert.equal((await ask(port, '/', { method: 'GET' })).status, 200);
+  assert.equal((await ask(port, '/voice', { method: 'GET' })).status, 200);
 });
 
 // --- names and the tag (S6.1, S9.1) ---
@@ -934,7 +957,7 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
     assert.ok(!JSON.stringify(await mod({ status: {} })).includes(CODE), 'the list, which needs no proof, holds no code');
     const file = () => JSON.parse(readFileSync(phoneFile(folder), 'utf8'));
     assert.deepEqual(file(), { link: on.link }, 'GRIM-283: the address alone');
-    const page = await ask(port, '/', { method: 'GET' });
+    const page = await ask(port, '/voice', { method: 'GET' });
     assert.match(page.headers['content-security-policy'] as string, /frame-ancestors 'none'/);
     assert.match(page.text, /Join this voice session|connectHost/);
     assert.ok(!page.text.includes('/sign-in'));
@@ -1814,7 +1837,7 @@ test('S7.7, S8.1: the worklet is served at its one path, and the page\'s policy 
   assert.equal(worklet.status, 200);
   assert.match(worklet.headers['content-type']!, /^text\/javascript/);
   assert.match(worklet.text, /registerProcessor\('grimoire-mic'/);
-  const page = await ask(port, '/', { method: 'GET' });
+  const page = await ask(port, '/voice', { method: 'GET' });
   const scripts = /script-src ([^;]*)/.exec(page.headers['content-security-policy'] as string)![1];
   assert.match(scripts, new RegExp(`^https://${ADDRESS.replaceAll('.', '\\.')}:${port}/worklet\\.js 'sha256-[^']+'$`), 'the worklet and the page\'s own hash, and no other source');
   assert.equal((await ask(port, '/worklet.js')).status, 405, 'a POST is no way to it');

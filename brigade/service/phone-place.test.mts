@@ -497,7 +497,7 @@ test('M6: a phone from outside the network\'s range, as over a VPN, reaches the 
   // The network that the room was turned on for is a range that 127.0.0.1, where this phone comes from, is not in.
   const { access, port, certificate } = await serve({ network: at({ ...HOME, address: '192.0.2.23', prefix: 24 }) });
   assert.ok(access.listening());
-  const page = https.get({ host: ADDRESS, port, path: '/', ca: await caOf(certificate), agent: false, headers: { Host: `${ADDRESS}:${port}` } });
+  const page = https.get({ host: ADDRESS, port, path: '/voice', ca: await caOf(certificate), agent: false, headers: { Host: `${ADDRESS}:${port}` } });
   const [response] = await once(page, 'response');
   response.resume();
   assert.equal(response.statusCode, 200);

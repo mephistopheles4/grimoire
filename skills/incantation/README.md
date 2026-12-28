@@ -398,8 +398,9 @@ what to do if the mic does not open.
 The button shows only while the phone holds the mic, in a browser that can float a window, such as Chrome on
 Android. On an iPhone it has not been tried.
 
-**Keep it on your home screen.** Open the Brigade page on the phone and choose **Add to
-Home screen** in the browser's menu. The icon opens the Brigade page. It holds no join code, so
+**Keep it on your home screen.** There are two icons, **Incantation** for the voice page and **Brigade** for
+the Brigade page, and a phone can have both. Open the page on the phone and choose **Add to
+Home screen** in the browser's menu. The icon opens that page. It holds no join code, so
 nobody joins with it alone.
 
 - **Android** has not been tried with this certificate. The icon should open in a browser tab, with the certificate
@@ -410,15 +411,19 @@ nobody joins with it alone.
 - **If the browser says that it can't reach the page,** the room is off, the computer is off or asleep, or
   your phone is not on the home network or its VPN.
 - **When the computer gets a new address,** the icon leads nowhere. Join again and add a new one.
-- **In Codex and Antigravity,** when their voice holds the room, the icon opens a page that says so, with a
+- **If you installed Brigade before Incantation had an icon,** Android may offer no install for Incantation, and
+  voice opens inside Brigade. Brigade should take up the change by itself in a day or two. To have it at once,
+  remove Brigade from the phone and install both again, and don't clear the site's data, so that the phone stays joined. On an
+  iPhone, add Incantation beside it.
+- **In Codex and Antigravity,** when their voice holds the room, the Brigade icon opens a page that says so, with a
   link to Voice.
 
-To have it as an app with no certificate warning, give the room [a name of your own](#a-name-of-your-own).
+To have them as apps with no certificate warning, give the room [a name of your own](#a-name-of-your-own).
 
 ### A name of your own
 
-This is optional. With a domain you own, the phone opens Brigade at a name such as
-`brigade.example.com`, with no certificate warning, and the browser can install it as an app. You bring the domain,
+This is optional. With a domain you own, the phone opens Brigade and Incantation at a name such as
+`brigade.example.com`, with no certificate warning, and the browser can install each as an app. You bring the domain,
 the certificate and, for use away from home, a VPN into your home network. Brigade reads two files and
 knows nothing of your VPN. Set it up once:
 

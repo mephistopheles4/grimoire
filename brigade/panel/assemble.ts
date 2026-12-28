@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { appLibrary } from './app-library.ts'
 import { markdownLibrary } from './markdown-library.ts'
 import { MARK } from './mark.ts'
-import { PHONE_APP } from './phone-app.ts'
+import { PHONE_APPS } from './phone-app.ts'
 
 /** Where the page gets the name of the app it is for. */
 export const HOST_MARK = '{{host}}'
@@ -123,5 +123,5 @@ export const phonePanelPage = (depsDir: string) =>
     panelStyle() + roomStyle() + slim(read('phone-bridge.css'), 'style'),
     markdownLibrary(depsDir) + `${qrPackage(depsDir)}\n` + panelScript(popoverScript() + voicePart('qr.js') + voicePart('multiplayer.js') + read('browser.js') + read('phone-bridge.js') + read('draw.js')),
     read('browser.html'),
-    PHONE_APP,
+    PHONE_APPS.brigade,
   )
