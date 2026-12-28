@@ -633,7 +633,7 @@ a computer checked that its numbers are heard right.
 | The Python layer they share: `torch` (the build for processors), `pocket-tts`, `unicode-rbnf`, `py3langid` and their dependencies | 180 MB on macOS, 208 MB on Windows, 303 MB on Linux, 255 MB on Linux for ARM | BSD, MIT, Apache-2.0 and similar |
 | Pocket TTS, one small model for each language | 219 MB each | CC-BY-4.0, see below |
 | The voice each language comes with: Estelle (French), Juergen (German), Lola (Spanish and Portuguese), Giovanni (Italian), Daan (Dutch) | 4 to 8 MB each | CC0 or CC-BY-4.0, see below |
-| More voices, in any of them: Estelle, Fantine, Caro Davy, Marius and Michael will be fetched one at a time | 5 to 8 MB each | CC0 or CC-BY-4.0, see below |
+| More voices, in any of them: Estelle, Fantine, Caro Davy, Marius and Michael, each fetched when you press its **Play** in the setup page's Voice step | 5 to 8 MB each | CC0 or CC-BY-4.0, see below |
 
 The Portuguese is Brazilian. It comes with Lola, a Spanish voice: we found no Portuguese one we may use yet.
 
