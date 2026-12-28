@@ -162,10 +162,10 @@ reply, after failing two made-up ones that break the rule. A case cannot name
 its own judge, so the flag covers them all.
 
 The fourth case, `draws-what-the-code-does`, has a tag of its own,
-`groundtrack-shell`, and has not passed yet. Its agent draws a change, checks it
-and renders the page, so it also needs leave to use the whole shell. With a
-narrower grant, in the first run on 2026-12-25, one harmless command was refused
-and the agent gave up on the shell.
+`groundtrack-shell`. It has passed once, in its only run with the setup below.
+Its agent draws a change, checks it and renders the page, so it also needs leave
+to use the whole shell. With a narrower grant, in the first run on 2026-12-25, one
+harmless command was refused and the agent gave up on the shell.
 
 Claude Code runs that shell in a sandbox and refuses the run where it has none.
 On Linux the sandbox needs `bubblewrap` and `socat`. On Windows, run the command
@@ -180,18 +180,17 @@ these two faults, before a page was rendered. So:
 - Point `TMPDIR` at a folder outside them too, as the command does.
 
 With one case and one run, `--max-cost-usd` is no cap: it is checked only before
-the run starts. The two failed runs cost $0.30 and $0.37, so a full one may cost
-more.
+the run starts. The run that passed cost $0.28, and the two that failed cost $0.30
+and $0.37.
 
 ```bash
 mkdir -p "$HOME/eval-tmp"
 TMPDIR="$HOME/eval-tmp" claude plugin eval <repo> --tag groundtrack-shell --scaffold --model sonnet --judge-model sonnet --runs 1 --ablation none --no-publish --max-cost-usd 1 --allow-tools Bash "Write(./**)" "Edit(./**)"
 ```
 
-On 2026-12-27 this setup was checked without a model, on Claude Code 2.1.332 and
-2.1.358: a script in the model's place ran the renderer in the sandbox, and it
-wrote its page in the case's folder. That shows the setup works, not that the
-case passes.
+On 2026-12-27 one run with this setup passed all five of the case's checks, on
+`claude-sonnet-5-6` and Claude Code 2.1.358 under WSL2. That is one pass, once: it
+shows the agent can do it, not how often it does.
 
 ## What is in this directory
 
