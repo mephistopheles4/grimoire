@@ -2,10 +2,11 @@
 // keeps a sign-in, so that the installed app's icon opens a page of ours while the Brigade service is not running. It answers a
 // page load, and only when the network has failed. It passes on every other request untouched, and keeps no answer.
 //
-// ./page.ts puts `NO_ANSWER` before it: that page and its policy, which only a header can hold whole.
+// ./page.ts puts `NO_ANSWER` before it: that page and its policy, sent as a header because a policy in the page itself can't forbid framing.
 addEventListener('install', () => skipWaiting());
 addEventListener('fetch', event => {
-  if (event.request.mode !== 'navigate') return;
+  // A form that another website sends here is a page load too. Sent on from here, it could pass for our own page's.
+  if (event.request.mode !== 'navigate' || event.request.method !== 'GET') return;
   event.respondWith(fetch(event.request).catch(() => new Response(NO_ANSWER.html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': NO_ANSWER.policy, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' },
   })));

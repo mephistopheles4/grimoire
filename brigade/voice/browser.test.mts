@@ -1717,8 +1717,9 @@ test('incantation C173: the app has the lines of the chat that voice is on in, w
 
 test('incantation C173: the port serves the manifest and the icons under the page\'s own headers, and they hold nothing of this computer', async () => {
   const { origin } = await serveKept();
-  const html = await (await fetch(origin)).text();
-  assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest">/);
+  const home = await fetch(origin);
+  assert.match(await home.text(), /<link rel="manifest" href="\/manifest\.webmanifest">/);
+  assert.equal(home.headers.get('content-security-policy')!.match(/worker-src [^;]*/)?.[0], `worker-src ${origin}/worker.js`, 'the one worker (C174)');
   const answer = await fetch(`${origin}/manifest.webmanifest`);
   assert.deepEqual([answer.status, answer.headers.get('content-type'), answer.headers.get('cross-origin-resource-policy')], [200, 'application/manifest+json', 'same-origin']);
   const text = await answer.text();
@@ -1944,7 +1945,8 @@ test('incantation C170: in Chrome a page that a website opens signs in by its ke
   // The page of the link takes the mic by itself, and its browser keeps a key.
   const first = await openTab(links.at(-1)!.href);
   await passing(first, () => pipe.takes() === 1, 'the page of the link takes the mic');
-  await first.run("fetch('/call', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionStorage.getItem('token')}` }, body: JSON.stringify({ tool: 'voice_keep', inputs: {} }) }).then(answer => answer.json()).then(({ data }) => localStorage.setItem('key', data.key))");
+  await first.run("dispatchEvent(new Event('appinstalled'))");
+  await waitFor(() => first.run("navigator.serviceWorker.getRegistration().then(one => one?.active?.state === 'activated')"), 'the browser has the key and the worker');
 
   // Another address links here, as a website can.
   const website = createHttpServer((_request, response) => response.setHeader('Content-Type', 'text/html').end(`<!doctype html><a href="${origin}/">open</a>`)).listen(0, '127.0.0.1');
@@ -1954,6 +1956,7 @@ test('incantation C170: in Chrome a page that a website opens signs in by its ke
   await waitFor(() => second.run("document.querySelector('a') !== null"), 'the website is there');
   await second.run("document.querySelector('a').click()");
   await waitFor(async () => /Voice is open in another window/.test(await text(second)), 'it says that voice is open elsewhere');
+  assert.equal(await second.run('navigator.serviceWorker.controller !== null'), true, 'the worker is in front of it (C174)');
   assert.equal(pipe.takes(), 1);
   assert.equal(await first.run('window.tracks.at(-1).readyState'), 'live', 'the first page goes on');
 
@@ -1982,6 +1985,7 @@ for (const [name, path] of [['Chrome', chrome], ['Edge', EDGES.find(path => exis
   });
 
   test(`incantation C174: with the service gone ${name} shows the page for it, which goes on by itself, and Sign out takes the worker away`, { timeout: 280_000, skip: path === undefined && !process.env.GITHUB_ACTIONS && `no ${name} here` }, async t => {
+    assert.ok(path, `the runner has ${name}`);
     const { service, place, mod, links } = await serve();
     writeFileSync(join(place.folder, 'page-port.json'), JSON.stringify({ port: await freePort() }));
     await mod({ open: { session: CHAT } });
@@ -1997,9 +2001,10 @@ for (const [name, path] of [['Chrome', chrome], ['Edge', EDGES.find(path => exis
 
     await service!.close();
     assert.equal(await isUp(origin), false);
-    await tab.run(`void (location.href = '${origin}/')`);
-    await shows(/Brigade is not running/, 'the page for when nothing answers');
-    assert.match(await tab.run('getComputedStyle(document.querySelector("h2")).fontWeight') as string, /^[67]00$/, 'its policy lets its own style in');
+    // The page that is open comes to the same words by itself, so it is marked: only the next one counts.
+    await tab.run(`window.isOld = true; void (location.href = '${origin}/')`);
+    await waitFor(() => tab.run("window.isOld === undefined && /Brigade is not running/.test(document.body?.innerText)").catch(() => false), 'the page for when nothing answers');
+    assert.equal(await tab.run('getComputedStyle(document.querySelector("h2")).fontWeight'), '600', 'its policy lets its own style in');
     const next = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: browser().web, home: place.folder });
     open.push(() => next!.close());
     await shows(/No chat is open/, 'it went on by itself, signed in by its key, with the worker in front');

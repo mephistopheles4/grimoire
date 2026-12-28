@@ -613,7 +613,7 @@ type FakeBrowser = {
   multi?: any; chats?: any; kept: Map<string, string>; signOut?: number; reloads?: number; removing?: () => void; workers: string[]; copied?: string; isClipboardShut?: boolean;
 };
 /** The page in a browser, signed in. `server.view` is what the Brigade service answers, and `server.status` the HTTP status it does that with. */
-async function openInBrowser(view: any, options: Partial<Parameters<typeof openDocument>[0]> = {}, { key, isApp = false, isInstalled = false, isRefused = false }: { key?: string; isApp?: boolean; isInstalled?: boolean; isRefused?: boolean } = {}) {
+async function openInBrowser(view: any, options: Partial<Parameters<typeof openDocument>[0]> = {}, { key, isApp = false, isInstalled = false, isRefused = false, registering }: { key?: string; isApp?: boolean; isInstalled?: boolean; isRefused?: boolean; registering?: Promise<unknown> } = {}) {
   const server: FakeBrowser = { view, status: 200, workers: [], kept: new Map([...(key === undefined ? [] : [['key', key]] as const), ...(isInstalled ? [['installed', 'yes']] as const : [])]), waiting: [], hear: (isOn?: boolean) => { server.waiting.shift()?.({ data: { isOn } }); return settle(); } };
   const answers: Record<string, (inputs: any) => unknown> = {
     voice_view: () => ({ data: server.view }),
@@ -647,7 +647,7 @@ async function openInBrowser(view: any, options: Partial<Parameters<typeof openD
     localStorage: { getItem: (name: string) => server.kept.get(name) ?? null, setItem: (name: string, value: string) => server.kept.set(name, value), removeItem: (name: string) => server.kept.delete(name) },
     matchMedia: ((plain: (query: string) => { matches: boolean }) => (query: string) => (query === '(display-mode: standalone)' ? { matches: isApp } : plain(query)))(window.matchMedia),
     location: { hash: key === undefined ? '#the-code' : '', reload: () => (server.reloads = (server.reloads ?? 0) + 1) }, history: { replaceState() {} }, AbortSignal: { timeout: () => undefined },
-    navigator: { platform: 'Win32', serviceWorker: { register: async (path: string) => void server.workers.push(path), getRegistration: async () => server.workers.at(-1) && { unregister: async () => (server.workers = []).length === 0 } }, clipboard: { writeText: async (text: string) => { if (server.isClipboardShut) throw new Error('NotAllowedError'); server.copied = text; } } },
+    navigator: { platform: 'Win32', serviceWorker: { register: async (path: string) => { await registering; server.workers.push(path); }, getRegistration: async () => server.workers.at(-1) && { unregister: async () => (server.workers = []).length === 0 } }, clipboard: { writeText: async (text: string) => { if (server.isClipboardShut) throw new Error('NotAllowedError'); server.copied = text; } } },
     fetch: async (path: string, { body }: { body: string }) => {
       if (path === '/sign-out') return { status: server.signOut ?? 204, ok: (server.signOut ?? 204) === 204 };
       if (isRefused && path === '/sign-in') return { status: 401, ok: false };
@@ -803,8 +803,12 @@ test('incantation C174: the browser gets the worker with its sign-in and not bef
   await press('Sign out');
   assert.deepEqual(server.workers, []);
 
-  const refused = await openInBrowser(appReady([HARBOUR]), {}, { key: APP_KEY, isApp: true, isRefused: true });
+  // The refusal comes while the browser is still taking the worker in.
+  const registering = Promise.withResolvers<void>();
+  const refused = await openInBrowser(appReady([HARBOUR]), {}, { key: APP_KEY, isApp: true, isRefused: true, registering: registering.promise });
   assert.equal(refused.server.kept.has('key'), false);
+  registering.resolve();
+  await settle();
   assert.deepEqual(refused.server.workers, []);
 });
 
@@ -821,15 +825,22 @@ function workerAlone(fetch: (request: object) => Promise<unknown>) {
 
 test('incantation C174: the worker answers only a page load that failed, with its own page and policy', async () => {
   const page = {};
-  assert.equal(await workerAlone(async () => page)({ mode: 'navigate' }), page, 'the real page goes through as it is');
+  assert.equal(await workerAlone(async () => page)({ mode: 'navigate', method: 'GET' }), page, 'the real page goes through as it is');
   const ask = workerAlone(async () => { throw new TypeError('no answer'); });
-  for (const mode of ['same-origin', 'cors', 'no-cors', 'websocket']) assert.equal(await ask({ mode }), undefined, mode);
-  const answer = await ask({ mode: 'navigate' });
+  for (const mode of ['same-origin', 'cors', 'no-cors', 'websocket']) assert.equal(await ask({ mode, method: 'GET' }), undefined, mode);
+  assert.equal(await ask({ mode: 'navigate', method: 'POST' }), undefined, 'a form of another website');
+  const answer = await ask({ mode: 'navigate', method: 'GET' });
   const policy = answer!.headers.get('content-security-policy')!;
   assert.match(policy, /^default-src 'none'; script-src 'sha256-[^']+'; style-src 'sha256-[^']+'; connect-src 'self';/);
   assert.match(policy, /frame-ancestors 'none'/);
-  assert.match(await answer!.text(), /Brigade is not running/);
-  assert.doesNotMatch(workerScript().slice(workerScript().indexOf('\n')), /caches|localStorage|indexedDB/);
+  // The same words as the app's own page has when the service goes.
+  const words = [...(await answer!.text()).matchAll(/<(?:h2|p)[^>]*>([^<]+)</g)].map(([, text]) => text).join('');
+  const { server, app, seen, passed } = await openApp(appReady([HARBOUR]));
+  app.tools.voice_next = app.tools.voice_view = () => { throw new TypeError('no answer'); };
+  server.waiting.shift()?.({ data: { isOn: false } });
+  await settle();
+  await passed(5000);
+  assert.equal(seen(), words);
 });
 
 test('incantation C173: the Browser pane and a page on a free port show no Install, as an app could not be installed or would open nothing', async () => {

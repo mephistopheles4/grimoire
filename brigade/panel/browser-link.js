@@ -21,7 +21,7 @@ function connectHost(page) {
   const setWorker = isKept => (workerSet = workerSet.then(async () => {
     if (isKept) await workers?.register(workerAddress);
     else await (await workers?.getRegistration())?.unregister();
-  }).catch(() => {})); // Without it the browser's own page shows.
+  }).catch(() => {})); // Without it the browser's own error page shows.
   function dropKey() {
     localStorage.removeItem(KEY);
     return setWorker(false);
