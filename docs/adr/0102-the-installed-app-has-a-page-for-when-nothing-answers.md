@@ -22,9 +22,9 @@ one small service worker for that address.
 **What it costs.**
 
 - A worker stays in the browser when its file is gone, so taking this back needs the step below.
-- When the sign-ins end while no page is open, the worker stays until a page reaches the
-  service again and the ended key is refused. Until then it shows only the fixed page, whose
-  words name that case too.
+- When the sign-ins end and the port closes before a page has heard of it, the worker stays
+  until a page reaches the service again and the ended key is refused. Until then it shows
+  only the fixed page, whose words name that case too.
 
 **To take it back,** `/worker.js` serves this for one release, and the page no longer
 registers a worker. A browser fetches a worker's file again when it opens the page, takes the
