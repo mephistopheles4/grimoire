@@ -967,7 +967,7 @@ test('claim 11, S4.1: in the service, phone access is off until the mod turns it
     // With who holds the mic (S6.7): no phone, yet.
     const { wisp, ...shown } = view.json.data;
     assert.equal(wisp.name, 'Wisp', 'GRIM-724: the Wisp settings are a phone\'s too');
-    assert.deepEqual(shown, { state: 'ready', host: 'the owner', phoneMic: { isMine: false } }, 'claim 14: with no display name, the phone is told the owner hosts');
+    assert.deepEqual(shown, { state: 'ready', host: 'the owner', chats: [], phoneMic: { isMine: false } }, 'claim 14: with no display name, the phone is told the owner hosts');
     assert.deepEqual((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_start', inputs: {} }) })).json, { refused: VOICE_PAGE_SAYS.noChat });
     const listed = await mod({ status: {} });
     assert.deepEqual(listed.phones.map(({ person, phone: name }: { person: string; phone: string }) => [person, name]), [['Maya', 'Pixel']]);

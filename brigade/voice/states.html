@@ -95,6 +95,10 @@ const STATES = {
   unkept: { state: 'ready' },
   chats: { state: 'ready', byKey: true, chats: CHATS },
   nochats: { state: 'ready', byKey: true, chats: [] },
+  // A page of a link whose own chat has closed: the list comes at the press (I48).
+  strayed: on('listening', { heard: '', said: [], lost: 'a' }),
+  pickable: { state: 'ready', chats: CHATS },
+  nopick: { state: 'ready', chats: [] },
   unconfirmed: { state: 'ready', byKey: true, chats: CHATS.slice(0, 1) },
   appstarting: on('listening', { heard: '', said: [], lines: [], byKey: true, starting: true }),
   appon: on('listening', { heard: '', lines: TALK, byKey: true }),
@@ -145,6 +149,7 @@ const ANSWERS = {
     return { data: {} };
   },
   voice_start() {
+    if (name === 'pickable') return (view = STATES.talk), { data: {} };
     const { sentence } = view;
     view = { ...STATES.starting, sentence };
     setTimeout(() => (view = { ...STATES.fresh, sentence }), 2500);
@@ -209,6 +214,8 @@ const GROUPS = [
     pair('installable', 'The browser can install it', '&app=browser', 440), pair('keepable', 'Installed, and signed out', '&app=browser', 440), pair('unkept', 'The sign-in was not kept', '&app=browser&press=.app-part .button', 440), pair('chats', 'The chats', '&app=browser'), pair('nochats', 'No chat', '&app=browser', 400),
     pair('appstarting', 'Voice is starting', '&app=browser'), pair('appon', 'Voice is on', '&app=browser'), pair('unconfirmed', 'A sign-out with no answer', '&app=browser&press=.app-part .text-button'), pair('gone', 'Brigade is not running', '&app=browser', 300),
     pair('signedout', 'Signed out', '&app=browser', 300), pair('otherwindow', 'Open in another window', '&app=browser', 300), pair('chats', '900 wide', '&app=browser', 640, 900)],
+  ['A page that knows no chat', 'Start listening opens the list in its place, here as on a joined phone.',
+    pair('pickable', 'Before the press', '&app=browser', 400), pair('pickable', 'The chats', '&app=browser&press=.main'), pair('nopick', 'No chat', '&app=browser&press=.main', 400), pair('pickable', 'After the pick', '&app=browser&press=.main&then=.chat-start'), pair('strayed', 'The picked chat reconnected', '&app=browser', 400)],
   ['Other sizes', '',
     pair('both', '300 wide', '', 640, 300), pair('listening', '500 high', '', 500), pair('long', '330 high', '', 330), pair('hearing', '900 wide', '', 800, 900)],
 ];
@@ -221,6 +228,8 @@ if (view) {
     <script type="application/json" id="page-key">""<\/script>${['../panel/draw.js', 'wisp-settings.js', 'creature.js', 'install.js', 'page.js'].map(file => `<script src="${file}"><\/script>`).join('')}`);
   const later = (selector, act) => selector && setTimeout(() => act(document.querySelector(selector)), 700);
   later(asked.get('press'), node => node.click());
+  // Once the list has stood still for half a second.
+  if (asked.get('then')) setTimeout(() => document.querySelector(asked.get('then')).click(), 1800);
   if (name === 'installable') setTimeout(() => dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt() {}, userChoice: forever })), 300);
   later(asked.get('ring'), node => node.classList.add('show-focus'));
   later(asked.get('newer') && '.lines', node => (node.scrollTop = 0));
