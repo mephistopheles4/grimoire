@@ -613,7 +613,7 @@ test('members.enqueueLeadNotice -> members.queue -> lead-relay wakeLine collapse
   assert.ok(!collapsed.includes('secret body paragraph'));
 });
 
-test('incantation C170: neither host of the skill pages opens on the port kept for the Incantation page', async () => {
+test('incantation C172: neither host of the skill pages opens on the port kept for the Incantation page', async () => {
   const dir = nextDir();
   const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-skill-apart-${process.pid}-${seq}` : join(dir, 'service.sock');
   const opened: string[] = [];

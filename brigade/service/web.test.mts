@@ -511,7 +511,7 @@ test('claim 4: a request that no page of this server makes is refused with an em
   assert.equal(calls, 2);
 });
 
-test('incantation C170: the panel never listens on the port kept for the Incantation page', async t => {
+test('incantation C172: the panel never listens on the port kept for the Incantation page', async t => {
   const { at, link } = await serve();
   const { listen } = net.Server.prototype;
   // The first number that the system gives is written down as that page's before the panel hears of it.

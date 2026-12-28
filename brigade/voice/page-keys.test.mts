@@ -14,7 +14,7 @@ after(() => rmSync(work, { recursive: true, force: true }));
 const folder = () => mkdtempSync(join(work, 'state-'));
 const PORT = 20001;
 
-test('incantation C168: the file holds a hash, two times and the port, and the key opens the store that is read again', () => {
+test('incantation C170: the file holds a hash, two times and the port, and the key opens the store that is read again', () => {
   const at = folder();
   const { key, id } = openPageKeys(at, { now: () => 5 }).make(PORT);
   assert.match(key, /^[A-Za-z0-9_-]{43}$/);
@@ -26,7 +26,7 @@ test('incantation C168: the file holds a hash, two times and the port, and the k
   for (const wrong of ['', id, `${key}A`, 'A'.repeat(43)]) assert.equal(again.find(wrong), undefined);
 });
 
-test('incantation C169: a key ends after 90 days unused, and each use starts them again', () => {
+test('incantation C171: a key ends after 90 days unused, and each use starts them again', () => {
   const at = folder();
   let now = 0;
   const keys = openPageKeys(at, { now: () => now });
@@ -40,7 +40,7 @@ test('incantation C169: a key ends after 90 days unused, and each use starts the
   assert.deepEqual([keys.any(), keys.has(id), keys.find(key)], [false, false, undefined]);
 });
 
-test('incantation C169: a fifth key takes the place of the one unused longest', () => {
+test('incantation C171: a fifth key takes the place of the one unused longest', () => {
   let now = 0;
   const keys = openPageKeys(folder(), { now: () => ++now });
   const made = Array.from({ length: MAX_PAGE_KEYS }, () => keys.make(PORT));
@@ -49,7 +49,7 @@ test('incantation C169: a fifth key takes the place of the one unused longest', 
   assert.deepEqual([...made, fifth].map(({ id }) => keys.has(id)), [true, false, true, true, true]);
 });
 
-test('incantation C169: an end is of one key alone, and one that could not be saved says so and is saved later', () => {
+test('incantation C171: an end is of one key alone, and one that could not be saved says so and is saved later', () => {
   const dir = folder();
   const store = openPageKeys(dir);
   const [first, second] = [store.make(PORT), store.make(PORT)];
@@ -68,7 +68,7 @@ test('incantation C169: an end is of one key alone, and one that could not be sa
   assert.equal(store.clear(), true);
 });
 
-test('incantation C169: a file that does not read is set aside, and a changed port ends every key', () => {
+test('incantation C171: a file that does not read is set aside, and a changed port ends every key', () => {
   for (const text of ['{', '[]', '{"port":20001,"keys":[{"hash":"x"}]}']) {
     const at = folder();
     writeFileSync(join(at, PAGE_KEYS_FILE), text);
@@ -84,7 +84,7 @@ test('incantation C169: a file that does not read is set aside, and a changed po
   assert.deepEqual([keys.endIfMoved(PORT + 1), keys.any(), openPageKeys(at).any()], [true, false, false]);
 });
 
-test('incantation C169: a file that can be neither read nor set aside is written anew by a sign-out', () => {
+test('incantation C171: a file that can be neither read nor set aside is written anew by a sign-out', () => {
   const at = folder();
   mkdirSync(join(at, PAGE_KEYS_BAD, 'in the way'), { recursive: true });
   writeFileSync(join(at, PAGE_KEYS_FILE), 'not JSON');
@@ -92,7 +92,7 @@ test('incantation C169: a file that can be neither read nor set aside is written
   assert.deepEqual(JSON.parse(readFileSync(join(at, PAGE_KEYS_FILE), 'utf8')).keys, []);
 });
 
-test("incantation C170: the page's port and the pop-out's are never the same number, whichever is picked first", () => {
+test("incantation C172: the page's port and the pop-out's are never the same number, whichever is picked first", () => {
   const from = (...ports: number[]) => () => ports.shift()!;
   const page = folder();
   assert.equal(keptPagePort(page, from(PORT)), PORT);

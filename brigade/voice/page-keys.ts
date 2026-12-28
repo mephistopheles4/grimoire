@@ -1,4 +1,4 @@
-// The sign-ins that a browser keeps for the Incantation page on this computer (incantation C168 to C170, ADR 0101).
+// The sign-ins that a browser keeps for the Incantation page on this computer (incantation C170 to C172, ADR 0101).
 // `page-keys.json` in the service's state folder holds the SHA-256 of each key, when it was made and last used, and the
 // port they are for, never a key. A file that does not read is set aside as `page-keys.json.bad`, and all sign in again.
 

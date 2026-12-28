@@ -1648,7 +1648,7 @@ for (const name of APPS) {
   });
 }
 
-test('incantation C170: the pop-out opens on a kept port of its own, never the one kept for the Incantation page', async () => {
+test('incantation C172: the pop-out opens on a kept port of its own, never the one kept for the Incantation page', async () => {
   mock.timers.reset();
   const opener = keptOpener();
   const { folder, room } = await roomOptions();

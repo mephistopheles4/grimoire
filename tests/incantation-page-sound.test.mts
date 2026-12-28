@@ -180,7 +180,7 @@ async function assertGivenUp({ browser, seen, passed }: Awaited<ReturnType<typeo
 const KEY = 'k'.repeat(43);
 const toolsOf = (asked: { body: any }[]) => asked.map(({ body }) => body.tool);
 
-test('incantation C168: a page signed in by its key takes no mic and starts nothing by itself, and an unmute in its first half second does nothing', async () => {
+test('incantation C170: a page signed in by its key takes no mic and starts nothing by itself, and an unmute in its first half second does nothing', async () => {
   const { asked, browser, press, passed } = await openWithSound('runs', 'Win32', { key: KEY, view: { byKey: true, mic: { ...ON.mic, word: 'muted' } } });
   assert.deepEqual(asked[0], { path: '/sign-in', body: { key: KEY, take: false } });
   await press('Unmute the mic');
@@ -192,7 +192,7 @@ test('incantation C168: a page signed in by its key takes no mic and starts noth
   assert.equal(browser.mics.length, 0);
 });
 
-test('incantation C168: Use it here counts from half a second after the window came up', async () => {
+test('incantation C170: Use it here counts from half a second after the window came up', async () => {
   const { asked, press, passed } = await openWithSound('runs', 'Win32', { key: KEY, isElsewhere: true, view: { byKey: true } });
   const takes = () => asked.filter(({ body }) => body.take === true).length;
   await press('Use it here');
@@ -202,7 +202,7 @@ test('incantation C168: Use it here counts from half a second after the window c
   assert.equal(takes(), 1);
 });
 
-test('incantation C169: Sign out sends the key, and the browser forgets it only once the service has ended it', async () => {
+test('incantation C171: Sign out sends the key, and the browser forgets it only once the service has ended it', async () => {
   for (const [status, isDone] of [[204, true], [401, true], [500, false], [undefined, false]] as [number | undefined, boolean][]) {
     const kept = new Map([['key', KEY]]);
     const sent: { path: string; body: any }[] = [];

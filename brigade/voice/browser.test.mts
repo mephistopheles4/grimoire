@@ -1427,7 +1427,7 @@ async function serveKept(given?: Parameters<typeof serve>[0]) {
   return { ...served, page, key: key as string, origin: page.origin, byKey };
 }
 
-test('incantation C168: with no kept key the port closes with its page, and with one it stays and the key signs in', async () => {
+test('incantation C170: with no kept key the port closes with its page, and with one it stays and the key signs in', async () => {
   const { mod, signIn } = await serve();
   await mod({ open: { session: CHAT } });
   const plain = await signIn();
@@ -1454,7 +1454,7 @@ test('incantation C168: with no kept key the port closes with its page, and with
   assert.deepEqual(found, [], 'the key is in no file and no log');
 });
 
-test('incantation C168: after a restart of the service the key signs in with no chat and no link', async () => {
+test('incantation C170: after a restart of the service the key signs in with no chat and no link', async () => {
   const { service, place, origin, byKey, web } = { ...(await serveKept()), web: browser().web };
   await service!.close();
   assert.equal(await isUp(origin), false);
@@ -1464,7 +1464,7 @@ test('incantation C168: after a restart of the service the key signs in with no 
   assert.ok(typeof (await byKey()).given.token === 'string');
 });
 
-test('incantation C169: Sign out ends the key, also on a page opened by a link, and the last one closes the port', async () => {
+test('incantation C171: Sign out ends the key, also on a page opened by a link, and the last one closes the port', async () => {
   const { mod, signIn, origin, byKey, key, links } = await serveKept();
   await mod({ open: { session: OTHER } });
   assert.equal(new URL(links.at(-1)!.href).origin, origin, 'a link is a second way in to the same server');
@@ -1478,7 +1478,7 @@ test('incantation C169: Sign out ends the key, also on a page opened by a link, 
   assert.equal((await byKey()).status, 401);
 });
 
-test('incantation C169: Sign out ends its own key alone, also with a token that has ended, and the typed command ends all and a page that keeps none', async () => {
+test('incantation C171: Sign out ends its own key alone, also with a token that has ended, and the typed command ends all and a page that keeps none', async () => {
   const { origin, byKey, key, mod, signIn } = await serveKept();
   await mod({ open: { session: CHAT } });
   const { key: other } = (await (await signIn()).call('voice_keep')).data;
@@ -1514,7 +1514,7 @@ test('incantation C48: a page goes on with its lines when its chat comes back, a
   assert.deepEqual((await callAs(origin, token, 'voice_view')).given.data.lines.map(({ text }: { text: string }) => text), ['still here']);
 });
 
-test('incantation C169: a typed sign-out that could not be saved says so', async () => {
+test('incantation C171: a typed sign-out that could not be saved says so', async () => {
   const { place, mod } = await serveKept();
   const file = join(place.folder, 'page-keys.json');
   rmSync(file);
@@ -1522,7 +1522,7 @@ test('incantation C169: a typed sign-out that could not be saved says so', async
   assert.deepEqual(await mod({ signOut: { session: CHAT } }), { said: VOICE_PAGE_SAYS.signOutUnsaved });
 });
 
-test('incantation C169: a key whose end is not saved is not called ended until it is', async () => {
+test('incantation C171: a key whose end is not saved is not called ended until it is', async () => {
   const { place, origin, key, mod, signIn } = await serveKept();
   // Another browser's key keeps the port open.
   await mod({ open: { session: CHAT } });
@@ -1539,7 +1539,7 @@ test('incantation C169: a key whose end is not saved is not called ended until i
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).keys.length, 1);
 });
 
-test('incantation C169: a page that closed goes with the last key', async () => {
+test('incantation C171: a page that closed goes with the last key', async () => {
   const { mod, links, origin, key } = await serveKept();
   await mod({ open: { session: CHAT } });
   const { token } = (await ask(origin, '/sign-in', { code: links.at(-1)!.hash.slice(1) })).given;
@@ -1548,7 +1548,7 @@ test('incantation C169: a page that closed goes with the last key', async () => 
   await waitFor(async () => !(await isUp(origin)), 'the port is closed');
 });
 
-test('incantation C168: a page whose browser has gone silent keeps no key out', async t => {
+test('incantation C170: a page whose browser has gone silent keeps no key out', async t => {
   let now = Date.now();
   t.mock.method(Date, 'now', () => now);
   const { page, origin, byKey, on } = await serveKept();
@@ -1565,7 +1565,7 @@ test('incantation C168: a page whose browser has gone silent keeps no key out', 
   assert.equal((await callAs(origin, given.token, 'voice_view')).status, 200);
 });
 
-test('incantation C168: a page signed in by its key has nothing of the last link, and no phone may keep one', async () => {
+test('incantation C170: a page signed in by its key has nothing of the last link, and no phone may keep one', async () => {
   const { mod, origin, byKey, on, service, signIn } = await serveKept();
   await mod({ open: { session: CHAT, isInPane: true, setup: true } });
   await mod({ started: { session: CHAT } });
@@ -1582,7 +1582,7 @@ test('incantation C168: a page signed in by its key has nothing of the last link
   assert.deepEqual((await page.call('voice_view')).data.lines.map(({ text }: { text: string }) => text), ['a line of this chat']);
 });
 
-test('incantation C168: before a sign-in the standing port gives the same page to all, and refuses what no page of it asks', async () => {
+test('incantation C170: before a sign-in the standing port gives the same page to all, and refuses what no page of it asks', async () => {
   const { origin, key, page } = await serveKept();
   await ask(origin, '/leave', {}, { token: 'none' });
   const answer = await fetch(origin);
@@ -1597,7 +1597,7 @@ test('incantation C168: before a sign-in the standing port gives the same page t
   assert.ok((await page.call('voice_view')).data, 'none of it ended the page');
 });
 
-test('incantation C170: with the port busy no key is made, and the command says so; with the port changed every key ends', async () => {
+test('incantation C172: with the port busy no key is made, and the command says so; with the port changed every key ends', async () => {
   const { service, place, origin } = await serveKept();
   await service!.close();
   const other = net.createServer().listen(Number(new URL(origin).port), '127.0.0.1');
@@ -1619,7 +1619,7 @@ test('incantation C170: with the port busy no key is made, and the command says 
   assert.deepEqual(JSON.parse(readFileSync(join(place.folder, 'page-keys.json'), 'utf8')).keys, []);
 });
 
-test("incantation C170: a port that another program let go of is the page's again, with no chat asking", async t => {
+test("incantation C172: a port that another program let go of is the page's again, with no chat asking", async t => {
   const { service, place, origin } = await serveKept();
   await service!.close();
   const other = net.createServer().listen(Number(new URL(origin).port), '127.0.0.1');
@@ -1792,7 +1792,7 @@ test('claims 1 and 2, the page\'s half, in Chrome: the page opens the mic by its
   await tab.close();
 });
 
-test('incantation C168: in Chrome a page that a website opens signs in by its key, and takes no mic and ends no other page before a press', IN_CHROME, async t => {
+test('incantation C170: in Chrome a page that a website opens signs in by its key, and takes no mic and ends no other page before a press', IN_CHROME, async t => {
   const { mod, pipe, on, links } = await servePageMic();
   await mod({ open: { session: CHAT } });
   const { origin } = links.at(-1)!;
