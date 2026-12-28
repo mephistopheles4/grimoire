@@ -161,6 +161,9 @@ failed one from `asks-which-files` on all three votes. Sonnet passed the same
 reply, after failing two made-up ones that break the rule. A case cannot name
 its own judge, so the flag covers them all.
 
+The pass rule of `asks-which-files` was then made stricter. The case has passed
+once since, on 2026-12-27, for $0.08.
+
 The fourth case, `draws-what-the-code-does`, has a tag of its own,
 `groundtrack-shell`. It has passed once, in its only run with the setup below.
 Its agent draws a change, checks it and renders the page, so it also needs leave
