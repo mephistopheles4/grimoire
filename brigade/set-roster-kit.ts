@@ -30,11 +30,10 @@ import { expect, mock } from 'claude-code/testing'
 
 import { movesOf, namedMember, newCardMemory, readCardSessions, sessionOfCard } from './card-sessions.ts'
 import { mergeMarks, sha256Hex, shownDecisions, withArchive, withLeadFlags } from './decisions.ts'
-import { liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder } from './dispatch.ts'
+import { memberCards, memberOf, memberWord, readMembers, recordsFolder } from './dispatch.ts'
 import type { Member } from './dispatch.ts'
 import { WAKE_HEAD } from './lead-relay.ts'
 import { hmacSha256Hex, keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf, reportMessage } from './pane-key.ts'
-import { quickAction, quickDigest } from './quick.ts'
 import { RECORDED } from './recorded-stats.ts'
 import { commandNote, LEVEL3_ENDED_NOTE, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 import { answerFor, parsePrList, statRejection } from './roster.ts'
@@ -45,8 +44,8 @@ import { cardLook } from './view-model.mjs'
 import { formOf, watchedOf } from './prs.ts'
 import { VIEW_SCHEMA } from './view-shape.mjs'
 import { readByMod } from './watch-shape.ts'
-import type { ViewMember, ViewWatch } from './view-shape.mjs'
-import { cardPrs, cardRepo, drawnTitle, loosePulls, prRows, readCompactWindow, shownPulls, shownRows } from './view.ts'
+import type { ViewWatch } from './view-shape.mjs'
+import { cardPrs, cardRepo, drawnTitle, loosePulls, prRows, shownPulls, shownRows } from './view.ts'
 
 export const TOOL = 'mcp__grimoire__set_roster'
 export const OPEN_TOOL = 'mcp__ccd_window__open_session_in'
@@ -266,8 +265,6 @@ export type World = ReturnType<typeof makeFs> & {
   plant?: (key: string, value: any) => any
   /** The keys of the state writes that asked to last with the transcript (GRIM-523). */
   lasting: string[]
-  /** What the stand-in service read of the cards' sessions at each read: `live`, `warmth`, `meters` and `links`, each a list by card title. */
-  said: [string, string][]
   /** What the mod asked the stand-in service to open, and what it answers in place of opening it: a refusal, nothing, or a wait. */
   opens: string[]
   /** Every value the mod set, by key, as JSON. */
@@ -405,7 +402,6 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     usage: undefined as unknown,
     states: [] as [string, string][],
     lasting: [] as string[],
-    said: [] as [string, string][],
     opens: [] as string[],
     stepUsage: null as unknown,
     usageCalls: 0,
@@ -458,13 +454,13 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
   // The engine keeps a sessions folder; a test plants the files in it.
   w.dirs(`${CONFIG}${SEP}sessions`)
   w.dirs(CONFIG)
-  setup(w)
   // The clock, with the period of each timer the mod asks it for.
   w.clock = mock.clock(((event: any, ...rest: any[]) => {
     if (event !== 'clock.every') return (on as any)(event, ...rest)
     const own = rest.pop()
     return (on as any)(event, ...rest, ($: any, e: any, next: any) => (w.everies.push(e.ms), own($, e, next)))
   }) as any)
+  setup(w)
   const stat = async (_: unknown, e: any) => {
     if (w.holdStat) await new Promise<void>(res => { const before = w.releaseStat; w.releaseStat = () => { before(); res() } })
     // The host probes are answered from `w.probes`, before the Windows-shaped
@@ -716,7 +712,7 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
 }
 
 // A stand-in for the service's snapshot of a lead (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md), from its
-// mod's last report and what `gh` would print: the pull requests, the quick actions and each card's session and member, which are what the mod takes
+// mod's last report and what `gh` would print: the pull requests and each card's session and member, which are what the mod takes
 // from it, formed by the service's own rules in view.ts and card-sessions.ts. The sessions and records are read from this
 // world's files, as often as the service reads them. `leadRepo` is the repository of the lead's folder. What the service
 // asks `gh`, and how often, is tested in brigade/service/pulls.test.mts and members.test.mts.
@@ -736,7 +732,6 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
   }
   const memory = newCardMemory()
   const records = new Map()
-  const liveExtras = new Map<string, { now?: { label: string; since: number }; stage?: string; acts?: ViewMember['acts']; inTerminal?: number; settings?: string }>()
   let own: Member[] = []
   let readAt = -Infinity
   const readSessionsNow = async () => {
@@ -745,57 +740,9 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
     const folder = recordsFolder(CONFIG, { profile: HOME, home: HOME }, w.stat(`${CHECKOUT}${SEP}.git`) && CHECKOUT)
     if (folder !== undefined) {
       own = (await readMembers(folder, files as any, records)).members
-      liveExtras.clear()
-      for (const m of own) {
-        try {
-          const parsed = JSON.parse(await files.read(`${folder}${SEP}${m.id}.json`))
-          liveExtras.set(m.id, { now: parsed?.now, stage: parsed?.stage, acts: parsed?.acts, inTerminal: parsed?.inTerminal, settings: parsed?.settings })
-        } catch {
-          // Ignore unreadable or missing stand-in record files.
-        }
-      }
     }
     const cards: any[] = state.roster?.cards ?? []
     await readCardSessions(memory, cards, own, CONFIG, files as any).catch(() => undefined)
-    const compactAt = await readCompactWindow(CONFIG, files)
-    // A list that the test plants is what the service found in its place.
-    const found = [...memory.found]
-    const lists = {
-      live: cards.flatMap(c => {
-        const its = memory.found.get(c.title)
-        const said = its?.session ? { value: its.session.state, shown: its.session.name, move: its.move } : liveOf(c, own, w.clock.now())
-        return said ? [{ name: c.title, ...said }] : []
-      }),
-      warmth: found.flatMap(([name, { cache }]) => (cache ? [{ name, ...cache }] : [])),
-      meters: found.flatMap(([name, { meter }]) => (meter ? [{ name, ...meter }] : [])),
-      links: [...memory.links].map(([name, value]) => ({ name, value })),
-    }
-    const its = new Map(found)
-    for (const [key, list] of Object.entries(lists)) {
-      const planted: any = w.plant?.(key, list) ?? list
-      w.said.push([key, JSON.stringify(planted)])
-      if (planted === list) continue
-      const field = { live: 'session', warmth: 'cache', meters: 'meter' }[key] as string
-      for (const [title, one] of its) its.set(title, { ...one, [field]: undefined, ...(key === 'live' ? { move: undefined } : {}) })
-      for (const { name, ...one } of Array.isArray(planted) ? planted.filter(p => typeof p?.name === 'string') : []) {
-        its.set(name, { ...its.get(name), ...(key === 'live' ? { session: { state: one.value, name: one.shown ?? name }, move: one.move } : { [field]: { ...(key === 'meters' ? { compactAt } : {}), ...one } }) } as any)
-      }
-    }
-    memory.found = its
-  }
-  const shownMember = (m: Member, now: number) => {
-    const named = namedMember(m, now)
-    const extra = liveExtras.get(m.id)
-    return {
-      ...(extra?.settings !== undefined ? { settings: extra.settings } : {}),
-      member: {
-        ...named,
-        acts: extra?.acts ?? (m.chat === undefined ? [] : ['open' as const]),
-        ...(extra?.inTerminal !== undefined ? { inTerminal: extra.inTerminal } : {}),
-        ...(named.state === 'working' && extra?.now !== undefined ? { now: extra.now } : {}),
-        ...(named.isLive && extra?.stage !== undefined ? { stage: extra.stage } : {}),
-      },
-    }
   }
   let state: any
   let stateText = ''
@@ -862,14 +809,13 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
     const isDown = !w.isCold && [...wanted].map(([repo, numbers]) => lookedUp(repo, numbers)).includes(false)
     if (isPassDue()) readPass(now, wanted, stateOnCard)
     const [base, pinned, moves] = [known.get(w.leadRepo.toLowerCase()) ?? new Map<number, GhPr>(), [...(known.get(w.leadRepo.toLowerCase())?.values() ?? [])][0]?.repo ?? w.leadRepo, movesOf(cards, own, memory.found, now)]
-    const groups = prRows(cards, base, now, moves, known, pinned, loose)
+    const groups = prRows(cards, base, now, known, pinned, loose)
     const rows = [...groups.open, ...groups.draft, ...groups.merged, ...groups.closed].flatMap(r => r.stack ?? [r])
     return {
       cards: [...cards.map((c, i) => {
-        const quick = quickAction(c, { base, named: known, pinned }, moves)
         const member = memberOf(c, own, now)
-        return { title: drawnTitle(c.title), work: c.work, settings: c.settings, since: c.since, ...sessionOfCard(c, own, { known: memory.found, links: memory.links, moves, reports: state.reports, now }), ...(member ? shownMember(member, now) : {}), pulls: shownPulls(rows, c, i), ...(quick ? { quickAction: { ...quick, quickDigest: quickDigest(quick.action, c.title, quick.line) } } : {}) }
-      }), ...memberCards(cards, own, now).map(({ member, status }) => ({ title: member.name, work: member.issue ?? '', ...cardLook({ status, state: memberWord(member, now), isCard: false }), since: member.stateAt, ...shownMember(member, now) }))],
+        return { title: drawnTitle(c.title), since: c.since, ...sessionOfCard(c, own, { known: memory.found, moves, reports: [], now }), ...(member ? { member: namedMember(member, now) } : {}), pulls: shownPulls(rows, c, i) }
+      }), ...memberCards(cards, own, now).map(({ member, status }) => ({ title: member.name, ...cardLook({ status, state: memberWord(member, now), isCard: false }), since: member.stateAt, member: namedMember(member, now) }))],
       pullRequests: { ...shownRows(groups), ...(isDown ? { unavailable: true } : {}) },
       decisions: decisionsOf(chosen, now) ?? null,
       ...(w.isWatchless ? {} : { watch: { ...reading, dismissed: w.dismissed } }),
@@ -878,7 +824,7 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
   /** The snapshot, numbered by what it holds. */
   const snapshot = ({ epoch, version: _, ...wanted }: any) => {
     // Ages are told by the minute, so one made in this minute from the same answers still holds.
-    const from = JSON.stringify([stateText, Math.floor(w.clock.now() / 60000), w.ghOut, w.ghOutBy, w.ghOneBy, w.ghExit, w.leadRepo, w.isCold, w.dismissed, wanted, [...memory.found], [...memory.links], own, [...liveExtras]])
+    const from = JSON.stringify([stateText, Math.floor(w.clock.now() / 60000), w.ghOut, w.ghOutBy, w.ghOneBy, w.ghExit, w.leadRepo, w.isCold, w.dismissed, wanted, [...memory.found], own])
     if (from === madeFrom && !isPassDue()) return made
     madeFrom = from
     made = newSnapshot(wanted)

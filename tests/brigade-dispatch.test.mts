@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import type { Card } from '../brigade/types/index.d.ts';
 import type { DispatchRecord } from '../brigade/service/files.ts';
 
-const { chatLink, liveOf, memberCards, memberOf, memberWord, readMembers, recordsFolder, scopedMembers } = await import('../brigade/dispatch.ts');
+const { chatLink, memberCards, memberMove, memberOf, memberWord, readMembers, recordsFolder, scopedMembers } = await import('../brigade/dispatch.ts');
 const { openFiles } = await import('../brigade/service/files.ts');
 
 const NOW = Date.now();
@@ -159,26 +159,21 @@ test("a roster card takes its member's state when no session file can give one, 
   save({ name: 'silent', heartbeat: NOW - 3 * MINUTE });
   save({ name: 'claude', harness: 'claude-code', heartbeat: NOW - 3 * MINUTE });
   const { members } = await load();
-  const said = (title: string, status: Card['status'] = 'working') => liveOf({ title, status }, members, NOW);
-  assert.deepEqual(said('worker'), { value: 'waiting', move: 'waiting' });
-  assert.deepEqual(said('worker', 'done'), { value: 'waiting' });
-  assert.deepEqual(said('silent'), { value: 'not answering' });
+  const said = (title: string, status: Card['status'] = 'working') => memberMove({ title, status }, members, NOW);
+  const word = (name: string) => memberWord(members.find(m => m.name === name)!, NOW);
+  assert.deepEqual([word('worker'), said('worker'), said('worker', 'done')], ['waiting', 'waiting', undefined]);
   // The service runs a Claude Code member as any other (brigade-panel C34).
-  assert.deepEqual(said('claude'), { value: 'not answering' });
-  assert.equal(memberWord(members.find(m => m.name === 'claude')!, NOW), 'not answering');
+  assert.deepEqual([word('silent'), said('silent'), word('claude'), said('claude')], ['not answering', undefined, 'not answering', undefined]);
 });
 
 test('GRIM-292: a working or idle card whose member ended moves to that end, as the panel groups it (brigade-panel C41)', async () => {
   save({ name: 'ended', state: 'done' });
   save({ name: 'halted', state: 'stopped' });
   const { members } = await load();
-  const said = (title: string, status: Card['status']) => liveOf({ title, status }, members, NOW);
-  assert.deepEqual(said('ended', 'working'), { value: 'done', move: 'done' });
-  assert.deepEqual(said('ended', 'idle'), { value: 'done', move: 'done' });
-  assert.deepEqual(said('halted', 'idle'), { value: 'stopped', move: 'stopped' });
+  const said = (title: string, status: Card['status']) => memberMove({ title, status }, members, NOW);
+  assert.deepEqual([said('ended', 'working'), said('ended', 'idle'), said('halted', 'idle')], ['done', 'done', 'stopped']);
   // A card already finished keeps its own status.
-  assert.deepEqual(said('ended', 'done'), { value: 'done' });
-  assert.deepEqual(said('halted', 'done'), { value: 'stopped' });
+  assert.deepEqual([said('ended', 'done'), said('halted', 'done')], [undefined, undefined]);
 });
 
 test('GRIM-292: the pane keeps the members the panel keeps: its own, and one left behind that a card is about; with no list yet, all', async () => {
@@ -195,5 +190,5 @@ test('GRIM-292: the pane keeps the members the panel keeps: its own, and one lef
   // What the pane then draws: the two counts the panel draws, not the other lead's or the stray.
   const scoped = scopedMembers(cards, members, new Set([mine.id]), NOW);
   assert.deepEqual(memberCards(cards, scoped, NOW).map(({ member }) => member.name), ['mine']);
-  assert.deepEqual(liveOf({ title: 'carded', status: 'idle' }, scoped, NOW), { value: 'done', move: 'done' });
+  assert.equal(memberMove({ title: 'carded', status: 'idle' }, scoped, NOW), 'done');
 });

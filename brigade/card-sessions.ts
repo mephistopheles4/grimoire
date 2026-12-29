@@ -5,7 +5,7 @@
 // the tests of the mod make their stand-in service's snapshot by the same code.
 
 import {
-  harnessName, isLive, liveOf, memberOf, memberWord, transcriptOf, type Member,
+  harnessName, isLive, memberMove, memberOf, memberWord, transcriptOf, type Member,
 // @ts-ignore TS5097: Node needs the extension.
 } from './dispatch.ts'
 import {
@@ -13,7 +13,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 import {
-  drawnTitle, linkStep, listInstalls, MAX_NAME, MAX_TRANSCRIPT_BYTES, movesFrom, newFinder, newSummaryMemory, readCalls, readCompactWindow, readSessions, type Moves, type PollIo, type ReadMemory,
+  drawnTitle, linkStep, listInstalls, MAX_NAME, MAX_TRANSCRIPT_BYTES, newFinder, newSummaryMemory, readCalls, readCompactWindow, readSessions, type PollIo, type ReadMemory,
 // @ts-ignore TS5097: Node needs the extension.
 } from './view.ts'
 import { cardLook } from './view-model.mjs'
@@ -100,12 +100,15 @@ async function readLinks({ finder, links, linkFrom }: CardMemory, cards: readonl
 /** A report that came into the lead's chat, as the mod keeps it. */
 export type Said = { from: string; line: string; at: string }
 
+/** Where the cards move, by title. */
+export type Moves = ReadonlyMap<string, Move>
+
 /** Where each card moves: by its session, else by its member. */
 export const movesOf = (cards: readonly Card[], own: readonly Member[], known: SessionsOfCards | undefined, now: number): Moves =>
-  movesFrom(cards.flatMap(card => {
+  new Map(cards.flatMap(card => {
     const its = known?.get(card.title)
-    const said = its?.session ? { value: its.session.state, move: its.move } : liveOf(card, own, now)
-    return said ? [{ name: card.title, ...said }] : []
+    const move = its?.session ? its.move : memberMove(card, own, now)
+    return move === undefined ? [] : [[card.title, move] as const]
   }))
 
 /** What the snapshot says of one roster card's session. `links` is given where this computer can open one, and `canOpen` says that this card has one. */
