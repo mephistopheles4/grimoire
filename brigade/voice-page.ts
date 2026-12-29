@@ -6,7 +6,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './browser-panel.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { hostOs } from './mod/host.ts'
+import { isMac } from './mod/host.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { phoneSigner } from './mod/members.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -122,7 +122,7 @@ export async function opensInDefault($: EngineInterface): Promise<boolean> {
   // Without the pane every page opens there, so nothing is asked.
   if (!(await hasPane($))) return true
   // Claude Desktop gives the pane no mic, and on a Mac the listener's own mic kept hearing Claude's lines. This Mac rule goes once its echo removal works there.
-  return (await hostOs($)) === 'macos'
+  return await isMac($)
 }
 
 /** How long the chat says where the page went, ms: the browser may open behind the app. */

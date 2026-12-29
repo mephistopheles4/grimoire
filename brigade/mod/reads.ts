@@ -1,7 +1,6 @@
 // The mod's reads while its session leads or a page holds its seat: the timers and the
 // live poll of sessions and members.
 
-import { read } from 'claude-code'
 import type { EngineInterface, Timer } from 'claude-code'
 // @ts-ignore TS5097: Node needs the extension.
 import { readSessions } from '../view.ts'
@@ -57,7 +56,6 @@ let polling = false
 export let members: readonly Member[] = []
 export let membersUnread = false
 const recordMemory: RecordMemory = new Map()
-export let recordsAt: string | undefined
 // The quiet-member watch's times and the last poll's matched rows (brigade-panel
 // C13), in module memory only: a reload starts every window again.
 export const watch = newWatch()
@@ -111,7 +109,6 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     const scoped = scopedMembers(cards, records.members, shared.ownMembers, now)
     members = scoped
     membersUnread = !records.complete
-    recordsAt = folder
     // The quiet-member watch (brigade-panel C13): the send and receive hooks match
     // against this poll's rows, and a member that vanished or ended with no report since
     // the lead's last message hands the lead one fixed note, not awaited.

@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { quickAction } from '../quick.ts';
 import type { Card } from '../types';
-import { cardPrs, leadRepoOf, prRows, prRowsOf, pullsSaidBy } from '../view.ts';
+import { cardPrs, leadRepoOf, prRows, prUrl, pullsSaidBy } from '../view.ts';
 import { fakeGithub, pull } from './fake-github.mts';
 import type { Broken, Check, Github, Pull } from './fake-github.mts';
 import type { DispatchRecord } from './files.ts';
@@ -294,7 +294,7 @@ test('GRIM-287: a card on another host is named, and never brings that host or t
   assert.deepEqual([...new Set(repos().flat())], ['owner/other']);
   for (const { argv, options } of asked) assert.doesNotMatch(JSON.stringify([argv, options.env]), /gitlab|ghe\.example/);
   const { cards, answers } = pulls.look(APP, A);
-  const { open: rows } = prRows(cards, answers.base, Date.now(), undefined, answers.named, answers.pinned);
+  const { open: rows } = prRows(cards, answers.base, Date.now(), answers.named, answers.pinned);
   assert.deepEqual(rows.map(r => [r.c.title, r.number, r.detail.repo, r.href]), [
     ['far', '1', far, undefined], ['lists', '1', far, undefined], ['lists', '2', 'ghe.example/o/r', undefined], ['member', '4', 'gitlab.com/group/member', undefined], ['near', '3', 'owner/other', 'https://github.com/owner/other/pull/3'],
   ]);
@@ -365,7 +365,7 @@ test('claim 10, GRIM-509 C4: with nothing pinned a card takes the repository of 
   const now = pulls.look(APP, A);
   assert.deepEqual(seen[0], [APP, A]);
   assert.deepEqual(repos(), [['owner/repo']]);
-  assert.equal(prRows(now.cards, now.answers.base, Date.now(), undefined, now.answers.named).open[0]?.href, 'https://github.com/owner/repo/pull/1');
+  assert.equal(prRows(now.cards, now.answers.base, Date.now(), now.answers.named).open[0]?.href, 'https://github.com/owner/repo/pull/1');
   assert.deepEqual([now.answers.pinned, now.answers.base.size, now.cards[1]?.repo], [undefined, 0, undefined]);
   assert.deepEqual([...(now.answers.named?.get('owner/repo')?.keys() ?? [])], [1]);
   assert.equal(quickAction(cards[0]!, now.answers), undefined);
@@ -392,7 +392,7 @@ test('GRIM-509 C1: with a pinned repository, a card with no repository is looked
   assert.deepEqual(now.cards.map(each => each.repo), ['owner/member', undefined]);
   assert.deepEqual([[...now.answers.base.keys()], [...(now.answers.named?.get('owner/member')?.keys() ?? [])]], [[3], [1]]);
   assert.equal(quickAction(now.cards[1]!, now.answers)?.line, 'Merge PR #3 in owner/pinned.');
-  assert.equal(prRows(now.cards, now.answers.base, Date.now(), undefined, now.answers.named).open[0]?.href, 'https://github.com/owner/member/pull/1');
+  assert.equal(prRows(now.cards, now.answers.base, Date.now(), now.answers.named).open[0]?.href, 'https://github.com/owner/member/pull/1');
 });
 
 test('GRIM-509 C2: a repository the card or its pull request names wins over its member\'s', async t => {
@@ -505,9 +505,10 @@ for (const [elsewhere, age] of [['owner/other', 48 * 60 * MINUTE], ['gitlab.com/
     const isFar = (row: { cardTitle: string }) => row.cardTitle === 'far';
     const served = view.pullRequests.open.find(isFar);
     const saidOf = pullsSaidBy(view);
-    const drawn = prRowsOf(cards, undefined, saidOf).open.find(({ detail }) => isFar(detail));
-    assert.equal(served?.repo, elsewhere);
-    assert.deepEqual([drawn?.detail.repo, drawn?.href], [served?.repo, served?.url]);
+    const said = cardPrs(given.far).map((p, k) => saidOf(given.far, p, k));
+    // The page links to the member's repository or, on another host, to nothing.
+    assert.deepEqual([served?.repo, served?.url], [elsewhere, prUrl(elsewhere, '7')]);
+    assert.deepEqual(said.map(one => one?.repo), [elsewhere]);
     assert.equal(leadRepoOf(view), 'owner/repo');
     assert.deepEqual(cardPrs(given.near).map((p, k) => saidOf(given.near, p, k)?.repo), ['owner/repo', 'owner/repo']);
     // Merge would name the lead's own #7.

@@ -283,18 +283,19 @@ test('GRIM-850: two chats each have a page on the kept port, with its own lead, 
 
 // Holds brigade-panel C106.
 test('GRIM-850: a page left alone on the kept port gives way to the next link of its chat with no moment in which the port is closed', LIMIT, async () => {
-  let release = () => {};
+  let release: (() => void) | undefined;
   const { link, kept } = await serve({ answer: () => new Promise(done => (release = () => done({}))) });
   const first = await pageOf(link, chat(2));
   const held = assert.rejects(ask(kept, '/call', { token: first.token }), UNCONNECTED);
-  await until(async () => sidesAt(kept).length === 1, 'the call is held');
+  // Not its connection alone: a call that the server reads after the page has ended gets a refusal.
+  await until(async () => release !== undefined, 'the call is held');
   const waits = await hold(kept);
   const second = await link(chat(2));
   await comes(held, 'the call of the page that ended is cut');
   assert.equal(waits.socket.destroyed, false, 'the server is the same one');
   await signIn(second);
   waits.socket.destroy();
-  release();
+  release?.();
 });
 
 // Holds brigade-panel C106.

@@ -13,8 +13,6 @@ import { engineAnswer } from '../start-run.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { ENVELOPE as STOP_ENVELOPE } from '../stop.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { hostTold } from './host.ts'
-// @ts-ignore TS5097: Node needs the extension.
 import { offered } from './level.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { members, membersUnread } from './reads.ts'
@@ -77,8 +75,6 @@ export async function stopMember($: EngineInterface, e: Record<string, unknown>)
   // A member id in bgId (GRIM-298) is not a job id: with no record it has no member, as below.
   if (member === undefined && card.bgId !== undefined && !isMemberId(card.bgId)) return refuseStop(BG_ONLY, BG_ONLY_NEXT)
   if (member === undefined) return refuseStop('member: no member of the Brigade service is on this card', "Call again with the title of a member's card, or tell the owner.")
-  // Nothing is asked of the service while the host can't be told, as for the start.
-  if (!(await hostTold($))) return refuseStop('host: the host could not be told, so nothing is stopped', AGAIN_NEXT)
   const server = await $.mcp.connect('brigade').catch(() => undefined)
   if (server === undefined || !server.isConnected) return refuseStop(NOT_CONNECTED.refused, NOT_CONNECTED.next)
   const answer = await Promise.resolve($.mcp.call(server.server, 'stop', { member: member.id })).catch(() => undefined)

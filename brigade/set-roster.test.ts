@@ -297,15 +297,14 @@ test("a call that outlasts the hook's budget is answered by the engine's .catch,
   const first = call($, GOOD)
   const second = call($, { cards: [card('gamma')], todos: [] })
   await w.clock.settle()
-  // A start, in the same stretch of real time: the first is held at the host rule, so the second waits in the queue of
+  // A start, in the same stretch of real time: the first is held at the ask for the lead's id, so the second waits in the queue of
   // starts. The stop's own .catch has no test: the engine counts no time spent in a call of its own, and a stop waits
   // on nothing else.
-  let releaseHost = () => {}
-  w.holdHost = new Promise<void>(res => (releaseHost = res))
-  const osAsked = w.osAsked
+  let releaseLead = () => {}
+  w.holdLead = new Promise<void>(res => (releaseLead = res))
   const firstStart = startTool($, { name: 'one' })
   const secondStart = startTool($, { name: 'two' })
-  await settleUntil(() => w.osAsked > osAsked)
+  await settleUntil(() => w.leadAsks > 0)
   // The decision log's catch, in the same stretch of real time: the last of these waits behind the others, whose
   // look at the disk is held.
   w.holdStat = true
@@ -325,8 +324,8 @@ test("a call that outlasts the hook's budget is answered by the engine's .catch,
   await first
   await w.clock.settle()
   expect(w.log.filter(l => l.startsWith('write ') && l.includes('gamma'))).toEqual([])
-  w.holdHost = undefined
-  releaseHost()
+  w.holdLead = undefined
+  releaseLead()
   await firstStart
   // The third start has its turn after the second, so by its answer the second had its turn too.
   expect((await startTool($, { name: 'three' })).ok).toBe(true)

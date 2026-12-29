@@ -1,7 +1,6 @@
 import { describe, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { MAC_PROBE, asProbe } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
 import { BROWSER_SAYS } from './browser-panel.ts'
 import { hiddenFile, levelsFile, startFile } from './mic-view.ts'
@@ -18,6 +17,8 @@ import { NO_HOLDER } from './voice-relay.ts'
 /** What the service says once every kept sign-in has ended. */
 const SIGNED_OUT = 'Every kept sign-in has ended.'
 const ON_WINDOWS = /^file:\/\/\/[A-Za-z]:/.test(import.meta.url)
+// macOS' own version file. On Windows the engine hands the hook a Unix path under the current drive, with `\` for `/`.
+const MAC_FILE = /^(?:[A-Za-z]:)?[\\/]System[\\/]Library[\\/]CoreServices[\\/]SystemVersion\.plist$/
 const SEP = ON_WINDOWS ? '\\' : '/'
 const HOME = ON_WINDOWS ? 'C:\\Work\\owner' : '/work/owner'
 const CONFIG = `${HOME}${SEP}.claude`
@@ -80,7 +81,7 @@ function world(on: On, { hasPane = false } = {}) {
     paneKey: undefined as string | undefined, // the key the service gives this connection
   }
   w.clock = mock.clock(on)
-  on('env.get', (_$, e: any) => ({ value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : e.name === 'PATH' ? SAFE_PATH : e.name === 'OS' && ON_WINDOWS && !w.isMac ? 'Windows_NT' : undefined }))
+  on('env.get', (_$, e: any) => ({ value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : e.name === 'PATH' ? SAFE_PATH : undefined }))
   on('session.id', () => ({ value: w.sid }) as any)
   on('classic.SessionStart', () => ({}))
   on('session.start', (_$, e: any) => ({ cwd: e.cwd }))
@@ -94,7 +95,7 @@ function world(on: On, { hasPane = false } = {}) {
     w.files.set(e.path, String(e.text))
     return { value: undefined } as any
   })
-  on('fs.stat', (_$, e: any) => (w.isMac && asProbe(e.path) === MAC_PROBE ? { value: { kind: 'file', path: e.path } } : { deny: 'ENOENT: no such file or directory' }) as any)
+  on('fs.stat', (_$, e: any) => (w.isMac && MAC_FILE.test(e.path) ? { value: { kind: 'file', path: e.path } } : { deny: 'ENOENT: no such file or directory' }) as any)
   on('store.get', (_$, e: any) => ({ value: w.store.get(e.key) }) as any)
   on('store.set', (_$, e: any) => {
     w.store.set(e.key, e.value)

@@ -1,10 +1,9 @@
 
 import type { EngineInterface } from 'claude-code'
-import type { Card } from '../types'
 // @ts-ignore TS5097: Node needs the extension.
-import { leadRepoOf, pullsSaidBy, sessionsSaidBy } from '../view.ts'
+import { leadRepoOf, pullsSaidBy } from '../view.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import type { Moves, PullsSaid } from '../view.ts'
+import type { PullsSaid } from '../view.ts'
 import type { View as LeadView } from '../view-shape.mjs'
 // @ts-ignore TS5097: Node needs the extension.
 import { lookOf, signLook } from '../owner-waits.ts'
@@ -29,24 +28,18 @@ import { askPane, askPaneKey, isKeyRefusal, keyGone, paneKey } from './key.ts'
 
 /** The last snapshot of this lead, kept while the service does not answer. */
 export let leadView: LeadView | undefined
-/** The session whose report that snapshot is of: a clear or a resume moves to another. */
-export let viewSid: string | undefined
 /** What it says of each pull request of a card. */
 export let saidOf: PullsSaid = pullsSaidBy(undefined)
-/** Why there is none newer. A mod that holds no key is told by `keyLack`. */
-export let viewLack: 'no answer' | 'other version' | undefined
 /** Between two asks, and after one that nobody answered. The service holds each for up to 20 s. */
 const LOOK_GAP_MS = 1000
 const LOOK_AGAIN_MS = 5000
 
-function takeView(view: LeadView | undefined, lack: typeof viewLack) {
+function takeView(view: LeadView | undefined) {
   leadView = view
-  viewSid = shared.keptSid
   const repo = view && leadRepoOf(view)
   // The first one given holds for the session: a member can change the folder's `origin`, and the service reads it again after a restart.
   shared.watchedRepo ??= repo
   saidOf = pullsSaidBy(view, shared.watchedRepo)
-  viewLack = lack
 }
 
 /** The asks for the snapshot by their number, and the newest one whose answer was taken: one that comes after a newer one's says nothing. */
@@ -58,7 +51,7 @@ async function lookOnce($: EngineInterface, live: () => boolean, isNow = false):
   const key = paneKey
   if (key === undefined) {
     // What was drawn before the key was lost gets no newer.
-    if (leadView !== undefined && (shared.keyLack === 'lost' || shared.keyLack === 'refused')) takeView(undefined, viewLack)
+    if (leadView !== undefined && (shared.keyLack === 'lost' || shared.keyLack === 'refused')) takeView(undefined)
     return false
   }
   const mine = ++asks
@@ -69,20 +62,17 @@ async function lookOnce($: EngineInterface, live: () => boolean, isNow = false):
   takenAsk = mine
   if (typeof got === 'string') {
     const answer = lookOf(got)
-    if (answer === undefined) viewLack = 'no answer'
-    else if (answer === 'unchanged') [viewLack, viewSid] = [undefined, shared.keptSid]
-    else if (answer === 'other version') takeView(undefined, answer)
-    else takeView(answer, undefined)
+    if (answer === undefined) return false
+    if (answer === 'other version') {
+      takeView(undefined)
+      return false
+    }
+    if (answer !== 'unchanged') takeView(answer)
     // Not awaited: the watch holds up no ask. An answer that says nothing new still tells it that the service is there.
-    if (viewLack === undefined && leadView?.watch) void takeWatch($, live, leadView.watch).catch(() => undefined)
-    return answer !== undefined && answer !== 'other version'
+    if (leadView?.watch) void takeWatch($, live, leadView.watch).catch(() => undefined)
+    return true
   }
-  if (got !== undefined && isKeyRefusal(got.refused)) {
-    if (paneKey === key) await keyGone($)
-    return false
-  }
-  // Also when the service holds no report of this lead, as after it started again: the list of what waits tells that, and the next tick reports.
-  viewLack = 'no answer'
+  if (got !== undefined && isKeyRefusal(got.refused) && paneKey === key) await keyGone($)
   return false
 }
 
@@ -115,7 +105,3 @@ export async function startFollowing($: EngineInterface, live: () => boolean) {
   await reportLead($)
   if (live()) await followLead($, live)
 }
-
-// Where the snapshot has cards that is not their status (a move to idle or to an
-// end, or a member that failed or is not answering), by card title.
-export const movesOf = (cards: readonly Card[]): Moves => sessionsSaidBy(leadView, cards).moves

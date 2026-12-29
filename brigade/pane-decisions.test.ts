@@ -1,7 +1,7 @@
 
 import { expect } from 'claude-code/testing'
 import {
-  browserPress, browserService, typedBrowser,   added, BG_ID, BRIGADE, brigade, call, callAt, card, DECISIONS, decisionsPane, DESKTOP, FILE, flagMark, flagPane, FULL, GOOD, grouped, idRow, kept, LAUNCH, liveRows, load, loads, LOG, logText, MARKS, marksText, MID, MINUTE, NOT_OFFERED, OWN_MARKS, ownMarks, pane, PEER, PEER_MARKS, poll, putRecord, readsOf, READY, rosterOffers, S1, seed, SEEDED, SEP, SERVICE_RECORDS, SESSIONS, SID, SKILL_TEXT, start, TRANSCRIPT, world,
+  browserPress, browserService, typedBrowser,   added, BRIGADE, brigade, call, card, DECISIONS, decisionsPane, FILE, flagMark, flagPane, GOOD, idRow, kept, liveRows, load, loads, LOG, logText, MARKS, marksText, NOT_OFFERED, OWN_MARKS, ownMarks, pane, PEER, PEER_MARKS, poll, readsOf, READY, rosterOffers, S1, seed, SEEDED, SEP, SESSIONS, SID, SKILL_TEXT, start, TRANSCRIPT, world,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -16,82 +16,16 @@ import { test } from './test-kit.ts'
 // cannot be read, draws one fixed line and no row from that file.
 const S2 = 'bbbbbbbb-1111-4222-8333-444444444444'
 const claudeRuns = (w: World) => w.procs.filter(p => p[0] === 'claude').length
-const lastLive = (w: World) => JSON.parse(w.said.filter(([k]) => k === 'live').at(-1)?.[1] ?? '[]')
 
-test('the live state follows the session files at every poll, and the mod never runs claude agents', async ($, on) => {
+test('the mod never runs claude agents, whatever its polls find in the sessions folder', async ($, on) => {
   const w = await pane(on, $, 'desktop', w => liveRows(w, [{ name: 'alpha', status: 'busy', sessionId: S1, cwd: 'C:\\work' }]))
-  expect(lastLive(w)).toEqual([{ name: 'alpha', value: 'busy', shown: 'alpha' }])
-  liveRows(w, [{ name: 'alpha', status: 'idle', sessionId: S1, cwd: 'C:\\work' }])
-  await w.clock.advance(10000)
-  await w.clock.settle()
-  expect(lastLive(w)).toEqual([{ name: 'alpha', value: 'idle', shown: 'alpha', move: 'idle' }])
   await w.clock.advance(300000)
-  await w.clock.advance(300000)
-  await w.clock.settle()
-  expect(claudeRuns(w)).toBe(0)
-  // A session that ended took its file with it.
   liveRows(w, [])
   await w.clock.advance(10000)
-  await w.clock.settle()
-  expect(lastLive(w)).toEqual([])
-})
-
-test('a session file that fails its check leaves its card the roster\'s own word, and the good file still draws', async ($, on) => {
-  const w = await pane(on, $, 'desktop', w =>
-    liveRows(w, [
-      { name: 'alpha', status: 'busy', sessionId: S1, cwd: 'C:\\work' },
-      { name: 'beta', status: 'idle', sessionId: S2, cwd: 'C:\\work' },
-    ]),
-  )
-  w.put(`${SESSIONS}${SEP}101.json`, { type: 'file', data: { text: '{"name":"beta","status":' } })
-  await w.clock.advance(10000)
-  await w.clock.settle()
-  expect(lastLive(w)).toEqual([{ name: 'alpha', value: 'busy', shown: 'alpha' }])
-  w.put(`${SESSIONS}${SEP}101.json`, { type: 'file', data: { text: JSON.stringify({ name: 'beta', status: 'idle', sessionId: S2 }) } })
-  await w.clock.advance(10000)
-  await w.clock.settle()
-  expect(lastLive(w)).toEqual([{ name: 'alpha', value: 'busy', shown: 'alpha' }, { name: 'beta', value: 'idle', shown: 'beta', move: 'idle' }])
-})
-
-test('a sessions folder that cannot be read leaves each card what was last known of its session', async ($, on) => {
-  const w = await pane(on, $, 'desktop', w => liveRows(w, [{ name: 'alpha', status: 'busy', sessionId: S1, cwd: 'C:\\work' }]))
-  const known = lastLive(w)
-  w.drop(`${SESSIONS}${SEP}100.json`)
-  w.drop(`${SESSIONS}${SEP}100.0123abcd.key`)
   w.drop(SESSIONS)
-  await w.clock.advance(10000)
+  await w.clock.advance(300000)
   await w.clock.settle()
-  expect(known).toEqual([{ name: 'alpha', value: 'busy', shown: 'alpha' }])
-  expect(lastLive(w)).toEqual(known)
   expect(claudeRuns(w)).toBe(0)
-})
-
-// brigade-panel C34: a Claude Code member that no session file names, drawn from its
-// dispatch record, with its figures and its Remote Control link from the transcript its record's session id names.
-const CC_SESSION = '12121212-3434-4565-8787-909090909090'
-
-test("a Claude Code card that a session file names takes that row's transcript for its meters, not the one its record names", async ($, on) => {
-  const w = world(on, w => {
-    w.dirs(BRIGADE)
-    w.dirs(SERVICE_RECORDS)
-    w.put(FILE, { type: 'file', data: { text: JSON.stringify({ cards: [card('cc-member', { settings: '' })], todos: [] }) } })
-  })
-  w.dirs(LAUNCH)
-  const now = w.clock.now()
-  // The row's transcript has two calls in the last half hour, the record's one.
-  w.put(`${LAUNCH}${SEP}${MID}.jsonl`, { type: 'file', data: { text: `${callAt(now - 2 * MINUTE)}\n${callAt(now - MINUTE)}\n`, mtimeMs: now } })
-  w.put(`${LAUNCH}${SEP}${CC_SESSION}.jsonl`, { type: 'file', data: { text: `${callAt(now - MINUTE)}\n`, mtimeMs: now } })
-  liveRows(w, [{ name: 'cc-member', status: 'idle', sessionId: MID, cwd: 'C:\\work' }])
-  putRecord(w, 1, { name: 'cc-member', harness: 'claude-code', state: 'idle', session: CC_SESSION, worktree: 'C:\\work' })
-  await start($)
-  await brigade($)
-  await w.clock.settle()
-  await w.clock.advance(10000)
-  await w.clock.settle()
-  const meters = JSON.parse(w.said.filter(([k]) => k === 'meters').at(-1)?.[1] ?? '[]')
-  expect(meters.map((x: any) => x.name)).toEqual(['cc-member'])
-  // Each call is 1,306 new tokens: two of them are the row's.
-  expect(meters[0].burn.reduce((sum: number, tokens: number) => sum + tokens, 0)).toBe(2 * 1306)
 })
 
 test('the mod keeps nothing from a session file but the name and status: no socket, bridge id or folder in any value it set', async ($, on) => {
@@ -107,24 +41,11 @@ test('the mod keeps nothing from a session file but the name and status: no sock
 // --- #358: a card finds its session by id, and the mod moves a card up -------------
 const BG_JOB = 'ffffffff'
 
-test('a card the head chef marked done stays where it is whatever its session file says', async ($, on) => {
-  const w = await grouped(on, $, { cards: [card('alpha', { status: 'done', desktopId: DESKTOP })], todos: [] })
-  liveRows(w, [idRow({ status: 'waiting', waitingFor: 'input needed' })])
-  await poll(w)
-  expect(lastLive(w)[0].move).toBeUndefined()
-  expect(w.said.filter(([k]) => k === 'live').length).toBeGreaterThan(0)
-})
-
-test('what is said of the sessions holds entries only for roster cards and no id from a session file', async ($, on) => {
+test('no value the mod set holds a session that is on no card, or an id from a session file', async ($, on) => {
   const w = await pane(on, $, 'desktop', w => liveRows(w, [idRow({ jobId: BG_JOB, bridgeSessionId: 'session_X' }), idRow({ name: 'Not a card', sessionId: S2, hostSessionId: 'local_aaaa' })]))
-  expect(lastLive(w)).toEqual([{ name: 'alpha', value: 'busy', shown: FULL }])
-  for (const [k, v] of w.states) for (const piece of [BG_JOB, 'session_X', 'Not a card', 'C:\\\\work']) expect(`${k} ${v}`.includes(piece)).toBe(false)
-  for (const [k, v] of w.said.filter(([k]) => k === 'live')) expect(`${k} ${v}`.includes(DESKTOP)).toBe(false)
-})
-
-test('a background card is found by its job id and shows the session\'s name, live word and link source', async ($, on) => {
-  const w = await pane(on, $, 'desktop', w => liveRows(w, [{ name: 'a bg job', status: 'idle', sessionId: BG_ID, cwd: 'C:\\work', jobId: 'ab12cd34' }]))
-  expect(lastLive(w)).toEqual([{ name: 'gamma', value: 'idle', shown: 'a bg job', move: 'idle' }])
+  for (const [k, v] of w.states) for (const piece of [BG_JOB, 'session_X', 'Not a card', 'local_aaaa', 'C:\\\\work']) expect(`${k} ${v}`.includes(piece)).toBe(false)
+  // The file of the session with no card was read.
+  expect(w.log.some(l => l.startsWith('read ') && l.endsWith(`${SEP}101.json`))).toBe(true)
 })
 
 // --- the session leads when the head-chef skill loads (#376, GRIM-678) ----------

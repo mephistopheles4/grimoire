@@ -13,7 +13,9 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { cardPrs, isIdle, prAnswer, type CardPr, type Moves } from './view.ts'
+import { cardPrs, prAnswer } from './view.ts'
+import { cardLook } from './view-model.mjs'
+import type { Moves } from './card-sessions.ts'
 
 /** A title that may be built into a line: whole-string, no space. The pull request and quiet notes still use it. */
 export const TITLE = /^(?!.*\p{Default_Ignorable_Code_Point})[\p{L}\p{M}\p{N}._-]{1,80}$/u
@@ -44,18 +46,13 @@ const safeRepo = (repo: unknown): repo is string =>
 /** The action a card shows, or undefined: the first rule that matches wins: Ask, then Merge, then Clean up.
  *  The draw and the press both call this one function. */
 export function quickAction(c: unknown, answers: QuickAnswers, moves?: Moves): QuickAction | undefined {
-  return quickActionOf(c, p => prAnswer(p, answers.base, answers.named), answers.pinned, moves)
-}
-
-/** The same, from what is known of each of the card's pull requests: only one that `gh` answered for has a state. */
-export function quickActionOf(c: unknown, answerOf: (p: CardPr, k: number) => { number: number; state?: string; repo?: string } | undefined, pinned: string | undefined, moves?: Moves): QuickAction | undefined {
   if (!isRecord(c) || typeof c.title !== 'string' || !QUICK_TITLE.test(c.title)) return undefined
   const title = quoted(c.title)
-  if (isIdle(c, moves)) {
+  if (cardLook({ status: c.status, move: moves?.get(c.title), isCard: true }).word === 'idle') {
     return { action: 'ask', label: 'Ask lead', line: `What does ${title} need from me?` }
   }
   // GRIM-415: each of the card's pull requests with gh's answer; one gh has not answered may be open.
-  const prs = cardPrs(c).map((p, k) => ({ p, answer: answerOf(p, k) }))
+  const prs = cardPrs(c).map(p => ({ p, answer: prAnswer(p, answers.base, answers.named) }))
   const isEnded = ({ answer }: { answer?: { state?: string } }) => answer?.state === 'merged' || answer?.state === 'closed'
   const live = prs.filter(one => !isEnded(one))
   // A card that names a pull request the check refused is not known to be finished.
@@ -64,7 +61,7 @@ export function quickActionOf(c: unknown, answerOf: (p: CardPr, k: number) => { 
   // Merge: exactly one not ended, in the base repository, and every other known ended.
   if (c.status === 'done' && isWhole && live.length === 1 && live[0]?.p.repo === undefined) {
     const answer = live[0]?.answer
-    if (answer?.state === 'open' && pinned !== undefined && answer.repo === pinned && safeRepo(answer.repo) && Number.isInteger(answer.number) && answer.number > 0) {
+    if (answer?.state === 'open' && answers.pinned !== undefined && answer.repo === answers.pinned && safeRepo(answer.repo) && Number.isInteger(answer.number) && answer.number > 0) {
       return { action: 'merge', label: 'Merge', line: `Merge PR #${answer.number} in ${answer.repo}.` }
     }
   }
