@@ -36,7 +36,7 @@ import { WAKE_HEAD } from './lead-relay.ts'
 import { hmacSha256Hex, keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf, reportMessage } from './pane-key.ts'
 import { RECORDED } from './recorded-stats.ts'
 import { commandNote, LEVEL3_ENDED_NOTE, LEVEL3_PRESSED_NOTE } from './reminder.ts'
-import { answerFor, parsePrList, statRejection } from './roster.ts'
+import { answerFor, prsOf, statRejection } from './roster.ts'
 import type { GhPr } from './roster.ts'
 import { folderRefusal, originRefusal } from './start-run.ts'
 import { nameKnown, resolveProgram, worktreeFolder } from './start.ts'
@@ -188,16 +188,8 @@ export function makeFs() {
 
 export const ENOENT = RECORDED.rejections.missing.replace(/^.*\) /, '')
 
-export const WINDOWS = { OS: 'Windows_NT', SystemRoot: 'C:\\Windows', windir: 'C:\\Windows' }
 export const FAKE_APPDATA = 'C:\\fake\\AppData\\Roaming'
-export const MAC_PROBE = '/System/Library/CoreServices/SystemVersion.plist'
-export const LINUX_PROBE = '/usr/bin/xdg-open'
-export const PROBES = [MAC_PROBE, LINUX_PROBE]
-export const asProbe = (path: string) => PROBES.find(p => p === path.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/'))
 export const OPENERS = ['explorer.exe', '/usr/bin/open', '/usr/bin/xdg-open']
-// A probe's answer: a stat as the engine gives it, or a rejection's message.
-export type Probe = { kind: 'file' | 'dir' | 'other'; size: number; mtimeMs: number; isLink: boolean } | { reject: string }
-export const A_FILE: Probe = { kind: 'file', size: 1, mtimeMs: 0, isLink: false }
 
 export type World = ReturnType<typeof makeFs> & {
   open: boolean
@@ -245,10 +237,8 @@ export type World = ReturnType<typeof makeFs> & {
   leadId?: string
   /** How many times the mod asked for its lead's id. */
   leadAsks: number
-  /** While set, the engine's answer for the OS variable, which the host rule asks inside a start's queue turn, waits on it. */
-  holdHost?: Promise<void>
-  /** How many times the engine was asked for the OS variable. */
-  osAsked: number
+  /** While set, the answer for the lead's id, which a start asks for inside its queue turn, waits on it. */
+  holdLead?: Promise<void>
   /** What the service says of this chat's copy, for the mod. */
   copy: Record<string, unknown>
   /** The service's answer to a call for Waiting on you by the pane's key: an object said as JSON, a string refused. With none, every such call is refused. */
@@ -258,7 +248,6 @@ export type World = ReturnType<typeof makeFs> & {
   paneCalls: any[]
   procs: string[][]
   env: Record<string, string>
-  probes: Record<string, Probe>
   order: string[]
   usage: unknown
   /** Another plugin that rewrites the mod's state as it is set, as row 15 names. */
@@ -395,9 +384,7 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     leadAsks: 0,
     procs: [] as string[][],
     // APPDATA (a made-up path) names the owner's own gh folder for the mod's gh runs (GRIM-204).
-    env: { ...WINDOWS, APPDATA: FAKE_APPDATA, [ON_WINDOWS ? 'USERPROFILE' : 'HOME']: HOME } as Record<string, string>,
-    osAsked: 0,
-    probes: {} as Record<string, Probe>,
+    env: { APPDATA: FAKE_APPDATA, [ON_WINDOWS ? 'USERPROFILE' : 'HOME']: HOME } as Record<string, string>,
     order: [] as string[],
     usage: undefined as unknown,
     states: [] as [string, string][],
@@ -463,17 +450,6 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
   setup(w)
   const stat = async (_: unknown, e: any) => {
     if (w.holdStat) await new Promise<void>(res => { const before = w.releaseStat; w.releaseStat = () => { before(); res() } })
-    // The host probes are answered from `w.probes`, before the Windows-shaped
-    // file system. On Windows the engine hands the hook an absolute Unix path
-    // resolved under the current drive's root, so a probe is known by its path
-    // with the drive letter dropped and its separators made `/`.
-    const probe = asProbe(e.path)
-    if (probe !== undefined) {
-        const p = w.probes[probe]
-      if (p === undefined) return { deny: ENOENT }
-      if ('reject' in p) return { deny: p.reject }
-      return { value: p }
-    }
     if (e.isService !== true) w.log.push(`stat ${e.path}`)
     const s = w.stat(e.path)
     return s === undefined ? { deny: ENOENT } : { value: e.resolve ? s : { ...s, realPath: undefined } }
@@ -656,10 +632,6 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     return { value: w.tools as ToolInfo[] }
   })
   on('env.get', async ($, e: any) => {
-    if (e.name === 'OS') {
-      w.osAsked += 1
-      await w.holdHost
-    }
     return { value: Object.hasOwn(w.env, e.name) ? w.env[e.name] : undefined }
   })
   on('mcp.connect', ($, e: any) => ({ value: w.isServed && e.server === 'brigade' ? { isConnected: true, server: BRIGADE_SERVER } : { isConnected: false, reason: 'failed', message: 'SECRET' } }) as any)
@@ -674,6 +646,7 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
       // The mod asks for its lead's id before a start (brigade-panel C47).
       if (e.tool === 'status' && JSON.stringify(e.args) === '{"engine":{"lead":true}}') {
         w.leadAsks++
+        await w.holdLead
         return { value: { content: [{ type: 'text', text: JSON.stringify(w.leadId === undefined ? {} : { leadId: w.leadId }) }], isError: false } }
       }
       if (e.args.engine?.pane !== undefined) {
@@ -753,10 +726,7 @@ export function snapshotStandIn(w: World, on: Record<'stat' | 'read' | 'list' | 
   /** By repository, the last answer, which stays while `gh` gives none. */
   const known = new Map<string, ReadonlyMap<number, GhPr>>()
   const lookedUp = (repo: string, numbers: readonly number[]) => {
-    const read = (stdout: string) => {
-      const listed = w.ghExit !== 0 ? undefined : parsePrList(stdout)
-      return listed !== undefined && 'value' in listed ? answerFor(repo, listed.value) : undefined
-    }
+    const read = (stdout: string) => (w.ghExit !== 0 ? undefined : answerFor(repo, prsOf(JSON.parse(stdout))))
     const listed = read(repo === w.leadRepo ? w.ghOut : (w.ghOutBy[repo] ?? w.ghOut))
     if (listed === undefined) return false
     known.set(repo, new Map([...listed, ...numbers.filter(n => !listed.has(n)).flatMap(n => [...(read(w.ghOneBy[n] ?? '[]') ?? [])])]))
@@ -987,8 +957,6 @@ export async function pane(on: On, $: any, surface: 'terminal' | 'desktop' = 'de
 export const answer = (text: unknown, isError: unknown = false, type = 'text') => ({ value: { content: [{ type, text }], isError } })
 export const BG_ID = '99999999-8888-7777-6666-555555555555'
 
-// A Unix host has HOME, which names the owner's own gh folder (GRIM-204); a made-up path.
-export const UNIX_HOME = { HOME: '/fake/home' }
 // Every status, out of group order, so the groups have to sort them.
 export const ALL = {
   cards: [
@@ -1379,8 +1347,7 @@ export async function startWorld(on: On, $: any, planted: unknown = undefined, o
     w.put(exe('git'), { type: 'file', data: { text: '' } })
     liveRows(w, [{ name: LEAD_NAME, status: 'idle', sessionId: SID, cwd: 'C:\\work' }])
   })
-  w.env = ON_WINDOWS ? { ...WINDOWS, PATH: BIN, USERPROFILE: 'C:\\src' } : { PATH: BIN, HOME: '/src' }
-  if (!ON_WINDOWS) w.probes = { [LINUX_PROBE]: A_FILE }
+  w.env = ON_WINDOWS ? { PATH: BIN, USERPROFILE: 'C:\\src' } : { PATH: BIN, HOME: '/src' }
   const out: Out = { origin: asRun(ORIGIN_OK) }
   w.procHook = async (e: any) => (e.argv[0] === exe('git') ? out.origin : undefined)
   // With no offer, the session start's own offer fails (GRIM-346: every session start offers the tools).

@@ -12,9 +12,9 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { nextRenewSecret, renewMessage } from '../pane-key.ts'
 import { NO_SERVICE } from '../start-run.ts'
 import { copyPrint, isNewer, newerCopy } from './copies.ts'
-import { DEPS_INSTALL_MS } from './deps.ts'
 import { isTestCopy, MEMBER_VARIABLE, ownPlace, VERSION, versionAt } from './names.ts'
 import type { Place } from './names.ts'
+import { INSTALL_MS } from './package-install.ts'
 import { clientName, clientVersion, hostOf, offersRoots, onLines, parse, send, showsPages } from './wire.ts'
 import type { Host } from './wire.ts'
 
@@ -70,7 +70,7 @@ const GREETING_MS = 5000
 /** How long a started service gets before the shim starts another. If both run, the one without the pipe exits. */
 const START_AGAIN_MS = 5000
 /** How long a shim waits while a live service reports it is preparing pinned dependencies. */
-const PREPARE_MS = DEPS_INSTALL_MS + GREETING_MS
+const PREPARE_MS = INSTALL_MS + GREETING_MS
 const RETRY_MS = 50
 
 class ServiceRefused extends Error {}

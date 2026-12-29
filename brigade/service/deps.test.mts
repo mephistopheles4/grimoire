@@ -7,7 +7,7 @@ import { after, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,6 +26,7 @@ import {
 } from './deps.ts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
+import { installPackages } from './package-install.ts';
 import { runShim } from './shim.ts';
 import { connect } from './stand-in.mts';
 import { openMcpConnection } from './tools.ts';
@@ -189,6 +190,44 @@ test('deps loader enforces GRIMOIRE_DEPS_DIR, GRIMOIRE_NO_INSTALL=1 refusal NEXT
   cpSync(dirA, customDir, { recursive: true });
   const chosen = await ensureDepsDir({ folder: failData, env: { GRIMOIRE_DEPS_DIR: customDir, GRIMOIRE_NO_INSTALL: '1' }, containerDir: '' });
   assert.equal(chosen, customDir);
+});
+
+// Holds brigade-service C16, C101.
+test('an install outlives the plugin folder it came from, starts clean, and puts the old copy back when the new one cannot take its place', async () => {
+  const root = join(work, 'package-install');
+  const [from, to] = [join(root, 'plugin'), join(root, 'packages')];
+  const ship = (lock: string) => {
+    mkdirSync(from, { recursive: true });
+    writeFileSync(join(from, 'one.json'), '{}');
+    writeFileSync(join(from, 'one-lock.json'), lock);
+  };
+  const noted: Noted[] = [];
+  const install = {
+    from, shipped: { manifest: 'one.json', lock: 'one-lock.json' }, to, what: 'one install', ms: 1000, signal: new AbortController().signal,
+    noted: (line: Noted) => void noted.push(line),
+    hasEntries: (folder: string) => existsSync(join(folder, 'entry.js')),
+    ci: async (folder: string) => {
+      assert.deepEqual(readdirSync(folder).sort(), ['package-lock.json', 'package.json'], 'nothing of a run cut short');
+      writeFileSync(join(folder, 'entry.js'), readFileSync(join(folder, 'package-lock.json')));
+      rmSync(from, { recursive: true });
+      return { end: 'done' as const };
+    },
+  };
+  for (const left of ['new', 'old']) {
+    mkdirSync(`${to}.${left}`, { recursive: true });
+    writeFileSync(join(`${to}.${left}`, 'entry.js'), 'left');
+  }
+  ship('{"v":1}');
+  await installPackages(install);
+  assert.equal(readFileSync(join(to, 'entry.js'), 'utf8'), '{"v":1}');
+  assert.deepEqual([existsSync(`${to}.new`), existsSync(`${to}.old`), noted], [false, false, []]);
+
+  ship('{"v":2}');
+  // The new copy is gone by the time it is to take its place.
+  const hasEntries = (folder: string) => install.hasEntries(folder) && (rmSync(folder, { recursive: true }), true);
+  await assert.rejects(installPackages({ ...install, hasEntries }));
+  assert.equal(readFileSync(join(to, 'entry.js'), 'utf8'), '{"v":1}');
+  assert.deepEqual([existsSync(`${to}.old`), noted], [false, [{ what: 'one install', end: 'replace', integrity: 'no' }]]);
 });
 
 // Holds brigade-service C101.
