@@ -117,7 +117,11 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C31.** A browser page lists the live leads and refuses a call for any other, and a press there is done as the owner for the chosen lead's members alone. It writes to a member as an app's panel does, and the record, the log and the lead's copy name the browser (GRIM-566). The page in the Browser pane and the one popped out of it do so side by side.
 
-**C106.** Each chat has its own page in a browser beside the others', on its own port and with its own lead, and one page's token is refused by another. A page opens, signs in and is answered while every connection of another one is held. A chat that opens again ends its own pages alone, and signing out ends one page. The seats and the ports go with the last.
+**C106.** Each chat has its own page in a browser beside the others', with its own lead and its own token. Those in the default browser are on one kept port, no more than 4 at once beside the page of a kept sign-in, so a press there still gets a connection. A page past those, and each in the Browser pane, is on a free port of its own. A page opens, signs in and is answered while every connection to another port is held; pages on one port share its 32. A chat that opens again ends its own pages alone, and signing out ends one page. A page whose window closed counts as open for 30 seconds more, and goes on when it comes back. The seats and the ports go with the last.
+
+**C190.** A browser may keep a sign-in for the page on the kept port. While one is kept, the port stands for as long as the service runs, after a restart too, and the key signs a page in beside those that links opened, ending none. The same key has one page at a time: a second window waits for **Use it here**, also when the first is hidden. A tab that a link opened never signs in by that key once it has ended. `brigade-keys.json` holds no key. No page can make one yet.
+
+**C191.** The kept ports of Incantation's page, of Brigade's and of the pop-out are never one number, and no other page that grimoire serves listens on one of them.
 
 **C108.** At most 8 pages and waiting links are open. A ninth is never refused: it ends the signed-in page used longest ago, and a link that waits only when no signed-in page is left.
 

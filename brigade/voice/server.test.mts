@@ -21,6 +21,7 @@ import { LISTEN_ARGS, openListener, runListener } from './listener.ts';
 import { speakerOf } from './voice.ts';
 import { ELSEWHERE, POPPED_OUT, REFUSED } from './tools.ts';
 import { bodies, closeAll, connection, metaOf, pass, read, relay, settle, voiceOn } from './stand-in.mts';
+import { keepsFirstFree } from '../service/stand-in.mts';
 import type { Mic } from '../service/mic.ts';
 import type { Opener } from '../service/opener.ts';
 import type { Asked, ConnectionOptions, Line, StandInListener } from './stand-in.mts';
@@ -1661,6 +1662,24 @@ test('incantation C172: the pop-out opens on a kept port of its own, never the o
     const port = Number(new URL(opener.links[0]).port);
     assert.notEqual(port, kept);
     assert.deepEqual(JSON.parse(readFileSync(join(folder, 'popout-port.json'), 'utf8')), { port });
+  } finally {
+    await app.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// Holds incantation C172 and brigade-panel C191.
+test("the pop-out on a free port never opens on Brigade's", async t => {
+  mock.timers.reset();
+  const opener = keptOpener();
+  const { folder, room } = await roomOptions();
+  // Its room stays off, so the pop-out has no kept port.
+  const { app, page } = await voiceOn({ hasRoom: true, room, opener });
+  try {
+    const offered = keepsFirstFree(t, join(folder, 'brigade-port.json'));
+    await page.popout();
+    assert.ok(offered());
+    assert.notEqual(Number(new URL(opener.links[0]).port), offered());
   } finally {
     await app.close();
     rmSync(folder, { recursive: true, force: true });

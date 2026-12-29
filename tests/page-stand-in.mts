@@ -92,7 +92,7 @@ export const settle = async () => {
 /** What a test opens a page with; `openDocument` says what each is. */
 type Opened = {
   script: string; roots: string[]; data: Record<string, unknown>; tools?: Record<string, any>; abilities?: object; context?: object;
-  isHidden?: boolean; holds?: string[]; around?: (window: any, app: any) => void; hasForms?: boolean; hasIntervals?: boolean; isText?: boolean;
+  isHidden?: boolean; holds?: string[]; around?: (window: any, app: any) => void; hasForms?: boolean; hasIntervals?: boolean; isText?: boolean; isOnKeptPort?: boolean;
 };
 
 /**
@@ -103,12 +103,12 @@ type Opened = {
  * for its whole words. Each look at the clock takes `app.tick` milliseconds. What `app.holds` names gets no answer until `app.release()`. With `isText` the data comes as text alone. `around` puts more
  * round the script than an app's page has.
  */
-export async function openDocument({ script, roots, data, tools, abilities = { message: {}, openLinks: {} }, context = {}, isHidden = false, holds = [], around = () => {}, hasForms = false, hasIntervals = false, isText = false }: Opened) {
+export async function openDocument({ script, roots, data, tools, abilities = { message: {}, openLinks: {} }, context = {}, isHidden = false, holds = [], around = () => {}, hasForms = false, hasIntervals = false, isText = false, isOnKeptPort = false }: Opened) {
   const clock = { now: Date.parse('2026-12-03T14:20:00Z'), timers: new Map<number, { act: () => unknown; at: number }>(), last: 0 };
   const listeners = new Map<string, ((event?: any) => unknown)[]>();
   const listen = (name: string, act: (...given: any[]) => unknown) => listeners.set(name, [...(listeners.get(name) ?? []), act]);
   const parent: { postMessage?: (message: any) => void } = {};
-  const page: any = { hidden: isHidden, addEventListener: listen, execCommand: () => true };
+  const page: any = { hidden: isHidden, addEventListener: listen, execCommand: () => true, querySelector: (selector: string) => (isOnKeptPort && selector === 'meta[name="kept-port"]' ? {} : null) };
   const window: any = {
     parent, addEventListener: listen, document: page, scrollX: 0, scrollY: 0, scrollTo(x: number, y: number) { window.scrollY = y; },
     // A width query reads `innerWidth`, which `resize` sets; any other query is false.

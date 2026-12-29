@@ -4,8 +4,9 @@ Built in GRIM-120, from [spec
 0021](https://github.com/mephistopheles4/grimoire/blob/e43976a9/docs/spec/0021-brigade-panel-browser.md).
 
 Sessions reach the service on a local pipe, which no website can reach. For the Brigade
-panel in a browser it may also listen on `127.0.0.1`, on a port the system picks for each
-page. This ADR covers that panel. Two other kinds of browser page have a port on this
+panel in a browser it may also listen on `127.0.0.1`: on one kept port for the pages in the
+default browser ([ADR 0103](0103-brigades-pages-in-the-browser-share-a-kept-port.md)), and on
+a port the system picks for each other page. This ADR covers that panel. Two other kinds of browser page have a port on this
 machine under decisions of their own: Incantation's (below) and a skill's page ([ADR
 0081](0081-skill-pages-on-brigade-mcp-and-mcp-apps.md)). The phone room, which listens on a
 private network, is [ADR 0029](0029-incantation-admits-phones-on-a-private-network.md).
@@ -21,8 +22,8 @@ Desktop's Browser pane.
 in Claude Desktop's Browser pane may also have one popped out beside it in the default
 browser. A new page is never refused: the same chat opening again ends its own earlier
 pages, a second pop-out ends the first, and a ninth page ends the signed-in one used longest
-ago, or the oldest waiting link when none is signed in. Each has its own port, sign-in and
-connections. No page says that others are open, and none can end another except as
+ago, or the oldest waiting link when none is signed in. Each has its own sign-in, and one on
+a port the system picked has its own connections. No page says that others are open, and none can end another except as
 above, since the owner wants no such line or button.
 
 **What holds in place of the pipe.** A link works once, for 60 seconds. The service hands it
@@ -80,3 +81,6 @@ own port, and can take `brigade/service/web.ts`, which knows nothing of the pane
 - **2026-12-25.** GRIM-680 put the same page behind the phone room's door for a phone
   that joined. That is not this listener: it stays on 127.0.0.1
   ([ADR 0097](0097-the-brigade-page-goes-through-the-phone-room.md)).
+- **2026-12-29.** GRIM-850 put the pages in the default browser on one kept port, so they no
+  longer have a port and a connection limit each
+  ([ADR 0103](0103-brigades-pages-in-the-browser-share-a-kept-port.md)).

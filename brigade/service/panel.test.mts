@@ -14,7 +14,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { appLibrary } from '../panel/app-library.ts';
-import { assemblePage, browserPanelPage, phonePanelPage, qrPackage, slim } from '../panel/assemble.ts';
+import { assemblePage, browserPanelPages, phonePanelPage, qrPackage, slim } from '../panel/assemble.ts';
 import { markdownLibrary } from '../panel/markdown-library.ts';
 import { fakeGithub, pull } from './fake-github.mts';
 import type { DecisionEntry } from '../decisions.ts';
@@ -203,7 +203,7 @@ test('GRIM-390: the page leaves out the comments of its files and their indentat
   assert.equal(slim('/* a */\np { color: red; } /* b */\n', 'style'), 'p { color: red; } \n');
   assert.throws(() => slim('const t = `one\n// two`;\n', 'script'), /template runs over lines/);
   assert.throws(() => slim("p::after { content: '/*'; }\n", 'style'), /quoted value/);
-  for (const page of [assemblePage(), browserPanelPage(deps.dir).html.replace(markdownLibrary(deps.dir), '').replace(qrPackage(deps.dir), ''), phonePanelPage(deps.dir).html.replace(markdownLibrary(deps.dir), '').replace(qrPackage(deps.dir), '')]) {
+  for (const page of [assemblePage(), browserPanelPages(deps.dir).page.html.replace(markdownLibrary(deps.dir), '').replace(qrPackage(deps.dir), ''), phonePanelPage(deps.dir).html.replace(markdownLibrary(deps.dir), '').replace(qrPackage(deps.dir), '')]) {
     const [style, script] = ['style', 'script'].map(element => new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(page)![1]);
     assert.doesNotMatch(style, /\/\*/);
     assert.doesNotMatch(script, /^[ \t]*(\/\/|\/\*)/m);
@@ -1474,7 +1474,7 @@ test('C183: the page in a browser has the head chef mark as its icon, and the se
     const [, data] = /^data:image\/svg\+xml;base64,([\w+/=]+)$/.exec(src)!;
     return Buffer.from(data, 'base64').toString('utf8');
   };
-  const { html } = browserPanelPage(deps.dir);
+  const { html } = browserPanelPages(deps.dir).page;
   assert.equal(drawn(/<link rel="icon" type="image\/svg\+xml" href="([^"]+)">/.exec(html)![1]), mark);
 
   await serve();
@@ -1495,7 +1495,7 @@ test('claim 7: everyone gets the same page, whose policy is a header that names 
     return [await answer.text(), answer.headers.get('content-security-policy')];
   };
   const [html, policy] = await read({});
-  assert.equal(html, browserPanelPage(deps.dir).html, 'nothing of its link is in it');
+  assert.equal(html, browserPanelPages(deps.dir).keptPage.html, 'nothing of its link is in it');
   assert.deepEqual(await read({ Authorization: 'Bearer x', Origin: 'https://elsewhere.example' }), [html, policy]);
   const hashOf = (element: string) => createHash('sha256').update(new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(html)![1]).digest('base64');
   assert.equal(policy, `default-src 'none'; script-src 'sha256-${hashOf('script')}'; style-src 'sha256-${hashOf('style')}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; img-src data:`);

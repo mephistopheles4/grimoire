@@ -4,15 +4,25 @@
 // With `keepsSignIn`, the browser may also keep a key for this address, port included, which signs the page in with no link
 // (ADR 0101). It is in localStorage and in the body of a sign-in or a sign-out alone. While another page is signed in, a key gets no token
 // until the person presses **Use it here**: `isElsewhere` says so, and `useHere` is that press.
+//
+// On Brigade's kept port (ADR 0103) the document has a mark, and pages stand side by side. There a tab that a link opened
+// never signs in by the browser's key, whatever became of its link, unless the page itself made one: else a tab that has
+// ended would come back by itself, in the place of the app's window.
 function connectHost(page) {
   'use strict';
-  const keepsSignIn = page?.keepsSignIn === true;
+  const isBeside = document.querySelector('meta[name="kept-port"]') !== null;
+  const keepsSignIn = isBeside || page?.keepsSignIn === true;
   const code = location.hash.slice(1);
   // A page that is loaded again finds its place there. A new link starts anew.
   history.replaceState(code === '' ? history.state : null, '', '/');
   let token = sessionStorage.getItem('token') ?? undefined;
   const KEY = 'key';
   const keptKey = () => (keepsSignIn ? (localStorage.getItem(KEY) ?? undefined) : undefined);
+  const LINKED = 'linked';
+  if (isBeside && code !== '') sessionStorage.setItem(LINKED, 'yes');
+  const isLinked = () => isBeside && sessionStorage.getItem(LINKED) !== null;
+  /** The key that this tab may sign in by. */
+  const ownKey = () => (isLinked() ? undefined : keptKey());
   // The browser has the page for when nothing answers (../voice/worker.js) for as long as it has a key.
   const workers = keepsSignIn ? navigator.serviceWorker : undefined;
   const WORKER = '/worker.js';
@@ -36,8 +46,10 @@ function connectHost(page) {
   });
 
   function forget() {
+    const wasLinked = isLinked();
     token = undefined;
     sessionStorage.clear();
+    if (wasLinked) sessionStorage.setItem(LINKED, 'yes');
   }
 
   function keepToken(given) {
@@ -62,7 +74,7 @@ function connectHost(page) {
   let hearElsewhere = () => {};
   async function signInByKey() {
     for (let take = false; ; take = true) {
-      const key = keptKey();
+      const key = ownKey();
       if (key === undefined) return;
       let given;
       try {
@@ -85,17 +97,17 @@ function connectHost(page) {
   }
   let signingIn;
   const ready = async () => {
-    if (token === undefined && keptKey() !== undefined) await (signingIn ??= signInByKey().finally(() => (signingIn = undefined)));
+    if (token === undefined && ownKey() !== undefined) await (signingIn ??= signInByKey().finally(() => (signingIn = undefined)));
   };
 
   // A window that closes says so, and the app's next window then signs in at once. One that loads again goes on with its token.
   if (keepsSignIn) addEventListener('pagehide', () => {
-    if (token !== undefined && keptKey() !== undefined) post('/leave', {}, { keepalive: true }).catch(() => {});
+    if (token !== undefined && (isBeside || keptKey() !== undefined)) post('/leave', {}, { keepalive: true }).catch(() => {});
   });
 
   // Another window of this browser keeps a sign-in again, so one that was signed out goes on.
   if (keepsSignIn) addEventListener('storage', ({ key, newValue }) => {
-    if (key === KEY && newValue !== null && token === undefined) location.reload();
+    if (key === KEY && newValue !== null && token === undefined && !isLinked()) location.reload();
   });
 
   const host = connectPage({
@@ -104,14 +116,14 @@ function connectHost(page) {
     end: { title: 'This page has ended.', says: ['To go on, open the panel again from your lead.'] },
     post,
     ready,
-    isIn: () => token !== undefined || keptKey() !== undefined,
+    isIn: () => token !== undefined || ownKey() !== undefined,
     // With a key the page signs in again, also after a restart of the service, however long that takes.
     get isPatient() {
-      return keptKey() !== undefined;
+      return ownKey() !== undefined;
     },
     isOver: status => {
       if (status === 401) forget();
-      return status === 401 && keptKey() === undefined;
+      return status === 401 && ownKey() === undefined;
     },
     ended: () => {},
     opened: signIn(),
@@ -131,10 +143,11 @@ function connectHost(page) {
     hasKey: () => keptKey() !== undefined,
     keep: key => {
       localStorage.setItem(KEY, key);
+      if (isBeside) sessionStorage.removeItem(LINKED);
       setWorker(true);
       hadKey = true;
     },
-    isSignedOut: () => hadKey && keptKey() === undefined,
+    isSignedOut: () => hadKey && keptKey() === undefined && !isLinked(),
     isElsewhere: () => useHere !== undefined,
     onElsewhere: then => (hearElsewhere = then),
     useHere: () => useHere?.(),

@@ -28,7 +28,7 @@ import { startService } from './service.ts';
 import { browser, connect, modOf, quickLimits, sideClosed, sidesAt } from './stand-in.mts';
 import { HANG_MS, comes, shortTmp, until as wait } from './wait.mts';
 import { browserVoicePage, phoneVoicePage } from '../voice/page.ts';
-import { browserPanelPage, phonePanelPage } from '../panel/assemble.ts';
+import { browserPanelPages, phonePanelPage } from '../panel/assemble.ts';
 import { loadBrigadeDeps } from './deps.ts';
 import type { Opener } from './opener.ts';
 import { openVoiceBrowser } from '../voice/browser.ts';
@@ -536,7 +536,7 @@ test('C133: the voice page and the Brigade page each link an app of their own, n
     assert.ok(html.includes(`<meta name="apple-mobile-web-app-title" content="${name}">`), name);
     assert.match(policy, /; manifest-src 'self'; img-src 'self'$/);
   }
-  const { html, policy } = browserPanelPage(DEPS);
+  const { html, policy } = browserPanelPages(DEPS).page;
   assert.doesNotMatch(html + policy, /rel="manifest"|manifest-src|\{\{app\}\}/, "the Brigade page on this computer is no app");
   assert.doesNotMatch(browserVoicePage(DEPS).html, /\{\{app\}\}/);
 

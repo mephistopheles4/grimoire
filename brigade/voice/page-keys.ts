@@ -1,6 +1,6 @@
-// The sign-ins that a browser keeps for the Incantation page on this computer (incantation C170 to C172, ADR 0101).
-// `page-keys.json` in the service's state folder holds the SHA-256 of each key, when it was made and last used, and the
-// port they are for, never a key. A file that does not read is set aside as `page-keys.json.bad`, and all sign in again.
+// The sign-ins that a browser keeps for a page on this computer: Incantation's (incantation C170 to C172, ADR 0101) and
+// Brigade's (ADR 0103), each in a file of its own. The file in the service's state folder holds the SHA-256 of each key, when it was made and last used, and the
+// port they are for, never a key. A file that does not read is set aside with `.bad` after its name, and all sign in again.
 
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -8,8 +8,6 @@ import { join } from 'node:path'
 import type { KeptSignIns } from '../service/web.ts'
 import { UNUSED_MS } from '../service/phone-store.ts'
 
-export const PAGE_KEYS_FILE = 'page-keys.json'
-export const PAGE_KEYS_BAD = 'page-keys.json.bad'
 /** A fifth key takes the place of the one unused longest. */
 export const MAX_PAGE_KEYS = 4
 
@@ -33,9 +31,9 @@ export type PageKeys = KeptSignIns & {
   endIfMoved(port: number | undefined): boolean
 }
 
-/** The kept sign-ins of one state folder. It reads the file once and writes it after each change, in full, by a rename. */
-export function openPageKeys(folder: string, { now = Date.now, failed = () => {} }: { now?: () => number; failed?(what: string, problem: unknown): void } = {}): PageKeys {
-  const file = join(folder, PAGE_KEYS_FILE)
+/** The kept sign-ins of one page, in the file `name` of the state folder. It reads the file once and writes it after each change, in full, by a rename. */
+export function openPageKeys(folder: string, name: string, { now = Date.now, failed = () => {} }: { now?: () => number; failed?(what: string, problem: unknown): void } = {}): PageKeys {
+  const file = join(folder, name)
   let port: number | undefined
   /** Whether the file holds what `keys` does. */
   let isSaved = true
@@ -53,7 +51,7 @@ export function openPageKeys(folder: string, { now = Date.now, failed = () => {}
       // Not JSON: set aside below.
     }
     try {
-      renameSync(file, join(folder, PAGE_KEYS_BAD))
+      renameSync(file, `${file}.bad`)
     } catch (problem) {
       // The keys it may hold count again after a restart, so they have not ended yet.
       isSaved = false

@@ -3,12 +3,15 @@
 // caller brings the page and the answers. It writes no file and no log.
 //
 // A door is a link and the page it signs in, with their own port, code, token and connections. What is
-// held open on one door keeps no new one out: a new link is never refused for the number there are, and
-// a page ends only doors made before its own (docs/security/brigade.md, "The Brigade panel in a browser"). The
-// kept port differs while a key is kept: its doors share one server, and a sign-in there ends every other page.
+// held open on one port keeps no new door out on another: a new link is never refused for the number there are, and
+// a page ends only doors made before its own (docs/security/brigade.md, "The Brigade panel in a browser").
 //
 // A caller with a kept port may also give `keys`, the sign-ins that a browser keeps (ADR 0101). While one is
 // kept, the server on that port stays with no door on it, a link is a second way in to it, and a key signs a page in.
+// With one page at a time a sign-in there ends every other page.
+//
+// With `mostPages` (ADR 0103) the pages in the default browser share the server on the kept port, side by side. A page
+// is a link's, which belongs to the chat that opened it, until a key signs it in or it makes one: then it is the key's.
 
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
@@ -43,20 +46,24 @@ export type KeptSignIns = {
   settle(): boolean
 }
 
+export type WebPage = { html: string; policy: string; worklet?: string; files?: ReadonlyMap<string, { body: string | Buffer; type: string }> }
+
 export type WebOptions = {
   /** What everyone gets who asks for the page: no secret may be in it. `policy` is its `Content-Security-Policy`; `worklet`, a mic's worklet served at /worklet.js; `files`, its manifest, its icons and its service worker (`WORKER`), by path. */
-  page: { html: string; policy: string; worklet?: string; files?: ReadonlyMap<string, { body: string | Buffer; type: string }> }
+  page: WebPage
+  /** The page on the kept port, where it is another than on a free one. */
+  keptPage?: WebPage
   /** The systems this server opens a browser on (incantation C28). Windows alone when not given. */
   platforms?: readonly string[]
   /** The port kept for this page, so a browser's grant for its origin holds (incantation C28). With none, or `undefined`, any free one. */
   keptPort?(): number | undefined
-  /** The sign-ins kept for the page on the kept port. With none, no key signs in and no port stays open without a page or a link. For one page at a time. */
+  /** The sign-ins kept for the page on the kept port. With none, no key signs in and no port stays open without a page or a link. */
   keys?: KeptSignIns
-  /** The port that is another page's own, so this one never listens there. */
-  apartFrom?(): number | undefined
+  /** The ports kept for pages, on which no page listens that takes any free one. */
+  apartFrom?(): readonly number[]
   /** Hears that a page has signed in, by its link or by a kept key, before its first call. */
   signedIn?(page: object, isByKey: boolean): void
-  /** How many pages and waiting links there may be at once. One when not given; a kept port is for one page alone. */
+  /** How many links' pages and waiting links there may be at once. One when not given. */
   mostPages?: number
   /** Takes a WebSocket at /sound of the page signed in now, once the server's own checks held (incantation C28). Answers whether it was taken; a refusal it writes itself. With none, no upgrade is taken. */
   upgrade?(request: IncomingMessage, socket: Duplex, caller: object, head?: Buffer): boolean
@@ -79,7 +86,7 @@ export type Web = {
   canOpen(): boolean
   /**
    * Opens the browser on a new link, whose page starts on `lead`, the chat that asks. It ends the pages and links of that
-   * chat, and one more where there are `mostPages` still; on a kept port that stands for a key, the page goes on until the link signs in. With `take`, the
+   * chat, and one more where there are more than `mostPages`; with one page at a time, on a kept port that stands for a key, the page goes on until the link signs in. With `take`, the
    * link goes to it in place of the browser, for Claude Desktop's Browser pane, and no opener is needed (docs/security/brigade.md, "The Brigade panel in a browser").
    */
   open(lead: string, take?: (link: string) => void): Promise<Opened>
@@ -91,7 +98,7 @@ export type Web = {
   popOut(page: object, lead: string): Promise<Opened>
   /** A chat has another id now: its pages and links go with it, so its next `open` still ends them. */
   moved(from: string, to: string): void
-  /** Whether a page is signed in or a link waits, or a new one is being opened. */
+  /** Whether a page is signed in or a link waits, or a new one is being opened. With `mostPages`, a page whose window closed counts for 30 seconds more. */
   isOpen(): boolean
   /** Whether the link of this page, the `caller` of its calls, was handed to `take`, so the page stands in the Browser pane (docs/security/brigade.md, "The Brigade panel in a browser"). */
   isInPane(page: object): boolean
@@ -99,7 +106,7 @@ export type Web = {
   isOffKeptPort(): boolean
   /** Keeps the sign-in of this page: answers the key for its browser, or undefined for a page that is not on the kept port. */
   keep(page: object): string | undefined
-  /** Ends every kept sign-in and every page. Answers whether that is saved. */
+  /** Ends every kept sign-in and every page, but for those on a free port where there are `mostPages`. Answers whether that is saved. */
   endKept(): boolean
   /** Listens on the kept port when a sign-in is kept and nothing of this server does, and stops when none is. It is looked at again every 30 seconds too. */
   stand(): Promise<void>
@@ -120,12 +127,16 @@ const MAX_BODY = 64 * 1024
 const METHODS = new Map([['/', 'GET'], ['/worklet.js', 'GET'], ['/sign-in', 'POST'], ['/call', 'POST'], ['/sign-out', 'POST']])
 /** The path of a page's service worker, when its `files` have one: the one worker that its policy lets it have. */
 export const WORKER = '/worker.js'
-/** With kept keys: the page has left its window, so a key may take its place at once. Its next call says that it is back. */
+/** With kept keys: the page's window has closed or loads again, so a key may take its place at once. Its next call says that it is back. */
 const LEAVE = '/leave'
 /** How often a kept port that another program holds is tried again. */
 const STAND_MS = 30 * 1000
 /** A page signed in with no call open for this long has gone, for a key that signs in. */
 const GONE_MS = 10 * 1000
+/** With `mostPages`: how long a page still counts as open once its window has closed. One that loads again is back well before. */
+const LEFT_MS = 30 * 1000
+/** With `mostPages`: a browser opens 6 connections to one address at most, and a page in sight holds one. With the page of a key that is 5, so a press has one left. */
+const MOST_ON_KEPT = 4
 /** How long a new page waits for the old one's port to close before it binds the kept port (incantation C28). */
 const CLOSE_MS = 2 * 1000
 
@@ -170,10 +181,10 @@ function parsed(body: string): unknown {
   }
 }
 
-export function openWeb({ page, answer, opener, answered, ended, failed, platforms = ['win32'], keptPort, keys, apartFrom, signedIn, mostPages = 1, upgrade, counted = () => {} }: WebOptions): Web {
+export function openWeb({ page, keptPage = page, answer, opener, answered, ended, failed, platforms = ['win32'], keptPort, keys, apartFrom, signedIn, mostPages = 1, upgrade, counted = () => {} }: WebOptions): Web {
   /** Which chat opened it. The id changes when the chat's does. */
   type Owner = { chat: string }
-  /** One server on one port, with its doors: one, but for the kept port while a key is kept. */
+  /** One server on one port, with its doors: one, but for the kept port. */
   type Listener = { server: http.Server; port: number; own: string; isOffKept: boolean; isClosed: boolean }
   /**
    * One link and the page it signs in, or a page that a key signed in. `usedAt` counts its sign-in and its calls, and is 0
@@ -189,8 +200,9 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
   /** The server on the kept port, while there is one. */
   let keptAt: Listener | undefined
   let isKeptBusy = false
-  /** Settles when the port of every door so far has closed. A new page on the kept port waits for it. */
-  let doorClosed: Promise<void> = Promise.resolve()
+  const hasMany = mostPages > 1
+  /** By port, what settles when the server on it has closed. A new page on the kept port waits for the one there. */
+  const closings = new Map<number, Promise<unknown>>()
   let isClosed = false
   let hadDoor = false
   let uses = 0
@@ -201,6 +213,9 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
   const isSignedIn = (door: Door) => door.token !== undefined
   /** Its window has closed, or its browser may have crashed: no call of it is open and none came for a while, where a page that is there always has one open. */
   const isGone = (door: Door) => door.hasLeft || (door.calls.size === 0 && Date.now() - door.heardAt >= GONE_MS)
+  /** A page of a link, or a link that waits: the page of a key belongs to that key and to no chat. */
+  const isLinks = (door: Door) => door.key === undefined
+  const isOut = (door: Door) => door.hasLeft && Date.now() - door.heardAt >= LEFT_MS
   const stays = (at: Listener) => at === keptAt && !isClosed && keys?.any() === true
 
   /** Says once that no page and no link is left. While an open runs, the seats wait for what comes of it (docs/security/brigade.md, "The Brigade panel in a browser"). */
@@ -222,8 +237,8 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
 
   /** Ends the pages whose key has ended, and the server that stood for the last one. */
   function endLapsed(): void {
-    // A page whose window has closed waited for a key to take its place, and with none left nothing would.
-    for (const door of [...doors]) if (door.key === undefined ? door.hasLeft && !keys?.any() : !keys?.has(door.key)) door.end()
+    // Where there is one page at a time, one whose window has closed waited for a key to take its place, and with none left nothing would.
+    for (const door of [...doors]) if (door.key === undefined ? !hasMany && door.hasLeft && !keys?.any() : !keys?.has(door.key)) door.end()
     if (keptAt) closeUnused(keptAt)
   }
 
@@ -257,8 +272,8 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
     door.token = newSecret()
     door.usedAt = ++uses
     door.heardAt = Date.now()
-    // One page at a time where a key may have signed one in since the link was made.
-    if (keys) for (const other of [...doors]) if (other !== door && isSignedIn(other)) other.end()
+    // A key has one page at a time. With one page in all, a key may have signed one in since the link was made.
+    for (const other of [...doors]) if (other !== door && isSignedIn(other) && (hasMany ? !isLinks(door) && other.key === door.key : keys)) other.end()
     signedIn?.(door.caller, isByKey)
     return door.token
   }
@@ -275,7 +290,9 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
       if (id === undefined) return replyUnknown(response)
       keys.used(id, true)
       // A website can make the browser open this page, so a key alone ends no other one that is still there (ADR 0101).
-      if (take !== true && [...doors].some(door => isSignedIn(door) && !isGone(door))) return replyJson(response, { elsewhere: true })
+      // With several pages, only one of the same key keeps it waiting. Such a page asks nothing while it is hidden, so silence says nothing of it.
+      const isThere = (door: Door) => isSignedIn(door) && (hasMany ? door.key === id && !door.hasLeft : !isGone(door))
+      if (take !== true && [...doors].some(isThere)) return replyJson(response, { elsewhere: true })
       const door = addDoor(at, { chat: '' }, '', false)
       door.key = id
       return replyJson(response, { token: signInTo(door, true), lead: '' })
@@ -304,30 +321,33 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
     return answer
   }
 
-  function listenerOf(server: http.Server, isOffKept = false): Listener {
+  function listenerOf(server: http.Server, { isOffKept = false, serves = page }: { isOffKept?: boolean; serves?: WebPage } = {}): Listener {
     const { port } = server.address() as AddressInfo
     const own = `${HOST}:${port}`
     const at: Listener = { server, port, own, isOffKept, isClosed: false }
-    doorClosed = Promise.all([doorClosed, new Promise(done => server.once('close', done))]).then(() => {})
+    const closing = new Promise(done => server.once('close', done)).then(() => {
+      if (closings.get(port) === closing) closings.delete(port)
+    })
+    closings.set(port, closing)
 
     async function receive(request: IncomingMessage, response: ServerResponse): Promise<void> {
       const { host, origin, authorization, 'sec-fetch-site': site = 'same-origin', 'content-type': type } = request.headers
       // A website can point a name of its own at this computer.
       if (host !== own) return reply(response, 403)
-      const file = page.files?.get(request.url ?? '')
+      const file = serves.files?.get(request.url ?? '')
       const method = (file && 'GET') ?? METHODS.get(request.url ?? '') ?? (keys && request.url === LEAVE ? 'POST' : undefined)
       if (!method) return reply(response, 404)
       if (request.method !== method) return reply(response, 405, '', { Allow: method })
       if (file) return reply(response, 200, file.body, { 'Content-Type': file.type })
       if (request.url === '/worklet.js') {
-        if (page.worklet === undefined) return reply(response, 404)
-        return reply(response, 200, page.worklet, { 'Content-Type': 'text/javascript; charset=utf-8' })
+        if (serves.worklet === undefined) return reply(response, 404)
+        return reply(response, 200, serves.worklet, { 'Content-Type': 'text/javascript; charset=utf-8' })
       }
       if (method === 'GET') {
         // Two scripts go by path, each at this page's own address: the mic's worklet (incantation C28) and the page's service worker (C174).
-        const policy = page.worklet === undefined ? page.policy : page.policy.replace('script-src ', `script-src http://${own}/worklet.js `)
-        const worker = page.files?.has(WORKER) ? `; worker-src http://${own}${WORKER}` : ''
-        return reply(response, 200, page.html, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': policy + worker })
+        const policy = serves.worklet === undefined ? serves.policy : serves.policy.replace('script-src ', `script-src http://${own}/worklet.js `)
+        const worker = serves.files?.has(WORKER) ? `; worker-src http://${own}${WORKER}` : ''
+        return reply(response, 200, serves.html, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': policy + worker })
       }
       if (origin !== `http://${own}` || site !== 'same-origin') return reply(response, 403)
       if (type !== 'application/json') return reply(response, 415)
@@ -417,10 +437,10 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
     return server
   }
 
-  /** On a port the system picks, but for the one that is another page's own: that one is held until there is another. */
+  /** On a port the system picks, but for the ones kept for a page: such a one is held until there is another. */
   async function listenFree(): Promise<http.Server> {
     const server = await listen()
-    if ((server.address() as AddressInfo).port !== apartFrom?.()) return server
+    if (!apartFrom?.().includes((server.address() as AddressInfo).port)) return server
     try {
       return await listenFree()
     } finally {
@@ -430,9 +450,9 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
 
   /** On the kept port, once the server before has closed on it (incantation C28). Undefined when another program holds it. */
   async function listenKept(port: number): Promise<Listener | undefined> {
-    await Promise.race([doorClosed, new Promise(done => setTimeout(done, CLOSE_MS).unref())])
+    await Promise.race([closings.get(port), new Promise(done => setTimeout(done, CLOSE_MS).unref())])
     try {
-      keptAt = listenerOf(await listen(port))
+      keptAt = listenerOf(await listen(port), { serves: keptPage })
       return keptAt
     } catch (problem) {
       if ((problem as { code?: string }).code !== 'EADDRINUSE' && (problem as { code?: string }).code !== 'EACCES') throw problem
@@ -443,13 +463,15 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
   const canOpen = () => platforms.includes(opener.platform) && opener.canOpen()
 
   /**
-   * Ends what the new page takes the place of: all that its chat opened, but for `staying`. Where there are `mostPages`
-   * still, the signed-in page used longest ago goes too, and a link that waits only when no such page is left, the oldest first.
+   * Ends what the new page, or the link `made` for it, takes the place of: all that its chat opened, but for `staying`. Where there
+   * are more than `mostPages` still, the signed-in page used longest ago goes too, and a link that waits only when no such page is
+   * left, the oldest first. A key's page is none of them where there are several.
    */
-  function makeRoom({ chat }: Owner, staying?: Door): void {
-    for (const door of [...doors]) if (door.owner.chat === chat && door !== staying) door.end()
-    while (doors.size >= mostPages) {
-      const others = [...doors].filter(door => door !== staying)
+  function makeRoom({ chat }: Owner, { made, staying }: { made?: Door; staying?: Door } = {}): void {
+    const old = () => [...doors].filter(door => door !== made && (!hasMany || isLinks(door)))
+    for (const door of old()) if (door.owner.chat === chat && door !== staying) door.end()
+    while (old().length >= mostPages) {
+      const others = old().filter(door => door !== staying)
       const signedIn = others.filter(({ usedAt }) => usedAt > 0)
       const [first] = signedIn.length > 0 ? signedIn.sort((a, b) => a.usedAt - b.usedAt) : others
       if (!first) return
@@ -461,7 +483,8 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
    * A server for the new page: the one that stands for a kept key; or on the kept port, once the old page's server has closed
    * on it (incantation C28); or else on any free one. The old pages then end in `openNow`, and on the one that stands once the link signs in.
    */
-  async function serverForNewPage(owner: Owner): Promise<Listener> {
+  async function serverForNewPage(owner: Owner, isForPane: boolean): Promise<Listener> {
+    if (hasMany) return serverBeside(owner, isForPane)
     const kept = keptPort?.()
     // The old port is still taken here, so the new one is another.
     if (kept === undefined) return listenerOf(await listenFree())
@@ -472,7 +495,20 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
     const at = await listenKept(kept)
     isKeptBusy = at === undefined
     // Another program holds it: a free one, and the browser may ask for the mic again.
-    return at ?? listenerOf(await listenFree(), true)
+    return at ?? listenerOf(await listenFree(), { isOffKept: true })
+  }
+
+  /** The same where pages stand side by side: the kept port's server for the default browser, while there is room on it, and else one on a free port. It ends no page. */
+  async function serverBeside({ chat }: Owner, isForPane: boolean): Promise<Listener> {
+    const kept = isForPane ? undefined : keptPort?.()
+    if (kept === undefined) return listenerOf(await listenFree())
+    // The port may have been moved, which ends every key.
+    endLapsed()
+    const here = keptAt?.port === kept ? keptAt : undefined
+    if (here && doorsAt(here).filter(door => isLinks(door) && !door.hasLeft && door.owner.chat !== chat).length >= MOST_ON_KEPT) return listenerOf(await listenFree())
+    const at = here ?? (await listenKept(kept))
+    isKeptBusy = at === undefined
+    return at ?? listenerOf(await listenFree(), { isOffKept: true })
   }
 
   async function standNow(): Promise<void> {
@@ -527,17 +563,19 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
     if (!take && !canOpen()) return 'unsupported'
     let door: Door | undefined
     try {
-      const at = await serverForNewPage(owner)
+      const at = await serverForNewPage(owner, take !== undefined)
       // It may have closed meanwhile, or the page that popped out have ended.
       if (isClosed || (staying && !doors.has(staying))) {
         closeUnused(at)
         return 'failed'
       }
       // From here to the new door nothing waits, so an old page that is slow to close keeps no new one out.
-      // On a server that stands, only a link that waits ends: the page goes on until this link signs in.
-      if (stays(at)) [...doors].filter(other => !isSignedIn(other)).forEach(other => other.end())
-      else makeRoom(owner, staying)
+      // On a server that stands for one page, only a link that waits ends: the page goes on until this link signs in.
+      if (!hasMany && stays(at)) [...doors].filter(other => !isSignedIn(other)).forEach(other => other.end())
+      else if (!hasMany) makeRoom(owner)
       door = addDoor(at, owner, lead, take !== undefined)
+      // The old pages may be on the same server, which closes with its last door.
+      if (hasMany) makeRoom(owner, { made: door, staying })
       const address = `http://${at.own}/#${door.code}`
       if (take) take(address)
       else await opener.open(address)
@@ -556,7 +594,7 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
     moved(from, to) {
       for (const owner of [...[...doors].map(door => door.owner), ...opens]) if (owner.chat === from) owner.chat = to
     },
-    isOpen: () => doors.size > 0 || opens.size > 0,
+    isOpen: () => opens.size > 0 || [...doors].some(door => !hasMany || !isOut(door)),
     isInPane: page => doorOf(page)?.isInPane === true,
     isOffKeptPort: () => [...doors].some(({ at }) => at.isOffKept),
     keep(page) {
@@ -566,12 +604,13 @@ export function openWeb({ page, answer, opener, answered, ended, failed, platfor
       if (door.key !== undefined) keys.end(door.key)
       const { key, id } = keys.make(door.at.port)
       door.key = id
+      if (hasMany) door.owner = { chat: '' }
       endLapsed()
       return key
     },
     endKept() {
       const isSaved = keys?.clear() !== false
-      for (const door of [...doors]) door.end()
+      for (const door of [...doors]) if (!hasMany || door.at === keptAt) door.end()
       endLapsed()
       return isSaved
     },

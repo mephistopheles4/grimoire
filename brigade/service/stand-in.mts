@@ -34,6 +34,25 @@ subscribe('net.server.socket', ({ socket }: any) => {
   socket.once('close', () => sides.delete(side));
 });
 
+/**
+ * The first free port that the system gives a server in this test is written to `file` as a kept page's, before the server's
+ * own code hears of it. Answers what gives that number.
+ */
+export function keepsFirstFree(t: TestContext, file: string) {
+  const { listen } = net.Server.prototype;
+  let offered: number | undefined;
+  t.mock.method(net.Server.prototype, 'listen', function (this: net.Server, port: unknown, ...rest: any[]) {
+    if (port === 0 && offered === undefined) {
+      this.prependOnceListener('listening', () => {
+        offered = (this.address() as net.AddressInfo).port;
+        writeFileSync(file, JSON.stringify({ port: offered }));
+      });
+    }
+    return listen.call(this, port as number, ...rest);
+  });
+  return () => offered;
+}
+
 /** The server's sides of the connections to this port. A client hears of its connection's end before the server does, so a test that fills a server's room counts these. */
 export const sidesAt = (port: number | undefined) => [...sides].filter(side => side.port === port);
 
@@ -164,7 +183,12 @@ export function browser(platform = 'win32') {
       const given = await post('/call', { tool, inputs }, token);
       return typeof given?.refused === 'string' ? { ...given, refused: whyOf(given.refused) } : given;
     };
-    return { lead, origin, call, snapshot: async (inputs?: object) => (await call('panel_snapshot', inputs)).data, leave: () => post('/sign-out', {}, token) };
+    return { lead, origin, call, async snapshot(inputs?: object) {
+      const given = await call('panel_snapshot', inputs);
+      // Its port can stand for another page, and then it answers with no text.
+      if (given === '') throw new Error('the page has ended');
+      return given.data;
+    }, leave: () => post('/sign-out', {}, token) };
   };
   return { links, signIn, web: { platform, start: start as unknown as OpenerOptions['start'], windowsFolder: WINDOWS_FOLDER } };
 }
