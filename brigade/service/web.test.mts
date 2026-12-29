@@ -387,7 +387,7 @@ async function keyOf(service: Service, page: Page) {
 }
 const byKey = async (port: number, key: string, more = {}) => JSON.parse((await ask(port, '/sign-in', { body: JSON.stringify({ key, ...more }) })).text || '{}') as { token?: string; elsewhere?: boolean };
 
-// Holds brigade-panel C106 (D8 of the spec of GRIM-850).
+// Holds brigade-panel C106.
 test('GRIM-850: a fifth chat gets a page on a free port with no mark of the kept one, and a chat with a page there stays', LIMIT, async () => {
   const { link, pane, kept } = await serve();
   const pages = [];
@@ -407,7 +407,7 @@ test('GRIM-850: a fifth chat gets a page on a free port with no mark of the kept
   await again.works();
 });
 
-// Holds brigade-panel C106 (D1).
+// Holds brigade-panel C106.
 test('GRIM-850: a page whose window closed goes on when it comes back, and counts as open for 30 seconds more', LIMIT, async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   const { link, service } = await serve();
@@ -424,7 +424,7 @@ test('GRIM-850: a page whose window closed goes on when it comes back, and count
   t.mock.timers.reset();
 });
 
-// Holds brigade-panel C106 (D2 and D5).
+// Holds brigade-panel C190.
 test('GRIM-850: with a kept key the port stands with no page on it, also after a restart, and its file holds no key', LIMIT, async () => {
   const { at, link, kept, service } = await serve();
   const page = await pageOf(link, chat(2));
@@ -442,7 +442,7 @@ test('GRIM-850: with a kept key the port stands with no page on it, also after a
   await closes(kept);
 });
 
-// Holds brigade-panel C106 (D3).
+// Holds brigade-panel C190.
 test('GRIM-850: a key signs in beside 8 pages of links and ends none, and a second window of it waits for a press, however long the first is hidden', LIMIT, async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   const { link, kept, service } = await serve();
@@ -469,7 +469,7 @@ test('GRIM-850: a key signs in beside 8 pages of links and ends none, and a seco
   t.mock.timers.reset();
 });
 
-// Holds brigade-panel C106 (D5).
+// Holds brigade-panel C190.
 test('GRIM-850: the end of all kept keys ends every page on the kept port, and a page on a free port goes on', LIMIT, async () => {
   const { link, pane, kept, service } = await serve();
   const inPane = await pageOf(pane, chat(1));
@@ -647,7 +647,7 @@ test('claim 4: a request that no page of this server makes is refused with an em
   assert.equal(calls, 2);
 });
 
-// Holds incantation C172 and brigade-panel C106.
+// Holds incantation C172 and brigade-panel C191.
 for (const file of PORT_FILES) test(`a page on a free port never listens on the one in ${file}`, async t => {
   const { at, pane } = await serve();
   const { listen } = net.Server.prototype;
@@ -848,7 +848,7 @@ test('claim 5: in Chrome the page signs in, goes on when its tab is loaded again
   await bare.shows(ENDED);
 });
 
-// Holds brigade-panel C106 (D8).
+// Holds brigade-panel C106.
 test('GRIM-850: in Chrome a press is answered while 4 pages of links and the page of a key each hold a look on the kept port', IN_CHROME, async t => {
   const looks = new Set<object>();
   const pressed: object[] = [];
@@ -873,7 +873,7 @@ test('GRIM-850: in Chrome a press is answered while 4 pages of links and the pag
   assert.equal(new Set(pressed).size, 5);
 });
 
-// Holds brigade-panel C106 (D1).
+// Holds brigade-panel C190.
 test('GRIM-850: in Chrome a tab of a link that has ended stays ended in a browser that keeps a key, and the key signs in beside it', IN_CHROME, async t => {
   const { link, opened, kept } = await serve({ answer: null });
   const openTab = await browser(t);

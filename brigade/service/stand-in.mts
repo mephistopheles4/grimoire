@@ -164,7 +164,12 @@ export function browser(platform = 'win32') {
       const given = await post('/call', { tool, inputs }, token);
       return typeof given?.refused === 'string' ? { ...given, refused: whyOf(given.refused) } : given;
     };
-    return { lead, origin, call, snapshot: async (inputs?: object) => (await call('panel_snapshot', inputs)).data, leave: () => post('/sign-out', {}, token) };
+    return { lead, origin, call, async snapshot(inputs?: object) {
+      const given = await call('panel_snapshot', inputs);
+      // Its port can stand for another page, and then it answers with no text.
+      if (given === '') throw new Error('the page has ended');
+      return given.data;
+    }, leave: () => post('/sign-out', {}, token) };
   };
   return { links, signIn, web: { platform, start: start as unknown as OpenerOptions['start'], windowsFolder: WINDOWS_FOLDER } };
 }

@@ -96,7 +96,7 @@ test('incantation C171: a file that can be neither read nor set aside is written
   assert.deepEqual(JSON.parse(readFileSync(join(at, PAGE_KEYS_FILE), 'utf8')).keys, []);
 });
 
-// Holds incantation C172 and brigade-panel C106.
+// Holds incantation C172 and brigade-panel C191.
 test('the three kept ports are never the same number, whichever is picked first', () => {
   const from = (...ports: number[]) => () => ports.shift()!;
   for (const first of PORT_FILES) for (const second of PORT_FILES.filter(name => name !== first)) {
@@ -107,7 +107,7 @@ test('the three kept ports are never the same number, whichever is picked first'
   }
 });
 
-// Holds incantation C172 and brigade-panel C106.
+// Holds incantation C172 and brigade-panel C191.
 test('where two files hold one number, the first in the order keeps it and the other moves', () => {
   for (const [i, first] of PORT_FILES.entries()) for (const second of PORT_FILES.slice(i + 1)) {
     const at = folder();

@@ -143,7 +143,7 @@ function connectHost(page) {
     hasKey: () => keptKey() !== undefined,
     keep: key => {
       localStorage.setItem(KEY, key);
-      sessionStorage.removeItem(LINKED);
+      if (isBeside) sessionStorage.removeItem(LINKED);
       setWorker(true);
       hadKey = true;
     },

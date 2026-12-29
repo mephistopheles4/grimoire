@@ -614,7 +614,7 @@ test('members.enqueueLeadNotice -> members.queue -> lead-relay wakeLine collapse
   assert.ok(!collapsed.includes('secret body paragraph'));
 });
 
-// Holds incantation C172 and brigade-panel C106.
+// Holds incantation C172 and brigade-panel C191.
 for (const kept of PORT_FILES) test(`neither host of the skill pages opens on the port in ${kept}`, async () => {
   const dir = nextDir();
   const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-skill-apart-${process.pid}-${seq}` : join(dir, 'service.sock');
