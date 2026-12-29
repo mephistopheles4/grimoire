@@ -55,7 +55,6 @@ Hearing and speaking run locally on the CPU, in the listener's own processes. No
 ## Evidence on Hand
 
 - `states.html`: every state of the voice page, in light and dark, run with made-up answers.
-- `speakers.html`: the prototype of who is speaking, which the owner approved.
 - `skills/incantation/README.md` and the demo video linked there.
 - The proof-of-concept numbers above come from the lead's session and are not yet in a committed benchmark. Do not cite other figures.
 

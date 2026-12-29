@@ -1,4 +1,4 @@
-/* The setup wizard (incantation C57), from setup.html, revision 4, which the owner signed off. */
+/* The setup wizard (incantation C57), as setup-design.md has it, which the owner signed off. */
 .wiz-shell { container: wiz / inline-size; min-height: 100%; }
 .wiz { --side: 12px; position: relative; display: flex; flex-direction: column; min-height: 100%; }
 .wiz-top { padding: 12px var(--side) 0; }
@@ -59,7 +59,6 @@
 .parts > li + li { border-top: 1px solid var(--line); }
 .parts .name { font-weight: 500; }
 .parts .size { color: var(--soft); font-size: 12px; text-align: right; white-space: nowrap; }
-.parts .meter-line { grid-column: 2 / 4; margin-top: 6px; }
 .parts .state-done { color: var(--good); }
 .parts .state-bad { color: var(--bad); }
 .parts li.failed { background: var(--bad-bg); }

@@ -12,13 +12,10 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { say } from '../skills/incantation/scripts/listen.mjs';
 import { observeDir } from '../skills/incantation/scripts/lib.mjs';
-import { LISTEN, rig, wait, cli, asked, quiet, spoken, until, HANG_MS } from './incantation-listen-fixture.mts';
+import { LISTEN, listening, wait, cli, asked, quiet, spoken, until, HANG_MS } from './incantation-listen-fixture.mts';
 
 const live = async (t: TestContext, text: string) => {
-  const r = rig({ engineOptions: { text } });
-  t.after(r.cleanup);
-  const l = await r.start();
-  t.after(() => l.stop());
+  const { r } = await listening(t, { engineOptions: { text } });
   assert.match(await wait(r.home), /^ready /m);
   return r;
 };
