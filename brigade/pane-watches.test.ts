@@ -61,7 +61,8 @@ test("a pull request on two cards goes under the one still at work, by the snaps
   const { seen } = await watchWorld(on, $, w => {
     // Both are working in the roster. The first one's member ended, which moves its card to the finished ones.
     w.put(FILE, { type: 'file', data: { text: JSON.stringify(roster(card('over', { status: 'working', pr: '341' }), card('at-work', { status: 'working', pr: '341' }))) } })
-    putRecord(w, 1, { name: 'over', state: 'done' })
+    w.dirs(SERVICE_RECORDS)
+    putRecord(w, 1, { name: 'over', harness: 'claude-code', state: 'done' })
     w.ghOut = JSON.stringify([ghPr(341)])
     w.watchOut[''] = JSON.stringify([watchedPr(341)])
   })

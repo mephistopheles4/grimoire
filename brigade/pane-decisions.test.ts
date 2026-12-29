@@ -43,7 +43,9 @@ const BG_JOB = 'ffffffff'
 
 test('no value the mod set holds a session that is on no card, or an id from a session file', async ($, on) => {
   const w = await pane(on, $, 'desktop', w => liveRows(w, [idRow({ jobId: BG_JOB, bridgeSessionId: 'session_X' }), idRow({ name: 'Not a card', sessionId: S2, hostSessionId: 'local_aaaa' })]))
-  for (const [k, v] of w.states) for (const piece of [BG_JOB, 'session_X', 'Not a card', 'C:\\\\work']) expect(`${k} ${v}`.includes(piece)).toBe(false)
+  for (const [k, v] of w.states) for (const piece of [BG_JOB, 'session_X', 'Not a card', 'local_aaaa', 'C:\\\\work']) expect(`${k} ${v}`.includes(piece)).toBe(false)
+  // The file of the session with no card was read.
+  expect(w.log.some(l => l.startsWith('read ') && l.endsWith(`${SEP}101.json`))).toBe(true)
 })
 
 // --- the session leads when the head-chef skill loads (#376, GRIM-678) ----------

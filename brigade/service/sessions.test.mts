@@ -13,6 +13,7 @@ import { openSessions } from './sessions.ts';
 import type { Audience, ViewCard } from '../view-shape.mjs';
 import { openSnapshots } from './snapshot.ts';
 import { until } from './wait.mts';
+import { movesOf } from '../card-sessions.ts';
 import type { SessionOfCard } from '../card-sessions.ts';
 import type { Caller } from './members.ts';
 import type { Card } from '../types/index.d.ts';
@@ -76,6 +77,18 @@ test("C97: a card has its session's live word and name, its cache and its contex
   const said = JSON.stringify([...found]);
   assert.doesNotMatch(said, /SECRET|projects|jsonl|repo/);
   assert.ok(!said.includes(S1));
+});
+
+// Holds brigade-service C97.
+test("C97: a card moves to its session's live state, and not when two sessions share it or it is done", async () => {
+  plantSession(11, 'one', S1, { status: 'waiting', waitingFor: 'permission prompt' });
+  plantSession(12, 'both', S1, { status: 'waiting' });
+  plantSession(13, 'both', S2, { status: 'waiting' });
+  plantSession(14, 'over', S2, { status: 'waiting' });
+  const cards = [card('one'), card('both'), card('over', { status: 'done' })];
+  const { found } = await looked(openSessions({ config }), cards);
+  assert.deepEqual([...found.keys()].sort(), ['both', 'one', 'over']);
+  assert.deepEqual([...movesOf(cards, [], found, Date.now())], [['one', 'waiting']]);
 });
 
 // Holds brigade-service C97.
