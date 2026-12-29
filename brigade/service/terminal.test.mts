@@ -501,7 +501,7 @@ test('claim 9: Take back ends the program in the terminal, and a paused member c
   assert.equal(await warmth(), undefined, "nobody sees the owner's turns in the terminal");
   const count = prompts().length;
   assert.deepEqual(await lead.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
-  assert.equal(isRunning(shown.pid), false);
+  await untilEnded(shown.pid);
   await until(() => recordOf().state === 'idle' && readTerminals(at.folder).length === 0, 'it is back');
   assert.equal(prompts().length, count, 'nothing goes to a paused member');
   assert.equal(await warmth(), undefined, 'and coming back is no turn');
@@ -546,12 +546,12 @@ test('claim 1: a window whose holder has gone keeps the member while its harness
   if (WINDOWS) {
     // Node has Windows end what a program started along with it, so no harness outlives its holder there.
     await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
-    return assert.equal(isRunning(shown.pid), false);
+    return await untilEnded(shown.pid);
   }
   assert.equal(await lead.call('resume', { member: 'worker' }), refusedAs(REFUSALS.terminalHeld));
   assert.deepEqual([(await lead.view()).state, isRunning(shown.pid), agents().length], ['in terminal', true, 1]);
   assert.deepEqual(await lead.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
-  assert.equal(isRunning(shown.pid), false);
+  await untilEnded(shown.pid);
   await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
 });
 
@@ -590,7 +590,7 @@ for (const isConfirmed of [false, true]) test(`claims 11 and 12: a service that 
   assert.deepEqual(await next.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
   await until(() => prompts().length === count + 2, 'the line and the message went out');
   assert.ok(prompts().at(-1).endsWith('say later'));
-  assert.equal(isRunning(shown.pid), false);
+  await untilEnded(shown.pid);
 });
 
 for (const [way, change] of [
@@ -618,7 +618,7 @@ for (const [way, change] of [
   for (const tool of ['take_over', 'resume']) assert.equal(await next.call(tool, { member: 'worker' }), refusedAs(REFUSALS.terminalHeld), tool);
   assert.deepEqual([isRunning(shown.pid), agents().length], [true, 1]);
   assert.deepEqual(await next.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
-  assert.equal(isRunning(shown.pid), false);
+  await untilEnded(shown.pid);
 });
 
 // Holds brigade-service C159.
@@ -727,7 +727,7 @@ test('claim 11: a holder that never names its harness leaves the member held unt
   assert.equal((await lead.view()).state, 'in terminal');
   assert.equal(agents().length, 1);
   assert.deepEqual(await lead.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
-  assert.equal(isRunning(stand.pid!), false);
+  await untilEnded(stand.pid!);
   await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
 });
 
