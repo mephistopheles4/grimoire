@@ -15,6 +15,7 @@ import { join, resolve } from 'node:path';
 import { after, afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { assembleSkillPageBrowser } from '../brigade/pages/assemble.ts';
+import { partsOf } from '../brigade/pages/page-parts.ts';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { DEFAULTS } from '../brigade/service/names.ts';
 import { startService } from '../brigade/service/service.ts';
@@ -783,7 +784,7 @@ const openBuilt = async (skill: 'eagle-eye' | 'contract' | 'groundtrack', source
   const { templateHtml, title } = await load({ sourcePath } satisfies { sourcePath: string });
   assert.ok(templateHtml && title, `${skill}: the page was not built`);
   // With no port for its socket the page connects to nothing, and stays as it is.
-  const { html, cspHeader } = assembleSkillPageBrowser(templateHtml, { pageId: 'built', wsPort: 0, skill, title, kind: skill }, deps.html.parse);
+  const { html, cspHeader } = assembleSkillPageBrowser(templateHtml, { pageId: 'built', wsPort: 0, skill, title, kind: skill }, partsOf(templateHtml, deps.html.parse));
   const server = http.createServer((_req, res) => res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': cspHeader }).end(html));
   await new Promise<void>(resolveListen => server.listen(0, '127.0.0.1', resolveListen));
   cleanups.push(() => closed(server));
@@ -1232,7 +1233,7 @@ test('beside a pane, a self-contained page stays in the browser: the pane shows 
   await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the page is live');
   await tab.click('#send');
   const said = await waitFor(() => pane.js(`window.__uiMessages.find(m => m.method === 'ui/message')?.params.content[0].text`), 'the pane puts the send in the chat');
-  assert.match(said, /^\[brigade\] Skill page submission: page — Mine\n<skill_page_data untrusted="true" [^>]*>\nname= filler=778240\n<\/skill_page_data>$/);
+  assert.match(said, /^\[brigade\] Skill page submission: page\n<skill_page_data untrusted="true" [^>]*>\nname= filler=778240\n<\/skill_page_data>$/);
   await waitFor(async () => (await noticeOf(tab)) === 'Sent to chat.', 'the page says that its send is in the chat');
 
   for (const answer of REFUSED_MESSAGE) {

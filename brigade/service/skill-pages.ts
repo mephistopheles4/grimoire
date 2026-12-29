@@ -4,11 +4,13 @@
 import { isDeepStrictEqual } from 'node:util'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { basename, dirname, join, resolve } from 'node:path'
 import { pageOf, viewOf } from '../apps.mjs'
+import type { PageParts } from '../pages/page-parts.ts'
 import { HOLD_MS } from './holds.ts'
 import type { LeadNotice, Members } from './members.ts'
+import { openPageFiles } from './page-files.ts'
+import type { LoadedPage, PageFiles } from './page-files.ts'
 import { openSelfChecks, SELF_CHECK } from './self-check.ts'
 import type { SelfCheckResult } from './self-check.ts'
 import type { SkillWeb } from './skill-web.ts'
@@ -25,15 +27,6 @@ export const SKILL_PAGE_DEFAULT_ACK_MS = 5_000
 export const SKILL_PAGE_DEFAULT_WAIT_MS = 30_000
 export const SKILL_PAGE_MAX_OPEN = 20
 export const SKILL_PAGE_MAX_PAYLOAD = 1024 * 1024 // 1 MiB
-
-const HERE = dirname(fileURLToPath(import.meta.url))
-const ROOT = resolve(HERE, '..', '..')
-
-const BUILDER_PATHS: Record<Exclude<SkillKind, 'page' | typeof SELF_CHECK>, string> = {
-  'eagle-eye': join(ROOT, 'skills', 'eagle-eye', 'lib', 'page.mjs'),
-  contract: join(ROOT, 'skills', 'contract', 'scripts', 'page.mjs'),
-  groundtrack: join(ROOT, 'skills', 'groundtrack', 'scripts', 'page.mjs'),
-}
 
 export type SkillLoadInput = {
   sourcePath?: string
@@ -69,7 +62,6 @@ export type ContractValidationResult = {
 
 export type SkillBuilderModule = {
   loadPageInput: (input: SkillLoadInput) => Promise<SkillLoadResult>
-  renderStaticHtml?: (input: { data: unknown; title?: string; [k: string]: unknown }) => string
   validateContractAnswers?: (input: { draftPath?: string; draftData?: unknown; answersText: string; scratchFolder?: string; shared?: boolean }) => Promise<ContractValidationResult> | ContractValidationResult
 }
 
@@ -112,6 +104,7 @@ export type SkillPageSession = {
   data: unknown
   extra?: Record<string, unknown>
   templateHtml: string
+  parts: PageParts
   stateKey: string
   sourcePath?: string
   scratchFolder?: string
@@ -153,7 +146,6 @@ export type SkillPageSession = {
   hasSaved?: boolean
   /** What the page calls the answers of the last send that was taken: its own digest of them, never their text. In memory alone. */
   sentMark?: string
-  builder: SkillBuilderModule
   submissions: SkillPageSubmission[]
   appCommands: SkillPageCommand[]
   pendingAcks: Map<string, { timer: ReturnType<typeof setTimeout>; resolve: (res: AckResult) => void }>
@@ -185,7 +177,10 @@ export type SkillPagesOptions = {
   /** Opens a link in the default browser. False when this computer can't open one. */
   opener?: (url: string) => boolean | void | Promise<boolean | void>
   vouchOf?: (leadId: string) => string | undefined
-  skillLoaders?: Partial<Record<SkillKind, () => Promise<SkillBuilderModule>>>
+  /** Brigade's deps folder, whose HTML parser reads the pages. */
+  depsDir: string
+  /** Reads and checks the page files; in a worker, unless a test gives its own. */
+  pageFiles?: PageFiles
   isRestarting?: () => boolean
   now?: () => number
   holdMs?: number
@@ -239,37 +234,8 @@ function sanitizeStateKey(raw: string): string {
   return `sp-${createHash('sha256').update(raw, 'utf8').digest('hex').slice(0, 24)}`
 }
 
-/** The page file as it is, but for its line ends, which a browser makes one kind before it checks a script's hash. */
-const OUTSIDE_PAGE: SkillBuilderModule = {
-  async loadPageInput({ sourcePath, title }) {
-    const refused = { ok: false as const, error: SKILL_PAGE_REFUSALS.badFile, next: SKILL_PAGE_REFUSAL_NEXTS.badFile }
-    if (sourcePath === undefined || !isAbsolute(sourcePath) || !/\.html?$/i.test(sourcePath)) return refused
-    let html: string
-    try {
-      const bytes = readFileSync(sourcePath)
-      const mark = bytes.subarray(0, 2).toString('hex')
-      html = new TextDecoder(mark === 'fffe' ? 'utf-16le' : mark === 'feff' ? 'utf-16be' : 'utf-8').decode(bytes)
-    } catch {
-      return refused
-    }
-    return {
-      ok: true,
-      kind: 'page',
-      title: title?.trim() || 'Page',
-      data: null,
-      summary: 'A self-contained page, open in the browser.',
-      templateHtml: html.replace(/\r\n?/g, '\n'),
-      stateKey: '',
-    }
-  },
-}
-
 /** The self-check takes nothing but its name. */
-const SELF_CHECK_PAGE: SkillBuilderModule = {
-  async loadPageInput() {
-    return { ok: true, kind: SELF_CHECK, title: 'Self-check', data: null, summary: 'Checks what a page in this chat can do. NEXT: Call skill_page_wait for the result.', templateHtml: '', stateKey: '' }
-  },
-}
+const SELF_CHECK_PAGE: LoadedPage = { ok: true, kind: SELF_CHECK, title: 'Self-check', data: null, summary: 'Checks what a page in this chat can do. NEXT: Call skill_page_wait for the result.', templateHtml: '', parts: { top: 0, scriptHashes: [], policies: [] }, stateKey: '' }
 
 /** Brigade writes no answers down for these. */
 /** The page that the lead fills in together with the person, so it holds a call also in a Claude chat. */
@@ -301,6 +267,7 @@ export function openSkillPages(options: SkillPagesOptions) {
   const ackTimeoutMs = options.ackTimeoutMs ?? SKILL_PAGE_DEFAULT_ACK_MS
   const waitTimeoutMs = options.waitTimeoutMs ?? SKILL_PAGE_DEFAULT_WAIT_MS
   const storageDir = join(options.dataDir, 'skill-pages')
+  const files = options.pageFiles ?? openPageFiles({ depsDir: options.depsDir })
   const selfChecks = openSelfChecks({
     folder: options.dataDir,
     version: options.version,
@@ -445,26 +412,6 @@ export function openSkillPages(options: SkillPagesOptions) {
     } catch {
       // A page that is open goes on with what the memory holds.
       return false
-    }
-  }
-
-  async function loadBuilder(skill: SkillKind): Promise<SkillBuilderModule | undefined> {
-    const injected = options.skillLoaders?.[skill]
-    if (injected) {
-      try {
-        return await injected()
-      } catch {
-        return undefined
-      }
-    }
-    if (skill === 'page') return OUTSIDE_PAGE
-    if (skill === SELF_CHECK) return SELF_CHECK_PAGE
-    const target = BUILDER_PATHS[skill]
-    if (!existsSync(target)) return undefined
-    try {
-      return (await import(pathToFileURL(target).href)) as SkillBuilderModule
-    } catch {
-      return undefined
     }
   }
 
@@ -656,8 +603,8 @@ export function openSkillPages(options: SkillPagesOptions) {
     }
 
     let summaryNote = ''
-    if (session.skill === 'contract' && session.builder.validateContractAnswers) {
-      const verdict = await session.builder.validateContractAnswers({
+    if (session.skill === 'contract') {
+      const verdict = await files.checkAnswers({
         draftPath: session.sourcePath,
         draftData: session.data,
         answersText: text,
@@ -681,8 +628,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       title: session.title,
       body,
     })
-    const safeTitle = escapeControlSingleLine(session.title)
-    const firstLine = `Skill page submission: ${session.skill} — ${safeTitle}`
+    const firstLine = `Skill page submission: ${session.skill}`
     const vouch = options.vouchOf?.(session.leadId)
     const prefix = vouch ? `[brigade ${vouch}]` : '[brigade]'
     const wakeText = `${prefix} ${firstLine}\n${envelope}`
@@ -745,6 +691,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       title: session.title,
       kind: session.skill,
       getHtml: () => session.templateHtml,
+      getParts: () => session.parts,
       getState: () => session.savedState,
       poppedOut: session.poppedOut,
       paneDetached: session.paneDetached,
@@ -864,10 +811,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         if (KEEPS_NOTHING.includes(args.skill) || KEEPS_NOTHING.includes(check.session.skill)) return { refused: SKILL_PAGE_REFUSALS.noReuse }
       }
 
-      const builder = await loadBuilder(args.skill)
-      if (!builder) return { refused: SKILL_PAGE_REFUSALS.builderUnavailable }
-
-      const loaded = await builder.loadPageInput({
+      const loaded = isSelfCheck ? SELF_CHECK_PAGE : await files.load(args.skill, {
         ...(sourcePath !== undefined ? { sourcePath } : {}),
         ...(args.data !== undefined ? { data: args.data } : {}),
         ...(title !== undefined ? { title } : {}),
@@ -876,9 +820,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         ...(shared !== undefined ? { shared } : {}),
         ...(folder !== undefined ? { folder } : {}),
       })
-      if (!loaded.ok) {
-        return { refused: `${loaded.error}\nNEXT: ${loaded.next}` }
-      }
+      if (!loaded.ok) return { refused: loaded.error, next: loaded.next }
 
       const SCRATCH_RE = /^contract-interview-[0-9a-f]{16}$/
       let scratchFolder: string | undefined
@@ -910,13 +852,13 @@ export function openSkillPages(options: SkillPagesOptions) {
         existing.data = loaded.data
         existing.extra = loaded.extra
         existing.templateHtml = loaded.templateHtml
+        existing.parts = loaded.parts
         existing.stateKey = loaded.stateKey
         existing.sourcePath = sourcePath
         existing.scratchFolder = scratchFolder
         existing.shared = isShared
         existing.savedState = loadPersistedState(loaded.stateKey)
         existing.stateAt = savedAt(loaded.stateKey)
-        existing.builder = builder
         if (isInBrowser) {
           options.skillWeb.updatePage(existing.pageId, { title: existing.title })
           options.skillWeb.sendReload(existing.pageId, {
@@ -977,6 +919,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         data: loaded.data,
         extra: loaded.extra,
         templateHtml: loaded.templateHtml,
+        parts: loaded.parts,
         stateKey: loaded.stateKey,
         sourcePath,
         scratchFolder,
@@ -993,7 +936,6 @@ export function openSkillPages(options: SkillPagesOptions) {
         epoch: randomUUID().slice(0, 8),
         version: 1,
         rev: 1,
-        builder,
         submissions: [],
         appCommands: [],
         pendingAcks: new Map(),
@@ -1534,6 +1476,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       sessions.clear()
       await options.skillWeb.close()
       await options.outsideWeb.close()
+      await files.close()
     },
   }
 }
