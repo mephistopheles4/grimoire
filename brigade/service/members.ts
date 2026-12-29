@@ -603,7 +603,7 @@ const OWNER_LINES = [FIRST_LINES.owner, FIRST_LINES.guest('').split(',')[0], POL
 /** The tag that stands before a pressed line in Codex, whatever its code. */
 const TAG = /^\s*(?:\[brigade[^\]]*\]\s*)?/
 /** A line as it is compared: plain letters in one case, with no white space and no unseen characters, so neither tells two lines apart. */
-const asRead = (line: string) => line.normalize('NFKC').replace(UNSEEN, '').replace(/[\s\p{Zs}]+/gu, '').toLowerCase()
+const asRead = (line: string) => line.normalize('NFKC').replace(UNSEEN, '').replace(/[\s\p{Zs}\p{Cf}\u2800]+/gu, '').toLowerCase()
 /** Another sender's text with each line that reads as the start of one of those marked as quoted. */
 const markForged = (message: string) => message.replace(LINE, line => {
   const read = asRead(line).replace(TAG, '')
