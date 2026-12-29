@@ -88,6 +88,16 @@ test('C97: a member that no session file names is read by the session on its rec
 });
 
 // Holds brigade-service C97.
+test("C97: a member that a session file names is read by that file's session, not the one on its record", async () => {
+  const member = { id: 'a'.repeat(32), name: 'm1', harness: 'claude-code', state: 'idle', session: S2, worktree: cwdOf('m1') };
+  plantSession(11, 'm1', S1);
+  plantTranscript('m1', S1, [call('a', Date.now() - MINUTE, 10)]);
+  plantTranscript('m1', S2, [call('b', Date.now() - MINUTE, 20)]);
+  const { found } = await looked(openSessions({ config }), [card('m1', { bgId: member.id })], [member]);
+  assert.deepEqual(found.get('m1')!.meter!.context, [21_010]);
+});
+
+// Holds brigade-service C97.
 test("C97: a session's own summary file gives the model and the figures of a transcript that is too large to read", async () => {
   const now = Date.now();
   plantSession(11, 'one', S1);

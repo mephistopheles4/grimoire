@@ -11,10 +11,7 @@
  * The page's checks refuse two opening braces in a row, so no type here is
  * written as an object literal inside the braces of a tag.
  * @typedef {object} StatusLook
- * @property {string} glyph
  * @property {string} word
- * @property {string} color
- * @property {string} cls
  * @property {'working' | 'finished'} group
  * @typedef {object} Shown A card as the page shows it.
  * @property {string} [word]
@@ -60,10 +57,10 @@
  *  before it gets here (`card()` in roster.ts).
  *  @type {ReadonlyMap<string, StatusLook>} */
 export const STATUS = new Map([
-  ['working', { glyph: '◐', word: 'working', color: 'suggestion', cls: 'ok', group: 'working' }],
-  ['idle', { glyph: '○', word: 'idle', color: 'warning', cls: 'idle', group: 'working' }],
-  ['done', { glyph: '✓', word: 'done', color: 'success', cls: 'done', group: 'finished' }],
-  ['stopped', { glyph: '–', word: 'stopped', color: 'inactive', cls: 'stopped', group: 'finished' }],
+  ['working', { word: 'working', group: 'working' }],
+  ['idle', { word: 'idle', group: 'working' }],
+  ['done', { word: 'done', group: 'finished' }],
+  ['stopped', { word: 'stopped', group: 'finished' }],
 ])
 
 /** A stored status's look, or undefined for anything but the four words: a

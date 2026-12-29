@@ -9,7 +9,7 @@ import { checkView, VIEW_CAPS, VIEW_SCHEMA } from '../view-shape.mjs';
 import { checkWatchedView } from '../watch-shape.ts';
 import { viewOf } from './panel-view.ts';
 import { MOD_CAP, openSnapshots, type ViewPart } from './snapshot.ts';
-import { cardPrs, contextLines, figuresOf, leadRepoOf, pullsSaidBy, sessionsSaidBy } from '../view.ts';
+import { cardPrs, contextLines, groupsSaidBy, leadRepoOf, metersSaidBy, pullsSaidBy } from '../view.ts';
 import type { Audience } from '../view-shape.mjs';
 import type { DispatchRecord } from './files.ts';
 import type { DecisionEntry } from '../decisions.ts';
@@ -273,17 +273,17 @@ test('GRIM-756: what a mod reads of its cards and their pull requests is the sam
   const meter = { at: NOW, window: 200_000, burn: Array(30).fill(10), context: [10, 20, 30], compactAt: 1 };
   const whole = gathered(state);
   whole.cards[0]!.meter = meter;
-  const read = (view: Parameters<typeof pullsSaidBy>[0] & Parameters<typeof sessionsSaidBy>[0] & object) => {
-    const [saidOf, { of, moves }] = [pullsSaidBy(view), sessionsSaidBy(view, cards)];
+  const read = (view: Parameters<typeof pullsSaidBy>[0] & object) => {
+    const saidOf = pullsSaidBy(view);
     return {
-      own: leadRepoOf(view), moves: [...moves],
+      own: leadRepoOf(view), groups: cards.map(groupsSaidBy(view)),
       pulls: cards.map(one => cardPrs(one).map((p, k) => [saidOf(one, p, k)?.state, saidOf(one, p, k)?.repo])),
-      context: contextLines(cards, cards.flatMap(one => figuresOf(one.title, of(one)).meter ?? []), NOW),
+      context: contextLines(cards, metersSaidBy(view, cards), NOW),
     };
   };
   const [page, mod] = [openSnapshots(assert.fail).seal(ID, 'page', whole), openSnapshots(assert.fail).forMod(ID, whole)];
   assert.deepEqual(read(mod), read(page));
-  assert.deepEqual([read(mod).own, read(mod).moves.length > 0, read(mod).pulls[0], /15%|0%/.test(read(mod).context[1]!)], ['owner/repository', true, [['open', 'owner/repository']], true]);
+  assert.deepEqual([read(mod).own, read(mod).groups, read(mod).pulls[0], /15%|0%/.test(read(mod).context[1]!)], ['owner/repository', ['working', 'working', 'finished', 'working'], [['open', 'owner/repository']], true]);
   const sent = JSON.parse(JSON.stringify(mod));
   assert.deepEqual(checkView(sent), { view: sent, failed: [] });
 });
