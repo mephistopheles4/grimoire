@@ -30,7 +30,7 @@ import { KEEP_REFUSALS, KEEP_REFUSAL_NEXTS, REFUSALS, SEAT_REFUSALS, SOUND_REFUS
 import { voiceChats } from './chats.ts'
 import { browserVoicePage } from './page.ts'
 import { openPageKeys } from './page-keys.ts'
-import { keptPagePort } from './page-port.ts'
+import { keptPortOf, keptPorts } from './page-port.ts'
 import { openPageSound } from './page-sound.ts'
 import { applyWispPatch, readWispSettings, runOffVoicePreview, validateWispAction } from './settings.ts'
 import { openSetup } from './setup.ts'
@@ -301,9 +301,9 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   /** The setup wizard's acts (incantation C57). A listener of any chat or app holds the mic. */
   const wizard = openSetup({ home: home ?? homedir(), isVoiceOn: () => readMic(home) !== null, ...(setupRun ? { run: setupRun } : {}), ...(setupStart ? { start: setupStart } : {}) })
   const pageSound = openPageSound({ ws, ...(sound ? { sound } : {}), ...(counted ? { counted } : {}) })
-  const keys = folder === undefined ? undefined : openPageKeys(folder, { failed })
+  const keys = folder === undefined ? undefined : openPageKeys(folder, 'page-keys.json', { failed })
   const pagePort = (at: string) => {
-    const port = keptPagePort(at)
+    const port = keptPortOf(at, 'page-port.json')
     if (keys?.endIfMoved(port)) hasMoved = true
     return port
   }
@@ -316,7 +316,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     failed,
     // Every OS with an opener: each runs by full path with a fixed environment, never the service's own (incantation C28).
     platforms: ['win32', 'darwin', 'linux'],
-    ...(folder === undefined ? {} : { keptPort: () => pagePort(folder) }),
+    ...(folder === undefined ? {} : { keptPort: () => pagePort(folder), apartFrom: () => keptPorts(folder) }),
     ...(keys ? { keys } : {}),
     signedIn: (page, isByKey) => {
       if (isByKey) seenAt = Date.now()

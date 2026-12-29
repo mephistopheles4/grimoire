@@ -7,7 +7,7 @@ import { mkdirSync, openSync, closeSync, rmSync, statSync } from 'node:fs'
 import net from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { browserPanelPage, phonePanelPage } from '../panel/assemble.ts'
+import { browserPanelPages, phonePanelPage } from '../panel/assemble.ts'
 import { openCode } from './code.ts'
 import { copyPrint, isNewer, newerCopyIsInstalled } from './copies.ts'
 import type { Code } from './code.ts'
@@ -49,7 +49,8 @@ import type { Web, WebOptions } from './web.ts'
 import { openVoiceBrowser, roomChange } from '../voice/browser.ts'
 import { homedir } from 'node:os'
 import { phoneVoicePage } from '../voice/page.ts'
-import { PAGE_PORT_FILE, portOfPage } from '../voice/page-port.ts'
+import { openPageKeys } from '../voice/page-keys.ts'
+import { keptPortOf, keptPorts, PORT_FILES } from '../voice/page-port.ts'
 import { openPhoneAccess } from './phone.ts'
 import { openDropLog } from './room-door.ts'
 import { openSharedSound } from './phone-sound.ts'
@@ -493,8 +494,17 @@ export async function startService({ place, version, settings, harnesses = new M
     const answer = await pressRoom(change, press)
     return 'refused' in answer ? answer : { data: answer }
   }
+  // The pages in the default browser stand on a port of their own, where the browser may keep a sign-in (ADR 0103).
+  const brigadeKeys = openPageKeys(place.folder, 'brigade-keys.json', { failed: openFiles(place.folder).error })
+  const brigadePort = () => {
+    const port = keptPortOf(place.folder, 'brigade-port.json')
+    brigadeKeys.endIfMoved(port)
+    return port
+  }
   // The panel opens on every system with an opener, each with its fixed environment (ADR 0021).
-  web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], mostPages: MOST_PAGES, apartFrom: () => portOfPage(place.folder), page: browserPanelPage(deps.dir), answer: (body, page) => (body as { tool?: unknown } | null)?.tool === ROOM_TOOL ? roomCall((body as { inputs?: unknown }).inputs, { hasControls: true }) : panel.callInBrowser(body, page, { presser: 'owner' }), answered: endOrWait, ended: () => { if (!phone.status().isOn) seats.over() }, failed: openFiles(place.folder).error, ...webOptions })
+  web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], mostPages: MOST_PAGES, keptPort: brigadePort, keys: brigadeKeys, apartFrom: () => keptPorts(place.folder), ...browserPanelPages(deps.dir), answer: (body, page) => (body as { tool?: unknown } | null)?.tool === ROOM_TOOL ? roomCall((body as { inputs?: unknown }).inputs, { hasControls: true }) : panel.callInBrowser(body, page, { presser: 'owner' }), answered: endOrWait, ended: () => { if (!phone.status().isOn) seats.over() }, failed: openFiles(place.folder).error, ...webOptions })
+  // A page that signs in by a kept key opens with no link, so its port is there from the start.
+  void web.stand()
   sessions = openSessions()
   const reports = openReports({ members, pullRequests, sessions })
   seats = openSeats({
@@ -575,11 +585,11 @@ export async function startService({ place, version, settings, harnesses = new M
   panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, room: inputs => roomCall(inputs, {}), roomNotices: () => pageNotices(phone.status()) })
   const skillPort = join(place.folder, 'skill-pages-port.json')
   const outsidePort = join(place.folder, 'outside-pages-port.json')
-  // A browser keeps a sign-in for the Incantation page's address, so no skill's page is ever served there.
-  const pagePort = join(place.folder, PAGE_PORT_FILE)
+  // A browser keeps a sign-in for the address of Incantation's page and of Brigade's, so no skill's page is ever served there.
+  const pagePorts = PORT_FILES.map(name => join(place.folder, name))
   const shared = { ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: skillPagesOptions?.authTimeoutMs }
-  skillWeb = openSkillWeb({ portFile: skillPort, apartFrom: [outsidePort, pagePort], ...shared })
-  outsideWeb = openSkillWeb({ portFile: outsidePort, apartFrom: [skillPort, pagePort], ...shared })
+  skillWeb = openSkillWeb({ portFile: skillPort, apartFrom: [outsidePort, ...pagePorts], ...shared })
+  outsideWeb = openSkillWeb({ portFile: outsidePort, apartFrom: [skillPort, ...pagePorts], ...shared })
   skillPageExt = openSkillPageTools({
     dataDir: place.folder,
     depsDir: deps.dir,

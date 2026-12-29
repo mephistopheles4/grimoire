@@ -110,15 +110,17 @@ const voicePart = (name: string) => readPart(join(import.meta.dirname, '..', 'vo
 /** The QR code's package as its authors ship it, licence and all, from the deps folder `depsDir`. The voice pages carry it too. */
 export const qrPackage = (depsDir: string) => readFileSync(join(depsDir, 'node_modules', 'qrcode-generator', 'dist', 'qrcode.js'), 'utf8').replaceAll('\r\n', '\n')
 
-/** The Brigade panel's page for a browser, with the Markdown lexer and the QR code's package from the deps folder `depsDir`. */
-export const browserPanelPage = (depsDir: string) =>
-  assembleBrowserPage(
-    panelStyle() + roomStyle(),
-    markdownLibrary(depsDir) + `${qrPackage(depsDir)}\n` +
-      panelScript(browserScript() + popoverScript() + voicePart('qr.js') + voicePart('multiplayer.js')),
-    read('browser.html'),
-    { head: `<link rel="icon" type="image/svg+xml" href="${MARK}">`, policy: '; img-src data:' },
-  )
+/**
+ * The Brigade panel's page for a browser, with the Markdown lexer and the QR code's package from the deps folder `depsDir`:
+ * `page` on a free port, and `keptPage` on the kept one, whose mark tells ./browser-link.js that others stand beside it there.
+ */
+export function browserPanelPages(depsDir: string) {
+  const style = panelStyle() + roomStyle()
+  const script = markdownLibrary(depsDir) + `${qrPackage(depsDir)}\n` + panelScript(browserScript() + popoverScript() + voicePart('qr.js') + voicePart('multiplayer.js'))
+  const icon = `<link rel="icon" type="image/svg+xml" href="${MARK}">`
+  const pageWith = (head: string) => assembleBrowserPage(style, script, read('browser.html'), { head, policy: '; img-src data:' })
+  return { page: pageWith(icon), keptPage: pageWith(`${icon}\n<meta name="kept-port" content="brigade">`) }
+}
 
 /** The same for a phone that joined the room: it joins in place of the sign-in of a link. */
 export const phonePanelPage = (depsDir: string) =>

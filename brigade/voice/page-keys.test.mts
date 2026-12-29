@@ -6,8 +6,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { UNUSED_MS } from '../service/phone-store.ts';
-import { MAX_PAGE_KEYS, PAGE_KEYS_BAD, PAGE_KEYS_FILE, openPageKeys } from './page-keys.ts';
-import { keptPagePort, keptPopoutPort } from './page-port.ts';
+import { MAX_PAGE_KEYS, openPageKeys as openKeys } from './page-keys.ts';
+import { keptPortOf, keptPorts, PORT_FILES } from './page-port.ts';
+
+const PAGE_KEYS_FILE = 'page-keys.json';
+const PAGE_KEYS_BAD = 'page-keys.json.bad';
+const openPageKeys = (folder: string, options?: Parameters<typeof openKeys>[2]) => openKeys(folder, PAGE_KEYS_FILE, options);
 
 const work = mkdtempSync(join(tmpdir(), 'gpk-'));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -92,15 +96,25 @@ test('incantation C171: a file that can be neither read nor set aside is written
   assert.deepEqual(JSON.parse(readFileSync(join(at, PAGE_KEYS_FILE), 'utf8')).keys, []);
 });
 
-test("incantation C172: the page's port and the pop-out's are never the same number, whichever is picked first", () => {
+// Holds incantation C172 and brigade-panel C106.
+test('the three kept ports are never the same number, whichever is picked first', () => {
   const from = (...ports: number[]) => () => ports.shift()!;
-  const page = folder();
-  assert.equal(keptPagePort(page, from(PORT)), PORT);
-  assert.equal(keptPopoutPort(page, from(PORT, PORT + 1)), PORT + 1);
-  const popout = folder();
-  assert.equal(keptPopoutPort(popout, from(PORT)), PORT);
-  assert.equal(keptPagePort(popout, from(PORT, PORT + 1)), PORT + 1);
-  // The owner may set the page's port to the one that the pop-out has: the pop-out moves.
-  writeFileSync(join(page, 'page-port.json'), JSON.stringify({ port: PORT + 1 }));
-  assert.equal(keptPopoutPort(page, from(PORT + 2)), PORT + 2);
+  for (const first of PORT_FILES) for (const second of PORT_FILES.filter(name => name !== first)) {
+    const at = folder();
+    assert.equal(keptPortOf(at, first, from(PORT)), PORT);
+    assert.equal(keptPortOf(at, second, from(PORT, PORT + 1)), PORT + 1, `${second} after ${first}`);
+    assert.deepEqual(keptPorts(at).sort(), [PORT, PORT + 1]);
+  }
+});
+
+// Holds incantation C172 and brigade-panel C106.
+test('where two files hold one number, the first in the order keeps it and the other moves', () => {
+  for (const [i, first] of PORT_FILES.entries()) for (const second of PORT_FILES.slice(i + 1)) {
+    const at = folder();
+    for (const name of [first, second]) writeFileSync(join(at, name), JSON.stringify({ port: PORT }));
+    const none = () => assert.fail('it picks none');
+    assert.equal(keptPortOf(at, first, none), PORT);
+    assert.equal(keptPortOf(at, second, () => PORT + 1), PORT + 1);
+    assert.deepEqual([keptPortOf(at, first, none), keptPortOf(at, second, none)], [PORT, PORT + 1], 'and both stay there');
+  }
 });

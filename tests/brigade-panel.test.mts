@@ -17,7 +17,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import type { Named } from '../brigade/service/dismissed.ts';
 import { pathToFileURL } from 'node:url';
-import { assemblePage, browserPanelPage, panelPage, phonePanelPage } from '../brigade/panel/assemble.ts';
+import { assemblePage, browserPanelPages, panelPage, phonePanelPage } from '../brigade/panel/assemble.ts';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { OTHER_VERSION, VIEW_SCHEMA } from '../brigade/view-shape.mjs';
 import type { MemberAct, View, ViewCard, ViewDecisions, ViewGraph, ViewHeader, ViewMember, ViewOwnerEntry, ViewPlan, ViewRejoin, ViewRequest, ViewRow } from '../brigade/view-shape.mjs';
@@ -33,7 +33,7 @@ const LEAD = '1f3c9a2b-1111-4222-8333-444444444444';
 const scriptOf = (page: string) => page.split('<script>')[1].split('</script>')[0];
 const deps = await loadBrigadeDeps();
 const script = scriptOf(panelPage(deps.dir));
-const browserScript = scriptOf(browserPanelPage(deps.dir).html);
+const browserScript = scriptOf(browserPanelPages(deps.dir).page.html);
 
 /** One of the leads that a browser's page picks from. */
 type Lead = { lead: string; label: string; updatedAt: number; harness?: string };

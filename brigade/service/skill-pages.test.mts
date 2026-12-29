@@ -20,6 +20,7 @@ import { loadBrigadeDeps } from './deps.ts';
 import { freePort } from './free-port.mts';
 import { leadOfTool } from './hosts.ts';
 import { openMembers } from './members.ts';
+import { PORT_FILES } from '../voice/page-port.ts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { openSelfChecks } from './self-check.ts';
@@ -613,12 +614,13 @@ test('members.enqueueLeadNotice -> members.queue -> lead-relay wakeLine collapse
   assert.ok(!collapsed.includes('secret body paragraph'));
 });
 
-test('incantation C172: neither host of the skill pages opens on the port kept for the Incantation page', async () => {
+// Holds incantation C172 and brigade-panel C106.
+for (const kept of PORT_FILES) test(`neither host of the skill pages opens on the port in ${kept}`, async () => {
   const dir = nextDir();
   const pipe = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-skill-apart-${process.pid}-${seq}` : join(dir, 'service.sock');
   const opened: string[] = [];
   const port = await freePort();
-  for (const name of ['page-port.json', 'skill-pages-port.json', 'outside-pages-port.json']) writeFileSync(join(dir, name), JSON.stringify({ port }));
+  for (const name of [kept, 'skill-pages-port.json', 'outside-pages-port.json']) writeFileSync(join(dir, name), JSON.stringify({ port }));
   const service = await startService({ place: { folder: dir, address: pipe }, version: '1.0.0', settings: DEFAULTS, harnesses: new Map(), skillPages: { skillLoaders: makeMockLoaders() as Loaders, opener: url => void opened.push(url), holdMs: NEVER_MS, ackTimeoutMs: NEVER_MS, waitTimeoutMs: NEVER_MS } });
   cleanupTasks.push(() => service!.close());
   const client = await connect({ folder: dir, address: pipe }, { folder: dir });
