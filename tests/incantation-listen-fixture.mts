@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { connect } from 'node:net';
 import type { Socket } from 'node:net';
 import { PassThrough } from 'node:stream';
+import type { TestContext } from 'node:test';
 import { stampOf } from '../skills/incantation/scripts/capture/ffmpeg.mjs';
 import { fileURLToPath } from 'node:url';
 import { SPINNERS, ask, readChannel, say, startListener } from '../skills/incantation/scripts/listen.mjs';
@@ -207,6 +208,15 @@ export function rig(options: RigOptions = {}): Rig {
   };
   r.cleanup = () => rmSync(home, { recursive: true, force: true });
   return r;
+}
+
+/** A rig with its listener started: the test's end stops the listener and clears the rig's home. */
+export async function listening(t: TestContext, options?: RigOptions) {
+  const r = rig(options);
+  t.after(r.cleanup);
+  const l = await r.start();
+  t.after(() => l.stop());
+  return { r, l };
 }
 
 // A listener held by a pipe (docs/spec/incantation/03-modules.md), with the test as its holder. `ask`
