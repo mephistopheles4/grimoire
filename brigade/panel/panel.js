@@ -1170,7 +1170,7 @@
   const said = state => h('span', { class: 'unseen' }, `${state} pull request `);
   const pullIcon = state => [icon(state, `pr-${state}`), said(state)];
   /** GRIM-415: a pull request's review, in words, and as a mark of its own shape and colour. */
-  const REVIEW_WORDS = { owner: 'approved by you', other: 'approved', changes: 'changes asked', commented: 'commented' };
+  const REVIEW_WORDS = { owner: "approved by the repository's owner", other: 'approved', changes: 'changes asked', commented: 'commented' };
   const REVIEWS = ['owner', 'other', 'changes', 'commented'];
   const reviewMark = (review, worded = false) => review && REVIEW_WORDS[review]
     ? h('span', { class: `verdict r-${review}${worded ? ' worded' : ''}` }, icon(review), worded ? REVIEW_WORDS[review] : h('span', { class: 'unseen' }, ` ${REVIEW_WORDS[review]}`))

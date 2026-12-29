@@ -19,7 +19,7 @@ import { basename, join, posix, win32 } from 'node:path';
 import { DEFAULTS } from '../service/names.ts';
 import { makeOpener, systemFolder, unixEnv } from '../service/opener.ts';
 import { startService } from '../service/service.ts';
-import { browser, checkout, connect, request, sidesAt, standIn, whyOf } from '../service/stand-in.mts';
+import { browser, checkout, connect, keepsFirstFree, request, sidesAt, standIn, whyOf } from '../service/stand-in.mts';
 import { KEEP_REFUSALS, SEAT_REFUSALS, SOUND_REFUSALS, SOUND_REFUSAL_NEXTS, VOICE_PAGE_SAYS, voiceListRefusal } from '../service/words.ts';
 import { Duplex, PassThrough } from 'node:stream';
 import { takeSocket } from '../service/sound-socket.ts';
@@ -2009,6 +2009,24 @@ test('incantation C172: with the port busy no key is made, and the command says 
   assert.equal((await mod({ open: { session: CHAT } })).said, `${VOICE_PAGE_SAYS.opened} ${VOICE_PAGE_SAYS.movedPort}`);
   assert.equal((await mod({ open: { session: CHAT } })).said, VOICE_PAGE_SAYS.opened, 'said once');
   assert.deepEqual(JSON.parse(readFileSync(join(place.folder, 'page-keys.json'), 'utf8')).keys, []);
+});
+
+// Holds incantation C172 and brigade-panel C191.
+test("the Incantation page, with its own port busy, never opens on Brigade's", async t => {
+  const { service, place, origin } = await serveKept();
+  await service!.close();
+  const other = net.createServer().listen(Number(new URL(origin).port), '127.0.0.1');
+  await once(other, 'listening');
+  open.push(() => new Promise(done => other.close(done)));
+  const again = browser();
+  const next = await startService({ place, version: '0.0.1', settings: DEFAULTS, web: again.web, home: place.folder });
+  const who = await connect(place, { folder: work });
+  open.push(() => (who.close?.(), next!.close()));
+  const offered = keepsFirstFree(t, join(place.folder, 'brigade-port.json'));
+  await who.call('status', { engine: { config: work, voice: { open: { session: CHAT } } } });
+  const page = await again.signIn();
+  assert.ok(offered());
+  assert.notEqual(Number(new URL(page.origin).port), offered());
 });
 
 test("incantation C172: a port that another program let go of is the page's again, with no chat asking", async t => {

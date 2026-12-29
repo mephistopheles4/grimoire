@@ -1504,6 +1504,30 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   assert.doesNotMatch(seen(), /Multiplayer is on/);
 });
 
+// Holds incantation C178.
+test('GRIM-853: a removal that could not be saved keeps its row, which says so and what to do, and Remove tries again', async () => {
+  const { app, server, page, press, callsOf } = await openInBrowser(listening());
+  server.multi = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [{ person: 'Maya', phone: 'Pixel 8', ref: '0123456789abcdef', isUnsaved: true }, { person: 'Bo', phone: 'Slate', ref: 'fedcba9876543210' }] };
+  await press('Multiplayer voice');
+  const pop = popOf(page);
+  assert.match(pop.textContent, /Joined1MayaPixel 8Removed, but the list of phones could not be saved\. Press Remove again, or this phone can come back\.RemoveBoSlateRemove/);
+  const remove = async () => {
+    pop.all().find((node: any) => node.tag === 'button' && node.textContent === 'Remove').onclick({ detail: 1, preventDefault() {} });
+    await settle();
+    assert.deepEqual(callsOf('voice_multiplayer').at(-1), { tool: 'voice_multiplayer', remove: '0123456789abcdef' });
+  };
+  // Not saved this time either: the answer has the row again, and its button is ready for the next press.
+  const { voice_multiplayer: answers } = app.tools;
+  app.tools.voice_multiplayer = () => ({ data: server.multi });
+  await remove();
+  assert.match(pop.textContent, /could not be saved.*back\.RemoveBo/);
+  app.tools.voice_multiplayer = answers;
+  await remove();
+  server.removing!();
+  await settle();
+  assert.doesNotMatch(pop.textContent, /Maya|could not be saved/);
+});
+
 test('GRIM-724: when the clipboard takes nothing, Copy does not say Copied, and the link stands there to select', async () => {
   const { server, page, press } = await openInBrowser(listening());
   await press('Multiplayer voice');

@@ -37,7 +37,8 @@ export function openRoomSwitch({ access: accessNow, steers, canOpen = () => true
     const removed = remove === undefined ? undefined : [...refs].find(([, ref]) => ref === remove)?.[0]
     if (removed !== undefined) {
       access.disconnect(removed)
-      refs.delete(removed)
+      // A phone still listed keeps its handle, for the next Remove.
+      if (!access.status().phones.some(({ id }) => id === removed)) refs.delete(removed)
     }
     const controls = hasControls ? { controls: true as const } : {}
     const shown = { ...(steers ? { steers } : {}), ...controls }
@@ -68,7 +69,7 @@ export function openRoomSwitch({ access: accessNow, steers, canOpen = () => true
       ...(status.notices ? { notices: status.notices.map(notice => named(notice, status.ownName ?? '')) } : {}),
       ...(name ? { owner: name } : {}),
       ...(status.isListLost ? { isListLost: true as const } : {}),
-      joined: status.phones.map(({ id, person, phone, mark, way }) => ({ person, phone, ref: refOf(id), mark, ...(way ? { way } : {}), ...(id === asker ? { isYours: true as const } : {}) })),
+      joined: status.phones.map(({ id, person, phone, mark, way, isUnsaved }) => ({ person, phone, ref: refOf(id), mark, ...(way ? { way } : {}), ...(isUnsaved ? { isUnsaved } : {}), ...(id === asker ? { isYours: true as const } : {}) })),
     }
   }
 }

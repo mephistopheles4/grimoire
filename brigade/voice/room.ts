@@ -8,6 +8,7 @@ import type { Mic } from '../service/mic.ts'
 import type { Host } from '../service/wire.ts'
 import { openPhoneAccess } from '../service/phone.ts'
 import type { PhoneOptions } from '../service/phone.ts'
+import { joinedIn } from '../service/room-door.ts'
 import type { After, PhoneAccess } from '../service/room-door.ts'
 import { openRoomSwitch } from '../service/room-switch.ts'
 import type { RoomSwitch } from '../service/room-switch.ts'
@@ -120,7 +121,7 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chat
   })
 
   const ownerName = () => access.ownerName()
-  const joined = () => (access.status().isOn ? access.status().phones.length : 0)
+  const joined = () => joinedIn(access.status())
 
   /**
    * A phone's view of the page (S6.3): the lines, the speakers and the owner's display name. Never the sentence, a label

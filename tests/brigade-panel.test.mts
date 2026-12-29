@@ -151,12 +151,12 @@ async function openPage(changes: Partial<Snapshot> = {}, { host = 'antigravity',
       const given = await app.tools[tool](inputs);
       return typeof given === 'string' ? { refused: `Refused: ${given}.` } : { data: given };
     };
-    Object.assign(app, { posts: [], addresses: [] });
+    Object.assign(app, { posts: [], addresses: [], reloads: 0 });
     Object.assign(window, {
       sessionStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: string) => kept.set(name, value), clear: () => kept.clear(), removeItem: (name: string) => void kept.delete(name) },
       localStorage: { getItem: (name: string) => inBrowser.get(name) ?? null, setItem: (name: string, value: string) => inBrowser.set(name, value), removeItem: (name: string) => void inBrowser.delete(name) },
       ...(copied ? { navigator: { platform: 'Win32', clipboard: { writeText: async (text: string) => void copied.push(text) } } } : {}),
-      location: { hash }, history: trail.on(window, app), AbortSignal: { timeout: (patience: number) => ({ patience }) },
+      location: { hash, reload: () => void app.reloads++ }, history: trail.on(window, app), AbortSignal: { timeout: (patience: number) => ({ patience }) },
       fetch: async (path: string, { headers, body, ...options }: { headers: { Authorization?: string }; body: string; keepalive?: boolean; signal: { patience: number } }) => {
         assert.equal(app.addresses[0], '/', 'the code is out of the address before anything is sent');
         app.posts.push({ path, token: headers.Authorization, body: JSON.parse(body), keepalive: options.keepalive });
@@ -1749,19 +1749,19 @@ test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press
   const { root, press } = await openPage({ cards: [many, one], pullRequests: { open: [row('994', 'relaunch', 'owner'), row('999', 'relaunch', 'changes'), row('7', 'tide', 'commented'), row('8', 'tide', 'other')], draft: [row('1000', 'relaunch', undefined, 'draft')], merged: [], closed: [] } });
   const chip = root.querySelector('.pull-chip');
   assert.equal(chip.getAttribute('aria-expanded'), 'false');
-  assert.equal(chip.getAttribute('aria-label'), '3 pull requests, 2 open, 1 draft, 1 approved by you, 1 changes asked: show them for relaunch');
+  assert.equal(chip.getAttribute('aria-label'), "3 pull requests, 2 open, 1 draft, 1 approved by the repository's owner, 1 changes asked: show them for relaunch");
   assert.match(chip.textContent, /^3 PRs/, 'GRIM-417: the chip says its count short, its label in full');
   assert.equal(root.querySelectorAll('.card-pull').length, 0);
   assert.equal(root.querySelectorAll('.pill').length, 1, 'before the press, only the card with one pull request has a pill');
   assert.match(root.querySelector('.pill').textContent, /#7.*commented/);
   await press(chip.getAttribute('id'));
   const rows = root.querySelectorAll('.card-pull').map(({ textContent }: any) => textContent);
-  assert.deepEqual(rows.map((text: any) => text.replace(/\s+/g, ' ').trim()), ['open pull request Pull 994approved by you#994', 'open pull request Pull 999changes asked#999', 'draft pull request Pull 1000no review#1000']);
+  assert.deepEqual(rows.map((text: any) => text.replace(/\s+/g, ' ').trim()), ["open pull request Pull 994approved by the repository's owner#994", 'open pull request Pull 999changes asked#999', 'draft pull request Pull 1000no review#1000']);
   assert.equal(root.querySelector('.pull-chip').getAttribute('aria-expanded'), 'true');
   assert.deepEqual(root.querySelectorAll('.card-pull').map((row: any) => row.querySelector('a')?.getAttribute('href')), ['994', '999', '1000'].map(n => `https://github.com/acme/harbour/pull/${n}`));
   await press('tab-pulls');
   const marks = root.querySelectorAll('.verdict').map(({ textContent }: any) => textContent);
-  assert.deepEqual(marks, ['approved by you', 'changes asked', 'commented', 'approved']);
+  assert.deepEqual(marks, ["approved by the repository's owner", 'changes asked', 'commented', 'approved']);
 });
 
 // Holds brigade-panel C56.
@@ -1812,7 +1812,7 @@ test('GRIM-415 C59: in Pull requests a stack is one entry, its layers from the t
   assert.equal(root.querySelectorAll('.stack').length, 1);
   assert.deepEqual(root.querySelectorAll('.stack-layer').map((row: any) => row.querySelector('a')?.getAttribute('href')), ['3', '2', '1'].map(n => `https://github.com/acme/harbour/pull/${n}`));
   assert.match(root.querySelector('.stack').textContent, /Stack of 3/);
-  assert.match(root.querySelectorAll('.stack-layer')[1].textContent, /approved by you/);
+  assert.match(root.querySelectorAll('.stack-layer')[1].textContent, /approved by the repository's owner/);
   assert.match(root.textContent, /Open5/);
 });
 
@@ -2473,7 +2473,9 @@ test('GRIM-850: a tab with a made-up code shows no lead and sends no key, and on
   assert.match(linked.seen(), /^harbour/);
 });
 
-// Holds brigade-panel C190.
+// --- the page on Brigade's kept port (ADR 0103) ---
+
+// Holds brigade-panel C106.
 test('GRIM-850: on the kept port a window that closes says so with its token, and one on a free port does not', async () => {
   const beside = await openInBrowser({}, path => (path === '/leave' ? { status: 204 } : undefined), { isOnKeptPort: true });
   await beside.send('pagehide');
@@ -2529,7 +2531,7 @@ test('GRIM-850: with no lead the app says that it looks for 5 seconds, and then 
 
 // Holds brigade-panel C193.
 test('GRIM-850: Install Brigade stands beside Sign out once the browser can, and the installed app then keeps its sign-in', async () => {
-  const { app, seen, find, press, send, inBrowser } = await openInBrowserOnKept();
+  const { app, seen, find, press, send, inBrowser, kept } = await openInBrowserOnKept();
   assert.equal(find('Install Brigade'), undefined, 'the browser has not said that it can');
   let prompts = 0;
   await send('beforeinstallprompt', { preventDefault() {}, prompt: () => prompts++, userChoice: Promise.resolve({ outcome: 'accepted' }) });
@@ -2546,6 +2548,9 @@ test('GRIM-850: Install Brigade stands beside Sign out once the browser can, and
   await press('Keep the app signed in');
   assert.equal(inBrowser.get('key'), APP_KEY);
   assert.equal(find('Keep the app signed in'), undefined);
+  // From then on the tab is the app's, and signs in by the key once its token is gone.
+  kept.delete('token');
+  assert.deepEqual((await openApp({}, { kept, inBrowser })).server.signIns.map(({ key }) => key), [APP_KEY]);
   // On a free port there is none, whatever the browser says.
   const alone = await openInBrowser();
   await alone.send('beforeinstallprompt', { preventDefault() {}, prompt() {}, userChoice: Promise.resolve({}) });
@@ -2553,7 +2558,8 @@ test('GRIM-850: Install Brigade stands beside Sign out once the browser can, and
 });
 async function openInBrowserOnKept() {
   const inBrowser = new Map<string, string>();
-  return { ...(await openInBrowser({}, undefined, { isOnKeptPort: true, inBrowser })), inBrowser };
+  const kept = new Map<string, string>();
+  return { ...(await openInBrowser({}, undefined, { isOnKeptPort: true, inBrowser, kept })), inBrowser, kept };
 }
 
 // Holds brigade-panel C193.
@@ -2595,6 +2601,26 @@ test('GRIM-850: with the service gone the app says when it starts, goes on askin
   await passed(5000);
   assert.match(seen(), /^harbour/);
   assert.doesNotMatch(seen(), /does not answer/);
+});
+
+// Holds brigade-panel C190.
+test("GRIM-850: a tab whose link the service refused never sends the browser's key, also when it is loaded again or another window keeps one", async () => {
+  const kept = new Map<string, string>();
+  const inBrowser = new Map([['key', 'k'.repeat(43)]]);
+  const isRefused: Answers = () => ({ status: 401 });
+  const linked = await openInBrowser({}, isRefused, { isOnKeptPort: true, kept, inBrowser });
+  await linked.passed(10_000);
+  await linked.send('storage', { key: 'key', newValue: 'n'.repeat(43) });
+  assert.equal(linked.app.reloads, 0);
+  const again = await openInBrowser({}, isRefused, { isOnKeptPort: true, kept, inBrowser, hash: '' });
+  await again.passed(10_000);
+  assert.match(again.seen(), ENDED);
+  assert.deepEqual([...linked.app.posts, ...again.app.posts].map(({ path, body }: any) => [path, body]), [['/sign-in', { code: 'the-code' }]]);
+  // The control: a tab that no link opened sends it, and hears of the next one.
+  const plain = await openInBrowser({}, isRefused, { isOnKeptPort: true, inBrowser, hash: '' });
+  assert.deepEqual(plain.app.posts[0].body, { key: 'k'.repeat(43), take: false });
+  await plain.send('storage', { key: 'key', newValue: 'n'.repeat(43) });
+  assert.equal(plain.app.reloads, 1);
 });
 
 test('Open in browser: the app\'s page has the button where the service can open one, and says what came of it', async () => {
@@ -2915,7 +2941,7 @@ async function openOnPhone({ kept = new Map(), hash = '', answers }: { kept?: Ma
         fetch: async (path: string, { headers, body }: { headers: Record<string, string>; body: string }) => {
           posts.push({ path, key: headers['X-Grimoire-Phone'], body: JSON.parse(body) });
           const { status = 200, body: given } = answers(path, JSON.parse(body), headers['X-Grimoire-Phone']) ?? { body: { data: { ...snapshot, activeLead: LEAD } } };
-          return { status, ok: status === 200, json: async () => structuredClone(given) };
+          return { status, ok: status >= 200 && status < 300, json: async () => structuredClone(given) };
         },
       });
     },

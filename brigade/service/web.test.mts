@@ -19,7 +19,7 @@ import { DEFAULTS } from './names.ts';
 import { answeringChrome, chromeTold, comes, until } from './wait.mts';
 import { freePort } from './free-port.mts';
 import { startService } from './service.ts';
-import { connect, quickLimits, sidesAt, WINDOWS_FOLDER } from './stand-in.mts';
+import { connect, keepsFirstFree, quickLimits, sidesAt, WINDOWS_FOLDER } from './stand-in.mts';
 import { WEB_SAYS } from './words.ts';
 import type { Service } from './service.ts';
 import type { WebOptions } from './web.ts';
@@ -255,7 +255,7 @@ async function pageOf(link: (lead?: string) => Promise<Link>, lead: string): Pro
 }
 /** Its token gets nothing, also when its port has closed. */
 async function hasEnded({ port, token }: Page) {
-  const status = await ask(port, '/call', { token }).then(answer => answer.status, () => 401);
+  const status = await ask(port, '/call', { token }).then(answer => answer.status, problem => (problem.code === 'ECONNREFUSED' ? 401 : problem));
   assert.equal(status, 401, 'the page has ended');
 }
 const leave = ({ port, token }: { port: number; token: string }) => says(204, '', ask(port, '/leave', { token }));
@@ -425,13 +425,15 @@ test('GRIM-850: a page whose window closed goes on when it comes back, and count
 });
 
 // Holds brigade-panel C190.
-test('GRIM-850: with a kept key the port stands with no page on it, also after a restart, and its file holds no key', LIMIT, async () => {
+test('GRIM-850: with a kept key the port stands with no page on it, also after a restart, and its file holds no key', LIMIT, async t => {
   const { at, link, kept, service } = await serve();
   const page = await pageOf(link, chat(2));
   const key = await keyOf(service!, page);
   await service!.close();
   await closes(kept);
   assert.ok(!filesIn(at.folder).includes(key));
+  // The look every 30 seconds would open it too, and never comes here.
+  t.mock.timers.enable({ apis: ['setInterval'] });
   const next = await startService({ place: at, version: '0.0.1', settings: DEFAULTS });
   services.push(next!);
   await until(() => takes(kept), 'the port is open again');
@@ -448,6 +450,9 @@ test('GRIM-850: a key signs in beside 8 pages of links and ends none, and a seco
   const { link, kept, service } = await serve();
   const made = await pageOf(link, chat(9));
   const key = await keyOf(service!, made);
+  // Another browser's key has a page of its own beside it.
+  const elsewhere = await pageOf(link, chat(10));
+  const otherKey = await keyOf(service!, elsewhere);
   const pages: Page[] = [];
   for (let i = 0; i < 8; i++) pages.push(await pageOf(link, chat(i)));
   // The page that made the key belongs to its chat no more, and is none of the 8.
@@ -460,12 +465,54 @@ test('GRIM-850: a key signs in beside 8 pages of links and ends none, and a seco
   await made.works();
   const { token } = await byKey(kept, key, { take: true });
   await hasEnded(made);
+  await elsewhere.works();
+  await leave(elsewhere);
+  const other = await byKey(kept, otherKey);
+  assert.ok(other.token, 'no page of another key is waited for');
+  await says(200, '{}', ask(kept, '/call', { token }));
   // A window that closed leaves its place with no press.
   await leave({ port: kept, token: token! });
   const last = await byKey(kept, key);
   assert.ok(last.token);
   await says(401, '', ask(kept, '/call', { token }));
+  await says(200, '{}', ask(kept, '/call', { token: other.token }));
   for (const page of pages) await page.works();
+  t.mock.timers.reset();
+});
+
+// Holds brigade-panel C106.
+test('GRIM-850: while another program holds the kept port, a page opens on a free one and can keep no sign-in', LIMIT, async () => {
+  const { link, kept, service } = await serve();
+  const other = net.createServer().listen(kept, '127.0.0.1');
+  await once(other, 'listening');
+  try {
+    const page = await pageOf(link, chat(2));
+    assert.notEqual(page.port, kept);
+    assert.ok(!(await ask(page.port, '/', { method: 'GET' })).text.includes('<meta name="kept-port"'));
+    await page.works();
+    assert.equal(service!.web.keep(callers.at(-1)!), undefined);
+  } finally {
+    other.close();
+  }
+});
+
+// Holds brigade-panel C190.
+test('GRIM-850: a kept key ends when the number in brigade-port.json changes', LIMIT, async () => {
+  const { at, link, service } = await serve();
+  const key = await keyOf(service!, await pageOf(link, chat(2)));
+  const moved = await freePort();
+  writeFileSync(join(at.folder, 'brigade-port.json'), JSON.stringify({ port: moved }));
+  assert.equal((await link(chat(3))).port, moved);
+  await says(401, '', ask(moved, '/sign-in', { body: JSON.stringify({ key }) }));
+});
+
+// Holds brigade-panel C106.
+test('GRIM-850: a first link opens while a page on another port is open', LIMIT, async t => {
+  const { pane, link, kept } = await serve();
+  await pageOf(pane, chat(2));
+  // The wait for a port to close has a limit on this clock, which stands still.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  assert.equal((await comes(link(chat(3)), 'the link opens')).port, kept);
   t.mock.timers.reset();
 });
 
@@ -650,21 +697,10 @@ test('claim 4: a request that no page of this server makes is refused with an em
 // Holds incantation C172 and brigade-panel C191.
 for (const file of PORT_FILES) test(`a page on a free port never listens on the one in ${file}`, async t => {
   const { at, pane } = await serve();
-  const { listen } = net.Server.prototype;
-  // The first number that the system gives is written down as that page's before the panel hears of it.
-  let offered: number | undefined;
-  t.mock.method(net.Server.prototype, 'listen', function (this: net.Server, port: unknown, ...rest: any[]) {
-    if (port === 0 && offered === undefined) {
-      this.prependOnceListener('listening', () => {
-        offered = (this.address() as AddressInfo).port;
-        writeFileSync(join(at.folder, file), JSON.stringify({ port: offered }));
-      });
-    }
-    return listen.call(this, port as number, ...rest);
-  });
+  const offered = keepsFirstFree(t, join(at.folder, file));
   const made = await pane();
-  assert.ok(offered);
-  assert.notEqual(made.port, offered);
+  assert.ok(offered());
+  assert.notEqual(made.port, offered());
   assert.ok((await signIn(made)).token);
 });
 
@@ -871,13 +907,14 @@ test('GRIM-850: in Chrome a press is answered while 4 pages of links and the pag
   }
   assert.ok(opened.every(one => partsOf(one).port === kept));
   const press = "fetch('/call', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + sessionStorage.getItem('token') }, body: JSON.stringify({ tool: 'a_press' }) }).then(answer => answer.json()).then(({ isDone }) => isDone)";
-  // No look ever gets an answer, so this one had a connection of its own.
+  assert.equal(sidesAt(kept).length, 5, 'each look is still held');
+  // None ever gets an answer, so the press had a connection of its own.
   for (const tab of tabs) assert.equal(await tab.run(press), true);
   assert.equal(new Set(pressed).size, 5);
 });
 
 // Holds brigade-panel C190.
-test('GRIM-850: in Chrome a tab of a link that has ended stays ended in a browser that keeps a key, and the key signs in beside it', IN_CHROME, async t => {
+test('GRIM-850: in Chrome a tab of a link that has ended stays ended in a browser that keeps a key, and never sends that key', IN_CHROME, async t => {
   const { link, opened, kept } = await serve({ answer: null });
   const openTab = await browser(t);
   await link(chat(1));
@@ -885,8 +922,6 @@ test('GRIM-850: in Chrome a tab of a link that has ended stays ended in a browse
   await first.shows(SIGNED_IN);
   await link(chat(1));
   await first.shows(ENDED);
-  const second = await openTab(opened.at(-1)!.args[0]);
-  await second.shows(SIGNED_IN);
   await first.run("document.getElementById('panel').replaceChildren(); localStorage.setItem('key', 'x'.repeat(43))");
   await first.front();
   await first.reload();
@@ -894,9 +929,8 @@ test('GRIM-850: in Chrome a tab of a link that has ended stays ended in a browse
   // A key that the service refuses is dropped by whoever sends it, so this one was not sent.
   assert.equal(await first.run("localStorage.getItem('key')"), 'x'.repeat(43));
   const app = await openTab(`http://127.0.0.1:${kept}/`);
-  await app.shows(ENDED);
+  await app.shows('This app is signed out');
   assert.equal(await app.run("localStorage.getItem('key')"), null, 'the control: a tab with no link sends it');
-  await second.shows(SIGNED_IN);
 });
 
 const EDGES = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/usr/bin/microsoft-edge'];
