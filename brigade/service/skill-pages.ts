@@ -900,6 +900,8 @@ export function openSkillPages(options: SkillPagesOptions) {
           })
         }
         if (existing.appAttached) {
+          // A pane needs the newest alone, and each holds the page's data.
+          existing.appCommands = existing.appCommands.filter(one => one.kind !== 'reload')
           enqueueAppCommand(existing, {
             id: `reload-${cmdSeq++}`,
             kind: 'reload',

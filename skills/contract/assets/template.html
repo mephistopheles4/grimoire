@@ -1190,7 +1190,7 @@ function mdNode(part) {
     case 'rule': return h('hr', { class: 'vl-rule md-hr' });
     case 'list': {
       const tag = part.ordered ? 'ol' : 'ul';
-      const props = part.ordered && part.start && part.start !== 1 ? { start: part.start } : null;
+      const props = part.ordered && part.start !== 1 ? { start: part.start } : null;
       return h(tag, props, kids());
     }
     case 'item': return h('li', null, kids());

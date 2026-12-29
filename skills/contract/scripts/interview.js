@@ -879,7 +879,9 @@ const Interview = (() => {
         /* What was agreed from the preview and not shown there. */
         if (same && !a.restored) for (const f of e.kind.fields) {
           const read = f.markdown === true && readMarkdown(opts.markdown, a.fields[f.name]);
-          if (read && read.left.length) changes.push(`    ${at} ${f.name}: its preview did not show ${read.left.map(([what, text]) => `${what} ${JSON.stringify(cut(literal(text, `${at} ${f.name}`, at)))}`).join('; ')}`);
+          if (!read || !read.left.length) continue;
+          const named = read.left.slice(0, 20).map(([what, text]) => `${what} ${JSON.stringify(cut(literal(text, `${at} ${f.name}`, at)))}`).join('; ');
+          changes.push(`    ${at} ${f.name}: its preview did not show ${named}${read.left.length > 20 ? `; and ${read.left.length - 20} more` : ''}`);
         }
       }
     });
@@ -1451,7 +1453,7 @@ const Interview = (() => {
         return [{
           is: 'list',
           ordered: Boolean(token.ordered),
-          start: token.ordered ? Number(token.start || 1) : undefined,
+          start: token.ordered ? Number(token.start) : undefined,
           kids: token.items.map(item => {
             mdCharge(budget, 0);
             const kids = mdPartsOf(item.tokens || [], depth + 1, isInLink, budget);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadPageInput as loadContract, validateContractAnswers } from '../skills/contract/scripts/page.mjs';
 import { loadPageInput as loadEagleEye, renderStaticHtml as renderEagleStatic } from '../skills/eagle-eye/lib/page.mjs';
@@ -23,13 +23,16 @@ test('every builder keeps a refusal and a summary to its own lines, and stops at
   const box = JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8'));
   const flightpath = JSON.parse(readFileSync(EXAMPLE_FLIGHTPATH, 'utf8'));
   const draft = JSON.parse(readFileSync(EXAMPLE_CONTRACT, 'utf8'));
+  const folder = mkdtempSync(join(tmpdir(), 'gpage-'));
+  after(() => rmSync(folder, { recursive: true }));
+  writeFileSync(join(folder, 'one\u2028two\u200b.json'), '{ no');
   const load = async (builder: (input: any) => Promise<any>, data: unknown): Promise<any> => builder({ data });
   const refusals = [
     await load(loadEagleEye, { ...box, tour: [{ region: name, now: 'x', [name]: 1 }] }),
     await load(loadEagleEye, `{"a": ${name}`),
     await load(loadGroundtrack, { ...flightpath, [name]: 1 }),
     await load(loadContract, { ...draft, [name]: 1 }),
-    ...await Promise.all([loadEagleEye, loadGroundtrack, loadContract].map(builder => builder({ sourcePath: join(nowhere, 'one\u2028two\u200b.json') } as object))) as any[],
+    ...await Promise.all([nowhere, folder].flatMap(at => [loadEagleEye, loadGroundtrack, loadContract].map(builder => builder({ sourcePath: join(at, 'one\u2028two\u200b.json') } as object)))) as any[],
   ];
   for (const { ok, error, next } of refusals) {
     assert.equal(ok, false);

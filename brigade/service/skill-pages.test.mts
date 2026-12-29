@@ -1231,9 +1231,10 @@ test('a late save goes only to the draft that its card showed (GRIM-755)', async
   const second = await take();
   assert.deepEqual(await save(first, 'of One'), { elsewhere: true }, 'the card never showed the draft that is open now');
 
+  await open('Between', pageId);
   await open('Three', pageId);
   const { commands } = await ask({ op: 'poll', view: second });
-  assert.equal(commands.at(-1).kind, 'reload');
+  assert.deepEqual(commands.filter((one: { kind: string }) => one.kind === 'reload').map((one: { title: string }) => one.title), ['Three'], 'the newest draft alone waits for the pane');
   await ask({ op: 'ack', view: second, requestId: commands.at(-1).id, ok: true });
   const third = await take();
   const late = save(second, 'of Three');

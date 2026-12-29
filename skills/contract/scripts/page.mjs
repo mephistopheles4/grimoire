@@ -108,7 +108,7 @@ export function readJsonData(file, label, strip = s => s) {
       ok: false,
       code: 2,
       lines: [],
-      error: `cannot read ${named(file)}: not valid JSON${at ? `, at line ${at[1]} column ${at[2]}` : ''}`,
+      error: escaped(`cannot read ${named(file)}: not valid JSON${at ? `, at line ${at[1]} column ${at[2]}` : ''}`),
       next: `Fix the ${label}'s JSON there, then run the command again.`,
     };
   }

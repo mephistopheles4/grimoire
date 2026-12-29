@@ -851,6 +851,7 @@ test('Interview.readMarkdown lists what its parts do not show, and nothing when 
   assert.deepEqual(leftOf('# A', '', '**b** <!-- c --> [d](https://example.org) [e][f]', '', '[f]: https://example.org/f "shown"', '', '```', 'x', '```', '', '| A | B |', '| --- | --- |', '| 1 | 2 |'), []);
   assert.deepEqual(leftOf('1. a', '7. b', '3. c'), [['list number', '7']]);
   assert.deepEqual([leftOf('3. a', '4. b'), leftOf('1. a', '1. b')], [[], []]);
+  assert.equal(Interview.readMarkdown(marked, '0. a\n1. b').parts[0].start, 0);
 });
 
 test('Interview.readMarkdown shows the code of a character that nobody sees, wherever it stands', () => {
@@ -872,6 +873,9 @@ test('the change list names what the preview did not show of a text agreed as dr
   };
   assert.deepEqual(changesOf('```js\nx\n```'), ['  good/example agreed as drafted; marked Confirmed', '    good/example text: its preview did not show code block label "js"']);
   assert.deepEqual(changesOf('- **x**'), ['  good/example agreed as drafted; marked Confirmed']);
+  const [, many] = changesOf(['| A |', '| --- |', `| 1 | ${'x | '.repeat(25)}`].join('\n'));
+  assert.equal(many.split('table cell past the last column "x"').length - 1, 20);
+  assert.match(many, /; and \d+ more$/);
 });
 
 test('Interview.markdownParts treats raw HTML, links, and images strictly as non-executing data', () => {

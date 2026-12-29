@@ -1280,7 +1280,7 @@ export const SKILL_PAGE_REFUSAL_NEXTS = {
   originRejected: 'Open the page directly from the link returned by skill_page_open.',
   authFailed: 'Reopen the link from skill_page_open so the fragment secret is present.',
   tooManyPages: 'Close an existing skill page with skill_page_close before opening another.',
-  pagesTooLarge: 'Close a large skill page with skill_page_close, then open this one again.',
+  pagesTooLarge: 'Close a large skill page with skill_page_close in the chat that opened it, then open this one again.',
   notOpened: 'Press the button again, or open the link from the chat in your browser.',
   openPending: 'Wait for it to open.',
   badFile: 'Pass path, the full path of a self-contained .html file.',
