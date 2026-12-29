@@ -2280,7 +2280,8 @@ for (const [name, path] of [['Chrome', chrome], ['Edge', EDGES.find(path => exis
     open.push(() => next!.close());
     await shows(/No chat is open/, 'it went on by itself, signed in by its key, with the worker in front');
     assert.equal(await tab.run('caches.keys().then(names => names.length)'), 0, 'nothing is stored');
-    await tab.run('[...document.querySelectorAll("button")].find(one => one.textContent === "Sign out").click()');
+    // The page draws anew as its first answers come, so the button can be away for a moment.
+    await waitFor(() => tab.run('{ const out = [...document.querySelectorAll("button")].find(one => one.textContent === "Sign out"); out?.click(); out !== undefined }'), 'Sign out is there');
     await shows(/This app is signed out/, 'signed out');
     await waitFor(() => tab.run('navigator.serviceWorker.getRegistration().then(one => one === undefined)'), 'the worker is gone');
   });
