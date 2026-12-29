@@ -21,8 +21,9 @@ key, in `brigade-keys.json`. The app is that page, installed.
   so its silence says nothing. After a browser crash, **Use it here** frees the place.
 - **At most 4 links' pages on the kept port.** A browser opens 6 connections to one address,
   and a page in sight holds one. With the key's page that is 5, so a press has one left. A closed
-  tab that comes back can take that one, and a press then waits up to 20 seconds. The next page gets a free port, as do a page in Claude Desktop's Browser pane and every page while
-  another program holds the kept port. Those pages can keep no sign-in.
+  tab that comes back can take that one, and a press then waits up to 20 seconds. The next page gets
+  a free port, as do a page in Claude Desktop's Browser pane and every page while another program
+  holds the kept port. Those pages can keep no sign-in.
 - **A window that closes says so.** It counts as open for 30 seconds more, so one that loads
   again keeps its Claude Code lead's seat. The page is not ended, and goes on when it comes back.
 - **A link's tab never signs in by the key.** Once ended, it would else come back by itself and take
@@ -40,10 +41,12 @@ key, in `brigade-keys.json`. The app is that page, installed.
 
 **What it costs.**
 
-- The port normally has the same number, so a website can find it and know this computer by it, from when a
-  page opens until it is signed out or the service ends. While a sign-in is kept, that holds for as long as the service runs.
+- The port normally has the same number, so a website can find it and know this computer by it, from
+  when a page opens until it is signed out or the service ends. While a sign-in is kept, that holds
+  for as long as the service runs.
 - The pages on the kept port have one limit of 32 connections together. Whoever fills it keeps
-  them all from loading and answering, **Sign out** included. A page in the Browser pane, the panels in the apps and the phones are not touched.
+  them all from loading and answering, **Sign out** included. A page in the Browser pane, the panels
+  in the apps and the phones are not touched.
 - A closed tab leaves its page signed in, as before, so the port stays open until **Sign out** or
   the service's end.
 
