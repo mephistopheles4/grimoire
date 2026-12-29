@@ -908,7 +908,8 @@ test('GRIM-850: in Chrome a press is answered while 4 pages of links and the pag
   }
   assert.ok(opened.every(one => partsOf(one).port === kept));
   const press = "fetch('/call', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + sessionStorage.getItem('token') }, body: JSON.stringify({ tool: 'a_press' }) }).then(answer => answer.json()).then(({ isDone }) => isDone)";
-  assert.equal(sidesAt(kept).length, 5, 'each look is still held');
+  // The browser fetches the last page's icon on a connection of its own, which closes by itself.
+  await until(() => sidesAt(kept).length === 5, 'each look is still held, and nothing else is');
   // None ever gets an answer, so the press had a connection of its own.
   for (const tab of tabs) assert.equal(await tab.run(press), true);
   assert.equal(new Set(pressed).size, 5);
