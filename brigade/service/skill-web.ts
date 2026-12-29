@@ -78,7 +78,6 @@ export type SkillWebOptions = {
 
 export type SkillWeb = {
   openPage: (entry: BrowserPageRegistration) => Promise<{ url: string; port: number; pageId: string }>
-  updatePage: (pageId: string, patch: Partial<Pick<BrowserPageRegistration, 'title' | 'poppedOut' | 'paneDetached'>>) => void
   closePage: (pageId: string) => Promise<void>
   isConnected: (pageId: string) => boolean
   port: () => number | undefined
@@ -550,14 +549,6 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
       }
     },
 
-    updatePage(pageId, patch) {
-      const entry = pages.get(pageId)
-      if (!entry) return
-      if (patch.title !== undefined) entry.title = patch.title
-      if (patch.poppedOut !== undefined) entry.poppedOut = patch.poppedOut
-      if (patch.paneDetached !== undefined) entry.paneDetached = patch.paneDetached
-    },
-
     async closePage(pageId) {
       const entry = pages.get(pageId)
       if (!entry) return
@@ -594,6 +585,8 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
 
     sendReload(pageId, payload) {
       const entry = pages.get(pageId)
+      // A browser that loads the page again gets it with this title.
+      if (entry && payload.title !== undefined) entry.title = payload.title
       if (entry?.socket && entry.socket.readyState === 1) {
         entry.socket.send(JSON.stringify({ type: 'reload', ...payload }))
       }

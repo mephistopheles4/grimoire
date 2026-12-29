@@ -610,6 +610,7 @@ export async function startService({ place, version, settings, harnesses = new M
   skillPageExt = openSkillPageTools({
     dataDir: place.folder,
     depsDir: deps.dir,
+    htmlParse: deps.html.parse,
     skillWeb,
     outsideWeb,
     members,
