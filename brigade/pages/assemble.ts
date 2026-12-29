@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url'
 import { appLibrary } from '../panel/app-library.ts'
 import { readPart, wrapModule } from '../panel/assemble.ts'
 import { markdownLibrary } from '../panel/markdown-library.ts'
-import { sha256Csp } from './page-parts.ts'
+import type { HtmlModule } from '../service/mcp-types.ts'
+import { nodesOf, sha256Csp } from './page-parts.ts'
 import type { PageParts } from './page-parts.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -81,107 +82,6 @@ html.sp-in-chat body,html.sp-in-chat .vl-tool{height:auto;min-height:0;overflow:
 .sp-skill-mount[hidden]{display:none}
 .sp-opening{margin:0;padding:16px;font-family:var(--vl-font-sans,system-ui,sans-serif);font-size:13px;line-height:1.5;color:var(--vl-ink,#1c1b18);white-space:pre-line}
 `.trim()
-
-function findTagOpenEnd(html: string, afterName: number): number {
-  let quote = ''
-  for (let i = afterName; i < html.length; i++) {
-    const ch = html[i]
-    if (quote) {
-      if (ch === quote) quote = ''
-    } else if (ch === '"' || ch === "'") {
-      quote = ch
-    } else if (ch === '>') {
-      return i
-    }
-  }
-  return -1
-}
-
-function isTagBoundary(ch: string | undefined): boolean {
-  return ch === '>' || ch === '/' || ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f'
-}
-
-function isAsciiSpaceOnly(s: string): boolean {
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i]
-    if (c !== ' ' && c !== '\t' && c !== '\n' && c !== '\r' && c !== '\f') return false
-  }
-  return true
-}
-
-export type HtmlTagBlock = { start: number; end: number; attrs: string; body: string }
-
-export function scanHtmlTagBlocks(html: string, tagName: string): HtmlTagBlock[] {
-  const asciiLower = (s: string) => s.replace(/[A-Z]/g, ch => ch.toLowerCase())
-  const lower = asciiLower(html)
-  const openToken = `<${asciiLower(tagName)}`
-  const closeToken = `</${asciiLower(tagName)}`
-  const blocks: HtmlTagBlock[] = []
-  let pos = 0
-  while (pos < html.length) {
-    const openStart = lower.indexOf(openToken, pos)
-    if (openStart < 0) break
-    const afterName = openStart + openToken.length
-    if (!isTagBoundary(html[afterName])) {
-      pos = afterName
-      continue
-    }
-    const openEnd = findTagOpenEnd(html, afterName)
-    if (openEnd < 0) break
-    let searchClose = openEnd + 1
-    let closeStart = -1
-    let closeEnd = -1
-    while (searchClose < html.length) {
-      const candidate = lower.indexOf(closeToken, searchClose)
-      if (candidate < 0) break
-      const candidateEnd = lower.indexOf('>', candidate + closeToken.length)
-      if (candidateEnd < 0) break
-      if (isAsciiSpaceOnly(html.slice(candidate + closeToken.length, candidateEnd))) {
-        closeStart = candidate
-        closeEnd = candidateEnd
-        break
-      }
-      searchClose = candidate + closeToken.length
-    }
-    if (closeStart < 0 || closeEnd < 0) break
-    blocks.push({
-      start: openStart,
-      end: closeEnd + 1,
-      attrs: html.slice(afterName, openEnd),
-      body: html.slice(openEnd + 1, closeStart),
-    })
-    pos = closeEnd + 1
-  }
-  return blocks
-}
-
-function stripHtmlTagBlocks(html: string, tagName: string): string {
-  let current = html
-  for (;;) {
-    const blocks = scanHtmlTagBlocks(current, tagName)
-    if (blocks.length === 0) break
-    let out = ''
-    let cursor = 0
-    for (const b of blocks) {
-      out += current.slice(cursor, b.start)
-      cursor = b.end
-    }
-    out += current.slice(cursor)
-    current = out
-  }
-  return current
-}
-
-function executableScriptHashes(html: string): string[] {
-  const hashes: string[] = []
-  for (const block of scanHtmlTagBlocks(html, 'script')) {
-    const typeMatch = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(block.attrs)
-    const type = typeMatch?.[1]?.toLowerCase()
-    if (type && type !== 'text/javascript' && type !== 'application/javascript' && type !== 'module') continue
-    hashes.push(sha256Csp(block.body))
-  }
-  return hashes
-}
 
 export type BrowserAssembleOptions = {
   pageId: string
@@ -275,70 +175,68 @@ export type SkillTemplateView = {
   mountScript: string
 }
 
-function extractOwnStyles(template: string): string {
-  const styles = scanHtmlTagBlocks(template, 'style').map(b => b.body)
-  return styles.filter(s => !s.includes('/*FONTS*/') && !s.includes('/*VELLUM*/')).join('\n')
-}
-
-function extractBodyWithoutScripts(template: string): string {
-  const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(template)
-  const rawBody = bodyMatch ? (bodyMatch[1] ?? '') : template
-  return stripHtmlTagBlocks(rawBody, 'script').trim()
-}
-
-function extractShellBootScript(template: string): string {
-  const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(template)
-  const body = bodyMatch ? (bodyMatch[1] ?? '') : template
-  const scripts = scanHtmlTagBlocks(body, 'script').map(b => b.body)
-  return scripts.filter(s => !/^\s*\/\*(?:BEHAVIOURS|VELLUM_JS|MODULE|MARKED)\*\/\s*$/.test(s)).join('\n')
-}
-
-function buildEagleEyeView(): SkillTemplateView {
-  const dir = join(ROOT, 'skills', 'eagle-eye')
-  const template = readOptional(join(dir, 'lib', 'template.html'))
-  const moduleJs = readOptional(join(dir, 'lib', 'eagle-eye.js')).replace(/\nif \(typeof module[^\n]*\n?$/, '\n')
-  const behaviours = readOptional(join(dir, 'assets', 'vellum.behaviours.js'))
-  const ownStyle = extractOwnStyles(template)
-  const bodyHtml = extractBodyWithoutScripts(template).replace('<!--TOUR-->', '<span id="sp-ee-tour-slot"></span>')
-  const rawBoot = extractShellBootScript(template)
-  const fills: Record<string, () => string> = {
-    // Loaded above: a second copy would answer each press again, and undo it.
-    '/*BEHAVIOURS*/': () => '',
-    '/*MODULE*/': () => '',
-    '/*DATA*/': () => '(__DATA__)',
+/** A page of our own, taken apart: its style without the shared fonts and Vellum, its body without scripts, and what those scripts hold. */
+function splitTemplate(html: string, parse: HtmlModule['parse']): { styleCss: string; bodyHtml: string; boot: string } {
+  const tags = [...nodesOf(html, parse)]
+    .flatMap(node => {
+      const at = 'tagName' in node ? node.sourceCodeLocation : undefined
+      return at?.startTag && at.endTag ? [{ name: node.nodeName, start: at.startOffset, end: at.endOffset, from: at.startTag.endOffset, to: at.endTag.startOffset }] : []
+    })
+    .sort((one, other) => one.start - other.start)
+  const body = tags.find(({ name }) => name === 'body') ?? { from: 0, to: html.length }
+  const scripts = tags.filter(({ name, start }) => name === 'script' && start >= body.from)
+  let bodyHtml = ''
+  let at = body.from
+  for (const { start, end } of scripts) {
+    bodyHtml += html.slice(at, start)
+    at = end
   }
-  const boot = rawBoot.replace(/\/\*(?:BEHAVIOURS|MODULE|DATA)\*\//g, s => fills[s]())
-  const mountScript = `window.__skillMounts['eagle-eye'] = function(__DATA__, __EXTRA__) {
-  ${behaviours}
-  ${moduleJs}
-  var slot = document.getElementById('sp-ee-tour-slot');
-  if (slot && typeof EagleEye !== 'undefined' && typeof EagleEye.tourButtonMarkup === 'function') {
-    var tourHtml = EagleEye.tourButtonMarkup(__DATA__);
-    if (tourHtml) {
-      var tmp = document.createElement('div');
-      tmp.innerHTML = __skillTrustedHtml(tourHtml);
-      slot.replaceWith.apply(slot, Array.prototype.slice.call(tmp.childNodes));
-    }
+  const insides = (of: typeof tags) => of.map(({ from, to }) => html.slice(from, to))
+  return {
+    styleCss: insides(tags.filter(({ name }) => name === 'style')).filter(css => !css.includes('/*FONTS*/') && !css.includes('/*VELLUM*/')).join('\n'),
+    bodyHtml: (bodyHtml + html.slice(at, body.to)).trim(),
+    boot: insides(scripts).join('\n'),
   }
-  ${boot}
+}
+
+type SkillSource = {
+  template: string
+  module: string
+  /** What stands for the page's data in its script. */
+  data: string
+  /** Marks in the body that the module fills once the data is there: the id that holds the place, and the function that makes the markup. */
+  slots?: readonly { mark: string; id: string; markup: string }[]
+  /** Runs before the page's own script. */
+  before?: string
+}
+
+function buildSkillView(kind: SkillTemplateView['kind'], parse: HtmlModule['parse'], { template, module, data, slots = [], before = '' }: SkillSource): SkillTemplateView {
+  const dir = join(ROOT, 'skills', kind)
+  const { styleCss, bodyHtml, boot } = splitTemplate(readOptional(join(dir, template)), parse)
+  // The shared scripts come first in the function below: a second copy would answer each press again, and undo it.
+  const script = boot.replace(/\/\*(?:BEHAVIOURS|VELLUM_JS|MODULE|MARKED)\*\//g, '').replace('/*DATA*/', () => data)
+  const mountScript = `window.__skillMounts['${kind}'] = function(__DATA__, __EXTRA__) {
+  ${readOptional(join(dir, 'assets', 'vellum.behaviours.js'))}
+  ${readOptional(join(dir, module)).replace(/\nif \(typeof module[^\n]*\n?$/, '\n')}
+  ${slots.map(({ id, markup }) => `__skillFill('${id}', ${markup}(__DATA__));`).join('\n  ')}
+  ${before}
+  ${script}
 };`
-  return { kind: 'eagle-eye', styleCss: ownStyle, bodyHtml, mountScript }
+  return { kind, styleCss, bodyHtml: slots.reduce((html, { mark, id }) => html.replace(mark, `<span id="${id}"></span>`), bodyHtml), mountScript }
 }
 
-function buildContractView(): SkillTemplateView {
-  const dir = join(ROOT, 'skills', 'contract')
-  const template = readOptional(join(dir, 'assets', 'template.html'))
-  const moduleJs = readOptional(join(dir, 'scripts', 'interview.js')).replace(/\nif \(typeof module[^\n]*\n?$/, '\n')
-  const behaviours = readOptional(join(dir, 'assets', 'vellum.behaviours.js'))
-  const kindsJson = readOptional(join(dir, 'scripts', 'kinds.json')) || '[]'
-  const ownStyle = extractOwnStyles(template)
-  const bodyHtml = extractBodyWithoutScripts(template)
-  const rawBoot = extractShellBootScript(template)
-  const boot = rawBoot.replace('/*DATA*/', () => 'contractPayload')
-  const mountScript = `window.__skillMounts['contract'] = function(__DATA__, __EXTRA__) {
-  ${behaviours}
-  ${moduleJs}
-  var fallbackKinds = ${kindsJson};
+const buildViews = (parse: HtmlModule['parse']): SkillTemplateView[] => [
+  buildSkillView('eagle-eye', parse, {
+    template: 'lib/template.html',
+    module: 'lib/eagle-eye.js',
+    data: '(__DATA__)',
+    slots: [{ mark: '<!--TOUR-->', id: 'sp-ee-tour-slot', markup: 'EagleEye.tourButtonMarkup' }],
+  }),
+  buildSkillView('contract', parse, {
+    template: 'assets/template.html',
+    module: 'scripts/interview.js',
+    data: 'contractPayload',
+    before: `var fallbackKinds = ${readOptional(join(ROOT, 'skills', 'contract', 'scripts', 'kinds.json')) || '[]'};
   var contractPayload = (__DATA__ && __DATA__.draft) ? __DATA__ : {
     draft: __DATA__,
     kinds: (__EXTRA__ && __EXTRA__.kinds) || fallbackKinds,
@@ -346,63 +244,31 @@ function buildContractView(): SkillTemplateView {
     site: false,
     shared: false,
     folder: null
-  };
-  ${boot}
-};`
-  return { kind: 'contract', styleCss: ownStyle, bodyHtml, mountScript }
-}
-
-function buildGroundtrackView(): SkillTemplateView {
-  const dir = join(ROOT, 'skills', 'groundtrack')
-  const template = readOptional(join(dir, 'assets', 'template.html'))
-  const moduleJs = readOptional(join(dir, 'scripts', 'groundtrack.js')).replace(/\nif \(typeof module[^\n]*\n?$/, '\n')
-  const behaviours = readOptional(join(dir, 'assets', 'vellum.behaviours.js'))
-  const ownStyle = extractOwnStyles(template)
-  const bodyHtml = extractBodyWithoutScripts(template)
-    .replace('<!--SHEETS-->', '<span id="sp-gt-sheets-slot"></span>')
-    .replace('<!--TOUR-->', '<span id="sp-gt-tour-slot"></span>')
-  const rawBoot = extractShellBootScript(template)
-  const boot = rawBoot.replace('/*DATA*/', () => '(__DATA__)')
-  const mountScript = `window.__skillMounts['groundtrack'] = function(__DATA__, __EXTRA__) {
-  ${behaviours}
-  ${moduleJs}
-  var sheetsSlot = document.getElementById('sp-gt-sheets-slot');
-  if (sheetsSlot && typeof Groundtrack !== 'undefined' && typeof Groundtrack.sheetPickerMarkup === 'function') {
-    var sheetsHtml = Groundtrack.sheetPickerMarkup(__DATA__);
-    if (sheetsHtml) {
-      var sTmp = document.createElement('div');
-      sTmp.innerHTML = __skillTrustedHtml(sheetsHtml);
-      sheetsSlot.replaceWith.apply(sheetsSlot, Array.prototype.slice.call(sTmp.childNodes));
-    }
-  }
-  var tourSlot = document.getElementById('sp-gt-tour-slot');
-  if (tourSlot && typeof Groundtrack !== 'undefined' && typeof Groundtrack.tourButtonMarkup === 'function') {
-    var tourHtml = Groundtrack.tourButtonMarkup(__DATA__);
-    if (tourHtml) {
-      var tTmp = document.createElement('div');
-      tTmp.innerHTML = __skillTrustedHtml(tourHtml);
-      tourSlot.replaceWith.apply(tourSlot, Array.prototype.slice.call(tTmp.childNodes));
-    }
-  }
-  ${boot}
-};`
-  return { kind: 'groundtrack', styleCss: ownStyle, bodyHtml, mountScript }
-}
+  };`,
+  }),
+  buildSkillView('groundtrack', parse, {
+    template: 'assets/template.html',
+    module: 'scripts/groundtrack.js',
+    data: '(__DATA__)',
+    slots: [
+      { mark: '<!--SHEETS-->', id: 'sp-gt-sheets-slot', markup: 'Groundtrack.sheetPickerMarkup' },
+      { mark: '<!--TOUR-->', id: 'sp-gt-tour-slot', markup: 'Groundtrack.tourButtonMarkup' },
+    ],
+  }),
+  buildSelfCheckView(parse),
+]
 
 /** The page of the self-check (brigade/service/self-check.ts), which only a Claude chat that draws pages can open. */
-function buildSelfCheckView(): SkillTemplateView {
-  const template = readFileSync(join(HERE, 'self-check.html'), 'utf8')
-  const mountScript = `window.__skillMounts['self-check'] = function(__DATA__, __EXTRA__) {
-  ${extractShellBootScript(template)}
-};`
-  return { kind: 'self-check', styleCss: extractOwnStyles(template), bodyHtml: extractBodyWithoutScripts(template), mountScript }
+function buildSelfCheckView(parse: HtmlModule['parse']): SkillTemplateView {
+  const { styleCss, bodyHtml, boot } = splitTemplate(readFileSync(join(HERE, 'self-check.html'), 'utf8'), parse)
+  return { kind: 'self-check', styleCss, bodyHtml, mountScript: `window.__skillMounts['self-check'] = function(__DATA__, __EXTRA__) {\n  ${boot}\n};` }
 }
 
 let cachedApp: { depsDir: string; html: string; cspMeta: string } | undefined
 
 /** The skill pages' MCP App; its bridge speaks through the ext-apps App class, from the deps folder `depsDir`. */
-export function assembleSkillPageApp(depsDir: string, options: { views?: SkillTemplateView[]; forceRebuild?: boolean } = {}): { html: string; cspMeta: string } {
-  if (!options.views && !options.forceRebuild && cachedApp?.depsDir === depsDir) return cachedApp
+export function assembleSkillPageApp(depsDir: string, parse: HtmlModule['parse'], options: { views?: SkillTemplateView[] } = {}): { html: string; cspMeta: string } {
+  if (!options.views && cachedApp?.depsDir === depsDir) return cachedApp
 
   const eeDir = join(ROOT, 'skills', 'eagle-eye')
   const contractDir = join(ROOT, 'skills', 'contract')
@@ -410,7 +276,7 @@ export function assembleSkillPageApp(depsDir: string, options: { views?: SkillTe
   const fontsCss = readSharedFonts(eeDir) || readSharedFonts(contractDir) || readSharedFonts(gtDir)
   const vellumCss = readOptional(join(eeDir, 'assets', 'vellum.bundle.css')) || readOptional(join(contractDir, 'assets', 'vellum.bundle.css'))
 
-  const views = options.views ?? [buildEagleEyeView(), buildContractView(), buildGroundtrackView(), buildSelfCheckView()]
+  const views = options.views ?? buildViews(parse)
 
   const templatesMarkup = views
     .map(v => `<template id="skill-tpl-${v.kind}">\n<style>${v.styleCss}</style>\n${v.bodyHtml}\n</template>`)
@@ -426,23 +292,27 @@ export function assembleSkillPageApp(depsDir: string, options: { views?: SkillTe
   }
   return window.__grimoireSkillMarkupPolicy ? window.__grimoireSkillMarkupPolicy.createHTML(s) : s;
 }`,
+    `function __skillFill(id, markup) {
+  var slot = document.getElementById(id);
+  if (!slot || !markup) return;
+  var tmp = document.createElement('div');
+  tmp.innerHTML = __skillTrustedHtml(markup);
+  slot.replaceWith.apply(slot, Array.prototype.slice.call(tmp.childNodes));
+}`,
     ...views.map(v => v.mountScript),
   ].join('\n\n')
 
+  const scripts = [appLibrary(depsDir), markdownLibrary(depsDir), readBridge(), mountsScript]
   const bodySkeleton = [
     `<main id="skill-mount" class="sp-skill-mount" aria-live="polite"><p id="sp-opening" class="sp-opening">Opening the page…</p></main>`,
     templatesMarkup,
-    `<script>${appLibrary(depsDir)}</script>`,
-    `<script>${markdownLibrary(depsDir)}</script>`,
-    `<script>${readBridge()}</script>`,
-    `<script>${mountsScript}</script>`,
+    ...scripts.map(script => `<script>${script}</script>`),
   ].join('\n')
 
-  const scriptHashes = executableScriptHashes(bodySkeleton)
   const cspMeta = [
     "default-src 'none'",
     "connect-src 'none'",
-    `script-src ${scriptHashes.join(' ')}`,
+    `script-src ${scripts.map(sha256Csp).join(' ')}`,
     "style-src 'unsafe-inline'",
     'font-src data:',
     'img-src data: blob:',

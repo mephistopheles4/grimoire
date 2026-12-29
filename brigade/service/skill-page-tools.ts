@@ -9,6 +9,7 @@ import { assembleSkillPageApp } from '../pages/assemble.ts'
 import { entryOf, isOfModel, leadOfCall, lookOf, madeBy } from './hosts.ts'
 import { isClaudeThatDraws, getsSkillPages, deliversIntoChat } from './leads.ts'
 import type { Args, Caller, Members } from './members.ts'
+import type { HtmlModule } from './mcp-types.ts'
 import { OWN_STATE, READS_ONLY } from './panel-tools.ts'
 import {
   escapeControlSingleLine,
@@ -146,6 +147,7 @@ const SYNC_TOOL: Tool = {
       mark: textProp,
       submission: { type: 'integer', minimum: 0 },
       lead: textProp,
+      // A page that was open before an update still sends these two, and nothing reads them.
       epoch: textProp,
       version: { type: 'integer', minimum: 0 },
       requestId: textProp,
@@ -231,6 +233,8 @@ export type OpenSkillPageToolsOptions = Omit<SkillPagesOptions, 'members' | 'vou
   undrawnMs?: number
   /** Brigade's deps folder: the page carries ext-apps' App class from it. */
   depsDir: string
+  /** Its HTML parser, which takes the skills' own pages apart. */
+  htmlParse: HtmlModule['parse']
 }
 
 export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPageToolsExtension {
@@ -356,7 +360,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
     readResource(who, uri): ExtraResourceContent[] | undefined {
       if (who.member || who.isStranger || !getsSkillPages(who) || uri !== SKILL_PAGE_URI) return undefined
       noteDrawn(who)
-      const { html } = assembleSkillPageApp(options.depsDir)
+      const { html } = assembleSkillPageApp(options.depsDir, options.htmlParse)
       return [
         {
           uri: SKILL_PAGE_URI,
@@ -384,8 +388,6 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
           view: args.view,
           mark: args.mark,
           submission: args.submission,
-          epoch: args.epoch,
-          version: args.version,
           requestId: args.requestId,
           ok: args.ok,
           result: args.result,

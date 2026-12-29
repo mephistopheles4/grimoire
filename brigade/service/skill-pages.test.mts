@@ -15,8 +15,8 @@ import { pathToFileURL } from 'node:url';
 import { WAKE_HEAD, wakeLine } from '../lead-relay.ts';
 import { appLibrary } from '../panel/app-library.ts';
 import { markdownLibrary } from '../panel/markdown-library.ts';
-import { assembleSkillPageApp, assembleSkillPageBrowser, scanHtmlTagBlocks } from '../pages/assemble.ts';
-import { partsOf } from '../pages/page-parts.ts';
+import { assembleSkillPageApp, assembleSkillPageBrowser } from '../pages/assemble.ts';
+import { nodesOf, partsOf } from '../pages/page-parts.ts';
 import { loadBrigadeDeps } from './deps.ts';
 import { freePort } from './free-port.mts';
 import { leadOfTool } from './hosts.ts';
@@ -197,7 +197,7 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
   assert.ok(!html.includes('Box </script>'));
   assert.ok(html.includes('\\u003c/script\\u003e'));
 
-  const app = assembleSkillPageApp(deps.dir);
+  const app = assembleSkillPageApp(deps.dir, deps.html.parse);
   // GRIM-518: the app's page carries the App class its bridge speaks through; the browser's page speaks over its socket and has none.
   assert.ok(app.html.includes(`<script>${appLibrary(deps.dir)}</script>`));
   assert.ok(app.html.includes(`<script>${markdownLibrary(deps.dir)}</script>`));
@@ -211,17 +211,16 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
     assert.ok(app.html.includes(`window.__skillMounts['${kind}']`), `missing mount ${kind}`);
   }
   // A Windows checkout ends lines in CRLF, and a browser hashes a script with each line end made an LF.
-  const fromWindows = assembleSkillPageApp(deps.dir, { views: [{ kind: 'contract', styleCss: '', bodyHtml: '', mountScript: 'window.__A = 1;\r\nwindow.__B = 2;\r\n' }] });
+  const fromWindows = assembleSkillPageApp(deps.dir, deps.html.parse, { views: [{ kind: 'contract', styleCss: '', bodyHtml: '', mountScript: 'window.__A = 1;\r\nwindow.__B = 2;\r\n' }] });
   for (const { html: page, cspMeta: policy } of [app, fromWindows]) {
-    const scriptBlocks = scanHtmlTagBlocks(page, 'script');
-    assert.ok(scriptBlocks.length >= 2);
-    for (const { body } of scriptBlocks) {
-      const hash = `'sha256-${createHash('sha256').update(body.replaceAll('\r\n', '\n'), 'utf8').digest('base64')}'`;
-      assert.ok(policy.includes(hash), `missing hash ${hash}`);
-    }
+    const scripts = [...nodesOf(page, deps.html.parse)].flatMap(node => (node.nodeName === 'script' && 'childNodes' in node ? [node.childNodes.map(child => ('value' in child ? child.value : '')).join('')] : []));
+    // The App class, the Markdown lexer, the bridge and the mounts: each allowed by its own hash, and nothing else is.
+    const hashes = scripts.map(body => `'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`);
+    assert.equal(hashes.length, 4);
+    assert.deepEqual(/script-src ([^;]*)/.exec(policy)?.[1].split(' ').sort(), hashes.sort());
   }
 
-  // ASCII-only lowercasing in scanHtmlTagBlocks preserves offsets when multi-code-unit uppercase Unicode (\u0130) precedes <script>
+  // A letter that is longer in lower case shifts no offset.
   const uniTemplate = `<!doctype html><html><head><title>İ Unicode</title></head><body><p>İ</p><script>window.__UNICODE=1;</script></body></html>`;
   const uni = browserPage(uniTemplate, {
     pageId: 'p-uni',
@@ -338,6 +337,12 @@ test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDR
   ws.send(JSON.stringify({ type: 'submit', id: 'sub-99', text: 'selected with id' }));
   assert.deepEqual(await ackIdP, { type: 'submit_ack', id: 'sub-99', ok: true });
 
+  // New data brings a new title, which a browser that loads the page again gets too.
+  const reloadP = nextMessage(ws);
+  web.sendReload(pageId, { title: 'Second title' });
+  assert.deepEqual(await reloadP, { type: 'reload', title: 'Second title' });
+  assert.ok((await httpGet(port, `/p/${pageId}`, { Host: `127.0.0.1:${port}` })).body.includes('"title":"Second title"'));
+
   // > 1 MiB payload closes socket without crashing server
   const bigWs = await openWs(`ws://127.0.0.1:${port}/ws`, { Origin: `http://127.0.0.1:${port}` });
   bigWs.on('error', () => {});
@@ -425,6 +430,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   const ext = openSkillPageTools({
     dataDir: dir,
     depsDir: deps.dir,
+    htmlParse: deps.html.parse,
     skillWeb: web,
     outsideWeb: outsideHost(dir),
     members: membersStub,
@@ -830,6 +836,7 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
   const ext = openSkillPageTools({
     dataDir: dir,
     depsDir: deps.dir,
+    htmlParse: deps.html.parse,
     skillWeb,
     outsideWeb: outsideHost(dir),
     members: {
@@ -889,6 +896,7 @@ test('an opening names its page on a line of its own in a chat that draws pages,
   const ext = openSkillPageTools({
     dataDir: dir,
     depsDir: deps.dir,
+    htmlParse: deps.html.parse,
     skillWeb,
     outsideWeb: outsideHost(dir),
     members: { enqueueLeadNotice: () => ({ takeBack: () => false }), leadIdOfCall: (_who, conv) => conv ?? 'lead-plain' },
@@ -1005,6 +1013,7 @@ function pageTools({ opener = () => undefined, ...times }: { opener?: () => unkn
   const ext = openSkillPageTools({
     dataDir: dir,
     depsDir: deps.dir,
+    htmlParse: deps.html.parse,
     skillWeb,
     outsideWeb,
     members: {
