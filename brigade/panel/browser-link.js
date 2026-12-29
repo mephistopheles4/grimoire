@@ -65,7 +65,7 @@ function connectHost(page) {
         if (answer.ok) {
           keepToken(await answer.json());
           if (isBeside) sessionStorage.setItem(LET_IN, 'yes');
-        } else sessionStorage.removeItem(LET_IN);
+        } else if (isBeside) sessionStorage.removeItem(LET_IN);
       } catch {
         // The port is closed, so the link has ended.
       }

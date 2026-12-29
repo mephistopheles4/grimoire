@@ -320,6 +320,68 @@ test('GRIM-818: each tool that a model is offered in an app has a line on what i
   assert.deepEqual(Object.keys(LEAD_ENDS).filter(name => name !== 'restart' && !name.startsWith('skill_page_')).sort(), [...LEAD_ONLY].sort());
 });
 
+// Holds brigade-panel C191, brigade-panel C194.
+test("GRIM-850: a Claude Code lead that typed nothing is on the installed app's list alone, and takes a seat once it is picked there", async () => {
+  const { web, links, signIn } = linkCatcher();
+  await serve({ web });
+  const lead = await chat();
+  await lead.report();
+  const waits = async () => JSON.parse(await lead.call('status', { engine: { config: ownConfig(), pane: { waiting: true } } }, by('toolu_plugin_1'))).wantsSeat;
+  const service = open.at(-1)!;
+  await service.web.open(OTHER);
+  const linked = await signIn();
+  await service.web.open('');
+  const app = await signIn();
+  assert.equal(links[0]!.port, links[1]!.port);
+  assert.deepEqual((await app.snapshot()).leads, [], 'a page of a link has the leads with a seat');
+  const { data } = await app.call('panel_keep');
+  assert.match(data.key, /^[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual((await app.snapshot()).leads.map((one: { lead: string; label: string; harness: string }) => [one.lead, one.label, one.harness]), [[LEAD, `lead (${LEAD.slice(0, 8)})`, 'Claude Code']]);
+  assert.equal(await waits(), undefined, 'the list asks for nothing');
+  assert.equal((await linked.call('panel_snapshot', { lead: LEAD })).refused, `Refused: ${PANEL_REFUSALS.lead}.`);
+
+  // The pick shows it, and asks its mod for the seat.
+  const shown = await app.snapshot({ lead: LEAD });
+  assert.deepEqual([shown.activeLead, shown.autonomy.level], [LEAD, 1]);
+  assert.equal(await waits(), true);
+  for (const [tool, inputs] of [['panel_set_autonomy', { level: 2 }], ['panel_mark_decision', { action: 'mark_all_read', digest: 'x' }], ['panel_toggle_todo', { id: 't1' }], ['panel_send_line', { line: 'Go on.' }]] as const) {
+    assert.equal((await app.call(tool, { lead: LEAD, ...inputs })).refused, `Refused: ${PANEL_REFUSALS.noSeat}.`, tool);
+  }
+  assert.equal(readdirSync(at.folder).some(name => /autonomy|level|marks/.test(name)), false, 'a refused press writes nothing');
+  assert.deepEqual((await linked.snapshot()).leads, [], 'and it is on no other page yet');
+
+  const { seat } = await lead.browser({ sit: { session: LEAD } });
+  assert.equal(await waits(), undefined);
+  assert.deepEqual((await linked.snapshot()).leads.map((one: { lead: string }) => one.lead), [LEAD]);
+  assert.equal((await app.snapshot()).leads.length, 1, 'once, not twice');
+  const heard = lead.browser({ seat, listen: { results: [] } });
+  const pressed = app.call('panel_set_autonomy', { lead: LEAD, level: 2 });
+  const [{ id, ...act }] = (await heard).presses;
+  assert.deepEqual(act, { act: 'level', level: 2 });
+  const next = lead.browser({ seat, listen: { results: [{ id, result: 'done' }] } });
+  assert.equal((await pressed).data.level, 2);
+  void next.catch(() => {});
+});
+
+// Holds brigade-panel C191.
+test('GRIM-850: a page in the Browser pane keeps no sign-in and says what to do, and the typed sign-out needs no seat and ends every page on the kept port', async () => {
+  const { web, links, signIn } = linkCatcher();
+  await serve({ web });
+  const lead = await chat();
+  await lead.report();
+  const service = open.at(-1)!;
+  await service.web.open(LEAD, link => void links.push(new URL(link)));
+  const pane = await signIn();
+  // `call` fails a refusal with no next step.
+  assert.equal((await pane.call('panel_keep')).refused, 'Refused: This Brigade page is not on its usual port, so its sign-in is not kept.');
+  await service.web.open(OTHER);
+  const app = await signIn();
+  await app.call('panel_keep');
+  assert.match((await lead.browser({ signOut: true })).said, /^Every kept sign-in of the Brigade page on this computer has ended/);
+  await assert.rejects(app.snapshot());
+  assert.ok(await pane.snapshot(), 'a page on a free port goes on');
+});
+
 // Holds brigade-panel C179.
 test('GRIM-767: a seat lasts while the page in its chat asks and for 30 seconds after, also when the last browser page closes', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });

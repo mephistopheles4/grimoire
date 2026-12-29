@@ -199,6 +199,35 @@ test('GRIM-712: /brigade over Remote Control answers with the link that joins on
   expect(wakes()).toBe(2)
 })
 
+// Holds brigade-panel C194.
+test('GRIM-850: once the service says that the installed app shows this lead, the mod takes one seat with nothing typed, and a press there reaches it', async ($, on) => {
+  const w = world(on)
+  const s = browserService(w, $)
+  await start($)
+  await pane($, w)
+  await w.clock.advance(10_000)
+  expect(s.sits).toEqual([])
+  s.wantsSeat = true
+  for (let i = 0; i < 5 && s.sits.length === 0; i++) await w.clock.advance(1000)
+  expect(s.sits).toEqual([{ sit: { session: SID } }])
+  s.presses.push({ id: pressIdOf(1), act: 'level', level: 2 })
+  for (let i = 0; i < 20 && s.results.length === 0; i++) await w.clock.advance(1000)
+  expect(s.results).toEqual([{ id: pressIdOf(1), result: 'done' }])
+  await w.clock.advance(10_000)
+  expect([s.sits.length, s.opens.length]).toEqual([1, 0])
+})
+
+// Holds brigade-panel C191.
+test('GRIM-850: /brigade browser sign-out ends the kept sign-ins, at the computer and over Remote Control, and for nobody else', async ($, on) => {
+  const w = world(on)
+  const s = browserService(w, $)
+  await start($)
+  for (const kind of ['model', 'plugin']) expect((await typedLevel($, 'browser sign-out', kind)).text).toBe(BROWSER_SAYS.elsewhere)
+  expect(s.signOuts).toBe(0)
+  for (const kind of ['composer', 'bridge']) expect((await typedLevel($, 'Browser  sign-out', kind)).text).toBe('All ended.')
+  expect([s.signOuts, s.opens, s.sits]).toEqual([2, [], []])
+})
+
 // Holds brigade-panel C166.
 test('GRIM-678 line 9: after a reload a session that never led starts no reads, and one that leads keeps the word that it does', async ($, on) => {
   const w = world(on, w => {
@@ -217,6 +246,35 @@ test('GRIM-678 line 9: after a reload a session that never led starts no reads, 
   expect((await call($, GOOD)).ok).toBe(true)
   await w.clock.settle()
   expect(w.states.filter(([key]) => key === 'leading').at(-1)?.[1]).toBe('true')
+})
+
+// Holds brigade-panel C194.
+test('GRIM-850: once the service says that the installed app shows this lead, the mod takes one seat with nothing typed, and a press there reaches it', async ($, on) => {
+  const w = world(on)
+  const s = browserService(w, $)
+  await start($)
+  await pane($, w)
+  await w.clock.advance(10_000)
+  expect(s.sits).toEqual([])
+  s.wantsSeat = true
+  for (let i = 0; i < 5 && s.sits.length === 0; i++) await w.clock.advance(1000)
+  expect(s.sits).toEqual([{ sit: { session: SID } }])
+  s.presses.push({ id: pressIdOf(1), act: 'level', level: 2 })
+  for (let i = 0; i < 20 && s.results.length === 0; i++) await w.clock.advance(1000)
+  expect(s.results).toEqual([{ id: pressIdOf(1), result: 'done' }])
+  await w.clock.advance(10_000)
+  expect([s.sits.length, s.opens.length]).toEqual([1, 0])
+})
+
+// Holds brigade-panel C191.
+test('GRIM-850: /brigade browser sign-out ends the kept sign-ins, at the computer and over Remote Control, and for nobody else', async ($, on) => {
+  const w = world(on)
+  const s = browserService(w, $)
+  await start($)
+  for (const kind of ['model', 'plugin']) expect((await typedLevel($, 'browser sign-out', kind)).text).toBe(BROWSER_SAYS.elsewhere)
+  expect(s.signOuts).toBe(0)
+  for (const kind of ['composer', 'bridge']) expect((await typedLevel($, 'Browser  sign-out', kind)).text).toBe('All ended.')
+  expect([s.signOuts, s.opens, s.sits]).toEqual([2, [], []])
 })
 
 // Holds brigade-panel C166.

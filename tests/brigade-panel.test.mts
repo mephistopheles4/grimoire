@@ -129,10 +129,10 @@ function dismissIn(snapshot: Snapshot, { cards, isDismissed }: Dismiss) {
 }
 
 /** An answer in the server's place, or none to leave the request to the stand-in. */
-type Answers = (path: string) => { status?: number; body?: unknown } | undefined;
+type Answers = (path: string, body?: unknown) => { status?: number; body?: unknown } | undefined;
 /** How a test opens the page, beside what the stand-in takes. */
 type PageOptions = Omit<Partial<Parameters<typeof openDocument>[0]>, 'script' | 'roots' | 'data'> & {
-  host?: string; isSilent?: boolean; isText?: boolean; answers?: Answers; copied?: string[]; hash?: string; kept?: Map<string, string>; trail?: Trail;
+  host?: string; isSilent?: boolean; isText?: boolean; answers?: Answers; copied?: string[]; hash?: string; kept?: Map<string, string>; inBrowser?: Map<string, string>; trail?: Trail;
 };
 /** What `panel_next_wake` answers: a note for the chat, why there is none, or the end of them. */
 type Wake = { wake?: { id: string; text: string }; refused?: string; hasEnded?: boolean; drop?: string[] };
@@ -143,7 +143,7 @@ type Page = Awaited<ReturnType<typeof openPage>>;
  * With `answers` it is the page for a browser, whose every request `answers(path)` may answer
  * with `{ status, body }` in the server's place. `app.posts` then holds what it sent.
  */
-async function openPage(changes: Partial<Snapshot> = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, copied, hash = '#the-code', kept = new Map(), trail = trailOf(), ...options }: PageOptions = {}) {
+async function openPage(changes: Partial<Snapshot> = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, copied, hash = '#the-code', kept = new Map(), inBrowser = new Map(), trail = trailOf(), ...options }: PageOptions = {}) {
   const snapshot = snapshotOf(changes);
   const around = (window: any, app: any) => {
     const call = async ({ tool, inputs }: { tool: string; inputs: Record<string, unknown> }) => {
@@ -153,14 +153,15 @@ async function openPage(changes: Partial<Snapshot> = {}, { host = 'antigravity',
     };
     Object.assign(app, { posts: [], addresses: [] });
     Object.assign(window, {
-      sessionStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: string) => kept.set(name, value), clear: () => kept.clear() },
+      sessionStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: string) => kept.set(name, value), clear: () => kept.clear(), removeItem: (name: string) => void kept.delete(name) },
+      localStorage: { getItem: (name: string) => inBrowser.get(name) ?? null, setItem: (name: string, value: string) => inBrowser.set(name, value), removeItem: (name: string) => void inBrowser.delete(name) },
       ...(copied ? { navigator: { platform: 'Win32', clipboard: { writeText: async (text: string) => void copied.push(text) } } } : {}),
       location: { hash }, history: trail.on(window, app), AbortSignal: { timeout: (patience: number) => ({ patience }) },
       fetch: async (path: string, { headers, body, ...options }: { headers: { Authorization?: string }; body: string; keepalive?: boolean; signal: { patience: number } }) => {
         assert.equal(app.addresses[0], '/', 'the code is out of the address before anything is sent');
         app.posts.push({ path, token: headers.Authorization, body: JSON.parse(body), keepalive: options.keepalive });
         if (path === '/call') assert.equal(options.signal.patience, 30_000);
-        const { status = 200, body: given } = answers!(path) ?? { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : await call(JSON.parse(body)) };
+        const { status = 200, body: given } = answers!(path, JSON.parse(body)) ?? { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : await call(JSON.parse(body)) };
         return { status, ok: status === 200, json: async () => structuredClone(given), text: async () => given };
       },
     });
@@ -2406,6 +2407,190 @@ async function openInBrowser(changes: Partial<Snapshot> = {}, answers: Answers =
   };
   return opened;
 }
+
+// --- Brigade as an app on this computer (ADR 0103) ---
+
+const APP_KEY = 'k'.repeat(43);
+/** What the service answers the app's sign-ins and its Sign out. */
+type AppServer = { isElsewhere: boolean; signOut: number; isGone: boolean; refusesKey: boolean; signIns: { key?: string; code?: string; take?: boolean }[] };
+/** The page on the kept port, which this browser's key signs in, as from the app's icon. */
+async function openApp(changes: Partial<Snapshot> = {}, { is = {}, inBrowser = new Map([['key', APP_KEY]]), hash = '', ...options }: PageOptions & { is?: Partial<AppServer> } = {}) {
+  const server: AppServer = { isElsewhere: false, signOut: 204, isGone: false, refusesKey: false, signIns: [], ...is };
+  const answers: Answers = (path, body) => {
+    if (server.isGone) throw new TypeError('Failed to fetch');
+    if (path === '/sign-out') return { status: server.signOut };
+    if (path !== '/sign-in') return undefined;
+    const asked = body as AppServer['signIns'][number];
+    server.signIns.push(asked);
+    if (asked.key === undefined || server.refusesKey) return { status: 401 };
+    return { body: server.isElsewhere && asked.take !== true ? { elsewhere: true } : { token: 'key-token', lead: '' } };
+  };
+  return { ...(await openInBrowser(changes, answers, { inBrowser, hash, isOnKeptPort: true, ...options })), server, inBrowser };
+}
+
+/** Picks the first lead on the list. */
+async function pickFirst({ root }: Page) {
+  root.querySelectorAll('.pick')[0].onclick({ detail: 1 });
+  await settle();
+}
+
+// Holds brigade-panel C192.
+test('GRIM-850: opened by its key, with one lead live, the app lists it and asks nothing of it until it is picked, also when it is loaded again', async () => {
+  const kept = new Map<string, string>();
+  const trail = trailOf();
+  const opened = await openApp({ leads: [LIVE[0]!] }, { kept, trail });
+  await opened.passed(3000);
+  assert.match(opened.seen(), /^Which lead\?/);
+  assert.ok(opened.callsOf('panel_snapshot').every(({ lead }: Asked) => lead === undefined));
+  const again = await openApp({ leads: [LIVE[0]!] }, { kept, trail });
+  await again.passed(3000);
+  assert.match(again.seen(), /^Which lead\?/);
+  assert.ok(again.callsOf('panel_snapshot').every(({ lead }: Asked) => lead === undefined));
+  assert.deepEqual(again.app.calls.filter(({ tool }: { tool: string }) => tool !== 'panel_snapshot'), []);
+  // The pick, and from then on the tab goes back to it.
+  await pickFirst(again);
+  assert.match(again.seen(), /^harbour/);
+  const third = await openApp({ leads: [LIVE[0]!] }, { kept, trail });
+  assert.match(third.seen(), /^harbour/);
+});
+
+// Holds brigade-panel C190, brigade-panel C192.
+test('GRIM-850: a tab with a made-up code shows no lead and sends no key, and one that the service let in starts on its lead', async () => {
+  const { seen, server, passed } = await openApp({}, { hash: '#made-up' });
+  await passed(3000);
+  assert.match(seen(), ENDED);
+  assert.deepEqual(server.signIns, [{ code: 'made-up' }]);
+  // The tab of an app that is sent to such an address keeps its token, and picks nothing.
+  const held = await openApp({ leads: [LIVE[0]!] }, { hash: '#made-up', kept: new Map([['token', 'key-token'], ['lead', '']]) });
+  await held.passed(3000);
+  assert.match(held.seen(), /^Which lead\?/);
+  const linked = await openInBrowser({ leads: [LIVE[0]!] }, undefined, { isOnKeptPort: true });
+  assert.match(linked.seen(), /^harbour/);
+});
+
+// Holds brigade-panel C190.
+test('GRIM-850: on the kept port a window that closes says so with its token, and one on a free port does not', async () => {
+  const beside = await openInBrowser({}, path => (path === '/leave' ? { status: 204 } : undefined), { isOnKeptPort: true });
+  await beside.send('pagehide');
+  assert.deepEqual(beside.app.posts.at(-1), { path: '/leave', token: 'Bearer the-token', body: {}, keepalive: true });
+  const alone = await openInBrowser();
+  await alone.send('pagehide');
+  assert.equal(alone.app.posts.some(({ path }: { path: string }) => path === '/leave'), false);
+});
+
+// Holds brigade-panel C192.
+test('GRIM-850: a press on the app counts from half a second after it loads, shows or gets the focus, and at once when it brings the focus', async () => {
+  const { send, passed, turnTo, page } = await openApp();
+  /** Whether a click goes through, the page's own listener asked. */
+  const clicks = async () => {
+    let isStopped = false;
+    const stop = () => (isStopped = true);
+    await send('click', { preventDefault: stop, stopImmediatePropagation: stop, target: page.body });
+    return !isStopped;
+  };
+  assert.equal(await clicks(), false, 'just loaded');
+  await passed(500);
+  assert.equal(await clicks(), true);
+  await send('focus');
+  await passed(200);
+  await send('pointerdown');
+  assert.equal(await clicks(), false, 'a website brought it forward');
+  await passed(300);
+  assert.equal(await clicks(), true);
+  await send('pointerdown');
+  await passed(20);
+  await send('focus');
+  assert.equal(await clicks(), true, 'the click that brings the focus');
+  await turnTo(true);
+  await turnTo(false);
+  assert.equal(await clicks(), false, 'just shown');
+  const linked = await openInBrowser({}, undefined, { isOnKeptPort: true });
+  let isStopped = false;
+  await linked.send('click', { preventDefault: () => (isStopped = true), stopImmediatePropagation() {}, target: linked.page.body });
+  assert.equal(isStopped, false, 'a page of a link is the one that the person opened');
+});
+
+// Holds brigade-panel C193.
+test('GRIM-850: with no lead the app says that it looks for 5 seconds, and then how one comes; a lead shows by itself', async () => {
+  const opened = await openApp({ leads: [] });
+  assert.match(opened.seen(), /^Looking for open leads\./);
+  await opened.passed(5500);
+  assert.match(opened.seen(), /^No lead is open.*A Claude Code chat shows here once it leads\. Typing \/brigade in it does that\./);
+  opened.snapshot.leads = [LIVE[0]!];
+  await opened.passed(3000);
+  assert.match(opened.seen(), /^Which lead\?/);
+  assert.doesNotMatch((await openInBrowser({ leads: [] }, undefined, { isOnKeptPort: true })).seen(), /Looking for/);
+});
+
+// Holds brigade-panel C193.
+test('GRIM-850: Install Brigade stands beside Sign out once the browser can, and the installed app then keeps its sign-in', async () => {
+  const { app, seen, find, press, send, inBrowser } = await openInBrowserOnKept();
+  assert.equal(find('Install Brigade'), undefined, 'the browser has not said that it can');
+  let prompts = 0;
+  await send('beforeinstallprompt', { preventDefault() {}, prompt: () => prompts++, userChoice: Promise.resolve({ outcome: 'accepted' }) });
+  assert.match(seen(), /Phone roomInstall BrigadeSign outIt opens without a link from then on, until you press Sign out in it\. With your browser’s sync on, its name and address go to that browser account\./);
+  await press('Change');
+  assert.match(seen(), /^Which lead\?.*Install BrigadeSign out/, 'on the list of leads too');
+  await press('Install Brigade');
+  assert.equal(prompts, 1);
+  assert.equal(inBrowser.has('key'), false, 'a question is no install');
+  app.tools.panel_keep = () => 'no usual port';
+  await send('appinstalled');
+  assert.match(seen(), /Keep the app signed inSign out.*Refused: no usual port\./);
+  app.tools.panel_keep = () => ({ key: APP_KEY });
+  await press('Keep the app signed in');
+  assert.equal(inBrowser.get('key'), APP_KEY);
+  assert.equal(find('Keep the app signed in'), undefined);
+  // On a free port there is none, whatever the browser says.
+  const alone = await openInBrowser();
+  await alone.send('beforeinstallprompt', { preventDefault() {}, prompt() {}, userChoice: Promise.resolve({}) });
+  assert.ok(!alone.find('Install Brigade'));
+});
+async function openInBrowserOnKept() {
+  const inBrowser = new Map<string, string>();
+  return { ...(await openInBrowser({}, undefined, { isOnKeptPort: true, inBrowser })), inBrowser };
+}
+
+// Holds brigade-panel C193.
+test('GRIM-850: a second window of the browser waits for Use it here', async () => {
+  const { app, seen, press, passed, server } = await openApp({}, { is: { isElsewhere: true } });
+  await passed(1000);
+  assert.equal(seen(), 'Brigade is open in another window.Use it here');
+  assert.equal(app.posts.some(({ path }: { path: string }) => path === '/call'), false);
+  await press('Use it here');
+  await passed(1000);
+  assert.deepEqual(server.signIns.map(({ take }) => take), [false, true]);
+  assert.match(seen(), /^Which lead\?/);
+});
+
+// Holds brigade-panel C193.
+test('GRIM-850: Sign out in the app ends it once the service says so, and a refused key is signed out too', async () => {
+  const { seen, press, server, inBrowser } = await openApp({}, { is: { signOut: 500 } });
+  await press('Sign out');
+  assert.match(seen(), /did not confirm it, so this sign-in may still count\. Type \/brigade browser sign-out in the chat of a Claude Code lead\./);
+  assert.equal(inBrowser.get('key'), APP_KEY);
+  server.signOut = 204;
+  await press('Sign out');
+  assert.equal(inBrowser.has('key'), false);
+  const out = /^This app is signed outOpen the Brigade page from a lead’s chat in your browser, then press Keep the app signed in\.$/;
+  assert.match(seen(), out);
+  assert.match((await openApp({}, { is: { refusesKey: true } })).seen(), out);
+});
+
+// Holds brigade-panel C193.
+test('GRIM-850: with the service gone the app says when it starts, goes on asking, and shows its lead again once it is back', async () => {
+  const app = await openApp();
+  const { seen, passed, server } = app;
+  await pickFirst(app);
+  assert.match(seen(), /^harbour/);
+  server.isGone = true;
+  await passed(120_000);
+  assert.match(seen(), /The service does not answer\. The panel keeps trying\. It starts with your next chat, and this page goes on by itself\./);
+  server.isGone = false;
+  await passed(5000);
+  assert.match(seen(), /^harbour/);
+  assert.doesNotMatch(seen(), /does not answer/);
+});
 
 test('Open in browser: the app\'s page has the button where the service can open one, and says what came of it', async () => {
   for (const changes of [{}, { fallbackMode: true, leads: LIVE }]) assert.equal((await openPage(changes)).find('Open in browser'), undefined);
