@@ -97,7 +97,7 @@ async function answerOf(request: PageRequest): Promise<PageReply> {
 
 process.on('disconnect', () => process.exit())
 process.on('message', (request: PageRequest) => {
-  // The service counts the file's time from here, and nothing below lets this message out.
+  // The service counts the file's time from here. The work holds this process, so it starts once this is sent.
   process.send?.('begun', () => {
     answerOf(request)
       .catch((): PageReply => ({ refused: 'fileOverLimits' }))

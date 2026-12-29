@@ -28,7 +28,7 @@ import type { PageFiles } from './page-files.ts';
 import { openSelfChecks } from './self-check.ts';
 import { startService } from './service.ts';
 import { openSkillPageTools, SKILL_PAGE_URI } from './skill-page-tools.ts';
-import { formatSkillPageData, openSkillPages, SKILL_PAGE_MAX_PAYLOAD } from './skill-pages.ts';
+import { formatSkillPageData, openSkillPages, SKILL_PAGE_MAX_OPEN, SKILL_PAGE_MAX_PAYLOAD } from './skill-pages.ts';
 import { openSkillWeb } from './skill-web.ts';
 import { connect, ofChat, standIn } from './stand-in.mts';
 import { HANG_MS, until } from './wait.mts';
@@ -2458,4 +2458,90 @@ test('a page file that is refused leaves the open page as it was, and its refusa
   assert.equal(damaged.isError, true);
   assert.deepEqual(damaged.content[0].text.split('\n').filter((line: string) => line.startsWith('NEXT: ')), ['NEXT: Fix the box where each error line says, then open it again.']);
   assert.equal((await shown()).body, before.body);
+});
+
+/** Pages of one lead, whose files and answers wait until the test lets each go. */
+function pagesWithGates() {
+  const dir = nextDir();
+  const gates: (() => void)[] = [];
+  const gate = () => new Promise<void>(go => gates.push(go));
+  const mine = filesOf(makeMockLoaders());
+  const notices: string[] = [];
+  const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws });
+  const pages = openSkillPages({
+    dataDir: dir, depsDir: deps.dir, skillWeb, outsideWeb: outsideHost(dir),
+    members: { enqueueLeadNotice: (_, { firstLine }) => (notices.push(firstLine), { takeBack: () => false }) },
+    pageFiles: {
+      load: async (skill, input) => (await gate(), mine.load(skill, input)),
+      checkAnswers: async input => (await gate(), mine.checkAnswers(input)),
+      close: () => mine.close(),
+    },
+  });
+  cleanupTasks.push(() => pages.close());
+  const open = (args: object) => pages.open({ leadId: 'lead', host: undefined, hasPanel: false, skill: 'contract', ...args });
+  const openOne = async (args: object) => {
+    const opening = open(args);
+    await until(() => gates.length === 1, 'the file is on its way');
+    gates.shift()!();
+    return opening;
+  };
+  return { pages, gates, notices, open, openOne };
+}
+
+test('of two files on their way into one page, the one called last has the page', async () => {
+  const { gates, open, openOne } = pagesWithGates();
+  const { pageId } = (await openOne({ data: { title: 'Zero' } })) as { pageId: string };
+  const one = open({ pageId, data: { title: 'One' } });
+  const two = open({ pageId, data: { title: 'Two' } });
+  await until(() => gates.length === 1, 'the first file is on its way');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(gates.length, 1, 'the second waits for the first');
+  gates.shift()!();
+  assert.equal(((await one) as { title: string }).title, 'One');
+  await until(() => gates.length === 1, 'the second file is on its way');
+  gates.shift()!();
+  assert.equal(((await two) as { title: string }).title, 'Two');
+});
+
+test('files on their way together open no more pages than the limit', async () => {
+  const { gates, open } = pagesWithGates();
+  const all = Array.from({ length: SKILL_PAGE_MAX_OPEN + 1 }, () => open({ data: {} }));
+  await until(() => gates.length === all.length, 'every file is on its way');
+  for (const go of gates.splice(0)) go();
+  const refused = (await Promise.all(all)).filter(one => 'refused' in one).map(one => (one as { refused: string }).refused);
+  assert.deepEqual(refused, [SKILL_PAGE_REFUSALS.tooManyPages]);
+});
+
+test('answers whose draft changes or whose page closes while they are checked are not sent', async () => {
+  const { pages, gates, notices, open, openOne } = pagesWithGates();
+  const { pageId, url } = (await openOne({ data: { title: 'Zero' } })) as { pageId: string; url: string };
+  const { host, hash } = new URL(url);
+  const ws = await openWs(`ws://${host}/ws`, { Origin: `http://${host}` });
+  const said: any[] = [];
+  ws.on('message', raw => said.push(JSON.parse(String(raw))));
+  ws.send(JSON.stringify({ type: 'hello', pageId, secret: hash.slice(1) }));
+  const send = async (id: string) => {
+    ws.send(JSON.stringify({ type: 'submit', id, text: 'my answers' }));
+    await until(() => gates.length === 1, 'the answers are being checked');
+    return { go: gates.shift()!, answer: () => until(() => said.find(one => one.id === id), 'the page hears of its send') };
+  };
+
+  const first = await send('first');
+  const reloading = open({ pageId, data: { title: 'Another draft' } });
+  await until(() => gates.length === 1, 'the other draft is on its way');
+  gates.shift()!();
+  await reloading;
+  first.go();
+  assert.equal((await first.answer()).error, SKILL_PAGE_REFUSALS.answersUnchecked);
+
+  const second = await send('second');
+  second.go();
+  assert.equal((await second.answer()).ok, true);
+  assert.deepEqual(notices, ['Skill page submission: contract']);
+
+  const third = await send('third');
+  await pages.closePage({ leadId: 'lead', pageId });
+  third.go();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(notices.length, 1);
 });

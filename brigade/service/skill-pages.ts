@@ -105,6 +105,8 @@ export type SkillPageSession = {
   extra?: Record<string, unknown>
   templateHtml: string
   parts: PageParts
+  /** The newest file on its way into this page. The next one waits for it, so the last call has the page. */
+  loading?: Promise<unknown>
   stateKey: string
   sourcePath?: string
   scratchFolder?: string
@@ -604,6 +606,7 @@ export function openSkillPages(options: SkillPagesOptions) {
 
     let summaryNote = ''
     if (session.skill === 'contract') {
+      const { rev } = session
       const verdict = await files.checkAnswers({
         draftPath: session.sourcePath,
         draftData: session.data,
@@ -618,6 +621,9 @@ export function openSkillPages(options: SkillPagesOptions) {
           next: verdict.next ?? SKILL_PAGE_REFUSAL_NEXTS.validationFailed,
         }
       }
+      if (session.closed) return { ok: false, error: SKILL_PAGE_REFUSALS.closedForPerson, next: SKILL_PAGE_REFUSAL_NEXTS.closedForPerson }
+      // The chat changed the draft meanwhile, so these answers are to another one.
+      if (session.rev !== rev) return { ok: false, error: SKILL_PAGE_REFUSALS.answersUnchecked, next: SKILL_PAGE_REFUSAL_NEXTS.answersUnchecked }
       if (verdict.summary) summaryNote = `\n${verdict.summary}`
     }
 
@@ -804,14 +810,16 @@ export function openSkillPages(options: SkillPagesOptions) {
         return { refused: SKILL_PAGE_REFUSALS.tooManyPages }
       }
 
+      let replaced: SkillPageSession | undefined
       if (replacePageId) {
         const check = ownSession(args.leadId, replacePageId)
         if ('refused' in check) return check
+        replaced = check.session
         // The two kinds have origins of their own, and a page keeps the one it opened on.
         if (KEEPS_NOTHING.includes(args.skill) || KEEPS_NOTHING.includes(check.session.skill)) return { refused: SKILL_PAGE_REFUSALS.noReuse }
       }
 
-      const loaded = isSelfCheck ? SELF_CHECK_PAGE : await files.load(args.skill, {
+      const input: SkillLoadInput = {
         ...(sourcePath !== undefined ? { sourcePath } : {}),
         ...(args.data !== undefined ? { data: args.data } : {}),
         ...(title !== undefined ? { title } : {}),
@@ -819,8 +827,13 @@ export function openSkillPages(options: SkillPagesOptions) {
         ...(graph !== undefined ? { graph } : {}),
         ...(shared !== undefined ? { shared } : {}),
         ...(folder !== undefined ? { folder } : {}),
-      })
+      }
+      const { skill } = args
+      const loading = isSelfCheck ? SELF_CHECK_PAGE : Promise.resolve(replaced?.loading).then(() => files.load(skill, input))
+      if (replaced) replaced.loading = Promise.resolve(loading).catch(() => {})
+      const loaded = await loading
       if (!loaded.ok) return { refused: loaded.error, next: loaded.next }
+      if (!replacePageId && sessions.size >= SKILL_PAGE_MAX_OPEN) return { refused: SKILL_PAGE_REFUSALS.tooManyPages }
 
       const SCRATCH_RE = /^contract-interview-[0-9a-f]{16}$/
       let scratchFolder: string | undefined
