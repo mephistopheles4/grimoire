@@ -3,13 +3,13 @@ import {
   placeSummary, projectFolder, sepOf, sessionRow, statRejection,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
-import type { GhPr, Move, ReviewMark, SessionRow, StatAnswer } from './roster.ts'
+import type { GhPr, ReviewMark, SessionRow, StatAnswer } from './roster.ts'
 import type { Meter, Pair, PrState, Warmth } from './types'
-import type { View as LeadView, ViewCard, ViewMember, ViewRow } from './view-shape.mjs'
+import type { View as LeadView, ViewCard, ViewRow } from './view-shape.mjs'
 // The rules every page draws by (brigade-panel C40).
-import { IN_TERMINAL, STATUS, ageText, statusOf } from './view-model.mjs'
+import { ageText, statusOf } from './view-model.mjs'
 
-export { STATUS, ageText, statusOf }
+export { ageText }
 
 // A rate limit's kind may come from a gateway, so each field of a reading is checked and cut.
 const MAX_LIMITS = 20
@@ -167,93 +167,6 @@ export async function settleTicks(
   return due
 }
 
-// --- Severity groups --------------------------------------------------------
-//
-// The cards sit in two groups by the status the head chef wrote: Working
-// (working and idle) and Done and stopped. Any group folds on a press, and
-// STARTS_FOLDED in mod/reads.ts says which start folded. The stored
-// roster is drawn as stored, so a status is read only through the fixed Map
-// below: one outside the four words, or one that names a prototype key, has no
-// look and counts nowhere. No key, class or text is ever built from the status
-// text.
-
-/** How a status draws: its glyph, word, theme colour key, SVG class and
- *  group. Colour is never the only signal: the glyph and word go with it. */
-export type StatusLook = {
-  glyph: string
-  word: string
-  color: string
-  cls: string
-  group: 'working' | 'finished'
-}
-
-/** The look of an idle card: a stored `idle` and a working card whose session
- *  is idle or waiting (see `movedLook`) draw the same. */
-export const IDLE_LOOK: StatusLook = STATUS.get('idle') as StatusLook
-
-/** The looks that come from a card's member alone, under Working (`cardLook` in ./view-model.mjs): one that failed or is not answering, and one that the owner has in a terminal. */
-const MEMBER_LOOKS: ReadonlyMap<string, StatusLook> = new Map([
-  ...(['failed', 'not answering'] as const).map((word): [string, StatusLook] => [word, { glyph: '!', word, color: 'error', cls: 'hot', group: 'working' }]),
-  [IN_TERMINAL, { glyph: '▣', word: 'in your terminal', color: 'suggestion', cls: 'ok', group: 'working' }],
-])
-
-/** A card and its place in the roster. Every button a card draws keys on that
- *  place, never its place inside a group: the press handler finds a card by
- *  roster place and title slug, and the slug folds many titles to one. */
-export type Placed<T> = { c: T; i: number }
-export type Groups<T> = { working: Placed<T>[]; finished: Placed<T>[] }
-
-/** The stored cards in their groups, each in roster order. A card
- *  that is not a record or has no look is in none; cards that are not a list give two empty groups. A working card the poll moved (see
- *  `movedLook`) is in the group of its move. */
-export function groupCards<T>(cards: readonly T[], moves?: Moves): Groups<T> {
-  const out: Groups<T> = { working: [], finished: [] }
-  if (!Array.isArray(cards)) return out
-  cards.forEach((c, i) => {
-    const look = shownLook(c, moves)
-    if (look !== undefined) out[look.group].push({ c, i })
-  })
-  return out
-}
-
-/** Where each card stands when that is not its status, by card title: what moved it, or its member's own state. */
-export type MemberMove = Move | 'failed' | 'not answering' | typeof IN_TERMINAL
-export type Moves = ReadonlyMap<string, MemberMove>
-
-/** The moves the stored live entries hold, by card title. */
-export function movesFrom(list: readonly Live[]): Moves {
-  return new Map(list.flatMap(l => (l.move === undefined ? [] : [[l.name, l.move] as const])))
-}
-
-/** The look a card's move gives it, or undefined: a move to `waiting` or
- *  `idle` applies only while the card's own status is `working`, so a status
- *  the head chef wrote since the poll holds, and draws as `IDLE_LOOK`. A move
- *  to `done` or `stopped` applies to a working or idle card, and draws as that
- *  status. */
-export function movedLook(c: unknown, moves: Moves | undefined): StatusLook | undefined {
-  if (moves === undefined || !isRecord(c) || typeof c.title !== 'string') return undefined
-  const move = moves.get(c.title)
-  // A member's own row is its state and no status the head chef wrote, so a failed one has ended and draws here all the same.
-  const look = MEMBER_LOOKS.get(move ?? '')
-  // The owner is at work in it, whatever the lead wrote on its card.
-  if (move === IN_TERMINAL) return look
-  if (look !== undefined) return c.status === 'working' || c.status === 'idle' || 'member' in c ? look : undefined
-  // A member that ended moves a working or idle card to its end (GRIM-292).
-  if ((move === 'done' || move === 'stopped') && (c.status === 'working' || c.status === 'idle')) return STATUS.get(move)
-  if (c.status !== 'working') return undefined
-  return move === 'waiting' || move === 'idle' ? IDLE_LOOK : undefined
-}
-
-/** Whether a card draws idle: a stored `idle`, or a working card the poll
- *  moved to `waiting` or `idle`. Dismiss, Ask and the checkbox all ask this. */
-export const isIdle = (c: unknown, moves: Moves | undefined): boolean =>
-  isRecord(c) && (movedLook(c, moves) ?? statusOf(c.status)) === IDLE_LOOK
-
-/** A stored card's look: a record with one of the four statuses, or a working card's moved look (see `movedLook`); else
- *  undefined. The groups and the pull requests' rows go by this one rule. */
-const shownLook = (c: unknown, moves?: Moves): StatusLook | undefined =>
-  isRecord(c) ? (movedLook(c, moves) ?? statusOf(c.status)) : undefined
-
 /** The PR chip's link: GitHub's page for the card's number in the repository
  *  `prRepo` gives, each held again to the shape `gh`'s answer is read to. The
  *  host is a constant. Anything else: no link. */
@@ -390,9 +303,8 @@ export function shownPulls(rows: readonly PrRow[], card: unknown, i: number) {
   return mine.map(({ number, state, k, detail }) => ({ number, state, repo: cardPrs(card)[k]?.repo ?? (isTwice(number) ? detail.repo : undefined) }))
 }
 
-/** What is known of one pull request of a card beyond the card's own words. Without a `title` only its
- *  repository is known: `gh` has not answered for it. */
-export type PullSaid = { number: number; repo?: string; title?: string; state?: PrState; review?: ReviewMark; counts?: string; age?: string; below?: string }
+/** What the lead's snapshot says of one pull request. Without a `state` `gh` has not answered for it. */
+export type PullSaid = { number: number; repo?: string; state?: PrState }
 /** That, for the card's pull request at place `k`. */
 export type PullsSaid = (c: unknown, p: CardPr, k: number) => PullSaid | undefined
 
@@ -412,93 +324,60 @@ export function leadRepoOf({ cards, pullRequests: { open, draft, merged, closed 
 export function pullsSaidBy(view: Pick<LeadView, 'cards' | 'pullRequests'> | undefined, ownRepo = view && leadRepoOf(view)): PullsSaid {
   if (view === undefined) return () => undefined
   const { open, draft, merged, closed } = view.pullRequests
-  const byTitle = new Map<string, { row: ViewRow; below?: string }[]>()
-  for (const entry of [...open, ...draft, ...merged, ...closed]) {
-    // A stack's layers come bottom first, each on the one before unless it says another.
-    for (const [n, row] of (entry.stack ?? [entry]).entries()) byTitle.set(row.cardTitle, [...(byTitle.get(row.cardTitle) ?? []), { row, below: row.below ?? entry.stack?.[n - 1]?.number }])
-  }
-  // The roster's cards come first, and a member with no card can have the title of one: the first keeps it.
-  const cards = new Map([...view.cards].reverse().map(card => [card.title, card]))
+  const rows = [...open, ...draft, ...merged, ...closed].flatMap(entry => entry.stack ?? [entry])
+  const cardOf = cardSaidBy(view)
   return (c, p, k) => {
     if (!isRecord(c) || (p.repo !== undefined && cardRepo(p) === undefined)) return undefined
     const title = String(c.title)
-    const card = cards.get(drawnTitle(title))
+    const card = cardOf(title)
     const own = card?.pulls?.[k]
     const isHeld = own?.number === p.pr
     const theirs = card?.member?.repository
     if (p.repo === undefined && !isHeld && theirs === undefined) return undefined
     const meant = p.repo ?? (isHeld ? own?.repo : undefined) ?? theirs ?? ownRepo
     const repo = meant?.toLowerCase()
-    const found = byTitle.get(drawnTitle(title))?.find(({ row }) => row.number === p.pr && (repo === undefined || row.repo?.toLowerCase() === repo))
+    const found = rows.find(row => row.cardTitle === drawnTitle(title) && row.number === p.pr && (repo === undefined || row.repo?.toLowerCase() === repo))
     if (found === undefined) return p.repo === undefined ? { number: Number(p.pr), repo: meant } : undefined
-    return rowSaid(Number(p.pr), found.row, found.below)
+    return rowSaid(Number(p.pr), found)
   }
 }
 
 /** What the snapshot says of a pull request with no session (GRIM-581): its row is the one with an empty card title. */
 export function looseSaid(view: Pick<LeadView, 'pullRequests'> | undefined, repo: string, number: number): PullSaid & { repo: string } {
-  const entries = view === undefined ? [] : [...view.pullRequests.open, ...view.pullRequests.draft, ...view.pullRequests.merged, ...view.pullRequests.closed]
-  for (const entry of entries) {
-    for (const [n, row] of (entry.stack ?? [entry]).entries()) {
-      if (row.cardTitle !== '' || Number(row.number) !== number || row.repo?.toLowerCase() !== repo) continue
-      return { ...rowSaid(number, row, row.below ?? entry.stack?.[n - 1]?.number), repo: row.repo }
-    }
-  }
-  return { number, repo }
+  const { open, draft, merged, closed } = view?.pullRequests ?? { open: [], draft: [], merged: [], closed: [] }
+  const row = [...open, ...draft, ...merged, ...closed].flatMap(entry => entry.stack ?? [entry])
+    .find(one => one.cardTitle === '' && Number(one.number) === number && one.repo?.toLowerCase() === repo)
+  return { ...(row && rowSaid(number, row)), number, repo: row?.repo ?? repo }
 }
 
 /** What a snapshot's row says. Only a row that `gh` answered for has counts. */
-function rowSaid(number: number, row: ViewRow, below: string | undefined): PullSaid {
+function rowSaid(number: number, row: ViewRow): PullSaid {
   if (row.counts === undefined || !(PR_STATES as readonly string[]).includes(row.state)) return { number, repo: row.repo }
-  const review = REVIEW_LOOKS.has(row.review ?? '') ? (row.review as ReviewMark) : undefined
-  return { number, repo: row.repo, title: row.title, state: row.state as PrState, review, counts: row.counts, age: row.age, below }
+  return { number, repo: row.repo, state: row.state as PrState }
 }
 
-/** A member with no roster card, as the page draws it. Its title is the member's id, which no roster card has. */
-export type MemberRow = { title: string; status: 'working' | 'idle' | 'done' | 'stopped'; member: ViewMember & { stateAt: number } }
-
-/** What the lead's snapshot says of its cards' sessions. */
-export type SessionsSaid = {
-  of(c: { title: string }): ViewCard | undefined
-  /** With the word of each card that is not its own status's. A status the head chef wrote since the snapshot was made holds. */
-  moves: Moves
-  members: MemberRow[]
+/** The snapshot's card of a title. The roster's cards come first there, and a member with no card can have the title of one: the first keeps it. */
+export function cardSaidBy(view: Pick<LeadView, 'cards'> | undefined): (title: string) => ViewCard | undefined {
+  const cards = new Map([...(view?.cards ?? [])].reverse().map(card => [card.title, card]))
+  return title => cards.get(drawnTitle(title))
 }
 
-export function sessionsSaidBy(view: Pick<LeadView, 'cards'> | undefined, cards: readonly { title: string; status: string; bgId?: string }[]): SessionsSaid {
-  const held = new Map<string, ViewCard>()
-  // The roster's cards come first, and a member with no card can have the title of one.
-  for (const card of view?.cards ?? []) if (!held.has(card.title)) held.set(card.title, card)
-  const of = (c: { title: string }) => held.get(drawnTitle(c.title))
-  const taken = new Set(cards.flatMap(c => [c.bgId, of(c)?.member?.id]))
-  const members = (view?.cards ?? []).flatMap(({ word, since, member }): MemberRow[] =>
-    // One that the lead stopped is its own doing, and gets no row when its card goes.
-    member === undefined || taken.has(member.id) || word === undefined || word === 'stopped' ? [] : [{ title: member.id, status: ROW_STATUS.get(word) ?? 'working', member: { ...member, stateAt: since ?? Number.NaN } }])
-  const moves = new Map<string, MemberMove>()
-  for (const c of cards) {
-    const { status = c.status, word } = of(c) ?? {}
-    if (status === c.status && word !== status && isMove(word)) moves.set(c.title, word)
-  }
-  for (const { title, member: { state } } of members) if (MEMBER_LOOKS.has(state) && isMove(state)) moves.set(title, state)
-  return { of, moves, members }
-}
-const ROW_STATUS: ReadonlyMap<string, MemberRow['status']> = new Map([['idle', 'idle'], ['done', 'done'], ['failed', 'stopped']])
-const MOVE_WORDS: ReadonlySet<unknown> = new Set(['waiting', 'idle', 'done', 'stopped', 'failed', 'not answering', IN_TERMINAL])
-const isMove = (word: unknown): word is MemberMove => MOVE_WORDS.has(word)
-
-/** The figures that a snapshot's card holds, checked as the drawing takes them, under the card's title. */
-export function figuresOf(title: string, { cache, meter, model }: Pick<ViewCard, 'cache' | 'meter' | 'model'> = {}): { warmth?: Warmth; meter?: Meter; compactAt?: number; model?: string } {
-  return {
-    warmth: cache && warmthFrom([{ ...cache, name: title }])[0],
-    meter: meter && metersFrom([{ ...meter, name: title }])[0],
-    compactAt: meter?.compactAt,
-    model: modelLines([{ name: title, value: model }]).get(title),
+/** The group of each stored card, `working` or `finished`: the one the snapshot has it in, unless the head chef wrote its
+ *  status since. A card of no known status is in none. */
+export function groupsSaidBy(view: Pick<LeadView, 'cards'> | undefined): (c: unknown) => string | undefined {
+  const cardOf = cardSaidBy(view)
+  return c => {
+    if (!isRecord(c)) return undefined
+    const said = cardOf(String(c.title))
+    return said !== undefined && (said.status ?? c.status) === c.status ? said.group : statusOf(c.status)?.group
   }
 }
 
-/** The repository of a card's pull request as it is known, spelled as `gh` spells it once it answered. */
-export const pullRepo = (p: CardPr, said: PullSaid | undefined): string | undefined =>
-  said?.title !== undefined || p.repo === undefined ? said?.repo : namedRepo(p)
+/** The context meters that the snapshot has of the cards, for `contextLines`. */
+export function metersSaidBy(view: Pick<LeadView, 'cards'> | undefined, cards: readonly { title: string }[]): Meter[] {
+  const cardOf = cardSaidBy(view)
+  return metersFrom(cards.map(({ title }) => ({ ...cardOf(title)?.meter, name: title })))
+}
 
 /** The pull requests the shown cards carry, grouped Open, Merged and Closed:
  *  one row per pull request a card carries (`cardPrs`), `gh`'s state when it answered for the number in the
@@ -506,68 +385,41 @@ export const pullRepo = (p: CardPr, said: PullSaid | undefined): string | undefi
  *  a row has the PR's title, counts, repository and age; without one, the
  *  card's title and the repository `prRepo` gives, if any. A row with a
  *  repository links to the PR's page, answered or not. */
-export function prRows(cards: unknown, answers: ReadonlyMap<number, GhPr>, now: number, moves?: Moves, named?: ReadonlyMap<string, ReadonlyMap<number, GhPr>>, pinned?: string, loose: readonly { repo: string; number: number }[] = []): { open: PrRow[]; draft: PrRow[]; merged: PrRow[]; closed: PrRow[] } {
-  const said = ({ number, repo, title, state, review, below, additions, deletions, updatedAt }: GhPr): PullSaid =>
-    ({ number, repo, title, state, review, counts: `+${num(additions)} −${num(deletions)}`, age: ageText(updatedAt, now), below: below === undefined ? undefined : String(below) })
-  const none = loose.map(({ repo, number }) => {
-    const answer = named?.get(repo)?.get(number)
-    return answer === undefined ? { number, repo } : { ...said(answer), repo: answer.repo }
-  })
-  return prRowsOf(cards, moves, (c, p) => {
-    const answer = prAnswer(p, answers, named)
-    return answer === undefined ? { number: Number(p.pr), repo: prRepo(p, undefined, pinned) } : said(answer)
-  }, none)
-}
-
-/** The same rows, from what `saidOf` says of each pull request, and then those of the pull requests with no session (GRIM-581). */
-export function prRowsOf(cards: unknown, moves: Moves | undefined, saidOf: PullsSaid, loose: readonly (PullSaid & { repo: string })[] = []): { open: PrRow[]; draft: PrRow[]; merged: PrRow[]; closed: PrRow[] } {
+export function prRows(cards: unknown, answers: ReadonlyMap<number, GhPr>, now: number, named?: ReadonlyMap<string, ReadonlyMap<number, GhPr>>, pinned?: string, loose: readonly { repo: string; number: number }[] = []): { open: PrRow[]; draft: PrRow[]; merged: PrRow[]; closed: PrRow[] } {
   const out = { open: [] as PrRow[], draft: [] as PrRow[], merged: [] as PrRow[], closed: [] as PrRow[] }
-  const add = (row: PrRow, said: PullSaid | undefined) => {
-    if (said?.review !== undefined) row.review = said.review
-    if (said?.below !== undefined) row.below = said.below
-    const href = row.detail.repo === undefined ? undefined : prUrl(row.detail.repo, row.number)
+  const add = (at: Pick<PrRow, 'c' | 'i' | 'k' | 'number'>, answer: GhPr | undefined, own: { cardTitle: string; title: string; state: PrState; repo: string | undefined }) => {
+    const detail: PrRow['detail'] = { cardTitle: own.cardTitle }
+    const state = answer?.state ?? own.state
+    const row: PrRow = { ...at, state, title: answer?.title ?? own.title, detail }
+    const repo = answer?.repo ?? own.repo
+    if (repo !== undefined) detail.repo = repo
+    if (answer !== undefined) {
+      detail.counts = `+${num(answer.additions)} −${num(answer.deletions)}`
+      const age = ageText(answer.updatedAt, now)
+      if (age !== undefined) detail.age = age
+      if (answer.review !== undefined) row.review = answer.review
+      if (answer.below !== undefined) row.below = String(answer.below)
+    }
+    const href = repo === undefined ? undefined : prUrl(repo, row.number)
     if (href !== undefined) row.href = href
-    if (row.state === 'draft') out.draft.push(row)
-    else if (row.state === 'merged') out.merged.push(row)
-    else if (row.state === 'closed') out.closed.push(row)
-    else out.open.push(row)
+    out[state].push(row)
   }
   if (!Array.isArray(cards)) return out
   cards.forEach((c, i) => {
-    if (!isRecord(c) || shownLook(c, moves) === undefined) return
+    if (!isRecord(c) || statusOf(c.status) === undefined) return
+    const cardTitle = drawnTitle(String(c.title))
     cardPrs(c).forEach((p, k) => {
-      const number = p.pr
-      const said = saidOf(c, p, k)
-      const own = typeof p.prState === 'string' && (PR_STATES as readonly string[]).includes(p.prState) ? p.prState : 'open'
-      const state = said?.state ?? own
-      const cardTitle = drawnTitle(String(c.title))
-      const detail: PrRow['detail'] = { cardTitle }
-      const repo = pullRepo(p, said)
-      if (repo !== undefined) detail.repo = repo
-      if (said?.counts !== undefined) detail.counts = said.counts
-      if (said?.age !== undefined) detail.age = said.age
-      add({ c, i, k, number, state, title: said?.title ?? cardTitle, detail }, said)
-      })
+      const state = PR_STATES.find(one => one === p.prState) ?? 'open'
+      add({ c, i, k, number: p.pr }, prAnswer(p, answers, named), { cardTitle, title: cardTitle, state, repo: prRepo(p, undefined, pinned) })
+    })
   })
-  // Its place follows the cards', so no two rows share one.
-  loose.forEach((said, j) => {
-    const number = String(said.number)
-    const detail: PrRow['detail'] = { cardTitle: '', repo: said.repo }
-    if (said.counts !== undefined) detail.counts = said.counts
-    if (said.age !== undefined) detail.age = said.age
-    add({ c: { title: '' }, i: cards.length + j, k: 0, number, state: said.state ?? 'open', title: said.title ?? `PR ${number}`, detail }, said)
+  // Their places follow the cards', so no two rows share one.
+  loose.forEach(({ repo, number }, j) => {
+    add({ c: { title: '' }, i: cards.length + j, k: 0, number: String(number) }, named?.get(repo)?.get(number), { cardTitle: '', title: `PR ${number}`, state: 'open', repo })
   })
   foldStacks(out)
   return out
 }
-
-/** GRIM-415: each review mark's glyph, which the font holds, and its words. */
-export const REVIEW_LOOKS: ReadonlyMap<string, { glyph: string; words: string }> = new Map([
-  ['owner', { glyph: '✔', words: "approved by the repository's owner" }],
-  ['other', { glyph: '✓', words: 'approved' }],
-  ['changes', { glyph: '±', words: 'changes asked' }],
-  ['commented', { glyph: '❞', words: 'commented' }],
-])
 
 /** A card's title as drawn and as a report's sender is kept: cleaned and cut
  *  to 80. A report belongs to the card whose drawn title is its sender, both
@@ -604,8 +456,6 @@ const SHORT_MS = 5 * MIN_MS
 // the clock's slack; a later one claims to be newer than the file it is in.
 const SLACK_MS = 2 * MIN_MS
 const MAX_COUNT = 10000000
-// The most entries a stored list of warmth records or live entries keeps.
-const MAX_ENTRIES = 50
 /** The cap on a card's title and on a session's name as kept in the live state. */
 export const MAX_NAME = 300
 
@@ -828,46 +678,6 @@ export function callSeries(text: string, mtimeMs: number, now: number, subagents
 // A background row with no `status` says it in `state`, which reads `working`
 // while it works.
 export const isWorking = (state: string | undefined) => state === 'busy' || state === 'running' || state === 'working'
-
-const KINDS_OF_WARMTH = new Set(['call', 'too-large', 'shared', 'unread', 'not-found'])
-const OTHER_KINDS = new Map<string, 'too-large' | 'shared' | 'unread' | 'not-found'>([
-  ['too-large', 'too-large'],
-  ['shared', 'shared'],
-  ['unread', 'unread'],
-  ['not-found', 'not-found'],
-])
-const WINDOWS = new Set([SHORT_MS, HOUR_MS])
-
-/** One live entry: a roster card's title, its session's live word, the
- *  session's own name and what the poll did to the card (see `Move`). */
-export type Live = { name: string; value: string; shown?: string; move?: Move }
-
-/** The stored warmth records, checked again: a record of the wrong shape
- *  goes, a repeated name keeps the first, and at most 50 stay. */
-export function warmthFrom(stored: unknown): Warmth[] {
-  const out: Warmth[] = []
-  if (!Array.isArray(stored)) return out
-  const names = new Set<string>()
-  for (const w of stored) {
-    if (out.length >= MAX_ENTRIES) break
-    if (!isRecord(w) || typeof w.name !== 'string' || w.name === '' || w.name.length > MAX_NAME || names.has(w.name)) continue
-    if (typeof w.kind !== 'string' || !KINDS_OF_WARMTH.has(w.kind)) continue
-    if (w.kind === 'call') {
-      if (typeof w.at !== 'number' || !Number.isFinite(w.at)) continue
-      if (typeof w.tokens !== 'number' || !Number.isInteger(w.tokens) || w.tokens < 0 || w.tokens > 3 * MAX_COUNT) continue
-      if (w.windowMs !== undefined && (typeof w.windowMs !== 'number' || !WINDOWS.has(w.windowMs))) continue
-      const call: Warmth = { name: w.name, kind: 'call', at: w.at, tokens: w.tokens }
-      if (w.windowMs !== undefined) call.windowMs = w.windowMs
-      out.push(call)
-    } else {
-      const kind = OTHER_KINDS.get(w.kind)
-      if (kind === undefined) continue
-      out.push({ name: w.name, kind })
-    }
-    names.add(w.name)
-  }
-  return out
-}
 
 // --- The context meter -------------------------------------------------------
 //
@@ -1320,27 +1130,6 @@ export async function listInstalls(config: string, own: string, io: FinderIo): P
   return [...names].sort().slice(0, MAX_OTHER_INSTALLS)
 }
 
-// At most this many stored entries are looked at, kept or not, so a long list
-// costs a bounded walk.
-const MAX_LOOKED = 200
-
-/** The members' model ids from their summary files, by card title, read once per
- *  render, from the stored name and family pairs; only a family from the fixed list counts (issue 598). */
-export function modelLines(stored: unknown): Map<string, string> {
-  const out = new Map<string, string>()
-  if (!Array.isArray(stored)) return out
-  for (const p of stored.slice(0, MAX_LOOKED)) {
-    if (!isRecord(p) || typeof p.name !== 'string' || typeof p.value !== 'string' || !MODEL_FAMILIES.includes(p.value)) continue
-    out.set(p.name, p.value)
-  }
-  return out
-}
-
-// What one member's summary read decided: a summary to draw from; none, so
-// the card comes from the transcript; or a refusal line, and the card from
-// the transcript.
-type SummarySource = { summary: Summary } | { none: true } | { refused: 'path' | 'file' }
-
 // The path rule's `stat`, from the poll's: a rejection sorted into missing or
 // failed by its message, a link anything but an answer of exactly false, and
 // the file's modified time kept in `seen`, for `readSummaryIn`, from the same
@@ -1359,8 +1148,8 @@ function ruleStat(io: FinderIo, seen: Map<string, number>): (path: string) => Pr
     )
 }
 
-/** One member's summary file, by the rule for each kind of failure (spec S4):
- *  - the path rule refuses: the "path" refusal, nothing held;
+/** One member's summary file, or none, by the rule for each kind of failure (spec S4):
+ *  - the path rule refuses: none, nothing held;
  *  - no file there: none, nothing held;
  *  - a format version this plugin does not know: none, nothing held;
  *  - a passing file: drawn from, and held;
@@ -1369,62 +1158,54 @@ function ruleStat(io: FinderIo, seen: Map<string, number>): (path: string) => Pr
  *    2 minutes after the file's modified time or ahead of `now`): the held
  *    summary, or none with
  *    nothing held; the same file, by its modified time, failing two polls
- *    running gives the "file" refusal, with nothing held after.
+ *    running gives none, with nothing held after.
  *  With no clock (`now` not a number) the file is not read: the held summary,
  *  or none, and no failure is counted. Never rejects. */
-async function readSummaryIn(config: string, folder: string, sessionId: string, io: PollIo, now: number, held: SummaryMemory): Promise<SummarySource> {
+async function readSummaryIn(config: string, folder: string, sessionId: string, io: PollIo, now: number, held: SummaryMemory): Promise<Summary | undefined> {
   const key = `${folder}/${sessionId}`
   const seen = new Map<string, number>()
   const placed = await placeSummary(config, folder, sessionId, ruleStat(io, seen)).catch(() => ({ refused: '' }))
   if ('refused' in placed) {
     held.delete(key)
-    return { refused: 'path' }
+    return undefined
   }
   const existing = placed.existing
   if (existing === undefined) {
     held.delete(key)
-    return { none: true }
+    return undefined
   }
   const had = held.get(key)
-  const keep = (): SummarySource => (had?.good === undefined ? { none: true } : { summary: had.good })
-  if (!Number.isFinite(now)) return keep()
+  if (!Number.isFinite(now)) return had?.good
   const mtimeMs = seen.get(placed.file)
   const checked = await checkedSummary(placed.file, existing.size, mtimeMs, now, io)
   if (checked === UNKNOWN_SUMMARY_VERSION) {
     held.delete(key)
-    return { none: true }
+    return undefined
   }
   if (typeof checked !== 'string') {
     held.set(key, { good: checked })
-    return { summary: checked }
+    return checked
   }
   // A failure. The same file failing again, by its modified time, is not a
   // summary file; a time that is not a number is never the same.
   if (had?.failedAt !== undefined && had.failedAt === mtimeMs) {
     held.set(key, { failedAt: mtimeMs })
-    return { refused: 'file' }
+    return undefined
   }
   held.set(key, { ...(had?.good === undefined ? {} : { good: had.good }), ...(typeof mtimeMs === 'number' && Number.isFinite(mtimeMs) ? { failedAt: mtimeMs } : {}) })
-  return keep()
+  return had?.good
 }
 
-/** One member's summary across the folders, the lead's own first: each
- *  folder by `readSummaryIn`'s rules, and then
- *  - the passing summary with the newest last call feeds the card, the
- *    earlier folder winning a tie; a refusal in any folder never hides it;
- *  - with none passing, the lead's own folder's refusal is drawn, and a
- *    refusal in any other folder draws nothing;
- *  - else none. Never rejects. */
-async function readSummary(config: string, folders: readonly string[], sessionId: string, io: PollIo, now: number, held: SummaryMemory): Promise<SummarySource> {
+/** One member's summary across the folders, each by `readSummaryIn`'s rules:
+ *  the one with the newest last call, the earlier folder winning a tie. A
+ *  folder with none never hides another's. Never rejects. */
+async function readSummary(config: string, folders: readonly string[], sessionId: string, io: PollIo, now: number, held: SummaryMemory): Promise<Summary | undefined> {
   let best: Summary | undefined
-  let own: SummarySource = { none: true }
-  for (const [n, folder] of folders.entries()) {
-    const source = await readSummaryIn(config, folder, sessionId, io, now, held)
-    if (n === 0) own = source
-    if ('summary' in source && (best === undefined || source.summary.lastAt > best.lastAt)) best = source.summary
+  for (const folder of folders) {
+    const one = await readSummaryIn(config, folder, sessionId, io, now, held)
+    if (one !== undefined && (best === undefined || one.lastAt > best.lastAt)) best = one
   }
-  if (best !== undefined) return { summary: best }
-  return 'refused' in own ? own : { none: true }
+  return best
 }
 
 // The summary at `file`, or why not, in fixed words: the stat size against
@@ -1461,7 +1242,7 @@ function summaryRecords(name: string, s: Summary): { warmth: Warmth; meter?: Met
 }
 
 /** The live poll's summary and transcript reads, and the records they
- *  give: the warmth records, the meters and the summary refusal pairs.
+ *  give: the warmth records, the meters and the model families.
  *  Undefined when the reads stopped on the way, so nothing is stored.
  *
  *  Only a roster member is read, through the finder, which asks the real
@@ -1472,8 +1253,7 @@ function summaryRecords(name: string, s: Summary): { warmth: Warmth; meter?: Met
  *  other member's summary files are read by `readSummary`'s rules, in the
  *  lead's own data folder and the other installs' (`listInstalls`): one that
  *  passes gives its card's records at any transcript size, with no
- *  transcript read for them, and a refusal adds a pair, the member's name
- *  and `path` or `file`. A member with no summary to draw from is read from
+ *  transcript read for them. A member with no summary to draw from is read from
  *  its transcript, as follows. A member the finder finds nowhere records "not
  *  found". Each found transcript has passed the finder's place check, and
  *  one over 4 MiB is not read and records "too large". A transcript is read
@@ -1497,7 +1277,7 @@ export async function readCalls(
   io: PollIo,
   finder: Finder = newFinder(),
   summaries?: SummaryReads,
-): Promise<{ warmth: Warmth[]; meters: Meter[]; refusals: Pair[]; models: Pair[] } | undefined> {
+): Promise<{ warmth: Warmth[]; meters: Meter[]; models: Pair[] } | undefined> {
   const members = new Set(titles)
   const byName = new Map<string, SessionRow[]>()
   for (const r of rows) {
@@ -1508,7 +1288,6 @@ export async function readCalls(
   // from.
   type Slot = { warmth: Warmth; meter?: Meter; model?: Pair } | { name: string; working: boolean; path: string; mtimeMs: number }
   const slots: Slot[] = []
-  const refusals: Pair[] = []
   const named = new Set<string>()
   const ids = new Set<string>()
   let asked = false
@@ -1564,9 +1343,8 @@ export async function readCalls(
       if (!io.live()) return undefined
       const source = await readSummary(config, folders, row.sessionId, io, await clock(), summaries.held)
       if (!io.live()) return undefined
-      if ('refused' in source) refusals.push({ name, value: source.refused })
-      if ('summary' in source) {
-        slots.push(summaryRecords(name, source.summary))
+      if (source !== undefined) {
+        slots.push(summaryRecords(name, source))
         continue
       }
     }
@@ -1658,7 +1436,7 @@ export async function readCalls(
   for (const id of [...finder.remembered.keys()]) if (!ids.has(id)) finder.remembered.delete(id)
   // A held key is `<folder>/<session id>` (see `SummaryMemory`); a folder name holds no `/`.
   if (summaries !== undefined) for (const key of [...summaries.held.keys()]) if (!ids.has(key.slice(key.indexOf('/') + 1))) summaries.held.delete(key)
-  return { warmth, meters, refusals, models }
+  return { warmth, meters, models }
 }
 
 /** What the link read does for a member the finder looked for this poll,

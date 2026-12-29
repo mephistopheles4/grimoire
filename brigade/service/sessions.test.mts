@@ -13,6 +13,7 @@ import { openSessions } from './sessions.ts';
 import type { Audience, ViewCard } from '../view-shape.mjs';
 import { openSnapshots } from './snapshot.ts';
 import { until } from './wait.mts';
+import { movesOf } from '../card-sessions.ts';
 import type { SessionOfCard } from '../card-sessions.ts';
 import type { Caller } from './members.ts';
 import type { Card } from '../types/index.d.ts';
@@ -79,12 +80,34 @@ test("C97: a card has its session's live word and name, its cache and its contex
 });
 
 // Holds brigade-service C97.
+test("C97: a card moves to its session's live state, and not when two sessions share it or it is done", async () => {
+  plantSession(11, 'one', S1, { status: 'waiting', waitingFor: 'permission prompt' });
+  plantSession(12, 'both', S1, { status: 'waiting' });
+  plantSession(13, 'both', S2, { status: 'waiting' });
+  plantSession(14, 'over', S2, { status: 'waiting' });
+  const cards = [card('one'), card('both'), card('over', { status: 'done' })];
+  const { found } = await looked(openSessions({ config }), cards);
+  assert.deepEqual([...found.keys()].sort(), ['both', 'one', 'over']);
+  assert.deepEqual([...movesOf(cards, [], found, Date.now())], [['one', 'waiting']]);
+});
+
+// Holds brigade-service C97.
 test('C97: a member that no session file names is read by the session on its record', async () => {
   // In the form that the service keeps it (./files.ts).
   const member = { id: 'a'.repeat(32), name: 'm1', harness: 'claude-code', state: 'working', session: S1, worktree: cwdOf('m1') };
   plantTranscript('m1', S1, [call('a', Date.now() - MINUTE, 10)]);
   const { found } = await looked(openSessions({ config }), [card('m1', { bgId: member.id })], [member]);
   assert.deepEqual([found.get('m1')!.session, (found.get('m1')!.cache as { tokens?: number }).tokens], [undefined, 21_010]);
+});
+
+// Holds brigade-service C97.
+test("C97: a member that a session file names is read by that file's session, not the one on its record", async () => {
+  const member = { id: 'a'.repeat(32), name: 'm1', harness: 'claude-code', state: 'idle', session: S2, worktree: cwdOf('m1') };
+  plantSession(11, 'm1', S1);
+  plantTranscript('m1', S1, [call('a', Date.now() - MINUTE, 10)]);
+  plantTranscript('m1', S2, [call('b', Date.now() - MINUTE, 20)]);
+  const { found } = await looked(openSessions({ config }), [card('m1', { bgId: member.id })], [member]);
+  assert.deepEqual(found.get('m1')!.meter!.context, [21_010]);
 });
 
 // Holds brigade-service C97.

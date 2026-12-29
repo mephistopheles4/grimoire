@@ -144,8 +144,6 @@ export type LeadInboxesOptions = {
   crashSays: (members: readonly string[]) => string
 }
 
-export type LeadInboxes = ReturnType<typeof openLeadInboxes>
-
 const digestOf = (text: string) => createHash('sha256').update(text).digest('hex')
 const wakeAll = (box: Box) => {
   for (const wake of [...box.waits]) wake()
