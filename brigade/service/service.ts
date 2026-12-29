@@ -118,7 +118,7 @@ export type ServiceOptions = {
   deps?: BrigadeDeps | Promise<BrigadeDeps>
   extensions?: readonly ToolRegistryExtension[]
   /** Here for the tests: skill builder/timing overrides for hosted skill pages. */
-  skillPages?: Pick<SkillPagesOptions, 'skillLoaders' | 'opener' | 'holdMs' | 'ackTimeoutMs' | 'ledWaitMs' | 'waitTimeoutMs' | 'selfCheckHoldMs'> & Pick<OpenSkillPageToolsOptions, 'undrawnMs'> & Pick<SkillWebOptions, 'authTimeoutMs'>
+  skillPages?: Pick<SkillPagesOptions, 'pageFiles' | 'opener' | 'holdMs' | 'ackTimeoutMs' | 'ledWaitMs' | 'waitTimeoutMs' | 'selfCheckHoldMs'> & Pick<OpenSkillPageToolsOptions, 'undrawnMs'> & Pick<SkillWebOptions, 'authTimeoutMs'>
 }
 
 /** The folder of the code this service runs. */
@@ -586,7 +586,7 @@ export async function startService({ place, version, settings, harnesses = new M
   const outsidePort = join(place.folder, 'outside-pages-port.json')
   // A browser keeps a sign-in for the address of Incantation's page and of Brigade's, so no skill's page is ever served there.
   const pagePorts = PORT_FILES.map(name => join(place.folder, name))
-  const shared = { ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: skillPagesOptions?.authTimeoutMs }
+  const shared = { ws: deps.ws, authTimeoutMs: skillPagesOptions?.authTimeoutMs }
   skillWeb = openSkillWeb({ portFile: skillPort, apartFrom: [outsidePort, ...pagePorts], ...shared })
   outsideWeb = openSkillWeb({ portFile: outsidePort, apartFrom: [skillPort, ...pagePorts], ...shared })
   skillPageExt = openSkillPageTools({
@@ -601,7 +601,7 @@ export async function startService({ place, version, settings, harnesses = new M
       await opener.open(url)
       return true
     }),
-    ...(skillPagesOptions?.skillLoaders ? { skillLoaders: skillPagesOptions.skillLoaders } : {}),
+    ...(skillPagesOptions?.pageFiles ? { pageFiles: skillPagesOptions.pageFiles } : {}),
     ...(skillPagesOptions?.holdMs !== undefined ? { holdMs: skillPagesOptions.holdMs } : {}),
     ...(skillPagesOptions?.ackTimeoutMs !== undefined ? { ackTimeoutMs: skillPagesOptions.ackTimeoutMs } : {}),
     ...(skillPagesOptions?.ledWaitMs !== undefined ? { ledWaitMs: skillPagesOptions.ledWaitMs } : {}),

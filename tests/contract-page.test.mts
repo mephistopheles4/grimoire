@@ -998,6 +998,7 @@ test('markdown fields default to Preview when non-empty and Write when empty, an
   assert.ok(preview.querySelectorAll('ul').length >= 1);
   assert.equal(preview.querySelectorAll('a').length, 0, 'links never render as <a>');
   assert.ok(preview.querySelectorAll('.md-link').length === 1);
+  assert.equal(preview.querySelectorAll('.md-left-out').length, 0, 'a preview that shows the whole text says nothing of it');
   // Switching Preview -> Write -> Preview and opening/closing Expand without typing mutates nothing.
   const beforeText = page.key('field:sched-start:text').value;
   const beforeMap = new Map(page.map);
@@ -1115,6 +1116,7 @@ test('formatting toolbar has Bold, Italic, Code, Bullet list, Numbered list, plu
   ].join('\n'));
   page.click(page.key('md-tab:example:text:preview'));
   const exPreview = page.key('md-panel:example:text:preview');
+  assert.equal(exPreview.children[0].textContent, 'In the text but not shown in this preview: code block label "js".');
   assert.equal(exPreview.querySelectorAll('h4').length, 1);
   assert.equal(exPreview.querySelectorAll('h5').length, 1);
   assert.equal(exPreview.querySelectorAll('h6').length, 1);
@@ -1148,7 +1150,7 @@ test('schedule.text shows live character count and live scheduleTextFault warnin
   assert.equal(preview.querySelectorAll('marquee').length, 0, 'no <marquee> in preview');
   assert.ok(preview.textContent.includes('<img src=x onerror=alert(1)>'), 'raw HTML stays literal text');
   assert.ok(preview.textContent.includes('[image: Architecture]'), 'images render as [image: alt]');
-  assert.ok(!preview.textContent.includes('evil.example'), 'image URL not rendered');
+  assert.ok(preview.querySelector('.md-left-out').textContent.includes('image address "https://evil.example/a.png"'), 'the address of an image is said as text, since the image shows its alt text alone');
   // Character counter shows current length and limit.
   const counter = page.key('md-count:sched-start:text');
   assert.ok(counter && counter.textContent.includes('6,844'));

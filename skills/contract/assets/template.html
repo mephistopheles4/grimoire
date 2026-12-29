@@ -184,6 +184,7 @@ span.warn{display:block}
 .md-link-label{color:var(--vl-structure);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
 .md-link-url{font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);color:var(--vl-ink-70);overflow-wrap:anywhere}
 .md-img{display:inline-block;font-family:var(--vl-font-mono);font-size:var(--vl-t-micro);color:var(--vl-ink-70);background-color:var(--vl-paper-tech);border:var(--vl-rule-hair) dashed var(--vl-ink-30);padding:1px 6px}
+.md-left-out{margin:0 0 var(--vl-s2);padding-left:var(--vl-s2);border-left:var(--vl-rule-bold) solid var(--vl-ink-55);font-size:var(--vl-t-annot);color:var(--vl-ink-70);overflow-wrap:anywhere}
 .md-empty{color:var(--vl-ink-70);font-style:italic;margin:0}
 .md-fallback{margin:0;font-family:var(--vl-font-mono);font-size:var(--vl-t-annot);line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
 .md-toolbar{display:flex;flex-wrap:nowrap;gap:var(--vl-s1);padding:var(--vl-s1) var(--vl-s3);border-bottom:var(--vl-rule-hair) solid var(--vl-ink-12);background-color:var(--vl-paper-tech)}
@@ -1189,7 +1190,7 @@ function mdNode(part) {
     case 'rule': return h('hr', { class: 'vl-rule md-hr' });
     case 'list': {
       const tag = part.ordered ? 'ol' : 'ul';
-      const props = part.ordered && part.start && part.start !== 1 ? { start: part.start } : null;
+      const props = part.ordered && part.start !== 1 ? { start: part.start } : null;
       return h(tag, props, kids());
     }
     case 'item': return h('li', null, kids());
@@ -1220,12 +1221,14 @@ function renderMarkdown(container, text) {
     container.replaceChildren(h('p', { class: 'md-empty' }, 'Nothing written yet.'));
     return;
   }
-  const parts = Interview.markdownParts(mdLexer(), value);
-  if (parts === undefined) {
+  const read = Interview.readMarkdown(mdLexer(), value);
+  if (read === undefined) {
     container.replaceChildren(h('pre', { class: 'md-fallback' }, value));
     return;
   }
-  container.replaceChildren(...parts.map(mdNode));
+  // First, so that a person who agrees has met it whatever the preview's length.
+  const left = read.left.length ? [h('p', { class: 'md-left-out' }, `In the text but not shown in this preview: ${read.left.map(([what, text]) => `${what} ${JSON.stringify(text)}`).join('; ')}.`)] : [];
+  container.replaceChildren(...left, ...read.parts.map(mdNode));
 }
 
 function applyMarkdownFormat(ta, kind, onChange) {

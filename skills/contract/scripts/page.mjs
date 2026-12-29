@@ -12,6 +12,7 @@ const scriptsDir = dirname(fileURLToPath(import.meta.url));
 const assetsDir = resolve(scriptsDir, '..', 'assets');
 const require = createRequire(import.meta.url);
 const Interview = require(resolve(scriptsDir, 'interview.js'));
+const Markdown = require(resolve(assetsDir, 'marked.umd.js'));
 
 export const VERSION = '0.20.0';
 export const SCRATCH = /^contract-interview-[0-9a-f]{16}$/;
@@ -95,7 +96,7 @@ export function readJsonData(file, label, strip = s => s) {
       ok: false,
       code: 2,
       lines: [],
-      error: `cannot read ${named(file)}: ${e.code || e.name}`,
+      error: escaped(`cannot read ${named(file)}: ${e.code || e.name}`),
       next: `Check that the ${label} is at that path and readable, then run the command again.`,
     };
   }
@@ -107,7 +108,7 @@ export function readJsonData(file, label, strip = s => s) {
       ok: false,
       code: 2,
       lines: [],
-      error: `cannot read ${named(file)}: not valid JSON${at ? `, at line ${at[1]} column ${at[2]}` : ''}`,
+      error: escaped(`cannot read ${named(file)}: not valid JSON${at ? `, at line ${at[1]} column ${at[2]}` : ''}`),
       next: `Fix the ${label}'s JSON there, then run the command again.`,
     };
   }
@@ -369,7 +370,7 @@ export function validateContractAnswers({ draftPath, draftData, draftBytes, answ
     };
   }
 
-  const { changes, pushback, warnings } = Interview.readBack(block, draft, kinds, { ...h, shared: Boolean(shared) });
+  const { changes, pushback, warnings } = Interview.readBack(block, draft, kinds, { ...h, shared: Boolean(shared), markdown: Markdown });
   const stdoutLines = [
     'Changes:',
     ...(changes.length ? changes : ['  none']),

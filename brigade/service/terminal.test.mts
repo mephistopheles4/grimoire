@@ -17,9 +17,9 @@ import { LINUX_TERMINALS, makeOpener, pasted, unixEnv, windowsEnv } from './open
 import { startService } from './service.ts';
 import { browser, connect, endNoted, request, WINDOWS_FOLDER, whyOf } from './stand-in.mts';
 import type { Running } from './processes.ts';
-import { endRecorded, runningAs } from './processes.ts';
+import { endRecorded, isEnded, runningAs } from './processes.ts';
 import { readTerminals, terminalEnv, TICKET_MS } from './terminal.ts';
-import { cutShort, HANG_MS, isRunning, shortTmp, until, untilEnded } from './wait.mts';
+import { comes, cutShort, HANG_MS, isRunning, shortTmp, until, untilEnded } from './wait.mts';
 import { onLines, parse, send } from './wire.ts';
 import { freePort } from './free-port.mts';
 import { guestThrough, roomOptions } from './phone-kit.mts';
@@ -164,8 +164,13 @@ const opened = async (lead: App) => {
   assert.deepEqual(await lead.press('panel_open_terminal'), { said: TERMINAL_SAYS.opened('worker') });
   await until(() => inWindow().length > before, 'the harness runs in the window');
   await until(() => (readTerminals(at.folder) as KeptTerminal[])[0]?.child, 'its process is kept');
-  return inWindow().at(-1);
+  const shown = inWindow().at(-1);
+  const child = (readTerminals(at.folder) as KeptTerminal[])[0].child!;
+  assert.equal(child.pid, shown.pid, 'what is kept is the harness itself');
+  return { ...shown, child };
 };
+/** Take back ended this very program. Its number alone does not say so: Windows gives it to the next program at once (GRIM-854). */
+const hasEnded = async (program: Running) => assert.equal(await isEnded(program), true, `${program.program} has ended`);
 
 // Holds brigade-service C154, brigade-service C156, brigade-service C157, brigade-service C162.
 test('claims 1, 7, 8, 9 and 14: the member ends before its session runs in the terminal, is held there, and goes on once it has closed', LIMIT, async () => {
@@ -501,7 +506,7 @@ test('claim 9: Take back ends the program in the terminal, and a paused member c
   assert.equal(await warmth(), undefined, "nobody sees the owner's turns in the terminal");
   const count = prompts().length;
   assert.deepEqual(await lead.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
-  assert.equal(isRunning(shown.pid), false);
+  await hasEnded(shown.child);
   await until(() => recordOf().state === 'idle' && readTerminals(at.folder).length === 0, 'it is back');
   assert.equal(prompts().length, count, 'nothing goes to a paused member');
   assert.equal(await warmth(), undefined, 'and coming back is no turn');
@@ -546,12 +551,12 @@ test('claim 1: a window whose holder has gone keeps the member while its harness
   if (WINDOWS) {
     // Node has Windows end what a program started along with it, so no harness outlives its holder there.
     await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
-    return assert.equal(isRunning(shown.pid), false);
+    return hasEnded(shown.child);
   }
   assert.equal(await lead.call('resume', { member: 'worker' }), refusedAs(REFUSALS.terminalHeld));
   assert.deepEqual([(await lead.view()).state, isRunning(shown.pid), agents().length], ['in terminal', true, 1]);
   assert.deepEqual(await lead.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
-  assert.equal(isRunning(shown.pid), false);
+  await hasEnded(shown.child);
   await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
 });
 
@@ -590,7 +595,7 @@ for (const isConfirmed of [false, true]) test(`claims 11 and 12: a service that 
   assert.deepEqual(await next.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
   await until(() => prompts().length === count + 2, 'the line and the message went out');
   assert.ok(prompts().at(-1).endsWith('say later'));
-  assert.equal(isRunning(shown.pid), false);
+  await hasEnded(shown.child);
 });
 
 for (const [way, change] of [
@@ -618,7 +623,7 @@ for (const [way, change] of [
   for (const tool of ['take_over', 'resume']) assert.equal(await next.call(tool, { member: 'worker' }), refusedAs(REFUSALS.terminalHeld), tool);
   assert.deepEqual([isRunning(shown.pid), agents().length], [true, 1]);
   assert.deepEqual(await next.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
-  assert.equal(isRunning(shown.pid), false);
+  await hasEnded(shown.child);
 });
 
 // Holds brigade-service C159.
@@ -726,8 +731,9 @@ test('claim 11: a holder that never names its harness leaves the member held unt
   socket.destroy();
   assert.equal((await lead.view()).state, 'in terminal');
   assert.equal(agents().length, 1);
+  const gone = once(stand, 'exit');
   assert.deepEqual(await lead.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
-  assert.equal(isRunning(stand.pid!), false);
+  await comes(gone, 'the program that named itself has ended');
   await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
 });
 

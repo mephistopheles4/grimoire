@@ -728,12 +728,15 @@ export function openLeadInboxes({ settings, isOpen, onLosable, crashSays }: Lead
     const from = boxes.get(fromId)
     if (!from || from.held.length === 0) return
     const to = boxOf(toId)
-    if (!members)
+    if (!members) {
       for (const held of from.held) {
         if (held.news?.kind !== 'lost' || held.news.copied) continue
         put(toId, { text: held.text, news: held.news })
         held.news = { ...held.news, copied: true }
       }
+      // Saved now: a crash may come before anything else saves the copies (GRIM-854).
+      onLosable?.()
+    }
     const eligible = from.held.filter(held => mayMove(held) && !held.news && !held.stays && (!members || (held.from !== undefined && members.has(held.from))))
     const moving = eligible.slice(0, Math.max(0, settings.maxHeld - roomOf(to)))
     if (moving.length === 0) return

@@ -333,11 +333,15 @@ const Interview = (() => {
     while (protoWalk.length) {
       const { v, path } = protoWalk.pop();
       if (!v || typeof v !== 'object') continue;
-      if (!Array.isArray(v) && Object.hasOwn(v, '__proto__')) refuse(path, 'a key named "__proto__" is refused: the page would read it as a prototype, not a field');
+      if (!Array.isArray(v) && Object.hasOwn(v, '__proto__')) {
+        refuse(path, 'a key named "__proto__" is refused: the page would read it as a prototype, not a field');
+        break;
+      }
       for (const [k, x] of Object.entries(v)) {
         if (k === '__proto__' || !x || typeof x !== 'object') continue;
         const seg = Array.isArray(v) ? `[${k}]` : `.${keyWord(k)}`;
-        protoWalk.push({ v: x, path: path === 'file' ? seg.replace(/^\./, '') : path + seg });
+        /* The first steps say where it is; a longer path would fill the refusal. */
+        protoWalk.push({ v: x, path: path === 'file' ? seg.replace(/^\./, '') : path.length > 300 ? path.replace(/…?$/, '…') : path + seg });
       }
     }
     const isText = (path, v) => {
@@ -872,6 +876,13 @@ const Interview = (() => {
         const changed = Object.fromEntries(Object.entries(a.fields).filter(([k, v]) => !(isObj(e.c.fields) && e.c.fields[k] === v)));
         fieldLines(at, a.restored ? a.fields : changed, k => `answers[${i}].fields.${k}`);
         removedLines(at, e.c.fields, a.fields);
+        /* What was agreed from the preview and not shown there. */
+        if (same && !a.restored) for (const f of e.kind.fields) {
+          const read = f.markdown === true && readMarkdown(opts.markdown, a.fields[f.name]);
+          if (!read || !read.left.length) continue;
+          const named = read.left.slice(0, 20).map(([what, text]) => `${what} ${JSON.stringify(cut(literal(text, `${at} ${f.name}`, at)))}`).join('; ');
+          changes.push(`    ${at} ${f.name}: its preview did not show ${named}${read.left.length > 20 ? `; and ${read.left.length - 20} more` : ''}`);
+        }
       }
     });
 
@@ -1318,7 +1329,9 @@ const Interview = (() => {
   const MD_LONGEST_READ = 200;
   const MD_DEEPEST = 16;
   const MD_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: '\u00A0' };
-  const mdPlain = text => String(text).replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name) => MD_ENTITIES[name]);
+  const MD_HIDDEN = new RegExp(HIDDEN.source, 'gu');
+  /* marked turns a character's code into the character. One that nobody sees stays its code. */
+  const mdPlain = text => String(text).replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name) => MD_ENTITIES[name]).replace(MD_HIDDEN, c => `&#x${c.codePointAt(0).toString(16)};`);
 
   function mdCharge(budget, chars) {
     if (++budget.nodes > budget.maxNodes) throw new RangeError('The markdown expands to too many parts.');
@@ -1326,6 +1339,33 @@ const Interview = (() => {
       budget.chars += chars;
       if (budget.chars > budget.maxChars) throw new RangeError('The markdown expands to too much text.');
     }
+  }
+
+  /* What the parts below do not show, which the preview lists: a person
+   * agrees to the whole text. */
+  function mdLeave(budget, what, text) {
+    if (!text || !text.trim()) return;
+    mdCharge(budget, text.length);
+    budget.left.push([what, text]);
+  }
+
+  /** The cells of a table's rows past its header's last one. A \\ takes the next character as it is. */
+  function mdExtraCells(token) {
+    return token.raw.trimEnd().split('\n').slice(2).flatMap(line => {
+      const cells = [''];
+      for (const [bit] of line.trim().replace(/^\|/, '').matchAll(/\\.|[^\\|]+|[\\|]/g)) {
+        if (bit === '|') cells.push('');
+        else cells[cells.length - 1] += bit;
+      }
+      return cells.slice(token.header.length).map(cell => cell.trim());
+    });
+  }
+
+  /** The numbers of a list that the preview's own count differs from. One number on every item is a way to write a list, and is no such number. */
+  function mdOtherNumbers(token) {
+    const numbers = token.items.map(item => Number(/^\s*(\d+)[.)]/.exec(item.raw)?.[1]));
+    if (!token.ordered || numbers.every(n => n === numbers[0])) return [];
+    return numbers.filter((n, i) => n !== numbers[0] + i);
   }
 
   function mdPartsOf(tokens, depth, isInLink, budget) {
@@ -1366,9 +1406,15 @@ const Interview = (() => {
         mdCharge(budget, 0);
         return [{ is: token.type, kids: inside() }];
       case 'link': {
-        if (isInLink) return inside();
-        const label = mdPlain(token.text || '');
+        /* A reference's address and title stand in its definition, which is shown. */
+        const isInline = token.raw.includes('](');
+        if (isInline) mdLeave(budget, 'link title', mdPlain(token.title || ''));
         const url = mdPlain(token.href || '');
+        if (isInLink) {
+          mdLeave(budget, 'link address', url);
+          return inside();
+        }
+        const label = mdPlain(token.text || '');
         const kids = inside(token.tokens, true);
         const shown = kids.length ? kids : [url];
         const same = !url || label === url || `${label}/` === url || (shown.length === 1 && shown[0] === url);
@@ -1379,6 +1425,10 @@ const Interview = (() => {
       case 'image': {
         const alt = mdPlain(token.text || '');
         mdCharge(budget, alt.length);
+        if (token.raw.includes('](')) {
+          mdLeave(budget, 'image address', mdPlain(token.href || ''));
+          mdLeave(budget, 'image title', mdPlain(token.title || ''));
+        }
         return [{ is: 'image', alt }];
       }
       case 'paragraph':
@@ -1389,6 +1439,7 @@ const Interview = (() => {
         return [{ is: 'heading', depth: Math.min(6, Math.max(4, token.depth + 3)), kids: inside() }];
       case 'code':
         mdCharge(budget, token.text.length);
+        mdLeave(budget, 'code block label', token.lang);
         return [{ is: 'block', lang: token.lang || '', kids: [token.text] }];
       case 'blockquote':
         mdCharge(budget, 0);
@@ -1398,10 +1449,11 @@ const Interview = (() => {
         return [{ is: 'rule', kids: [] }];
       case 'list':
         mdCharge(budget, 0);
+        for (const n of mdOtherNumbers(token)) mdLeave(budget, 'list number', String(n));
         return [{
           is: 'list',
           ordered: Boolean(token.ordered),
-          start: token.ordered ? Number(token.start || 1) : undefined,
+          start: token.ordered ? Number(token.start) : undefined,
           kids: token.items.map(item => {
             mdCharge(budget, 0);
             const kids = mdPartsOf(item.tokens || [], depth + 1, isInLink, budget);
@@ -1414,6 +1466,7 @@ const Interview = (() => {
         }];
       case 'table':
         mdCharge(budget, 0);
+        for (const cell of mdExtraCells(token)) mdLeave(budget, 'table cell past the last column', cell);
         return [{
           is: 'table',
           align: Array.isArray(token.align) ? token.align.slice() : [],
@@ -1466,17 +1519,23 @@ const Interview = (() => {
     })();
   }
 
-  function markdownParts(Markdown, text, now = () => Date.now()) {
+  /** The parts to draw, and what they leave out as [what, text] pairs; undefined for text the page shows as it is. */
+  function readMarkdown(Markdown, text, now = () => Date.now()) {
     if (!Markdown || typeof Markdown.lexer !== 'function' || typeof Markdown.Tokenizer !== 'function') return undefined;
     if (typeof text !== 'string' || text.length > MD_MOST_READ) return undefined;
     try {
-      const budget = { nodes: 0, maxNodes: Math.max(512, text.length), chars: 0, maxChars: 4 * text.length + 1024 };
-      return mdPartsOf(Markdown.lexer(text, { gfm: true, tokenizer: mdLimitedTokenizer(Markdown.Tokenizer, now, text.length) }), 0, false, budget);
+      const budget = { nodes: 0, maxNodes: Math.max(512, text.length), chars: 0, maxChars: 4 * text.length + 1024, left: [] };
+      const parts = mdPartsOf(Markdown.lexer(text, { gfm: true, tokenizer: mdLimitedTokenizer(Markdown.Tokenizer, now, text.length) }), 0, false, budget);
+      return { parts, left: budget.left };
     } catch {
       return undefined;
     }
   }
 
-  return { LIMITS, cutSection, scheduleTextFault, markdownParts, save, restore, redraft, forget, readBack, exportContract, checkDraft, shapesIn, mask, quoted, folded, blockOf, blockText, checkBlock, tally, view, sentence, reveal };
+  function markdownParts(Markdown, text, now) {
+    return readMarkdown(Markdown, text, now)?.parts;
+  }
+
+  return { LIMITS, cutSection, scheduleTextFault, readMarkdown, markdownParts, save, restore, redraft, forget, readBack, exportContract, checkDraft, shapesIn, mask, quoted, folded, blockOf, blockText, checkBlock, tally, view, sentence, reveal };
 })();
 if (typeof module !== 'undefined') module.exports = Interview;
