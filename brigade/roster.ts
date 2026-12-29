@@ -556,11 +556,9 @@ export function stampSince(previous: Roster | undefined, cards: readonly Card[],
 // --- the gh answer ---------------------------------------------------------------
 //
 // The Brigade service asks `gh` for the brigade's PRs (service/pulls-query.ts). The output is text another
-// process wrote, so it is read as untrusted: held to a size, a count and a
-// shape per entry, and kept in a Map keyed by number.
+// process wrote, so it is read as untrusted: held to a count and a shape per
+// entry, and kept in a Map keyed by number.
 
-/** The cap on `gh`'s output, in UTF-8 bytes. */
-export const MAX_GH_BYTES = 1024 * 1024
 const MAX_GH_ENTRIES = 100
 const MAX_GH_TITLE = 1000
 const MAX_COUNT = 100000000
@@ -604,21 +602,8 @@ const GH_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/
 
 const wholeBetween = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max
 
-/** The PRs `gh pr list` printed, by number. Only an entry of the stated shape
- *  counts, among the first 100; a fork's PR counts as no answer. Output over
- *  1 MiB, or no JSON list, is an error whose words carry none of the output. */
-export function parsePrList(stdout: string): Checked<Map<number, GhPr>> {
-  if (new TextEncoder().encode(stdout).length > MAX_GH_BYTES) return { error: 'gh printed more than the pane reads' }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(stdout)
-  } catch {
-    return { error: 'gh printed no JSON' }
-  }
-  return Array.isArray(parsed) ? { value: prsOf(parsed) } : { error: 'gh printed no list' }
-}
-
-/** The PRs of a list, by number, under `parsePrList`'s rules. `open` is the repository's open pull requests with the
+/** The PRs of `gh`'s list, by number. Only an entry of the stated shape counts, among the first 100; a fork's PR counts
+ *  as no answer. `open` is the repository's open pull requests with the
  *  branch of each, for `below`: one that the list lacks can be the layer below one it has. Without it the list's own are taken. */
 export function prsOf(parsed: readonly unknown[], open?: readonly { number: number; head: unknown }[]): Map<number, GhPr> {
   const out = new Map<number, GhPr>()
@@ -1079,35 +1064,6 @@ export function appLink(c: Card, found: string | undefined): string | undefined 
   return web !== undefined && WEB_LINK.test(web)
     ? `claude://claude.ai/code/${web.slice('https://claude.ai/code/'.length)}`
     : undefined
-}
-
-/** The host systems the link route has an opener for. */
-export type HostOs = 'windows' | 'macos' | 'linux'
-
-export const XDG_OPEN = '/usr/bin/xdg-open'
-
-/** The files that prove a Unix host, in order: macOS' own version file, then
- *  Linux's opener itself. */
-export const HOST_PROBES = [
-  ['macos', '/System/Library/CoreServices/SystemVersion.plist'],
-  ['linux', XDG_OPEN],
-] as const
-
-/** Whether one of Windows' own environment names, read on its own, names a
- *  Windows host: `OS` is `Windows_NT`, or `SystemRoot` or `windir` is set.
- *  Callers read them in that order and stop at the first that does, so a
- *  later read that fails cannot undo a known answer. Windows is known by its
- *  environment only, before any probe file is looked at. */
-export function windowsEnv(name: 'OS' | 'SystemRoot' | 'windir', value: unknown): boolean {
-  return name === 'OS' ? value === 'Windows_NT' : value !== undefined
-}
-
-/** What one probe's `stat` answer says about the host: its Unix host for a
- *  file, `next` when the probe file is missing so the next probe is asked, or
- *  undefined for no host, a failed read included. */
-export function probeHost(os: 'macos' | 'linux', s: StatAnswer): HostOs | 'next' | undefined {
-  if ('missing' in s) return 'next'
-  return 'failed' in s || s.found.kind !== 'file' ? undefined : os
 }
 
 /** Whether the owner's rules let a press call the tool, from the engine's

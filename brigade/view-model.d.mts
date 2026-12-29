@@ -1,7 +1,7 @@
 // The types of view-model.mjs, for TypeScript and the plugin's
 // strict validation, which reads no JavaScript (brigade-panel C40).
 
-export type StatusLook = { glyph: string; word: string; color: string; cls: string; group: 'working' | 'finished' }
+export type StatusLook = { word: string; group: 'working' | 'finished' }
 export type Level = 1 | 2 | 3
 export type Shown = { word?: string; status?: unknown; since?: unknown }
 export type LookInput = { status: unknown; state?: string; move?: string; isCard: boolean }

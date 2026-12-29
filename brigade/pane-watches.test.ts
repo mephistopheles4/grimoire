@@ -56,6 +56,19 @@ test("GRIM-691: a lead gets one note of what the service read, framed as the plu
   expect(w.procs.filter(p => p[0] === 'gh')).toEqual([])
 })
 
+// Holds brigade-panel C64.
+test("a pull request on two cards goes under the one still at work, by the snapshot's word for each", async ($, on) => {
+  const { seen } = await watchWorld(on, $, w => {
+    // Both are working in the roster. The first one's member ended, which moves its card to the finished ones.
+    w.put(FILE, { type: 'file', data: { text: JSON.stringify(roster(card('over', { status: 'working', pr: '341' }), card('at-work', { status: 'working', pr: '341' }))) } })
+    w.dirs(SERVICE_RECORDS)
+    putRecord(w, 1, { name: 'over', harness: 'claude-code', state: 'done' })
+    w.ghOut = JSON.stringify([ghPr(341)])
+    w.watchOut[''] = JSON.stringify([watchedPr(341)])
+  })
+  expect(prNotes(seen).map(e => e.text)).toEqual([`Brigade (plugin note): at-work PR 341 is ready to merge. Act ${PR_SAYS}`])
+})
+
 // Holds brigade-panel C15.
 test('GRIM-691: a reading is counted once, however often its snapshot comes', async ($, on) => {
   const { w, seen } = await watchWorld(on, $, w => { w.isWatchDown = true })

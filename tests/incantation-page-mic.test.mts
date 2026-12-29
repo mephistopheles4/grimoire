@@ -14,7 +14,7 @@ import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { liftWav } from '../skills/incantation/scripts/dip.mjs';
 import { messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages } from '../skills/incantation/scripts/phone.mjs';
 import { hiddenPath, levelsPath, readSettings, tracePath } from '../skills/incantation/scripts/lib.mjs';
-import { HANG_MS, cli, joinPipe, rig, texts, wait, until, shortTmp, written } from './incantation-listen-fixture.mts';
+import { HANG_MS, cli, joinPipe, rig, listening, texts, wait, until, shortTmp, written } from './incantation-listen-fixture.mts';
 import type { Rig, RigOptions } from './incantation-listen-fixture.mts';
 
 const TAG = '[voice from Ana on "Kitchen"]';
@@ -345,10 +345,7 @@ test('GRIM-826: a page-mic "off" kept from before is ignored: the settings still
 });
 
 test('S4.1: a g before ffmpeg has given any sound is refused, so a listener with no real mic still ends', async t => {
-  const r = rig({ source: openPhonePipe });
-  t.after(r.cleanup);
-  const l = await r.start();
-  t.after(() => l.stop());
+  const { r, l } = await listening(t, { source: openPhonePipe });
   assert.match(await wait(r.home), /^ready /m);
   const s = await service(r.home);
   t.after(() => s.socket.destroy());
@@ -362,10 +359,7 @@ test('S4.1: a g before ffmpeg has given any sound is refused, so a listener with
 test('S5.3: a refused g changes nothing for an open phone mic, and d names each source by its number', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   // Its recorder has given no sound, so the listener refuses the page (S4.1).
-  const r = rig({ source: openPhonePipe, knobs: { phoneQuietMs: 300 } });
-  t.after(r.cleanup);
-  const l = await r.start();
-  t.after(() => l.stop());
+  const { r } = await listening(t, { source: openPhonePipe, knobs: { phoneQuietMs: 300 } });
   assert.match(await wait(r.home), /^ready /m);
   const s = await service(r.home);
   t.after(() => s.socket.destroy());
@@ -397,10 +391,7 @@ test('claim 9: the listener opens the pipe on Windows, macOS and Linux, and for 
 });
 
 test('claim 9: with no source given, the listener opens the pipe on this OS, and a page takes the mic through it', async t => {
-  const r = rig({ defaultSource: true });
-  t.after(r.cleanup);
-  const l = await r.start();
-  t.after(() => l.stop());
+  const { r } = await listening(t, { defaultSource: true });
   assert.match(await wait(r.home), /^ready /m);
   r.push(1000, 34);
   const s = await service(r.home);
@@ -460,10 +451,7 @@ test('live reload emits name notice (when !holder) and refreshes cues; preview e
   assert.deepEqual(readAsk(Buffer.from('{"id":1,"do":"reload"}')), { id: 1, verb: 'reload' });
   assert.deepEqual(readAsk(Buffer.from('{"id":2,"do":"preview","text":"One sec."}')), { id: 2, verb: 'preview', text: 'One sec.' });
 
-  const r = rig();
-  t.after(r.cleanup);
-  const l = await r.start();
-  t.after(() => l.stop());
+  const { r } = await listening(t);
   assert.match(await wait(r.home), /^ready /m);
 
   // Update settings.json on disk and reload: must emit `name Nova` to pending wait when !holder.

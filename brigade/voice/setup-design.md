@@ -1,6 +1,6 @@
 # Setup in the voice page: the design
 
-This is the design of Incantation's setup wizard on the voice page (GRIM-345), as signed off before the build. The wizard is built, and what holds today is in [incantation C57 to C67](../../docs/spec/incantation/04-claims.md). [`setup.html`](setup.html) beside this file draws every step in light and dark, at the width of the page beside a chat. `setup.html?walk` is the same flow as one clickable page. Product facts are in [PRODUCT.md](PRODUCT.md), and the page's look and rules are in [DESIGN.md](DESIGN.md).
+This is the design of Incantation's setup wizard on the voice page (GRIM-345), as signed off before the build. The wizard is built, and what holds today is in [incantation C57 to C67](../../docs/spec/incantation/04-claims.md). Product facts are in [PRODUCT.md](PRODUCT.md), and the page's look and rules are in [DESIGN.md](DESIGN.md).
 
 Revision 4, after the owner's rule on PR 956: no sign-in, no token, no gated model and no redistribution. Hearing takes no choice of language, and the voice sets the language of the answer.
 

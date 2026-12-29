@@ -204,21 +204,15 @@ export function memberOf(card: { title: string; bgId?: string; desktopId?: strin
 }
 
 /**
- * What a poll says of a roster card that no session file is about: its member's state,
- * and where that moves a card the head chef marked working, whatever its harness. A
- * working or idle card whose member is done or stopped moves there, as the panel
- * groups it (GRIM-292).
+ * Where its member's state moves a card that no session file is about, whatever the
+ * harness: a card the head chef marked working goes to waiting or idle, and a working
+ * or idle one whose member is done or stopped goes there, as the panel groups it (GRIM-292).
  */
-export function liveOf(card: { title: string; status: string; bgId?: string; desktopId?: string }, members: readonly Member[], now: number): { value: string; move?: Move } | undefined {
-  const member = memberOf(card, members, now)
-  if (member === undefined) return undefined
-  const { state } = member
+export function memberMove(card: { title: string; status: string; bgId?: string; desktopId?: string }, members: readonly Member[], now: number): Move | undefined {
+  const state = memberOf(card, members, now)?.state
   const isOpen = card.status === 'working' || card.status === 'idle'
-  const move =
-    card.status === 'working' && (state === 'waiting' || state === 'idle') ? { move: state } as const
-    : isOpen && (state === 'done' || state === 'stopped') ? { move: state } as const
-    : {}
-  return { value: memberWord(member, now), ...move }
+  if (card.status === 'working' && (state === 'waiting' || state === 'idle')) return state
+  return isOpen && (state === 'done' || state === 'stopped') ? state : undefined
 }
 
 /**

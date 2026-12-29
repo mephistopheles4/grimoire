@@ -6,7 +6,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Card, Roster } from '../types'
 import type { ViewWatch } from '../view-shape.mjs'
 // @ts-ignore TS5097: Node needs the extension.
-import { cardPrs, cardRepo, drawnTitle, groupCards, loosePulls, looseSaid } from '../view.ts'
+import { cardPrs, cardRepo, drawnTitle, groupsSaidBy, loosePulls, looseSaid } from '../view.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { CardPr, PullsSaid } from '../view.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -18,7 +18,7 @@ import { leadPost } from '../lead-relay.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { shared } from './state.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { leadView, saidOf, movesOf } from './lead-view.ts'
+import { leadView, saidOf } from './lead-view.ts'
 
 const roster = atom({ plugin: 'grimoire', key: 'roster' } as const, { cards: [], todos: [] })
 
@@ -53,10 +53,11 @@ const repoShown = (p: CardPr, said: ReturnType<PullsSaid>, own: string | undefin
 /** The cards, each pull request with the repository it is known to be in, for `loosePulls`. */
 export const placedCards = (cards: readonly Card[]) => cards.map(c => ({ prs: cardPrs(c).map((p, k) => ({ ...p, repo: p.repo ?? saidOf(c, p, k)?.repo })) }))
 const shownPrs = (cards: readonly Card[], loose: Roster['prs'], own: string | undefined): ShownPr[] => {
-  const g = groupCards(cards, movesOf(cards))
+  const groupOf = groupsSaidBy(leadView)
   const shown: ShownPr[] = []
   const dismissed = new Set(leadView?.watch?.dismissed)
-  for (const { c } of [...g.working, ...g.finished]) {
+  // A pull request on two cards goes under the first's title, so the cards still at work come first.
+  for (const c of ['working', 'finished'].flatMap(group => cards.filter(one => groupOf(one) === group))) {
     if (dismissed.has(drawnTitle(c.title))) continue
     for (const [k, p] of cardPrs(c).entries()) {
       const said = saidOf(c, p, k)

@@ -5,7 +5,7 @@
 // Zero bare module specifiers (scripts/check.mjs rule 6).
 
 import { createHash } from 'node:crypto'
-import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { APP_BUNDLE } from '../panel/app-library.ts'
@@ -14,9 +14,7 @@ import type { Noted } from './files.ts'
 import type { AcpModule, BrigadeDeps, ExtAppsModule, HtmlModule, JsonRpcModule, MarkdownModule, SdkModule, TomlModule, WsModule } from './mcp-types.ts'
 import { ownPlace } from './names.ts'
 import { npmCi } from './npm.ts'
-
-/** How long a pinned runtime package install may take before failing. */
-export const DEPS_INSTALL_MS = 5 * 60 * 1000
+import { INSTALL_MS, installPackages, isInstalled } from './package-install.ts'
 
 /** Where the plugin keeps its pinned package manifest and lockfile. */
 export const SHIPPED_DEPS = join(import.meta.dirname, '..', 'deps')
@@ -24,12 +22,7 @@ export const SHIPPED_DEPS = join(import.meta.dirname, '..', 'deps')
 /** Pre-populated container dependency folder used inside athanor runs. */
 const CONTAINER_DEPS_DIR = '/opt/grimoire-deps'
 
-const DEPS_FILES = [
-  ['deps-package.json', 'package.json'],
-  ['deps-package-lock.json', 'package-lock.json'],
-] as const
-
-const DONE_LOCK = 'installed-lock.json'
+const SHIPPED_FILES = { manifest: 'deps-package.json', lock: 'deps-package-lock.json' }
 
 const ENTRY_PARTS = {
   sdkServer: ['@modelcontextprotocol', 'sdk', 'dist', 'esm', 'server', 'index.js'],
@@ -87,16 +80,8 @@ export type EnsureDepsOptions = {
 
 const inFlight = new Map<string, Promise<string>>()
 
-function readBytes(path: string): Buffer | undefined {
-  try {
-    return readFileSync(path)
-  } catch {
-    return undefined
-  }
-}
-
 export function lockHash16(from = SHIPPED_DEPS): string {
-  const bytes = readFileSync(join(from, DEPS_FILES[1][0]))
+  const bytes = readFileSync(join(from, SHIPPED_FILES.lock))
   return createHash('sha256').update(bytes).digest('hex').slice(0, 16)
 }
 
@@ -106,70 +91,6 @@ function entryPath(dir: string, parts: readonly string[]): string {
 
 export function hasDepsEntries(dir: string): boolean {
   return Object.values(ENTRY_PARTS).every(parts => statSync(entryPath(dir, parts), { throwIfNoEntry: false })?.isFile() === true)
-}
-
-function isWholeInstalled(dir: string, shippedLock: Buffer): boolean {
-  const done = readBytes(join(dir, DONE_LOCK))
-  return done !== undefined && shippedLock.equals(done) && hasDepsEntries(dir)
-}
-
-function removeDir(folder: string): void {
-  rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
-}
-
-async function installAtomically({
-  from,
-  to,
-  shippedLock,
-  signal,
-  noted,
-  ms,
-  ci,
-}: {
-  from: string
-  to: string
-  shippedLock: Buffer
-  signal: AbortSignal
-  noted?: (line: Noted) => void
-  ms: number
-  ci: typeof npmCi
-}): Promise<string> {
-  const made = `${to}.new`
-  const old = `${to}.old`
-  let failed = 'failed'
-  let isIntegrity = false
-  try {
-    removeDir(made)
-    removeDir(old)
-    mkdirSync(made, { recursive: true })
-    for (const [shipped, named] of DEPS_FILES) copyFileSync(join(from, shipped), join(made, named))
-    const ran = signal.aborted ? ({ end: 'stopped', isIntegrity: false } as const) : await ci(made, ms, signal)
-    if (ran.end !== 'done') {
-      failed = ran.end
-      isIntegrity = 'isIntegrity' in ran && ran.isIntegrity
-      throw new Error(ran.end)
-    }
-    writeFileSync(join(made, DONE_LOCK), readFileSync(join(made, DEPS_FILES[1][1])))
-    if (!isWholeInstalled(made, shippedLock)) throw new Error('not whole')
-    failed = 'replace'
-    if (statSync(to, { throwIfNoEntry: false })) renameSync(to, old)
-    try {
-      renameSync(made, to)
-    } catch (problem) {
-      if (statSync(old, { throwIfNoEntry: false })) renameSync(old, to)
-      throw problem
-    }
-    try {
-      removeDir(old)
-    } catch {
-      // The new copy is in place: the next install removes this one first.
-    }
-    return to
-  } catch (problem) {
-    removeDir(made)
-    noted?.({ what: 'deps install', end: failed, integrity: isIntegrity ? 'yes' : 'no' })
-    throw new DepsRefused(DEPS_REFUSALS.failed, problem)
-  }
 }
 
 /**
@@ -183,7 +104,7 @@ export async function ensureDepsDir({
   from = SHIPPED_DEPS,
   signal = new AbortController().signal,
   noted,
-  ms = DEPS_INSTALL_MS,
+  ms = INSTALL_MS,
   ci = npmCi,
   containerDir = CONTAINER_DEPS_DIR,
   canInstall = true,
@@ -195,11 +116,10 @@ export async function ensureDepsDir({
   }
 
   const dataFolder = folder ?? ownPlace().folder
-  const shippedLock = readFileSync(join(from, DEPS_FILES[1][0]))
-  const hash = createHash('sha256').update(shippedLock).digest('hex').slice(0, 16)
-  const target = join(dataFolder, 'deps', hash)
+  const target = join(dataFolder, 'deps', lockHash16(from))
+  const pinned = { from, shipped: SHIPPED_FILES, hasEntries: hasDepsEntries }
 
-  if (isWholeInstalled(target, shippedLock)) return target
+  if (isInstalled(target, pinned)) return target
 
   if (env.GRIMOIRE_NO_INSTALL === '1') throw new DepsRefused(DEPS_REFUSALS.missing)
 
@@ -209,9 +129,11 @@ export async function ensureDepsDir({
 
   let running = inFlight.get(target)
   if (!running) {
-    running = installAtomically({ from, to: target, shippedLock, signal, noted, ms, ci }).finally(() => {
-      if (inFlight.get(target) === running) inFlight.delete(target)
-    })
+    running = installPackages({ ...pinned, to: target, signal, noted, what: 'deps install', ms, ci })
+      .then(() => target, problem => { throw new DepsRefused(DEPS_REFUSALS.failed, problem) })
+      .finally(() => {
+        if (inFlight.get(target) === running) inFlight.delete(target)
+      })
     inFlight.set(target, running)
   }
   return running

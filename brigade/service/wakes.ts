@@ -82,11 +82,10 @@ const STATE_WORD: Record<EndedState | 'sat', string> = {
 type EndedState = 'done' | 'failed'
 /** `sat`: the member has sat idle the sitting wait with no send from the lead (GRIM-556). */
 type MemberItem = { memberId: string; name: string; state: EndedState | 'sat'; stateAt: number; settledAt: number }
-type Issued = { id: string; n: number; summary: string; verifiedAt?: number }
+type Issued = { id: string; summary: string; verifiedAt?: number }
 type Waiter = { connection: string; resolve: (answer: { wake?: Wake }) => void; timer: NodeJS.Timeout; cleanup: () => void }
 type CurrentWake = {
   id: string
-  n: number
   text: string
   summary: string
   connection: string
@@ -125,7 +124,6 @@ type LeadWake = {
   watch: PrWatch
   nextSeq: number
   issued: Map<string, Issued>
-  consumedLate: Set<string>
   current?: CurrentWake
 }
 
@@ -236,7 +234,6 @@ export function openWakes({
       watch: newPrWatch(),
       nextSeq: 0,
       issued: new Map(),
-      consumedLate: new Set(),
     }
     leadMap.set(uuid, created)
     evictIfNeeded()
@@ -246,9 +243,9 @@ export function openWakes({
   const isLeadIdle = (entry: LeadWake): boolean =>
     entry.inFlight === 0 && (entry.lastActivityAt === 0 || Date.now() - entry.lastActivityAt >= idleDebounceMs)
 
-  function recordIssued(entry: LeadWake, id: string, n: number, summary: string): void {
+  function recordIssued(entry: LeadWake, id: string, summary: string): void {
     entry.issued.delete(id)
-    entry.issued.set(id, { id, n, summary })
+    entry.issued.set(id, { id, summary })
     while (entry.issued.size > MAX_MARKS) {
       const oldest = entry.issued.keys().next().value
       if (oldest === undefined) break
@@ -272,27 +269,13 @@ export function openWakes({
 
   function nextReadyDelay(entry: LeadWake): number | undefined {
     const now = Date.now()
-    const hasReadyMember = [...entry.pendingMembers.values()].some(m => m.settledAt <= now)
-    const hasPendingPr = entry.pendingPr !== undefined
-    if (!hasReadyMember && !hasPendingPr) {
+    const isReady = entry.pendingPr !== undefined || [...entry.pendingMembers.values()].some(m => m.settledAt <= now)
+    if (!isReady) {
       const soonest = [...entry.pendingMembers.values()].reduce((min, m) => Math.min(min, m.settledAt), Infinity)
       return soonest === Infinity ? undefined : Math.max(0, soonest - now)
     }
-    const activityRemaining = entry.lastActivityAt === 0 ? 0 : Math.max(0, entry.lastActivityAt + idleDebounceMs - now)
     if (entry.inFlight > 0) return undefined
-    const memberDelay = [...entry.pendingMembers.values()]
-      .filter(m => m.settledAt <= now)
-      .reduce((min, m) => Math.min(min, Math.max(0, m.settledAt - now)), hasPendingPr ? 0 : Infinity)
-    return Math.max(activityRemaining, memberDelay === Infinity ? 0 : memberDelay)
-  }
-
-  function rememberConsumed(entry: LeadWake, id: string): void {
-    entry.consumedLate.add(id)
-    while (entry.consumedLate.size > MAX_MARKS) {
-      const oldest = entry.consumedLate.keys().next().value
-      if (oldest === undefined) break
-      entry.consumedLate.delete(oldest)
-    }
+    return entry.lastActivityAt === 0 ? 0 : Math.max(0, entry.lastActivityAt + idleDebounceMs - now)
   }
 
   function dropSilent(entry: LeadWake, expectedId: string): void {
@@ -301,13 +284,11 @@ export function openWakes({
     clearTimeout(cur.silentTimer)
     clearTimeout(cur.retryTimer)
     entry.current = undefined
-    rememberConsumed(entry, cur.id)
     schedule(entry)
   }
 
-  function buildPayload(entry: LeadWake, members: MemberItem[], pr?: PrNote): { id: string; n: number; text: string; summary: string } {
-    const n = ++entry.nextSeq
-    const id = `${n}-${randomMark(4)}`
+  function buildPayload(entry: LeadWake, members: MemberItem[], pr?: PrNote): { id: string; text: string; summary: string } {
+    const id = `${++entry.nextSeq}-${randomMark(4)}`
     const bodyLines: string[] = []
     const summaryParts: string[] = []
     if (members.length > 0) {
@@ -322,15 +303,15 @@ export function openWakes({
     }
     const text = `[brigade] ${bodyLines.join('\n')} · note ${id}`
     const summary = oneLine(summaryParts.join('; '), MAX_SUMMARY)
-    return { id, n, text, summary }
+    return { id, text, summary }
   }
 
   function dispatchWake(entry: LeadWake, members: MemberItem[], pr: PrNote | undefined, existing?: CurrentWake): void {
     if (!entry.waiter || !entry.isAttached || !isLeadIdle(entry)) return
     const built = existing
-      ? { id: existing.id, n: existing.n, text: existing.text, summary: existing.summary }
+      ? { id: existing.id, text: existing.text, summary: existing.summary }
       : buildPayload(entry, members, pr)
-    if (!existing) recordIssued(entry, built.id, built.n, built.summary)
+    if (!existing) recordIssued(entry, built.id, built.summary)
     const conn = entry.waiter.connection
     const cur: CurrentWake = existing ?? {
       ...built,
@@ -361,9 +342,8 @@ export function openWakes({
       return
     }
     const rebuilt = buildPayload(entry, cur.members, cur.prNote)
-    recordIssued(entry, rebuilt.id, rebuilt.n, rebuilt.summary)
+    recordIssued(entry, rebuilt.id, rebuilt.summary)
     cur.id = rebuilt.id
-    cur.n = rebuilt.n
     cur.text = rebuilt.text
     cur.summary = rebuilt.summary
   }
@@ -543,9 +523,7 @@ export function openWakes({
       clearTimeout(cur.silentTimer)
       clearTimeout(cur.retryTimer)
       entry.current = undefined
-      if (cur.waitingAck) {
-        rememberConsumed(entry, cur.id)
-      } else {
+      if (!cur.waitingAck) {
         // Definite host refusal (not dispatched/ambiguous): restore unacknowledged items so reopen resumes them cleanly.
         for (const m of cur.members) entry.pendingMembers.set(m.memberId, { ...m, settledAt: Date.now() })
         if (cur.prNote) prReleased(entry.watch, cur.prNote)
@@ -695,22 +673,14 @@ export function openWakes({
     if (!entry) return
     const cur = entry.current
     if (!cur || cur.id !== id || cur.connection !== connection) return
-    if (entry.consumedLate.has(id)) return
 
     clearTimeout(cur.silentTimer)
     cur.silentTimer = undefined
     cur.waitingAck = false
 
-    if (how === 'taken') {
+    if (how === 'taken' || how === 'silent') {
       clearTimeout(cur.retryTimer)
       entry.current = undefined
-      schedule(entry)
-      return
-    }
-    if (how === 'silent') {
-      clearTimeout(cur.retryTimer)
-      entry.current = undefined
-      rememberConsumed(entry, id)
       schedule(entry)
       return
     }
@@ -734,14 +704,7 @@ export function openWakes({
       return
     }
     clearTimeout(cur.retryTimer)
-    cur.retryTimer = setTimeout(() => {
-      if (closing.signal.aborted || entry.current !== cur) return
-      if (!entry.isAttached || !entry.waiter || !isLeadIdle(entry)) {
-        cur.retryTimer = setTimeout(() => sentRetryPoll(entry, cur), retryMs).unref()
-        return
-      }
-      retry(entry, cur)
-    }, retryMs).unref()
+    cur.retryTimer = setTimeout(() => sentRetryPoll(entry, cur), retryMs).unref()
   }
 
   function sentRetryPoll(entry: LeadWake, cur: CurrentWake): void {

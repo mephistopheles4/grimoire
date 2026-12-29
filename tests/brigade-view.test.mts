@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import type { Card, Meter } from '../brigade/types/index.d.ts';
 import type { GhPr, SessionRow } from '../brigade/roster.ts';
 import type { View } from '../brigade/view-shape.mjs';
-import type { CallSeries, Finder, MemberMove, PollIo, Summary, StepCall, UsageMemory } from '../brigade/view.ts';
+import type { CallSeries, Finder, PollIo, Summary, StepCall, UsageMemory } from '../brigade/view.ts';
 
 const MINIMUM = '24';
 const [major] = process.versions.node.split('.').map(Number);
@@ -31,7 +31,6 @@ type StepResult = { usage?: unknown; stopReason?: unknown; answer?: unknown; too
 /** The module's functions whose answer can be none or a refusal, read for the answer: a test that reads it fails when it is not there. */
 type Read = {
   readCalls(...args: Parameters<Module['readCalls']>): Promise<Polled | undefined>;
-  warmthFrom(stored: unknown): Warm[];
   stepCall(input: StepInput, result: StepResult): StepCall;
   recordCall(mem: UsageMemory, call: Omit<StepCall, 'model' | 'isSubagent'> & Partial<StepCall>, at: number): UsageMemory;
   summaryFrom(mem: UsageMemory, now: number): Summary;
@@ -232,7 +231,7 @@ test('the stored done list is checked: only text entries of a list count, and no
 
 // --- cache warmth ------------------------------------------------------------
 
-const { MAX_TRANSCRIPT_BYTES, callSeries, subagentCalls, readCalls, warmthFrom } = view;
+const { MAX_TRANSCRIPT_BYTES, callSeries, subagentCalls, readCalls } = view;
 const { sessionRow } = roster;
 /** What a test sets of a session's file. Each field can be of any value, as the reader must take none that is wrong. */
 type SessionFile = { [Name in 'name' | 'kind' | 'status' | 'state' | 'sessionId' | 'cwd' | 'hostSessionId' | 'jobId' | 'waitingFor' | 'statusUpdatedAt' | 'pad']?: unknown };
@@ -351,34 +350,6 @@ test('no assistant row, or no valid one, means no record', () => {
   assert.equal(lastCall('', MTIME), undefined);
   assert.equal(lastCall(file(JSON.stringify({ type: 'user', timestamp: at(0) })), MTIME), undefined);
   assert.equal(lastCall(file(row({ extra: { isApiErrorMessage: true } })), MTIME), undefined);
-});
-
-// The classifier. A record as the poll stores it.
-const call = (idleMs: number, tokens = 150000, windowMs = HOUR) => ({ name: 'S', kind: 'call', at: NOW - idleMs, tokens, windowMs });
-
-test('stored warmth records are checked again: wrong shapes go, and none reaches a prototype', () => {
-  const good = call(MIN);
-  assert.deepEqual(warmthFrom([good, { name: 'T', kind: 'too-large' }, { name: 'U', kind: 'shared' }]), [good, { name: 'T', kind: 'too-large' }, { name: 'U', kind: 'shared' }]);
-  for (const stored of [undefined, null, 'x', 5, {}, { length: 1, 0: good }]) assert.deepEqual(warmthFrom(stored), [], String(stored));
-  const bad = [
-    { ...good, name: 5 },
-    { ...good, name: '' },
-    { ...good, name: 'x'.repeat(301) },
-    { ...good, kind: 'warm' },
-    { ...good, kind: 'constructor' },
-    { ...good, at: Number.NaN },
-    { ...good, at: '5' },
-    { ...good, tokens: -1 },
-    { ...good, tokens: 1.5 },
-    { ...good, tokens: 30000001 },
-    { ...good, windowMs: 1000 },
-  ];
-  for (const b of bad) assert.deepEqual(warmthFrom([b]), [], JSON.stringify(b));
-  // An absent window stays absent; a repeated name keeps the first; at most 50.
-  const { windowMs, ...noWindow } = good;
-  assert.deepEqual(warmthFrom([noWindow]), [noWindow]);
-  assert.deepEqual(warmthFrom([good, { ...good, tokens: 1 }]), [good]);
-  assert.equal(warmthFrom(Array.from({ length: 60 }, (_, i) => ({ ...good, name: `S${i}` }))).length, 50);
 });
 
 test('a session file row reads an interactive session\'s status and a background session\'s state', () => {
@@ -624,10 +595,6 @@ test('a busy member is still checked for size, so a transcript too large to read
   const { io, reads } = fakeFs({ [pathOf(0)]: { text: '', size: MAX_TRANSCRIPT_BYTES + 1 } });
   assert.deepEqual(await readWarmth([agent('A', 0, 'busy')], ['A'], CONFIG, new Map(), io), [{ name: 'A', kind: 'too-large' }]);
   assert.equal(reads.length, 0);
-});
-
-test('a stored "unread" record is kept by the check', () => {
-  assert.deepEqual(warmthFrom([{ name: 'A', kind: 'unread' }]), [{ name: 'A', kind: 'unread' }]);
 });
 
 test('a <synthetic> row is skipped even when its usage looks real', () => {
@@ -1026,68 +993,20 @@ test('the link read past 4 MiB keeps the stored link: no read, no drop, a reload
   assert.equal(linkStep(moved.toUpperCase(), home, true, big), 'keep');
 });
 
-// --- severity groups and badges ---------------------------------------------
+// --- the groups of the cards -------------------------------------------------
 //
-// Spec revision 3 on #250, S3 and S5; ticket #254. Every status is drawn from
-// one fixed Map, and the stored roster is drawn as stored, so a status outside
-// the four words, or one that names a prototype key, counts nowhere.
+// The stored roster is read as stored, so a status outside the four words, or one
+// that names a prototype key, counts nowhere.
 
-const { STATUS, statusOf, groupCards } = view;
 const cardOf = (title: string, status: unknown) => ({ title, work: 'w', settings: 's', status });
-/** A stored card, by the title that a test looks for. */
-type Placeable = { title: string };
-const placed = (list: { c: Placeable; i: number }[]) => list.map(({ c, i }) => [i, c.title]);
 
-test('the status Map gives each of the four statuses its glyph, word, theme key and class, in display order', () => {
-  assert.ok(STATUS instanceof Map, 'a Map, so no status text reaches a prototype');
-  assert.deepEqual([...STATUS.keys()], ['working', 'idle', 'done', 'stopped']);
-  const look = (s: string) => { const v = STATUS.get(s); return [v!.glyph, v.word, v.color, v.cls]; };
-  assert.deepEqual(look('working'), ['◐', 'working', 'suggestion', 'ok']);
-  assert.deepEqual(look('idle'), ['○', 'idle', 'warning', 'idle']);
-  assert.equal(STATUS.get('idle').group, 'working');
-  assert.equal(STATUS.get('needs-you'), undefined, 'needs-you is read as idle before the pane draws it');
-  assert.deepEqual(look('done'), ['✓', 'done', 'success', 'done']);
-  // Stopped changes from ○ to –.
-  assert.deepEqual(look('stopped'), ['–', 'stopped', 'inactive', 'stopped']);
+// Holds brigade-panel C64.
+test('a stored card with a hostile or unknown status is in no group, and nothing throws', () => {
+  const groupOf = view.groupsSaidBy(undefined);
+  for (const s of ['__proto__', 'constructor', 'toString', HOSTILE, 'paused', 5, null, {}, ['done']]) assert.equal(groupOf(cardOf('bad', s)), undefined, String(s));
+  for (const bad of [null, undefined, 7, 'done', ['done']]) assert.equal(groupOf(bad), undefined, String(bad));
+  assert.deepEqual(['working', 'idle', 'done', 'stopped'].map(s => groupOf(cardOf('good', s))), ['working', 'working', 'finished', 'finished']);
 });
-
-test('a status outside the four words, a prototype key or a value that is not text has no look', () => {
-  for (const s of ['__proto__', 'constructor', 'toString', 'hasOwnProperty', HOSTILE, 'Done', ' done', '', 5, null, undefined, {}, ['done']]) {
-    assert.equal(statusOf(s), undefined, String(s));
-  }
-  assert.equal(statusOf('done'), STATUS.get('done'));
-});
-
-test('cards sit under working (idle ones included, in roster order), then done and stopped together, each with their roster index', () => {
-  const cards = [
-    cardOf('a', 'done'), cardOf('b', 'working'), cardOf('c', 'idle'), cardOf('d', 'stopped'),
-    cardOf('e', 'working'), cardOf('f', 'idle'), cardOf('g', 'done'),
-  ];
-  const g = groupCards(cards);
-  assert.deepEqual(Object.keys(g), ['working', 'finished'], 'no group for needs you');
-  assert.deepEqual(placed(g.working), [[1, 'b'], [2, 'c'], [4, 'e'], [5, 'f']]);
-  assert.deepEqual(placed(g.finished), [[0, 'a'], [3, 'd'], [6, 'g']]);
-});
-
-test('a group with no card is empty', () => {
-  const g = groupCards([cardOf('b', 'working')]);
-  assert.deepEqual([placed(g.working), placed(g.finished)], [[[0, 'b']], []]);
-});
-
-test('a stored card with a hostile or unknown status draws in no group, the rest keep their roster index, and nothing throws', () => {
-  const statuses = ['__proto__', 'constructor', 'toString', HOSTILE, 'paused', 5, null, {}, ['done']];
-  const cards = [cardOf('first', 'working'), ...statuses.map((s, i) => cardOf(`bad${i}`, s)), cardOf('last', 'done')];
-  const g = groupCards(cards);
-  assert.deepEqual(placed(g.working), [[0, 'first']]);
-  assert.deepEqual(placed(g.finished), [[cards.length - 1, 'last']]);
-  // A card that is not a record, and a roster whose cards are not a list.
-  assert.deepEqual(placed(groupCards([null, 7, 'done', cardOf('x', 'done')] as Placeable[]).finished), [[3, 'x']]);
-  for (const stored of [undefined, null, 'cards', {}, { length: 1, 0: cardOf('x', 'done') }]) {
-    const empty = groupCards(stored as unknown as Placeable[]);
-    assert.deepEqual([empty.working, empty.finished], [[], []], String(stored));
-  }
-});
-const look = (s: string) => STATUS.get(s);
 
 // --- the call series and the context meter ------------------------------------
 //
@@ -2046,7 +1965,7 @@ function summaryPoll(files: Files, { clock, listing }: FsOptions = {}) {
 // What one poll read of a card's session: its last call, and its meter less the time of the poll.
 const readOf = (out: Awaited<ReturnType<typeof readCalls>>, name = 'A') => {
   const { at: _, ...meter } = metersFrom(out!.meters).find(x => x.name === name) ?? ({} as Meter);
-  return { last: warmthFrom(out!.warmth).find(x => x.name === name), meter };
+  return { last: out!.warmth.find(x => x.name === name), meter };
 };
 const FROM_FILE = { name: 'A', kind: 'call', at: NOW - 1000, tokens: 151006, windowMs: HOUR };
 const FROM_TRANSCRIPT = { ...FROM_FILE, at: NOW + OLD_MS };
@@ -2058,7 +1977,6 @@ test('a passing summary file feeds the card at 1 MiB and at 6 MiB, and no transc
     const out = await poll();
     assert.deepEqual(out!.warmth, [{ name: 'A', kind: 'call', at: NOW - 1000, tokens: 151006, windowMs: HOUR }], `${size}`);
     assert.deepEqual(out!.meters, [{ name: 'A', at: NOW, window: 1000000, burn: goodSummary()!.burn, context: [151006] }]);
-    assert.deepEqual(out!.refusals, []);
     assert.deepEqual(readOf(out).last, FROM_FILE);
     assert.deepEqual(fs.reads, [summaryAt(0)], 'only the summary file is read');
   }
@@ -2071,19 +1989,17 @@ test('with no summary file the card comes from the transcript: fed at 1 MiB, too
   const large = summaryPoll({ [pathOf(0)]: transcriptOf(6 * MIB) });
   const out = await large.poll();
   assert.deepEqual(readOf(out).last, TOO_LARGE);
-  assert.deepEqual(out!.refusals, []);
   assert.deepEqual(large.fs.reads, []);
 });
 
-test('a summary path refused draws the refusal line, and the card comes from the transcript', async () => {
+test('a summary path refused is never read, and the card comes from the transcript', async () => {
   for (const bad of [
     { [USAGE]: { text: '' } },
     { [summaryAt(0)]: { kind: 'dir', text: '' } },
   ]) {
     const { fs, poll } = summaryPoll({ [pathOf(0)]: transcriptOf(MIB), ...bad });
     const out = await poll();
-    assert.deepEqual(out!.refusals, [{ name: 'A', value: 'path' }], JSON.stringify(bad));
-    assert.deepEqual(readOf(out).last, FROM_TRANSCRIPT);
+    assert.deepEqual(readOf(out).last, FROM_TRANSCRIPT, JSON.stringify(bad));
     assert.ok(!fs.reads.includes(summaryAt(0)), 'a refused file is not read');
   }
 });
@@ -2093,9 +2009,7 @@ test('a summary path refused after a good file drops the held record', async () 
   const { poll } = summaryPoll(files);
   assert.deepEqual(readOf(await poll()).last, FROM_FILE);
   files[summaryAt(0)] = { kind: 'dir', text: '' };
-  const out = await poll();
-  assert.deepEqual(readOf(out).last, TOO_LARGE);
-  assert.deepEqual(out!.refusals, [{ name: 'A', value: 'path' }]);
+  assert.deepEqual(readOf(await poll()).last, TOO_LARGE);
   // Nothing held after the refusal: a bad file next shows no old record.
   files[summaryAt(0)] = { text: '{}', mtimeMs: MTIME + 1 };
   assert.deepEqual(readOf(await poll()).last, TOO_LARGE);
@@ -2124,20 +2038,17 @@ test('a summary file with no transcript found feeds the card; with neither, the 
   const neither = summaryPoll({});
   const out = await neither.poll();
   assert.deepEqual(out!.warmth, [{ name: 'A', kind: 'not-found' }]);
-  assert.deepEqual(out!.refusals, []);
 });
 
-test('an unknown format version counts as no file: transcript-fed at 1 MiB, too large at 6 MiB, with no refusal line', async () => {
+test('an unknown format version counts as no file: transcript-fed at 1 MiB, too large at 6 MiB', async () => {
   const small = summaryPoll({ [pathOf(0)]: transcriptOf(MIB), [summaryAt(0)]: { text: summaryText({ version: 2 }) } });
   let out = await small.poll();
   assert.deepEqual(readOf(out).last, FROM_TRANSCRIPT);
-  assert.deepEqual(out!.refusals, []);
   out = await small.poll();
-  assert.deepEqual(out!.refusals, [], 'not a strike on the second poll either');
+  assert.deepEqual(readOf(out).last, FROM_TRANSCRIPT);
   const large = summaryPoll({ [pathOf(0)]: transcriptOf(6 * MIB), [summaryAt(0)]: { text: summaryText({ version: 2 }) } });
   out = await large.poll();
   assert.deepEqual(readOf(out).last, TOO_LARGE);
-  assert.deepEqual(out!.refusals, []);
 });
 
 test('an unknown format version after a good file drops the held record', async () => {
@@ -2160,7 +2071,7 @@ test('a member whose file stops moving keeps its records from poll to poll', asy
 
 // --- the summary file's checks, through the poll
 
-test('a summary that fails a check, with no record held, gives the transcript-fed card and no refusal line', async () => {
+test('a summary that fails a check, with no record held, gives the transcript-fed card', async () => {
   const bad = [
     ['an extra key', summaryText({ extra: 1 })],
     ['a missing key', summaryText({ cache: undefined })],
@@ -2180,7 +2091,6 @@ test('a summary that fails a check, with no record held, gives the transcript-fe
     const { poll } = summaryPoll({ [pathOf(0)]: transcriptOf(MIB), [summaryAt(0)]: { text } });
     const out = await poll();
     assert.deepEqual(readOf(out).last, FROM_TRANSCRIPT, why);
-    assert.deepEqual(out!.refusals, [], why);
   }
 });
 
@@ -2211,12 +2121,10 @@ test('a truncated file after a good one keeps the last good strings, and is read
   files[summaryAt(0)] = { text: summaryText().slice(0, 40), mtimeMs: MTIME + 1 };
   const out = await poll();
   assert.deepEqual(readOf(out), good);
-  assert.deepEqual(out!.refusals, []);
   // A second, different half-written file: the record still stays.
   files[summaryAt(0)] = { text: summaryText().slice(0, 50), mtimeMs: MTIME + 2 };
   const again = await poll();
   assert.deepEqual(readOf(again), good);
-  assert.deepEqual(again!.refusals, []);
   files[summaryAt(0)] = { text: summaryText({ lastAt: NOW - 500, lastTokens: 200000, context: [151006, 200000] }), mtimeMs: MTIME + 3 };
   const next = await poll();
   assert.deepEqual(readOf(next).last, { ...FROM_FILE, at: NOW - 500, tokens: 200000 }, 'read again, and the new file wins');
@@ -2236,23 +2144,18 @@ test('a summary read that rejects counts as a failed check', async () => {
   assert.deepEqual(readOf(await poll()).last, FROM_FILE, 'the last good record stays');
 });
 
-test('the same bad file on two polls draws "not a summary file", and the card comes from the transcript', async () => {
+test('the same bad file on two polls drops the held record, and the card comes from the transcript', async () => {
   const files: Files = { [pathOf(0)]: transcriptOf(MIB), [summaryAt(0)]: { text: summaryText() } };
   const { poll } = summaryPoll(files);
   assert.deepEqual(readOf(await poll()).last, FROM_FILE);
   files[summaryAt(0)] = { text: '{}', mtimeMs: MTIME + 1 };
   let out = await poll();
   assert.deepEqual(readOf(out).last, FROM_FILE, 'the first failure keeps the record');
-  assert.deepEqual(out!.refusals, []);
   out = await poll();
-  assert.deepEqual(out!.refusals, [{ name: 'A', value: 'file' }]);
   assert.deepEqual(readOf(out).last, FROM_TRANSCRIPT);
-  out = await poll();
-  assert.deepEqual(out!.refusals, [{ name: 'A', value: 'file' }], 'and stays while the file does');
   // A changed file is read again: a bad one is a first failure again.
   files[summaryAt(0)] = { text: '{}', mtimeMs: MTIME + 2 };
   out = await poll();
-  assert.deepEqual(out!.refusals, []);
   assert.deepEqual(readOf(out).last, FROM_TRANSCRIPT, 'no record held any more');
 });
 
@@ -2273,15 +2176,14 @@ test('a last-call time 3 minutes ahead of the mod\'s clock is refused, and the l
   files[summaryAt(0)] = { text: summaryText({ at: ahead + MIN, lastAt: ahead }), mtimeMs: ahead };
   const out = await poll();
   assert.deepEqual(readOf(out), good);
-  assert.equal(warmthFrom(out!.warmth)[0].at, NOW - 1000, 'the good record, not the forged one');
-  assert.deepEqual(out!.refusals, []);
+  assert.equal(out!.warmth[0].at, NOW - 1000, 'the good record, not the forged one');
   // A meter time 3 minutes ahead of the clock, in a file whose modified time
   // and last call are ahead with it, is refused the same way.
   files[summaryAt(0)] = { text: summaryText({ at: ahead + MIN, lastAt: NOW }), mtimeMs: ahead + 1 };
   assert.equal(metersFrom((await poll())!.meters)[0].at, NOW, 'the good meter stays');
   // 2 minutes ahead passes.
   const fresh = summaryPoll({ [summaryAt(0)]: { text: summaryText({ at: NOW + 2 * MIN, lastAt: NOW + 2 * MIN }), mtimeMs: NOW + 2 * MIN } });
-  assert.equal(warmthFrom((await fresh.poll())!.warmth)[0].at, NOW + 2 * MIN);
+  assert.equal((await fresh.poll())!.warmth[0].at, NOW + 2 * MIN);
 });
 
 test('with no clock a poll takes no new summary record, keeps the held one, and counts no strike', async () => {
@@ -2292,9 +2194,10 @@ test('with no clock a poll takes no new summary record, keeps the held one, and 
   clock.now = Number.NaN;
   files[summaryAt(0)] = { text: '{}', mtimeMs: MTIME + 1 };
   assert.deepEqual(readOf(await poll()), good);
-  assert.deepEqual((await poll())!.refusals, [], 'no strike without a clock');
+  assert.deepEqual(readOf(await poll()), good, 'no strike without a clock');
   clock.now = NOW;
-  assert.deepEqual((await poll())!.refusals, [], 'the first failure with a clock is not a strike');
+  assert.deepEqual(readOf(await poll()), good, 'the first failure with a clock drops nothing');
+  assert.deepEqual(readOf(await poll()).last, TOO_LARGE, 'the second does');
   const blind = summaryPoll({ [pathOf(0)]: transcriptOf(6 * MIB), [summaryAt(0)]: { text: summaryText() } }, { clock: { now: Number.NaN } });
   assert.deepEqual(readOf(await blind.poll()).last, TOO_LARGE, 'nothing held: a new file waits for a clock');
 });
@@ -2402,7 +2305,7 @@ test('for one call series with 1-hour cache writes, the transcript and the summa
 test('no path-shaped text from the summary place reaches what a file-fed or refused poll stores', async () => {
   const fed = await summaryPoll({ [pathOf(0)]: transcriptOf(MIB), [summaryAt(0)]: { text: summaryText() } }).poll();
   const refused = await summaryPoll({ [pathOf(0)]: transcriptOf(MIB), [summaryAt(0)]: { reject: 'EPERM C:\\Users\\someone\\secret sk-ant-SECRET' } }).poll();
-  assert.deepEqual(refused!.refusals, [{ name: 'A', value: 'path' }]);
+  assert.deepEqual(readOf(refused).last, FROM_TRANSCRIPT);
   for (const out of [fed, refused]) {
     const stored = JSON.stringify(out);
     for (const piece of [...LEAK, 'usage', 'grimoire', 'EPERM', '\\', '.json']) assert.ok(!stored.includes(piece), `the stored records hold ${piece}`);
@@ -2435,16 +2338,6 @@ test('the age text draws nothing for a time that is not a whole number or is mor
   for (const since of [1.5, NaN, Infinity, -1, 2 ** 53, '5', null, undefined, {}, [], true]) {
     assert.equal(ageText(since, now), undefined, String(since));
   }
-});
-
-test('581 C5: isIdle says whether a card draws idle: a stored idle, or a working card moved to waiting or idle', () => {
-  const { isIdle } = view;
-  assert.equal(isIdle(cardOf('a', 'idle'), undefined), true);
-  assert.equal(isIdle(cardOf('a', 'working'), new Map([['a', 'waiting']])), true);
-  assert.equal(isIdle(cardOf('a', 'working'), new Map([['a', 'idle']])), true);
-  for (const status of ['working', 'done', 'stopped', 'needs-you', 'paused']) assert.equal(isIdle(cardOf('a', status), undefined), false, status);
-  for (const status of ['done', 'stopped']) assert.equal(isIdle(cardOf('a', status), new Map([['a', 'idle']])), false, status);
-  for (const bad of [null, undefined, 5, 'idle', []]) assert.equal(isIdle(bad, undefined), false, String(bad));
 });
 
 const ghAnswer = (number: number, over: Partial<GhPr> = {}): GhPr => ({ number, title: `PR ${number}`, state: 'merged', additions: 5, deletions: 1, updatedAt: NOW - 3 * 3600000, repo: 'o/r', ...over });
@@ -2767,18 +2660,6 @@ test('the live word draws waiting with its reason, and shell as busy', () => {
   assert.ok(liveWord(rowOf('r', { status: 'waiting', waitingFor: 'x'.repeat(100) })).length <= 40);
 });
 
-test('moves regroup working cards in the groups and the PR rows, and never touch the others', () => {
-  const cards = [cardOf('a', 'working'), cardOf('b', 'working'), cardOf('c', 'done'), cardOf('d', 'idle'), cardOf('e', 'working')];
-  const moves = new Map<string, MemberMove>([['a', 'waiting'], ['b', 'waiting'], ['c', 'waiting'], ['d', 'waiting']]);
-  const g = groupCards(cards, moves);
-  assert.deepEqual(g.working.map(p => p.c.title), ['a', 'b', 'd', 'e']);
-  assert.deepEqual(g.finished.map(p => p.c.title), ['c']);
-  // Without moves, the stored idle card is still in Working and a working one is not idle.
-  assert.deepEqual(groupCards(cards).working.map(p => p.c.title), ['a', 'b', 'd', 'e']);
-  const withPr = [{ ...cardOf('a', 'working'), pr: '5' }, { ...cardOf('b', 'working'), pr: '6' }];
-  assert.equal(prRows(withPr, new Map(), 0, new Map([['b', 'waiting']])).open.length, 2);
-});
-
 // --- issue 379: the PR chip's link ------------------------------------------------
 
 test("the PR link is built from gh's checked repository and the card's number, and nothing else", () => {
@@ -2821,7 +2702,7 @@ test('a card naming a repository takes only that repository\'s answer, and a car
   ];
   const base = new Map([[7, ghAnswer(7, { state: 'merged', title: 'Base 7' })], [8, ghAnswer(8, { state: 'merged', title: 'Base 8' })]]);
   const named = new Map([['other/proj', new Map([[7, ghAnswer(7, { state: 'open', title: 'Other 7', repo: 'other/proj' })]])]]);
-  const rows = prRows(cards, base, NOW, undefined, named);
+  const rows = prRows(cards, base, NOW, named);
   // #7 in one repository never takes another's state or title.
   assert.deepEqual(rows.merged.map(r => [r.c.title, r.title, r.detail.repo]), [['a', 'Base 7', 'o/r']]);
   assert.deepEqual(rows.open.map(r => [r.c.title, r.title, r.detail.repo]), [
@@ -2846,7 +2727,7 @@ test('a card naming a repository takes only that repository\'s answer, and a car
 
 test('a card without repo never falls back to a named answer for its number', () => {
   const named = new Map([['other/proj', new Map([[11, ghAnswer(11, { state: 'merged', title: 'Other 11', repo: 'other/proj' })]])]]);
-  const rows = prRows([prCard('f', 'working', '11')], new Map(), NOW, undefined, named);
+  const rows = prRows([prCard('f', 'working', '11')], new Map(), NOW, named);
   assert.deepEqual(rows.merged, []);
   assert.deepEqual(rows.open.map(r => [r.title, r.state, r.href, r.detail.repo]), [['f', 'open', undefined, undefined]]);
 });
@@ -2859,7 +2740,7 @@ test("GRIM-178: before any answer a row links to its card's repository, else to 
     { ...prCard('d', 'working', '0'), repo: 'other/proj' },
     { ...prCard('e', 'working', '6'), repo: 'o/r/x' },
   ];
-  const links = (named?: Map<string, Map<number, GhPr>>, pinned?: string) => prRows(cards, new Map(), NOW, undefined, named, pinned).open.map(r => [r.href, r.detail.repo]);
+  const links = (named?: Map<string, Map<number, GhPr>>, pinned?: string) => prRows(cards, new Map(), NOW, named, pinned).open.map(r => [r.href, r.detail.repo]);
   assert.deepEqual(links(), [['https://github.com/Other/Proj/pull/7', 'Other/Proj'], [undefined, undefined], [undefined, 'ghe.example/o/r'], [undefined, 'other/proj'], [undefined, undefined]]);
   // The mod's own repository never stands in for one a card names.
   assert.deepEqual(links(undefined, 'o/r'), [['https://github.com/Other/Proj/pull/7', 'Other/Proj'], ['https://github.com/o/r/pull/8', 'o/r'], [undefined, 'ghe.example/o/r'], [undefined, 'other/proj'], [undefined, undefined]]);
@@ -2879,8 +2760,9 @@ test('GRIM-646: a pull request put on a card since the snapshot takes the reposi
   const member = { id: '1', name: 'far', harness: 'codex', repository: 'o/other', state: 'idle', isLive: true, acts: [] };
   const seen = { cards: [{ title: 'near', pulls: [{ number: '8', state: 'open' }] }, { title: 'far', member }, { title: 'old' }, { title: 'far', member: { ...member, id: '2', repository: 'o/third' } }], pullRequests: { open: [], draft: [], merged: [], closed: [] } };
   const cards = [prCard('near', 'working', '8'), prCard('far', 'working', '7'), prCard('old', 'working', '6'), prCard('new', 'working', '9')];
-  const rows = view.prRowsOf(cards, undefined, view.pullsSaidBy(seen as unknown as Parameters<Module['pullsSaidBy']>[0], 'o/r')).open;
-  assert.deepEqual(rows.map(r => [r.title, r.href]), [['near', 'https://github.com/o/r/pull/8'], ['far', 'https://github.com/o/other/pull/7'], ['old', undefined], ['new', undefined]]);
+  const saidOf = view.pullsSaidBy(seen as unknown as Parameters<Module['pullsSaidBy']>[0], 'o/r');
+  const said = cards.flatMap(card => view.cardPrs(card).map((p, k) => [card.title, saidOf(card, p, k)?.repo]));
+  assert.deepEqual(said, [['near', 'o/r'], ['far', 'o/other'], ['old', undefined], ['new', undefined]]);
 });
 
 // --- read_context's answer (issue 492, spec v3 S2.1) ----------------------------
@@ -2989,7 +2871,6 @@ test("507 C1: a summary under another install's folder feeds the card of a lead 
   const { fs, poll } = summaryPoll(files, { listing: installs(PLUGIN, OTHER) });
   const out = await poll();
   assert.deepEqual(readOf(out).last, FROM_FILE);
-  assert.deepEqual(out!.refusals, []);
   assert.deepEqual(fs.lists, [DATA], 'one listing of the data folder a poll');
   assert.deepEqual(fs.reads, [summaryIn(OTHER, 0)]);
 });
@@ -3044,14 +2925,13 @@ test('507 C3: a listing that fails, is not a list or is over the cap means the o
   }
 });
 
-test('507 C3: a bad file in one folder leaves a good one in another drawn, with no refusal line', async () => {
+test('507 C3: a bad file in one folder leaves a good one in another drawn', async () => {
   for (const bad of [{ text: '{}' }, { kind: 'dir', text: '' }]) {
     const files: Files = withInstalls([PLUGIN, OTHER], { [pathOf(0)]: transcriptOf(6 * MIB), [summaryIn(PLUGIN, 0)]: bad, [summaryIn(OTHER, 0)]: { text: summaryText() } });
     const { poll } = summaryPoll(files, { listing: installs(PLUGIN, OTHER) });
     for (let n = 0; n < 3; n += 1) {
       const out = await poll();
       assert.deepEqual(readOf(out).last, FROM_FILE, JSON.stringify(bad));
-      assert.deepEqual(out!.refusals, []);
     }
   }
   // A bad file in an earlier other folder does not hide a good one in a later folder.
@@ -3064,20 +2944,22 @@ test('507 C3: a bad file in one folder leaves a good one in another drawn, with 
   for (let n = 0; n < 3; n += 1) assert.deepEqual(readOf(await afterBad.poll()).last, FROM_FILE);
 });
 
-test("507 C3: a failure in another folder is not drawn, and the own folder's refusal is, when none passes", async () => {
+test('507 C3: with a bad file in one folder and none that passes, the card comes from the transcript', async () => {
   const files: Files = withInstalls([PLUGIN, OTHER], { [pathOf(0)]: transcriptOf(MIB), [summaryIn(OTHER, 0)]: { text: '{}' } });
-  const quiet = summaryPoll(files, { listing: installs(PLUGIN, OTHER) });
-  for (let n = 0; n < 3; n += 1) assert.deepEqual((await quiet.poll())!.refusals, [], "another folder's failure draws nothing");
+  const { poll } = summaryPoll(files, { listing: installs(PLUGIN, OTHER) });
+  for (let n = 0; n < 3; n += 1) assert.deepEqual(readOf(await poll()).last, FROM_TRANSCRIPT);
   files[summaryIn(PLUGIN, 0)] = { kind: 'dir', text: '' };
-  assert.deepEqual((await quiet.poll())!.refusals, [{ name: 'A', value: 'path' }]);
+  assert.deepEqual(readOf(await poll()).last, FROM_TRANSCRIPT);
 });
 
-test("507 C4: the own folder's file failing two polls running draws its refusal line while another install is listed with no file", async () => {
+test("507 C4: the own folder's file failing two polls running drops its record while another install is listed with no file", async () => {
   // The memory is kept per folder: another folder's missing file does not clear the own folder's strike.
-  const files: Files = withInstalls([PLUGIN, OTHER], { [pathOf(0)]: transcriptOf(MIB), [summaryIn(PLUGIN, 0)]: { text: '{}' } });
+  const files: Files = withInstalls([PLUGIN, OTHER], { [pathOf(0)]: transcriptOf(MIB), [summaryIn(PLUGIN, 0)]: { text: summaryText() } });
   const { poll } = summaryPoll(files, { listing: installs(PLUGIN, OTHER) });
-  assert.deepEqual((await poll())!.refusals, []);
-  assert.deepEqual((await poll())!.refusals, [{ name: 'A', value: 'file' }]);
+  await poll();
+  files[summaryIn(PLUGIN, 0)] = { text: '{}', mtimeMs: MTIME + 1 };
+  assert.deepEqual(readOf(await poll()).last, FROM_FILE);
+  assert.deepEqual(readOf(await poll()).last, FROM_TRANSCRIPT);
 });
 
 test('507 C4: a member with no summary in any folder falls back to its transcript, and a poll lists the data folder once', async () => {
@@ -3095,5 +2977,5 @@ test('issue 598: a step with a well-formed model id writes its family alone, and
   assert.equal((view.checkSummary(JSON.stringify(written)) as { value: Summary }).value.model, 'sonnet');
   assert.equal(view.familyOf('claude-opus-5-5'), 'opus');
   assert.equal(view.familyOf('claude-other-1'), undefined);
-  assert.deepEqual([...view.modelLines([{ name: 'a', value: 'opus' }, { name: 'b', value: 'free text' }])], [['a', 'opus']]);
+  assert.ok('error' in view.checkSummary(JSON.stringify({ ...written, model: 'free text' })));
 });

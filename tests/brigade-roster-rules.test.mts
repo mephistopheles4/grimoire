@@ -14,7 +14,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LEAD_TOOLS } from '../brigade/service/panel-tools.ts';
-import type { GhPr, LinkParts, Placed, StatAnswer, StatFound } from '../brigade/roster.ts';
+import type { GhPr, LinkParts, Placed, StatAnswer } from '../brigade/roster.ts';
 import type { Card, Roster } from '../brigade/types/index.d.ts';
 
 type Module = typeof import('../brigade/roster.ts');
@@ -23,11 +23,11 @@ type Either<Value> = { value?: Value; error?: string };
 /** The same for a path decision. */
 type Where = { file?: string; existing?: { size: number }; refused?: string; ofFile?: true };
 type PlaceName = { [Name in keyof Module]: Module[Name] extends (...given: never[]) => Promise<Placed> ? Name : never }[keyof Module];
-type CheckName = 'checkRoster' | 'parsePrList' | 'serialize' | 'stampSince';
+type CheckName = 'checkRoster' | 'serialize' | 'stampSince';
 type Answering<Name extends PlaceName | CheckName, Answer> = (...given: Parameters<Module[Name]>) => Answer;
 /** The module as these tests read its answers. */
 type Rules = Omit<Module, PlaceName | CheckName> & { [Name in PlaceName]: Answering<Name, Promise<Where>> } & {
-  checkRoster: Answering<'checkRoster', Either<Roster>>; parsePrList: Answering<'parsePrList', Either<Map<number, GhPr>>>;
+  checkRoster: Answering<'checkRoster', Either<Roster>>;
   serialize: Answering<'serialize', Either<string>>; stampSince: Answering<'stampSince', Either<Card[]>>;
 };
 /** A card's fields by name. Their values are open, as a test sends wrong ones on purpose. */
@@ -244,40 +244,6 @@ test('appLink is unchanged: a checked Desktop id, else a Remote Control link, el
   assert.equal(appLink(card('a', { bgId: 'bg1' }), undefined), undefined);
   assert.equal(appLink(card('a', { desktopId: 'local_NOT-HEX' }), undefined), undefined);
   assert.equal(appLink(card('a', { url: 'https://evil.example/code/session_A' }), undefined), undefined);
-});
-
-// Spec v4 on #220, decisions 1 and 4. The link route's program by host, and
-// what a probe's answer says. The host reads themselves are held by
-// brigade/set-roster.test.ts under the engine's runner.
-
-const { HOST_PROBES, probeHost, windowsEnv } = roster;
-
-test('Windows is named by its environment alone: OS=Windows_NT, or SystemRoot or windir set', () => {
-  assert.equal(windowsEnv('OS', 'Windows_NT'), true);
-  assert.equal(windowsEnv('OS', 'Darwin'), false);
-  assert.equal(windowsEnv('OS', undefined), false);
-  assert.equal(windowsEnv('SystemRoot', 'C:\\Windows'), true);
-  assert.equal(windowsEnv('SystemRoot', ''), true);
-  assert.equal(windowsEnv('SystemRoot', undefined), false);
-  assert.equal(windowsEnv('windir', 'C:\\Windows'), true);
-  assert.equal(windowsEnv('windir', undefined), false);
-});
-
-test('the probes are macOS then Linux, at their fixed paths', () => {
-  assert.deepEqual(HOST_PROBES, [
-    ['macos', '/System/Library/CoreServices/SystemVersion.plist'],
-    ['linux', '/usr/bin/xdg-open'],
-  ]);
-});
-
-test('a probe names its host for a file; missing asks the next; anything else is no host', () => {
-  const answer = (kind: StatFound['kind']): StatAnswer => ({ found: { kind, size: 1, isLink: false } });
-  assert.equal(probeHost('macos', answer('file')), 'macos');
-  assert.equal(probeHost('linux', answer('file')), 'linux');
-  assert.equal(probeHost('macos', { missing: true }), 'next');
-  assert.equal(probeHost('macos', { failed: 'EACCES' }), undefined);
-  assert.equal(probeHost('linux', answer('dir')), undefined);
-  assert.equal(probeHost('linux', answer('other')), undefined);
 });
 
 test("the owner's rules: allow and a mode's ask go on; a deny, a rule's ask, a lower ceiling or anything else stops", () => {
@@ -525,7 +491,7 @@ test('dataPlace: a start record of another session still names its config folder
 
 // --- issue 339: the card's PR fields, the stamp and the gh answer ------------------
 
-const { parsePrList, stampSince } = roster;
+const { prsOf, stampSince } = roster;
 const MAX_SAFE = Number.MAX_SAFE_INTEGER;
 const fileCheck = (over: CardFields) => checkRoster(JSON.stringify({ cards: [card('a', over)], todos: [] }), true, 'file');
 const toolCheck = (over: CardFields) => checkRoster(JSON.stringify({ cards: [card('a', over)], todos: [] }), true, 'tool');
@@ -655,7 +621,7 @@ const pr = (over: Printed = {}): Printed => ({
   isCrossRepository: false,
   ...over,
 });
-const parse = (list: unknown[]) => parsePrList(JSON.stringify(list));
+const parse = (list: unknown[]) => ({ value: prsOf(list) });
 
 test('the gh parser keeps an entry of the stated shape, keyed by number, with the repository from the URL', () => {
   const r = parse([pr()]);
@@ -778,18 +744,6 @@ test('the gh parser looks at the first 100 entries only', () => {
   assert.equal(r.value!.size, 100);
   assert.equal(r.value!.has(101), false);
   assert.equal(r.value!.has(100), true);
-});
-
-test('the gh parser refuses output that is not a list, is not JSON, or is over 1 MiB, and its error carries none of the output', () => {
-  assert.ok('error' in parsePrList('not json'));
-  assert.ok('error' in parsePrList('{"a":1}'));
-  assert.ok('error' in parsePrList('null'));
-  assert.ok('error' in parsePrList(JSON.stringify([pr()]) + ' '.repeat(1024 * 1024)));
-  // Bytes, not characters: 600 KiB of 2-byte characters is over the cap.
-  assert.ok('error' in parsePrList(JSON.stringify(['\u{e9}'.repeat(600 * 1024)])));
-  // The same text under 1 MiB of characters is valid JSON: only the byte count refuses it.
-  assert.ok('value' in parsePrList(JSON.stringify(['\u{e9}'.repeat(100 * 1024)])));
-  assert.doesNotMatch(parsePrList('SECRET_MARKER').error!, /SECRET_MARKER/);
 });
 
 test('the gh title is cleaned and cut to 80 characters', () => {
