@@ -52,7 +52,7 @@ import { phoneVoicePage } from '../voice/page.ts'
 import { openPageKeys } from '../voice/page-keys.ts'
 import { keptPortOf, keptPorts, PORT_FILES } from '../voice/page-port.ts'
 import { openPhoneAccess } from './phone.ts'
-import { openDropLog } from './room-door.ts'
+import { joinedIn, openDropLog } from './room-door.ts'
 import { openSharedSound } from './phone-sound.ts'
 import type { SharedSound } from './phone-sound.ts'
 import type { PhoneOptions } from './phone.ts'
@@ -535,8 +535,7 @@ export async function startService({ place, version, settings, harnesses = new M
     ownerName: () => phone.ownerName(),
     chats: (connection, add) => members.roomList({ connection }, add),
     nameOf: who => members.nameOf(who),
-    // A paired phone is not joined while the room is off.
-    joined: () => (phone.status().isOn ? phone.status().phones.length : 0),
+    joined: () => joinedIn(phone.status()),
   })
   // Phone access (docs/spec/incantation/03-modules.md): off until the owner's switch is on, and then on one network only:
   // a Private one on Windows, and elsewhere the one it was turned on for (docs/adr/0086).

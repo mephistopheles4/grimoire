@@ -19,6 +19,7 @@ import {
 } from './quick.ts'
 import {
   REPO,
+  WRITERS,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
 
@@ -90,8 +91,6 @@ const FAILED = new Set<unknown>(['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', '
 
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** The associations whose approval counts for the held standings: those GitHub gives write access, as a rule. */
-const WRITERS = new Set<unknown>(['OWNER', 'MEMBER', 'COLLABORATOR'])
 /** The review states that are a reviewer's word on the change; a comment is none (GRIM-555). */
 const WORDS = new Set<unknown>(['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'])
 

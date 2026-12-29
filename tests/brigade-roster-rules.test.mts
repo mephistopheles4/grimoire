@@ -696,6 +696,15 @@ test('GRIM-415 C6: each pull request takes one review mark from the latest revie
   assert.equal(mark([...Array(20).fill(r('COMMENTED')), r('CHANGES_REQUESTED')]), 'commented');
 });
 
+// Holds brigade-panel C58.
+test('GRIM-853: only a review by someone with write access gives a pull request its mark', () => {
+  const mark = (reviews: unknown) => parse([pr({ reviews })]).value!.get(341)!.review;
+  for (const as of ['NONE', 'CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR', undefined]) {
+    for (const s of ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED']) assert.equal(mark([{ s, as }]), undefined, `${s} by ${as}`);
+    assert.equal(mark([...Array(20).fill({ s: 'CHANGES_REQUESTED', as }), { s: 'APPROVED', as: 'OWNER' }]), 'owner', 'and takes no place of one that counts');
+  }
+});
+
 // Holds brigade-panel C59.
 test('GRIM-415 C59: a pull request stacks on the listed one whose head is its base, and no branch name is kept', () => {
   const at = (number: number, base: string, head: string, over: Printed = {}) => pr({ number, url: `https://github.com/owner/repo/pull/${number}`, base, head, ...over });

@@ -119,8 +119,8 @@ export type Multiplayer = {
   oneNetwork?: true
   /** The list of joined phones could not be read, so each phone joins again. */
   isListLost?: true
-  /** Each joined phone, with the handle **Remove** sends back (S4.6). `isYours` is the one whose page asks. */
-  joined: { person: string; phone: string; ref: string; mark?: string; way?: 'name' | 'address'; isYours?: true }[] }
+  /** Each joined phone, with the handle **Remove** sends back (S4.6). `isYours` is the one whose page asks, and `isUnsaved` one whose removal could not be saved yet. */
+  joined: { person: string; phone: string; ref: string; mark?: string; way?: 'name' | 'address'; isYours?: true; isUnsaved?: true }[] }
 /** A handle of S4.6, as the service makes it. */
 const REF = /^[0-9a-f]{16}$/
 

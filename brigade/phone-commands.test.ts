@@ -228,6 +228,19 @@ describe('phone access at the PC', () => {
     expect(w.asked).toEqual([{ status: {} }, { status: {} }, { disconnect: { id: PHONE_ID } }, { status: {} }])
   })
 
+  // Holds incantation C178.
+  test('GRIM-853: phones says which removal is not saved and what to do, and off does not count that phone', async ($, on) => {
+    const w = world(on)
+    await chat($, w)
+    const one = { id: PHONE_ID, person: 'Maya', phone: 'Pixel 8', address: '192.168.1.40', seenAt: Date.now() }
+    w.status = { isOn: true, link: LINK, phones: [{ ...one, isUnsaved: true }] }
+    const listed = (await typed($, 'phones')).text
+    expect(listed).toContain('1. Maya on "Pixel 8", removed but not saved')
+    expect(listed).toContain(PHONE_COMMAND_SAYS.unsaved)
+    w.status = { isOn: true, link: LINK, phones: [one, { ...one, isUnsaved: true }] }
+    expect((await typed($, 'phone off')).text).toContain('1 phone stays paired,')
+  })
+
   // Holds incantation C94.
   test('GRIM-726: phones says when the list could not be read, and what to do', async ($, on) => {
     const w = world(on)
