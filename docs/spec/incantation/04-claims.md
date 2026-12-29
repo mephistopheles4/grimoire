@@ -147,6 +147,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C176.** When the chat picked on a page opened by a link (C175) reconnects or gets a new session id while voice is on, that page has its lines and its room no more. It says so where the lines were, and **Show it again** there brings both back. Only that press does, and only for that chat, and it never starts voice.
 
+**C177.** Only the window that holds a chat now answers a press on **Start listening** for it. A window that held it before, as before a clear, lets the press pass. A page that knew the chat which the window held before asks for the one it holds now, unless the earlier one is open in another window: then it asks for that one.
+
 **C55.** While a phone is joined, the voice page identifies who is speaking while it hears, and clears those names when it leaves Hearing. While the PC's mic is muted, joined devices still show the room's state and who is speaking, the muted mic is not named, and the PC's page says it is muted.
 
 ## Page apps

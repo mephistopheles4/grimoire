@@ -836,9 +836,9 @@ Claude's own line while it plays one and you don't talk over it) and
 `unmute-voice`, or `remove` and a joined chat's name to `run/command` on click, which the listener reads once and
 deletes. With other chats in the voice room it also reads `run/joined` (each one's name, app, state and Brigade id, and no words). A press of one button before the listener has read another's goes beside it, to
 `run/command-mic`, `run/command-voice` or `run/command-room`. A press of **Hide** writes
-`hidden` to `run/hidden`, which the band of every chat reads. It becomes `shown` when the page is gone, and the next voice start removes the file. While no listener runs, a band whose chat has opened the page also reads
+`hidden` to `run/hidden`, which the band of every chat reads. It becomes `shown` when the page is gone, and the next voice start removes the file. While no listener runs, each band also reads
 `run/start`: a press on **Start listening** writes the time and the chat's id there, and
-that chat then starts voice. A request counts once, and for 10 seconds.
+the window that holds that chat now starts voice. A request counts once, and for 10 seconds.
 Anyone with access to the run folder can click for you (as they could
 via the channel token in the same folder).
 

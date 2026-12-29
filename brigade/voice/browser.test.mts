@@ -139,13 +139,13 @@ test('claim 2: a mute press leaves its word for the listener, and Stop says when
 });
 
 test('claim 3: Start listening asks the chat that opened the page, or the one that has started voice since, and no other', async () => {
-  const { mod, signIn, run, on, files } = await serve();
+  const { mod, signIn, run, on, files, place } = await serve();
   await mod({ open: { session: CHAT } });
   const { call } = await signIn();
   const asked = () => readFileSync(join(run, 'start'), 'utf8').trim().split(' ')[1];
   assert.deepEqual(await call('voice_start', { session: OTHER }), { data: {} });
   assert.equal(asked(), CHAT);
-  await mod({ started: { session: OTHER } });
+  await (await chatIn(place, join(work, 'harbour'))).mod({ started: { session: OTHER } });
   assert.deepEqual(await mod({ isThere: { session: CHAT } }), { isThere: true });
   await call('voice_start');
   assert.equal(asked(), OTHER);
@@ -159,7 +159,8 @@ test('claim 3: Start listening asks the chat that opened the page, or the one th
 
 // Holds incantation C37.
 test('GRIM-724: a phone starts voice in the chat that used it last or that sent the phone here, stops it for everyone, and with no such chat is told what to do', async () => {
-  const { mod, signIn, service, run, on } = await serve();
+  const { mod, signIn, service, run, on, place } = await serve();
+  const other = await chatIn(place, join(work, 'harbour'));
   const byPhone = (tool: string) => service!.voice.page({ tool, inputs: {} });
   const asked = () => readFileSync(join(run, 'start'), 'utf8').trim().split(' ')[1];
   assert.deepEqual(await byPhone('voice_start'), { refused: VOICE_PAGE_SAYS.noChat });
@@ -168,14 +169,14 @@ test('GRIM-724: a phone starts voice in the chat that used it last or that sent 
   await mod({ isThere: { session: CHAT, isSent: true } });
   assert.deepEqual(await byPhone('voice_start'), { data: {} });
   assert.equal(asked(), CHAT);
-  await mod({ open: { session: OTHER } });
+  await other.mod({ open: { session: OTHER } });
   await mod({ isThere: { session: CHAT, isSent: true } });
   const { call } = await signIn();
   await call('voice_start');
   assert.equal(asked(), OTHER, 'the page at the computer goes on asking the chat that opened it');
   await byPhone('voice_start');
   assert.equal(asked(), CHAT);
-  await mod({ started: { session: OTHER } });
+  await other.mod({ started: { session: OTHER } });
   await byPhone('voice_start');
   assert.equal(asked(), OTHER);
   on();
@@ -1904,6 +1905,21 @@ for (const isLinkWaiting of [false, true]) {
     assert.equal((await callAs(origin, out, 'voice_view')).given.data.lost, OTHER);
   });
 }
+
+test('incantation C177: a press asks for the chat that its window holds now, or for the chat itself where it is open in another window', async () => {
+  const { mod, service, run, place } = await serve();
+  const press = async () => {
+    assert.deepEqual(await service!.voice.page({ tool: 'voice_start', inputs: {} }), { data: {} });
+    return readFileSync(join(run, 'start'), 'utf8').trim().split(' ')[1];
+  };
+  await mod({ isThere: { session: CHAT, isSent: true } });
+  assert.equal(await press(), CHAT);
+  // A clear, or another chat opened there.
+  await mod({ here: { session: OTHER } });
+  assert.equal(await press(), OTHER);
+  await (await chatIn(place, join(work, 'harbour'))).mod({ here: { session: CHAT } });
+  assert.equal(await press(), CHAT);
+});
 
 test('incantation C173: a chat goes by the name that Brigade shows, and a Claude Code member is on the list where another app\'s is not', async () => {
   const { who, origin, byKey, place, run } = await serveKept({ harnesses: new Map([['stand-in', standIn()]]) });
