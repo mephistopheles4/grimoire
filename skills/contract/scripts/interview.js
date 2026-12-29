@@ -333,11 +333,15 @@ const Interview = (() => {
     while (protoWalk.length) {
       const { v, path } = protoWalk.pop();
       if (!v || typeof v !== 'object') continue;
-      if (!Array.isArray(v) && Object.hasOwn(v, '__proto__')) refuse(path, 'a key named "__proto__" is refused: the page would read it as a prototype, not a field');
+      if (!Array.isArray(v) && Object.hasOwn(v, '__proto__')) {
+        refuse(path, 'a key named "__proto__" is refused: the page would read it as a prototype, not a field');
+        break;
+      }
       for (const [k, x] of Object.entries(v)) {
         if (k === '__proto__' || !x || typeof x !== 'object') continue;
         const seg = Array.isArray(v) ? `[${k}]` : `.${keyWord(k)}`;
-        protoWalk.push({ v: x, path: path === 'file' ? seg.replace(/^\./, '') : path + seg });
+        /* The first steps say where it is; a longer path would fill the refusal. */
+        protoWalk.push({ v: x, path: path === 'file' ? seg.replace(/^\./, '') : path.length > 300 ? path.replace(/…?$/, '…') : path + seg });
       }
     }
     const isText = (path, v) => {
@@ -872,6 +876,11 @@ const Interview = (() => {
         const changed = Object.fromEntries(Object.entries(a.fields).filter(([k, v]) => !(isObj(e.c.fields) && e.c.fields[k] === v)));
         fieldLines(at, a.restored ? a.fields : changed, k => `answers[${i}].fields.${k}`);
         removedLines(at, e.c.fields, a.fields);
+        /* What was agreed from the preview and not shown there. */
+        if (same && !a.restored) for (const f of e.kind.fields) {
+          const read = f.markdown === true && readMarkdown(opts.markdown, a.fields[f.name]);
+          if (read && read.left.length) changes.push(`    ${at} ${f.name}: its preview did not show ${read.left.map(([what, text]) => `${what} ${JSON.stringify(cut(literal(text, `${at} ${f.name}`, at)))}`).join('; ')}`);
+        }
       }
     });
 
@@ -1328,6 +1337,26 @@ const Interview = (() => {
     }
   }
 
+  /* What the parts below do not show, which the preview lists: a person
+   * agrees to the whole text. */
+  function mdLeave(budget, what, text) {
+    if (!text || !text.trim()) return;
+    mdCharge(budget, text.length);
+    budget.left.push([what, text]);
+  }
+
+  /** The cells of a table's rows past its header's last one. A \\ takes the next character as it is. */
+  function mdExtraCells(token) {
+    return token.raw.trimEnd().split('\n').slice(2).flatMap(line => {
+      const cells = [''];
+      for (const [bit] of line.trim().replace(/^\|/, '').matchAll(/\\.|[^\\|]+|[\\|]/g)) {
+        if (bit === '|') cells.push('');
+        else cells[cells.length - 1] += bit;
+      }
+      return cells.slice(token.header.length).map(cell => cell.trim());
+    });
+  }
+
   function mdPartsOf(tokens, depth, isInLink, budget) {
     return tokens.flatMap(token => mdPartOf(token, depth, isInLink, budget));
   }
@@ -1366,9 +1395,15 @@ const Interview = (() => {
         mdCharge(budget, 0);
         return [{ is: token.type, kids: inside() }];
       case 'link': {
-        if (isInLink) return inside();
-        const label = mdPlain(token.text || '');
+        /* A reference's address and title stand in its definition, which is shown. */
+        const isInline = token.raw.includes('](');
+        if (isInline) mdLeave(budget, 'link title', mdPlain(token.title || ''));
         const url = mdPlain(token.href || '');
+        if (isInLink) {
+          mdLeave(budget, 'link address', url);
+          return inside();
+        }
+        const label = mdPlain(token.text || '');
         const kids = inside(token.tokens, true);
         const shown = kids.length ? kids : [url];
         const same = !url || label === url || `${label}/` === url || (shown.length === 1 && shown[0] === url);
@@ -1379,6 +1414,10 @@ const Interview = (() => {
       case 'image': {
         const alt = mdPlain(token.text || '');
         mdCharge(budget, alt.length);
+        if (token.raw.includes('](')) {
+          mdLeave(budget, 'image address', mdPlain(token.href || ''));
+          mdLeave(budget, 'image title', mdPlain(token.title || ''));
+        }
         return [{ is: 'image', alt }];
       }
       case 'paragraph':
@@ -1389,6 +1428,7 @@ const Interview = (() => {
         return [{ is: 'heading', depth: Math.min(6, Math.max(4, token.depth + 3)), kids: inside() }];
       case 'code':
         mdCharge(budget, token.text.length);
+        mdLeave(budget, 'code block label', token.lang);
         return [{ is: 'block', lang: token.lang || '', kids: [token.text] }];
       case 'blockquote':
         mdCharge(budget, 0);
@@ -1414,6 +1454,7 @@ const Interview = (() => {
         }];
       case 'table':
         mdCharge(budget, 0);
+        for (const cell of mdExtraCells(token)) mdLeave(budget, 'table cell past the last column', cell);
         return [{
           is: 'table',
           align: Array.isArray(token.align) ? token.align.slice() : [],
@@ -1466,17 +1507,23 @@ const Interview = (() => {
     })();
   }
 
-  function markdownParts(Markdown, text, now = () => Date.now()) {
+  /** The parts to draw, and what they leave out as [what, text] pairs; undefined for text the page shows as it is. */
+  function readMarkdown(Markdown, text, now = () => Date.now()) {
     if (!Markdown || typeof Markdown.lexer !== 'function' || typeof Markdown.Tokenizer !== 'function') return undefined;
     if (typeof text !== 'string' || text.length > MD_MOST_READ) return undefined;
     try {
-      const budget = { nodes: 0, maxNodes: Math.max(512, text.length), chars: 0, maxChars: 4 * text.length + 1024 };
-      return mdPartsOf(Markdown.lexer(text, { gfm: true, tokenizer: mdLimitedTokenizer(Markdown.Tokenizer, now, text.length) }), 0, false, budget);
+      const budget = { nodes: 0, maxNodes: Math.max(512, text.length), chars: 0, maxChars: 4 * text.length + 1024, left: [] };
+      const parts = mdPartsOf(Markdown.lexer(text, { gfm: true, tokenizer: mdLimitedTokenizer(Markdown.Tokenizer, now, text.length) }), 0, false, budget);
+      return { parts, left: budget.left };
     } catch {
       return undefined;
     }
   }
 
-  return { LIMITS, cutSection, scheduleTextFault, markdownParts, save, restore, redraft, forget, readBack, exportContract, checkDraft, shapesIn, mask, quoted, folded, blockOf, blockText, checkBlock, tally, view, sentence, reveal };
+  function markdownParts(Markdown, text, now) {
+    return readMarkdown(Markdown, text, now)?.parts;
+  }
+
+  return { LIMITS, cutSection, scheduleTextFault, readMarkdown, markdownParts, save, restore, redraft, forget, readBack, exportContract, checkDraft, shapesIn, mask, quoted, folded, blockOf, blockText, checkBlock, tally, view, sentence, reveal };
 })();
 if (typeof module !== 'undefined') module.exports = Interview;

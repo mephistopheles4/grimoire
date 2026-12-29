@@ -1,6 +1,7 @@
 // The three skills' page builders, called as the Brigade service calls them (GRIM-465).
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -16,6 +17,43 @@ const EXAMPLE_FLIGHTPATH = join(ROOT, 'skills', 'groundtrack', 'examples', 'gree
 const nowhere = join(tmpdir(), 'grimoire-no-such-folder');
 /** What a skill's `loadPageInput` answers, as a test reads it. */
 type Loaded = { ok: boolean; error?: any; next?: any; data?: any };
+
+test('every builder keeps a refusal and a summary to its own lines, and stops at the first refused key', async () => {
+  const name = 'one\ntwo\u2028three\u200b\u001b[1m';
+  const box = JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8'));
+  const flightpath = JSON.parse(readFileSync(EXAMPLE_FLIGHTPATH, 'utf8'));
+  const draft = JSON.parse(readFileSync(EXAMPLE_CONTRACT, 'utf8'));
+  const load = async (builder: (input: any) => Promise<any>, data: unknown): Promise<any> => builder({ data });
+  const refusals = [
+    await load(loadEagleEye, { ...box, tour: [{ region: name, now: 'x', [name]: 1 }] }),
+    await load(loadEagleEye, `{"a": ${name}`),
+    await load(loadGroundtrack, { ...flightpath, [name]: 1 }),
+    await load(loadContract, { ...draft, [name]: 1 }),
+  ];
+  for (const { ok, error, next } of refusals) {
+    assert.equal(ok, false);
+    assert.ok(next);
+    assert.ok(!/[\u2028\u200b\u001b]/.test(error), error);
+    assert.ok(!error.split('\n').some((line: string) => line.startsWith('two')), error);
+  }
+  const titled = [
+    await load(loadEagleEye, { ...box, title: name, problem: name }),
+    await load(loadGroundtrack, { ...flightpath, title: name }),
+    await load(loadContract, { ...draft, title: name }),
+  ];
+  for (const { ok, error, summary } of titled) if (ok) assert.ok(!/[\u2028\u200b\u001b]|\ntwo/.test(summary), summary);
+    else assert.ok(!/[\u2028\u200b\u001b]|\ntwo/.test(error), error);
+  assert.equal(titled[0].ok, true);
+
+  const nested = '{"b":'.repeat(40) + '{"__proto__":{"c":{"__proto__":{}}}}' + '}'.repeat(40);
+  for (const load of [loadEagleEye, loadGroundtrack, loadContract]) {
+    const { ok, error } = (await load({ data: nested } as object)) as { ok: boolean; error: string };
+    assert.equal(ok, false);
+    const named = error.split('\n').filter(line => line.includes('__proto__'));
+    assert.equal(named.length, 1, error);
+    assert.ok(named[0].length < 500, named[0]);
+  }
+});
 
 test('shared page.mjs builders validate, refuse bad/__proto__ inputs with NEXT:, and validateContractAnswers checks hashes and masks secrets', async () => {
   const eeBad: Loaded = await loadEagleEye({ sourcePath: join(nowhere, 'missing.box.json') });

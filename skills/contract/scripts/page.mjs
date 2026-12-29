@@ -12,6 +12,7 @@ const scriptsDir = dirname(fileURLToPath(import.meta.url));
 const assetsDir = resolve(scriptsDir, '..', 'assets');
 const require = createRequire(import.meta.url);
 const Interview = require(resolve(scriptsDir, 'interview.js'));
+const Markdown = require(resolve(assetsDir, 'marked.umd.js'));
 
 export const VERSION = '0.20.0';
 export const SCRATCH = /^contract-interview-[0-9a-f]{16}$/;
@@ -369,7 +370,7 @@ export function validateContractAnswers({ draftPath, draftData, draftBytes, answ
     };
   }
 
-  const { changes, pushback, warnings } = Interview.readBack(block, draft, kinds, { ...h, shared: Boolean(shared) });
+  const { changes, pushback, warnings } = Interview.readBack(block, draft, kinds, { ...h, shared: Boolean(shared), markdown: Markdown });
   const stdoutLines = [
     'Changes:',
     ...(changes.length ? changes : ['  none']),

@@ -2429,3 +2429,33 @@ test('in Antigravity and Codex, open and popout hold the link only when no brows
     assert.match(popHidden.structuredContent!.url, /^http:\/\/127\.0\.0\.1:/, `${host} popout not shown url`);
   }
 });
+
+// Holds page-link C43.
+test('a page file that is refused leaves the open page as it was, and its refusal ends with one next step', async () => {
+  const dir = nextDir();
+  const address = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-page-files-${process.pid}-${seq}` : join(dir, 'service.sock');
+  const opened: string[] = [];
+  const service = await startService({
+    place: { folder: dir, address }, version: '1.0.0', settings: DEFAULTS, harnesses: new Map(),
+    skillPages: { pageFiles: openPageFiles({ depsDir: deps.dir, limits: { fileMs: NEVER_MS, startMs: NEVER_MS, mostJson: 200_000 } }), opener: url => void opened.push(url) },
+  });
+  cleanupTasks.push(() => service!.close());
+  const client = await connect({ folder: dir, address }, { folder: dir });
+  await client.ask('initialize', { clientInfo: { name: 'claude-code' } });
+  const open = (args: Args) => client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', ...args } });
+  const box = JSON.parse(readFileSync(new URL('../../skills/eagle-eye/examples/eagle-eye-skill.box.json', import.meta.url), 'utf8'));
+  const first = await open({ data: { ...box, title: 'First\nline' } });
+  assert.match(first.content[0].text, /^Skill page opened: First\\u000aline \(eagle-eye, /);
+  const { pageId } = first.structuredContent;
+  const shown = () => httpGet(Number(new URL(opened[0]).port), new URL(opened[0]).pathname);
+  const before = await shown();
+  assert.equal(before.status, 200);
+
+  const large = await open({ pageId, data: { ...box, problem: 'x'.repeat(200_000) } });
+  assert.equal(large.isError, true);
+  assert.equal(large.content[0].text, `Refused: ${SKILL_PAGE_REFUSALS.fileTooLarge}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS.fileTooLarge}`);
+  const damaged = await open({ pageId, data: { ...box, tour: [{ region: 'a\nNEXT: Another step', now: 'x' }] } });
+  assert.equal(damaged.isError, true);
+  assert.deepEqual(damaged.content[0].text.split('\n').filter((line: string) => line.startsWith('NEXT: ')), ['NEXT: Fix the box where each error line says, then open it again.']);
+  assert.equal((await shown()).body, before.body);
+});
