@@ -724,25 +724,37 @@ function path(prog, gi, pi, r) {
   if (raised) bad(walk.steps.length, `the trace ended while "${raised.tag}" was still travelling (raised at move ${raised.from}) — write the catch, or the uncaught that ends it`);
 }
 
-export function check(prog, fileLabel) {
-  const r = refusals(fileLabel);
-  shape(prog, r);
-  /* A key named "__proto__" is refused at any depth, the author-keyed maps
-   * included. JSON.parse keeps it as a plain field and the check reads it as
-   * one, but the page reads the file as an object literal, where the same key
-   * sets the prototype: a layer, an ambient value or an argument the check
-   * saw is gone from the page. The walk keeps its own list rather than calling
-   * itself, so depth costs memory and not the call stack, and it names a key
-   * in the path only when the key is a plain word. */
-  const pending = isObj(prog) ? [{ v: prog, up: null, seg: '' }] : [];
-  const spell = n => { const segs = []; for (; n && n.up; n = n.up) segs.unshift(n.seg); return segs.join('').replace(/^\./, '') || 'file'; };
+const PROTO_REFUSED = 'a key named "__proto__" is refused — the page would read it as a prototype, not a field';
+
+/* A key named "__proto__" is refused at any depth, the author-keyed maps
+ * included. JSON.parse keeps it as a plain field and the check reads it as
+ * one, but the page reads the file as an object literal, where the same key
+ * sets the prototype: a layer, an ambient value or an argument the check
+ * saw is gone from the page. The walk keeps its own list rather than calling
+ * itself, so depth costs memory and not the call stack, and it names a key
+ * in the path only when the key is a plain word. It stops at the first one,
+ * and the first 12 steps of a path say where that is. */
+function findProtoKey(root) {
+  const pending = isObj(root) ? [{ v: root, up: null, seg: '' }] : [];
   while (pending.length) {
     const n = pending.pop();
-    if (Object.hasOwn(n.v, '__proto__')) r.shape(spell(n), 'a key named "__proto__" is refused — the page would read it as a prototype, not a field');
+    if (Object.hasOwn(n.v, '__proto__')) {
+      const segs = [];
+      for (let at = n; at.up; at = at.up) segs.push(at.seg);
+      return segs.reverse().slice(0, 12).join('').replace(/^\./, '') + (segs.length > 12 ? '…' : '') || 'file';
+    }
     const list = Array.isArray(n.v);
     for (const [k, x] of Object.entries(n.v).reverse())
       if (x && typeof x === 'object') pending.push({ v: x, up: n, seg: list ? `[${k}]` : `.${/^[A-Za-z0-9_-]{1,64}$/.test(k) ? k : '(a key not printed)'}` });
   }
+  return null;
+}
+
+export function check(prog, fileLabel) {
+  const r = refusals(fileLabel);
+  shape(prog, r);
+  const protoAt = findProtoKey(prog);
+  if (protoAt !== null) r.shape(protoAt, PROTO_REFUSED);
   if (r.list.length) return r.list; /* links are unreliable once the shape is wrong */
   /* Each walk is validated against the graph it belongs to, entering at that
    * graph's entry. Every rule below that is unchanged. */
@@ -1342,22 +1354,6 @@ export function renderStaticHtml({ data, title } = {}) {
   return page(prog, title);
 }
 
-function findProtoKey(root) {
-  const pending = isObj(root) ? [{ v: root, up: null, seg: '' }] : [];
-  const spell = n => { const segs = []; for (; n && n.up; n = n.up) segs.unshift(n.seg); return segs.join('').replace(/^\./, '') || 'file'; };
-  while (pending.length) {
-    const n = pending.pop();
-    if (Object.hasOwn(n.v, '__proto__')) return spell(n);
-    const list = Array.isArray(n.v);
-    for (const [k, x] of Object.entries(n.v).reverse()) {
-      if (x && typeof x === 'object') {
-        pending.push({ v: x, up: n, seg: list ? `[${k}]` : `.${/^[A-Za-z0-9_-]{1,64}$/.test(k) ? k : '(a key not printed)'}` });
-      }
-    }
-  }
-  return null;
-}
-
 export async function loadPageInput({ sourcePath, data, title, graph } = {}) {
   let rawObj;
   let fileLabel = 'flightpath';
@@ -1372,7 +1368,7 @@ export async function loadPageInput({ sourcePath, data, title, graph } = {}) {
     } catch (e) {
       return {
         ok: false,
-        error: `cannot read ${named(sourcePath)}: ${e.code || e.name}`,
+        error: printable(`cannot read ${named(sourcePath)}: ${e.code || e.name}`),
         next: 'Name a flightpath file that is at that path and readable.',
       };
     }
@@ -1383,13 +1379,13 @@ export async function loadPageInput({ sourcePath, data, title, graph } = {}) {
         const at = /\(line (\d+) column (\d+)\)/.exec(e.message);
         return {
           ok: false,
-          error: `cannot read ${named(sourcePath)}: not valid JSON${at ? `, at line ${at[1]} column ${at[2]}` : ''}`,
+          error: printable(`cannot read ${named(sourcePath)}: not valid JSON${at ? `, at line ${at[1]} column ${at[2]}` : ''}`),
           next: "Fix the file's JSON there, then open it again.",
         };
       }
       return {
         ok: false,
-        error: `cannot read ${named(sourcePath)}: ${e.code || e.name}`,
+        error: printable(`cannot read ${named(sourcePath)}: ${e.code || e.name}`),
         next: 'Fix the flightpath file, then open it again.',
       };
     }
@@ -1406,7 +1402,7 @@ export async function loadPageInput({ sourcePath, data, title, graph } = {}) {
             next: "Fix the file's JSON there, then open it again.",
           };
         }
-        return { ok: false, error: `data is not valid JSON: ${e.message}`, next: 'Pass a valid flightpath object or JSON string.' };
+        return { ok: false, error: printable(`data is not valid JSON: ${e.message}`), next: 'Pass a valid flightpath object or JSON string.' };
       }
     } else if (data && typeof data === 'object' && !Array.isArray(data)) {
       rawObj = data;
@@ -1421,7 +1417,7 @@ export async function loadPageInput({ sourcePath, data, title, graph } = {}) {
   if (protoAt !== null) {
     return {
       ok: false,
-      error: `${fileLabel}: ${protoAt}: a key named "__proto__" is refused — the page would read it as a prototype, not a field`,
+      error: printable(`${fileLabel}: ${protoAt}: ${PROTO_REFUSED}`),
       next: 'Remove the "__proto__" key from the flightpath file, then open it again.',
     };
   }
@@ -1432,7 +1428,7 @@ export async function loadPageInput({ sourcePath, data, title, graph } = {}) {
   } catch (e) {
     return {
       ok: false,
-      error: `${fileLabel}: failed to harden flightpath keys (${(e && e.code) || (e instanceof Error ? e.name : 'an error')})`,
+      error: printable(`${fileLabel}: failed to harden flightpath keys (${(e && e.code) || (e instanceof Error ? e.name : 'an error')})`),
       next: 'Pass a valid flightpath object without prototype or exotic properties.',
     };
   }
@@ -1441,7 +1437,7 @@ export async function loadPageInput({ sourcePath, data, title, graph } = {}) {
   if (errs.length) {
     return {
       ok: false,
-      error: `${errs.join('\n')}\n${fileLabel}: ${errs.length} refusal(s)`,
+      error: [...errs, `${fileLabel}: ${errs.length} refusal(s)`].map(printable).join('\n'),
       next: 'Fix the file where each line above says, then open it again.',
     };
   }
@@ -1450,7 +1446,7 @@ export async function loadPageInput({ sourcePath, data, title, graph } = {}) {
     if (typeof graph !== 'string' || !prog.graphs.some(g => g.id === graph)) {
       return {
         ok: false,
-        error: `${fileLabel}: no graph called "${String(graph)}". This file has: ${prog.graphs.map(g => `"${g.id}"`).join(', ')}`,
+        error: printable(`${fileLabel}: no graph called "${String(graph)}". This file has: ${prog.graphs.map(g => `"${g.id}"`).join(', ')}`),
         next: 'Name one of those graphs, or omit graph.',
       };
     }
@@ -1472,7 +1468,7 @@ export async function loadPageInput({ sourcePath, data, title, graph } = {}) {
     kind: 'groundtrack',
     title: finalTitle,
     data: prog,
-    summary: summaryLines.join('\n'),
+    summary: summaryLines.map(printable).join('\n'),
     templateHtml,
     stateKey,
     extra: {

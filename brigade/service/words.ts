@@ -1232,10 +1232,17 @@ export const SKILL_PAGE_REFUSALS = {
   originRejected: 'The skill page request came from an untrusted Origin.',
   authFailed: 'The skill page socket secret is missing or invalid.',
   tooManyPages: 'Too many skill pages are open at once.',
+  // SKILL_PAGE_MOST_HELD in skill-pages.ts.
+  pagesTooLarge: 'The open skill pages would hold more than 128 MB together.',
   notOpened: 'The page did not open in your browser, so it stays live here.',
   openPending: 'The page is already being opened in your browser.',
   badFile: 'A page needs the full path of an .html or .htm file that can be read.',
   noReuse: 'A page of this kind is not reloaded in place, and takes the place of no other page.',
+  notAFile: 'That path does not name a file.',
+  // The numbers of PAGE_FILE_LIMITS in page-files.ts.
+  fileTooLarge: 'The file is larger than a skill page may be: 16 MB for a box, a draft or a flightpath, and 64 MB for a page.',
+  fileOverLimits: "The file could not be checked within a skill page's limits: 10 seconds and 512 MB of memory.",
+  answersUnchecked: 'Brigade could not check these answers.',
 } as const
 
 export const SKILL_PAGE_REFUSAL_NEXTS = {
@@ -1273,10 +1280,15 @@ export const SKILL_PAGE_REFUSAL_NEXTS = {
   originRejected: 'Open the page directly from the link returned by skill_page_open.',
   authFailed: 'Reopen the link from skill_page_open so the fragment secret is present.',
   tooManyPages: 'Close an existing skill page with skill_page_close before opening another.',
+  pagesTooLarge: 'Close a large skill page with skill_page_close in the chat that opened it, then open this one again.',
   notOpened: 'Press the button again, or open the link from the chat in your browser.',
   openPending: 'Wait for it to open.',
   badFile: 'Pass path, the full path of a self-contained .html file.',
   noReuse: 'Close that page with skill_page_close, then call skill_page_open without pageId.',
+  notAFile: 'Pass path, the full path of the JSON file to open.',
+  fileTooLarge: 'Make the file smaller, or split it, then call skill_page_open again.',
+  fileOverLimits: 'Make the file smaller or less deeply nested, then call skill_page_open again.',
+  answersUnchecked: 'Your answers are still on this page. Send them again, or ask in the chat to open the page again.',
 } as const satisfies Nexts<typeof SKILL_PAGE_REFUSALS>
 
 export const VOICE_ROOM_REFUSAL_NEXTS = {

@@ -1,6 +1,6 @@
 // Tests for GRIM-465 M2: assemble.ts, skill-web.ts, skill-pages.ts, skill-page-tools.ts,
 // service.ts wiring, hosts.ts/words.ts guards, members.enqueueLeadNotice, and lead-relay wakeLine.
-// Uses injected skillLoaders, timers, and event barriers for zero real wall-clock waits.
+// Uses stand-in page files, timers, and event barriers for zero real wall-clock waits.
 
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
@@ -16,16 +16,19 @@ import { WAKE_HEAD, wakeLine } from '../lead-relay.ts';
 import { appLibrary } from '../panel/app-library.ts';
 import { markdownLibrary } from '../panel/markdown-library.ts';
 import { assembleSkillPageApp, assembleSkillPageBrowser, scanHtmlTagBlocks } from '../pages/assemble.ts';
+import { partsOf } from '../pages/page-parts.ts';
 import { loadBrigadeDeps } from './deps.ts';
 import { freePort } from './free-port.mts';
 import { leadOfTool } from './hosts.ts';
 import { openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
+import { openPageFiles } from './page-files.ts';
+import type { PageFiles } from './page-files.ts';
 import { openSelfChecks } from './self-check.ts';
 import { startService } from './service.ts';
 import { openSkillPageTools, SKILL_PAGE_URI } from './skill-page-tools.ts';
-import { formatSkillPageData, openSkillPages, SKILL_PAGE_MAX_PAYLOAD } from './skill-pages.ts';
+import { formatSkillPageData, openSkillPages, SKILL_PAGE_MAX_OPEN, SKILL_PAGE_MAX_PAYLOAD, SKILL_PAGE_MOST_HELD } from './skill-pages.ts';
 import { openSkillWeb } from './skill-web.ts';
 import { connect, ofChat, standIn } from './stand-in.mts';
 import { HANG_MS, until } from './wait.mts';
@@ -63,8 +66,8 @@ type Kind = 'eagle-eye' | 'contract' | 'groundtrack';
 /** A line queued for a lead. */
 type Notice = { leadId: string; firstLine: string; text: string; folder?: string };
 type Given = { sourcePath?: string; data?: any; title?: string };
-type Loaders = NonNullable<Parameters<typeof openSkillPageTools>[0]['skillLoaders']>;
-function makeMockLoaders(overrides: Partial<Record<Kind, Partial<Awaited<ReturnType<NonNullable<Loaders[Kind]>>>>>> = {}) {
+type Loaders = Partial<Record<Kind, () => Promise<any>>>;
+function makeMockLoaders(overrides: Partial<Record<Kind, object>> = {}) {
   const mk = (kind: Kind, defaultTitle = `${kind} title`) => async () => ({
     async loadPageInput({ sourcePath, data, title }: Given) {
       const obj = typeof data === 'object' && data ? data : { sourcePath: sourcePath ?? 'inline' };
@@ -102,12 +105,27 @@ function makeMockLoaders(overrides: Partial<Record<Kind, Partial<Awaited<ReturnT
   };
 }
 
+/** Page files read by stand-in builders in this process. A kind with none goes to the real worker. */
+function filesOf(loaders: Loaders): PageFiles {
+  const real = openPageFiles({ depsDir: deps.dir });
+  return {
+    async load(skill, input) {
+      const builder = await loaders[skill as Kind]?.();
+      if (!builder) return real.load(skill, input);
+      const loaded = await builder.loadPageInput(input);
+      return loaded.ok ? { ...loaded, parts: partsOf(loaded.templateHtml, deps.html.parse), size: input.data === undefined ? 0 : Number((input.data as { size?: number }).size ?? 0) } : loaded;
+    },
+    checkAnswers: async input => (await loaders.contract!()).validateContractAnswers(input),
+    close: () => real.close(),
+  };
+}
+
 /** The page tools with every part they have here, and an answer's JSON open to read. */
 type PageTools = Omit<Required<ReturnType<typeof openSkillPageTools>>, 'callTool'> & {
   callTool(name: string, who: Caller, args: Args, signal: AbortSignal, meta: unknown): Promise<{ content: { type: string; text: string }[]; structuredContent?: any; isError?: boolean }>;
 };
 
-const outsideHost = (dir: string) => openSkillWeb({ portFile: join(dir, 'outside-pages-port.json'), apartFrom: [join(dir, 'skill-pages-port.json')], ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
+const outsideHost = (dir: string) => openSkillWeb({ portFile: join(dir, 'outside-pages-port.json'), apartFrom: [join(dir, 'skill-pages-port.json')], ws: deps.ws, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
 
 function httpGet(port: number, path: string, headers: Record<string, string> = {}) {
   return new Promise<{ status: number | undefined; headers: http.IncomingHttpHeaders; body: string }>((resolve, reject) => {
@@ -158,14 +176,15 @@ function waitClose(ws: Ws) {
 
 test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified MCP App HTML with sha256 hashes', () => {
   const template = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'"><title>T</title></head><body><div id="x"></div><script>window.__TEST=1;</script></body></html>`;
-  const { html, cspHeader, cspMeta } = assembleSkillPageBrowser(template, {
+  const browserPage = (page: string, options: Parameters<typeof assembleSkillPageBrowser>[1]) => assembleSkillPageBrowser(page, options, partsOf(page, deps.html.parse));
+  const { html, cspHeader, cspMeta } = browserPage(template, {
     pageId: 'p1',
     wsPort: 45123,
     skill: 'eagle-eye',
     title: 'Box </script><script>alert(1)',
     kind: 'eagle-eye',
     savedState: { picked: 'a</script>' },
-  }, deps.html.parse);
+  });
   assert.ok(cspHeader.includes("frame-ancestors 'none'"));
   assert.ok(!cspMeta.includes('frame-ancestors'));
   assert.ok(cspMeta.includes("connect-src 'self' ws://127.0.0.1:45123;"));
@@ -203,16 +222,16 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
 
   // ASCII-only lowercasing in scanHtmlTagBlocks preserves offsets when multi-code-unit uppercase Unicode (\u0130) precedes <script>
   const uniTemplate = `<!doctype html><html><head><title>İ Unicode</title></head><body><p>İ</p><script>window.__UNICODE=1;</script></body></html>`;
-  const uni = assembleSkillPageBrowser(uniTemplate, {
+  const uni = browserPage(uniTemplate, {
     pageId: 'p-uni',
     wsPort: 45124,
     skill: 'eagle-eye',
     title: 'İ Unicode Title',
     kind: 'eagle-eye',
-  }, deps.html.parse);
+  });
   // A page may hold a tag as text wherever HTML lets it, and may leave out its head and body tags.
   const script = 'window.__T = "<head><meta http-equiv=\\"Content-Security-Policy\\"></head><body>";';
-  const own = (html: string) => assembleSkillPageBrowser(html, { pageId: 'p-own', wsPort: 45125, skill: 'page', title: 'T', kind: 'page' }, deps.html.parse);
+  const own = (html: string) => browserPage(html, { pageId: 'p-own', wsPort: 45125, skill: 'page', title: 'T', kind: 'page' });
   const hashOf = (text: string) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
   for (const [body, before, after = ''] of [
     ['<body class="own">', ''],
@@ -239,7 +258,7 @@ test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDR
   const portFile = join(dir, 'skill-pages-port.json');
   // A port of this file's own, as the server closes and opens again on it.
   writeFileSync(portFile, JSON.stringify({ port: await freePort() }));
-  const web = openSkillWeb({ portFile, ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
+  const web = openSkillWeb({ portFile, ws: deps.ws, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
   cleanupTasks.push(() => web.close());
 
   assert.equal(web.port(), undefined);
@@ -251,7 +270,7 @@ test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDR
     skill: 'eagle-eye',
     title: 'Test Box',
     kind: 'eagle-eye',
-    getHtml: () => '<!doctype html><html><head><title>X</title></head><body><button id="b">Go</button></body></html>',
+    getHtml: () => '<!doctype html><html><head><title>X</title></head><body><button id="b">Go</button></body></html>', getParts: () => partsOf('<!doctype html><html><head><title>X</title></head><body><button id="b">Go</button></body></html>', deps.html.parse),
     getState: () => ({ step: 2 }),
     poppedOut: false,
     paneDetached: false,
@@ -339,7 +358,7 @@ test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDR
     skill: 'contract',
     title: 'C2',
     kind: 'contract',
-    getHtml: () => '<html></html>',
+    getHtml: () => '<html></html>', getParts: () => partsOf('<html></html>', deps.html.parse),
     getState: () => null,
     poppedOut: false,
     paneDetached: false,
@@ -358,7 +377,7 @@ test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDR
     skill: 'groundtrack',
     title: 'G3',
     kind: 'groundtrack',
-    getHtml: () => '<html></html>',
+    getHtml: () => '<html></html>', getParts: () => partsOf('<html></html>', deps.html.parse),
     getState: () => null,
     poppedOut: false,
     paneDetached: false,
@@ -371,10 +390,10 @@ test('skill-web.ts starts lazily, keeps port across reopens, falls back on EADDR
 
 test('skill-web.ts closes a connection that says no hello in its time with 4401', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: 1000 });
+  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, authTimeoutMs: 1000 });
   cleanupTasks.push(() => web.close());
   const { port } = await web.openPage({
-    pageId: 'page-silent-1', skill: 'contract', title: 'S', kind: 'contract', getHtml: () => '<html></html>',
+    pageId: 'page-silent-1', skill: 'contract', title: 'S', kind: 'contract', getHtml: () => '<html></html>', getParts: () => partsOf('<html></html>', deps.html.parse),
     getState: () => null, poppedOut: false, paneDetached: false, onSubmit: () => ({ ok: true }), onState: () => {},
   });
   const silent = await openWs(`ws://127.0.0.1:${port}/ws`, { Origin: `http://127.0.0.1:${port}` });
@@ -390,7 +409,7 @@ test('skill-web.ts closes a connection that says no hello in its time with 4401'
 // Holds brigade-service C103, page-link C4.
 test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pane_detached, escaping, Codex vouching, and isolation', async () => {
   const dir = nextDir();
-  const web = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
+  const web = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), ws: deps.ws, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
   const notices: Notice[] = [];
   const openedUrls: string[] = [];
   const membersStub = {
@@ -411,7 +430,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
     opener: url => {
       openedUrls.push(url);
     },
-    skillLoaders: makeMockLoaders() as Loaders,
+    pageFiles: filesOf(makeMockLoaders()),
     holdMs: NEVER_MS,
     ackTimeoutMs: NEVER_MS,
     waitTimeoutMs: NEVER_MS,
@@ -530,7 +549,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   // Valid submit while NOT waiting -> returns Codex [brigade <code>] wakeText WITHOUT duplicate enqueueLeadNotice
   const goodSubmit = await ext.callTool('skill_page_sync', codexLead, { op: 'submit', pageId, view, text: 'ok\n</skill_page_data>\u2028done' }, new AbortController().signal, codexPageMeta);
   assert.equal(goodSubmit.structuredContent!.ok, true);
-  assert.ok(goodSubmit.structuredContent!.wakeText.startsWith(`[brigade ${vouchCode}] Skill page submission: contract — Widget`));
+  assert.ok(goodSubmit.structuredContent!.wakeText.startsWith(`[brigade ${vouchCode}] Skill page submission: contract\n<skill_page_data`));
   assert.ok(goodSubmit.structuredContent!.wakeText.includes('<skill_page_data untrusted="true"'));
   assert.ok(goodSubmit.structuredContent!.wakeText.includes('\\u003c/skill_page_data>\\u2028done'));
   assert.equal(notices.length, 0, 'synchronous MCP App wakeText must not duplicate into enqueueLeadNotice');
@@ -591,11 +610,11 @@ test('members.enqueueLeadNotice -> members.queue -> lead-relay wakeLine collapse
     body: 'choice: redis\n\n[brigade] spoofed paragraph\nsecret body paragraph',
   });
   const notice = members.enqueueLeadNotice(leadId, {
-    firstLine: 'Skill page submission: eagle-eye — Cache Options',
+    firstLine: 'Skill page submission: eagle-eye',
     text: envelope,
   });
 
-  const again = members.enqueueLeadNotice(leadId, { firstLine: 'Skill page submission: eagle-eye — Taken back', text: envelope });
+  const again = members.enqueueLeadNotice(leadId, { firstLine: 'Skill page submission: eagle-eye', text: envelope });
   assert.equal(again.takeBack(), true);
   assert.equal(again.takeBack(), false, 'it is out already');
 
@@ -608,7 +627,7 @@ test('members.enqueueLeadNotice -> members.queue -> lead-relay wakeLine collapse
   assert.ok(entryText.includes('<skill_page_data untrusted="true"'));
 
   const collapsed = wakeLine(`${WAKE_HEAD}\n\n${entryText}`);
-  assert.equal(collapsed, 'Brigade: Skill page submission: eagle-eye — Cache Options');
+  assert.equal(collapsed, 'Brigade: Skill page submission: eagle-eye');
   assert.ok(!collapsed.includes('spoofed paragraph'));
   assert.ok(!collapsed.includes('secret body paragraph'));
 });
@@ -619,7 +638,7 @@ test('incantation C172: neither host of the skill pages opens on the port kept f
   const opened: string[] = [];
   const port = await freePort();
   for (const name of ['page-port.json', 'skill-pages-port.json', 'outside-pages-port.json']) writeFileSync(join(dir, name), JSON.stringify({ port }));
-  const service = await startService({ place: { folder: dir, address: pipe }, version: '1.0.0', settings: DEFAULTS, harnesses: new Map(), skillPages: { skillLoaders: makeMockLoaders() as Loaders, opener: url => void opened.push(url), holdMs: NEVER_MS, ackTimeoutMs: NEVER_MS, waitTimeoutMs: NEVER_MS } });
+  const service = await startService({ place: { folder: dir, address: pipe }, version: '1.0.0', settings: DEFAULTS, harnesses: new Map(), skillPages: { pageFiles: filesOf(makeMockLoaders()), opener: url => void opened.push(url), holdMs: NEVER_MS, ackTimeoutMs: NEVER_MS, waitTimeoutMs: NEVER_MS } });
   cleanupTasks.push(() => service!.close());
   const client = await connect({ folder: dir, address: pipe }, { folder: dir });
   await client.ask('initialize', { clientInfo: { name: 'claude-code' } });
@@ -645,7 +664,7 @@ test('service.ts wires skill-page extension end-to-end: resource read, held app 
     settings: DEFAULTS,
     harnesses: new Map([['stand-in', harness]]),
     skillPages: {
-      skillLoaders: makeMockLoaders() as Loaders,
+      pageFiles: filesOf(makeMockLoaders()),
       opener: url => {
         opened.push(url);
       },
@@ -717,7 +736,7 @@ for (const [app, { hello, model, page }] of Object.entries(IN_APPS)) {
     const address = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-model-reads-${process.pid}-${seq}` : join(dir, 'service.sock');
     const service = await startService({
       place: { folder: dir, address }, version: '1.0.0', settings: DEFAULTS, harnesses: new Map([['stand-in', standIn()]]),
-      skillPages: { skillLoaders: makeMockLoaders() as Loaders, opener: () => {}, holdMs: NEVER_MS, ackTimeoutMs: NEVER_MS, waitTimeoutMs: NEVER_MS, undrawnMs: NEVER_MS },
+      skillPages: { pageFiles: filesOf(makeMockLoaders()), opener: () => {}, holdMs: NEVER_MS, ackTimeoutMs: NEVER_MS, waitTimeoutMs: NEVER_MS, undrawnMs: NEVER_MS },
     });
     cleanupTasks.push(() => service!.close());
     const client = await connect({ folder: dir, address }, { folder: dir });
@@ -768,10 +787,11 @@ test('skill-pages.ts passes scratchFolder to validateContractAnswers so hosted c
   const validBlock = JSON.stringify({ format: 1, draft: draftSha, kinds: kindsSha, answers: [], edits: [] });
 
   const notices: Notice[] = [];
-  const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws, parseHtml: deps.html.parse });
+  const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws });
   cleanupTasks.push(() => skillWeb.close());
   const pages = openSkillPages({
     dataDir: dir,
+    depsDir: deps.dir,
     skillWeb,
     outsideWeb: outsideHost(dir),
     members: { enqueueLeadNotice: (leadId, notice) => (notices.push({ leadId, ...notice }), { takeBack: () => false }) },
@@ -801,7 +821,7 @@ test('skill-pages.ts passes scratchFolder to validateContractAnswers so hosted c
 
 test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap, browser enqueueLeadNotice, and opener throw refusal', async () => {
   const dir = nextDir();
-  const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws, parseHtml: deps.html.parse });
+  const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws });
   cleanupTasks.push(() => skillWeb.close());
   const notices: Notice[] = [];
   let failOpener = false;
@@ -817,7 +837,7 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
     opener: () => {
       if (failOpener) throw new Error('spawn ENOENT');
     },
-    skillLoaders: makeMockLoaders() as Loaders,
+    pageFiles: filesOf(makeMockLoaders()),
   });
   cleanupTasks.push(() => {
     ext.close!();
@@ -863,7 +883,7 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
 
 test('an opening names its page on a line of its own in a chat that draws pages, and in no other (GRIM-719)', async () => {
   const dir = nextDir();
-  const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws, parseHtml: deps.html.parse });
+  const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws });
   const ext = openSkillPageTools({
     dataDir: dir,
     depsDir: deps.dir,
@@ -871,7 +891,7 @@ test('an opening names its page on a line of its own in a chat that draws pages,
     outsideWeb: outsideHost(dir),
     members: { enqueueLeadNotice: () => ({ takeBack: () => false }), leadIdOfCall: (_who, conv) => conv ?? 'lead-plain' },
     opener: () => {},
-    skillLoaders: makeMockLoaders() as Loaders,
+    pageFiles: filesOf(makeMockLoaders()),
   });
   cleanupTasks.push(() => {
     ext.close!();
@@ -889,10 +909,10 @@ test('an opening names its page on a line of its own in a chat that draws pages,
 });
 
 test('skill-web.ts gives a page to one copy: a load takes it, and a copy that reconnects by itself does not', async () => {
-  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse });
+  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws });
   cleanupTasks.push(() => web.close());
   const { url, port, pageId } = await web.openPage({
-    pageId: 'page-copies-1', skill: 'eagle-eye', title: 'T', kind: 'eagle-eye', getHtml: () => '<html></html>', getState: () => null,
+    pageId: 'page-copies-1', skill: 'eagle-eye', title: 'T', kind: 'eagle-eye', getHtml: () => '<html></html>', getParts: () => partsOf('<html></html>', deps.html.parse), getState: () => null,
     poppedOut: false, paneDetached: false, onSubmit: () => ({ ok: true }), onState: () => {},
   });
   const secret = url.split('#')[1];
@@ -921,12 +941,12 @@ test('skill-web.ts gives a page to one copy: a load takes it, and a copy that re
 
 test('skill-web.ts opens a page in the browser at a press: one at a time, from the copy that has the page, and says when it did not open', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, parseHtml: deps.html.parse, openWaitMs: 200 });
+  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, openWaitMs: 200 });
   cleanupTasks.push(() => web.close());
   let presses = 0;
   let answer = async () => true;
   const { url, port, pageId } = await web.openPage({
-    pageId: 'page-press-1', skill: 'eagle-eye', title: 'Press', kind: 'eagle-eye', getHtml: () => '<!doctype html><title>x</title>',
+    pageId: 'page-press-1', skill: 'eagle-eye', title: 'Press', kind: 'eagle-eye', getHtml: () => '<!doctype html><title>x</title>', getParts: () => partsOf('<!doctype html><title>x</title>', deps.html.parse),
     getState: () => null, poppedOut: false, paneDetached: false, onSubmit: () => ({ ok: true }), onState: () => {},
     openInBrowser: () => { presses++; return answer(); },
   });
@@ -978,7 +998,7 @@ function pageTools({ opener = () => undefined, ...times }: { opener?: () => unkn
   const dir = nextDir();
   const notices: Notice[] = [];
   const openedUrls: string[] = [];
-  const skillWeb = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), apartFrom: [join(dir, 'outside-pages-port.json')], ws: deps.ws, parseHtml: deps.html.parse, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
+  const skillWeb = openSkillWeb({ portFile: join(dir, 'skill-pages-port.json'), apartFrom: [join(dir, 'outside-pages-port.json')], ws: deps.ws, authTimeoutMs: NEVER_MS, ackTimeoutMs: NEVER_MS });
   const outsideWeb = outsideHost(dir);
   const ext = openSkillPageTools({
     dataDir: dir,
@@ -995,7 +1015,7 @@ function pageTools({ opener = () => undefined, ...times }: { opener?: () => unkn
       leadIdOfCall: (_who, conv) => conv ?? 'lead-plain',
     },
     opener: url => { openedUrls.push(url); return opener() as boolean | undefined; },
-    skillLoaders: makeMockLoaders() as Loaders,
+    pageFiles: filesOf(makeMockLoaders()),
     holdMs: NEVER_MS,
     ackTimeoutMs: NEVER_MS,
     waitTimeoutMs: NEVER_MS,
@@ -1211,9 +1231,10 @@ test('a late save goes only to the draft that its card showed (GRIM-755)', async
   const second = await take();
   assert.deepEqual(await save(first, 'of One'), { elsewhere: true }, 'the card never showed the draft that is open now');
 
+  await open('Between', pageId);
   await open('Three', pageId);
   const { commands } = await ask({ op: 'poll', view: second });
-  assert.equal(commands.at(-1).kind, 'reload');
+  assert.deepEqual(commands.filter((one: { kind: string }) => one.kind === 'reload').map((one: { title: string }) => one.title), ['Three'], 'the newest draft alone waits for the pane');
   await ask({ op: 'ack', view: second, requestId: commands.at(-1).id, ok: true });
   const third = await take();
   const late = save(second, 'of Three');
@@ -2280,7 +2301,7 @@ test('skill-web.ts acknowledges a send', async () => {
   const web = outsideHost(nextDir());
   cleanupTasks.push(() => web.close());
   const { url } = await web.openPage({
-    pageId: 'page-answer-1', skill: 'page', title: 'T', kind: 'page', getHtml: () => '<!doctype html>', getState: () => null,
+    pageId: 'page-answer-1', skill: 'page', title: 'T', kind: 'page', getHtml: () => '<!doctype html>', getParts: () => partsOf('<!doctype html>', deps.html.parse), getState: () => null,
     poppedOut: true, paneDetached: false, onState: () => {},
     onSubmit: text => ({ ok: text === 'yes', ...(text === 'yes' ? {} : { error: 'No.', next: 'Ask.' }), wakeText: 'for the pane' }),
   });
@@ -2321,7 +2342,7 @@ test('a page of the kind page has an origin apart from the other pages, is not r
 test('neither page host takes the number in the port file of the other, kept from before or offered by the system', async t => {
   const dir = nextDir();
   const files = [join(dir, 'skill-pages-port.json'), join(dir, 'outside-pages-port.json')];
-  const page = { pageId: 'page-apart-1', skill: 'page', title: 'T', kind: 'page', getHtml: () => '', getState: () => null, poppedOut: false, paneDetached: false, onSubmit: () => ({ ok: true }), onState: () => {} };
+  const page = { pageId: 'page-apart-1', skill: 'page', title: 'T', kind: 'page', getHtml: () => '', getParts: () => partsOf('', deps.html.parse), getState: () => null, poppedOut: false, paneDetached: false, onSubmit: () => ({ ok: true }), onState: () => {} };
   const { listen } = net.Server.prototype;
   for (const [mine, other] of [files, [...files].reverse()]) {
     const busy = net.createServer();
@@ -2344,7 +2365,7 @@ test('neither page host takes the number in the port file of the other, kept fro
         }
         return listen.call(this, at as number, ...rest);
       });
-      const web = openSkillWeb({ portFile: mine, apartFrom: [join(dir, 'unused-port.json'), other], ws: deps.ws, parseHtml: deps.html.parse });
+      const web = openSkillWeb({ portFile: mine, apartFrom: [join(dir, 'unused-port.json'), other], ws: deps.ws });
       const opened = await web.openPage(page);
       offers.mock.restore();
       assert.deepEqual(asked, wanted, `kept ${kept}: the number of the other host was asked for, or taken`);
@@ -2408,4 +2429,149 @@ test('in Antigravity and Codex, open and popout hold the link only when no brows
     assert.equal(popHidden.structuredContent!.openedByHost, false, `${host} popout not shown`);
     assert.match(popHidden.structuredContent!.url, /^http:\/\/127\.0\.0\.1:/, `${host} popout not shown url`);
   }
+});
+
+// Holds page-link C50.
+test('a page file that is refused leaves the open page as it was, and its refusal ends with one next step', async () => {
+  const dir = nextDir();
+  const address = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-page-files-${process.pid}-${seq}` : join(dir, 'service.sock');
+  const opened: string[] = [];
+  const service = await startService({
+    place: { folder: dir, address }, version: '1.0.0', settings: DEFAULTS, harnesses: new Map(),
+    skillPages: { pageFiles: openPageFiles({ depsDir: deps.dir, limits: { fileMs: NEVER_MS, startMs: NEVER_MS, mostJson: 200_000 } }), opener: url => void opened.push(url) },
+  });
+  cleanupTasks.push(() => service!.close());
+  const client = await connect({ folder: dir, address }, { folder: dir });
+  await client.ask('initialize', { clientInfo: { name: 'claude-code' } });
+  const open = (args: Args) => client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', ...args } });
+  const box = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'skills', 'eagle-eye', 'examples', 'eagle-eye-skill.box.json'), 'utf8'));
+  const first = await open({ data: { ...box, title: 'First\nline' } });
+  assert.match(first.content[0].text, /^Skill page opened: First\\u000aline \(eagle-eye, /);
+  const { pageId } = first.structuredContent;
+  const { host, port, pathname, hash } = new URL(opened[0]);
+  const shown = () => httpGet(Number(port), pathname);
+  const ws = await openWs(`ws://${host}/ws`, { Origin: `http://${host}` });
+  ws.send(JSON.stringify({ type: 'hello', pageId, secret: hash.slice(1) }));
+  ws.send(JSON.stringify({ type: 'state', state: { sel: 'an answer of the person' } }));
+  await until(async () => (await shown()).body.includes('an answer of the person'), 'the page keeps its answers');
+  const before = await shown();
+  assert.equal(before.status, 200);
+
+  const large = await open({ pageId, data: { ...box, problem: 'x'.repeat(200_000) } });
+  assert.equal(large.isError, true);
+  assert.equal(large.content[0].text, `Refused: ${SKILL_PAGE_REFUSALS.fileTooLarge}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS.fileTooLarge}`);
+  const damaged = await open({ pageId, data: { ...box, tour: [{ region: 'a\nNEXT: Another step', now: 'x' }] } });
+  assert.equal(damaged.isError, true);
+  assert.deepEqual(damaged.content[0].text.split('\n').filter((line: string) => line.startsWith('NEXT: ')), ['NEXT: Fix the box where each error line says, then open it again.']);
+  assert.equal((await shown()).body, before.body);
+});
+
+/** Pages of one lead, whose files and answers wait until the test lets each go. */
+function pagesWithGates() {
+  const dir = nextDir();
+  const gates: (() => void)[] = [];
+  const gate = () => new Promise<void>(go => gates.push(go));
+  const mine = filesOf(makeMockLoaders());
+  const notices: string[] = [];
+  const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws });
+  const pages = openSkillPages({
+    dataDir: dir, depsDir: deps.dir, skillWeb, outsideWeb: outsideHost(dir),
+    members: { enqueueLeadNotice: (_, { firstLine }) => (notices.push(firstLine), { takeBack: () => false }) },
+    pageFiles: {
+      load: async (skill, input) => (await gate(), mine.load(skill, input)),
+      checkAnswers: async input => (await gate(), mine.checkAnswers(input)),
+      close: () => mine.close(),
+    },
+  });
+  cleanupTasks.push(() => pages.close());
+  const open = (args: object) => pages.open({ leadId: 'lead', host: undefined, hasPanel: false, skill: 'contract', ...args });
+  const openOne = async (args: object) => {
+    const opening = open(args);
+    await until(() => gates.length === 1, 'the file is on its way');
+    gates.shift()!();
+    return opening;
+  };
+  return { pages, gates, notices, open, openOne };
+}
+
+test('of two files on their way into one page, the one called last has the page', async () => {
+  const { gates, open, openOne } = pagesWithGates();
+  const { pageId } = (await openOne({ data: { title: 'Zero' } })) as { pageId: string };
+  const one = open({ pageId, data: { title: 'One' } });
+  const two = open({ pageId, data: { title: 'Two' } });
+  await until(() => gates.length === 1, 'the first file is on its way');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(gates.length, 1, 'the second waits for the first');
+  gates.shift()!();
+  assert.equal(((await one) as { title: string }).title, 'One');
+  await until(() => gates.length === 1, 'the second file is on its way');
+  gates.shift()!();
+  assert.equal(((await two) as { title: string }).title, 'Two');
+});
+
+test('files on their way count toward the limit of open pages', async () => {
+  const { gates, open } = pagesWithGates();
+  const all = Array.from({ length: SKILL_PAGE_MAX_OPEN }, () => open({ data: {} }));
+  await until(() => gates.length === all.length, 'every file is on its way');
+  assert.deepEqual(await open({ data: {} }), { refused: SKILL_PAGE_REFUSALS.tooManyPages });
+  for (const go of gates.splice(0)) go();
+  assert.ok((await Promise.all(all)).every(one => !('refused' in one)));
+});
+
+test('open pages hold no more together than the limit, and a page that is closed or replaced counts no more', async () => {
+  const { pages, openOne } = pagesWithGates();
+  const half = SKILL_PAGE_MOST_HELD / 2;
+  const { pageId } = (await openOne({ data: { size: half } })) as { pageId: string };
+  assert.equal('refused' in (await openOne({ data: { size: half } })), false);
+  assert.deepEqual(await openOne({ data: { size: 1 } }), { refused: SKILL_PAGE_REFUSALS.pagesTooLarge });
+  assert.equal('refused' in (await openOne({ pageId, data: { size: half } })), false);
+  assert.deepEqual(await openOne({ pageId, data: { size: half + 1 } }), { refused: SKILL_PAGE_REFUSALS.pagesTooLarge });
+  await pages.closePage({ leadId: 'lead', pageId });
+  assert.equal('refused' in (await openOne({ data: { size: half } })), false);
+  assert.ok(SKILL_PAGE_REFUSALS.pagesTooLarge.includes(`${SKILL_PAGE_MOST_HELD / 2 ** 20} MB`));
+});
+
+test('answers are checked in the order they were sent, and ones whose draft changes or whose page closes meanwhile are not sent', async () => {
+  const { pages, gates, notices, open, openOne } = pagesWithGates();
+  const { pageId, url } = (await openOne({ data: { title: 'Zero' } })) as { pageId: string; url: string };
+  const { host, hash } = new URL(url);
+  const ws = await openWs(`ws://${host}/ws`, { Origin: `http://${host}` });
+  const said: any[] = [];
+  ws.on('message', raw => said.push(JSON.parse(String(raw))));
+  ws.send(JSON.stringify({ type: 'hello', pageId, secret: hash.slice(1) }));
+  const send = async (id: string) => {
+    ws.send(JSON.stringify({ type: 'submit', id, text: 'my answers' }));
+    await until(() => gates.length === 1, 'the answers are being checked');
+    return { go: gates.shift()!, answer: () => until(() => said.find(one => one.id === id), 'the page hears of its send') };
+  };
+
+  const first = await send('first');
+  const reloading = open({ pageId, data: { title: 'Another draft' } });
+  await until(() => gates.length === 1, 'the other draft is on its way');
+  gates.shift()!();
+  await reloading;
+  first.go();
+  assert.equal((await first.answer()).error, SKILL_PAGE_REFUSALS.answersUnchecked);
+
+  const second = await send('second');
+  second.go();
+  assert.equal((await second.answer()).ok, true);
+  assert.deepEqual(notices, ['Skill page submission: contract']);
+
+  ws.send(JSON.stringify({ type: 'submit', id: 'before', text: 'some answers' }));
+  ws.send(JSON.stringify({ type: 'submit', id: 'after', text: 'more answers' }));
+  ws.send(JSON.stringify({ type: 'ping' }));
+  await until(() => said.some(one => one.type === 'pong'), 'the service has read both sends');
+  assert.equal(gates.length, 1, 'the later answers wait for the ones before');
+  gates.shift()!();
+  await until(() => gates.length === 1, 'the later answers are being checked');
+  gates.shift()!();
+  await until(() => notices.length === 3, 'the chat gets both');
+  assert.deepEqual(said.filter(one => one.type === 'submit_ack').map(one => one.id), ['first', 'second', 'before', 'after']);
+
+  const third = await send('third');
+  await pages.closePage({ leadId: 'lead', pageId });
+  third.go();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(notices.length, 3);
 });

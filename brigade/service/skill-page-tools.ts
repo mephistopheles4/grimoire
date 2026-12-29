@@ -11,6 +11,8 @@ import { isClaudeThatDraws, getsSkillPages, deliversIntoChat } from './leads.ts'
 import type { Args, Caller, Members } from './members.ts'
 import { OWN_STATE, READS_ONLY } from './panel-tools.ts'
 import {
+  escapeControlSingleLine,
+  escapeUntrustedBody,
   openSkillPages,
   SKILL_KINDS,
   type SkillPages,
@@ -201,9 +203,9 @@ function cardOf(meta: unknown): string | undefined {
   return typeof id === 'string' && id ? id : undefined
 }
 
-function errorResult(refused: string): ExtraToolCallResult {
+function errorResult(refused: string, next?: string): ExtraToolCallResult {
   return {
-    content: [{ type: 'text', text: refusalText({ refused }) }],
+    content: [{ type: 'text', text: refusalText({ refused, next }) }],
     isError: true,
     includeInbox: true,
   }
@@ -436,7 +438,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
           surface: args.surface,
           pageId: args.pageId,
         })
-        if ('refused' in res && typeof res.refused === 'string') return errorResult(res.refused)
+        if ('refused' in res && typeof res.refused === 'string') return errorResult(res.refused, 'next' in res ? res.next : undefined)
 
         let vouchSentence: string | undefined
         if (pageOf(who.host)?.needsCode) {
@@ -445,8 +447,8 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
         const url = getsSkillPages(who) && res.isShown ? undefined : res.url
         const surfaceNote = url ? `surface=${res.surface}, url=${url}` : `surface=${res.surface}`
         const lines = [
-          `${res.reloaded ? 'Skill page reloaded' : 'Skill page opened'}: ${res.title} (${res.skill}, pageId=${res.pageId}, ${surfaceNote}).`,
-          res.summary,
+          `${res.reloaded ? 'Skill page reloaded' : 'Skill page opened'}: ${escapeControlSingleLine(res.title)} (${res.skill}, pageId=${res.pageId}, ${surfaceNote}).`,
+          escapeUntrustedBody(res.summary),
         ]
         if (vouchSentence) {
           lines.push(`Codex delivery sentence (paste once if not yet vouched): ${vouchSentence}`)

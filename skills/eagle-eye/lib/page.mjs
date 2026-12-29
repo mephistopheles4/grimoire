@@ -4,7 +4,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const libDir = dirname(fileURLToPath(import.meta.url));
@@ -18,15 +19,41 @@ const KINDS = new Set(['conf', 'req']);
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 const TOUR_KEYS = new Set(['region', 'now', 'set', 'open', 'view']);
 
+// A line for a terminal or a chat stays one line, and shows what it would otherwise hide.
+const UNSAFE = /[\p{Cc}\p{Default_Ignorable_Code_Point}\u2028\u2029]/gu;
+const LINE = 2000;
+const unit = n => `\\u${n.toString(16).padStart(4, '0')}`;
+const printable = text => {
+  const line = String(text);
+  return line.slice(0, LINE).replace(UNSAFE, c => [...Array(c.length).keys()].map(i => unit(c.charCodeAt(i))).join('')) + (line.length > LINE ? '…' : '');
+};
+
+// The error's own message carries the full path and a piece of the file.
+const named = file => {
+  const home = homedir();
+  if (!home || !isAbsolute(file)) return file;
+  const fold = process.platform === 'win32' ? t => t.toLowerCase().replaceAll('/', '\\') : t => t;
+  return fold(file).startsWith(fold(home + sep)) ? `~${file.slice(home.length)}` : file;
+};
+const whyUnread = e => {
+  if (!(e instanceof SyntaxError)) return e.code || e.name;
+  const at = /\(line (\d+) column (\d+)\)/.exec(e.message);
+  return `not valid JSON${at ? `, at line ${at[1]} column ${at[2]}` : ''}`;
+};
+
 export function validateBox(box) {
   const errors = [], warnings = [];
-  const err = m => errors.push(m), warn = m => warnings.push(m);
+  const err = m => errors.push(printable(m)), warn = m => warnings.push(printable(m));
   if (!box || typeof box !== 'object' || Array.isArray(box)) return { errors: ['box is not an object'], warnings };
   const pending = [{ v: box, up: null, seg: '' }];
-  const spell = n => { const segs = []; for (; n && n.up; n = n.up) segs.unshift(n.seg); return segs.join('').replace(/^\./, '') || 'box'; };
+  // The first steps say where it is; a longer path would fill the refusal.
+  const spell = n => { const segs = []; for (; n && n.up; n = n.up) segs.push(n.seg); const more = segs.length > 12; return segs.reverse().slice(0, 12).join('').replace(/^\./, '') + (more ? '…' : '') || 'box'; };
   while (pending.length) {
     const n = pending.pop();
-    if (Object.hasOwn(n.v, '__proto__')) err(`${spell(n)}: a key named "__proto__" is refused — the page would read it as a prototype, not a field`);
+    if (Object.hasOwn(n.v, '__proto__')) {
+      err(`${spell(n)}: a key named "__proto__" is refused — the page would read it as a prototype, not a field`);
+      return { errors, warnings };
+    }
     const list = Array.isArray(n.v);
     for (const [k, x] of Object.entries(n.v).reverse())
       if (x && typeof x === 'object') pending.push({ v: x, up: n, seg: list ? `[${k}]` : `.${/^[A-Za-z0-9_-]{1,64}$/.test(k) ? k : '(a key not printed)'}` });
@@ -147,7 +174,7 @@ export function formatFindings(box, code) {
   try {
     parsed = EagleEye.parseSel(box, code);
   } catch (e) {
-    return { ok: false, error: `--sel: ${e.message}`, next: 'Copy the restore code again from the page, with its eagle-eye: prefix.' };
+    return { ok: false, error: printable(`--sel: ${e.message}`), next: 'Copy the restore code again from the page, with its eagle-eye: prefix.' };
   }
   const { sel, touched } = parsed;
   const r = EagleEye.analyse(box, sel, touched);
@@ -159,7 +186,7 @@ export function formatFindings(box, code) {
   r.conflicts.forEach(e => L.push(`  conflict: ${optById[e.from].dim.name}: ${optById[e.from].short || optById[e.from].label} vs ${optById[e.to].dim.name}: ${optById[e.to].short || optById[e.to].label} — ${e.why} [${e.tier}]`));
   r.unmet.forEach(e => L.push(`  not met: ${optById[e.from].dim.name} requires ${optById[e.to].dim.name}: ${optById[e.to].short || optById[e.to].label} — ${e.why} [${e.tier}]`));
   r.moves.filter(m => m.kind !== 'row not opened').forEach(m => L.push(`  ${m.kind}: ${strip(m.text)}`));
-  return { ok: true, text: L.join('\n'), analysis: r };
+  return { ok: true, text: L.map(printable).join('\n'), analysis: r };
 }
 
 function readAssets() {
@@ -202,14 +229,14 @@ export async function loadPageInput({ sourcePath, data, title, sel } = {}) {
     try {
       box = JSON.parse(readFileSync(sourcePath, 'utf8'));
     } catch (e) {
-      return { ok: false, error: `cannot read ${sourcePath}: ${e.message}`, next: 'Name a box file that holds JSON, or fix its JSON where it says.' };
+      return { ok: false, error: printable(`cannot read ${named(sourcePath)}: ${whyUnread(e)}`), next: 'Name a box file that is there and holds JSON, or fix its JSON.' };
     }
   } else if (data !== undefined) {
     if (typeof data === 'string') {
       try {
         box = JSON.parse(data);
       } catch (e) {
-        return { ok: false, error: `data is not valid JSON: ${e.message}`, next: 'Pass a valid box object or JSON string.' };
+        return { ok: false, error: printable(`data is not valid JSON: ${e.message}`), next: 'Pass a valid box object or JSON string.' };
       }
     } else if (data && typeof data === 'object' && !Array.isArray(data)) {
       box = data;
@@ -236,7 +263,7 @@ export async function loadPageInput({ sourcePath, data, title, sel } = {}) {
   const templateHtml = renderStaticHtml({ data: box, title: finalTitle });
   const keySeed = sourcePath !== undefined ? resolve(sourcePath) : String(box.title);
   const stateKey = `eagle-eye-${createHash('sha256').update(keySeed, 'utf8').digest('hex').slice(0, 16)}`;
-  const summary = `${finalTitle} — ${stats.dims} decisions, ${stats.opts} options, ${stats.edges} edges (${stats.argued} argued), ${stats.strawmen} strawmen\n${findingsRes.text}`;
+  const summary = `ok: ${printable(finalTitle)} — ${stats.dims} decisions, ${stats.opts} options, ${stats.edges} edges (${stats.argued} argued), ${stats.strawmen} strawmen\n${findingsRes.text}`;
 
   return {
     ok: true,

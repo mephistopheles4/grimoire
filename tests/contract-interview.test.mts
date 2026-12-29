@@ -840,6 +840,44 @@ test('Interview.markdownParts reads GFM constructs into safe parts and maps head
   assert.equal(parts[11].kids[1].isHead, false);
 });
 
+test('Interview.readMarkdown lists what its parts do not show, and nothing when they show the whole text', () => {
+  const marked = createRequire(import.meta.url)(join(root, 'skills', 'contract', 'assets', 'marked.umd.js'));
+  const leftOf = (...lines: string[]) => Interview.readMarkdown(marked, lines.join('\n')).left;
+  assert.deepEqual(leftOf('```js run "all"', 'x', '```'), [['code block label', 'js run "all"']]);
+  assert.deepEqual(leftOf('See [Guide](https://example.org/a "the title") now.'), [['link title', 'the title']]);
+  assert.deepEqual(leftOf('![Plan](https://example.org/p.png "wide")'), [['image address', 'https://example.org/p.png'], ['image title', 'wide']]);
+  assert.deepEqual(leftOf('| A | B |', '| --- | --- |', '| 1 | 2 | three | `a\\|b` |', '| 1 |', '| 1 \\| 2 | 3 |'), [['table cell past the last column', 'three'], ['table cell past the last column', '`a\\|b`']]);
+  assert.deepEqual(leftOf('- one', '  > ![P](p.png)'), [['image address', 'p.png']]);
+  assert.deepEqual(leftOf('# A', '', '**b** <!-- c --> [d](https://example.org) [e][f]', '', '[f]: https://example.org/f "shown"', '', '```', 'x', '```', '', '| A | B |', '| --- | --- |', '| 1 | 2 |'), []);
+  assert.deepEqual(leftOf('1. a', '7. b', '3. c'), [['list number', '7']]);
+  assert.deepEqual([leftOf('3. a', '4. b'), leftOf('1. a', '1. b')], [[], []]);
+  assert.equal(Interview.readMarkdown(marked, '0. a\n1. b').parts[0].start, 0);
+});
+
+test('Interview.readMarkdown shows the code of a character that nobody sees, wherever it stands', () => {
+  const marked = createRequire(import.meta.url)(join(root, 'skills', 'contract', 'assets', 'marked.umd.js'));
+  const { parts, left } = Interview.readMarkdown(marked, 'a&#8203;b **&#x202e;c** &#233; ![d&#x200B;](e.png "f&#173;") [g](h "&#xE0041;i")');
+  const all = JSON.stringify([parts, left]);
+  assert.doesNotMatch(all, /[\p{Default_Ignorable_Code_Point}\p{Bidi_Control}]/u);
+  for (const code of ['a&#x200b;b', '&#x202e;c', 'é']) assert.ok(all.includes(code), `${code} in ${all}`);
+});
+
+test('the change list names what the preview did not show of a text agreed as drafted', () => {
+  const marked = createRequire(import.meta.url)(join(root, 'skills', 'contract', 'assets', 'marked.umd.js'));
+  const draft = JSON.parse(readFileSync(join(root, 'skills', 'contract', 'examples', 'release-notes.interview.json'), 'utf8'));
+  const example = Object.values<Clause[]>(draft.parts).flat().find(one => one.id === 'example')!;
+  const changesOf = (text: string) => {
+    example.fields.text = text;
+    const block = Interview.blockOf(draft, kinds, hashes, { answers: new Map([['example', { fields: { text } }]]), edits: [] });
+    return Interview.readBack(block, draft, kinds, { markdown: marked }).changes;
+  };
+  assert.deepEqual(changesOf('```js\nx\n```'), ['  good/example agreed as drafted; marked Confirmed', '    good/example text: its preview did not show code block label "js"']);
+  assert.deepEqual(changesOf('- **x**'), ['  good/example agreed as drafted; marked Confirmed']);
+  const [, many] = changesOf(['| A |', '| --- |', `| 1 | ${'x | '.repeat(25)}`].join('\n'));
+  assert.equal(many.split('table cell past the last column "x"').length - 1, 20);
+  assert.match(many, /; and \d+ more$/);
+});
+
 test('Interview.markdownParts treats raw HTML, links, and images strictly as non-executing data', () => {
   const marked = createRequire(import.meta.url)(join(root, 'skills', 'contract', 'assets', 'marked.umd.js'));
   const md = { lexer: marked.lexer, Tokenizer: marked.Tokenizer };

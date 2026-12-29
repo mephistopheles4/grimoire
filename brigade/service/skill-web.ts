@@ -9,7 +9,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { dirname } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { assembleSkillPageBrowser } from '../pages/assemble.ts'
-import type { HtmlModule, WsModule, WsWebSocket } from './mcp-types.ts'
+import type { PageParts } from '../pages/page-parts.ts'
+import type { WsModule, WsWebSocket } from './mcp-types.ts'
 import { SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from './words.ts'
 
 export const SKILL_WEB_MAX_PAYLOAD = 1024 * 1024 // 1 MiB
@@ -40,6 +41,8 @@ export type BrowserPageRegistration = {
   title: string
   kind: string
   getHtml: () => string
+  /** What the worker found in that HTML. */
+  getParts: () => PageParts
   getState: () => unknown
   poppedOut: boolean
   paneDetached: boolean
@@ -68,7 +71,6 @@ export type SkillWebOptions = {
   /** The port files of the pages this host shares no origin with: a number in them is never taken. */
   apartFrom?: readonly string[]
   ws: WsModule
-  parseHtml: HtmlModule['parse']
   authTimeoutMs?: number
   ackTimeoutMs?: number
   openWaitMs?: number
@@ -195,7 +197,7 @@ export function openSkillWeb(options: SkillWebOptions): SkillWeb {
       savedState: entry.getState(),
       poppedOut: entry.poppedOut,
       paneDetached: entry.paneDetached,
-    }, options.parseHtml)
+    }, entry.getParts())
     setSecurityHeaders(res, cspHeader)
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
     res.end(html)
