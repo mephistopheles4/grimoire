@@ -129,10 +129,10 @@ function dismissIn(snapshot: Snapshot, { cards, isDismissed }: Dismiss) {
 }
 
 /** An answer in the server's place, or none to leave the request to the stand-in. */
-type Answers = (path: string) => { status?: number; body?: unknown } | undefined;
+type Answers = (path: string, body?: unknown) => { status?: number; body?: unknown } | undefined;
 /** How a test opens the page, beside what the stand-in takes. */
 type PageOptions = Omit<Partial<Parameters<typeof openDocument>[0]>, 'script' | 'roots' | 'data'> & {
-  host?: string; isSilent?: boolean; isText?: boolean; answers?: Answers; copied?: string[]; hash?: string; kept?: Map<string, string>; trail?: Trail;
+  host?: string; isSilent?: boolean; isText?: boolean; answers?: Answers; copied?: string[]; hash?: string; kept?: Map<string, string>; inBrowser?: Map<string, string>; trail?: Trail;
 };
 /** What `panel_next_wake` answers: a note for the chat, why there is none, or the end of them. */
 type Wake = { wake?: { id: string; text: string }; refused?: string; hasEnded?: boolean; drop?: string[] };
@@ -143,7 +143,7 @@ type Page = Awaited<ReturnType<typeof openPage>>;
  * With `answers` it is the page for a browser, whose every request `answers(path)` may answer
  * with `{ status, body }` in the server's place. `app.posts` then holds what it sent.
  */
-async function openPage(changes: Partial<Snapshot> = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, copied, hash = '#the-code', kept = new Map(), trail = trailOf(), ...options }: PageOptions = {}) {
+async function openPage(changes: Partial<Snapshot> = {}, { host = 'antigravity', isSilent = false, tools = {}, answers, copied, hash = '#the-code', kept = new Map(), inBrowser = new Map(), trail = trailOf(), ...options }: PageOptions = {}) {
   const snapshot = snapshotOf(changes);
   const around = (window: any, app: any) => {
     const call = async ({ tool, inputs }: { tool: string; inputs: Record<string, unknown> }) => {
@@ -151,17 +151,18 @@ async function openPage(changes: Partial<Snapshot> = {}, { host = 'antigravity',
       const given = await app.tools[tool](inputs);
       return typeof given === 'string' ? { refused: `Refused: ${given}.` } : { data: given };
     };
-    Object.assign(app, { posts: [], addresses: [] });
+    Object.assign(app, { posts: [], addresses: [], reloads: 0 });
     Object.assign(window, {
-      sessionStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: string) => kept.set(name, value), clear: () => kept.clear() },
+      sessionStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: string) => kept.set(name, value), clear: () => kept.clear(), removeItem: (name: string) => void kept.delete(name) },
+      localStorage: { getItem: (name: string) => inBrowser.get(name) ?? null, setItem: (name: string, value: string) => inBrowser.set(name, value), removeItem: (name: string) => void inBrowser.delete(name) },
       ...(copied ? { navigator: { platform: 'Win32', clipboard: { writeText: async (text: string) => void copied.push(text) } } } : {}),
-      location: { hash }, history: trail.on(window, app), AbortSignal: { timeout: (patience: number) => ({ patience }) },
+      location: { hash, reload: () => void app.reloads++ }, history: trail.on(window, app), AbortSignal: { timeout: (patience: number) => ({ patience }) },
       fetch: async (path: string, { headers, body, ...options }: { headers: { Authorization?: string }; body: string; keepalive?: boolean; signal: { patience: number } }) => {
         assert.equal(app.addresses[0], '/', 'the code is out of the address before anything is sent');
         app.posts.push({ path, token: headers.Authorization, body: JSON.parse(body), keepalive: options.keepalive });
         if (path === '/call') assert.equal(options.signal.patience, 30_000);
-        const { status = 200, body: given } = answers!(path) ?? { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : await call(JSON.parse(body)) };
-        return { status, ok: status === 200, json: async () => structuredClone(given), text: async () => given };
+        const { status = 200, body: given } = answers!(path, JSON.parse(body)) ?? { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : await call(JSON.parse(body)) };
+        return { status, ok: status >= 200 && status < 300, json: async () => structuredClone(given), text: async () => given };
       },
     });
   };
@@ -2407,6 +2408,38 @@ async function openInBrowser(changes: Partial<Snapshot> = {}, answers: Answers =
   return opened;
 }
 
+// --- the page on Brigade's kept port (ADR 0103) ---
+
+// Holds brigade-panel C106.
+test('GRIM-850: on the kept port a window that closes says so with its token, and one on a free port does not', async () => {
+  const beside = await openInBrowser({}, path => (path === '/leave' ? { status: 204 } : undefined), { isOnKeptPort: true });
+  await beside.send('pagehide');
+  assert.deepEqual(beside.app.posts.at(-1), { path: '/leave', token: 'Bearer the-token', body: {}, keepalive: true });
+  const alone = await openInBrowser();
+  await alone.send('pagehide');
+  assert.equal(alone.app.posts.some(({ path }: { path: string }) => path === '/leave'), false);
+});
+
+// Holds brigade-panel C190.
+test("GRIM-850: a tab whose link the service refused never sends the browser's key, also when it is loaded again or another window keeps one", async () => {
+  const kept = new Map<string, string>();
+  const inBrowser = new Map([['key', 'k'.repeat(43)]]);
+  const isRefused: Answers = () => ({ status: 401 });
+  const linked = await openInBrowser({}, isRefused, { isOnKeptPort: true, kept, inBrowser });
+  await linked.passed(10_000);
+  await linked.send('storage', { key: 'key', newValue: 'n'.repeat(43) });
+  assert.equal(linked.app.reloads, 0);
+  const again = await openInBrowser({}, isRefused, { isOnKeptPort: true, kept, inBrowser, hash: '' });
+  await again.passed(10_000);
+  assert.match(again.seen(), ENDED);
+  assert.deepEqual([...linked.app.posts, ...again.app.posts].map(({ path, body }: any) => [path, body]), [['/sign-in', { code: 'the-code' }]]);
+  // The control: a tab that no link opened sends it, and hears of the next one.
+  const plain = await openInBrowser({}, isRefused, { isOnKeptPort: true, inBrowser, hash: '' });
+  assert.deepEqual(plain.app.posts[0].body, { key: 'k'.repeat(43), take: false });
+  await plain.send('storage', { key: 'key', newValue: 'n'.repeat(43) });
+  assert.equal(plain.app.reloads, 1);
+});
+
 test('Open in browser: the app\'s page has the button where the service can open one, and says what came of it', async () => {
   for (const changes of [{}, { fallbackMode: true, leads: LIVE }]) assert.equal((await openPage(changes)).find('Open in browser'), undefined);
   const { app, press, seen, callsOf } = await openPage({ canOpenBrowser: true });
@@ -2725,7 +2758,7 @@ async function openOnPhone({ kept = new Map(), hash = '', answers }: { kept?: Ma
         fetch: async (path: string, { headers, body }: { headers: Record<string, string>; body: string }) => {
           posts.push({ path, key: headers['X-Grimoire-Phone'], body: JSON.parse(body) });
           const { status = 200, body: given } = answers(path, JSON.parse(body), headers['X-Grimoire-Phone']) ?? { body: { data: { ...snapshot, activeLead: LEAD } } };
-          return { status, ok: status === 200, json: async () => structuredClone(given) };
+          return { status, ok: status >= 200 && status < 300, json: async () => structuredClone(given) };
         },
       });
     },
