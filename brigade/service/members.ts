@@ -242,6 +242,8 @@ type CardFigures = {
   now?: LiveActivity
   stage?: string
   waitsOnRun?: boolean
+  /** When it last called its model, as far as the service knows: its cache stays warm from then. */
+  calledModelAt?: number
 }
 
 type Member = {
@@ -298,6 +300,8 @@ type Member = {
   isTurnPaused?: boolean
   /** When its turn under way began. */
   turnAt?: number
+  /** When its last turn ended, which a restart and a resume keep (brigade-service C200). Missing when that is not known. */
+  turnEndedAt?: number
   /** What its lead was last told of each kind of problem (brigade-service C94 and C105 to C107). */
   tellings: { [kind in ProblemKind]?: Telling }
   /** When it last showed a sign of work. */
@@ -982,6 +986,22 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
 
   // --- a member's life ---
 
+  /** Keeps when its last turn ended, or that this is not known any more. */
+  function endTurn(member: Member, at: number | undefined): void {
+    member.turnEndedAt = at
+    files.saveTurnEnd(member.record.id, at)
+  }
+
+  /**
+   * When it last called its model, or undefined when the service cannot know (brigade-service C200): it had no turn, its
+   * last one was not kept, or the owner has it in a terminal. `stateAt` is no such time: a resume and a hand-back set it too.
+   */
+  function calledModelAt(member: Member): number | undefined {
+    if (isWithOwner(member)) return undefined
+    const { record, goesIdle, turnEndedAt } = member
+    return record.state === 'working' || (record.state === 'waiting' && !goesIdle) ? record.stateAt : turnEndedAt
+  }
+
   // `isTold` when its lead has a note that says more than a wake for a failed member would.
   function move(member: Member, state: State, reason?: FailedReason, isCompaction = false, isTold = false): void {
     const { record } = member
@@ -995,6 +1015,11 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       clearTimeout(member.deadline)
     }
     const prevState = record.state
+    const wasInTurn = prevState === 'working' || (prevState === 'waiting' && !member.goesIdle)
+    // A turn that an earlier run of the service began ended with that run, unless its end was kept: then a request alone still waited.
+    if (wasInTurn && state !== 'working' && state !== 'waiting') endTurn(member, member.turnAt === undefined ? (member.turnEndedAt ?? record.heartbeat) : Date.now())
+    // What is kept is always the end of the newest turn.
+    else if (state === 'working' && prevState !== 'waiting') endTurn(member, undefined)
     record.state = state
     if (state === 'idle') member.turnNews = member.turnMessages = member.isTurnPaused = undefined
     record.stateAt = Date.now()
@@ -1611,6 +1636,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       if (member.stopping) return
       if (member.asks.length === 0 || state === 'done') return move(member, state, undefined, isCompaction)
       // A turn can end, or begin, while a request waits. The request stays, and the member takes the new state once it is answered.
+      if (state === 'idle' && !member.goesIdle) endTurn(member, Date.now())
       member.goesIdle = state === 'idle'
       if (state === 'idle') member.turnNews = member.turnMessages = member.pausedNow = member.isTurnPaused = undefined
     },
@@ -1938,7 +1964,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (!isResuming && (!isLive(record) || member.stopping)) return { refused: REFUSALS.ended }
     if (!isResuming && !member.starting) return { refused: REFUSALS.notHeld }
     const isCallerMember = who.member !== undefined
-    const cold = !isResuming && !owner && coldRefusal({ to: 'member', message }, [{ name: 'member', status: record.state, updatedAt: record.stateAt }], Date.now(), isCallerMember)
+    const cold = !isResuming && !owner && coldRefusal({ to: 'member', message }, [{ name: 'member', status: record.state, updatedAt: calledModelAt(member) ?? record.stateAt }], Date.now(), isCallerMember)
     if (cold) return { refused: REFUSALS.cold, ...(isCallerMember ? { next: COLD_PEER_NEXT } : {}) }
     if (member.held.length >= settings.maxHeld) return { refused: REFUSALS.held }
     const isLead = !owner && (steers(who, member) || leads(who, member))
@@ -3613,6 +3639,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       member.goesIdle = undefined
       delete record.request
     }
+    // The owner's turns in the terminal call the model too, and the service does not see them.
+    endTurn(member, undefined)
     record.state = 'stopped'
     if (wasLive) record.stateAt = Date.now()
     delete record.reason
@@ -3950,6 +3978,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   const carriedUnder = new Map(carried?.members.map(one => [one.id, one.lead]) ?? [])
   for (const record of files.load()) {
     const member = add(record)
+    member.turnEndedAt = files.turnEnd(record.id)
     // A request saved before GRIM-209.
     if (record.request) {
       const { input, harness, deadline, lines, digest } = record.request
@@ -4080,6 +4109,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       }
       return {
         ...member.figures,
+        calledModelAt: calledModelAt(member),
         ...(member.now !== undefined ? { now: member.now } : {}),
         ...(waitsOnRun(member) ? { waitsOnRun: true } : {}),
         ...(member.stage !== undefined ? { stage: member.stage } : {}),

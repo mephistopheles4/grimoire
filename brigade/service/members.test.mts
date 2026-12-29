@@ -2310,16 +2310,18 @@ test('brigade-service C36: the messages go with the record, 30 days after the en
   await run(lead, 'ended');
   await run(lead, 'lives');
   for (const name of ['ended', 'lives']) harness.members.get(name)!.events.text('Said.');
+  for (const name of ['ended', 'lives']) harness.members.get(name)!.events.state('working');
   harness.members.get('ended')!.events.failed('ended', 'why');
   harness.members.get('lives')!.events.state('idle');
-  // What each started on goes with it too, and so does one whose record an older copy removed (brigade-service C171).
+  // What each started on and the end of its last turn go with it too, and so do those whose record an older copy removed (brigade-service C171 and C200).
   for (const name of ['ended', 'lives']) harness.members.get(name)!.events.choices({ model: 'opus' });
-  writeFileSync(join(at.folder, 'choices', `${'f'.repeat(32)}.json`), '{}');
+  for (const folder of ['choices', 'turns']) writeFileSync(join(at.folder, folder, `${'f'.repeat(32)}.json`), '{}');
+  assert.equal(readdirSync(join(at.folder, 'turns')).length, 3);
   const files = (of = 'messages') => readdirSync(join(at.folder, of)).sort();
   assert.deepEqual(files(), [recordOf('ended').id, recordOf('lives').id].map(id => `${id}.json`).sort());
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 31 * DAY });
   await lead.call('status');
-  for (const folder of ['messages', 'choices']) assert.deepEqual(files(folder), [`${recordOf('lives').id}.json`], folder);
+  for (const folder of ['messages', 'choices', 'turns']) assert.deepEqual(files(folder), [`${recordOf('lives').id}.json`], folder);
 });
 
 // Holds brigade-service C23.

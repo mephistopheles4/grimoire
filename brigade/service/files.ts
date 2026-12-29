@@ -191,6 +191,10 @@ export type Files = {
   saveChoices(id: string, choices: Choices): void
   /** What it started on, or undefined when that was not kept or cannot be read. */
   choices(id: string): Choices | undefined
+  /** Keeps when a member's last turn ended, or forgets it, in a file of its own as the choices are. */
+  saveTurnEnd(id: string, at: number | undefined): void
+  /** When its last turn ended, or undefined when that is not known. */
+  turnEnd(id: string): number | undefined
   started(line: StartLine): void
   /** Logs that something failed: what, for which member, and the problem's kind, text, code and place in this code, with what its program wrote last (./processes.ts). */
   error(what: string, problem: unknown, member?: string): void
@@ -215,6 +219,8 @@ const isResumes = shape({
 
 const isChoices = shape({ 'model?': v => typeof v === 'string' && MODEL.test(v), 'effort?': v => EFFORTS.includes(v as string) })
 
+const isTurnEnd = shape({ at: count })
+
 /** The most of a problem's text that a line of the service log keeps: its end, where a program says why. */
 const MAX_LOGGED = 4000
 
@@ -231,12 +237,14 @@ export function openFiles(folder: string, hasHeard: (member: string) => boolean 
   const records = join(folder, 'records')
   const said = join(folder, 'messages')
   const chosen = join(folder, 'choices')
+  const turns = join(folder, 'turns')
   const startLog = join(folder, 'start.log')
   const resumes = join(folder, 'resume.json')
   const serviceLog = join(folder, 'service.log')
   mkdirSync(records, { recursive: true })
   mkdirSync(said, { recursive: true })
   mkdirSync(chosen, { recursive: true })
+  mkdirSync(turns, { recursive: true })
 
   function append(path: string, line: object): void {
     try {
@@ -320,6 +328,23 @@ export function openFiles(folder: string, hasHeard: (member: string) => boolean 
         return undefined
       }
     },
+    saveTurnEnd(id, at) {
+      const path = join(turns, `${id}.json`)
+      try {
+        if (at === undefined) rmSync(path, { force: true })
+        else writeFileSync(path, JSON.stringify({ at }))
+      } catch (problem) {
+        error('turn end', problem, id)
+      }
+    },
+    turnEnd(id) {
+      try {
+        const kept = JSON.parse(readFileSync(join(turns, `${id}.json`), 'utf8'))
+        return isTurnEnd(kept) ? (kept.at as number) : undefined
+      } catch {
+        return undefined
+      }
+    },
     started: line => append(startLog, line),
     error,
     noted: line => append(serviceLog, line),
@@ -327,9 +352,9 @@ export function openFiles(folder: string, hasHeard: (member: string) => boolean 
       dropOldLines(startLog)
       dropOldLines(serviceLog)
       const old = load().filter(record => !isLive(record) && record.stateAt < Date.now() - KEPT_MS)
-      for (const { id } of old) for (const place of [said, chosen, records]) rmSync(join(place, `${id}.json`), { force: true })
-      // An older copy of the service prunes a record and leaves this file.
-      for (const file of readdirSync(chosen)) if (!existsSync(join(records, file))) rmSync(join(chosen, file), { force: true })
+      for (const { id } of old) for (const place of [said, chosen, turns, records]) rmSync(join(place, `${id}.json`), { force: true })
+      // An older copy of the service prunes a record and leaves these files.
+      for (const place of [chosen, turns]) for (const file of readdirSync(place)) if (!existsSync(join(records, file))) rmSync(join(place, file), { force: true })
       return old.map(({ id }) => id)
     },
     saveResumes(members) {
