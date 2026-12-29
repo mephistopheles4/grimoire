@@ -24,7 +24,7 @@ import { tally } from '../reminder.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { shared } from './state.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { hostTold, sessionIo, where } from './host.ts'
+import { sessionIo, where } from './host.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { offered } from './level.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -124,8 +124,6 @@ async function startRun($: EngineInterface, i: StartRequest, leadId: string, con
     tried: [...attempted],
     isComplete: sessions !== undefined && sessions.complete && !sessions.fileGone,
   }
-  // Nothing is asked of the service while the host can't be told (`hostTold`, host.ts).
-  if (!(await hostTold($))) return refuseStart('host: the host could not be told, so no program is looked up', AGAIN_NEXT)
   // Held against a second try before the call, whatever comes of it but a refusal.
   const name = i.name.toLowerCase()
   const isNew = !attempted.has(name)

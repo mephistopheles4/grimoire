@@ -4,7 +4,7 @@
 import type { On } from 'claude-code'
 import { expect } from 'claude-code/testing'
 import {
-  asRun, BIN, brigade, BRIGADE, call, card, DESKTOP, exe, FOLDERS_KEY, lastNext, LEAD_ID, LEAD_NAME,
+  asRun, brigade, BRIGADE, call, card, DESKTOP, exe, FOLDERS_KEY, lastNext, LEAD_ID, LEAD_NAME,
   liveRows, ON_WINDOWS, NO_SUCH_WORDS, ORIGIN_OK, putRecord, reminders, REPO_DIR, ROOT, S1, sent, SEP, SERVICE_RECORDS,
   settleUntil, SID, start, START_TOOL_NAME, startArgs, startTool, startWorld, submits, toolAnswer, TRANSCRIPT, withOwnStore,
   turnEnd, typedBrigade, world,
@@ -99,7 +99,7 @@ test("the stop asks the Brigade service to stop the card's member, by its id, an
   expect(stops).toEqual([])
 })
 
-test('a host the mod cannot tell, or records it has not read, stop nothing and ask the service nothing', async ($, on) => {
+test('records the mod has not read stop nothing and ask the service nothing', async ($, on) => {
   const { w, asked } = await stopWorld(on, $)
   // A record that can't be read leaves the records incomplete at the next poll.
   w.put(`${SERVICE_RECORDS}${SEP}${'9'.padStart(32, '0')}.json`, { type: 'file', data: { text: '{', mtimeMs: 1 } })
@@ -107,15 +107,6 @@ test('a host the mod cannot tell, or records it has not read, stop nothing and a
   await w.clock.settle()
   expect((await stopTool($)).text).toBe("stop_member refused: records: the Brigade service's records were not read yet. Nothing was stopped.")
   expect(lastNext).toBe('Call again in a moment.')
-  w.drop(`${SERVICE_RECORDS}${SEP}${'9'.padStart(32, '0')}.json`)
-  await w.clock.advance(10000)
-  await w.clock.settle()
-  if (!ON_WINDOWS) {
-    // No Windows variable and no probe file: the host cannot be told.
-    w.env = { PATH: BIN }
-    w.probes = {}
-    expect((await stopTool($)).text).toBe('stop_member refused: host: the host could not be told, so nothing is stopped. Nothing was stopped.')
-  }
   expect(asked).toEqual([])
 })
 
@@ -176,16 +167,9 @@ test('C2, C24: the stop tool checks its guards in order, so the first that fails
   await refused({ title: 'gamma', extra: 1 }, /refused: the owner's rules: /)
   w.verdict = { decision: 'allow' }
   await refused({ title: 'nobody', extra: 1 }, /refused: shape: /)
-  if (!ON_WINDOWS) {
-    const kept = [w.env, w.probes] as const
-    w.env = { PATH: BIN }
-    w.probes = {}
-    await refused({ title: 'no-member' }, /refused: member: /)
-    w.isServed = false
-    await refused({ title: 'gamma' }, /refused: host: /)
-    ;[w.env, w.probes] = kept
-    w.isServed = true
-  }
+  w.isServed = false
+  await refused({ title: 'no-member' }, /refused: member: /)
+  w.isServed = true
   expect(asked).toEqual([])
   expect((await stopTool($)).ok).toBe(true)
   expect(w.procs.slice(from.procs)).toEqual([])
@@ -274,22 +258,6 @@ test('543 C8: where two guards fail, the first gives its words', async ($, on) =
   w.verdict = { decision: 'allow' }
   w.isServed = false
   await refused({ effort: 'turbo' }, /refused: effort: /)
-  if (!ON_WINDOWS) {
-    w.env = { PATH: BIN }
-    w.probes = {}
-    await refused({}, /refused: service: /)
-  }
-  expect([runs(), w.asked]).toEqual([[], []])
-})
-
-test('543 C8: a host the mod cannot tell asks the service nothing', async ($, on) => {
-  const { w, runs } = await startWorld(on, $)
-  if (!ON_WINDOWS) {
-    // No Windows variable and no probe file: the host cannot be told.
-    w.env = { PATH: BIN }
-    w.probes = {}
-    expect((await startTool($)).text).toBe(refusedStart('host: the host could not be told, so no program is looked up'))
-  }
   expect([runs(), w.asked]).toEqual([[], []])
 })
 
@@ -565,13 +533,12 @@ for (const [label, change, rule] of QUEUED) {
   test(`543 C8: ${label} that comes while a start waits its turn stops it; the start ahead of it still finishes`, async ($, on) => {
     const { w, starts } = await startWorld(on, $)
     let release = () => {}
-    // The first start holds its queue turn at the host rule, past its own guards.
-    w.holdHost = new Promise<void>(res => (release = res))
-    const asked = w.osAsked
+    // The first start holds its queue turn at the ask for the lead's id, past its own guards.
+    w.holdLead = new Promise<void>(res => (release = res))
     const first = startTool($, { name: 'one' })
-    await settleUntil(() => w.osAsked > asked)
+    await settleUntil(() => w.leadAsks > 0)
     const second = startTool($, { name: 'two' })
-    // Let the queued second start run up to its queue turn before changing the host rule.
+    // Let the queued second start run up to its queue turn before the rules change.
     await w.clock.settle()
     change(w)
     release()
