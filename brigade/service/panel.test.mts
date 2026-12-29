@@ -971,13 +971,14 @@ test("a Claude Code member's card is drawn from its record as a Codex member's i
   assert.deepEqual([shown.graph.used, shown.graph.full, shown.graph.burn.reduce((sum: number, tokens: number) => sum + tokens), shown.settings], [50000, 200000, 300, 'claude-opus-5-5 · high']);
 });
 
-test("GRIM-531: a member's cache stays warm an hour from its last state, whatever its harness", async () => {
+test("GRIM-531: a member's cache stays warm an hour from the end of its last turn, whatever its harness", async () => {
   await serve({ harnesses: new Map([['stand-in', harness], ['claude-code', harness]]) });
   const lead = await app();
   await lead.call('start', request({ folder, name: 'cc-2', harness: 'claude-code' }), ofModel(A));
   await lead.call('start', request({ folder, name: 'other' }), ofModel(A));
   await lead.call('start', request({ folder, name: 'untold' }), ofModel(A));
   for (const name of ['cc-2', 'other']) harness.members.get(name)!.events.context(50000, 200000);
+  for (const name of ['cc-2', 'other', 'untold']) harness.members.get(name)!.events.state('working');
   const before = Date.now();
   for (const name of ['cc-2', 'other', 'untold']) harness.members.get(name)!.events.state('idle');
   const after = Date.now();
@@ -987,6 +988,84 @@ test("GRIM-531: a member's cache stays warm an hour from its last state, whateve
     const { warmUntil } = cards.find(({ title }: any) => title === name).graph;
     assert.ok(warmUntil >= before + 3_600_000 && warmUntil <= after + 3_600_000, `${name} is warm until an hour after it went idle, not ${warmUntil - before} ms`);
   }
+});
+
+/** The minutes that a member's card says its cache stays warm, or undefined where it says nothing of it. */
+const warmFor = async (lead: App, name: string) => {
+  const coldAt = (await lead.snapshot()).cards.find(({ title }: any) => title === name).graph?.warmUntil;
+  return coldAt === undefined ? undefined : (coldAt - Date.now()) / MINUTE;
+};
+const sendTo = (lead: App, member: string, message = 'go on') => lead.call('send', { member, message }, ofModel(A));
+
+// Holds brigade-service C19 and C200.
+test('GRIM-849: a restart and a resume warm no member: its time runs from the end of its last turn, on the page and in the cold check', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  (harness as { resume?: Adapter['resume'] }).resume = async ({ id }, events) => {
+    const member = [...harness.members.values()].find(member => member.id === id)!;
+    const { sent } = member;
+    member.events = events;
+    return { child: { pid: 2 ** 30, startedAt: 2, program: 'stand-in' }, send: async message => { sent.push(message); events.state('working'); }, stop: async () => {} };
+  };
+  const service = await serve();
+  const first = await app();
+  const turn = (name: string) => {
+    const { events } = harness.members.get(name)!;
+    events.state('working');
+    events.state('idle');
+  };
+  for (const name of ['cold', 'warm', 'crashed', 'older', 'unturned']) {
+    await run(first, name);
+    harness.members.get(name)!.events.session(`session-${name}`);
+  }
+  for (const name of ['cold', 'older']) turn(name);
+  harness.members.get('unturned')!.events.state('idle');
+  harness.members.get('crashed')!.events.state('working');
+  const crashed = recordOf('crashed');
+  t.mock.timers.tick(110 * MINUTE);
+  turn('warm');
+  t.mock.timers.tick(10 * MINUTE);
+  await service.close();
+  // The service died in this one's turn, two hours ago, and a version from before this time was kept saved the other.
+  writeFileSync(join(at.folder, 'records', `${crashed.id}.json`), JSON.stringify(crashed));
+  rmSync(join(at.folder, 'turns', `${crashed.id}.json`), { force: true });
+  rmSync(join(at.folder, 'turns', `${recordOf('older').id}.json`), { force: true });
+
+  await serve();
+  const lead = await app();
+  await waitFor(() => recordOf('crashed').state === 'failed');
+  for (const name of ['cold', 'warm', 'crashed', 'older', 'unturned']) {
+    await lead.call('take_over', { member: name }, ofModel(A));
+    assert.match(await lead.call('resume', { member: name }, ofModel(A)), /^Resumed/);
+    harness.members.get(name)!.events.state('idle');
+  }
+  assert.equal(await warmFor(lead, 'cold'), -60);
+  assert.equal(await warmFor(lead, 'warm'), 50);
+  assert.equal(await warmFor(lead, 'crashed'), -60, 'a turn that a crash cut short ended with the service');
+  assert.equal(await warmFor(lead, 'older'), undefined, 'nothing is said of a time that was not kept');
+  assert.equal(await warmFor(lead, 'unturned'), undefined, 'nor of a turn that never was');
+
+  for (const name of ['cold', 'crashed']) assert.equal(await sendTo(lead, name), `Refused: ${REFUSALS.cold}.`, name);
+  // With no time kept, the check reads the last change of state.
+  for (const name of ['warm', 'older', 'unturned']) assert.equal(await sendTo(lead, name), 'delivered', name);
+  assert.equal(await sendTo(lead, 'cold', 'COLD WAKE: only it holds the fix'), 'delivered');
+});
+
+test('GRIM-849: a turn that ended behind a request warms the member from its end, and not from the end of the request', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  await serve();
+  const lead = await app();
+  await run(lead, 'asker');
+  const { events } = harness.members.get('asker')!;
+  events.state('working');
+  const asked = { kind: 'execute', title: 'Run', input: 'npm test', options: ['Allow once', 'Reject'], answer: () => true };
+  events.asks(asked);
+  events.state('idle');
+  t.mock.timers.tick(61 * MINUTE);
+  assert.equal(await warmFor(lead, 'asker'), -1);
+  events.withdrawn(asked);
+  assert.equal(recordOf('asker').state, 'idle');
+  assert.equal(await warmFor(lead, 'asker'), -1);
+  assert.equal(await sendTo(lead, 'asker'), `Refused: ${REFUSALS.cold}.`);
 });
 
 // Holds brigade-panel C33.

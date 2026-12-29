@@ -70,11 +70,9 @@ export type Sources = { leads: Pick<Leads, 'roster' | 'ticks' | 'review' | 'auto
   /** For one too: how many archived decisions its report leaves out. */
   archiveLeft?: number }
 
-/** How long a prompt cache stays warm after the last call that read or wrote it. */
+/** How long a prompt cache stays warm after the last call that read or wrote it, on every harness, so a member of any
+ *  of them that goes cold is seen (GRIM-531, lead decision 170). */
 const CACHE_WARM_MS = 60 * 60 * 1000
-/** When a member's cache goes cold: an hour after its last change of state, which a call to the model ends. Every
- *  harness has it, so a member of any of them that goes cold is seen (GRIM-531, lead decision 170). */
-const warmUntilOf = ({ stateAt }: DispatchRecord): number => stateAt + CACHE_WARM_MS
 
 /** What the service would take now for a member, from its owner or its lead. `terminal` and `take_back` are the owner's alone. */
 const actsOf = (member: DispatchRecord, canOpenChats: boolean, { inTerminal, act }: InTerminal): MemberAct[] => [
@@ -105,13 +103,14 @@ export function viewOf({ leads, members, pullRequests, usage, sessions, reports 
   // Every member's figures are its program's, a Claude Code member's included (brigade-service C97).
   const shown = (found: { id: string } | undefined) => {
     if (!found) return {}
-    const { settings, context, burn, burnSource, now: liveNow, stage } = members.figures(found.id) ?? {}
+    const { settings, context, burn, burnSource, now: liveNow, stage, calledModelAt } = members.figures(found.id) ?? {}
     const isTurnBurn = burnSource === 'turn' || burnSource === undefined
     // A live member's cold time stands without its context, as a program that never says its context still caches (GRIM-531).
-    const isWarmable = isLive(found as DispatchRecord)
-    const graph: Graph | undefined = (context || isWarmable) ? {
+    const isRunning = isLive(found as DispatchRecord)
+    const isWarmable = isRunning && calledModelAt !== undefined
+    const graph: Graph | undefined = (context || isWarmable || (isRunning && burn)) ? {
       ...context,
-      ...(isWarmable && { warmUntil: warmUntilOf(found as DispatchRecord) }),
+      ...(isWarmable && { warmUntil: calledModelAt + CACHE_WARM_MS }),
       ...(burn && { burn: shiftBurn(burn.columns, burn.at, burnEnd(now)), ...(isTurnBurn && { burnByTurn: true, burnExcludesSubagents: true }) }),
     } : undefined
     const terminal = inTerminals.get(found.id) ?? {}

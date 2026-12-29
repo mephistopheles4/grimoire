@@ -494,12 +494,16 @@ test('GRIM-724: whoever joined by phone opens an Antigravity member in a termina
 test('claim 9: Take back ends the program in the terminal, and a paused member comes back paused', LIMIT, async () => {
   const { lead } = await withWorker();
   await lead.call('pause', { member: 'worker' });
+  const warmth = async () => (await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent.cards[0].graph?.warmUntil;
+  assert.equal(typeof await warmth(), 'number');
   const shown = await opened(lead);
+  assert.equal(await warmth(), undefined, "nobody sees the owner's turns in the terminal");
   const count = prompts().length;
   assert.deepEqual(await lead.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
   assert.equal(isRunning(shown.pid), false);
   await until(() => recordOf().state === 'idle' && readTerminals(at.folder).length === 0, 'it is back');
   assert.equal(prompts().length, count, 'nothing goes to a paused member');
+  assert.equal(await warmth(), undefined, 'and coming back is no turn');
   await lead.call('send', { member: 'worker', message: 'say on' });
   await until(() => prompts().length === count + 2, 'the send ends the pause');
   assert.ok(prompts().at(-2).endsWith(TERMINAL_SAYS.goOn()) && prompts().at(-1).endsWith('say on'));

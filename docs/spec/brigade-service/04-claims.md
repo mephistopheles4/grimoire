@@ -138,7 +138,9 @@ These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../..
 
 **C18.** Any session sends to any live member, and the message's first line names the sender; a send to oneself, an empty or long message, or an ended member is refused.
 
-**C19.** A working member holds at most 20 messages, and the 21st is refused. Past the hourly cap on wakes another member's message waits and its sender is told, while a lead's goes at once, except while a restart waits (C183). A member idle for an hour takes a send only from a lead with the cold-wake line (a peer member's `COLD WAKE:` is refused) or the owner's own message from the Brigade panel.
+**C19.** A working member holds at most 20 messages, and the 21st is refused. Past the hourly cap on wakes another member's message waits and its sender is told, while a lead's goes at once, except while a restart waits (C183). A member whose last turn ended over an hour ago (C200) takes a send only from a lead with the cold-wake line (a peer member's `COLD WAKE:` is refused) or the owner's own message from the Brigade panel.
+
+**C200.** A member's cache counts as warm for an hour from the end of its last turn, on the page and in the cold check of C19. A restart, a resume and a way back from a terminal keep that time or forget it, and never renew it. It is in `turns/<id>.json`, beside the record, because an older copy drops a record with a key it does not know. A turn that a crash cut short ended at the record's last heartbeat. The time is not known for a member that had no turn, one saved by a version before this, and one that the owner had in a terminal since its last turn here: the page then says nothing of its cache, and the cold check reads the last change of state in its place.
 
 **C21.** A working member whose harness steers takes a message mid-work, except while a restart waits (C183), in order, and it cancels none of the member's tool calls; on a harness that cannot, or an adapter whose steer would cancel them, the message is held, the sender is told why, and it goes at the next idle.
 
