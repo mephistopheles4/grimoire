@@ -42,9 +42,8 @@ const read = (path: string) => {
 
 const remove = (folder: string) => rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
 
-/** Whether a folder holds a whole install of the plugin's lockfile. */
-export function isInstalled(folder: string, { from, shipped, hasEntries }: Pick<PackageInstall, 'from' | 'shipped' | 'hasEntries'>): boolean {
-  const lock = read(join(from, shipped.lock))
+/** Whether a folder holds a whole install of the plugin's lockfile, or of the lockfile given. */
+export function isInstalled(folder: string, { from, shipped, hasEntries }: Pick<PackageInstall, 'from' | 'shipped' | 'hasEntries'>, lock = read(join(from, shipped.lock))): boolean {
   const done = read(join(folder, DONE))
   return lock !== undefined && done !== undefined && lock.equals(done) && hasEntries(folder)
 }
@@ -65,6 +64,8 @@ export async function installPackages(install: PackageInstall): Promise<void> {
     mkdirSync(made, { recursive: true })
     copyFileSync(join(from, shipped.manifest), join(made, 'package.json'))
     copyFileSync(join(from, shipped.lock), join(made, 'package-lock.json'))
+    // Read now: an update of the plugin can take its folder away while npm runs.
+    const lock = readFileSync(join(from, shipped.lock))
     // A signal that has come already would not end npm.
     const ran = signal.aborted ? ({ end: 'stopped', isIntegrity: false } as const) : await ci(made, ms, signal)
     if (ran.end !== 'done') {
@@ -73,7 +74,7 @@ export async function installPackages(install: PackageInstall): Promise<void> {
       throw new Error(ran.end)
     }
     writeFileSync(join(made, DONE), readFileSync(join(made, 'package-lock.json')))
-    if (!isInstalled(made, install)) throw new Error('not whole')
+    if (!isInstalled(made, install, lock)) throw new Error('not whole')
     // The old copy steps aside only now. Windows refuses to move a folder that a program holds a file of open:
     // then the old one stays, and this install fails.
     failed = 'replace'
