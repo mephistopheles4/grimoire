@@ -187,7 +187,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C56.** A card with two or more pull requests draws one chip with the state of the set, their count and a count of each review mark. The set is open while any of them is, else a draft, merged or closed, and the chip's name counts each state (GRIM-758). Its press lists each with its state and mark, and each row opens its own pull request. A card with one pull request keeps its pill, with its review mark beside the number.
 
-**C58.** Each row in Pull requests carries its review mark: changes asked, then approved by the repository's owner, then approved, then commented, from reviews by anyone with write access but the author; the run keeps no review text, login or branch name.
+**C58.** Each row in Pull requests carries its review mark: changes asked, then approved by the repository's owner, then approved, then commented, from reviews by anyone but the author whom GitHub marks as the repository's owner, a member or a collaborator; the run keeps no review text, login or branch name.
 
 **C59.** Open and draft pull requests that stack on one another show in Pull requests as one entry, `Stack of N`, with each layer listed from the top down with its mark, each opening its own. Its sign has the state of the set, by C56's rule (GRIM-759). The gh run's base and head names link the layers and are not kept.
 

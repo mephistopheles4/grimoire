@@ -112,7 +112,7 @@ export const PHONE_COMMAND_SAYS = {
   everyone: 'Anyone who joins can do everything you can, here and on the Brigade page.',
   linkAt: 'Type /incantation phone link for the link that joins.',
   listLost: 'The list of joined phones could not be read, so it starts empty.\nNEXT: Join again on each phone, with a link from /incantation phone link.',
-  unsaved: 'A phone was removed, but the list of phones could not be saved.\nNEXT: Type /incantation phone disconnect <number> for it again, or a restart brings it back.',
+  unsaved: 'A phone was removed, but the list of phones could not be saved.\nNEXT: Type /incantation phone disconnect <number> for it again, or it can come back.',
   oneNetwork: 'Use it only on a network you trust. It stops when this computer leaves this network or Grimoire restarts. Type /incantation phone off if this is not your network.',
 } as const
 

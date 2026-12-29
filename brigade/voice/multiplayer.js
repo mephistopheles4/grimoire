@@ -283,7 +283,7 @@ function createMultiplayer(given) {
             h('div', { class: 'grow' },
               h('p', { class: 'who' }, h('span', { dir: 'auto' }, person)),
               h('p', { class: 'small soft device', dir: 'auto' }, phone, room && typeof mark === 'string' && ` (phone ${mark})`, WAYS[way]),
-              isUnsaved === true && h('p', { key: 'unsaved', class: 'small warn', role: 'alert' }, 'Removed, but the list of phones could not be saved. Press Remove again, or a restart brings this phone back.'),
+              isUnsaved === true && h('p', { key: 'unsaved', class: 'small warn', role: 'alert' }, 'Removed, but the list of phones could not be saved. Press Remove again, or this phone can come back.'),
               isYours && h('p', { key: 'yours', id: 'multiplayer-yours', class: 'small' }, 'This is your phone. If you remove it, you have to join again with the new link.')),
             h('button', {
               key: 'remove', type: 'button', class: 'text-button remove', 'aria-label': `Remove ${person} on “${phone}”`, 'aria-describedby': isYours ? 'multiplayer-yours' : undefined,

@@ -580,7 +580,7 @@ const MAX_REVIEWS = 20
 /** The associations whose review counts: those GitHub gives write access, as a rule. */
 export const WRITERS: ReadonlySet<unknown> = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
 
-/** The one mark the latest reviews of people with write access give, the first that holds:
+/** The one mark the latest reviews by `WRITERS` give, the first that holds:
  *  changes asked, the owner's approval, another approval, a comment. Anyone else's review, a
  *  dismissed or pending one, or an entry of another shape, gives none. */
 function reviewMark(reviews: unknown): ReviewMark | undefined {

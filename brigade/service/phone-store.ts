@@ -147,8 +147,8 @@ export type PhoneStore = {
   setOwner(name: string): 'set' | 'guest'
   /** Whether a person's name is the same as the owner's display name (S6.8.4). */
   isOwners(person: string): boolean
-  /** Refuses that phone's key from now on, whether or not the file can be written: a write that fails throws, and the phone is then in `unsaved`. Answers whether it was there, or in `unsaved`, which writes again. */
-  disconnect(id: string): boolean
+  /** Refuses that phone's key from now on, whether or not the file can be written: a write that fails throws, and the phone is then in `unsaved`. Answers whether it was there, or in `unsaved`, which writes again. With `canSave` false it writes nothing: this memory may be older than the file. */
+  disconnect(id: string, canSave?: boolean): boolean
   /** The phones that are disconnected but still in the file, since no write went through yet. Any write that does ends it. */
   unsaved(): Phone[]
   /** Whether a file of joined phones, or one set aside, is there. */
@@ -278,13 +278,13 @@ export function openPhoneStore(folder: string): PhoneStore {
       return 'set'
     },
     isOwners,
-    disconnect(id) {
+    disconnect(id, canSave = true) {
       const found = phones.find(phone => phone.id === id)
       if (found) {
         phones = phones.filter(phone => phone !== found)
         unsaved.push(found)
       } else if (!unsaved.some(phone => phone.id === id)) return false
-      write()
+      if (canSave) write()
       return true
     },
     unsaved: () => unsaved.map(phone => ({ ...phone })),

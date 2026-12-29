@@ -68,6 +68,9 @@ export type PhoneStatus = {
   phones: { id: string; person: string; phone: string; /** What a log and a message call this phone by, beside its names. */ mark: string; address: string; seenAt: number; /** How it joined, once the room has a name or had one. */ way?: Way; /** It is removed, but the list could not be saved: removing it again tries again. */ isUnsaved?: true }[]
 }
 
+/** How many phones are joined while the room is on: one that is paired with it off, or whose removal is not saved, is not. */
+export const joinedIn = ({ isOn, phones }: PhoneStatus): number => (isOn ? phones.filter(({ isUnsaved }) => !isUnsaved).length : 0)
+
 export type DoorOptions = {
   /** The service's state folder: `phones.json` and the switch are kept there. */
   folder: string
@@ -1154,14 +1157,16 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     },
     disconnect(id) {
       if (!mayWrite()) return false
+      let isFresh = true
       try {
         readAfresh()
       } catch (problem) {
         failed('phone removal', problem)
+        isFresh = false
       }
       let was: boolean
       try {
-        was = store.disconnect(id)
+        was = store.disconnect(id, isFresh)
       } catch (problem) {
         // What the phone holds ends whether or not the list is saved; the status names the phone until it is.
         failed('phone removal', problem)
