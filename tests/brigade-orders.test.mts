@@ -126,6 +126,8 @@ const KNOWN: Event[][] = [
   // News that was copied as a lead took over, and then the two leads become one.
   [...HELD, stop('a'), at('leave', 0), takeOver('b', 1), takeOver('a', 1), at('join', 1)],
   [...HELD, stop('a'), at('leave', 0), takeOver('b', 1), takeOver('a', 1), at('return', 0), at('join', 0)],
+  // News that was copied as a lead took over outlives a crash that comes before anything else is saved.
+  [{ do: 'send', to: 'a', from: 0 }, programEnds('a'), at('leave', 0), takeOver('b', 1), crash()],
   // Both had read the copied news, so the join hides no later loss.
   [...HELD, stop('a'), at('leave', 0), takeOver('b', 1), takeOver('a', 1), at('return', 0), ...READ, { do: 'resume', member: 'a', by: 1 }, begins('a'), { do: 'send', to: 'a', from: 0 }, stop('a', 1), at('join', 0)],
   // A message of the lead's own is lost after another took the member over: the one that sent it hears.
