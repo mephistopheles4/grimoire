@@ -1597,6 +1597,7 @@ test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off whil
     return isStopped;
   };
   assert.equal(await key({ shiftKey: true }), false, 'Shift+Enter is left to the box');
+  assert.equal(await key({ repeat: true }), true, 'and a key held down sends nothing');
   assert.deepEqual(sent(), []);
   app.holds.add('panel_send_member');
   assert.equal(await key(), true);
@@ -2518,6 +2519,7 @@ test('GRIM-850: a press on the app counts from half a second after it loads, sho
   assert.equal(await clicks(), false, 'just shown');
   const linked = await openInBrowser({}, undefined, { isOnKeptPort: true });
   assert.equal(await goesThrough(linked), true, 'a page of a link is the one that the person opened');
+  assert.equal(await goesThrough(await openInBrowser({}, undefined, { isOnKeptPort: true, isInstalled: true })), false, 'but for one in a window of its own');
 });
 
 // Holds brigade-panel C193.
@@ -2596,13 +2598,16 @@ test('GRIM-850: Sign out in the app ends it once the service says so, and a refu
 
 // Holds brigade-panel C193.
 test("GRIM-850: a link's page whose Sign out was not confirmed ends, and goes on saying that the browser's sign-in may still count", async () => {
-  const inBrowser = new Map([['key', APP_KEY]]);
-  const { app, seen, press, passed } = await openInBrowser({}, path => (path === '/sign-out' ? { status: 500 } : undefined), { isOnKeptPort: true, inBrowser });
-  await press('Sign out');
-  app.tools.panel_snapshot = () => assert.fail('it has no token');
-  await passed(3000);
-  assert.match(seen(), /^This page has ended\..*this sign-in may still count\. Type \/brigade browser sign-out/);
-  assert.equal(inBrowser.get('key'), APP_KEY);
+  // Also in a window of its own, where an ended page is else a signed-out app.
+  for (const isInstalled of [false, true]) {
+    const inBrowser = new Map([['key', APP_KEY]]);
+    const { app, seen, press, passed } = await openInBrowser({}, path => (path === '/sign-out' ? { status: 500 } : undefined), { isOnKeptPort: true, inBrowser, isInstalled });
+    await press('Sign out');
+    app.tools.panel_snapshot = () => assert.fail('it has no token');
+    await passed(3000);
+    assert.match(seen(), /^This page has ended\..*this sign-in may still count\. Type \/brigade browser sign-out/);
+    assert.equal(inBrowser.get('key'), APP_KEY);
+  }
 });
 
 // Holds brigade-panel C193.

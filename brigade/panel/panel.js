@@ -1524,7 +1524,7 @@
     const keys = event => {
       if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
       event.preventDefault(); // Shift+Enter makes a new line, as in the box itself.
-      sendTo(member, title);
+      if (!event.repeat) sendTo(member, title); // A key held down may come from the window before.
     };
     const typed = ({ target }) => {
       ui.drafts.set(member.id, target.value);
@@ -2165,7 +2165,10 @@
       render();
       const isDone = await host.leave();
       isLeaving = false;
-      if (isDone) return end();
+      if (isDone) {
+        ui.notes.delete('leave');
+        return end();
+      }
       note('leave', 'The Brigade service did not confirm it, so this sign-in may still count. Type /brigade browser sign-out in the chat of a Claude Code lead.', { stays: true, tone: 'warn' });
       render();
     };
@@ -2263,7 +2266,7 @@
 
   function page() {
     if (isDocked === false) return [inChat()];
-    if (hasEnded && (host.isSignedOut?.() || install?.isApp())) return whole(passage({ title: 'This app is signed out', says: ['Open the Brigade page from a lead’s chat in your browser, then press Keep the app signed in.'] }));
+    if (hasEnded && !ui.notes.has('leave') && (host.isSignedOut?.() || install?.isApp())) return whole(passage({ title: 'This app is signed out', says: ['Open the Brigade page from a lead’s chat in your browser, then press Keep the app signed in.'] }));
     if (hasEnded) return whole(passage(host.words.end), noteAt('leave'));
     if (host.isElsewhere?.()) return whole(h('h2', { tabindex: '-1' }, 'Brigade is open in another window.'), button('Use it here', host.useHere, { key: 'here' }));
     if (isOther) return whole(h('p', { class: 'any' }, OTHER_VERSION));
@@ -2305,7 +2308,7 @@
   // A website can bring up the app's window under a double click, so a press on it counts only once the window has been up
   // for half a second, and so does Enter, which sends what stands in a chat's box. The click that brings the focus itself
   // counts, but for a double click's second: it went to this page from its start. A page that the service let in by its link
-  // is the one that the person opened, whatever its address says later.
+  // is the one that the person opened, unless it has a window of its own.
   if (host.mustPick) {
     let shownAt = Date.now();
     let focusAt = -Infinity;
@@ -2316,7 +2319,7 @@
     const stopEarly = event => {
       const isBringing = !(event.detail > 1) && Math.abs(downAt - focusAt) <= 50;
       const since = Math.max(shownAt, isBringing ? -Infinity : focusAt);
-      if (!host.mustPick() || Date.now() - since >= HALF_SECOND) return;
+      if (!(host.mustPick() || install?.isApp()) || Date.now() - since >= HALF_SECOND) return;
       event.preventDefault();
       event.stopImmediatePropagation();
     };

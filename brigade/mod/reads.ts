@@ -152,7 +152,7 @@ export async function arm($: EngineInterface) {
     const live = () => generation === mine
     timers = [
       $.clock.every(ROSTER_MS, () => void (live() && rosterTick($, live).then(() => (live() ? reportLead($) : undefined)))),
-      $.clock.every(LIVE_MS, () => void (live() && pollLive($, live).then(() => reportLead($)))),
+      $.clock.every(LIVE_MS, () => void (live() && pollLive($, live).then(() => (live() ? reportLead($) : undefined)))),
       $.clock.every(WATCH_MS, () => void (live() && missWatch($, live).catch(() => undefined))),
       $.clock.every(COPY_MS, () => void (live() && askCopy($, live))),
       $.clock.every(WAITS_MS, () => void (live() && pollWaits($, live))),

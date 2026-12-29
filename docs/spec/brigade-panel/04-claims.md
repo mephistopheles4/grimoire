@@ -127,7 +127,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C193.** On the kept port, once the browser says that it can install the page, **Install Brigade** stands beside **Sign out**, on the page and on the list of leads. The installed app then keeps its sign-in, or shows **Keep the app signed in**. The app says when it looks for leads, how a lead comes, that it is open in another window, that the service does not answer and that it is signed out, each with what to do. When the service answers again it goes on by itself. When the service did not confirm a **Sign out**, the page says so and keeps the sign-in, and a page of a link goes on saying so once it has ended.
 
-**C194.** A Claude Code chat that leads and never typed `/brigade` is on the list of a page that a kept sign-in opened, and on no other page's and no phone's. It leaves the list when its mod's reads stop. Picked there, its mod takes a seat by itself, and the chat then goes by the rules of any lead with a seat. Until then a press for the mod is refused and changes nothing.
+**C194.** A Claude Code chat that leads and never typed `/brigade` is on the list of a page that a kept sign-in opened, or that made one, and on no other page's and no phone's. It leaves the list when its mod's reads stop. Picked there, its mod takes a seat by itself, and the chat then goes by the rules of any lead with a seat. Until then a press for the mod is refused and changes nothing.
 
 **C195.** Chrome and Edge find nothing that keeps Brigade from being installed as an app of its own, beside Incantation's. With the service down, the app's address shows a page that says so, and the real page once the service answers.
 
