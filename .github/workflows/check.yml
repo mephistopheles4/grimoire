@@ -149,6 +149,10 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-orders"
           rm -f "$RUNNER_TEMP/grimoire-orders/package.json" "$RUNNER_TEMP/grimoire-orders/package-lock.json"
           echo "GRIMOIRE_ORDERS_DIR=$RUNNER_TEMP/grimoire-orders" >> "$GITHUB_ENV"
+      # Edge's first start on a fresh runner reads some 380 MB from a cold disk: 11 to 57 s in the page's Edge test, and 0.6 to
+      # 2 s once its files have been read (GRIM-854). Read here, the disk's speed is on no test's clock.
+      - name: Read Edge's files into memory
+        run: find /opt/microsoft/msedge -type f -exec cat {} + > /dev/null
       - run: node scripts/check.mjs
         env:
           # The random orders of events (GRIM-762): a pull request plays the test's own seed, so none goes red by chance. A
@@ -928,6 +932,9 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-orders"
           rm -f "$RUNNER_TEMP/grimoire-orders/package.json" "$RUNNER_TEMP/grimoire-orders/package-lock.json"
           echo "GRIMOIRE_ORDERS_DIR=$RUNNER_TEMP/grimoire-orders" >> "$GITHUB_ENV"
+      # As in `linux` (GRIM-854).
+      - name: Read Edge's files into memory
+        run: find /opt/microsoft/msedge -type f -exec cat {} + > /dev/null
       - run: node scripts/check.mjs
         env:
           # The random orders of events (GRIM-762): a pull request plays the test's own seed, so none goes red by chance. A
