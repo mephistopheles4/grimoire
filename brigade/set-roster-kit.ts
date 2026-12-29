@@ -454,13 +454,13 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
   // The engine keeps a sessions folder; a test plants the files in it.
   w.dirs(`${CONFIG}${SEP}sessions`)
   w.dirs(CONFIG)
-  setup(w)
   // The clock, with the period of each timer the mod asks it for.
   w.clock = mock.clock(((event: any, ...rest: any[]) => {
     if (event !== 'clock.every') return (on as any)(event, ...rest)
     const own = rest.pop()
     return (on as any)(event, ...rest, ($: any, e: any, next: any) => (w.everies.push(e.ms), own($, e, next)))
   }) as any)
+  setup(w)
   const stat = async (_: unknown, e: any) => {
     if (w.holdStat) await new Promise<void>(res => { const before = w.releaseStat; w.releaseStat = () => { before(); res() } })
     // The host probes are answered from `w.probes`, before the Windows-shaped
