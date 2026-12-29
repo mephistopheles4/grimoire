@@ -45,8 +45,6 @@
     reconnectDelay: 250,
     reconnectTimer: 0,
     pendingWsId: 0,
-    pollEpoch: '',
-    pollVersion: 0,
     polling: false,
     /* In an app: what makes this copy the live one. The service gives it, every call carries it, and it ends when the service gives the page to another copy. */
     view: '',
@@ -1136,12 +1134,6 @@
       showSent();
       return Promise.resolve();
     }
-    if (cmd.kind === 'popout_state') {
-      state.poppedOut = true;
-      updateBar();
-      showPopoutCard();
-      return callSync({ op: 'ack', pageId: state.pageId, requestId: cmd.id, ok: true });
-    }
     if (cmd.kind === 'wake') {
       /* Only a send that is still this pane's to give comes with its text, so none gets into the chat twice. */
       callSync({ op: 'claim', pageId: state.pageId, requestId: cmd.id }).then(function (claimed) {
@@ -1192,9 +1184,7 @@
       var began = Date.now();
       callSync({
         op: 'poll',
-        pageId: state.pageId,
-        epoch: state.pollEpoch,
-        version: state.pollVersion
+        pageId: state.pageId
       }).then(function (res) {
         if (res && res.refused) {
           if (!IS_GONE.test(res.refused)) throw new Error(res.refused);
@@ -1212,8 +1202,6 @@
           state.connected = true;
           updateBar();
         }
-        if (res && res.epoch) state.pollEpoch = String(res.epoch);
-        if (res && typeof res.version === 'number') state.pollVersion = res.version;
         if (res && res.closed) {
           state.polling = false;
           endAsGone();

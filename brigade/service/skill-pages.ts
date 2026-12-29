@@ -71,7 +71,6 @@ export type SkillPageCommand =
   | { id: string; kind: 'read' }
   | { id: string; kind: 'act'; action: unknown }
   | { id: string; kind: 'reload'; rev: number; title: string; kindName: string; data: unknown; extra?: Record<string, unknown>; savedState: unknown; sentMark?: string }
-  | { id: string; kind: 'popout_state' }
   | { id: string; kind: 'sent'; sentMark: string }
   | { id: string; kind: 'state'; savedState: unknown; sentMark: string | undefined }
   | { id: string; kind: 'wake' }
@@ -132,8 +131,6 @@ export type SkillPageSession = {
   savedState: unknown
   /** When the person did what `savedState` holds. */
   stateAt: number
-  epoch: string
-  version: number
   /** Which data the page has: one more at each reload that changes it. */
   rev: number
   /** A page in a Claude chat that the lead fills in with the person, from its opening to its send: whose card holds the call. */
@@ -432,7 +429,6 @@ export function openSkillPages(options: SkillPagesOptions) {
 
   function enqueueAppCommand(session: SkillPageSession, cmd: SkillPageCommand): void {
     session.appCommands.push(cmd)
-    session.version++
     wakePolls(session.pageId)
   }
 
@@ -890,7 +886,6 @@ export function openSkillPages(options: SkillPagesOptions) {
         existing.savedState = loadPersistedState(loaded.stateKey)
         existing.stateAt = savedAt(loaded.stateKey)
         if (isInBrowser) {
-          options.skillWeb.updatePage(existing.pageId, { title: existing.title })
           options.skillWeb.sendReload(existing.pageId, {
             title: existing.title,
             kind: existing.skill,
@@ -966,8 +961,6 @@ export function openSkillPages(options: SkillPagesOptions) {
         closed: false,
         savedState,
         stateAt: savedAt(loaded.stateKey),
-        epoch: randomUUID().slice(0, 8),
-        version: 1,
         rev: 1,
         submissions: [],
         appCommands: [],
@@ -1170,8 +1163,6 @@ export function openSkillPages(options: SkillPagesOptions) {
       view?: unknown
       mark?: unknown
       submission?: unknown
-      epoch?: unknown
-      version?: unknown
       requestId?: unknown
       ok?: unknown
       result?: unknown
@@ -1242,8 +1233,6 @@ export function openSkillPages(options: SkillPagesOptions) {
           extra: session.skill === SELF_CHECK ? selfChecks.opened(session.pageId, card !== undefined && cards.get(card) === session.pageId) : session.extra,
           savedState: KEEPS_NOTHING.includes(session.skill) ? null : session.savedState,
           poppedOut: session.poppedOut,
-          epoch: session.epoch,
-          version: session.version,
           sentMark: session.sentMark,
           // Whether what is sent from the browser copy goes into the chat through this card.
           relays: viewOf(session.host)?.delivers === true,
@@ -1370,8 +1359,6 @@ export function openSkillPages(options: SkillPagesOptions) {
         const commands = session.appCommands.splice(0)
         return {
           ok: true,
-          epoch: session.epoch,
-          version: session.version,
           closed: session.closed,
           poppedOut: session.poppedOut,
           commands,
