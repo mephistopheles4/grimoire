@@ -5,7 +5,7 @@
 // `engine` input. It is in memory alone, for as long as it lasts.
 
 import { randomBytes } from 'node:crypto'
-import { oneLine, SESSION_ID } from '../roster.ts'
+import { SESSION_ID } from '../roster.ts'
 import type { BrowserAnswer, GuestAct, Press, PressAct, PressResult } from '../start-run.ts'
 import { chatCopyIsOld } from './copies.ts'
 import { openFiles } from './files.ts'
@@ -13,6 +13,7 @@ import { conversationOf } from './leads.ts'
 import type { Checked, Leads, Listed } from './leads.ts'
 import type { Answer, Args, Caller } from './members.ts'
 import { isOwnConfig } from './ports.ts'
+import { listed } from './reports.ts'
 import type { Report, Reports } from './reports.ts'
 import type { Web } from './web.ts'
 import { LEAD_REFUSALS, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts'
@@ -96,7 +97,7 @@ export function refusalOf(who: Caller, engine: Args, meta: unknown, takesMember 
   return isOwnConfig(engine.config) ? undefined : REFUSALS.config
 }
 
-export function openSeats({ folder, leads, reports, web }: { folder: string; leads: Pick<Leads, 'callerOf'>; reports: Pick<Reports, 'of'>; web: Pick<Web, 'canOpen' | 'open' | 'isOpen' | 'moved'> }): Seats {
+export function openSeats({ folder, leads, reports, web, portSays = () => undefined }: { folder: string; leads: Pick<Leads, 'callerOf'>; reports: Pick<Reports, 'of'>; web: Pick<Web, 'canOpen' | 'open' | 'isOpen' | 'moved' | 'endKept'>; /** What to say of the port beside a page that opened. */ portSays?(): string | undefined }): Seats {
   /** By its lead. */
   const seats = new Map<string, Seat>()
   const files = openFiles(folder)
@@ -160,7 +161,8 @@ export function openSeats({ folder, leads, reports, web }: { folder: string; lea
     let link: string | undefined
     const opened = await web.open(lead, isInPane ? given => void (link = given) : undefined)
     if (opened !== 'opened' && !own) drop(seat)
-    const said = link === undefined ? WEB_SAYS[opened] : WEB_SAYS.beside
+    const beside = opened === 'opened' && !isInPane ? portSays() : undefined
+    const said = `${link === undefined ? WEB_SAYS[opened] : WEB_SAYS.beside}${beside === undefined ? '' : ` ${beside}`}`
     // Its connection can have ended meanwhile, and the page its sign-in.
     if (seats.get(lead) !== seat) return { said }
     keep(seat)
@@ -220,6 +222,8 @@ export function openSeats({ folder, leads, reports, web }: { folder: string; lea
       keep(seat)
       return { seat: seat.key }
     }
+    // It only closes, so it needs no seat.
+    if (given.signOut === true) return { said: web.endKept() ? WEB_SAYS.signedOut : WEB_SAYS.signOutUnsaved }
     if (!own) return { refused: SEAT_REFUSALS.seat }
     if (given.leave) {
       drop(own)
@@ -292,10 +296,7 @@ export function openSeats({ folder, leads, reports, web }: { folder: string; lea
     live: () =>
       [...seats.values()].flatMap(seat => {
         const report = reportOf(seat)
-        if (!report) return []
-        const name = oneLine(report.name, 80)
-        const id = seat.lead.slice(0, 8)
-        return [{ lead: seat.lead, label: name ? `${name} (${id})` : id, updatedAt: report.at }]
+        return report ? [listed(report)] : []
       }),
     of,
     pageAsks(who) {

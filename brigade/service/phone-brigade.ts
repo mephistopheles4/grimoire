@@ -19,6 +19,8 @@ export type BrigadeRoomOptions = {
 
 /** The room's own switch, with its QR code and who joined. */
 export const ROOM_TOOL = 'panel_room'
+/** Keeps the sign-in of a page in the default browser. No phone and no app's page has it. */
+export const KEEP_TOOL = 'panel_keep'
 /** All that a phone may call: a new call of the page reaches no phone until it is named here, or in `NOT_ON_A_PHONE`. */
 export const PHONE_TOOLS: readonly string[] = [
   'panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin',

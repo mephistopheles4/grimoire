@@ -43,6 +43,7 @@ import { countsOf, entriesOf, entryFields, ownSlug, requestFields, requestsOf, v
 import type { Sources } from './panel-view.ts'
 import type { Presser } from './phone-store.ts'
 import type { PullRequests } from './pulls.ts'
+import { listed } from './reports.ts'
 import type { Reports } from './reports.ts'
 import type { SeatLead, Seats } from './seats.ts'
 import { openSnapshots } from './snapshot.ts'
@@ -72,6 +73,8 @@ export type Panel = {
   callInBrowser(body: unknown, page: object, from: { presser: Presser; signal?: AbortSignal }): Promise<{ data?: object } | { refused: string }>
   /** Answers the ask of a Claude Code lead's own pane for its snapshot. ./pane-keys.ts takes only one that the pane's key signed. */
   lookOfPane(who: Caller, args: Args, signal: AbortSignal): Promise<PanelAnswer>
+  /** Whether the installed app shows the lead of this connection, whose mod has no seat yet. */
+  wantsSeat(who: Caller): boolean
   /** The drawn titles of the lead's cards that are dismissed now. It starts no read of a pull request or of a plan. */
   dismissedOf(connection: string, lead: string): ReadonlySet<string>
   /** How many calls wait for a change of what they show. They hold up no restart. */
@@ -165,14 +168,16 @@ export type Asker = {
   presser: Presser | undefined
   /** The page that asks is in a browser, and not in the app. */
   isBrowser?: true
+  /** A Claude Code lead with no seat yet, which the installed app shows: nothing that its mod does can be pressed. */
+  isUnseated?: true
 }
 
-type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }>; /** What a page says of the phone room with its popup closed: that the app on the phone stops soon, or has. */ roomNotices?(): Notice[] }
+type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane' | 'isByKey'>; /** What to say of the port beside a page that opened. */ portSays?(): string | undefined; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled' | 'newest'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }>; /** What a page says of the phone room with its popup closed: that the app on the phone stops soon, or has. */ roomNotices?(): Notice[] }
 
 /** The act as the mod gets it: a guest's under their name. */
 const byGuest = (act: PressAct, guest: string | undefined): PressAct | GuestAct => (guest === undefined ? act : { act: 'guest', guest, press: act })
 
-export function openPanel({ folder, depsDir, markdown, leads, members, pullRequests, usage, web, opener, seats, reports, wakes, room, roomNotices = () => [] }: Parts): Panel {
+export function openPanel({ folder, depsDir, markdown, leads, members, pullRequests, usage, web, opener, seats, reports, wakes, room, roomNotices = () => [], portSays = () => undefined }: Parts): Panel {
   /** Made at the first reading: it carries the App class's build from the deps folder. */
   let page: string | undefined
   const files = openFiles(folder)
@@ -424,7 +429,8 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
 
   async function openBrowser(lead: string): Promise<PanelAnswer> {
     const opened = await web.open(lead)
-    return done({ isOpen: opened === 'opened', said: WEB_SAYS[opened] })
+    const beside = opened === 'opened' ? portSays() : undefined
+    return done({ isOpen: opened === 'opened', said: beside === undefined ? WEB_SAYS[opened] : `${WEB_SAYS[opened]} ${beside}` })
   }
 
   /** Keeps whether the Autonomy part is open, for every page and every lead. Each page keeps its own open plans. */
@@ -435,9 +441,30 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
 
   // --- who asks, for a page in a browser (brigade-panel C31) ---
 
-  function browserAsker(lead: string, asked: Asked, presser: Presser): Asker | undefined {
+  /** The lead that each installed app shows. The mod of a Claude Code lead there is asked to take a seat (`wantsSeat`). */
+  const shownByKey = new Map<object, string>()
+
+  function wantsSeat(who: Caller): boolean {
+    for (const page of [...shownByKey.keys()]) if (!web.isByKey(page)) shownByKey.delete(page)
+    const session = reports.of(who)?.session
+    if (session === undefined || ![...shownByKey.values()].includes(session) || leads.callerOf(session) || seats.of(session)) return false
+    return reports.newest().some(one => one.who === who)
+  }
+
+  /** The leads whose mod reports them and that have no seat, which the installed app alone lists. */
+  const unseated = () => reports.newest().filter(({ report: { session } }) => !leads.callerOf(session) && !seats.of(session))
+  const leadsFor = (page: object) =>
+    web.isByKey(page)
+      ? [...liveLeads(), ...unseated().map(({ report }) => ({ ...listed(report), harness: APPS['claude-code'].name }))].sort((a, b) => b.updatedAt - a.updatedAt)
+      : liveLeads()
+
+  function browserAsker(lead: string, asked: Asked, presser: Presser, page?: object): Asker | undefined {
     const who = leads.callerOf(lead)
     const seat = who ? undefined : seats.of(lead)
+    if (!who && !seat) {
+      const found = page && web.isByKey(page) ? unseated().find(({ report }) => report.session === lead) : undefined
+      return found && { lead, who: found.who, meta: undefined, asked, sources: { usage, ...found.report.sources }, presser, isBrowser: true, isUnseated: true }
+    }
     // A page in a browser allows by the owner's word (GRIM-369; brigade-panel C23).
     return who
       ? { lead, who, meta: metaFor(who.host, lead), asked, sources, presser, isBrowser: true }
@@ -450,13 +477,18 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     askedInBrowser.set(page, asked)
     const lead = args.lead as string
     // Looked up at each call, and at each look of a held one, so a lead that has gone is refused at once.
-    const askerNow = () => browserAsker(lead, asked, presser)
+    const askerNow = () => browserAsker(lead, asked, presser, page)
     if (tool === 'panel_snapshot') {
+      if (lead !== undefined && web.isByKey(page)) shownByKey.set(page, lead)
+      else shownByKey.delete(page)
+      const first = askerNow()
+      // So that its first snapshot already says which repository a card that names none means.
+      if (first?.isUnseated) await reports.settled(first.who)
       return holds.ask('browser', page, args, signal, () => {
         const asker = askerNow()
         if (args.lead !== undefined && !asker) return { refused: PANEL_REFUSALS.lead }
         // The page in Claude Desktop's Browser pane shows its pop-out sign (docs/security/brigade.md, "The Brigade panel in a browser").
-        const given = snapshot(asker, args, { fallbackMode: true, leads: liveLeads(), ...ofRoom(), ...(web.isInPane(page) ? { inPane: true } : {}) })
+        const given = snapshot(asker, args, { fallbackMode: true, leads: leadsFor(page), ...ofRoom(), ...(web.isInPane(page) ? { inPane: true } : {}) })
         if (asker && web.isInPane(page) && 'data' in given) linksInPane.set(page, new Map(linksInPane.get(page)).set(lead, linksOf(given.data as View)))
         return given
       })
@@ -515,7 +547,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
    * A press that is for the lead: its line goes into the lead's own chat as the owner's words (brigade-panel C129). Claude
    * alone is offered this as a tool, and `callInClaude` takes it from a page alone, so no model can call it.
    */
-  async function sendLine(args: Args, presser: Presser, signal: AbortSignal): Promise<PanelAnswer> {
+  async function sendLine(args: Args, presser: Presser, signal: AbortSignal, page?: object): Promise<PanelAnswer> {
     const guest = guestOf(presser)
     const { lead, line, ...more } = args
     if (Object.keys(more).length > 0 || !isLine(line)) return { refused: PANEL_REFUSALS.input }
@@ -523,7 +555,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     const tell = (how: LineOutcome | 'waiting') => done({ how })
     if (leads.callerOf(lead)) return tell(await ownerLines.give(lead, line, guest, signal))
     const seat = seats.of(lead)
-    if (!seat) return { refused: PANEL_REFUSALS.lead }
+    if (!seat) return { refused: browserAsker(lead, new Map(), presser, page)?.isUnseated ? PANEL_REFUSALS.noSeat : PANEL_REFUSALS.lead }
     const came = await seat.press(byGuest({ act: 'say', line: guest === undefined ? line : `${guestPressed(guest)}${line}` }, guest), signal)
     if (!came) return tell('silent')
     return tell('value' in came ? (came.value === 'waiting' ? 'waiting' : 'taken') : came.error === SEAT_REFUSALS.unheard ? 'unheard' : 'refused')
@@ -538,7 +570,9 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   // --- and what is done, for a page of any host ---
 
   async function act(tool: string, asker: Asker, args: Args, signal: AbortSignal): Promise<PanelAnswer> {
-    const { lead, who, meta, sources, press, presser, isBrowser } = asker
+    const { lead, who, meta, sources, press, presser, isBrowser, isUnseated } = asker
+    // Before all else, or the press would write to the service's own store, which this lead's mod never reads.
+    if (isUnseated && PRESSED.includes(tool)) return { refused: PANEL_REFUSALS.noSeat }
     const steer = async (act: string, given: Args): Promise<PanelAnswer> => {
       const answer = await members.call(act, who, given, signal, meta, presser)
       return 'refused' in answer ? answer : done({ said: answer.text })
@@ -677,7 +711,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
       const none = { ...beside, activeLead: null, linearSlug, cards: [], todos: [], requests: [], pullRequests: null, decisions: null, autonomy: null, usage: [], errors: {} }
       return done({ ...none, ...snapshots.mark(none) })
     }
-    const { lead, who, sources, press, isPane } = asker
+    const { lead, who, sources, press, isPane, isUnseated } = asker
     // For the page alone: the lead's own view has it not.
     if (!isPane && usage.isAutonomyShut()) beside = { ...beside, isAutonomyShut: true }
     const gathered: Gathered = { ...gather(asker, args), requests: shownRequests(asker), ownerList: shownEntries(asker) }
@@ -692,7 +726,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     for (const { member } of gathered.cards) if (member && reading.has(member.id)) member.wrote = wroteOf(member.id)
     // A Claude Code lead's calls name no conversation.
     // `lead` counts in its number: after a clear the mod must hear of the new session's snapshot, also when it draws the same.
-    const id = members.leadIdOf(who, press || isPane || isClaudeThatDraws(who) ? undefined : lead)
+    const id = members.leadIdOf(who, press || isPane || isUnseated || isClaudeThatDraws(who) ? undefined : lead)
     const around = { ...beside, linearSlug, lead }
     const view = isPane ? snapshots.forMod(id, gathered, around) : snapshots.seal(id, 'page', gathered, around)
     // A page that was open before the snapshot had a header reads `errors` here.
@@ -833,6 +867,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   return {
     read,
     lookOfPane,
+    wantsSeat,
     dismissedOf,
     held: holds.count,
     letGo: holds.letGo,
@@ -854,7 +889,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     async callInBrowser(body, page, { presser, signal = new AbortController().signal }) {
       const { tool, inputs } = (body ?? {}) as Args
       const args = (inputs ?? {}) as Args
-      const given = tool === 'panel_popout' ? await popOut(args, page) : tool === 'panel_open_link' ? await openLink(args, page) : tool === 'panel_send_line' ? await sendLine(args, presser, signal) : BROWSER_TOOLS.includes(tool as string) ? await checked(TOOLS_FOR.antigravity, tool as string, args, () => callOfBrowser(tool as string, args, page, presser, signal)) : { refused: PANEL_REFUSALS.notInBrowser }
+      const given = tool === 'panel_popout' ? await popOut(args, page) : tool === 'panel_open_link' ? await openLink(args, page) : tool === 'panel_send_line' ? await sendLine(args, presser, signal, page) : BROWSER_TOOLS.includes(tool as string) ? await checked(TOOLS_FOR.antigravity, tool as string, args, () => callOfBrowser(tool as string, args, page, presser, signal)) : { refused: PANEL_REFUSALS.notInBrowser }
       // The presses that no record of theirs names a guest for (./members.ts notes its own).
       if (guestOf(presser) !== undefined && !('refused' in given) && UNNAMED.includes(tool as string)) files.noted({ what: tool as string, by: 'guest' })
       if (!('refused' in given)) return given.data ? { data: given.data } : {}

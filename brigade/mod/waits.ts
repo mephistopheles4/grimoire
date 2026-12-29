@@ -6,6 +6,8 @@ import { waitsOf } from '../owner-waits.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { keyTagOf } from '../pane-key.ts'
 // @ts-ignore TS5097: Node needs the extension.
+import { seatForPanel } from './browser.ts'
+// @ts-ignore TS5097: Node needs the extension.
 import { shared } from './state.ts'
 import {
   askPane, askPaneKey, contestKey, keyGoing, keyGone, keyReached, listTurn, paneKey, syncHold, takeKept,
@@ -41,6 +43,8 @@ export async function pollWaits($: EngineInterface, live: () => boolean) {
     // The service dropped what it had of this lead, so the next tick reports it again.
     if (list.hasKey && shared.reported?.digest !== undefined && list.reported !== shared.reported.digest) shared.reported = undefined
     // The next poll of the records goes by this lead's members alone (GRIM-292).
+    // The person picked this lead in the installed app, which needs a seat for its presses.
+    if (list.wantsSeat) void seatForPanel($)
     if (list.own !== undefined) shared.ownMembers = new Set(list.own)
   } catch {
     // The next tick asks again.

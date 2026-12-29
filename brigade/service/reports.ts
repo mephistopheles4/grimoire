@@ -11,7 +11,7 @@ import { MAX_STATE_BYTES } from '../start-run.ts'
 import type { LeadState } from '../start-run.ts'
 import { holdingWorktree, originRepository } from './checkout.ts'
 import { isAutonomy, isLine, isTicks } from './leads.ts'
-import type { Autonomy, Checked, Leads, Ticks } from './leads.ts'
+import type { Autonomy, Checked, Leads, Listed, Ticks } from './leads.ts'
 import type { Args, Caller, Members } from './members.ts'
 import type { Said } from '../card-sessions.ts'
 import type { Sources } from './panel-view.ts'
@@ -32,6 +32,8 @@ export type Reports = {
   /** Keeps a state's text as the connection's last report. False, and nothing changes, for one that is too long, names no session or names no level. */
   keep(who: Caller, text: string): boolean
   of(who: Caller): Report | undefined
+  /** The newest report of each session, with the connection it came on: two can report one. */
+  newest(): { who: Caller; report: Report }[]
   /**
    * Waits until the repository of the lead's folder is known, or known to be none, and its sessions were read once: a
    * snapshot made before that says of each card that its session is gone, which ends the owner's dismissals.
@@ -114,8 +116,15 @@ function reviewOf(lead: string, writer: string, log: LeadState['log'] | undefine
   return { logs, states: withLeadFlags(mergeMarks([marks], Date.now()), logs, lead) }
 }
 
+/** A reported lead as the panel's list has it. */
+export function listed({ session, name, at }: Report): Listed {
+  const words = oneLine(name, 80)
+  const id = session.slice(0, 8)
+  return { lead: session, label: words ? `${words} (${id})` : id, updatedAt: at }
+}
+
 export function openReports({ members, pullRequests, sessions, repositoryOf = repositoryAt }: { sessions?: Pick<Sessions, 'look' | 'first'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins' | 'terminal' | 'isInVoiceRoom'>; pullRequests: Pick<PullRequests, 'look'> & Partial<Pick<PullRequests, 'watched'>>; repositoryOf?: typeof repositoryAt }): Reports {
-  const reports = new WeakMap<Caller, Report>()
+  const reports = new Map<Caller, Report>()
   /** The repository of each lead's folder, asked of git once and undefined until it answers. */
   const pinned = new WeakMap<Caller, { repository?: string; done?: Promise<void> }>()
 
@@ -151,6 +160,11 @@ export function openReports({ members, pullRequests, sessions, repositoryOf = re
       return true
     },
     of: who => reports.get(who),
+    newest() {
+      const bySession = new Map<string, { who: Caller; report: Report }>()
+      for (const [who, report] of reports) if (!((bySession.get(report.session)?.report.at ?? -1) > report.at)) bySession.set(report.session, { who, report })
+      return [...bySession.values()]
+    },
     async settled(who) {
       reports.get(who)?.sources.sessions?.look()
       await Promise.all([pinned.get(who)?.done, sessions?.first(who)])

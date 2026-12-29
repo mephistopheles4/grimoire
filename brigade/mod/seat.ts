@@ -8,7 +8,7 @@ import { leadPost } from '../lead-relay.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { listedAsOurs, oneLine, report, skillLoadRan } from '../roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { BROWSER_SAYS, allowSays, isAllowCommand, isBrowserCommand, isTypedAway, isTypedHere } from '../browser-panel.ts'
+import { BROWSER_SAYS, allowSays, isAllowCommand, isBrowserCommand, isSignOutCommand, isTypedAway, isTypedHere } from '../browser-panel.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { LEVEL_REPLIES, isLevelCommand } from '../decisions.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -32,7 +32,7 @@ import { offerStartTool } from './start-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { offerStopTool } from './stop-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { browserCommand, readyForChat } from './browser.ts'
+import { browserCommand, readyForChat, signOutCommand } from './browser.ts'
 
 const leading = atom({ plugin: 'grimoire', key: 'leading' } as const, false)
 const reports = atom({ plugin: 'grimoire', key: 'reports' } as const, [])
@@ -40,7 +40,7 @@ const reports = atom({ plugin: 'grimoire', key: 'reports' } as const, [])
 // Also in ./roster-tool.ts. It can't be imported: the notes below are built from it while the mod loads.
 const TOOL = 'set_roster'
 /** The answer to `/brigade` with words it does not take. */
-const NO_SUCH_WORDS = 'Nothing was done: `/brigade` does not take those words.\nNEXT: type /brigade alone to open the Brigade page, /brigade manual, auto or turbo to set the level, or /brigade allow to see the command that stops the questions before Brigade\'s tools.'
+const NO_SUCH_WORDS = 'Nothing was done: `/brigade` does not take those words.\nNEXT: type /brigade alone to open the Brigade page, /brigade browser to open it in a browser, /brigade browser sign-out to end every sign-in that a browser keeps for it, /brigade manual, auto or turbo to set the level, or /brigade allow to see the command that stops the questions before Brigade\'s tools.'
 
 // Whether this session leads: set at the first call of a lead tool past its
 // guards (GRIM-346), at a head-chef load, and after a reload of a
@@ -234,6 +234,7 @@ export async function brigadeTyped($: EngineInterface, e: Args<'command.run'>, n
     return { text: reply.text }
   }
   if (isBrowserCommand(e.args)) return { text: await browserCommand($, e.origin) }
+  if (isSignOutCommand(e.args)) return { text: await signOutCommand($, e.origin) }
   if (isAllowCommand(e.args)) return { text: allowSays($.plugin.root) }
   if (e.args.trim() === '') return bareTyped($, e.origin)
   return { text: NO_SUCH_WORDS }
@@ -269,6 +270,7 @@ async function bareTyped($: EngineInterface, origin: unknown) {
 // no hook for them.
 export function brigadeFailed($: EngineInterface, e: Args<'command.run'>, next: Next<'command.run'>) {
   if (isBrowserCommand(e.args) || e.args.trim() === '') return { text: BROWSER_SAYS.failed }
+  if (isSignOutCommand(e.args)) return { text: BROWSER_SAYS.notSignedOut }
   if (!isLevelCommand(e.args)) return next(e)
   shared.commandsVoided++
   return { text: LEVEL_REPLIES.failed }

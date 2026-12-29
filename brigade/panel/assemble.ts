@@ -11,7 +11,8 @@ import { join } from 'node:path'
 import { appLibrary } from './app-library.ts'
 import { markdownLibrary } from './markdown-library.ts'
 import { MARK } from './mark.ts'
-import { PHONE_APPS } from './phone-app.ts'
+import { BRIGADE_APP, PHONE_APPS } from './phone-app.ts'
+import { WORKER } from '../service/web.ts'
 
 /** Where the page gets the name of the app it is for. */
 export const HOST_MARK = '{{host}}'
@@ -111,15 +112,32 @@ const voicePart = (name: string) => readPart(join(import.meta.dirname, '..', 'vo
 export const qrPackage = (depsDir: string) => readFileSync(join(depsDir, 'node_modules', 'qrcode-generator', 'dist', 'qrcode.js'), 'utf8').replaceAll('\r\n', '\n')
 
 /**
+ * What the browser keeps beside a sign-in, for when nothing answers (incantation C174, ADR 0103): the worker, with the page
+ * it answers with. `again` says there how to sign in again, once the port has moved or the sign-in has ended.
+ */
+export const workerScript = ({ name, again }: { name: string; again: string }) => {
+  const template = voicePart('no-answer.html').replaceAll('{{name}}', name).replace('{{again}}', again)
+  return `const NO_ANSWER = ${JSON.stringify(assembleBrowserPage(sharedStyle() + voicePart('page.css'), voicePart('no-answer.js'), template))};\n${voicePart('worker.js')}`
+}
+const BRIGADE_AGAIN = 'If a lead’s chat is open and this stays, open the Brigade page from it in your browser, then press Keep the app signed in.'
+
+/**
  * The Brigade panel's page for a browser, with the Markdown lexer and the QR code's package from the deps folder `depsDir`:
  * `page` on a free port, and `keptPage` on the kept one, whose mark tells ./browser-link.js that others stand beside it there.
+ * That one alone is an app that a browser may install, by its manifest, its icons and its worker in `files`.
  */
 export function browserPanelPages(depsDir: string) {
   const style = panelStyle() + roomStyle()
-  const script = markdownLibrary(depsDir) + `${qrPackage(depsDir)}\n` + panelScript(browserScript() + popoverScript() + voicePart('qr.js') + voicePart('multiplayer.js'))
+  const script = markdownLibrary(depsDir) + `${qrPackage(depsDir)}\n` + panelScript(browserScript() + popoverScript() + voicePart('qr.js') + voicePart('multiplayer.js') + voicePart('install.js'))
   const icon = `<link rel="icon" type="image/svg+xml" href="${MARK}">`
-  const pageWith = (head: string) => assembleBrowserPage(style, script, read('browser.html'), { head, policy: '; img-src data:' })
-  return { page: pageWith(icon), keptPage: pageWith(`${icon}\n<meta name="kept-port" content="brigade">`) }
+  const pageWith = (app: { head: string; policy: string }) => assembleBrowserPage(style, script, read('browser.html'), app)
+  return {
+    page: pageWith({ head: icon, policy: '; img-src data:' }),
+    keptPage: {
+      ...pageWith({ head: `${BRIGADE_APP.head}\n<meta name="kept-port" content="brigade">`, policy: BRIGADE_APP.policy }),
+      files: BRIGADE_APP.files().set(WORKER, { body: workerScript({ name: 'Brigade', again: BRIGADE_AGAIN }), type: 'text/javascript; charset=utf-8' }),
+    },
+  }
 }
 
 /** The same for a phone that joined the room: it joins in place of the sign-in of a link. */

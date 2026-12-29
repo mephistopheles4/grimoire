@@ -6,6 +6,7 @@
   'use strict';
 
   const HALF_SECOND = 500;
+  const LOOKS_FOR = 5000;
   const WAKE_FLOOR_MS = 1000;
   const SHOWN_FOR = 10_000; // how long a result stands beside its control
   const UNDO_DISMISS = 8_000; // how long Undo stands where dismissed rows left
@@ -46,7 +47,7 @@
   let snap; // the newest answer of panel_snapshot
   let snapAt = 0;
   let lead; // the lead that the page was opened for or the owner chose, in fallback mode alone
-  let mustPick = false;
+  let mustPick = host.mustPick !== undefined; // until the sign-in says how the page came in
   let hasEnded = false;
   let isOther = false; // whether the newest answer was of a shape this page does not read
   let isDocked; // whether the page stands beside the chat, once it was told
@@ -2130,7 +2131,7 @@
       button('Change', () => {
         change();
         mark('new');
-      }, { look: 'text-button change' }), phoneRoom(), signOut(), popOut());
+      }, { look: 'text-button change' }), phoneRoom(), installButton(), signOut(), popOut());
   }
 
   /**
@@ -2154,12 +2155,40 @@
 
   /** Where the page has signed in, it can sign out (B5). */
   const signOut = () => {
-    const leave = () => {
-      host.leave();
-      end();
+    const leave = async () => {
+      if (!host.hasKey?.()) {
+        host.leave();
+        return end();
+      }
+      // The browser's own sign-in ends too, and has ended only once the service says so.
+      isLeaving = true;
+      render();
+      const isDone = await host.leave();
+      isLeaving = false;
+      if (isDone) return end();
+      note('leave', 'The Brigade service did not confirm it, so this sign-in may still count. Type /brigade browser sign-out in the chat of a Claude Code lead.', { stays: true, tone: 'warn' });
+      render();
     };
-    return host.leave && button('Sign out', leave, { look: 'text-button' });
+    return host.leave && button('Sign out', leave, { look: 'text-button', off: isLeaving });
   };
+  let isLeaving = false;
+
+  /** The page as an app: on the kept port of this computer alone, whose page can be one (ADR 0103). */
+  const install = host.hasKey && typeof createInstall === 'function' ? createInstall({ host, name: 'Brigade', tool: 'panel_keep', render: () => render() }) : undefined;
+  function installButton() {
+    const offer = install?.now();
+    return offer && button(offer.label, offer.act, { key: 'install', look: 'text-button', off: offer.isBusy });
+  }
+  /** What stands under those two. */
+  function appLines() {
+    const offer = install?.now();
+    return (offer || ui.notes.has('leave')) && h('div', { key: 'app-lines', class: 'app-lines' },
+      offer && small(offer.says),
+      offer?.failed && h('p', { class: 'note small any warn', role: 'status' }, offer.failed),
+      noteAt('leave'));
+  }
+  /** Both, where no lead bar is. */
+  const appPart = () => [installButton(), signOut(), appLines()];
 
   const whole = (...kids) => [h('main', { key: 'whole', class: 'whole' }, kids)];
 
@@ -2174,7 +2203,7 @@
         h('span', { class: name ? 'grow any' : 'grow soft' }, name || 'No name'), harness && h('span', { class: 'small soft' }, harness), h('span', { class: 'id' }, shortOf(id)), h('span', { class: 'small soft age' }, updatedAt > 0 && ageText(updatedAt, now))));
     })),
     phoneRoom(),
-    signOut());
+    appPart());
 
   function notTold() {
     const { level } = snap.autonomy;
@@ -2234,17 +2263,25 @@
 
   function page() {
     if (isDocked === false) return [inChat()];
+    if (hasEnded && (host.isSignedOut?.() || install?.isApp())) return whole(passage({ title: 'This app is signed out', says: ['Open the Brigade page from a lead’s chat in your browser, then press Keep the app signed in.'] }));
     if (hasEnded) return whole(passage(host.words.end));
+    if (host.isElsewhere?.()) return whole(h('h2', { tabindex: '-1' }, 'Brigade is open in another window.'), button('Use it here', host.useHere, { key: 'here' }));
     if (isOther) return whole(h('p', { class: 'any' }, OTHER_VERSION));
     if (!snap) {
       if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'), (wayOut() ?? host.words.lost) && h('p', { class: 'soft any' }, wayOut() ?? host.words.lost));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
-    if (!snap.activeLead) return snap.leads?.length ? [...roomLines(), ...picker()] : whole(roomLines(), popOutLine(), passage(host.words.none), phoneRoom(), signOut());
+    if (!snap.activeLead && !snap.leads?.length) {
+      // After a start of the service each lead takes a moment to come.
+      const isLooking = host.signedInAt !== undefined && isAhead(host.signedInAt() + LOOKS_FOR);
+      return whole(roomLines(), popOutLine(), isLooking ? h('p', { class: 'soft' }, 'Looking for open leads.') : passage(host.words.none), phoneRoom(), appPart());
+    }
+    if (!snap.activeLead) return [...roomLines(), ...picker()];
     const talking = chatCard();
     return [
       h('header', { key: 'header' },
         snap.fallbackMode && leadBar(),
+        snap.fallbackMode && appLines(),
         noteAt('popout'),
         isStale() && h('div', { key: 'stale', class: 'notice warn' }, icon('warning'), h('p', {}, staleWords())),
         roomLines(),
@@ -2265,6 +2302,24 @@
 
   // --- what starts it all ---
 
+  // A website can bring up the app's window under a double click, so a press on it counts only once the window has been up
+  // for half a second. The click that brings the focus itself counts: it went to this page from its start.
+  if (host.isByKey) {
+    let shownAt = Date.now();
+    let focusAt = -Infinity;
+    let downAt = -Infinity;
+    window.addEventListener('focus', () => (focusAt = Date.now()));
+    document.addEventListener('visibilitychange', () => (shownAt = Date.now()));
+    document.addEventListener('pointerdown', () => (downAt = Date.now()), true);
+    document.addEventListener('click', event => {
+      const isBringing = Math.abs(downAt - focusAt) <= 50;
+      const since = Math.max(shownAt, isBringing ? -Infinity : focusAt);
+      if (!host.isByKey() || Date.now() - since >= HALF_SECOND) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+  }
+  host.onElsewhere?.(() => render());
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return clearTimeout(nextLook);
     still.clear();
@@ -2300,7 +2355,8 @@
   window.addEventListener('resize', render);
   render();
   (async () => {
-    lead = await host.opened;
+    lead = (await host.opened) || undefined;
+    mustPick = host.mustPick?.() ?? false;
     const place = host.trail?.state?.place;
     if (place) {
       lead = place.lead ?? undefined;

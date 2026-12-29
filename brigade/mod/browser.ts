@@ -259,6 +259,16 @@ export async function browserCommand($: EngineInterface, origin: unknown): Promi
   return copyOld === '' || said === noKeySays(true) || said.includes(copyOld) ? said : `${said}\n${copyOld}`
 }
 
+/** `/brigade browser sign-out`: ends every sign-in that a browser keeps for the page. It only closes, so it counts over Remote Control too. */
+export async function signOutCommand($: EngineInterface, origin: unknown): Promise<string> {
+  if (!isTypedHere(origin) && !isTypedAway(origin)) return BROWSER_SAYS.elsewhere
+  const at = await where($)
+  if ('error' in at) return BROWSER_SAYS.notSignedOut
+  const answer = await askPage($, { config: at.config, browser: { signOut: true } })
+  if (answer === undefined) return BROWSER_SAYS.notSignedOut
+  return 'refused' in answer ? refusalSays(answer) : (answer.said ?? BROWSER_SAYS.updating)
+}
+
 /** Opens the page here, or makes the phone's link, with the reads held while it does. */
 async function openedFor($: EngineInterface, origin: unknown): Promise<string> {
   browserOpening++
@@ -315,7 +325,8 @@ export async function panelAsked($: EngineInterface, e: { tool_use_id?: unknown;
 }
 const needsSeat = () => shared.browserSeat === undefined && browserOpening === 0
 
-async function seatForPanel($: EngineInterface): Promise<void> {
+/** Takes a seat with nothing typed: for the panel in this chat, or for the installed app (./waits.ts). */
+export async function seatForPanel($: EngineInterface): Promise<void> {
   if (!needsSeat()) return
   browserOpening++
   try {

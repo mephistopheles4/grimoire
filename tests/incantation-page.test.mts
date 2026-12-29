@@ -18,7 +18,7 @@ import { assemblePage, HOST_MARK, panelPage, readPart } from '../brigade/panel/a
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { CERTIFICATE_SAYS } from '../brigade/mic-view.ts';
 import { VIEW_SCHEMA } from '../brigade/view-shape.mjs';
-import { browserVoicePage, KEY_MARK, phoneVoicePage, qrLibrary, voicePage, workerScript } from '../brigade/voice/page.ts';
+import { browserVoicePage, KEY_MARK, phoneVoicePage, qrLibrary, voicePage, voiceWorkerScript } from '../brigade/voice/page.ts';
 import { connection } from '../brigade/voice/stand-in.mts';
 import { comes } from '../brigade/service/wait.mts';
 import { REFUSED, VOICE_ROOM } from '../brigade/voice/tools.ts';
@@ -920,7 +920,7 @@ test('incantation C174: the browser gets the worker with its sign-in and not bef
 /** The worker alone: what it answers a request with, or undefined when it leaves the request to the browser. */
 function workerAlone(fetch: (request: object) => Promise<unknown>) {
   const acts = new Map<string, (event: object) => void>();
-  runInNewContext(workerScript(), { addEventListener: (name: string, act: (event: object) => void) => acts.set(name, act), fetch, Response, skipWaiting() {} });
+  runInNewContext(voiceWorkerScript(), { addEventListener: (name: string, act: (event: object) => void) => acts.set(name, act), fetch, Response, skipWaiting() {} });
   return async (request: object) => {
     let answer: Promise<Response> | undefined;
     acts.get('fetch')!({ request, respondWith: (given: Promise<Response>) => (answer = given) });

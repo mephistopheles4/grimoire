@@ -2,7 +2,7 @@
 // with what it shares with the Brigade panel.
 
 import { join } from 'node:path'
-import { appsScript, assembleBrowserPage, assemblePage, browserScript, phoneStyle, popoverScript, qrPackage, readPart, sharedScript, sharedStyle } from '../panel/assemble.ts'
+import { appsScript, assembleBrowserPage, assemblePage, browserScript, phoneStyle, popoverScript, qrPackage, readPart, sharedScript, sharedStyle, workerScript } from '../panel/assemble.ts'
 import { appLibrary } from '../panel/app-library.ts'
 import { COMPUTER_APP, PHONE_APPS } from '../panel/phone-app.ts'
 import { WORKER } from '../service/web.ts'
@@ -34,8 +34,8 @@ export const voicePage = (hasRoom: boolean, depsDir: string) =>
     read('page.html'),
   )
 
-/** What the browser keeps beside a sign-in, for when nothing answers (incantation C174): the worker, with the page it answers with. */
-export const workerScript = () => `const NO_ANSWER = ${JSON.stringify(assembleBrowserPage(sharedStyle() + read('page.css'), read('no-answer.js'), read('no-answer.html')))};\n${read('worker.js')}`
+/** What the browser keeps beside a sign-in, for when nothing answers (incantation C174). */
+export const voiceWorkerScript = () => workerScript({ name: 'Incantation', again: 'If a chat is open and this stays, type /incantation browser default there, then press Keep the app signed in.' })
 
 /**
  * The same page for a browser, for a Claude Code chat (incantation C27), and the policy that goes with it.
@@ -50,7 +50,7 @@ export const browserVoicePage = (depsDir: string) => ({
     COMPUTER_APP,
   ),
   worklet: read('worklet.js'),
-  files: COMPUTER_APP.files().set(WORKER, { body: workerScript(), type: 'text/javascript; charset=utf-8' }),
+  files: COMPUTER_APP.files().set(WORKER, { body: voiceWorkerScript(), type: 'text/javascript; charset=utf-8' }),
 })
 
 /** The same page for a phone (docs/spec/incantation/03-modules.md): its own way out, which joins first, in place of the sign-in of a link. */

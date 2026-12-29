@@ -42,6 +42,7 @@ export const BROWSER_SAYS = {
   tooLarge: "No browser was opened: this lead's roster, log and pull requests are over the panel's 1 MiB.\nNEXT: Ask the lead to take finished cards off its roster, then try again.",
   noAnswer: 'The Brigade service did not answer, so a browser may or may not have opened. Try again.',
   failed: 'The Brigade panel did not open. Try again.',
+  notSignedOut: 'The Brigade service did not confirm it, so the kept sign-ins may still count.\nNEXT: Type /brigade browser sign-out again.',
 } as const
 
 /** What `/brigade browser` answers when this mod holds no key: the step that brings it back in that state (GRIM-561, C11). */
@@ -99,6 +100,9 @@ export async function showInPane($: EngineInterface, link: string): Promise<bool
 
 /** Whether `/brigade`'s args ask for the panel in a browser. */
 export const isBrowserCommand = (args: unknown): boolean => typeof args === 'string' && args.trim().toLowerCase() === 'browser'
+
+/** Whether they ask to end every sign-in that a browser keeps for the page. */
+export const isSignOutCommand = (args: unknown): boolean => typeof args === 'string' && /^\s*browser\s+sign-out\s*$/i.test(args)
 
 /** Whether `/brigade`'s args ask how to allow Brigade's own tools. */
 export const isAllowCommand = (args: unknown): boolean => typeof args === 'string' && args.trim().toLowerCase() === 'allow'

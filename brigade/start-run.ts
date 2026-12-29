@@ -54,6 +54,8 @@ export type BrowserInput =
   | { seat: string; move: { session: string } }
   | { seat: string; listen: { results: PressResult[] } }
   | { seat: string; leave: true }
+  /** Ends every sign-in that a browser keeps for the Brigade page, and each page on its port. */
+  | { signOut: true }
 
 /**
  * What the mod asks for the Incantation page in a browser, in `engine: { config, voice }`

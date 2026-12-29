@@ -324,7 +324,7 @@ test('GRIM-818: each tool that a model is offered in an app has a line on what i
 test('GRIM-767: a seat lasts while the page in its chat asks and for 30 seconds after, also when the last browser page closes', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const who = {} as Caller;
-  const seats = openSeats({ folder: work, leads: { callerOf: () => undefined }, reports: { of: () => ({ session: LEAD, name: 'lead', at: 0, sources: {} }) as unknown as Report }, web: { canOpen: () => false, open: async () => 'failed', isOpen: () => false, moved: () => {} } });
+  const seats = openSeats({ folder: work, leads: { callerOf: () => undefined }, reports: { of: () => ({ session: LEAD, name: 'lead', at: 0, sources: {} }) as unknown as Report }, web: { canOpen: () => false, open: async () => 'failed', isOpen: () => false, endKept: () => true, moved: () => {} } });
   const ask = async (browser: object) => JSON.parse(((await seats.call(who, { config: ownConfig(), browser }, AbortSignal.abort(), null)) as { text: string }).text);
   const { seat } = await ask({ sit: { session: LEAD } });
   const listen = () => ask({ seat, listen: { results: [] } });

@@ -46,7 +46,7 @@
     ? createSetupWizard({ h, call: host.call, render: () => render(), typed, startButton: () => (isList() ? chatRows() : startButton()), gap: isBrowser ? 0 : LEVEL_GAP_MS })
     : undefined;
   // The page as an app: only on this computer's page in a browser, whose script has it (incantation C173).
-  const install = isBrowser && typeof createInstall === 'function' ? createInstall({ host, render: () => render() }) : undefined;
+  const install = isBrowser && typeof createInstall === 'function' ? createInstall({ host, name: 'Incantation', tool: 'voice_keep', render: () => render() }) : undefined;
   let isSetupAsked = false; // the wizard has asked once whether setup is done
   let isSummaryComing = false; // opened on setup, and its summary has not come yet: no Voice is ready flashes first
   // The mic, in this page itself, while voice is on: only on the page of a Claude Code chat at this computer, whose script has it (incantation C28).
