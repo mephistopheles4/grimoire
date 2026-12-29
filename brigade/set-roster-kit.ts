@@ -1387,8 +1387,9 @@ export function browserService(w: World, $: any) {
   w.top = $
   w.pane = given => {
     if (given.key === true) return { key: PANE_KEY }
-    if (given.waiting === true) return { hasKey: true, items: [], keyTag: keyTagOf(keyOf(PANE_KEY) as Uint8Array), phoneNonce: PHONE_NONCE, ...(s.reported === undefined ? {} : { reported: s.reported }) }
+    if (given.waiting === true) return { hasKey: true, items: [], keyTag: keyTagOf(keyOf(PANE_KEY) as Uint8Array), phoneNonce: PHONE_NONCE, ...(s.wantsSeat && s.sits.length === 0 ? { wantsSeat: true } : {}), ...(s.reported === undefined ? {} : { reported: s.reported }) }
     if (given.look !== undefined && !s.isOld) return w.serve(given)
+    if (given.stopped === true) return s.stops++, (s.reported = undefined), {}
     const { state, mac } = given.report ?? {}
     if (s.isOld || typeof state !== 'string' || mac !== hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, reportMessage(sha256Hex(state)))) return 'Refused: input: not what the Brigade mod sends.'
     s.reported = sha256Hex(state)
@@ -1396,7 +1397,7 @@ export function browserService(w: World, $: any) {
     s.order.push('state')
     return w.serve(given)
   }
-  const s = { seat: PAGE_SEAT, calls: 0, isOld: false, reported: undefined as string | undefined, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], pressedAt: 0, isOver: false, opened: { said: BROWSER_OPENED, seat: PAGE_SEAT } as Record<string, unknown>, inPane: undefined as Record<string, unknown> | undefined, phone: { isOn: false, phones: [] } as Record<string, unknown>, phones: [] as any[], sits: [] as any[] }
+  const s = { seat: PAGE_SEAT, calls: 0, isOld: false, wantsSeat: false, signOuts: 0, stops: 0, reported: undefined as string | undefined, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], pressedAt: 0, isOver: false, opened: { said: BROWSER_OPENED, seat: PAGE_SEAT } as Record<string, unknown>, inPane: undefined as Record<string, unknown> | undefined, phone: { isOn: false, phones: [] } as Record<string, unknown>, phones: [] as any[], sits: [] as any[] }
   const says = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })
   w.service = (_$, e) => {
     s.calls++
@@ -1404,6 +1405,7 @@ export function browserService(w: World, $: any) {
     const b = e.args.engine?.browser
     if (e.tool !== 'status' || b === undefined || e.args.engine.config !== CONFIG) return { deny: 'not a browser call' }
     if ('open' in b) return s.opens.push(b), says((b.open.isInPane && s.inPane) || s.opened)
+    if ('signOut' in b) return s.signOuts++, says({ said: 'All ended.' })
     if ('sit' in b) return s.sits.push(b), says({ seat: s.seat })
     if (b.seat !== s.seat) return { deny: 'no such seat' }
     if (s.isOver) return s.listens++, says({ isOver: true })
@@ -1527,7 +1529,7 @@ export function keyService(w: World, { keyAsks = 0 } = {}) {
   }
   return s
 }
-export const NO_SUCH_WORDS = 'Nothing was done: `/brigade` does not take those words.\nNEXT: type /brigade alone to open the Brigade page, /brigade manual, auto or turbo to set the level, or /brigade allow to see the command that stops the questions before Brigade\'s tools.'
+export const NO_SUCH_WORDS = 'Nothing was done: `/brigade` does not take those words.\nNEXT: type /brigade alone to open the Brigade page, /brigade browser to open it in a browser, /brigade browser sign-out to end every sign-in that a browser keeps for it, /brigade manual, auto or turbo to set the level, or /brigade allow to see the command that stops the questions before Brigade\'s tools.'
 // /brigade with its args and origin: the owner's own at the prompt by default, any other by its kind, or none.
 export const typedBrigade = ($: any, args = '', kind: string | null = 'composer') =>
   $.command.run({ command: 'brigade', args, ...(kind === null ? {} : { origin: kind === 'plugin' ? { kind, name: 'other' } : { kind } }) })

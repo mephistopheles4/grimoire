@@ -67,8 +67,8 @@ import { interfacesNow, readNetwork } from './phone-network.ts'
 import type { Multiplayer, VoiceBrowser } from '../voice/browser.ts'
 import { makeOpener } from './opener.ts'
 import type { HolderEnd } from './terminal.ts'
-import { ROOM_TOOL } from './phone-brigade.ts'
-import { NEXT_LINE, nextOf, PHONE_BRIGADE_SAYS, REFUSALS } from './words.ts'
+import { KEEP_TOOL, ROOM_TOOL } from './phone-brigade.ts'
+import { KEEP_REFUSALS, KEEP_REFUSAL_NEXTS, NEXT_LINE, nextOf, PHONE_BRIGADE_SAYS, refusalText, REFUSALS, WEB_SAYS } from './words.ts'
 import { useToml } from './trust.ts'
 import type { OpenerOptions } from './opener.ts'
 import { BrigadeTransport, onLines, parse, send } from './wire.ts'
@@ -498,25 +498,43 @@ export async function startService({ place, version, settings, harnesses = new M
   const brigadeKeys = openPageKeys(place.folder, 'brigade-keys.json', { failed: openFiles(place.folder).error })
   const brigadePort = () => {
     const port = keptPortOf(place.folder, 'brigade-port.json')
-    brigadeKeys.endIfMoved(port)
+    if (brigadeKeys.endIfMoved(port)) hasPortMoved = true
     return port
   }
+  /** Whether the port of an installed app has changed since a page last opened. */
+  let hasPortMoved = false
+  const portSays = () => {
+    if (web.isKeptPortBusy()) return WEB_SAYS.busyPort
+    const isMoved = hasPortMoved
+    hasPortMoved = false
+    return isMoved ? WEB_SAYS.movedPort : undefined
+  }
+  /** Keeps the sign-in of a page in the default browser, for Brigade as an installed app (ADR 0103). Its key is in this answer alone. */
+  const keepPage = (page: object) => {
+    const key = web.keep(page)
+    return key === undefined ? { refused: refusalText({ refused: KEEP_REFUSALS.offBrigadePort, next: KEEP_REFUSAL_NEXTS.offBrigadePort }) } : { data: { key } }
+  }
   // The panel opens on every system with an opener, each with its fixed environment (ADR 0021).
-  web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], mostPages: MOST_PAGES, keptPort: brigadePort, keys: brigadeKeys, apartFrom: () => keptPorts(place.folder), ...browserPanelPages(deps.dir), answer: (body, page) => (body as { tool?: unknown } | null)?.tool === ROOM_TOOL ? roomCall((body as { inputs?: unknown }).inputs, { hasControls: true }) : panel.callInBrowser(body, page, { presser: 'owner' }), answered: endOrWait, ended: () => { if (!phone.status().isOn) seats.over() }, failed: openFiles(place.folder).error, ...webOptions })
+  web = openWeb({ opener, platforms: ['win32', 'darwin', 'linux'], mostPages: MOST_PAGES, keptPort: brigadePort, keys: brigadeKeys, apartFrom: () => keptPorts(place.folder), ...browserPanelPages(deps.dir), answer: async (body, page) => {
+    const { tool, inputs } = (body ?? {}) as { tool?: unknown; inputs?: unknown }
+    if (tool === ROOM_TOOL) return roomCall(inputs, { hasControls: true })
+    return tool === KEEP_TOOL ? keepPage(page) : panel.callInBrowser(body, page, { presser: 'owner' })
+  }, answered: endOrWait, ended: () => { if (!phone.status().isOn) seats.over() }, failed: openFiles(place.folder).error, ...webOptions })
   // A page that signs in by a kept key opens with no link, so its port is there from the start.
   void web.stand()
   sessions = openSessions()
   const reports = openReports({ members, pullRequests, sessions })
   seats = openSeats({
-    folder: place.folder, leads, reports,
+    folder: place.folder, leads, reports, portSays,
     // Whoever has the link can join and look while the room is on, so a Claude Code lead stays for it as for an open page.
-    web: { canOpen: web.canOpen, open: web.open, moved: web.moved, isOpen: () => web.isOpen() || phone.status().isOn },
+    web: { canOpen: web.canOpen, open: web.open, moved: web.moved, endKept: web.endKept, isOpen: () => web.isOpen() || phone.status().isOn },
   })
   paneKeys = openPaneKeys({
     folder: place.folder,
     members,
     reports,
     look: (who, args, signal) => panel.lookOfPane(who, args, signal),
+    wantsSeat: who => panel.wantsSeat(who),
     // A control line to a caller's own shim, written at once, so it goes before any answer written after it (brigade-service C30).
     tell: (who, line) => {
       const socket = callers.get(who)
@@ -581,7 +599,7 @@ export async function startService({ place, version, settings, harnesses = new M
     }
   }
   phoneCalls = openPhoneCalls(phone, (who, proof, act) => paneKeys.provesPhone(who, proof, act), openFiles(place.folder).error)
-  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, room: inputs => roomCall(inputs, {}), roomNotices: () => pageNotices(phone.status()) })
+  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, portSays, room: inputs => roomCall(inputs, {}), roomNotices: () => pageNotices(phone.status()) })
   const skillPort = join(place.folder, 'skill-pages-port.json')
   const outsidePort = join(place.folder, 'outside-pages-port.json')
   // A browser keeps a sign-in for the address of Incantation's page and of Brigade's, so no skill's page is ever served there.

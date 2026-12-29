@@ -188,7 +188,7 @@ export function browser(platform = 'win32') {
       // Its port can stand for another page, and then it answers with no text.
       if (given === '') throw new Error('the page has ended');
       return given.data;
-    }, leave: () => post('/sign-out', {}, token) };
+    }, leave: () => post('/sign-out', {}, token), /** Its window closes. */ closes: () => post('/leave', {}, token) };
   };
   return { links, signIn, web: { platform, start: start as unknown as OpenerOptions['start'], windowsFolder: WINDOWS_FOLDER } };
 }

@@ -86,6 +86,7 @@ export async function lookAnew($: EngineInterface) {
   const mine = generation
   nextLook ??= looking = looking.then(async () => {
     nextLook = undefined
+    if (generation !== mine) return
     await reportLead($)
     await lookOnce($, () => generation === mine, true).catch(() => false)
   })
@@ -102,6 +103,6 @@ async function followLead($: EngineInterface, live: () => boolean) {
 /** The first ask for the snapshot, once this lead is reported. */
 export async function startFollowing($: EngineInterface, live: () => boolean) {
   await askPaneKey($)
-  await reportLead($)
+  if (live()) await reportLead($)
   if (live()) await followLead($, live)
 }

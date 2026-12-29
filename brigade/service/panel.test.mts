@@ -1498,7 +1498,7 @@ test('claim 7: everyone gets the same page, whose policy is a header that names 
   assert.equal(html, browserPanelPages(deps.dir).keptPage.html, 'nothing of its link is in it');
   assert.deepEqual(await read({ Authorization: 'Bearer x', Origin: 'https://elsewhere.example' }), [html, policy]);
   const hashOf = (element: string) => createHash('sha256').update(new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(html)![1]).digest('base64');
-  assert.equal(policy, `default-src 'none'; script-src 'sha256-${hashOf('script')}'; style-src 'sha256-${hashOf('style')}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; img-src data:`);
+  assert.equal(policy, `default-src 'none'; script-src 'sha256-${hashOf('script')}'; style-src 'sha256-${hashOf('style')}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; manifest-src 'self'; img-src 'self'; worker-src ${new URL('/worker.js', origin)}`);
   assert.match(html, /<html lang="en" translate="no" spellcheck="false"/);
   assert.doesNotMatch(html.replace(markdownLibrary(deps.dir), ''), /\{\{|\ssrc=|@import|url\(/);
 });

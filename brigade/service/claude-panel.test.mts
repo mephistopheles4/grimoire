@@ -4,7 +4,9 @@
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
+import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULTS } from './names.ts';
@@ -20,7 +22,7 @@ import type { Report } from './reports.ts';
 import { openSeats } from './seats.ts';
 import type { Service } from './service.ts';
 import { browser as linkCatcher, checkout, connect, request, standIn, whyOf } from './stand-in.mts';
-import { APP_WORDS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS } from './words.ts';
+import { APP_WORDS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const LEAD = '0a1b2c3d-0000-4000-8000-00000000000a';
 const OTHER = '0a1b2c3d-0000-4000-8000-00000000000b';
@@ -320,11 +322,120 @@ test('GRIM-818: each tool that a model is offered in an app has a line on what i
   assert.deepEqual(Object.keys(LEAD_ENDS).filter(name => name !== 'restart' && !name.startsWith('skill_page_')).sort(), [...LEAD_ONLY].sort());
 });
 
+// Holds brigade-panel C194.
+test("GRIM-850: a Claude Code lead that typed nothing is on the installed app's list alone, and takes a seat once it is picked there", async () => {
+  const { web, links, signIn } = linkCatcher();
+  await serve({ web });
+  const lead = await chat();
+  await lead.report();
+  const waits = async () => JSON.parse(await lead.call('status', { engine: { config: ownConfig(), pane: { waiting: true } } }, by('toolu_plugin_1'))).wantsSeat;
+  const service = open.at(-1)!;
+  await service.web.open(OTHER);
+  const linked = await signIn();
+  await service.web.open('');
+  const app = await signIn();
+  assert.equal(links[0]!.port, links[1]!.port);
+  assert.deepEqual((await app.snapshot()).leads, [], 'a page of a link has the leads with a seat');
+  const { data } = await app.call('panel_keep');
+  assert.match(data.key, /^[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual((await app.snapshot()).leads.map((one: { lead: string; label: string; harness: string }) => [one.lead, one.label, one.harness]), [[LEAD, `lead (${LEAD.slice(0, 8)})`, 'Claude Code']]);
+  assert.equal(await waits(), undefined, 'the list asks for nothing');
+  assert.equal((await linked.call('panel_snapshot', { lead: LEAD })).refused, `Refused: ${PANEL_REFUSALS.lead}.`);
+
+  // The pick shows it, and asks its mod for the seat.
+  const shown = await app.snapshot({ lead: LEAD });
+  assert.deepEqual([shown.activeLead, shown.autonomy.level], [LEAD, 1]);
+  assert.equal(await waits(), true);
+  for (const [tool, inputs] of [['panel_set_autonomy', { level: 2 }], ['panel_mark_decision', { action: 'mark_all_read', digest: 'x' }], ['panel_toggle_todo', { id: 't1' }], ['panel_send_line', { line: 'Go on.' }]] as const) {
+    assert.equal((await app.call(tool, { lead: LEAD, ...inputs })).refused, `Refused: ${PANEL_REFUSALS.noSeat}.`, tool);
+  }
+  assert.equal(existsSync(join(at.folder, 'leads', LEAD)), false, 'a refused press writes nothing');
+  assert.deepEqual((await linked.snapshot()).leads, [], 'and it is on no other page yet');
+  await app.closes();
+  assert.equal(await waits(), undefined, 'an app that closed asks for no seat');
+  await app.snapshot({ lead: LEAD });
+  assert.equal(await waits(), true, 'and one that comes back does');
+  // A connection of the same session that reports later is the one, on one row.
+  const twin = await chat();
+  await twin.report();
+  assert.equal((await app.snapshot({ lead: LEAD })).leads.length, 1);
+  assert.equal(await waits(), undefined);
+  const ofTwin = async (pane: object) => JSON.parse(await twin.call('status', { engine: { config: ownConfig(), pane } }, by('toolu_plugin_1')));
+  assert.equal((await ofTwin({ waiting: true })).wantsSeat, true);
+  // Its reads stop, and what it reported goes with them.
+  await ofTwin({ stopped: true });
+  assert.equal(await waits(), true);
+
+  const { seat } = await lead.browser({ sit: { session: LEAD } });
+  assert.equal(await waits(), undefined);
+  assert.deepEqual((await linked.snapshot()).leads.map((one: { lead: string }) => one.lead), [LEAD]);
+  assert.equal((await app.snapshot()).leads.length, 1, 'once, not twice');
+  const heard = lead.browser({ seat, listen: { results: [] } });
+  const pressed = app.call('panel_set_autonomy', { lead: LEAD, level: 2 });
+  const [{ id, ...act }] = (await heard).presses;
+  assert.deepEqual(act, { act: 'level', level: 2 });
+  const next = lead.browser({ seat, listen: { results: [{ id, result: 'done' }] } });
+  assert.equal((await pressed).data.level, 2);
+  void next.catch(() => {});
+});
+
+// Holds brigade-panel C196.
+test('GRIM-850: a page in the Browser pane keeps no sign-in and says what to do, and the typed sign-out needs no seat and ends every page on the kept port', async () => {
+  const { web, links, signIn } = linkCatcher();
+  await serve({ web });
+  const lead = await chat();
+  await lead.report();
+  const service = open.at(-1)!;
+  await service.web.open(LEAD, link => void links.push(new URL(link)));
+  const pane = await signIn();
+  // `call` fails a refusal with no next step.
+  assert.equal((await pane.call('panel_keep')).refused, 'Refused: This Brigade page is not on its usual port, so its sign-in is not kept.');
+  await service.web.open(OTHER);
+  const app = await signIn();
+  await app.call('panel_keep');
+  assert.match((await lead.browser({ signOut: true })).said, /^Every kept sign-in of the Brigade page on this computer has ended/);
+  await assert.rejects(app.snapshot());
+  assert.ok(await pane.snapshot(), 'a page on a free port goes on');
+});
+
+// Holds brigade-panel C106, brigade-panel C196.
+test('GRIM-850: with its port busy or moved, the page opens and says what becomes of the app, and so does a sign-out that is not saved', async () => {
+  const { web, signIn } = linkCatcher();
+  await serve({ web });
+  const first = open.at(-1)!;
+  await first.web.open('');
+  const app = await signIn();
+  await app.call('panel_keep');
+  await first.close();
+  const other = net.createServer().listen(Number(new URL(app.origin).port), '127.0.0.1');
+  await once(other, 'listening');
+  try {
+    await serve({ web });
+    const lead = await chat();
+    await lead.report();
+    const opens = async () => (await lead.browser({ open: { session: LEAD } })).said;
+    assert.equal(await opens(), `${WEB_SAYS.opened} ${WEB_SAYS.busyPort}`);
+    // The arrow of the page in the chat says the same.
+    await lead.seated();
+    assert.equal((await lead.tool('panel_open_browser')).structuredContent.said, `${WEB_SAYS.opened} ${WEB_SAYS.busyPort}`);
+    writeFileSync(join(at.folder, 'brigade-port.json'), 'not a port');
+    assert.equal(await opens(), `${WEB_SAYS.opened} ${WEB_SAYS.movedPort}`);
+    assert.equal(await opens(), WEB_SAYS.opened, 'said once');
+    const keys = join(at.folder, 'brigade-keys.json');
+    await (await signIn()).call('panel_keep');
+    rmSync(keys);
+    mkdirSync(join(keys, 'in the way'), { recursive: true });
+    assert.equal((await lead.browser({ signOut: true })).said, WEB_SAYS.signOutUnsaved);
+  } finally {
+    other.close();
+  }
+});
+
 // Holds brigade-panel C179.
 test('GRIM-767: a seat lasts while the page in its chat asks and for 30 seconds after, also when the last browser page closes', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const who = {} as Caller;
-  const seats = openSeats({ folder: work, leads: { callerOf: () => undefined }, reports: { of: () => ({ session: LEAD, name: 'lead', at: 0, sources: {} }) as unknown as Report }, web: { canOpen: () => false, open: async () => 'failed', isOpen: () => false, moved: () => {} } });
+  const seats = openSeats({ folder: work, leads: { callerOf: () => undefined }, reports: { of: () => ({ session: LEAD, name: 'lead', at: 0, sources: {} }) as unknown as Report }, web: { canOpen: () => false, open: async () => 'failed', isOpen: () => false, endKept: () => true, moved: () => {} } });
   const ask = async (browser: object) => JSON.parse(((await seats.call(who, { config: ownConfig(), browser }, AbortSignal.abort(), null)) as { text: string }).text);
   const { seat } = await ask({ sit: { session: LEAD } });
   const listen = () => ask({ seat, listen: { results: [] } });

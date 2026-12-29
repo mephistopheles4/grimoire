@@ -76,7 +76,7 @@ const MAX_ASKED = 64 * 1024
 const MAC_HEX = /^[0-9a-f]{64}$/
 const object = (v: unknown) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v : undefined) as Args | undefined
 
-export function openPaneKeys({ folder, members, reports, look, tell = () => false }: { folder: string; members: Pick<Members, 'of' | 'ownerEntries' | 'rejoins'>; reports: Reports; look: Panel['lookOfPane']; tell?: (who: Caller, line: Control) => boolean }): PaneKeys {
+export function openPaneKeys({ folder, members, reports, look, tell = () => false, wantsSeat = () => false }: { folder: string; members: Pick<Members, 'of' | 'ownerEntries' | 'rejoins'>; reports: Reports; look: Panel['lookOfPane']; tell?: (who: Caller, line: Control) => boolean; /** Whether the installed app shows this connection's lead, which has no seat yet. */ wantsSeat?: (who: Caller) => boolean }): PaneKeys {
   const held = new WeakMap<Caller, Held>()
   const files = openFiles(folder)
   const of = (who: Caller): Held => held.get(who) ?? (held.set(who, { isAsked: false }).get(who) as Held)
@@ -123,6 +123,8 @@ export function openPaneKeys({ folder, members, reports, look, tell = () => fals
       // So the mod can tell whether the key it holds is this connection's (brigade-service C30).
       ...(own.key ? { keyTag: keyTagOf(own.key) } : {}),
       ...(own.reported ? { reported: own.reported } : {}),
+      // The mod then takes a seat, so that a press on that page reaches it (./panel.ts).
+      ...(wantsSeat(who) ? { wantsSeat: true } : {}),
     }
   }
 
@@ -214,6 +216,11 @@ export function openPaneKeys({ folder, members, reports, look, tell = () => fals
       return give(who, own)
     }
     if (pane.waiting === true) return { text: JSON.stringify(list(who)) }
+    // Its reads stopped, so what it reported holds no longer, and the installed app lists it no more.
+    if (pane.stopped === true) {
+      forget(who, of(who))
+      return { text: '{}' }
+    }
     const reported = object(pane.report)
     if (reported) return report(who, reported)
     // Its pane drops the refusal of a rejoin's Show input, and draws that of the press it sends after one.

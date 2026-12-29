@@ -233,6 +233,27 @@ the other, and **Sign out** ends only the one you press it on. Pressing the arro
 of the one it opened before.
 Outside Claude Desktop, or when the Browser pane does not take the page, it opens in your default browser.
 
+#### Brigade as an app
+
+In Chrome or Edge you can install the page as an app, which opens in a window of its own from an icon, with no link. Open it in
+your default browser and press **Install Brigade**, beside **Sign out**. When the button is not there, the page may be the one in
+Claude Desktop's Browser pane, whose arrow opens the one that can, or a fifth page, or another program holds the page's port.
+If your default browser is neither Chrome nor Edge, make one of them the default for the install.
+
+The app shows the list of leads and waits for you to pick one. Each Claude Code chat on this computer that leads is on it, with no
+`/brigade` typed. Picking one does what typing `/brigade` in that chat does: it joins your other open pages and the joined phones too.
+A second window of the same browser offers **Use it here**. While Brigade is not running the app says so, and it goes on by itself
+once your next chat starts it.
+
+The app stays signed in for as long as you use it, and for 90 days when you don't. **Sign out**, in the app or on another Brigade page
+in that browser, ends that. Press it before you remove the app: removing it ends nothing. `/brigade browser sign-out`, typed in a Claude
+Code lead, ends the sign-in of every browser, and each page on that port. With your browser's sync on, the app's name and address go to
+that browser account.
+
+If you installed Brigade from the phone room's page on this computer, you have two apps named Brigade, and may remove that one.
+
+#### The list of leads
+
 An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code lead joins when you type `/brigade` in it or open its panel beside Claude's chat, and is there as long as that panel or a page is open or the phone room is on. The lead's Brigade tools work
 with no page open; the page only shows what they keep, up to 15 seconds later. The other sessions there are the lead's own, and one that another lead left behind when a card
 is about it. A Claude Code session's own permission prompt is not there: answer it in that session.
@@ -247,9 +268,11 @@ You can do there what you do in the Antigravity app's panel, for each of these l
 The page goes on when you load it again. It ends when you press **Sign out**, open the panel again from the same chat, press the arrow again (for the page it opened before) or
 open a ninth page while this one is the one used longest ago, or when the service ends. Nothing is lost: open it again from your lead.
 
-Closing the tab doesn't sign you out, so press **Sign out** when you are done. That ends this page alone. The page in Claude
+Closing the tab doesn't sign you out, so press **Sign out** when you are done. That ends this page alone, and the app's sign-in if this browser keeps one. The page in Claude
 Desktop's Browser pane stays signed in after you press its arrow, and an agent may be able to drive that pane, so sign out there
-too when you don't need it. Before you let an agent drive a browser, press **Sign out** on each page that is open in it. An agent can read and press there what you
+too when you don't need it. Before you let an agent drive a browser, press **Sign out** on each page that is open in it. If that browser
+keeps the app's sign-in, end that too, also when no page is open: press **Sign out** in the app, or type `/brigade browser sign-out`
+in the chat of a Claude Code lead and close the app's window, which goes on showing what it last had. An agent can read and press there what you
 can, a level with a goal included. What the page can reach:
 [the Brigade panel in a browser](security/brigade.md#the-brigade-panel-in-a-browser).
 

@@ -99,6 +99,8 @@ footer { position: sticky; bottom: var(--clear-bottom, 0px); z-index: 1; border-
 .lead:last-child { border-bottom: 0; }
 /* What came of the pop-out sign's press (B5a). */
 header > .note { margin: 0; padding: 6px var(--side); }
+.app-lines { padding: 6px var(--side); border-bottom: 1px solid var(--line); }
+.whole .app-lines { padding: 6px 0; border: 0; }
 .popout-line { display: flex; flex-direction: column; align-items: flex-end; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 20px; padding: 0 var(--side); }
 .tabs button { display: flex; align-items: center; gap: 6px; height: max(40px, var(--tall)); margin: 0 0 -1px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--soft); font-weight: 500; white-space: nowrap; }

@@ -1,6 +1,6 @@
 // What makes a page an app that a browser installs (docs/spec/incantation/03-modules.md): a manifest, its icons and the lines
-// that link them. The phone room's two pages are two apps on a phone, and the Incantation page on this computer is one there
-// (ADR 0101). Each door serves the files to anyone who reaches it, signed in or not, as it does the pages: none holds a join
+// that link them. The phone room's two pages are two apps on a phone, and the Incantation page and the Brigade page on this
+// computer are two there (ADR 0101, ADR 0103). Each door serves the files to anyone who reaches it, signed in or not, as it does the pages: none holds a join
 // code, a key, a name or an address of this computer.
 
 import { readFileSync } from 'node:fs'
@@ -52,7 +52,8 @@ export const PHONE_APPS = {
   voice: pageApp({ name: 'Incantation', path: '/voice', file: '/voice.webmanifest', icons: 'voice-' }),
 }
 
-/** The Incantation page on this computer, alone at its address. */
+/** The two pages on this computer, each alone at its address, which has a port of its own. */
+export const BRIGADE_APP = pageApp({ name: 'Brigade', path: '/', file: '/manifest.webmanifest', icons: '', hasOneWindow: true })
 export const COMPUTER_APP = pageApp({ name: 'Incantation', path: '/', file: '/manifest.webmanifest', icons: 'voice-', hasOneWindow: true })
 
 /** Both of the phone room's apps' files, by path. */

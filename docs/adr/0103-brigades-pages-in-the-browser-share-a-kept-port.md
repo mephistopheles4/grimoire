@@ -11,8 +11,7 @@ each time.
 
 **Decision.** The pages in the default browser stand side by side on one port, kept in
 `brigade-port.json`. A browser may keep a sign-in there, with every rule of ADR 0101 for its
-key, in `brigade-keys.json`. No page can make such a key yet: the change that brings the app
-does that.
+key, in `brigade-keys.json`. The app is that page, installed.
 
 - **A page is a link's or a key's.** A link's page belongs to the chat that opened it, and only
   that chat's next link, **Sign out**, a ninth page or the service's end ends it. A page that a
@@ -29,6 +28,13 @@ does that.
   again keeps its Claude Code lead's seat. The page is not ended, and goes on when it comes back.
 - **A link's tab never signs in by the key.** Once ended, it would else come back by itself and take
   the place of the app's window.
+- **The app picks no lead.** A website can make a browser open this address, so a page that a key signed in
+  shows the list of leads and asks for nothing more before a pick, also with one lead. A press, Enter
+  included, counts from half a second after the page loads, shows or gets the focus. The one that itself
+  brings the focus counts at once, unless it is a double click's second.
+- **A pick asks for the seat.** The list has each Claude Code chat that leads, from what its mod reports. When
+  one is picked there, its mod takes a seat, as `/brigade` typed in that chat does, and the chat then also joins
+  the other pages and the phones.
 - **The three kept ports stay apart.** Incantation's, Brigade's and the pop-out's are never one
   number. When two files clash, the first in that order keeps it. No other page that grimoire
   serves listens on any of them.
@@ -43,6 +49,15 @@ does that.
   in the apps and the phones are not touched.
 - A closed tab leaves its page signed in, as before, so the port stays open until **Sign out** or
   the service's end.
+- The sign-in has no end while it is used, and lasts 90 days when it is not. Each opening of the page that signs
+  in by it counts as use, also one that a website caused; the website gets nothing of it. Whatever acts in that
+  browser's page can use it, or make one, for all that the person can do there.
+- The app lists chats in which nobody typed `/brigade`, and a pick puts that chat on the other open pages and
+  the joined phones too.
+- A website may tell that this browser has the app, also while Brigade is not running, and after
+  `/brigade browser sign-out` until the app next reaches the Brigade service, which takes a Brigade page opened
+  in the browser from a chat.
+- With the browser's sync on, the app's name and address go to that browser account.
 
 The owner accepts these at the merge that brings them.
 
@@ -53,5 +68,5 @@ The owner accepts these at the merge that brings them.
   installed again, and each page's script could read the other's key.
 - **One page at a time, as Incantation has it.** The owner leads from several chats at once.
 
-**To take it back,** delete `brigade-keys.json` in the same release, so that no old sign-in
-counts again later.
+**To take it back,** `/worker.js` serves the self-removing worker of ADR 0102 for one release, and that release deletes
+`brigade-keys.json`, so that no old sign-in counts again later.

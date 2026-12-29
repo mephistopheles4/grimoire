@@ -18,9 +18,9 @@ const ID = /^[0-9a-f]{1,64}$/
 const text = (v: unknown, max = 100000) => typeof v === 'string' && v.length <= max
 
 /** The list from the service's answer, or undefined for one of no known shape. */
-export function waitsOf(answer: string): { hasKey: boolean; own?: string[]; renewNonce?: string; phoneNonce?: string; keyTag?: string; reported?: string } | undefined {
+export function waitsOf(answer: string): { hasKey: boolean; own?: string[]; renewNonce?: string; phoneNonce?: string; keyTag?: string; reported?: string; wantsSeat?: true } | undefined {
   try {
-    const { hasKey, own, renewNonce, phoneNonce, keyTag, reported } = JSON.parse(answer)
+    const { hasKey, own, renewNonce, phoneNonce, keyTag, reported, wantsSeat } = JSON.parse(answer)
     if (typeof hasKey !== 'boolean') return undefined
     // The ids of the connection's own members (GRIM-292); an older service sends none.
     const ids = Array.isArray(own) ? { own: own.filter((id: unknown) => text(id, 64) && ID.test(id as string)) as string[] } : {}
@@ -32,7 +32,7 @@ export function waitsOf(answer: string): { hasKey: boolean; own?: string[]; rene
     const tag = typeof keyTag === 'string' && /^[0-9a-f]{16}$/.test(keyTag) ? { keyTag } : {}
     // Which report of the lead's state the service holds (GRIM-439), by its SHA-256.
     const held = typeof reported === 'string' && /^[0-9a-f]{64}$/.test(reported) ? { reported } : {}
-    return { ...ids, ...renew, ...phone, ...tag, ...held, hasKey }
+    return { ...ids, ...renew, ...phone, ...tag, ...held, ...(wantsSeat === true ? { wantsSeat } : {}), hasKey }
   } catch {
     return undefined
   }

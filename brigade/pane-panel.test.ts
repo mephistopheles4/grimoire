@@ -199,6 +199,35 @@ test('GRIM-712: /brigade over Remote Control answers with the link that joins on
   expect(wakes()).toBe(2)
 })
 
+// Holds brigade-panel C194.
+test('GRIM-850: once the service says that the installed app shows this lead, the mod takes one seat with nothing typed, and a press there reaches it', async ($, on) => {
+  const w = world(on)
+  const s = browserService(w, $)
+  await start($)
+  expect((await call($, roster(card('tide-tables')))).ok).toBe(true)
+  await w.clock.advance(10_000)
+  expect(s.sits).toEqual([])
+  s.wantsSeat = true
+  for (let i = 0; i < 5 && s.sits.length === 0; i++) await w.clock.advance(1000)
+  expect(s.sits).toEqual([{ sit: { session: SID } }])
+  s.presses.push({ id: pressIdOf(1), act: 'level', level: 2 })
+  for (let i = 0; i < 20 && s.results.length === 0; i++) await w.clock.advance(1000)
+  expect(s.results).toEqual([{ id: pressIdOf(1), result: 'done' }])
+  await w.clock.advance(10_000)
+  expect([s.sits.length, s.opens.length]).toEqual([1, 0])
+})
+
+// Holds brigade-panel C196.
+test('GRIM-850: /brigade browser sign-out ends the kept sign-ins, at the computer and over Remote Control, and for nobody else', async ($, on) => {
+  const w = world(on)
+  const s = browserService(w, $)
+  await start($)
+  for (const kind of ['model', 'plugin']) expect((await typedLevel($, 'browser sign-out', kind)).text).toBe(BROWSER_SAYS.elsewhere)
+  expect(s.signOuts).toBe(0)
+  for (const kind of ['composer', 'bridge']) expect((await typedLevel($, 'Browser  sign-out', kind)).text).toBe('All ended.')
+  expect([s.signOuts, s.opens, s.sits]).toEqual([2, [], []])
+})
+
 // Holds brigade-panel C166.
 test('GRIM-678 line 9: after a reload a session that never led starts no reads, and one that leads keeps the word that it does', async ($, on) => {
   const w = world(on, w => {
@@ -613,6 +642,27 @@ test("the mod calls nothing for the seat before the command, nor after the page 
   await w.clock.settle()
   expect(reads(w)).toBe(left)
   expect(w.ghCalls).toEqual([])
+})
+
+// Holds brigade-panel C194.
+test('GRIM-850: a chat that opened the page and never led takes its report back once its reads stop, and reports again with the next page', async ($, on) => {
+  const w = world(on)
+  const s = browserService(w, $)
+  await start($)
+  for (const stops of [1, 2]) {
+    s.isOver = false
+    await typedBrowser($)
+    await w.clock.advance(3000)
+    expect([s.stops, s.reported === undefined]).toEqual([stops - 1, false])
+    s.isOver = true
+    await w.clock.advance(20_000)
+    await w.clock.settle()
+    expect([s.stops, s.reported]).toEqual([stops, undefined])
+  }
+  const calls = w.paneCalls.length
+  await w.clock.advance(30_000)
+  await w.clock.settle()
+  expect(w.paneCalls.length).toBe(calls)
 })
 
 test("GRIM-346: a lead tool's call the owner's rule refuses starts no reads", async ($, on) => {

@@ -19,6 +19,7 @@ function connectHost(page) {
   const KEY = 'key';
   const keptKey = () => (keepsSignIn ? (localStorage.getItem(KEY) ?? undefined) : undefined);
   const LINKED = 'linked';
+  const LET_IN = 'by-link';
   if (isBeside && code !== '') sessionStorage.setItem(LINKED, 'yes');
   const isLinked = () => isBeside && sessionStorage.getItem(LINKED) !== null;
   /** The key that this tab may sign in by. */
@@ -61,7 +62,10 @@ function connectHost(page) {
     if (code !== '') {
       try {
         const answer = await post('/sign-in', { code });
-        if (answer.ok) keepToken(await answer.json());
+        if (answer.ok) {
+          keepToken(await answer.json());
+          if (isBeside) sessionStorage.setItem(LET_IN, 'yes');
+        } else if (isBeside) sessionStorage.removeItem(LET_IN);
       } catch {
         // The port is closed, so the link has ended.
       }
@@ -70,6 +74,7 @@ function connectHost(page) {
     return sessionStorage.getItem('lead') ?? undefined;
   }
 
+  let signedInAt = -Infinity;
   let useHere; // the press that a page waits for while another one is signed in
   let hearElsewhere = () => {};
   async function signInByKey() {
@@ -87,7 +92,10 @@ function connectHost(page) {
         // The service is not there, and the page asks again.
         return;
       }
-      if (given.elsewhere !== true) return keepToken(given);
+      if (given.elsewhere !== true) {
+        signedInAt = Date.now();
+        return keepToken(given);
+      }
       const pressed = new Promise(done => (useHere = done));
       hearElsewhere();
       await pressed;
@@ -139,11 +147,30 @@ function connectHost(page) {
     },
   });
   if (!keepsSignIn) return host;
+  if (isBeside) {
+    // The installed app, and a page that made a key: it belongs to no chat, and lists each Claude Code lead there is.
+    const isByKey = () => ownKey() !== undefined;
+    const { pick, none } = host.words;
+    const LEADS = 'A Claude Code chat shows here once it leads. Typing /brigade in it does that.';
+    const forApp = ({ title, says }) => ({ title, says: [...says.slice(0, -1), LEADS] });
+    Object.defineProperties(host.words, {
+      pick: { get: () => (isByKey() ? forApp(pick) : pick) },
+      none: { get: () => (isByKey() ? forApp(none) : none) },
+      // After the typed sign-out nothing listens at this address, so the page can't tell that from a service that is down.
+      lost: { get: () => (isByKey() ? 'It starts with your next chat, and this page goes on by itself. If a lead’s chat is open and this stays, open the Brigade page from it in your browser.' : undefined) },
+    });
+    Object.assign(host, {
+      isByKey,
+      /** A website can make a browser open this page, so it chooses a lead by itself only where the service let it in by its link. */
+      mustPick: () => sessionStorage.getItem(LET_IN) === null,
+      signedInAt: () => signedInAt,
+    });
+  }
   return Object.assign(host, {
     hasKey: () => keptKey() !== undefined,
     keep: key => {
       localStorage.setItem(KEY, key);
-      if (isBeside) sessionStorage.removeItem(LINKED);
+      if (isBeside) for (const name of [LINKED, LET_IN]) sessionStorage.removeItem(name);
       setWorker(true);
       hadKey = true;
     },
