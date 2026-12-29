@@ -19,7 +19,7 @@ import { browser, connect, endNoted, request, WINDOWS_FOLDER, whyOf } from './st
 import type { Running } from './processes.ts';
 import { endRecorded, isEnded, runningAs } from './processes.ts';
 import { readTerminals, terminalEnv, TICKET_MS } from './terminal.ts';
-import { cutShort, HANG_MS, isRunning, shortTmp, until, untilEnded } from './wait.mts';
+import { comes, cutShort, HANG_MS, isRunning, shortTmp, until, untilEnded } from './wait.mts';
 import { onLines, parse, send } from './wire.ts';
 import { freePort } from './free-port.mts';
 import { guestThrough, roomOptions } from './phone-kit.mts';
@@ -164,7 +164,10 @@ const opened = async (lead: App) => {
   assert.deepEqual(await lead.press('panel_open_terminal'), { said: TERMINAL_SAYS.opened('worker') });
   await until(() => inWindow().length > before, 'the harness runs in the window');
   await until(() => (readTerminals(at.folder) as KeptTerminal[])[0]?.child, 'its process is kept');
-  return { ...inWindow().at(-1), child: (readTerminals(at.folder) as KeptTerminal[])[0].child! };
+  const shown = inWindow().at(-1);
+  const child = (readTerminals(at.folder) as KeptTerminal[])[0].child!;
+  assert.equal(child.pid, shown.pid, 'what is kept is the harness itself');
+  return { ...shown, child };
 };
 /** Take back ended this very program. Its number alone does not say so: Windows gives it to the next program at once (GRIM-854). */
 const hasEnded = async (program: Running) => assert.equal(await isEnded(program), true, `${program.program} has ended`);
@@ -717,8 +720,7 @@ test('claim 11: a holder that never names its harness leaves the member held unt
   await until(() => windows.tickets.length === 1, 'the window opens');
   const stand = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   programs.add(stand);
-  let named: Awaited<ReturnType<typeof runningAs>>;
-  await until(async () => typeof (named = await runningAs(stand.pid!)) === 'object', 'the system names it');
+  await until(async () => typeof (await runningAs(stand.pid!)) === 'object', 'the system names it');
   const socket = net.connect(at.address);
   const told: { brigade: string }[] = [];
   createInterface({ input: socket }).on('line', line => told.push(JSON.parse(line)));
@@ -729,8 +731,9 @@ test('claim 11: a holder that never names its harness leaves the member held unt
   socket.destroy();
   assert.equal((await lead.view()).state, 'in terminal');
   assert.equal(agents().length, 1);
+  const gone = once(stand, 'exit');
   assert.deepEqual(await lead.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
-  await hasEnded(named! as Running);
+  await comes(gone, 'the program that named itself has ended');
   await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
 });
 
