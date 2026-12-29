@@ -63,6 +63,13 @@ session to build ticket 4 of issue 312, Sonnet medium."* Or type
 `/head-chef`. With the plugin installed, type `/brigade` to open the Brigade
 page in your browser. Loading the skill opens nothing.
 
+In Chrome or Edge that page can be installed as an app, with **Install Brigade**
+beside **Sign out**. If your default browser is another one, make Chrome or Edge
+the default for the install. Whoever installed Brigade from the phone room's
+page on this computer then has two apps named Brigade, and may remove that one.
+Before you remove the app, press **Sign out** in it: removing it does not end
+its sign-in.
+
 ## What it does
 
 - **Starts each session as a member.** A member comes

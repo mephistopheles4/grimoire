@@ -217,7 +217,7 @@ test('GRIM-850: once the service says that the installed app shows this lead, th
   expect([s.sits.length, s.opens.length]).toEqual([1, 0])
 })
 
-// Holds brigade-panel C191.
+// Holds brigade-panel C196.
 test('GRIM-850: /brigade browser sign-out ends the kept sign-ins, at the computer and over Remote Control, and for nobody else', async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
@@ -266,7 +266,7 @@ test('GRIM-850: once the service says that the installed app shows this lead, th
   expect([s.sits.length, s.opens.length]).toEqual([1, 0])
 })
 
-// Holds brigade-panel C191.
+// Holds brigade-panel C196.
 test('GRIM-850: /brigade browser sign-out ends the kept sign-ins, at the computer and over Remote Control, and for nobody else', async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)

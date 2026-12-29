@@ -39,7 +39,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C5.** In an app's panel and in a browser the owner sets the level and its goal, a lower level is told to the lead in one fixed line, and opening or closing a page changes none.
 
-**C102.** A press on a Claude Code lead, in the browser panel or in Claude's app, goes to its mod once. One that the mod does not fetch in 5 seconds is withdrawn, and the page says that nothing changed.
+**C102.** A press on a Claude Code lead, in the browser panel or in Claude's app, goes to its mod once. With no seat it is refused before anything is written. One that the mod does not fetch in 5 seconds is withdrawn, and the page says that nothing changed.
 
 ## The decision log
 
@@ -115,13 +115,23 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C30.** A client that cannot show the panel, a member and a stranger get no panel, and a lead sees and steers its own members alone.
 
-**C31.** A browser page lists the live leads and refuses a call for any other, and a press there is done as the owner for the chosen lead's members alone. It writes to a member as an app's panel does, and the record, the log and the lead's copy name the browser (GRIM-566). The page in the Browser pane and the one popped out of it do so side by side.
+**C31.** A browser page lists the live leads, and one that a kept sign-in opened also each Claude Code chat that leads (C194). It refuses a call for any other, and a press there is done as the owner for the chosen lead's members alone. It writes to a member as an app's panel does, and the record, the log and the lead's copy name the browser (GRIM-566). The page in the Browser pane and the one popped out of it do so side by side.
 
-**C106.** Each chat has its own page in a browser beside the others', with its own lead and its own token. Those in the default browser are on one kept port, no more than 4 at once beside the page of a kept sign-in, so a press there still gets a connection. A page past those, and each in the Browser pane, is on a free port of its own. A page opens, signs in and is answered while every connection to another port is held; pages on one port share its 32. A chat that opens again ends its own pages alone, and signing out ends one page. A page whose window closed counts as open for 30 seconds more, and goes on when it comes back. The seats and the ports go with the last.
+**C106.** Each chat has its own page in a browser beside the others', with its own lead and its own token. Those in the default browser are on one kept port, no more than 4 at once beside the page of a kept sign-in, so a press there still gets a connection. A page past those, and each in the Browser pane, is on a free port of its own. A page opens, signs in and is answered while every connection to another port is held; pages on one port share its 32. A chat that opens again ends its own pages alone. Signing out ends one page, and on the kept port also the sign-in that its browser keeps, with the page of that sign-in. A page whose window closed counts as open for 30 seconds more, and goes on when it comes back. The seats and the ports go with the last.
 
-**C190.** A browser may keep a sign-in for the page on the kept port. While one is kept, the port stands for as long as the service runs, after a restart too, and the key signs a page in beside those that links opened, ending none. The same key has one page at a time: a second window waits for **Use it here**, also when the first is hidden. A tab that a link opened never signs in by that key once it has ended. `brigade-keys.json` holds no key. No page can make one yet.
+**C190.** A browser may keep a sign-in for the page on the kept port. While one is kept, the port stands for as long as the service runs, after a restart too, and the key signs a page in beside those that links opened, ending none. The same key has one page at a time: a second window waits for **Use it here**, also when the first is hidden. A tab that a link opened never signs in by that key once it has ended. `brigade-keys.json` holds no key.
 
 **C191.** The kept ports of Incantation's page, of Brigade's and of the pop-out are never one number, and no other page that grimoire serves listens on one of them.
+
+**C192.** The page that a kept sign-in opened shows the list of leads and asks nothing of a lead until one is picked there, also when there is only one and when it is loaded again before the pick. A made-up code in the address shows no lead. A press counts from half a second after such a page loads, shows or gets the focus, and at once when the press itself brings the focus.
+
+**C193.** On the kept port, once the browser says that it can install the page, **Install Brigade** stands beside **Sign out**, on the page and on the list of leads. The installed app then keeps its sign-in, or shows **Keep the app signed in**. The app says when it looks for leads, how a lead comes, that it is open in another window, that the service does not answer and that it is signed out, each with what to do. When the service answers again it goes on by itself. When the service did not confirm a **Sign out**, the page says so and keeps the sign-in.
+
+**C194.** A Claude Code chat that leads and never typed `/brigade` is on the list of a page that a kept sign-in opened, and on no other page's and no phone's. Picked there, its mod takes a seat by itself, and the chat then goes by the rules of any lead with a seat. Until then a press for the mod is refused and changes nothing.
+
+**C195.** Chrome and Edge find nothing that keeps Brigade from being installed as an app of its own, beside Incantation's. With the service down, the app's address shows a page that says so, and the real page once the service answers.
+
+**C196.** A page on a free port, the Browser pane's included, has no manifest and no worker, and can keep no sign-in: it is told what to do instead. `/brigade browser sign-out`, which needs no seat and also works over Remote Control, ends every kept sign-in and every page on the kept port, and no other page.
 
 **C108.** At most 8 pages and waiting links are open. A ninth is never refused: it ends the signed-in page used longest ago, and a link that waits only when no signed-in page is left.
 
@@ -129,7 +139,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C111.** Two pages on one lead each hold their call. A press on one acts once and is drawn by the other, and of an Allow and a Deny together the first counts. The same tick of a to-do from both counts once.
 
-**C112.** The pop-out opens a page in the default browser beside the one it was pressed on, which stays. It ends any other page of its chat, so the one popped out before, and none of another chat's, two presses at once open one, and it opens nothing when the page it was pressed on has ended before. With 8 open, the page it was pressed on is never the one that ends.
+**C112.** The pop-out opens a page in the default browser beside the one it was pressed on, which stays. It ends any other page of its chat, so the one popped out before, unless a browser keeps its sign-in, and none of another chat's, two presses at once open one, and it opens nothing when the page it was pressed on has ended before. With 8 open, the page it was pressed on is never the one that ends.
 
 **C32.** The panel opens a Codex member's chat without ever being told the chat's id.
 

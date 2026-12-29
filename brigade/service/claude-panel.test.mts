@@ -320,7 +320,7 @@ test('GRIM-818: each tool that a model is offered in an app has a line on what i
   assert.deepEqual(Object.keys(LEAD_ENDS).filter(name => name !== 'restart' && !name.startsWith('skill_page_')).sort(), [...LEAD_ONLY].sort());
 });
 
-// Holds brigade-panel C191, brigade-panel C194.
+// Holds brigade-panel C194.
 test("GRIM-850: a Claude Code lead that typed nothing is on the installed app's list alone, and takes a seat once it is picked there", async () => {
   const { web, links, signIn } = linkCatcher();
   await serve({ web });
@@ -363,7 +363,7 @@ test("GRIM-850: a Claude Code lead that typed nothing is on the installed app's 
   void next.catch(() => {});
 });
 
-// Holds brigade-panel C191.
+// Holds brigade-panel C196.
 test('GRIM-850: a page in the Browser pane keeps no sign-in and says what to do, and the typed sign-out needs no seat and ends every page on the kept port', async () => {
   const { web, links, signIn } = linkCatcher();
   await serve({ web });

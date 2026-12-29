@@ -960,7 +960,7 @@ for (const [name, path] of [['Chrome', chrome], ['Edge', EDGES.find(path => exis
   });
 }
 
-// Holds brigade-panel C191.
+// Holds brigade-panel C196.
 test('GRIM-850: a page on a free port, the Browser pane\'s included, has no manifest, no worker and no way to keep a sign-in', LIMIT, async () => {
   const { link, pane, kept } = await serve({ answer: null });
   await link(chat(1));
