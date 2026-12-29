@@ -563,7 +563,7 @@ export function prRowsOf(cards: unknown, moves: Moves | undefined, saidOf: Pulls
 
 /** GRIM-415: each review mark's glyph, which the font holds, and its words. */
 export const REVIEW_LOOKS: ReadonlyMap<string, { glyph: string; words: string }> = new Map([
-  ['owner', { glyph: '✔', words: 'approved by you' }],
+  ['owner', { glyph: '✔', words: "approved by the repository's owner" }],
   ['other', { glyph: '✓', words: 'approved' }],
   ['changes', { glyph: '±', words: 'changes asked' }],
   ['commented', { glyph: '❞', words: 'commented' }],

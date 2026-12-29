@@ -1039,6 +1039,7 @@ test("GRIM-680: a joined phone's presses reach the lead under its person's name,
     const page = await ask(port, '/brigade', { method: 'GET' });
     assert.equal(page.status, 200);
     assert.match(page.headers['content-security-policy'] as string, /frame-ancestors 'none'/);
+    assert.equal(page.headers['x-dns-prefetch-control'], 'off', 'as the computer\'s page has it');
     assert.ok(!page.text.includes(lead), 'the page itself holds no data');
     const brigade = (phone: { cookie?: string; key?: string }, tool: string, inputs = {}) => ask(port, '/brigade/call', { ...phone, body: JSON.stringify({ tool, inputs, presser: 'owner' }) });
     assert.equal((await brigade({}, 'panel_snapshot')).status, 401, 'one that has not joined');
@@ -1306,6 +1307,12 @@ test('claim 2, S4.1, GRIM-724: the popup\'s calls are the same from the page on 
     assert.deepEqual(await call('voice_multiplayer', { remove: maya.ref, owner: 'Ali' }), { refused: VOICE_PAGE_SAYS.tool });
     assert.deepEqual(await call('voice_multiplayer', { remove: 'abc' }), { refused: VOICE_PAGE_SAYS.tool });
     assert.equal((await call('voice_multiplayer', { remove: '0123456789abcdef' })).data.joined.length, 1);
+    // A removal that is not saved keeps its row and its handle, so Remove works again (GRIM-853).
+    const list = join(folder, 'phones.json');
+    rmSync(list);
+    mkdirSync(join(list, 'in-the-way'), { recursive: true });
+    assert.deepEqual((await call('voice_multiplayer', { remove: maya.ref })).data.joined, [{ ...maya, isUnsaved: true }]);
+    rmSync(list, { recursive: true });
     assert.deepEqual((await call('voice_multiplayer', { remove: maya.ref })).data.joined, [], 'Remove disconnects that phone');
     assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401, 'its key is refused at once');
     assert.deepEqual(await call('voice_multiplayer', { isOn: 'yes' }), { refused: VOICE_PAGE_SAYS.tool });
@@ -2300,6 +2307,14 @@ test('while it hears with a phone joined, every page gets who is heard, by name,
     listener('hearing', [SAM]);
     await call('voice_multiplayer', { isOn: false });
     assert.equal(await pc(), undefined);
+    // Nor for phones whose removal is not saved yet, with the room on (incantation C178).
+    await call('voice_multiplayer', { isOn: true });
+    assert.deepEqual(await pc(), [{ from: 'phone', who: 'Sam' }]);
+    rmSync(join(folder, 'phones.json'));
+    mkdirSync(join(folder, 'phones.json', 'in-the-way'), { recursive: true });
+    for (const { ref } of (await call('voice_multiplayer')).data.joined) await call('voice_multiplayer', { remove: ref });
+    assert.deepEqual((await call('voice_multiplayer')).data.joined.map(({ isUnsaved }: any) => isUnsaved), [true, true]);
+    assert.equal(await pc(), undefined);
   } finally {
     who.close?.();
     await service!.close();
@@ -2855,6 +2870,75 @@ test('GRIM-575 claim 7: disconnect makes a new join code, so neither the phone\'
   assert.equal((await ask(port, '/ticket', phone)).status, 401);
   const again = await ask(port, '/join', { body: JSON.stringify({ person: 'Maya', phone: 'Pixel', code: codes[0] }) });
   assert.deepEqual(again.json, { refused: PHONE_SAYS.code });
+});
+
+// Holds incantation C178.
+test('GRIM-853: a removal whose list cannot be saved still ends the phone\'s connections and makes a new code, is listed as unsaved, and the next Remove saves it', async () => {
+  const codes = ['ABCD-EFGH', 'JKLM-NPQR', 'STUV-WXYZ'];
+  const { access, port, folder } = await serve({ newCode: () => codes.shift()! });
+  const phone = await joined(port);
+  const { socket } = await socketOf(port, phone);
+  const { json: { ticket } } = await ask(port, '/ticket', phone);
+  const [{ id }] = access.status().phones;
+  // A folder that holds something stands where the list goes, so no save can take its place.
+  const file = join(folder, 'phones.json');
+  rmSync(file);
+  mkdirSync(join(file, 'in-the-way'), { recursive: true });
+  assert.equal(access.disconnect(id), true);
+  await comes(closed(socket), 'its socket closes');
+  assert.equal(access.joinCode(), 'JKLM-NPQR');
+  assert.equal((await ask(port, '/ticket', phone)).status, 401, 'its key is refused');
+  assert.equal((await upgrade(port, { ticket, cookie: phone.cookie })).status, 401, 'and a ticket from before');
+  assert.deepEqual(access.status().phones.map(({ id, isUnsaved }) => ({ id, isUnsaved })), [{ id, isUnsaved: true }]);
+  assert.equal(access.disconnect(id), true);
+  assert.equal(access.status().phones.length, 1, 'still not saved');
+  rmSync(file, { recursive: true });
+  assert.equal(access.disconnect(id), true);
+  assert.deepEqual(access.status().phones, []);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), []);
+  assert.equal(access.disconnect(id), false, 'nothing is left to remove');
+});
+
+// Holds incantation C178.
+test('GRIM-853: a phone whose removal is not saved stays removed when the list is read again, and any later save drops it', () => {
+  const folder = folderNow();
+  const store = openPhoneStore(folder);
+  const { phone, key } = store.join('Maya', 'Pixel', ADDRESS, 1)!;
+  const file = join(folder, 'phones.json');
+  const saved = readFileSync(file);
+  rmSync(file);
+  mkdirSync(join(file, 'in-the-way'), { recursive: true });
+  assert.throws(() => store.disconnect(phone.id));
+  rmSync(file, { recursive: true });
+  writeFileSync(file, saved);
+  store.reload();
+  assert.equal(store.find(key, 2), undefined);
+  assert.deepEqual([store.list(), store.unsaved().map(({ id }) => id)], [[], [phone.id]]);
+  store.join('Bo', 'Slate', ADDRESS, 2);
+  assert.deepEqual([store.unsaved(), openPhoneStore(folder).list().map(({ person }) => person)], [[], ['Bo']]);
+});
+
+// Holds incantation C178.
+test('GRIM-853: with the room off, a removal whose list cannot be read again still refuses the phone, saves nothing over that list, and is listed as unsaved', async () => {
+  const { access, port, folder } = await serve();
+  const phone = await joined(port);
+  await access.off();
+  const [{ id }] = access.status().phones;
+  // The list doesn't read, and it can't be set aside.
+  const [file, bad] = [join(folder, 'phones.json'), join(folder, 'phones.json.bad')];
+  const saved = readFileSync(file);
+  writeFileSync(file, '[{"person":');
+  mkdirSync(join(bad, 'in-the-way'), { recursive: true });
+  assert.equal(access.disconnect(id), true);
+  assert.equal(readFileSync(file, 'utf8'), '[{"person":');
+  assert.deepEqual(access.status().phones.map(({ id, isUnsaved }) => ({ id, isUnsaved })), [{ id, isUnsaved: true }]);
+  rmSync(bad, { recursive: true });
+  writeFileSync(file, saved);
+  assert.equal(access.disconnect(id), true);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), []);
+  await access.on();
+  assert.equal((await ask(port, '/ticket', phone)).status, 401);
+  assert.deepEqual(access.status().phones, []);
 });
 
 // Holds incantation C99.
