@@ -497,6 +497,7 @@ test('claim 9: Take back ends the program in the terminal, and a paused member c
   const warmth = async () => (await lead.tool('panel_snapshot', {}, OF_PAGE)).structuredContent.cards[0].graph?.warmUntil;
   assert.equal(typeof await warmth(), 'number');
   const shown = await opened(lead);
+  assert.equal(existsSync(join(at.folder, 'turns', `${recordOf().id}.json`)), false);
   assert.equal(await warmth(), undefined, "nobody sees the owner's turns in the terminal");
   const count = prompts().length;
   assert.deepEqual(await lead.press('panel_take_back'), { said: TERMINAL_SAYS.takenBack('worker') });
