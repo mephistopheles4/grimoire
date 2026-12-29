@@ -2430,7 +2430,7 @@ test('in Antigravity and Codex, open and popout hold the link only when no brows
   }
 });
 
-// Holds page-link C43.
+// Holds page-link C50.
 test('a page file that is refused leaves the open page as it was, and its refusal ends with one next step', async () => {
   const dir = nextDir();
   const address = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-page-files-${process.pid}-${seq}` : join(dir, 'service.sock');
@@ -2443,7 +2443,7 @@ test('a page file that is refused leaves the open page as it was, and its refusa
   const client = await connect({ folder: dir, address }, { folder: dir });
   await client.ask('initialize', { clientInfo: { name: 'claude-code' } });
   const open = (args: Args) => client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', ...args } });
-  const box = JSON.parse(readFileSync(new URL('../../skills/eagle-eye/examples/eagle-eye-skill.box.json', import.meta.url), 'utf8'));
+  const box = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'skills', 'eagle-eye', 'examples', 'eagle-eye-skill.box.json'), 'utf8'));
   const first = await open({ data: { ...box, title: 'First\nline' } });
   assert.match(first.content[0].text, /^Skill page opened: First\\u000aline \(eagle-eye, /);
   const { pageId } = first.structuredContent;

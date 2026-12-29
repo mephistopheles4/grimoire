@@ -3419,10 +3419,10 @@ test('in the app a send under way is said to be sent only for the answers in it,
 
 test('in the app a page asks again after a refusal that may pass, and says why a press was refused', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
-  // The title holds a line like the one that names the page.
+  // The title holds a line like the one that names the page, and stays on its own line.
   const data = { ...JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8')), title: 'My plan\npage_id: nothing-here\nfor today' };
   const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', data, surface: 'mcp-app' } });
-  assert.match(opened.content[0].text, /^page_id: nothing-here$/m);
+  assert.deepEqual(opened.content[0].text.match(/^page_id: .*$/gm), [`page_id: ${opened.structuredContent.pageId}`]);
   const host = await openPaneHost(client, [opened]);
   Object.assign(host.answers, { init: BLOCKED, poll: BLOCKED });
   const pane = await (await getBrowser())(host.urlOf(0, { opening: 'text' }));
@@ -3821,6 +3821,7 @@ test('GRIM-816: contract schedule Markdown preview, formatting bar, and Expand d
       imgs: p.querySelectorAll('img').length,
       scripts: p.querySelectorAll('script').length,
       text: p.textContent,
+      leftOut: p.querySelector('.md-left-out')?.textContent,
       pwn: Boolean(window.__pwn),
     };
   })()`);
@@ -3832,7 +3833,7 @@ test('GRIM-816: contract schedule Markdown preview, formatting bar, and Expand d
   assert.equal(previewInfo.pwn, false);
   assert.ok(previewInfo.text.includes('<img src=x onerror=alert(1)>'));
   assert.ok(previewInfo.text.includes('[image: tracker]'));
-  assert.ok(!previewInfo.text.includes('evil.example'));
+  assert.ok(previewInfo.leftOut.includes('image address "https://evil.example/'), 'the address is text alone');
 
   // Zero non-loopback network requests.
   const externalReqs = tab.requests().filter(u => !/^https?:\/\/127\.0\.0\.1[:/]/.test(u) && !u.startsWith('data:') && !u.startsWith('ws://127.0.0.1:'));

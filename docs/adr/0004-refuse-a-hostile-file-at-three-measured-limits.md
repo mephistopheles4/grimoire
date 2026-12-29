@@ -34,6 +34,26 @@ row limit and 12.9 times under the cut budget. The cut budget is the tightest,
 so a much larger real sheet with many layers and long call arguments would
 meet it first.
 
+## In the Brigade service
+
+The reasoning above is about a command and a tab, which the reader can close.
+The Brigade service holds every chat's members, so there a page file is checked
+in a worker, a process of its own with 512 MB of memory for its heap and 10 seconds
+(`brigade/service/page-files.ts`). A box, a draft or a flightpath may be 16 MB,
+and a page 64 MB. A file that reaches a limit ends its worker, and the call is
+refused with a next step. The worker reads the file, runs the skill's own check
+with the three limits above, and reads the page's HTML; it checks a contract's
+answers the same way. The service parses none of them itself.
+
+- **What the limits are based on.** The largest real sheet is 1.5 MB, and it is
+  checked in well under a second. The size limits are about ten times that, and
+  the three commands finish in under 1.5 s on files up to 25 MB
+  ([row 5, measured](../security/rendering.md#row-5-measured)).
+- **A process, not a thread.** Node ends a whole process when a thread's memory
+  runs out in some allocations, so a thread's own limit would not hold.
+- **No new limit on what a file says.** The worker's limits hold whatever the
+  slow path is, so a new slow path needs no cap of its own there.
+
 ## When to stop
 
 **Stop by how much harm is left, not when a reviewer runs out of findings.**
@@ -76,3 +96,6 @@ there needs checking in a browser.
 - **2026-12-23.** GRIM-614 rewrote the page to what holds: the limits sit in
   `page.mjs`, the measurements in `rendering.md`, and the threat model gives no
   ratings (0018).
+- **2026-12-29.** GRIM-851 added the worker, with the limits in
+  [In the Brigade service](#in-the-brigade-service). Picked by the session that
+  built it; approving its pull request accepts them.

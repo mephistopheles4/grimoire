@@ -180,7 +180,7 @@ Tampering
 
 ### What stops it today
 
-eagle-eye stops the walk at 20,000 steps (`skills/eagle-eye/lib/eagle-eye.js`). groundtrack's renderer refuses three shapes before it reads a run: a graph more than 1,000 calls deep, a tree view of more than 20,000 rows, and a search for cut calls that costs more than 1,000,000 units of work. Every other cost measured grows in step with the file. A crash no rule foresees prints one line naming the file and exits 2, never a stack trace. See [row 5, measured](rendering.md#row-5-measured). The contract skill's interview script refuses a draft or an answer block over its limits, and its page is held to a budget; see [the hiring interview](hiring-interview.md#the-hiring-interview-its-data-and-its-limits).
+eagle-eye stops the walk at 20,000 steps (`skills/eagle-eye/lib/eagle-eye.js`). groundtrack's renderer refuses three shapes before it reads a run: a graph more than 1,000 calls deep, a tree view of more than 20,000 rows, and a search for cut calls that costs more than 1,000,000 units of work. Every other cost measured grows in step with the file. A crash no rule foresees prints one line naming the file and exits 2, never a stack trace. The Brigade service checks each page file in a worker with a memory limit and a deadline ([ADR 0004](../adr/0004-refuse-a-hostile-file-at-three-measured-limits.md#in-the-brigade-service)). See [row 5, measured](rendering.md#row-5-measured). The contract skill's interview script refuses a draft or an answer block over its limits, and its page is held to a budget; see [the hiring interview](hiring-interview.md#the-hiring-interview-its-data-and-its-limits).
 
 ### Residual gap
 

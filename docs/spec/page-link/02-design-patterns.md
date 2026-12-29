@@ -19,15 +19,18 @@
 Each skill keeps its unconditional CLI `render.mjs` entrypoint and extracts pure
 validation, static rendering, and answer validation into a non-CLI `page.mjs`
 module (`skills/eagle-eye/lib/page.mjs`, `skills/contract/scripts/page.mjs`,
-`skills/groundtrack/scripts/page.mjs`). The Brigade service dynamically loads
-those builders in `skill-pages.ts` so validation and rendering stay identical
-between CLI and MCP hosting.
+`skills/groundtrack/scripts/page.mjs`). The Brigade service loads those builders
+in a worker process, `page-file-worker.ts`, so validation and rendering stay
+identical between CLI and MCP hosting. The worker also finds where the page's own
+tags, scripts and policies stand (`brigade/pages/page-parts.ts`), and the service
+only joins the page. `page-files.ts` holds the worker to a memory limit, a deadline
+and a file size, and keeps one for the next file.
 
 ## Any self-contained page
 
 `skill_page_open` with `skill: "page"` and `path`, the full path of an `.html`
 or `.htm` file, serves that file through the same host, policy, bridge and bar.
-It has no builder module: `skill-pages.ts` reads the file when the page opens.
+It has no builder module: the worker reads the file when the page opens.
 Its title is the call's `title`, or `Page`, and the call's answer holds nothing
 from the file.
 
