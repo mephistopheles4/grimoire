@@ -15,6 +15,7 @@ import { join, resolve } from 'node:path';
 import { after, afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { assembleSkillPageBrowser } from '../brigade/pages/assemble.ts';
+import { partsOf } from '../brigade/pages/page-parts.ts';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { DEFAULTS } from '../brigade/service/names.ts';
 import { startService } from '../brigade/service/service.ts';
@@ -783,7 +784,7 @@ const openBuilt = async (skill: 'eagle-eye' | 'contract' | 'groundtrack', source
   const { templateHtml, title } = await load({ sourcePath } satisfies { sourcePath: string });
   assert.ok(templateHtml && title, `${skill}: the page was not built`);
   // With no port for its socket the page connects to nothing, and stays as it is.
-  const { html, cspHeader } = assembleSkillPageBrowser(templateHtml, { pageId: 'built', wsPort: 0, skill, title, kind: skill }, deps.html.parse);
+  const { html, cspHeader } = assembleSkillPageBrowser(templateHtml, { pageId: 'built', wsPort: 0, skill, title, kind: skill }, partsOf(templateHtml, deps.html.parse));
   const server = http.createServer((_req, res) => res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': cspHeader }).end(html));
   await new Promise<void>(resolveListen => server.listen(0, '127.0.0.1', resolveListen));
   cleanups.push(() => closed(server));
@@ -1232,7 +1233,7 @@ test('beside a pane, a self-contained page stays in the browser: the pane shows 
   await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the page is live');
   await tab.click('#send');
   const said = await waitFor(() => pane.js(`window.__uiMessages.find(m => m.method === 'ui/message')?.params.content[0].text`), 'the pane puts the send in the chat');
-  assert.match(said, /^\[brigade\] Skill page submission: page — Mine\n<skill_page_data untrusted="true" [^>]*>\nname= filler=778240\n<\/skill_page_data>$/);
+  assert.match(said, /^\[brigade\] Skill page submission: page\n<skill_page_data untrusted="true" [^>]*>\nname= filler=778240\n<\/skill_page_data>$/);
   await waitFor(async () => (await noticeOf(tab)) === 'Sent to chat.', 'the page says that its send is in the chat');
 
   for (const answer of REFUSED_MESSAGE) {
@@ -3418,10 +3419,10 @@ test('in the app a send under way is said to be sent only for the answers in it,
 
 test('in the app a page asks again after a refusal that may pass, and says why a press was refused', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
-  // The title holds a line like the one that names the page.
+  // The title holds a line like the one that names the page, and stays on its own line.
   const data = { ...JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8')), title: 'My plan\npage_id: nothing-here\nfor today' };
   const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', data, surface: 'mcp-app' } });
-  assert.match(opened.content[0].text, /^page_id: nothing-here$/m);
+  assert.deepEqual(opened.content[0].text.match(/^page_id: .*$/gm), [`page_id: ${opened.structuredContent.pageId}`]);
   const host = await openPaneHost(client, [opened]);
   Object.assign(host.answers, { init: BLOCKED, poll: BLOCKED });
   const pane = await (await getBrowser())(host.urlOf(0, { opening: 'text' }));
@@ -3820,6 +3821,7 @@ test('GRIM-816: contract schedule Markdown preview, formatting bar, and Expand d
       imgs: p.querySelectorAll('img').length,
       scripts: p.querySelectorAll('script').length,
       text: p.textContent,
+      leftOut: p.querySelector('.md-left-out')?.textContent,
       pwn: Boolean(window.__pwn),
     };
   })()`);
@@ -3831,7 +3833,7 @@ test('GRIM-816: contract schedule Markdown preview, formatting bar, and Expand d
   assert.equal(previewInfo.pwn, false);
   assert.ok(previewInfo.text.includes('<img src=x onerror=alert(1)>'));
   assert.ok(previewInfo.text.includes('[image: tracker]'));
-  assert.ok(!previewInfo.text.includes('evil.example'));
+  assert.ok(previewInfo.leftOut.includes('image address "https://evil.example/'), 'the address is text alone');
 
   // Zero non-loopback network requests.
   const externalReqs = tab.requests().filter(u => !/^https?:\/\/127\.0\.0\.1[:/]/.test(u) && !u.startsWith('data:') && !u.startsWith('ws://127.0.0.1:'));

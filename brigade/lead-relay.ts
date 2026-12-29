@@ -77,8 +77,7 @@ export function wakeLine(text: string): string {
       isBody = true
       if (!block.includes('</skill_page_data>')) inSkillData = true
       const kind = /\bkind="([^"]{1,40})"/.exec(first)?.[1]
-      const title = /\btitle="([^"]{1,100})"/.exec(first)?.[1]
-      return [kind && title ? `Skill page submission: ${kind} — ${title}` : 'Skill page submission']
+      return [kind ? `Skill page submission: ${kind}` : 'Skill page submission']
     }
     const quiet = /^Brigade \(plugin note\): (.{1,400}?) stopped with no report/.exec(first)
     if (quiet) return [`${quiet[1]} stopped`]

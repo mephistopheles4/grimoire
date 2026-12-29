@@ -165,6 +165,14 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   `skill-web.ts` serves
   concurrent pages on `127.0.0.1` on a kept port (`<data>/skill-pages-port.json`,
   falling back to port `0` on `EADDRINUSE`).
+- **A worker for each file.** `page-files.ts` hands a page's file, or the data given
+  in its place, to a worker process (`page-file-worker.ts`) with a heap of 512 MB and 10 seconds,
+  and at most 4 of them run at once. The worker checks the file with the skill's own
+  `loadPageInput`, finds the tags, scripts and policies in the page's HTML, and checks a contract's
+  answers. A box, a draft or a flightpath may be 16 MB, a page 64 MB, the open pages
+  128 MB together, counted in characters, and only a regular file is read. A file past a limit is refused with a next step; an open page stays as it was,
+  with its answers. One worker stays 5 minutes for the next file, and all end with the service
+  ([ADR 0004](../adr/0004-refuse-a-hostile-file-at-three-measured-limits.md#in-the-brigade-service)).
 - **The address and secret.** `skill-web.ts` listens strictly on `127.0.0.1`
   and rejects any HTTP request or WebSocket upgrade whose `Host` header is not
   `127.0.0.1:<port>` (`403`). Every browser URL puts a 256-bit secret in the
@@ -224,6 +232,9 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   `Reset` (`NEXT: Ask the person to press that button themselves.`).
 - **Escaping and end.** Embedded `</skill_page_data>` tags, control characters,
   and line/paragraph separators are escaped as `\uXXXX` / `\u003c/skill_page_data>`.
+  The line above the envelope of a send names the page's kind alone. What `skill_page_open`
+  says of a file, its title and the lines of a refusal, is escaped by the skill's builder,
+  each on its own line, and the next step is never taken from the file's text.
   Beside the envelope, the answers of `skill_page_read`, `skill_page_act` and
   `skill_page_wait` hold ids and status, and for the self-check its result, and a refusal is in the service's own
   words.
@@ -273,7 +284,7 @@ page stops them. Until the page is closed they can:
 
 It also shares cookies with the other pages on this computer's local address, so it
 may read another local tool's sign-in, and it can stop Brigade's own pages loading
-until they are cleared. Opening it can use up the service's memory, which ends the
+until they are cleared. It can use up the service's memory, which ends the
 service and every chat's members, and closing the page may not free it.
 
 The owner's words cover the first two, and approving the change that brought the

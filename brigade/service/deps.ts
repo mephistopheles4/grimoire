@@ -89,6 +89,9 @@ function entryPath(dir: string, parts: readonly string[]): string {
   return join(dir, 'node_modules', ...parts)
 }
 
+/** The HTML parser's file, for the worker that loads it alone. */
+export const htmlParserOf = (dir: string): string => entryPath(dir, ENTRY_PARTS.html)
+
 export function hasDepsEntries(dir: string): boolean {
   return Object.values(ENTRY_PARTS).every(parts => statSync(entryPath(dir, parts), { throwIfNoEntry: false })?.isFile() === true)
 }

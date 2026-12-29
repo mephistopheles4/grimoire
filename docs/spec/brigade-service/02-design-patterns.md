@@ -555,5 +555,6 @@ standalone session open, read, drive, and close interactive `eagle-eye`,
 members, while isolating members and strangers. Submissions in Claude Code enqueue
 through `members.enqueueLeadNotice` (`[brigade]` non-routine notice) for
 immediate `lead-relay` delivery, and held MCP App `poll` calls release
-immediately on restart. [Skill-page decision](../../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md) ·
+immediately on restart. `page-files.ts` has each page file checked in a worker process with a
+memory limit and a deadline, so the service parses none. [Skill-page decision](../../adr/0081-skill-pages-on-brigade-mcp-and-mcp-apps.md) ·
 [Page-link modules](../page-link/03-modules.md)
