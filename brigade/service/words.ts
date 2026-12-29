@@ -1206,7 +1206,6 @@ export const SOUND_REFUSAL_NEXTS = {
 /** Why a skill-page call or browser page socket was refused (GRIM-465). */
 export const SKILL_PAGE_REFUSALS = {
   missingSkill: 'Unknown skill page kind.',
-  missingSource: 'No input source or data was given.',
   builderUnavailable: 'The skill page builder could not be loaded.',
   // The page tells by the words of noPage and notForLead that it is gone (IS_GONE in pages/page-bridge.js).
   noPage: 'No skill page with that id is open.',
@@ -1238,7 +1237,6 @@ export const SKILL_PAGE_REFUSALS = {
   validationFailed: 'The submitted contract answers did not pass validation.',
   hostRejected: 'The skill page request used an unexpected Host header.',
   originRejected: 'The skill page request came from an untrusted Origin.',
-  authFailed: 'The skill page socket secret is missing or invalid.',
   tooManyPages: 'Too many skill pages are open at once.',
   // SKILL_PAGE_MOST_HELD in skill-pages.ts.
   pagesTooLarge: 'The open skill pages would hold more than 128 MB together.',
@@ -1255,7 +1253,6 @@ export const SKILL_PAGE_REFUSALS = {
 
 export const SKILL_PAGE_REFUSAL_NEXTS = {
   missingSkill: 'Call skill_page_open with skill set to eagle-eye, contract, groundtrack, or page.',
-  missingSource: 'Pass path, data, or box, draft, or flightpath input to skill_page_open.',
   builderUnavailable: 'Check that the skill plugin files are installed and up to date.',
   noPage: 'Call skill_page_open to open a new skill page, or pass an open pageId.',
   closed: 'Call skill_page_open to open a new skill page.',
@@ -1286,7 +1283,6 @@ export const SKILL_PAGE_REFUSAL_NEXTS = {
   validationFailed: 'Ask the person to fix the answers shown on the page and send again.',
   hostRejected: 'Open the page from the exact loopback link returned by skill_page_open.',
   originRejected: 'Open the page directly from the link returned by skill_page_open.',
-  authFailed: 'Reopen the link from skill_page_open so the fragment secret is present.',
   tooManyPages: 'Close an existing skill page with skill_page_close before opening another.',
   pagesTooLarge: 'Close a large skill page with skill_page_close in the chat that opened it, then open this one again.',
   notOpened: 'Press the button again, or open the link from the chat in your browser.',

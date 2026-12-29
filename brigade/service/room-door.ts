@@ -14,7 +14,6 @@ import type { Socket } from 'node:net'
 import type { SecureContext, TLSSocket } from 'node:tls'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
-import { finished } from 'node:stream/promises'
 import { phoneAppFiles } from '../panel/phone-app.ts'
 import { foldName, markOf, nameOf, openPhoneStore, tagOf, UNUSED_MS, wayOf } from './phone-store.ts'
 import type { Phone, PhoneStore, Way } from './phone-store.ts'
@@ -23,6 +22,7 @@ import type { Notice, OwnNameOptions } from './phone-own-name.ts'
 import { samePlace } from './phone-place.ts'
 import type { Place } from './phone-place.ts'
 import { isUpgradeKey } from './sound-socket.ts'
+import { bodyOf, parsed, reply, replyJson } from './web-answers.ts'
 import { OWN_NAME_SAYS, OWNER_NAME_SAYS, PHONE_HOST_SAYS, PHONE_SAYS } from './words.ts'
 
 /**
@@ -224,48 +224,9 @@ const MAX_CONNECTIONS = 40
 const MAX_PER_ADDRESS = 5
 /** Open sockets from one address: a phone keeps one while it calls, so a socket leaves the 5 above, and counts here (S7.4). */
 const MAX_SOCKETS_PER_ADDRESS = 2
-const MAX_BODY = 64 * 1024
 /** Wrong join codes one address may send in a minute; past it, its joins are refused before the code is checked (S6.1). */
 const MAX_WRONG_CODES = 10
 const WRONG_CODES_MS = 60 * 1000
-
-const HEADERS = {
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
-  // As on the computer's page (web.ts).
-  'X-DNS-Prefetch-Control': 'off',
-  'Cross-Origin-Opener-Policy': 'same-origin',
-  'Cross-Origin-Resource-Policy': 'same-origin',
-  Connection: 'close',
-}
-
-
-async function reply(response: ServerResponse, status: number, body: string | Buffer = '', headers: { [name: string]: string | string[] } = {}): Promise<void> {
-  response.writeHead(status, { ...HEADERS, ...headers }).end(body)
-  await finished(response).catch(() => {})
-}
-
-const replyJson = (response: ServerResponse, value: object, headers: { [name: string]: string | string[] } = {}) =>
-  reply(response, 200, JSON.stringify(value), { 'Content-Type': 'application/json', ...headers })
-
-async function bodyOf(request: IncomingMessage): Promise<string | undefined> {
-  const parts: Buffer[] = []
-  let size = 0
-  for await (const part of request) {
-    size += part.length
-    if (size <= MAX_BODY) parts.push(part)
-  }
-  return size <= MAX_BODY ? Buffer.concat(parts).toString('utf8') : undefined
-}
-
-export function parsed(body: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch {
-    return undefined
-  }
-}
 
 /** The cookie half of a phone's key, kept as long as an unused key counts (S4.4). */
 const cookieHeader = (value: string) => `${COOKIE}=${value}; Max-Age=${UNUSED_MS / 1000}; Secure; HttpOnly; SameSite=Strict; Path=/`
