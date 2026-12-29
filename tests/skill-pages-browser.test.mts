@@ -637,9 +637,13 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
     name: 'skill_page_open',
     arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' },
   });
+  const flightpath = JSON.parse(readFileSync(EXAMPLE_FLIGHTPATH, 'utf8'));
+  flightpath.graphs.push({ ...flightpath.graphs[0], id: 'second', title: 'a second graph' });
+  // With two graphs in a file, each stop of its tour names its own.
+  for (const stop of flightpath.tour) stop.graph = flightpath.graphs[0].id;
   const gtOpen = await client.ask('tools/call', {
     name: 'skill_page_open',
-    arguments: { skill: 'groundtrack', path: EXAMPLE_FLIGHTPATH, surface: 'mcp-app' },
+    arguments: { skill: 'groundtrack', data: flightpath, surface: 'mcp-app' },
   });
 
   const host = await openPaneHost(client, [cOpen, eeOpen, gtOpen]);
@@ -722,6 +726,7 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   });
   assert.equal(gtRead.isError, undefined, JSON.stringify(gtRead));
   assert.ok(gtRead.content[0].text.includes('Send view to agent'));
+  assert.deepEqual(await gtTab.iframeJs("[...document.querySelectorAll('#sheet option')].map(option => option.textContent)"), flightpath.graphs.map(({ title }: { title: string }) => title), 'each graph of the file can be picked');
   assert.deepEqual(gtTab.exceptions, [], `groundtrack iframe exceptions: ${gtTab.exceptions.join('; ')}`);
 });
 
