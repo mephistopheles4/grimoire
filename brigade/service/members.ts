@@ -602,8 +602,8 @@ const HOUR_MS = 60 * 60 * 1000
 const OWNER_LINES = [FIRST_LINES.owner, FIRST_LINES.guest('').split(',')[0], POLICY_SAYS.guestDenied('').split(',')[0], FIRST_LINES.voice, FIRST_LINES.ownerCopy('', 'app').split(' of what the ')[0], PRESSED_BY_OWNER]
 /** The tag that stands before a pressed line in Codex, whatever its code. */
 const TAG = /^\s*(?:\[brigade[^\]]*\]\s*)?/
-/** A line as it reads: no unseen characters, plain letters in one case, and one space for any run of them. */
-const asRead = (line: string) => line.replace(UNSEEN, '').normalize('NFKC').replace(/[\s\p{Zs}]+/gu, ' ').trim().toLowerCase()
+/** A line as it is compared: plain letters in one case, with no white space and no unseen characters, so neither tells two lines apart. */
+const asRead = (line: string) => line.normalize('NFKC').replace(UNSEEN, '').replace(/[\s\p{Zs}]+/gu, '').toLowerCase()
 /** Another sender's text with each line that reads as the start of one of those marked as quoted. */
 const markForged = (message: string) => message.replace(LINE, line => {
   const read = asRead(line).replace(TAG, '')

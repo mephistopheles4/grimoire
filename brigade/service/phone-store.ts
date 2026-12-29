@@ -147,8 +147,10 @@ export type PhoneStore = {
   setOwner(name: string): 'set' | 'guest'
   /** Whether a person's name is the same as the owner's display name (S6.8.4). */
   isOwners(person: string): boolean
-  /** Refuses that phone's key from now on. Answers whether it was there. */
+  /** Refuses that phone's key from now on, whether or not the file can be written: a write that fails throws, and the phone is then in `unsaved`. Answers whether it was there, or in `unsaved`, which writes again. */
   disconnect(id: string): boolean
+  /** The phones that are disconnected but still in the file, since no write went through yet. Any write that does ends it. */
+  unsaved(): Phone[]
   /** Whether a file of joined phones, or one set aside, is there. */
   hasFile(): boolean
   /** Whether a file that did not read was set aside, so its phones join again. */
@@ -172,6 +174,7 @@ export function openPhoneStore(folder: string): PhoneStore {
   let isOwnerUnsaved = false
   let phones: Phone[] = brought(read())
   let guests = mostGuests(phones)
+  let unsaved: Phone[] = []
 
   function read(): Phone[] {
     if (!existsSync(file)) return []
@@ -220,6 +223,7 @@ export function openPhoneStore(folder: string): PhoneStore {
     const next = `${file}.${process.pid}.tmp`
     writeFileSync(next, JSON.stringify(phones, null, 1))
     renameSync(next, file)
+    unsaved = []
     if (isOwnerUnsaved) writeOwner()
   }
 
@@ -275,12 +279,15 @@ export function openPhoneStore(folder: string): PhoneStore {
     },
     isOwners,
     disconnect(id) {
-      const before = phones.length
-      phones = phones.filter(phone => phone.id !== id)
-      if (phones.length === before) return false
+      const found = phones.find(phone => phone.id === id)
+      if (found) {
+        phones = phones.filter(phone => phone !== found)
+        unsaved.push(found)
+      } else if (!unsaved.some(phone => phone.id === id)) return false
       write()
       return true
     },
+    unsaved: () => unsaved.map(phone => ({ ...phone })),
     hasFile: () => existsSync(file) || existsSync(join(folder, BAD_FILE)),
     hasBad: () => existsSync(join(folder, BAD_FILE)),
     keepUsed(now) {
@@ -291,7 +298,11 @@ export function openPhoneStore(folder: string): PhoneStore {
     reload() {
       owner = readOwner()
       isOwnerUnsaved = false
-      phones = brought(read())
+      const kept = brought(read())
+      const isRemoved = ({ id }: Phone) => unsaved.some(phone => phone.id === id)
+      phones = kept.filter(phone => !isRemoved(phone))
+      // One that the file no longer has was removed by the other host.
+      unsaved = kept.filter(isRemoved)
       guests = mostGuests(phones)
     },
     keepNamed(now, isOff = false) {
@@ -308,6 +319,7 @@ export function openPhoneStore(folder: string): PhoneStore {
       // The owner's name first: should deleting a phones file another program holds open throw, the name is gone already.
       rmSync(ownerFile, { force: true })
       rmSync(file, { force: true })
+      unsaved = []
       rmSync(join(folder, BAD_FILE), { force: true })
     },
   }

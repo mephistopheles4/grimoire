@@ -65,7 +65,7 @@ export type PhoneStatus = {
   certificate?: 'name' | 'fallback' | 'elsewhere'
   /** What is wrong with the name, its certificate or this computer's, or that a renewal failed, while the room is on: `{name}` in them is not filled in. */
   notices?: Notice[]
-  phones: { id: string; person: string; phone: string; /** What a log and a message call this phone by, beside its names. */ mark: string; address: string; seenAt: number; /** How it joined, once the room has a name or had one. */ way?: Way }[]
+  phones: { id: string; person: string; phone: string; /** What a log and a message call this phone by, beside its names. */ mark: string; address: string; seenAt: number; /** How it joined, once the room has a name or had one. */ way?: Way; /** It is removed, but the list could not be saved: removing it again tries again. */ isUnsaved?: true }[]
 }
 
 export type DoorOptions = {
@@ -164,6 +164,7 @@ export type PhoneAccess = {
   /** Off, and nothing of the feature stays: phones, the owner's display name, certificate and switch (S6.5). */
   erase(): Promise<PhoneStatus>
   status(): PhoneStatus
+  /** Ends all that phone holds and makes a new join code, also when the list can't be saved: the status then marks the phone, and a second call tries again. */
   disconnect(id: string): boolean
   /** What starts a line of that phone (S9.1), or undefined for one that is not joined. */
   tagOf(id: string): string | undefined
@@ -229,6 +230,8 @@ const HEADERS = {
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
+  // As on the computer's page (web.ts).
+  'X-DNS-Prefetch-Control': 'off',
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Cross-Origin-Resource-Policy': 'same-origin',
   Connection: 'close',
@@ -991,10 +994,11 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   function status(): PhoneStatus {
     // The certificate can have ended since the last check.
     settleWay()
-    const joined = store.list()
+    const unsaved = store.unsaved()
+    const joined = [...store.list(), ...unsaved]
     const ownName = own.name()
     const showsWay = ownName !== undefined || joined.some(phone => wayOf(phone) === 'name')
-    const phones = joined.map(phone => ({ id: phone.id, person: phone.person, phone: phone.phone, mark: markOf(phone.id), address: phone.address, seenAt: phone.seenAt, ...(showsWay ? { way: wayOf(phone) } : {}) }))
+    const phones = joined.map(phone => ({ id: phone.id, person: phone.person, phone: phone.phone, mark: markOf(phone.id), address: phone.address, seenAt: phone.seenAt, ...(showsWay ? { way: wayOf(phone) } : {}), ...(unsaved.includes(phone) ? { isUnsaved: true as const } : {}) }))
     const isByName = linkName !== undefined
     const link = !server || !at ? undefined : isByName ? `https://${linkName}:${port}/` : hosts.length > 0 ? `https://${at.address}:${port}/` : undefined
     // The room is open by the name alone, and the name does not lead here.
@@ -1150,8 +1154,19 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     },
     disconnect(id) {
       if (!mayWrite()) return false
-      readAfresh()
-      const was = store.disconnect(id)
+      try {
+        readAfresh()
+      } catch (problem) {
+        failed('phone removal', problem)
+      }
+      let was: boolean
+      try {
+        was = store.disconnect(id)
+      } catch (problem) {
+        // What the phone holds ends whether or not the list is saved; the status names the phone until it is.
+        failed('phone removal', problem)
+        was = true
+      }
       for (const [ticket, held] of tickets) if (held.id === id) tickets.delete(ticket)
       inEach(room => room.drop(id))
       // A new join code each time, which ends every link shown before (S5).

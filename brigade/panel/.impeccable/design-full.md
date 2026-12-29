@@ -342,7 +342,7 @@ D12. **Clear history** stands beside the heading `History` while that part is op
 
 G1. Four groups: **Open**, **Draft**, **Merged**, **Closed**. Empty groups are left out. Merged and Closed are folded at first.
 
-G2. A row has a state icon in the colour of K10, the title, its review mark in words (approved by you, approved, changes asked, commented) when it has one, the number, the repository, the changed lines, the card it belongs to and the age. Each stands there only when the data has it. The title is a link only when there is a `url`.
+G2. A row has a state icon in the colour of K10, the title, its review mark in words (approved by the repository's owner, approved, changes asked, commented) when it has one, the number, the repository, the changed lines, the card it belongs to and the age. Each stands there only when the data has it. The title is a link only when there is a `url`.
 
 G2a. **A stack** (GRIM-415): open and draft pull requests that stack on one another, each on the one whose branch is its base, are one entry. It stands in Open while any layer is open, else in Draft, and the group's count holds every layer. The entry reads `Stack of N` with its repository and card, then each layer from the top down: its state icon, its title as a link, and under it its review mark in words and its number. A merged or closed layer stays a row of its own.
 

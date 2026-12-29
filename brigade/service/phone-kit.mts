@@ -35,6 +35,8 @@ export function ask(port: number, path: string, { method = 'POST', headers = {},
       const { localPort } = response.socket;
       const parts: Buffer[] = [];
       response.on('data', part => parts.push(part));
+      // On every answer, as the computer's page has it (web.test.mts).
+      if (response.headers['x-dns-prefetch-control'] !== 'off') failed(new Error('the answer says nothing of link lookups'));
       response.on('end', () => {
         const text = Buffer.concat(parts).toString('utf8');
         let json: any;

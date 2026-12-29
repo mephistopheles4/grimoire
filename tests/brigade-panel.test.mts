@@ -1748,19 +1748,19 @@ test('GRIM-415 C56, C57 and C58: several pull requests draw one chip whose press
   const { root, press } = await openPage({ cards: [many, one], pullRequests: { open: [row('994', 'relaunch', 'owner'), row('999', 'relaunch', 'changes'), row('7', 'tide', 'commented'), row('8', 'tide', 'other')], draft: [row('1000', 'relaunch', undefined, 'draft')], merged: [], closed: [] } });
   const chip = root.querySelector('.pull-chip');
   assert.equal(chip.getAttribute('aria-expanded'), 'false');
-  assert.equal(chip.getAttribute('aria-label'), '3 pull requests, 2 open, 1 draft, 1 approved by you, 1 changes asked: show them for relaunch');
+  assert.equal(chip.getAttribute('aria-label'), "3 pull requests, 2 open, 1 draft, 1 approved by the repository's owner, 1 changes asked: show them for relaunch");
   assert.match(chip.textContent, /^3 PRs/, 'GRIM-417: the chip says its count short, its label in full');
   assert.equal(root.querySelectorAll('.card-pull').length, 0);
   assert.equal(root.querySelectorAll('.pill').length, 1, 'before the press, only the card with one pull request has a pill');
   assert.match(root.querySelector('.pill').textContent, /#7.*commented/);
   await press(chip.getAttribute('id'));
   const rows = root.querySelectorAll('.card-pull').map(({ textContent }: any) => textContent);
-  assert.deepEqual(rows.map((text: any) => text.replace(/\s+/g, ' ').trim()), ['open pull request Pull 994approved by you#994', 'open pull request Pull 999changes asked#999', 'draft pull request Pull 1000no review#1000']);
+  assert.deepEqual(rows.map((text: any) => text.replace(/\s+/g, ' ').trim()), ["open pull request Pull 994approved by the repository's owner#994", 'open pull request Pull 999changes asked#999', 'draft pull request Pull 1000no review#1000']);
   assert.equal(root.querySelector('.pull-chip').getAttribute('aria-expanded'), 'true');
   assert.deepEqual(root.querySelectorAll('.card-pull').map((row: any) => row.querySelector('a')?.getAttribute('href')), ['994', '999', '1000'].map(n => `https://github.com/acme/harbour/pull/${n}`));
   await press('tab-pulls');
   const marks = root.querySelectorAll('.verdict').map(({ textContent }: any) => textContent);
-  assert.deepEqual(marks, ['approved by you', 'changes asked', 'commented', 'approved']);
+  assert.deepEqual(marks, ["approved by the repository's owner", 'changes asked', 'commented', 'approved']);
 });
 
 // Holds brigade-panel C56.
@@ -1811,7 +1811,7 @@ test('GRIM-415 C59: in Pull requests a stack is one entry, its layers from the t
   assert.equal(root.querySelectorAll('.stack').length, 1);
   assert.deepEqual(root.querySelectorAll('.stack-layer').map((row: any) => row.querySelector('a')?.getAttribute('href')), ['3', '2', '1'].map(n => `https://github.com/acme/harbour/pull/${n}`));
   assert.match(root.querySelector('.stack').textContent, /Stack of 3/);
-  assert.match(root.querySelectorAll('.stack-layer')[1].textContent, /approved by you/);
+  assert.match(root.querySelectorAll('.stack-layer')[1].textContent, /approved by the repository's owner/);
   assert.match(root.textContent, /Open5/);
 });
 

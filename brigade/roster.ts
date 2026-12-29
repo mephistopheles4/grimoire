@@ -574,15 +574,18 @@ export type GhPr = { number: number; title: string; state: PrState; additions: n
 /** The longest branch name the parser compares; a longer one links no stack. */
 const MAX_REF = 255
 
-/** The most reviews of one pull request the parser reads. */
+/** The most reviews that count of one pull request the parser reads. */
 const MAX_REVIEWS = 20
 
-/** The one mark the latest reviews give, the first that holds: changes asked, the owner's
- *  approval, another approval, a comment. A dismissed or pending review, or an entry of
- *  another shape, gives none. */
+/** The associations whose review counts: those GitHub gives write access, as a rule. */
+export const WRITERS: ReadonlySet<unknown> = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
+
+/** The one mark the latest reviews of people with write access give, the first that holds:
+ *  changes asked, the owner's approval, another approval, a comment. Anyone else's review, a
+ *  dismissed or pending one, or an entry of another shape, gives none. */
 function reviewMark(reviews: unknown): ReviewMark | undefined {
   if (!Array.isArray(reviews)) return undefined
-  const seen = reviews.slice(0, MAX_REVIEWS).filter(isRecord)
+  const seen = reviews.filter(isRecord).filter(r => WRITERS.has(r.as)).slice(0, MAX_REVIEWS)
   const has = (s: string, owner?: boolean) => seen.some(r => r.s === s && (owner === undefined || (r.as === 'OWNER') === owner))
   if (has('CHANGES_REQUESTED')) return 'changes'
   if (has('APPROVED', true)) return 'owner'

@@ -266,8 +266,9 @@ function createMultiplayer(given) {
 
   /** Who has joined (S4.6): each phone on a row with its person, its own name and Remove. */
   function joinedList(joined) {
+    const count = joined.filter(({ isUnsaved }) => isUnsaved !== true).length;
     return h('section', { key: 'joined', class: 'joined', 'aria-labelledby': 'joined-title' },
-      h('h3', { id: 'joined-title' }, 'Joined', joined.length > 0 && h('span', { class: 'count' }, String(joined.length))),
+      h('h3', { id: 'joined-title' }, 'Joined', count > 0 && h('span', { class: 'count' }, String(count))),
       joined.length === 0
         ? [
           h('p', { key: 'none', class: 'none small soft' }, 'Nobody yet.'),
@@ -275,13 +276,14 @@ function createMultiplayer(given) {
             ? 'If a Mac asks about Node, allow it. That lets every Node program accept connections.'
             : 'If Windows asks about Node, allow Private networks only.'),
         ]
-        : h('ul', { key: 'list', role: 'list' }, joined.map(({ person, phone, ref, mark, way, isYours }) => {
+        : h('ul', { key: 'list', role: 'list' }, joined.map(({ person, phone, ref, mark, way, isYours, isUnsaved }) => {
           const isGoing = removing.has(ref);
           return h('li', { key: ref, class: isGoing ? 'going' : '' },
             h('svg', { class: 'icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' }, h('path', { d: PHONE })),
             h('div', { class: 'grow' },
               h('p', { class: 'who' }, h('span', { dir: 'auto' }, person)),
               h('p', { class: 'small soft device', dir: 'auto' }, phone, room && typeof mark === 'string' && ` (phone ${mark})`, WAYS[way]),
+              isUnsaved === true && h('p', { key: 'unsaved', class: 'small warn', role: 'alert' }, 'Removed, but the list of phones could not be saved. Press Remove again, or a restart brings this phone back.'),
               isYours && h('p', { key: 'yours', id: 'multiplayer-yours', class: 'small' }, 'This is your phone. If you remove it, you have to join again with the new link.')),
             h('button', {
               key: 'remove', type: 'button', class: 'text-button remove', 'aria-label': `Remove ${person} on “${phone}”`, 'aria-describedby': isYours ? 'multiplayer-yours' : undefined,

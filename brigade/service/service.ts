@@ -526,7 +526,7 @@ export async function startService({ place, version, settings, harnesses = new M
     chats: (connection, add) => members.roomList({ connection }, add),
     nameOf: who => members.nameOf(who),
     // A paired phone is not joined while the room is off.
-    joined: () => (phone.status().isOn ? phone.status().phones.length : 0),
+    joined: () => (phone.status().isOn ? phone.status().phones.filter(({ isUnsaved }) => !isUnsaved).length : 0),
   })
   // Phone access (docs/spec/incantation/03-modules.md): off until the owner's switch is on, and then on one network only:
   // a Private one on Windows, and elsewhere the one it was turned on for (docs/adr/0086).

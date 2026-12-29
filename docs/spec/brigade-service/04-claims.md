@@ -122,6 +122,8 @@ These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../..
 
 **C93.** A Claude Code member's own turn, one that no prompt of the service began, ends at its costed usage or at Claude Code's own word that its session is idle, so a compaction that the adapter runs in an idle member leaves it idle and what was held goes out. Within a prompt that word changes nothing, and the end of a call that comes after the turn begins no turn. A compaction does not end a pause.
 
+**C201.** In the message of a sender who is not a person here, a line that starts as one of the service's own lines for the owner's words does, whatever white space, hidden characters or letter case it holds, is marked as quoted by that sender.
+
 **C94.** When a member's turn has held a message for 15 minutes, the monitor's next look tells its lead, once in that turn, how many wait and when the turn began. One that waited before the turn counts from the turn's start, and one that a pause or the cap on wakes alone holds is not told. Where the lead was gone, the one that takes the member over is told.
 
 **C105.** The monitor looks at each live member once a minute. A working member whose harness is surely idle goes idle and takes what was held, and an idle one whose harness works is working, with a pause kept. A member that waits on a request stays so. Where Claude Code has said for two minutes that its session is idle inside an open prompt, with no sign of work since, the state stays and the lead is told once in that turn. One look ends before the next begins. The monitor never stops, interrupts, pauses or resumes a member.

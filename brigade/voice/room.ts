@@ -120,7 +120,7 @@ export function openRoom({ ws, depsDir, home, folder, port, at, voice, app, chat
   })
 
   const ownerName = () => access.ownerName()
-  const joined = () => (access.status().isOn ? access.status().phones.length : 0)
+  const joined = () => (access.status().isOn ? access.status().phones.filter(({ isUnsaved }) => !isUnsaved).length : 0)
 
   /**
    * A phone's view of the page (S6.3): the lines, the speakers and the owner's display name. Never the sentence, a label
