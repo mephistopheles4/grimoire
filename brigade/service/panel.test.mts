@@ -1015,40 +1015,45 @@ test('GRIM-849: a restart and a resume warm no member: its time runs from the en
     t.mock.timers.tick(5 * MINUTE);
     events.state('idle');
   };
-  for (const name of ['cold', 'warm', 'crashed', 'older', 'unturned']) {
+  for (const name of ['cold', 'warm', 'crashed', 'asked', 'older', 'unturned']) {
     await run(first, name);
     harness.members.get(name)!.events.session(`session-${name}`);
   }
-  for (const name of ['cold', 'older']) turn(name);
+  for (const name of ['cold', 'older', 'asked']) turn(name);
   harness.members.get('unturned')!.events.state('idle');
   harness.members.get('crashed')!.events.state('working');
   const crashed = recordOf('crashed');
-  t.mock.timers.tick(95 * MINUTE);
+  t.mock.timers.tick(90 * MINUTE);
   turn('warm');
   t.mock.timers.tick(10 * MINUTE);
+  waitsOn('asked');
+  const asked = recordOf('asked');
   await service.close();
   // The service died in this one's turn, five minutes after it began, and a version from before this time was kept saved the other.
   writeFileSync(join(at.folder, 'records', `${crashed.id}.json`), JSON.stringify({ ...crashed, heartbeat: crashed.heartbeat + 5 * MINUTE }));
   rmSync(join(at.folder, 'turns', `${crashed.id}.json`), { force: true });
+  // It died too while a request of this one waited, long after its last turn.
+  writeFileSync(join(at.folder, 'records', `${asked.id}.json`), JSON.stringify(asked));
   rmSync(join(at.folder, 'turns', `${recordOf('older').id}.json`), { force: true });
 
   await serve();
   const lead = await app();
-  await waitFor(() => recordOf('crashed').state === 'failed');
-  for (const name of ['cold', 'warm', 'crashed', 'older', 'unturned']) {
+  await waitFor(() => ['crashed', 'asked'].every(name => recordOf(name).state === 'failed'));
+  for (const name of ['cold', 'warm', 'crashed', 'asked', 'older', 'unturned']) {
     await lead.call('take_over', { member: name }, ofModel(A));
     assert.match(await lead.call('resume', { member: name }, ofModel(A)), /^Resumed/);
     harness.members.get(name)!.events.state('idle');
   }
   assert.equal(await warmFor(lead, 'cold'), -55);
   assert.equal(await warmFor(lead, 'warm'), 50);
-  assert.equal(await warmFor(lead, 'crashed'), -45, 'a turn that a crash cut short ended at the last heartbeat');
+  assert.equal(await warmFor(lead, 'crashed'), -40, 'a turn that a crash cut short ended at the last heartbeat');
+  assert.equal(await warmFor(lead, 'asked'), -45, 'a crash behind a request is the end of no turn');
   assert.equal(await warmFor(lead, 'older'), undefined, 'nothing is said of a time that was not kept');
   assert.equal(await warmFor(lead, 'unturned'), undefined, 'nor of a turn that never was');
   harness.members.get('unturned')!.events.burned(300);
   assert.equal((await lead.snapshot()).cards.find(({ title }: any) => title === 'unturned').graph.burn.length, 30, 'its burn shows all the same');
 
-  for (const name of ['cold', 'crashed']) assert.equal(await sendTo(lead, name), `Refused: ${REFUSALS.cold}.`, name);
+  for (const name of ['cold', 'crashed', 'asked']) assert.equal(await sendTo(lead, name), `Refused: ${REFUSALS.cold}.`, name);
   // With no time kept, the check reads the last change of state.
   for (const name of ['warm', 'older', 'unturned']) assert.equal(await sendTo(lead, name), 'delivered', name);
   assert.equal(await sendTo(lead, 'cold', 'COLD WAKE: only it holds the fix'), 'delivered');

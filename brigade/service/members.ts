@@ -1016,8 +1016,10 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     }
     const prevState = record.state
     const wasInTurn = prevState === 'working' || (prevState === 'waiting' && !member.goesIdle)
-    // A turn that an earlier run of the service began ended with that run.
-    if (wasInTurn && state !== 'working' && state !== 'waiting') endTurn(member, member.turnAt === undefined ? record.heartbeat : Date.now())
+    // A turn that an earlier run of the service began ended with that run, unless its end was kept: then a request alone still waited.
+    if (wasInTurn && state !== 'working' && state !== 'waiting') endTurn(member, member.turnAt === undefined ? (member.turnEndedAt ?? record.heartbeat) : Date.now())
+    // What is kept is always the end of the newest turn.
+    else if (state === 'working' && prevState !== 'waiting') endTurn(member, undefined)
     record.state = state
     if (state === 'idle') member.turnNews = member.turnMessages = member.isTurnPaused = undefined
     record.stateAt = Date.now()
