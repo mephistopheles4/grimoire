@@ -204,7 +204,7 @@ test('GRIM-850: once the service says that the installed app shows this lead, th
   const w = world(on)
   const s = browserService(w, $)
   await start($)
-  await pane($, w)
+  expect((await call($, roster(card('tide-tables')))).ok).toBe(true)
   await w.clock.advance(10_000)
   expect(s.sits).toEqual([])
   s.wantsSeat = true
@@ -253,7 +253,7 @@ test('GRIM-850: once the service says that the installed app shows this lead, th
   const w = world(on)
   const s = browserService(w, $)
   await start($)
-  await pane($, w)
+  expect((await call($, roster(card('tide-tables')))).ok).toBe(true)
   await w.clock.advance(10_000)
   expect(s.sits).toEqual([])
   s.wantsSeat = true

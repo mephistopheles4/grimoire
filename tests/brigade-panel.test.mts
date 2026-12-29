@@ -162,7 +162,7 @@ async function openPage(changes: Partial<Snapshot> = {}, { host = 'antigravity',
         app.posts.push({ path, token: headers.Authorization, body: JSON.parse(body), keepalive: options.keepalive });
         if (path === '/call') assert.equal(options.signal.patience, 30_000);
         const { status = 200, body: given } = answers!(path, JSON.parse(body)) ?? { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : await call(JSON.parse(body)) };
-        return { status, ok: status === 200, json: async () => structuredClone(given), text: async () => given };
+        return { status, ok: status >= 200 && status < 300, json: async () => structuredClone(given), text: async () => given };
       },
     });
   };
@@ -2425,7 +2425,12 @@ async function openApp(changes: Partial<Snapshot> = {}, { is = {}, inBrowser = n
     if (asked.key === undefined || server.refusesKey) return { status: 401 };
     return { body: server.isElsewhere && asked.take !== true ? { elsewhere: true } : { token: 'key-token', lead: '' } };
   };
-  return { ...(await openInBrowser(changes, answers, { inBrowser, hash, isOnKeptPort: true, ...options })), server, inBrowser };
+  // It asks with no lead from its first question on, which `openInBrowser` answers only later.
+  const snapshot = snapshotOf({ fallbackMode: true, leads: LIVE, ...changes });
+  const panel_snapshot = ({ lead }: Asked) => (lead === undefined ? { ...snapshot, activeLead: null, pullRequests: null, decisions: null, autonomy: null } : { ...snapshot, activeLead: lead });
+  const opened = await openInBrowser(changes, answers, { inBrowser, hash, isOnKeptPort: true, tools: { panel_snapshot }, ...options });
+  Object.assign(opened.app.tools, { panel_snapshot });
+  return { ...opened, snapshot, server, inBrowser };
 }
 
 /** Picks the first lead on the list. */

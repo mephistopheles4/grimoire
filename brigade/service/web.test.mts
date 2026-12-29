@@ -731,14 +731,14 @@ const CHROMES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Applic
 const chrome = CHROMES.find(path => path && existsSync(path));
 
 /** Starts a headless Chrome, driven over its own debugging connection. */
-async function startChrome(t: TestContext) {
+async function startChrome(t: TestContext, path = chrome) {
   // One of its own, for Chrome leaves the file with its port behind.
   const profile = mkdtempSync(join(work, 'profile-'));
-  assert.ok(chrome, 'the runner has a Chrome');
+  assert.ok(path, 'the runner has the browser');
   // Chrome gives a tab behind another the lowest priority, and on a busy macOS runner one never answered (GRIM-661).
   const alike = ['--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling'];
   // On a Mac, `--use-mock-keychain` keeps Chrome from waiting on a keychain dialog that nobody sees. That this is what silenced one is not shown (GRIM-694).
-  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--use-mock-keychain', ...alike, '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  const child = spawn(path, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--use-mock-keychain', ...alike, '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   // A Chrome that never started sends no exit, and waiting for one would hang the run (GRIM-491).
   await once(child, 'spawn');
   const gone = new Promise(done => child.once('exit', done));
@@ -758,8 +758,8 @@ async function startChrome(t: TestContext) {
 }
 
 /** A headless Chrome that answers. Gives what opens a tab. */
-async function browser(t: TestContext) {
-  const { tell } = await answeringChrome(() => startChrome(t), t);
+async function browser(t: TestContext, path?: string) {
+  const { tell } = await answeringChrome(() => startChrome(t, path), t);
   return async (url: string) => {
     const { targetId } = await tell('Target.createTarget', { url });
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
@@ -782,6 +782,9 @@ async function browser(t: TestContext) {
       /** The addresses of the frames in it that loaded. Chrome keeps one that it refused elsewhere; Debian's Chromium lists it as its error page, which loaded nothing. */
       frames: async () => ((await tell('Page.getFrameTree', {}, sessionId)).frameTree.childFrames ?? []).map(({ frame }: { frame: { url: string } }) => frame.url).filter((url: string) => !url.startsWith('chrome-error:')),
       reload: () => tell('Page.reload', {}, sessionId),
+      go: (address: string) => tell('Page.navigate', { url: address }, sessionId),
+      /** What keeps the browser from installing the page as an app, as the browser itself says. */
+      installErrors: async () => (await tell('Page.getInstallabilityErrors', {}, sessionId)).installabilityErrors.map(({ errorId }: { errorId: string }) => errorId),
       /** A page behind another tab is hidden, and asks nothing. */
       front: () => tell('Page.bringToFront', {}, sessionId),
       close: () => tell('Target.closeTarget', { targetId }),
@@ -894,4 +897,42 @@ test('GRIM-850: in Chrome a tab of a link that has ended stays ended in a browse
   await app.shows(ENDED);
   assert.equal(await app.run("localStorage.getItem('key')"), null, 'the control: a tab with no link sends it');
   await second.shows(SIGNED_IN);
+});
+
+const EDGES = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/usr/bin/microsoft-edge'];
+for (const [name, path] of [['Chrome', chrome], ['Edge', EDGES.find(path => existsSync(path))]] as const) {
+  // Holds brigade-panel C192, brigade-panel C195.
+  test(`GRIM-850: ${name} finds nothing that keeps Brigade from being installed; the app opens by its key, and without the service on its own page`, { timeout: 280_000, skip: path === undefined && !process.env.GITHUB_ACTIONS && `no ${name} here` }, async t => {
+    assert.ok(path, `the runner has ${name}`);
+    const { link, opened, kept, service, at } = await serve({ answer: null });
+    await link();
+    const tab = await (await browser(t, path))(opened.at(-1)!.args[0]);
+    await tab.shows(SIGNED_IN);
+    assert.deepEqual(await tab.installErrors(), []);
+    const manifest = async (port: number) => JSON.parse((await ask(port, '/manifest.webmanifest', { method: 'GET' })).text);
+    const { id, name: called, icons } = await manifest(kept);
+    assert.deepEqual([id, called, icons[0].src], ['/', 'Brigade', '/icon-192.png']);
+    // The browser says that it is installed, and the page keeps its sign-in.
+    await tab.run("dispatchEvent(new Event('appinstalled'))");
+    await until(() => tab.run("navigator.serviceWorker.getRegistration().then(one => one?.active?.state === 'activated')"), 'the worker is there');
+    await tab.go('about:blank');
+    await service!.close();
+    await tab.go(`http://127.0.0.1:${kept}/`);
+    await until(() => tab.run("document.body.innerText.includes('Brigade is not running') && document.body.innerText.includes('open the Brigade page from it in your browser')"), 'the page for when nothing answers');
+    const next = await startService({ place: at, version: '0.0.1', settings: DEFAULTS });
+    services.push(next!);
+    await tab.shows('Looking for open leads.');
+    await tab.shows(SIGNED_IN);
+  });
+}
+
+// Holds brigade-panel C191.
+test('GRIM-850: a page on a free port, the Browser pane\'s included, has no manifest, no worker and no way to keep a sign-in', LIMIT, async () => {
+  const { link, pane, kept } = await serve({ answer: null });
+  await link(chat(1));
+  const { port } = await pane(chat(2));
+  for (const path of ['/manifest.webmanifest', '/worker.js', '/icon-192.png']) {
+    assert.equal((await ask(kept, path, { method: 'GET' })).status, 200, path);
+    assert.equal((await ask(port, path, { method: 'GET' })).status, 404, path);
+  }
 });
