@@ -19,9 +19,9 @@ import http from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
-import { finished } from 'node:stream/promises'
 import type { Opener } from './opener.ts'
 import { isUpgradeKey, refuseUpgrade } from './sound-socket.ts'
+import { bodyOf, parsed, reply, replyJson } from './web-answers.ts'
 import { SOUND_REFUSALS, refusalText } from './words.ts'
 
 /** Whether the browser was started. `unsupported` is a system the server does not open a browser on (`platforms`), or with no opener. */
@@ -124,7 +124,6 @@ const HOST = '127.0.0.1'
 const LINK_MS = 60 * 1000
 const ARRIVE_MS = 10 * 1000
 const MAX_CONNECTIONS = 32
-const MAX_BODY = 64 * 1024
 
 const METHODS = new Map([['/', 'GET'], ['/worklet.js', 'GET'], ['/sign-in', 'POST'], ['/call', 'POST'], ['/sign-out', 'POST']])
 /** The path of a page's service worker, when its `files` have one: the one worker that its policy lets it have. */
@@ -142,46 +141,7 @@ const MOST_ON_KEPT = 4
 /** How long a new page waits for the old one's port to close before it binds the kept port (incantation C28). */
 const CLOSE_MS = 2 * 1000
 
-const HEADERS = {
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
-  // Else a browser may look up the site of a link before anyone presses it.
-  'X-DNS-Prefetch-Control': 'off',
-  'Cross-Origin-Opener-Policy': 'same-origin',
-  'Cross-Origin-Resource-Policy': 'same-origin',
-  // A connection that is kept could close just as the page uses it again.
-  Connection: 'close',
-}
-
 const newSecret = () => randomBytes(32).toString('base64url')
-
-/** Sends one answer, and settles when it is sent or its connection has gone. */
-async function reply(response: ServerResponse, status: number, body: string | Buffer = '', headers: { [name: string]: string } = {}): Promise<void> {
-  response.writeHead(status, { ...HEADERS, ...headers }).end(body)
-  await finished(response).catch(() => {})
-}
-
-const replyJson = (response: ServerResponse, value: object) => reply(response, 200, JSON.stringify(value), { 'Content-Type': 'application/json' })
-
-/** The whole body, or undefined when it is too long. One that is too long is read to its end too, or the browser may not get the answer. */
-async function bodyOf(request: IncomingMessage): Promise<string | undefined> {
-  const parts: Buffer[] = []
-  let size = 0
-  for await (const part of request) {
-    size += part.length
-    if (size <= MAX_BODY) parts.push(part)
-  }
-  return size <= MAX_BODY ? Buffer.concat(parts).toString('utf8') : undefined
-}
-
-function parsed(body: string): unknown {
-  try {
-    return JSON.parse(body)
-  } catch {
-    return undefined
-  }
-}
 
 export function openWeb({ page, keptPage = page, answer, opener, answered, ended, failed, platforms = ['win32'], keptPort, keys, apartFrom, signedIn, mostPages = 1, upgrade, counted = () => {} }: WebOptions): Web {
   /** Which chat opened it. The id changes when the chat's does. */
