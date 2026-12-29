@@ -125,8 +125,15 @@ const BRIGADE_AGAIN = 'If a lead’s chat is open and this stays, open the Briga
  * The Brigade panel's page for a browser, with the Markdown lexer and the QR code's package from the deps folder `depsDir`:
  * `page` on a free port, and `keptPage` on the kept one, whose mark tells ./browser-link.js that others stand beside it there.
  * That one alone is an app that a browser may install, by its manifest, its icons and its worker in `files`.
+ * Each deps folder's are made once: they are a third of a megabyte each, and the tests start hundreds of services in one process.
  */
 export function browserPanelPages(depsDir: string) {
+  const made = pagesMade.get(depsDir) ?? makeBrowserPages(depsDir)
+  pagesMade.set(depsDir, made)
+  return made
+}
+const pagesMade = new Map<string, ReturnType<typeof makeBrowserPages>>()
+function makeBrowserPages(depsDir: string) {
   const style = panelStyle() + roomStyle()
   const script = markdownLibrary(depsDir) + `${qrPackage(depsDir)}\n` + panelScript(browserScript() + popoverScript() + voicePart('qr.js') + voicePart('multiplayer.js') + voicePart('install.js'))
   const icon = `<link rel="icon" type="image/svg+xml" href="${MARK}">`
