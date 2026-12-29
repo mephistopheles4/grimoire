@@ -4,7 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 // @ts-ignore TS5097: Node needs the extension.
 import { rulesAllowTool } from '../roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { contextLines, figuresOf, sessionsSaidBy } from '../view.ts'
+import { contextLines, metersSaidBy } from '../view.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { shared } from './state.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -40,9 +40,7 @@ export async function readContext($: EngineInterface, e: Record<string, unknown>
   if (!(await offered($))) return refuseContext(OFFER_RULE, OFFER_NEXT)
   leads($)
   if (Object.keys(input).length > 0) return refuseContext('shape: the tool takes no input', NO_INPUT_NEXT)
-  const { of } = sessionsSaidBy(leadView, shared.loadedCards)
-  const meters = shared.loadedCards.flatMap(c => figuresOf(c.title, of(c)).meter ?? [])
-  return { result: contextLines(shared.loadedCards, meters, await $.clock.now()).join('\n') }
+  return { result: contextLines(shared.loadedCards, metersSaidBy(leadView, shared.loadedCards), await $.clock.now()).join('\n') }
 }
 
 // Offers read_context to this session.

@@ -1,7 +1,7 @@
 // The decision log as the mod has it: the reads of the logs, marks and archive,
 // the marks' writes, and what a press in the Decisions tab does.
 
-import { atom, read } from 'claude-code'
+import { read } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 // @ts-ignore TS5097: Node needs the extension.
 import { AHEAD_MS, placeArchive, placeDecisions, placeMarks } from '../roster.ts'

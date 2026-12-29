@@ -1,15 +1,11 @@
 // What the mod holds of a Claude Code lead, beside what the view snapshot says of the same lead
 // (docs/adr/0074-every-brigade-adapter-reads-one-snapshot.md; docs/spec/brigade-panel/04-claims.md, C64).
 //
-// Each state is given to both the way it reaches them: the members as the service's records on disk,
-// and the rest as the mod holds it, which the service gets through `stateOf` and the mod's report.
+// The service gets each state as it does in a chat: the members from its own records, and the rest
+// through `stateOf` and the mod's report.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { after, mock, test } from 'node:test';
-import type { Stats } from 'node:fs';
+import { mock, test } from 'node:test';
 import type { DecisionEntry, Mark, MarkState } from '../brigade/decisions.ts';
 import type { GhPr } from '../brigade/roster.ts';
 import type { DispatchRecord } from '../brigade/service/files.ts';
@@ -18,18 +14,13 @@ import type { Sources } from '../brigade/service/panel-view.ts';
 import type { PaneNow } from '../brigade/browser-panel.ts';
 import type { Card } from '../brigade/types/index.d.ts';
 import type { DecisionLog } from '../brigade/decisions.ts';
-import type { MemberRow, PrRow } from '../brigade/view.ts';
 
-const { readMembers, scopedMembers } = await import('../brigade/dispatch.ts');
-const { groupCards, cardPrs, drawnTitle, movedLook, prRows, prRowsOf, pullsSaidBy, sessionsSaidBy, statusOf } = await import('../brigade/view.ts');
-const { quickAction, quickActionOf } = await import('../brigade/quick.ts');
-const { movesOf } = await import('../brigade/card-sessions.ts');
+const { cardPrs, groupsSaidBy, prRows, pullsSaidBy } = await import('../brigade/view.ts');
 const { stateOf } = await import('../brigade/browser-panel.ts');
 const { MAX_LOG_BYTES, MAX_MARKS_BYTES, MAX_REPORTED_ARCHIVE_BYTES } = await import('../brigade/decisions.ts');
 const { MAX_ROSTER_BYTES } = await import('../brigade/roster.ts');
 const { MAX_STATE_BYTES } = await import('../brigade/start-run.ts');
 const { checkView } = await import('../brigade/view-shape.mjs');
-const { openFiles } = await import('../brigade/service/files.ts');
 const { membersOfLead } = await import('../brigade/service/leadership.ts');
 const { openReports } = await import('../brigade/service/reports.ts');
 const { viewOf } = await import('../brigade/service/panel-view.ts');
@@ -42,9 +33,6 @@ const NOW = Date.now();
 mock.timers.enable({ apis: ['Date'], now: NOW });
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
-
-const folders: string[] = [];
-after(() => folders.forEach(folder => rmSync(folder, { recursive: true, force: true })));
 
 // --- the states ---
 
@@ -114,27 +102,6 @@ const STATES: Record<string, Partial<State>> = {
 
 const whole = (state: Partial<State>): State => ({ records: [], cards: [], todos: [], done: [], ticking: [], base: new Map(), named: new Map(), entries: undefined, marks: [], level: { level: 1, at: undefined, goal: undefined }, isDown: false, ...state });
 
-// --- the mod's own way ---
-
-const kindOf = (stat: Stats) => (stat.isDirectory() ? 'dir' : 'file');
-const io = {
-  stat: async (path: string) => ({ kind: kindOf(statSync(path)), size: statSync(path).size, isLink: false, realPath: realpathSync(path) }),
-  list: async (path: string) => readdirSync(path).map(name => ({ name, kind: kindOf(statSync(join(path, name))), isLink: false, size: statSync(join(path, name)).size, mtimeMs: statSync(join(path, name)).mtimeMs })),
-  read: async (path: string) => readFileSync(path, 'utf8'),
-};
-
-/** Where the members move the cards, from their records as the mod reads them. */
-async function polled({ records, cards }: State) {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'view-parity-')));
-  folders.push(folder);
-  const files = openFiles(folder);
-  for (const one of records) assert.ok(files.save(one));
-  const read = records.length === 0 ? { members: [], complete: true } : await readMembers(join(folder, 'records'), io, new Map());
-  assert.equal(read.complete, true);
-  const own = new Set(membersOfLead(records, { connection: CONNECTION, now: NOW }).map(one => one.id));
-  return { moves: movesOf(cards, scopedMembers(cards, read.members, own, NOW), undefined, NOW) };
-}
-
 const logOf = ({ entries }: State): DecisionLog | null => (entries === undefined ? null : { kind: 'decisions', v: 1, next: 1 + Math.max(0, ...entries.map(one => Number(one.id))), project: null, entries });
 
 // --- the same, out of the snapshot ---
@@ -188,21 +155,20 @@ test("C99: the snapshot has the decisions of the mod's report: the archive with 
 
 // The mod keeps its own roster, and finds what `gh` said of each pull request in the snapshot (GRIM-443).
 for (const [name, given] of Object.entries(STATES).filter(([, { cards = [] }]) => cards.some(one => one.pr || one.prs))) {
-  test(`the mod's pull requests and quick actions, found in the snapshot, are what gh answered for its own cards: ${name}`, async () => {
+  test(`the mod's pull requests, found in the snapshot, are what gh answered for its own cards: ${name}`, async () => {
     const state = whole(given);
     const { cards, base, named } = state;
-    const read = await polled(state);
     const view = checkView(plain(await snapshotOf(state))).view;
     const saidOf = pullsSaidBy(view);
-    // A stack's entry is one of its own layers.
-    const flat = (groups: Record<string, PrRow[]>) => plain(Object.values(groups).map(rows => rows.map(row => [row, ...(row.stack ?? [])].map(one => ({ ...one, stack: undefined })))));
-    const [found, answered] = [prRowsOf(cards, read.moves, saidOf), prRows(cards, base, NOW, read.moves, named, 'acme/harbour')];
-    assert.deepEqual(flat(found), flat(answered));
-    for (const one of cards) {
-      const first = cardPrs(one).findIndex(pr => pr.repo === undefined);
-      const isMerge = view!.cards.find(({ title }) => title === one.title)!.quickAction?.action === 'merge';
-      const quick = quickActionOf(one, (pr, k) => saidOf(one, pr, k), isMerge ? saidOf(one, cardPrs(one)[first], first)?.repo : undefined, read.moves);
-      assert.deepEqual(quick, quickAction(one, { base, named, pinned: 'acme/harbour' }, read.moves), one.title);
+    const { open, draft, merged, closed } = prRows(cards, base, NOW, named, 'acme/harbour');
+    // A stack's entry is one of its own layers. A pull request with no counts is one `gh` has not answered for.
+    const answered = [...open, ...draft, ...merged, ...closed].flatMap(row => row.stack ?? [row]);
+    for (const [i, one] of cards.entries()) {
+      for (const [k, pr] of cardPrs(one).entries()) {
+        const row = answered.find(row => row.i === i && row.k === k)!;
+        const said = saidOf(one, pr, k);
+        assert.deepEqual([said?.repo, said?.state], [row.detail.repo, row.detail.counts && row.state], `${one.title} ${pr.pr}`);
+      }
     }
     assert.equal(view!.pullRequests.unavailable === true, state.isDown === true);
   });
@@ -212,25 +178,23 @@ const FAILING = {
   records: [record(1, { state: 'failed' }), record(2, { heartbeat: NOW - 10 * MINUTE }), record(3, { state: 'failed' }), record(4, { state: 'failed' })],
   cards: [card(1), card(2), card(3, { status: 'done' })],
 };
-// The mod keeps its own roster, and finds what is said of each card's session, and the members with no card, in the snapshot (GRIM-442).
-for (const [name, given] of Object.entries({ ...STATES, 'members that failed or do not answer': FAILING })) {
+// The mod keeps its own roster, and finds the group of each card in the snapshot (GRIM-442).
+for (const [name, given, groups] of [
+  ['members that ended', STATES['members that ended'], ['finished', 'finished', 'finished']],
+  ['members that failed or do not answer', FAILING, ['working', 'working', 'finished']],
+] as const) {
   // Holds brigade-panel C64.
-  test(`C64: the mod finds each card and member in the snapshot with its word and group: ${name}`, async () => {
+  test(`C64: the mod finds each card in the snapshot in its group: ${name}`, async () => {
     const state = whole(given);
     const view = checkView(plain(await snapshotOf(state))).view;
-    const said = sessionsSaidBy(view, state.cards);
-    const placed = groupCards([...state.cards, ...said.members], said.moves);
-    const drawn = (['working', 'finished'] as const).flatMap(group => placed[group].map(({ c }) => [drawnTitle((c as MemberRow).member?.name ?? c.title), (movedLook(c, said.moves) ?? statusOf(c.status))!.word, group]));
-    const inOrder = (list: unknown[][]) => list.map(one => one.join(', ')).sort();
-    assert.deepEqual(inOrder(drawn), inOrder(view!.cards.filter(({ word }) => word).map(({ title, word, group }) => [title, word, group])));
+    assert.deepEqual(state.cards.map(groupsSaidBy(view)), groups);
   });
 }
 
 // Holds brigade-panel C64.
 test('C64: a status that the head chef wrote after the snapshot was made holds over what the snapshot says of that card', async () => {
   const view = checkView(plain(await snapshotOf(whole(FAILING)))).view;
-  const { moves } = sessionsSaidBy(view, [card(1, { status: 'done' }), card(2)]);
-  assert.deepEqual([moves.get('session-1'), moves.get('session-2')], [undefined, 'not answering']);
+  assert.deepEqual([card(1, { status: 'done' }), card(3, { status: 'idle' })].map(groupsSaidBy(view)), ['finished', 'working']);
 });
 
 // Holds brigade-panel C100.

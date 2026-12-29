@@ -17,7 +17,7 @@ import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { LINE as NUDGE } from '../skills/incantation/scripts/nudge.mjs';
 import { FAMILIAR_PRESETS, deviceDigest, ensureKey, observeDir, runDir, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { previewMic } from '../brigade/service/mic.ts';
-import { LISTEN, RECORDER, PARSED, byNow, fakePlayer, makeHome, rig, HANG_MS, asked, heldBack, passing, quiet, wait, until, written, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mts';
+import { LISTEN, RECORDER, PARSED, byNow, fakePlayer, makeHome, rig, listening, HANG_MS, asked, heldBack, passing, quiet, wait, until, written, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mts';
 import type { AddressInfo } from 'node:net';
 import type { RigOptions } from './incantation-listen-fixture.mts';
 
@@ -36,10 +36,7 @@ const quietForCue = async (r: any) => {
   await loopTurn();
 };
 const live = async (t: TestContext, options?: RigOptions) => {
-  const r = rig(options);
-  t.after(r.cleanup);
-  const l = await r.start();
-  t.after(() => l.stop());
+  const { r } = await listening(t, options);
   assert.match(await wait(r.home), /^ready /m);
   return r;
 };

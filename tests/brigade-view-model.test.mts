@@ -59,7 +59,7 @@ test('C3: a status has one look, and a card of no known status has none (S3.3, 2
   assert.deepEqual([...vm.STATUS.keys()], ['working', 'idle', 'done', 'stopped']);
   assert.equal(vm.statusOf('idle')!.group, 'working');
   assert.equal(vm.statusOf('done')!.group, 'finished');
-  for (const odd of ['needs-you', 'toString', '', undefined, 3]) assert.equal(vm.statusOf(odd), undefined);
+  for (const odd of ['needs-you', '__proto__', 'constructor', 'toString', 'Done', ' done', '', undefined, null, 3, {}, ['done']]) assert.equal(vm.statusOf(odd), undefined);
 });
 
 test("C3: a member's state gives a card its word and group (S3.3, 3)", () => {

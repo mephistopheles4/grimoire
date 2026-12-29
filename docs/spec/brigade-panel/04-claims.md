@@ -211,7 +211,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C73.** A page that opens draws what the lead's mod reported before it, and where the page could not show the lead, `/brigade browser` opens nothing and says why.
 
-**C64.** The mod, for its pull request watch, gives each card and member the word and group that the snapshot has. A status the head chef wrote since the snapshot was made holds over the snapshot's there.
+**C64.** The mod, for its pull request watch, puts each card in the group that the snapshot has it in, so a pull request on two cards goes under the one still at work. A status the head chef wrote since the snapshot was made holds over the snapshot's there.
 
 **C71.** The page reads the messages of a member whose chat is open again when the snapshot says there is more to read, and not before; that holds for a member that failed and goes on.
 

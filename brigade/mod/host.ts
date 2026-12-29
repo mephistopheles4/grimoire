@@ -1,14 +1,13 @@
-// Where the Brigade mod runs: this session's data folder and roster file, the
-// computer's system, and the owner's own `gh` folder.
+// Where the Brigade mod runs: this session's data folder and roster file, and whether the computer is a Mac.
 
 import { atom, read } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import {
-  HOST_PROBES, SESSION_ID, dataFolder, dataPlace, probeHost, rosterFile, statRejection, windowsEnv,
+  SESSION_ID, dataFolder, dataPlace, rosterFile, statRejection,
 // @ts-ignore TS5097: Node needs the extension.
 } from '../roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import type { HostOs, StatAnswer } from '../roster.ts'
+import type { StatAnswer } from '../roster.ts'
 
 const started = atom({ plugin: 'grimoire', key: 'start' } as const, { sessionId: '', transcript: '' })
 
@@ -44,29 +43,10 @@ export function statPath($: EngineInterface, path: string): Promise<StatAnswer> 
   )
 }
 
-// `gh` and the stop's `claude` run by name, and a start looks its programs up;
-// each needs a host the mod can tell. The host is worked out on each call,
-// or is none.
-// The engine gives a mod no platform field. Windows is known first, by its
-// environment; then each probe in turn, as `probeHost` judges it. A read that
-// fails means no host, never unset. Each name is spelled at its call, so
-// `claude plugin validate` lists what the mod reads.
-export async function hostOs($: EngineInterface): Promise<HostOs | undefined> {
-  try {
-    if (windowsEnv('OS', await $.env.get('OS')) || windowsEnv('SystemRoot', await $.env.get('SystemRoot')) || windowsEnv('windir', await $.env.get('windir'))) return 'windows'
-    let os: HostOs | 'next' | undefined = 'next'
-    for (const [probe, file] of HOST_PROBES) {
-      os = probeHost(probe, await statPath($, file))
-      if (os !== 'next') break
-    }
-    return os === 'next' ? undefined : os
-  } catch {
-    return undefined
-  }
-}
-
-export async function hostTold($: EngineInterface): Promise<boolean> {
-  return (await hostOs($)) !== undefined
+/** Whether the computer is a Mac, by macOS' own version file: the engine gives a mod no platform field. A read that fails is a no. */
+export async function isMac($: EngineInterface): Promise<boolean> {
+  const answer = await statPath($, '/System/Library/CoreServices/SystemVersion.plist')
+  return 'found' in answer && answer.found.kind === 'file'
 }
 
 export function sessionIo($: EngineInterface) {
