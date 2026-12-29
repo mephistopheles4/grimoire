@@ -26,6 +26,8 @@ export const SKILL_PAGE_DEFAULT_HOLD_MS = 25_000
 export const SKILL_PAGE_DEFAULT_ACK_MS = 5_000
 export const SKILL_PAGE_DEFAULT_WAIT_MS = 30_000
 export const SKILL_PAGE_MAX_OPEN = 20
+/** What the open pages may hold together, in characters: twice a page of the largest size. */
+export const SKILL_PAGE_MOST_HELD = 128 * 1024 * 1024
 export const SKILL_PAGE_MAX_PAYLOAD = 1024 * 1024 // 1 MiB
 
 export type SkillLoadInput = {
@@ -105,8 +107,11 @@ export type SkillPageSession = {
   extra?: Record<string, unknown>
   templateHtml: string
   parts: PageParts
+  size: number
   /** The newest file on its way into this page. The next one waits for it, so the last call has the page. */
   loading?: Promise<unknown>
+  /** The newest answers on their way. The next ones wait for them, so the chat gets them in the order they were sent. */
+  checking?: Promise<unknown>
   stateKey: string
   sourcePath?: string
   scratchFolder?: string
@@ -237,7 +242,7 @@ function sanitizeStateKey(raw: string): string {
 }
 
 /** The self-check takes nothing but its name. */
-const SELF_CHECK_PAGE: LoadedPage = { ok: true, kind: SELF_CHECK, title: 'Self-check', data: null, summary: 'Checks what a page in this chat can do. NEXT: Call skill_page_wait for the result.', templateHtml: '', parts: { top: 0, scriptHashes: [], policies: [] }, stateKey: '' }
+const SELF_CHECK_PAGE: LoadedPage = { ok: true, kind: SELF_CHECK, title: 'Self-check', data: null, summary: 'Checks what a page in this chat can do. NEXT: Call skill_page_wait for the result.', templateHtml: '', parts: { top: 0, scriptHashes: [], policies: [] }, size: 0, stateKey: '' }
 
 /** Brigade writes no answers down for these. */
 /** The page that the lead fills in together with the person, so it holds a call also in a Claude chat. */
@@ -279,6 +284,8 @@ export function openSkillPages(options: SkillPagesOptions) {
   })
 
   const sessions = new Map<string, SkillPageSession>()
+  /** New pages whose files are on their way. */
+  let opening = 0
   const stateCache = new Map<string, unknown>()
   const heldPolls = new Map<string, Set<() => void>>()
   /** When the person last pressed Reset on a page, also on one that has closed since. */
@@ -607,13 +614,15 @@ export function openSkillPages(options: SkillPagesOptions) {
     let summaryNote = ''
     if (session.skill === 'contract') {
       const { rev } = session
-      const verdict = await files.checkAnswers({
+      const checking = Promise.resolve(session.checking).then(() => files.checkAnswers({
         draftPath: session.sourcePath,
         draftData: session.data,
         answersText: text,
         ...(session.scratchFolder !== undefined ? { scratchFolder: session.scratchFolder } : {}),
         shared: session.shared,
-      })
+      }))
+      session.checking = checking.catch(() => {})
+      const verdict = await checking
       if (!verdict.ok) {
         return {
           ok: false,
@@ -806,7 +815,7 @@ export function openSkillPages(options: SkillPagesOptions) {
       const isMoved = args.isClaudeThatDraws === true && args.surface === 'browser' && shown?.leadId === args.leadId && shown.surface === 'mcp-app' && !shown.poppedOut && !shown.closed
       const replacePageId = isMoved ? undefined : asked
 
-      if (!replacePageId && sessions.size >= SKILL_PAGE_MAX_OPEN) {
+      if (!replacePageId && sessions.size + opening >= SKILL_PAGE_MAX_OPEN) {
         return { refused: SKILL_PAGE_REFUSALS.tooManyPages }
       }
 
@@ -831,9 +840,16 @@ export function openSkillPages(options: SkillPagesOptions) {
       const { skill } = args
       const loading = isSelfCheck ? SELF_CHECK_PAGE : Promise.resolve(replaced?.loading).then(() => files.load(skill, input))
       if (replaced) replaced.loading = Promise.resolve(loading).catch(() => {})
-      const loaded = await loading
+      let loaded: Awaited<typeof loading>
+      if (!replaced) opening++
+      try {
+        loaded = await loading
+      } finally {
+        if (!replaced) opening--
+      }
       if (!loaded.ok) return { refused: loaded.error, next: loaded.next }
-      if (!replacePageId && sessions.size >= SKILL_PAGE_MAX_OPEN) return { refused: SKILL_PAGE_REFUSALS.tooManyPages }
+      const held = [...sessions.values()].reduce((sum, one) => (one === replaced ? sum : sum + one.size), loaded.size)
+      if (held > SKILL_PAGE_MOST_HELD) return { refused: SKILL_PAGE_REFUSALS.pagesTooLarge }
 
       const SCRATCH_RE = /^contract-interview-[0-9a-f]{16}$/
       let scratchFolder: string | undefined
@@ -866,6 +882,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         existing.extra = loaded.extra
         existing.templateHtml = loaded.templateHtml
         existing.parts = loaded.parts
+        existing.size = loaded.size
         existing.stateKey = loaded.stateKey
         existing.sourcePath = sourcePath
         existing.scratchFolder = scratchFolder
@@ -933,6 +950,7 @@ export function openSkillPages(options: SkillPagesOptions) {
         extra: loaded.extra,
         templateHtml: loaded.templateHtml,
         parts: loaded.parts,
+        size: loaded.size,
         stateKey: loaded.stateKey,
         sourcePath,
         scratchFolder,

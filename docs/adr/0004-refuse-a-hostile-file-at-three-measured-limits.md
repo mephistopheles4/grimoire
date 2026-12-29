@@ -41,7 +41,8 @@ The Brigade service holds every chat's members, so there a page file is checked
 in a worker, a process of its own with 512 MB of memory for its heap and 10 seconds
 (`brigade/service/page-files.ts`). A box, a draft or a flightpath may be 16 MB,
 and a page 64 MB. A file that reaches a limit ends its worker, and the call is
-refused with a next step. The worker reads the file, runs the skill's own check
+refused with a next step. The open pages may hold 128 MB together, counted in
+characters. The worker reads the file, runs the skill's own check
 with the three limits above, and reads the page's HTML; it checks a contract's
 answers the same way. The service parses none of them itself.
 
@@ -51,8 +52,13 @@ answers the same way. The service parses none of them itself.
   ([row 5, measured](../security/rendering.md#row-5-measured)).
 - **A process, not a thread.** Node ends a whole process when a thread's memory
   runs out in some allocations, so a thread's own limit would not hold.
-- **No new limit on what a file says.** The worker's limits hold whatever the
-  slow path is, so a new slow path needs no cap of its own there.
+- **Four workers at most.** Each may take 512 MB, so the number bounds what
+  all chats' files take together. Files on their way count toward the 20 pages
+  that may be open.
+- **One new limit on what a file says.** Data nested more than 1,000 levels deep
+  is refused, since the service writes it out as JSON, which nests one call in
+  another. The worker's other limits hold whatever the slow path is, so a new
+  slow path needs no cap of its own there.
 
 ## When to stop
 

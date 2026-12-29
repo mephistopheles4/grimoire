@@ -4,7 +4,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const libDir = dirname(fileURLToPath(import.meta.url));
@@ -25,6 +26,19 @@ const unit = n => `\\u${n.toString(16).padStart(4, '0')}`;
 const printable = text => {
   const line = String(text);
   return line.slice(0, LINE).replace(UNSAFE, c => [...Array(c.length).keys()].map(i => unit(c.charCodeAt(i))).join('')) + (line.length > LINE ? '…' : '');
+};
+
+// The error's own message carries the full path and a piece of the file.
+const named = file => {
+  const home = homedir();
+  if (!home || !isAbsolute(file)) return file;
+  const fold = process.platform === 'win32' ? t => t.toLowerCase().replaceAll('/', '\\') : t => t;
+  return fold(file).startsWith(fold(home + sep)) ? `~${file.slice(home.length)}` : file;
+};
+const whyUnread = e => {
+  if (!(e instanceof SyntaxError)) return e.code || e.name;
+  const at = /\(line (\d+) column (\d+)\)/.exec(e.message);
+  return `not valid JSON${at ? `, at line ${at[1]} column ${at[2]}` : ''}`;
 };
 
 export function validateBox(box) {
@@ -215,7 +229,7 @@ export async function loadPageInput({ sourcePath, data, title, sel } = {}) {
     try {
       box = JSON.parse(readFileSync(sourcePath, 'utf8'));
     } catch (e) {
-      return { ok: false, error: printable(`cannot read ${sourcePath}: ${e.message}`), next: 'Name a box file that holds JSON, or fix its JSON where it says.' };
+      return { ok: false, error: printable(`cannot read ${named(sourcePath)}: ${whyUnread(e)}`), next: 'Name a box file that holds JSON, or fix its JSON where it says.' };
     }
   } else if (data !== undefined) {
     if (typeof data === 'string') {
@@ -249,7 +263,7 @@ export async function loadPageInput({ sourcePath, data, title, sel } = {}) {
   const templateHtml = renderStaticHtml({ data: box, title: finalTitle });
   const keySeed = sourcePath !== undefined ? resolve(sourcePath) : String(box.title);
   const stateKey = `eagle-eye-${createHash('sha256').update(keySeed, 'utf8').digest('hex').slice(0, 16)}`;
-  const summary = `${printable(finalTitle)} — ${stats.dims} decisions, ${stats.opts} options, ${stats.edges} edges (${stats.argued} argued), ${stats.strawmen} strawmen\n${findingsRes.text}`;
+  const summary = `ok: ${printable(finalTitle)} — ${stats.dims} decisions, ${stats.opts} options, ${stats.edges} edges (${stats.argued} argued), ${stats.strawmen} strawmen\n${findingsRes.text}`;
 
   return {
     ok: true,

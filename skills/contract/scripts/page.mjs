@@ -96,7 +96,7 @@ export function readJsonData(file, label, strip = s => s) {
       ok: false,
       code: 2,
       lines: [],
-      error: `cannot read ${named(file)}: ${e.code || e.name}`,
+      error: escaped(`cannot read ${named(file)}: ${e.code || e.name}`),
       next: `Check that the ${label} is at that path and readable, then run the command again.`,
     };
   }

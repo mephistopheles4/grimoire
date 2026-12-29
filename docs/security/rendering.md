@@ -169,8 +169,8 @@ and `set_state`). No command runs arbitrary script in the page (`eval` and
   in its place, to a worker process (`page-file-worker.ts`) with a heap of 512 MB and 10 seconds,
   and at most 4 of them run at once. The worker checks the file with the skill's own
   `loadPageInput`, finds the tags, scripts and policies in the page's HTML, and checks a contract's
-  answers. A box, a draft or a flightpath may be 16 MB, a page 64 MB, and only a regular
-  file is read. A file past a limit is refused with a next step; an open page stays as it was,
+  answers. A box, a draft or a flightpath may be 16 MB, a page 64 MB, the open pages
+  128 MB together, and only a regular file is read. A file past a limit is refused with a next step; an open page stays as it was,
   with its answers. One worker stays 5 minutes for the next file, and all end with the service
   ([ADR 0004](../adr/0004-refuse-a-hostile-file-at-three-measured-limits.md#in-the-brigade-service)).
 - **The address and secret.** `skill-web.ts` listens strictly on `127.0.0.1`
@@ -284,7 +284,7 @@ page stops them. Until the page is closed they can:
 
 It also shares cookies with the other pages on this computer's local address, so it
 may read another local tool's sign-in, and it can stop Brigade's own pages loading
-until they are cleared. What it sends can use up the service's memory, which ends the
+until they are cleared. It can use up the service's memory, which ends the
 service and every chat's members, and closing the page may not free it.
 
 The owner's words cover the first two, and approving the change that brought the

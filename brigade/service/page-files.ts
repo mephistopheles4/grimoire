@@ -19,8 +19,9 @@ export const PAGE_FILE_LIMITS = {
   startMs: 30_000,
   heapMb: 512,
   mostJson: 16 * MIB,
+  /** A page's HTML and its data together. */
   mostPage: 64 * MIB,
-  /** Workers at once. One more file waits for one of them. */
+  /** Workers at once, so their memory together has a bound. One more file waits for one of them. */
   atOnce: 4,
   /** How long a worker with nothing to do stays for the next file. */
   idleMs: 5 * 60_000,
@@ -42,7 +43,8 @@ export type PageReply =
   | { rest: string; templateHtml: string; parts: PageParts }
   | { verdict: ContractValidationResult }
 
-export type LoadedPage = Extract<SkillLoadResult, { ok: true }> & { parts: PageParts }
+/** `size` is what the service keeps of it, in characters. */
+export type LoadedPage = Extract<SkillLoadResult, { ok: true }> & { parts: PageParts; size: number }
 
 export type PageFiles = {
   load: (skill: SkillKind, input: SkillLoadInput) => Promise<LoadedPage | Refusal>
@@ -142,7 +144,7 @@ export function openPageFiles(options: { depsDir: string; limits?: Partial<typeo
       if ('refused' in reply) return refusalOf(reply.refused)
       if ('failed' in reply) return { ok: false, ...reply.failed }
       if (!('rest' in reply)) return refusalOf('builderUnavailable')
-      return { ...JSON.parse(reply.rest), templateHtml: reply.templateHtml, parts: reply.parts }
+      return { ...JSON.parse(reply.rest), templateHtml: reply.templateHtml, parts: reply.parts, size: reply.rest.length + reply.templateHtml.length }
     },
 
     async checkAnswers(input) {

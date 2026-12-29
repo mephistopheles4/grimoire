@@ -1,14 +1,14 @@
 // The three skills' page builders, called as the Brigade service calls them (GRIM-465).
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadPageInput as loadContract, validateContractAnswers } from '../skills/contract/scripts/page.mjs';
 import { loadPageInput as loadEagleEye, renderStaticHtml as renderEagleStatic } from '../skills/eagle-eye/lib/page.mjs';
-import { loadPageInput as loadGroundtrack, renderStaticHtml as renderGroundtrackStatic } from '../skills/groundtrack/scripts/page.mjs';
+import { check as checkFlightpath, loadPageInput as loadGroundtrack, renderStaticHtml as renderGroundtrackStatic } from '../skills/groundtrack/scripts/page.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 const EXAMPLE_BOX = join(ROOT, 'skills', 'eagle-eye', 'examples', 'eagle-eye-skill.box.json');
@@ -29,6 +29,7 @@ test('every builder keeps a refusal and a summary to its own lines, and stops at
     await load(loadEagleEye, `{"a": ${name}`),
     await load(loadGroundtrack, { ...flightpath, [name]: 1 }),
     await load(loadContract, { ...draft, [name]: 1 }),
+    ...await Promise.all([loadEagleEye, loadGroundtrack, loadContract].map(builder => builder({ sourcePath: join(nowhere, 'one\u2028two\u200b.json') } as object))) as any[],
   ];
   for (const { ok, error, next } of refusals) {
     assert.equal(ok, false);
@@ -45,13 +46,25 @@ test('every builder keeps a refusal and a summary to its own lines, and stops at
     else assert.ok(!/[\u2028\u200b\u001b]|\ntwo/.test(error), error);
   assert.equal(titled[0].ok, true);
 
-  const nested = '{"b":'.repeat(40) + '{"__proto__":{"c":{"__proto__":{}}}}' + '}'.repeat(40);
-  for (const load of [loadEagleEye, loadGroundtrack, loadContract]) {
-    const { ok, error } = (await load({ data: nested } as object)) as { ok: boolean; error: string };
+  // Two keys beside each other, each far down under long names.
+  const far = `{"${'b'.repeat(60)}":`.repeat(40) + '{"__proto__":{}}' + '}'.repeat(40);
+  const nested = `{"one":${far},"two":${far}}`;
+  const refusedBy = async (load: (input: any) => any) => {
+    const { ok, error } = await load({ data: nested });
     assert.equal(ok, false);
-    const named = error.split('\n').filter(line => line.includes('__proto__'));
-    assert.equal(named.length, 1, error);
-    assert.ok(named[0].length < 500, named[0]);
+    return error.split('\n');
+  };
+  const said: [string, string[]][] = [
+    ['eagle-eye', await refusedBy(loadEagleEye)],
+    ['groundtrack', await refusedBy(loadGroundtrack)],
+    ['groundtrack check', checkFlightpath(JSON.parse(nested), 'file')],
+    ['contract', await refusedBy(loadContract)],
+  ];
+  for (const [who, lines] of said) {
+    const named = lines.filter(line => line.includes('"__proto__"'));
+    assert.equal(named.length, 1, `${who}: ${named.length} lines`);
+    assert.match(named[0], /(one|two)\.b/, who);
+    assert.ok(named[0].length < 1200, `${who}: ${named[0].length} characters`);
   }
 });
 
@@ -59,6 +72,14 @@ test('shared page.mjs builders validate, refuse bad/__proto__ inputs with NEXT:,
   const eeBad: Loaded = await loadEagleEye({ sourcePath: join(nowhere, 'missing.box.json') });
   assert.equal(eeBad.ok, false);
   assert.ok(eeBad.next && eeBad.next.length > 0);
+
+  const notJson = join(mkdtempSync(join(tmpdir(), 'gbox-')), 'notes.txt');
+  writeFileSync(notJson, 'words of a file that is no box');
+  const eeNotJson: Loaded = await loadEagleEye({ sourcePath: notJson });
+  rmSync(dirname(notJson), { recursive: true });
+  assert.equal(eeNotJson.ok, false);
+  assert.match(eeNotJson.error, /^cannot read .*notes\.txt: not valid JSON/);
+  assert.doesNotMatch(eeNotJson.error, /words/);
 
   const eeProto: Loaded = await loadEagleEye({ data: '{"title":"T","dims":[{"id":"d","name":"D","opts":[{"id":"o","name":"O"}]}],"rel":{},"presets":[],"__proto__":{}}' });
   assert.equal(eeProto.ok, false);

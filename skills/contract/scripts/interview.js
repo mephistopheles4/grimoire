@@ -1327,7 +1327,9 @@ const Interview = (() => {
   const MD_LONGEST_READ = 200;
   const MD_DEEPEST = 16;
   const MD_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: '\u00A0' };
-  const mdPlain = text => String(text).replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name) => MD_ENTITIES[name]);
+  const MD_HIDDEN = new RegExp(HIDDEN.source, 'gu');
+  /* marked turns a character's code into the character. One that nobody sees stays its code. */
+  const mdPlain = text => String(text).replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name) => MD_ENTITIES[name]).replace(MD_HIDDEN, c => `&#x${c.codePointAt(0).toString(16)};`);
 
   function mdCharge(budget, chars) {
     if (++budget.nodes > budget.maxNodes) throw new RangeError('The markdown expands to too many parts.');
@@ -1355,6 +1357,13 @@ const Interview = (() => {
       }
       return cells.slice(token.header.length).map(cell => cell.trim());
     });
+  }
+
+  /** The numbers of a list that the preview's own count differs from. One number on every item is a way to write a list, and is no such number. */
+  function mdOtherNumbers(token) {
+    const numbers = token.items.map(item => Number(/^\s*(\d+)[.)]/.exec(item.raw)?.[1]));
+    if (!token.ordered || numbers.every(n => n === numbers[0])) return [];
+    return numbers.filter((n, i) => n !== numbers[0] + i);
   }
 
   function mdPartsOf(tokens, depth, isInLink, budget) {
@@ -1438,6 +1447,7 @@ const Interview = (() => {
         return [{ is: 'rule', kids: [] }];
       case 'list':
         mdCharge(budget, 0);
+        for (const n of mdOtherNumbers(token)) mdLeave(budget, 'list number', String(n));
         return [{
           is: 'list',
           ordered: Boolean(token.ordered),

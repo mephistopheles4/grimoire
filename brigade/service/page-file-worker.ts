@@ -35,12 +35,16 @@ const OUTSIDE_PAGE: SkillBuilderModule = {
 }
 
 /** A list of findings can be long, and a chat reads all of it. It ends at a line's end. */
-const MOST_ERROR = 20_000
-function shortened(error: string): string {
-  if (error.length <= MOST_ERROR) return error
-  const end = error.lastIndexOf('\n', MOST_ERROR)
-  return `${error.slice(0, end > 0 ? end : MOST_ERROR)}\n… and more`
+const MOST_LINES = 20_000
+function shortened(lines: string): string {
+  if (lines.length <= MOST_LINES) return lines
+  const end = lines.lastIndexOf('\n', MOST_LINES)
+  return `${lines.slice(0, end > 0 ? end : MOST_LINES)}\n… and more`
 }
+
+/** The title stands on one line of the chat, and the page's data keeps it whole. */
+const MOST_TITLE = 500
+const shortTitle = (title: string): string => (title.length <= MOST_TITLE ? title : `${title.slice(0, MOST_TITLE).toWellFormed()}…`)
 
 /** The service writes page data out as JSON, which nests one call in another. */
 const MOST_LEVELS = 1000
@@ -90,9 +94,12 @@ async function answerOf(request: PageRequest): Promise<PageReply> {
   if (!loaded.ok) return { failed: { error: shortened(loaded.error), next: loaded.next } }
   const { templateHtml, ...rest } = loaded
   if (isTooDeep(rest)) return { refused: 'fileOverLimits' }
-  if (templateHtml.length > request.mostPage) return { refused: 'fileTooLarge' }
+  rest.summary = shortened(rest.summary)
+  rest.title = shortTitle(rest.title)
+  const data = JSON.stringify(rest)
+  if (data.length + templateHtml.length > request.mostPage) return { refused: 'fileTooLarge' }
   const { parse } = await import(pathToFileURL(htmlParser).href)
-  return { rest: JSON.stringify(rest), templateHtml, parts: partsOf(templateHtml, parse) }
+  return { rest: data, templateHtml, parts: partsOf(templateHtml, parse) }
 }
 
 process.on('disconnect', () => process.exit())

@@ -849,6 +849,16 @@ test('Interview.readMarkdown lists what its parts do not show, and nothing when 
   assert.deepEqual(leftOf('| A | B |', '| --- | --- |', '| 1 | 2 | three | `a\\|b` |', '| 1 |', '| 1 \\| 2 | 3 |'), [['table cell past the last column', 'three'], ['table cell past the last column', '`a\\|b`']]);
   assert.deepEqual(leftOf('- one', '  > ![P](p.png)'), [['image address', 'p.png']]);
   assert.deepEqual(leftOf('# A', '', '**b** <!-- c --> [d](https://example.org) [e][f]', '', '[f]: https://example.org/f "shown"', '', '```', 'x', '```', '', '| A | B |', '| --- | --- |', '| 1 | 2 |'), []);
+  assert.deepEqual(leftOf('1. a', '7. b', '3. c'), [['list number', '7']]);
+  assert.deepEqual([leftOf('3. a', '4. b'), leftOf('1. a', '1. b')], [[], []]);
+});
+
+test('Interview.readMarkdown shows the code of a character that nobody sees, wherever it stands', () => {
+  const marked = createRequire(import.meta.url)(join(root, 'skills', 'contract', 'assets', 'marked.umd.js'));
+  const { parts, left } = Interview.readMarkdown(marked, 'a&#8203;b **&#x202e;c** &#233; ![d&#x200B;](e.png "f&#173;") [g](h "&#xE0041;i")');
+  const all = JSON.stringify([parts, left]);
+  assert.doesNotMatch(all, /[\p{Default_Ignorable_Code_Point}\p{Bidi_Control}]/u);
+  for (const code of ['a&#x200b;b', '&#x202e;c', 'é']) assert.ok(all.includes(code), `${code} in ${all}`);
 });
 
 test('the change list names what the preview did not show of a text agreed as drafted', () => {

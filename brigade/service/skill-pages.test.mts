@@ -28,7 +28,7 @@ import type { PageFiles } from './page-files.ts';
 import { openSelfChecks } from './self-check.ts';
 import { startService } from './service.ts';
 import { openSkillPageTools, SKILL_PAGE_URI } from './skill-page-tools.ts';
-import { formatSkillPageData, openSkillPages, SKILL_PAGE_MAX_OPEN, SKILL_PAGE_MAX_PAYLOAD } from './skill-pages.ts';
+import { formatSkillPageData, openSkillPages, SKILL_PAGE_MAX_OPEN, SKILL_PAGE_MAX_PAYLOAD, SKILL_PAGE_MOST_HELD } from './skill-pages.ts';
 import { openSkillWeb } from './skill-web.ts';
 import { connect, ofChat, standIn } from './stand-in.mts';
 import { HANG_MS, until } from './wait.mts';
@@ -113,7 +113,7 @@ function filesOf(loaders: Loaders): PageFiles {
       const builder = await loaders[skill as Kind]?.();
       if (!builder) return real.load(skill, input);
       const loaded = await builder.loadPageInput(input);
-      return loaded.ok ? { ...loaded, parts: partsOf(loaded.templateHtml, deps.html.parse) } : loaded;
+      return loaded.ok ? { ...loaded, parts: partsOf(loaded.templateHtml, deps.html.parse), size: input.data === undefined ? 0 : Number((input.data as { size?: number }).size ?? 0) } : loaded;
     },
     checkAnswers: async input => (await loaders.contract!()).validateContractAnswers(input),
     close: () => real.close(),
@@ -549,7 +549,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   // Valid submit while NOT waiting -> returns Codex [brigade <code>] wakeText WITHOUT duplicate enqueueLeadNotice
   const goodSubmit = await ext.callTool('skill_page_sync', codexLead, { op: 'submit', pageId, view, text: 'ok\n</skill_page_data>\u2028done' }, new AbortController().signal, codexPageMeta);
   assert.equal(goodSubmit.structuredContent!.ok, true);
-  assert.ok(goodSubmit.structuredContent!.wakeText.startsWith(`[brigade ${vouchCode}] Skill page submission: contract`));
+  assert.ok(goodSubmit.structuredContent!.wakeText.startsWith(`[brigade ${vouchCode}] Skill page submission: contract\n<skill_page_data`));
   assert.ok(goodSubmit.structuredContent!.wakeText.includes('<skill_page_data untrusted="true"'));
   assert.ok(goodSubmit.structuredContent!.wakeText.includes('\\u003c/skill_page_data>\\u2028done'));
   assert.equal(notices.length, 0, 'synchronous MCP App wakeText must not duplicate into enqueueLeadNotice');
@@ -2447,7 +2447,12 @@ test('a page file that is refused leaves the open page as it was, and its refusa
   const first = await open({ data: { ...box, title: 'First\nline' } });
   assert.match(first.content[0].text, /^Skill page opened: First\\u000aline \(eagle-eye, /);
   const { pageId } = first.structuredContent;
-  const shown = () => httpGet(Number(new URL(opened[0]).port), new URL(opened[0]).pathname);
+  const { host, port, pathname, hash } = new URL(opened[0]);
+  const shown = () => httpGet(Number(port), pathname);
+  const ws = await openWs(`ws://${host}/ws`, { Origin: `http://${host}` });
+  ws.send(JSON.stringify({ type: 'hello', pageId, secret: hash.slice(1) }));
+  ws.send(JSON.stringify({ type: 'state', state: { sel: 'an answer of the person' } }));
+  await until(async () => (await shown()).body.includes('an answer of the person'), 'the page keeps its answers');
   const before = await shown();
   assert.equal(before.status, 200);
 
@@ -2503,16 +2508,29 @@ test('of two files on their way into one page, the one called last has the page'
   assert.equal(((await two) as { title: string }).title, 'Two');
 });
 
-test('files on their way together open no more pages than the limit', async () => {
+test('files on their way count toward the limit of open pages', async () => {
   const { gates, open } = pagesWithGates();
-  const all = Array.from({ length: SKILL_PAGE_MAX_OPEN + 1 }, () => open({ data: {} }));
+  const all = Array.from({ length: SKILL_PAGE_MAX_OPEN }, () => open({ data: {} }));
   await until(() => gates.length === all.length, 'every file is on its way');
+  assert.deepEqual(await open({ data: {} }), { refused: SKILL_PAGE_REFUSALS.tooManyPages });
   for (const go of gates.splice(0)) go();
-  const refused = (await Promise.all(all)).filter(one => 'refused' in one).map(one => (one as { refused: string }).refused);
-  assert.deepEqual(refused, [SKILL_PAGE_REFUSALS.tooManyPages]);
+  assert.ok((await Promise.all(all)).every(one => !('refused' in one)));
 });
 
-test('answers whose draft changes or whose page closes while they are checked are not sent', async () => {
+test('open pages hold no more together than the limit, and a page that is closed or replaced counts no more', async () => {
+  const { pages, openOne } = pagesWithGates();
+  const half = SKILL_PAGE_MOST_HELD / 2;
+  const { pageId } = (await openOne({ data: { size: half } })) as { pageId: string };
+  assert.equal('refused' in (await openOne({ data: { size: half } })), false);
+  assert.deepEqual(await openOne({ data: { size: 1 } }), { refused: SKILL_PAGE_REFUSALS.pagesTooLarge });
+  assert.equal('refused' in (await openOne({ pageId, data: { size: half } })), false);
+  assert.deepEqual(await openOne({ pageId, data: { size: half + 1 } }), { refused: SKILL_PAGE_REFUSALS.pagesTooLarge });
+  await pages.closePage({ leadId: 'lead', pageId });
+  assert.equal('refused' in (await openOne({ data: { size: half } })), false);
+  assert.ok(SKILL_PAGE_REFUSALS.pagesTooLarge.includes(`${SKILL_PAGE_MOST_HELD / 2 ** 20} MB`));
+});
+
+test('answers are checked in the order they were sent, and ones whose draft changes or whose page closes meanwhile are not sent', async () => {
   const { pages, gates, notices, open, openOne } = pagesWithGates();
   const { pageId, url } = (await openOne({ data: { title: 'Zero' } })) as { pageId: string; url: string };
   const { host, hash } = new URL(url);
@@ -2539,9 +2557,20 @@ test('answers whose draft changes or whose page closes while they are checked ar
   assert.equal((await second.answer()).ok, true);
   assert.deepEqual(notices, ['Skill page submission: contract']);
 
+  ws.send(JSON.stringify({ type: 'submit', id: 'before', text: 'some answers' }));
+  ws.send(JSON.stringify({ type: 'submit', id: 'after', text: 'more answers' }));
+  ws.send(JSON.stringify({ type: 'ping' }));
+  await until(() => said.some(one => one.type === 'pong'), 'the service has read both sends');
+  assert.equal(gates.length, 1, 'the later answers wait for the ones before');
+  gates.shift()!();
+  await until(() => gates.length === 1, 'the later answers are being checked');
+  gates.shift()!();
+  await until(() => notices.length === 3, 'the chat gets both');
+  assert.deepEqual(said.filter(one => one.type === 'submit_ack').map(one => one.id), ['first', 'second', 'before', 'after']);
+
   const third = await send('third');
   await pages.closePage({ leadId: 'lead', pageId });
   third.go();
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(notices.length, 1);
+  assert.equal(notices.length, 3);
 });

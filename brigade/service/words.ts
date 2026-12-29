@@ -1232,6 +1232,8 @@ export const SKILL_PAGE_REFUSALS = {
   originRejected: 'The skill page request came from an untrusted Origin.',
   authFailed: 'The skill page socket secret is missing or invalid.',
   tooManyPages: 'Too many skill pages are open at once.',
+  // SKILL_PAGE_MOST_HELD in skill-pages.ts.
+  pagesTooLarge: 'The open skill pages would hold more than 128 MB together.',
   notOpened: 'The page did not open in your browser, so it stays live here.',
   openPending: 'The page is already being opened in your browser.',
   badFile: 'A page needs the full path of an .html or .htm file that can be read.',
@@ -1278,6 +1280,7 @@ export const SKILL_PAGE_REFUSAL_NEXTS = {
   originRejected: 'Open the page directly from the link returned by skill_page_open.',
   authFailed: 'Reopen the link from skill_page_open so the fragment secret is present.',
   tooManyPages: 'Close an existing skill page with skill_page_close before opening another.',
+  pagesTooLarge: 'Close a large skill page with skill_page_close, then open this one again.',
   notOpened: 'Press the button again, or open the link from the chat in your browser.',
   openPending: 'Wait for it to open.',
   badFile: 'Pass path, the full path of a self-contained .html file.',
