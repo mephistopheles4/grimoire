@@ -81,6 +81,8 @@ const KNOWN: Event[][] = [
   [{ do: 'send', to: 'a', from: 0 }, asks('a'), { do: 'turn ends', member: 'a' }, turnFails('a')],
   [begins('a'), asks('a'), { do: 'send', to: 'a', from: 1 }, { do: 'turn ends', member: 'a' }, { do: 'send', to: 'a', from: 'peer' }, { do: 'answered', member: 'a' }],
   [asks('a'), { do: 'send', to: 'a', from: 1 }, { do: 'pause', member: 'a', by: 0 }, restart()],
+  // An interrupt of a member that waits on a request between two turns begins a turn with its message, which then breaks off.
+  [asks('a'), { do: 'interrupt', member: 'a', by: 0 }, turnFails('a')],
   [restart('later'), { do: 'send', to: 'b', from: 0 }, stop('b')],
   [begins('b'), { do: 'send', to: 'b', from: 0 }, ...HELD, restart('later'), stop('a'), stop('b')],
   [...HELD, restart('never'), restart()],
@@ -126,6 +128,8 @@ const KNOWN: Event[][] = [
   // News that was copied as a lead took over, and then the two leads become one.
   [...HELD, stop('a'), at('leave', 0), takeOver('b', 1), takeOver('a', 1), at('join', 1)],
   [...HELD, stop('a'), at('leave', 0), takeOver('b', 1), takeOver('a', 1), at('return', 0), at('join', 0)],
+  // News that was copied as a lead took over outlives a crash that comes before anything else is saved.
+  [{ do: 'send', to: 'a', from: 0 }, programEnds('a'), at('leave', 0), takeOver('b', 1), crash()],
   // Both had read the copied news, so the join hides no later loss.
   [...HELD, stop('a'), at('leave', 0), takeOver('b', 1), takeOver('a', 1), at('return', 0), ...READ, { do: 'resume', member: 'a', by: 1 }, begins('a'), { do: 'send', to: 'a', from: 0 }, stop('a', 1), at('join', 0)],
   // A message of the lead's own is lost after another took the member over: the one that sent it hears.
@@ -229,8 +233,10 @@ async function world(isSteering: boolean, salt: number) {
           return how;
         } } : {}),
         ...(cancel ? { cancel: async () => {
+          // With no turn under way, ACP's cancel withdraws the request and ends nothing. The service may begin one as it hears of that.
+          const wasInTurn = isInTurn[name];
           for (const one of asked[name].splice(0)) events.withdrawn(one);
-          await cancel();
+          if (wasInTurn) await cancel();
         } } : {}),
       };
     },
