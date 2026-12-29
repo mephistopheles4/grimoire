@@ -998,7 +998,7 @@ const warmFor = async (lead: App, name: string) => {
 };
 const sendTo = (lead: App, member: string, message = 'go on') => lead.call('send', { member, message }, ofModel(A));
 
-// Holds brigade-service C19 and C200.
+// Holds brigade-service C19, brigade-service C200.
 test('GRIM-849: a restart and a resume warm no member: its time runs from the end of its last turn, on the page and in the cold check', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   (harness as { resume?: Adapter['resume'] }).resume = async ({ id }, events) => {
