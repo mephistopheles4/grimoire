@@ -229,7 +229,7 @@ export async function loadPageInput({ sourcePath, data, title, sel } = {}) {
     try {
       box = JSON.parse(readFileSync(sourcePath, 'utf8'));
     } catch (e) {
-      return { ok: false, error: printable(`cannot read ${named(sourcePath)}: ${whyUnread(e)}`), next: 'Name a box file that holds JSON, or fix its JSON where it says.' };
+      return { ok: false, error: printable(`cannot read ${named(sourcePath)}: ${whyUnread(e)}`), next: 'Name a box file that is there and holds JSON, or fix its JSON.' };
     }
   } else if (data !== undefined) {
     if (typeof data === 'string') {
