@@ -179,11 +179,9 @@ export function disarm() {
 // every read: the timers and the report keeping.
 async function rosterTick($: EngineInterface, live: () => boolean) {
   if (!seatHolds()) {
-    // Said first: with its timer cancelled, this tick's calls go nowhere.
-    await stopReporting($)
-    if (!live() || seatHolds()) return
     disarm()
     leaveBrowser($)
+    stopReporting($)
     return
   }
   const ids = await loadRoster($)

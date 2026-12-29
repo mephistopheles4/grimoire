@@ -131,13 +131,12 @@ export function reportLead($: EngineInterface): Promise<unknown> {
 }
 
 /** Takes back what was reported, when the reads stop: nothing would keep it true, and a pick in the installed app gets no seat here. */
-export function stopReporting($: EngineInterface): Promise<unknown> {
+export function stopReporting($: EngineInterface): void {
   reporting = reporting.then(async () => {
     if (seatHolds()) return
     shared.reported = undefined
     await askPane($, { stopped: true })
   }).catch(() => undefined)
-  return reporting
 }
 
 async function reportOnce($: EngineInterface) {
