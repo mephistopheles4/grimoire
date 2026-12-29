@@ -49,12 +49,15 @@ key, in `brigade-keys.json`. The app is that page, installed.
   in the apps and the phones are not touched.
 - A closed tab leaves its page signed in, as before, so the port stays open until **Sign out** or
   the service's end.
-- The sign-in has no end while it is used. Whatever acts in that browser's page can use it, or make one, for
-  all that the person can do there.
+- The sign-in has no end while it is used, and lasts 90 days when it is not. Each opening of the page that signs
+  in by it counts as use, also one that a website caused; the website gets nothing of it. Whatever acts in that
+  browser's page can use it, or make one, for all that the person can do there.
 - The app lists chats in which nobody typed `/brigade`, and a pick puts that chat on the other open pages and
   the joined phones too.
-- A website may tell that this browser has the app. With the browser's sync on, the app's name and address go
-  to that browser account.
+- A website may tell that this browser has the app, also while Brigade is not running, and after
+  `/brigade browser sign-out` until the app next reaches the Brigade service, which takes a Brigade page opened
+  in the browser from a chat.
+- With the browser's sync on, the app's name and address go to that browser account.
 
 The owner accepts these at the merge that brings them.
 
