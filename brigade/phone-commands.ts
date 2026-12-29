@@ -55,7 +55,7 @@ export type PhoneStatus = {
   /** What the link's page has for a certificate: the name's own, or this computer's in its place. */
   certificate?: 'name' | 'fallback' | 'elsewhere'
   notices?: { text: string; next: string }[]
-  phones: { id: string; person: string; phone: string; /** None from a service before marks. */ mark?: string; address: string; seenAt: number; way?: 'name' | 'address' }[]
+  phones: { id: string; person: string; phone: string; /** None from a service before marks. */ mark?: string; address: string; seenAt: number; way?: 'name' | 'address'; /** Removed, but the list could not be saved. */ isUnsaved?: true }[]
 }
 
 export type PhoneCommand =
@@ -88,7 +88,8 @@ export type Signer = (act: PhoneProvenAct) => { nonce: string; mac: string } | u
 export const needsProof = ({ act }: PhoneCommand): boolean => act === 'on' || act === 'link' || act === 'renew' || act === 'erase'
 
 /** The reply to `off`: it says so when phones stay paired (S4.2). */
-function offSays({ phones: { length } }: PhoneStatus): string {
+function offSays({ phones }: PhoneStatus): string {
+  const { length } = phones.filter(({ isUnsaved }) => !isUnsaved)
   if (length === 0) return PHONE_COMMAND_SAYS.off
   const [stay, them] = length === 1 ? ['phone stays', 'it'] : ['phones stay', 'them']
   return `Multiplayer is off. ${length} ${stay} paired, and can come back once it is on again. Type /incantation phones to see ${them}, and /incantation phone disconnect <number> to end that.`
@@ -111,6 +112,7 @@ export const PHONE_COMMAND_SAYS = {
   everyone: 'Anyone who joins can do everything you can, here and on the Brigade page.',
   linkAt: 'Type /incantation phone link for the link that joins.',
   listLost: 'The list of joined phones could not be read, so it starts empty.\nNEXT: Join again on each phone, with a link from /incantation phone link.',
+  unsaved: 'A phone was removed, but the list of phones could not be saved.\nNEXT: Type /incantation phone disconnect <number> for it again, or it can come back.',
   oneNetwork: 'Use it only on a network you trust. It stops when this computer leaves this network or Grimoire restarts. Type /incantation phone off if this is not your network.',
 } as const
 
@@ -149,13 +151,13 @@ export function linkSays(status: PhoneStatus, now: number, path: RoomPath = 'voi
 
 /** `/incantation phones`: each joined phone with its number, person, name and when it was last seen. No address: the reply goes to the model's provider. */
 export function listSays(status: PhoneStatus, now: number): string {
-  const head = `${onSays(status, now)}${status.isListLost ? `\n\n${PHONE_COMMAND_SAYS.listLost}` : ''}`
+  const head = `${onSays(status, now)}${status.isListLost ? `\n\n${PHONE_COMMAND_SAYS.listLost}` : ''}${status.phones.some(({ isUnsaved }) => isUnsaved) ? `\n\n${PHONE_COMMAND_SAYS.unsaved}` : ''}`
   if (status.phones.length === 0) return `${head}\n\n${PHONE_COMMAND_SAYS.none}${shaOfLink(status)}`
   const ago = (at: number) => {
     const minutes = Math.max(0, Math.round((now - at) / 60000))
     return minutes < 1 ? 'now' : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} d ago`
   }
-  const rows = status.phones.map(({ person, phone, mark, seenAt, way }, i) => `${i + 1}. ${person} on "${phone}"${typeof mark === 'string' && /^[0-9a-f]{4}$/.test(mark) ? ` (phone ${mark})` : ''}${way === 'name' ? ', by name' : way === 'address' ? ', by address' : ''}, seen ${ago(seenAt)}`)
+  const rows = status.phones.map(({ person, phone, mark, seenAt, way, isUnsaved }, i) => `${i + 1}. ${person} on "${phone}"${typeof mark === 'string' && /^[0-9a-f]{4}$/.test(mark) ? ` (phone ${mark})` : ''}${way === 'name' ? ', by name' : way === 'address' ? ', by address' : ''}, ${isUnsaved ? 'removed but not saved' : `seen ${ago(seenAt)}`}`)
   return `${head}\n\n${rows.join('\n')}\n\nType /incantation phone disconnect <number> to disconnect one.${shaOfLink(status)}`
 }
 
