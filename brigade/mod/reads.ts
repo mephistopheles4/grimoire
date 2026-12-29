@@ -32,7 +32,7 @@ import { readDecisions } from './log.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { loadRoster, sweepTodos } from './roster-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { leaveBrowser, reportLead, seatHolds } from './browser.ts'
+import { leaveBrowser, reportLead, seatHolds, stopReporting } from './browser.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { askCopy } from './service.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -154,7 +154,7 @@ export async function arm($: EngineInterface) {
     const mine = ++generation
     const live = () => generation === mine
     timers = [
-      $.clock.every(ROSTER_MS, () => void (live() && rosterTick($, live).then(() => reportLead($)))),
+      $.clock.every(ROSTER_MS, () => void (live() && rosterTick($, live).then(() => (live() ? reportLead($) : undefined)))),
       $.clock.every(LIVE_MS, () => void (live() && pollLive($, live).then(() => reportLead($)))),
       $.clock.every(WATCH_MS, () => void (live() && missWatch($, live).catch(() => undefined))),
       $.clock.every(COPY_MS, () => void (live() && askCopy($, live))),
@@ -179,6 +179,9 @@ export function disarm() {
 // every read: the timers and the report keeping.
 async function rosterTick($: EngineInterface, live: () => boolean) {
   if (!seatHolds()) {
+    // Said first: with its timer cancelled, this tick's calls go nowhere.
+    await stopReporting($)
+    if (!live() || seatHolds()) return
     disarm()
     leaveBrowser($)
     return

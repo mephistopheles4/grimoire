@@ -955,16 +955,21 @@ for (const [name, path] of [['Chrome', chrome], ['Edge', EDGES.find(path => exis
     await until(() => tab.run("document.body.innerText.includes('Brigade is not running') && document.body.innerText.includes('open the Brigade page from it in your browser')"), 'the page for when nothing answers');
     const next = await startService({ place: at, version: '0.0.1', settings: DEFAULTS });
     services.push(next!);
-    await tab.shows('Looking for open leads.');
     await tab.shows(SIGNED_IN);
+    // A press within half a second of the focus reaches no button. The token goes as **Sign out** is pressed, before any answer.
+    const out = "[...document.querySelectorAll('button')].find(button => button.textContent === 'Sign out').click()";
+    assert.equal(await tab.run(`dispatchEvent(new Event('focus')); ${out}; sessionStorage.getItem('token') !== null`), true);
+    await tab.run(`{ const now = Date.now; Date.now = () => now() + 1000; ${out}; }`);
+    await tab.shows('This app is signed out');
   });
 }
 
 // Holds brigade-panel C196.
-test('GRIM-850: a page on a free port, the Browser pane\'s included, has no manifest, no worker and no way to keep a sign-in', LIMIT, async () => {
+test('GRIM-850: a page on a free port, the Browser pane\'s included, has no manifest and no worker', LIMIT, async () => {
   const { link, pane, kept } = await serve({ answer: null });
   await link(chat(1));
   const { port } = await pane(chat(2));
+  for (const [at, has] of [[kept, true], [port, false]] as const) assert.equal((await ask(at, '/', { method: 'GET' })).text.includes('rel="manifest"'), has);
   for (const path of ['/manifest.webmanifest', '/worker.js', '/icon-192.png']) {
     assert.equal((await ask(kept, path, { method: 'GET' })).status, 200, path);
     assert.equal((await ask(port, path, { method: 'GET' })).status, 404, path);

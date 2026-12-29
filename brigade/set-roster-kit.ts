@@ -1476,6 +1476,7 @@ export function browserService(w: World, $: any) {
     if (given.key === true) return { key: PANE_KEY }
     if (given.waiting === true) return { hasKey: true, items: [], keyTag: keyTagOf(keyOf(PANE_KEY) as Uint8Array), phoneNonce: PHONE_NONCE, ...(s.wantsSeat && s.sits.length === 0 ? { wantsSeat: true } : {}), ...(s.reported === undefined ? {} : { reported: s.reported }) }
     if (given.look !== undefined && !s.isOld) return w.serve(given)
+    if (given.stopped === true) return s.stops++, (s.reported = undefined), {}
     const { state, mac } = given.report ?? {}
     if (s.isOld || typeof state !== 'string' || mac !== hmacSha256Hex(keyOf(PANE_KEY) as Uint8Array, reportMessage(sha256Hex(state)))) return 'Refused: input: not what the Brigade mod sends.'
     s.reported = sha256Hex(state)
@@ -1483,7 +1484,7 @@ export function browserService(w: World, $: any) {
     s.order.push('state')
     return w.serve(given)
   }
-  const s = { seat: PAGE_SEAT, calls: 0, isOld: false, wantsSeat: false, signOuts: 0, reported: undefined as string | undefined, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], pressedAt: 0, isOver: false, opened: { said: BROWSER_OPENED, seat: PAGE_SEAT } as Record<string, unknown>, inPane: undefined as Record<string, unknown> | undefined, phone: { isOn: false, phones: [] } as Record<string, unknown>, phones: [] as any[], sits: [] as any[] }
+  const s = { seat: PAGE_SEAT, calls: 0, isOld: false, wantsSeat: false, signOuts: 0, stops: 0, reported: undefined as string | undefined, opens: [] as any[], states: [] as any[], moves: [] as any[], results: [] as any[], order: [] as string[], listens: 0, leaves: 0, presses: [] as unknown[], pressedAt: 0, isOver: false, opened: { said: BROWSER_OPENED, seat: PAGE_SEAT } as Record<string, unknown>, inPane: undefined as Record<string, unknown> | undefined, phone: { isOn: false, phones: [] } as Record<string, unknown>, phones: [] as any[], sits: [] as any[] }
   const says = (answer: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(answer) }], isError: false } })
   w.service = (_$, e) => {
     s.calls++

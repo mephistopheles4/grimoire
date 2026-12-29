@@ -270,7 +270,9 @@ open a ninth page while this one is the one used longest ago, or when the servic
 
 Closing the tab doesn't sign you out, so press **Sign out** when you are done. That ends this page alone, and the app's sign-in if this browser keeps one. The page in Claude
 Desktop's Browser pane stays signed in after you press its arrow, and an agent may be able to drive that pane, so sign out there
-too when you don't need it. Before you let an agent drive a browser, press **Sign out** on each page that is open in it. An agent can read and press there what you
+too when you don't need it. Before you let an agent drive a browser, press **Sign out** on each page that is open in it. If that browser
+keeps the app's sign-in, end that too, also when no page is open: press **Sign out** in the app, or type `/brigade browser sign-out`
+in the chat of a Claude Code lead. An agent can read and press there what you
 can, a level with a goal included. What the page can reach:
 [the Brigade panel in a browser](security/brigade.md#the-brigade-panel-in-a-browser).
 

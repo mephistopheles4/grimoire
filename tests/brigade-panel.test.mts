@@ -2433,6 +2433,13 @@ async function openApp(changes: Partial<Snapshot> = {}, { is = {}, inBrowser = n
   return { ...opened, snapshot, server, inBrowser };
 }
 
+/** Whether a press goes through: the page's own listeners are asked. */
+async function goesThrough({ send, page }: Page, name = 'click', event: object = { detail: 1 }) {
+  let isStopped = false;
+  await send(name, { preventDefault: () => (isStopped = true), stopImmediatePropagation() {}, target: page.body, ...event });
+  return !isStopped;
+}
+
 /** Picks the first lead on the list. */
 async function pickFirst({ root }: Page) {
   root.querySelectorAll('.pick')[0].onclick({ detail: 1 });
@@ -2466,7 +2473,8 @@ test('GRIM-850: a tab with a made-up code shows no lead and sends no key, and on
   assert.match(seen(), ENDED);
   assert.deepEqual(server.signIns, [{ code: 'made-up' }]);
   // The tab of an app that is sent to such an address keeps its token, and picks nothing.
-  const held = await openApp({ leads: [LIVE[0]!] }, { hash: '#made-up', kept: new Map([['token', 'key-token'], ['lead', '']]) });
+  const held = await openApp({ leads: [LIVE[0]!] }, { hash: '#made-up', kept: new Map([['token', 'key-token'], ['lead', ''], ['by-link', 'yes']]) });
+  assert.equal(await goesThrough(held), false, 'and a press on it waits as on any app');
   await held.passed(3000);
   assert.match(held.seen(), /^Which lead\?/);
   const linked = await openInBrowser({ leads: [LIVE[0]!] }, undefined, { isOnKeptPort: true });
@@ -2487,17 +2495,13 @@ test('GRIM-850: on the kept port a window that closes says so with its token, an
 
 // Holds brigade-panel C192.
 test('GRIM-850: a press on the app counts from half a second after it loads, shows or gets the focus, and at once when it brings the focus', async () => {
-  const { send, passed, turnTo, page } = await openApp();
-  /** Whether a click goes through, the page's own listener asked. */
-  const clicks = async () => {
-    let isStopped = false;
-    const stop = () => (isStopped = true);
-    await send('click', { preventDefault: stop, stopImmediatePropagation: stop, target: page.body });
-    return !isStopped;
-  };
-  assert.equal(await clicks(), false, 'just loaded');
+  const app = await openApp();
+  const { send, passed, turnTo } = app;
+  const clicks = (detail = 1) => goesThrough(app, 'click', { detail });
+  const enters = () => goesThrough(app, 'keydown', { key: 'Enter' });
+  assert.deepEqual([await clicks(), await enters()], [false, false], 'just loaded');
   await passed(500);
-  assert.equal(await clicks(), true);
+  assert.deepEqual([await clicks(), await enters()], [true, true]);
   await send('focus');
   await passed(200);
   await send('pointerdown');
@@ -2508,13 +2512,12 @@ test('GRIM-850: a press on the app counts from half a second after it loads, sho
   await passed(20);
   await send('focus');
   assert.equal(await clicks(), true, 'the click that brings the focus');
+  assert.equal(await clicks(2), false, 'the second of a double click that a website asked for');
   await turnTo(true);
   await turnTo(false);
   assert.equal(await clicks(), false, 'just shown');
   const linked = await openInBrowser({}, undefined, { isOnKeptPort: true });
-  let isStopped = false;
-  await linked.send('click', { preventDefault: () => (isStopped = true), stopImmediatePropagation() {}, target: linked.page.body });
-  assert.equal(isStopped, false, 'a page of a link is the one that the person opened');
+  assert.equal(await goesThrough(linked), true, 'a page of a link is the one that the person opened');
 });
 
 // Holds brigade-panel C193.
@@ -2548,6 +2551,8 @@ test('GRIM-850: Install Brigade stands beside Sign out once the browser can, and
   await press('Keep the app signed in');
   assert.equal(inBrowser.get('key'), APP_KEY);
   assert.equal(find('Keep the app signed in'), undefined);
+  // The tab picks no lead by itself then, also while its token holds.
+  assert.match((await openApp({ leads: [LIVE[0]!] }, { kept: new Map([...kept, ['lead', '']]), inBrowser })).seen(), /^Which lead\?/);
   // From then on the tab is the app's, and signs in by the key once its token is gone.
   kept.delete('token');
   assert.deepEqual((await openApp({}, { kept, inBrowser })).server.signIns.map(({ key }) => key), [APP_KEY]);
@@ -2586,6 +2591,18 @@ test('GRIM-850: Sign out in the app ends it once the service says so, and a refu
   const out = /^This app is signed outOpen the Brigade page from a lead’s chat in your browser, then press Keep the app signed in\.$/;
   assert.match(seen(), out);
   assert.match((await openApp({}, { is: { refusesKey: true } })).seen(), out);
+  assert.match((await openApp({}, { inBrowser: new Map(), isInstalled: true })).seen(), out, 'opened from its icon after that');
+});
+
+// Holds brigade-panel C193.
+test("GRIM-850: a link's page whose Sign out was not confirmed ends, and goes on saying that the browser's sign-in may still count", async () => {
+  const inBrowser = new Map([['key', APP_KEY]]);
+  const { app, seen, press, passed } = await openInBrowser({}, path => (path === '/sign-out' ? { status: 500 } : undefined), { isOnKeptPort: true, inBrowser });
+  await press('Sign out');
+  app.tools.panel_snapshot = () => assert.fail('it has no token');
+  await passed(3000);
+  assert.match(seen(), /^This page has ended\..*this sign-in may still count\. Type \/brigade browser sign-out/);
+  assert.equal(inBrowser.get('key'), APP_KEY);
 });
 
 // Holds brigade-panel C193.
@@ -2596,7 +2613,7 @@ test('GRIM-850: with the service gone the app says when it starts, goes on askin
   assert.match(seen(), /^harbour/);
   server.isGone = true;
   await passed(120_000);
-  assert.match(seen(), /The service does not answer\. The panel keeps trying\. It starts with your next chat, and this page goes on by itself\./);
+  assert.match(seen(), /The service does not answer\. The panel keeps trying\. It starts with your next chat, and this page goes on by itself\. If a lead’s chat is open and this stays, open the Brigade page from it in your browser\./);
   server.isGone = false;
   await passed(5000);
   assert.match(seen(), /^harbour/);

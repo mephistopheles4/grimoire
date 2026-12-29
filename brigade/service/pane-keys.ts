@@ -216,6 +216,11 @@ export function openPaneKeys({ folder, members, reports, look, tell = () => fals
       return give(who, own)
     }
     if (pane.waiting === true) return { text: JSON.stringify(list(who)) }
+    // Its reads stopped, so what it reported holds no longer, and the installed app lists it no more.
+    if (pane.stopped === true) {
+      forget(who, of(who))
+      return { text: '{}' }
+    }
     const reported = object(pane.report)
     if (reported) return report(who, reported)
     // Its pane drops the refusal of a rejoin's Show input, and draws that of the press it sends after one.

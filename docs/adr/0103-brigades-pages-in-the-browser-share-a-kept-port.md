@@ -29,9 +29,9 @@ key, in `brigade-keys.json`. The app is that page, installed.
 - **A link's tab never signs in by the key.** Once ended, it would else come back by itself and take
   the place of the app's window.
 - **The app picks no lead.** A website can make a browser open this address, so a page that a key signed in
-  shows the list of leads and asks for nothing more before a pick, also with one lead. A press counts from
-  half a second after the page loads, shows or gets the focus. The one that itself brings the focus counts
-  at once.
+  shows the list of leads and asks for nothing more before a pick, also with one lead. A press, Enter
+  included, counts from half a second after the page loads, shows or gets the focus. The one that itself
+  brings the focus counts at once, unless it is a double click's second.
 - **A pick asks for the seat.** The list has each Claude Code chat that leads, from what its mod reports. When
   one is picked there, its mod takes a seat, as `/brigade` typed in that chat does, and the chat then also joins
   the other pages and the phones.
@@ -49,6 +49,12 @@ key, in `brigade-keys.json`. The app is that page, installed.
   in the apps and the phones are not touched.
 - A closed tab leaves its page signed in, as before, so the port stays open until **Sign out** or
   the service's end.
+- The sign-in has no end while it is used. Whatever acts in that browser's page can use it, or make one, for
+  all that the person can do there.
+- The app lists chats in which nobody typed `/brigade`, and a pick puts that chat on the other open pages and
+  the joined phones too.
+- A website may tell that this browser has the app. With the browser's sync on, the app's name and address go
+  to that browser account.
 
 The owner accepts these at the merge that brings them.
 

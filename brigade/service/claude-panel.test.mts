@@ -4,7 +4,9 @@
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
+import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULTS } from './names.ts';
@@ -20,7 +22,7 @@ import type { Report } from './reports.ts';
 import { openSeats } from './seats.ts';
 import type { Service } from './service.ts';
 import { browser as linkCatcher, checkout, connect, request, standIn, whyOf } from './stand-in.mts';
-import { APP_WORDS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS } from './words.ts';
+import { APP_WORDS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const LEAD = '0a1b2c3d-0000-4000-8000-00000000000a';
 const OTHER = '0a1b2c3d-0000-4000-8000-00000000000b';
@@ -347,8 +349,22 @@ test("GRIM-850: a Claude Code lead that typed nothing is on the installed app's 
   for (const [tool, inputs] of [['panel_set_autonomy', { level: 2 }], ['panel_mark_decision', { action: 'mark_all_read', digest: 'x' }], ['panel_toggle_todo', { id: 't1' }], ['panel_send_line', { line: 'Go on.' }]] as const) {
     assert.equal((await app.call(tool, { lead: LEAD, ...inputs })).refused, `Refused: ${PANEL_REFUSALS.noSeat}.`, tool);
   }
-  assert.equal(readdirSync(at.folder).some(name => /autonomy|level|marks/.test(name)), false, 'a refused press writes nothing');
+  assert.equal(existsSync(join(at.folder, 'leads', LEAD)), false, 'a refused press writes nothing');
   assert.deepEqual((await linked.snapshot()).leads, [], 'and it is on no other page yet');
+  await app.closes();
+  assert.equal(await waits(), undefined, 'an app that closed asks for no seat');
+  await app.snapshot({ lead: LEAD });
+  assert.equal(await waits(), true, 'and one that comes back does');
+  // A connection of the same session that reports later is the one, on one row.
+  const twin = await chat();
+  await twin.report();
+  assert.equal((await app.snapshot({ lead: LEAD })).leads.length, 1);
+  assert.equal(await waits(), undefined);
+  const ofTwin = async (pane: object) => JSON.parse(await twin.call('status', { engine: { config: ownConfig(), pane } }, by('toolu_plugin_1')));
+  assert.equal((await ofTwin({ waiting: true })).wantsSeat, true);
+  // Its reads stop, and what it reported goes with them.
+  await ofTwin({ stopped: true });
+  assert.equal(await waits(), true);
 
   const { seat } = await lead.browser({ sit: { session: LEAD } });
   assert.equal(await waits(), undefined);
@@ -380,6 +396,39 @@ test('GRIM-850: a page in the Browser pane keeps no sign-in and says what to do,
   assert.match((await lead.browser({ signOut: true })).said, /^Every kept sign-in of the Brigade page on this computer has ended/);
   await assert.rejects(app.snapshot());
   assert.ok(await pane.snapshot(), 'a page on a free port goes on');
+});
+
+// Holds brigade-panel C106, brigade-panel C196.
+test('GRIM-850: with its port busy or moved, the page opens and says what becomes of the app, and so does a sign-out that is not saved', async () => {
+  const { web, signIn } = linkCatcher();
+  await serve({ web });
+  const first = open.at(-1)!;
+  await first.web.open('');
+  const app = await signIn();
+  await app.call('panel_keep');
+  await first.close();
+  const other = net.createServer().listen(Number(new URL(app.origin).port), '127.0.0.1');
+  await once(other, 'listening');
+  try {
+    await serve({ web });
+    const lead = await chat();
+    await lead.report();
+    const opens = async () => (await lead.browser({ open: { session: LEAD } })).said;
+    assert.equal(await opens(), `${WEB_SAYS.opened} ${WEB_SAYS.busyPort}`);
+    // The arrow of the page in the chat says the same.
+    await lead.seated();
+    assert.equal((await lead.tool('panel_open_browser')).structuredContent.said, `${WEB_SAYS.opened} ${WEB_SAYS.busyPort}`);
+    writeFileSync(join(at.folder, 'brigade-port.json'), 'not a port');
+    assert.equal(await opens(), `${WEB_SAYS.opened} ${WEB_SAYS.movedPort}`);
+    assert.equal(await opens(), WEB_SAYS.opened, 'said once');
+    const keys = join(at.folder, 'brigade-keys.json');
+    await (await signIn()).call('panel_keep');
+    rmSync(keys);
+    mkdirSync(join(keys, 'in the way'), { recursive: true });
+    assert.equal((await lead.browser({ signOut: true })).said, WEB_SAYS.signOutUnsaved);
+  } finally {
+    other.close();
+  }
 });
 
 // Holds brigade-panel C179.
