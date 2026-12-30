@@ -573,7 +573,7 @@ test('C145: a phone removed or erased at one host does not come back from the me
       if (drop === 'erase') await one.access.erase();
       else assert.equal(one.access.disconnect(one.access.status().phones[0]!.id), true);
       // One that joined since then stays.
-      openPhoneStore(one.folder).join('Sam', 'Pixel', ADDRESS, one.held.now, NAME);
+      openPhoneStore(one.folder).join('Sam', 'Pixel', ADDRESS, one.held.now, { byName: NAME });
       assert.equal(other.access.status().phones.length, 1, 'the other host still has the old list');
       await other.access[act]();
       assert.deepEqual(openPhoneStore(one.folder).list().map(({ person }) => person), ['Sam'], `${drop}, ${act}`);

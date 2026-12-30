@@ -24,6 +24,7 @@ import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
 import { guestPressed, OWNER_NAME_SAYS, PHONE_BRIGADE_SAYS, PHONE_HOST_SAYS, PANE_KEY_REFUSALS, PHONE_SAYS, VOICE_PAGE_SAYS, nextOf, voiceListRefusal } from './words.ts';
 import { DEFAULTS } from './names.ts';
+import { openServe } from './serve-stand-in.mts';
 import { startService } from './service.ts';
 import { browser, connect, modOf, quickLimits, sideClosed, sidesAt } from './stand-in.mts';
 import { HANG_MS, comes, shortTmp, until as wait } from './wait.mts';
@@ -2602,14 +2603,14 @@ test("C188: closing one way into the phone room leaves the other way's phones, s
     const home = join(work, `home-${places}`);
     const { pipe, heard } = await fakeListener(home);
     t.after(() => pipe.close());
-    const awayPort = await freePort();
     /** The calls of the Brigade page that wait, by their phone's id, and those that the room ended. */
     const [waiting, ended]: [string[], string[]] = [[], []];
     let codes = 0;
+    let inside = 0;
     const { access, port, held } = await serve({
       home,
       newCode: () => `ABCD-EFG${'ABCDEFGHJK'[codes++]}`,
-      away: { name, address: ADDRESS, port: awayPort, tls: { cert: CERT.cert, key: CERT.key } },
+      away: { name, opened: port => (inside = port) },
       brigade: {
         page: { html: '', policy: '' },
         answer: (_body, _caller, { signal, id }) => new Promise(done => {
@@ -2618,6 +2619,10 @@ test("C188: closing one way into the phone room leaves the other way's phones, s
         }),
       },
     });
+    const { port: awayPort, close } = await openServe({ inside: () => inside, pair: CERT });
+    t.after(close);
+    /** Whether that way in is closed. The stand-in for Tailscale answers for a listener that is gone. */
+    const isShut = async (at: number) => (at === awayPort ? (await ask(at, '/voice', { method: 'GET' })).status === 502 : isRefused(ask(at, '/voice', { method: 'GET' })));
     const arrives = async (person: string, at: number, host: string, code: string | undefined, others: string | undefined) => {
       const headers = { Host: host, Origin: `https://${host}` };
       assert.deepEqual((await ask(at, '/join', { headers, body: JSON.stringify({ person, phone: 'Pixel', code: others }) })).json, { refused: PHONE_SAYS.code }, 'the code of the other way');
@@ -2631,7 +2636,7 @@ test("C188: closing one way into the phone room leaves the other way's phones, s
     };
     const [homeCode, awayCode] = [access.joinCode(), access.joinCode('tailscale')];
     const atHome = await arrives('Maya', port, `${ADDRESS}:${port}`, homeCode, awayCode);
-    const fromAway = await arrives('Omar', awayPort, `${name}:${awayPort}`, awayCode, homeCode);
+    const fromAway = await arrives('Omar', awayPort, `${name}:${port}`, awayCode, homeCode);
     const third = await joined(port, 'Sam', 'Pixel', {}, homeCode);
     access.disconnect(access.status().phones.find(({ person }) => person === 'Sam')!.id);
     assert.equal((await ask(port, '/call', third)).status, 401);
@@ -2646,7 +2651,7 @@ test("C188: closing one way into the phone room leaves the other way's phones, s
     await comes(closed(gone.socket), 'the socket of the closed way closes');
     assert.equal(await comes(gone.waits, 'the call of the closed way ends'), closes === 'away' ? 403 : 'cut');
     assert.deepEqual(gone.frames.texts(), closes === 'away' ? [{ ended: true }] : [], 'a page whose way was stopped does not come back');
-    assert.ok(await isRefused(ask(closes === 'away' ? awayPort : port, '/voice', { method: 'GET' })));
+    assert.ok(await isShut(closes === 'away' ? awayPort : port));
     assert.deepEqual([access.joinCode() !== undefined, access.joinCode('tailscale') !== undefined], closes === 'away' ? [true, false] : [false, true]);
 
     assert.deepEqual((await stays.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true });
@@ -2660,7 +2665,7 @@ test("C188: closing one way into the phone room leaves the other way's phones, s
     await access.off();
     assert.equal(await comes(stays.waits, 'off ends the call that waited'), 403);
     assert.deepEqual(stays.frames.texts(), [{ ended: true }]);
-    assert.ok(await isRefused(ask(closes === 'away' ? port : awayPort, '/voice', { method: 'GET' })), 'off closes both ways');
+    assert.ok(await isShut(closes === 'away' ? port : awayPort), 'off closes both ways');
   }
 });
 
