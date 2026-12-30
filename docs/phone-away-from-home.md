@@ -50,6 +50,8 @@ You do this once.
 6. **Wait for the code.** The first time takes up to a minute.
 7. **On the phone, turn Tailscale on,** scan the code and press **Join**.
 
+From now on the popup has two buttons at its top, **Away from home** and **At home**. Each shows its own link, and what is wrong with it.
+
 The phone stays joined until you press **Remove** in its row, or until it goes unused for 90 days. A phone that joined at home joins
 once more over Tailscale, because its browser sees a new address. It then has two rows in the popup,
 such as "Pixel 8, over Tailscale" and "Pixel 8, at home".
@@ -69,20 +71,19 @@ follow a chat from another device. Type `/incantation phone link` for the voice 
 provider and claude.ai get it.
 
 After a restart of Grimoire, a room that was on in Claude Code comes back by itself over Tailscale. On a Mac or Linux the link at home stays closed until you
-press **Open at home** in the popup. In Codex and Antigravity you turn the room on again.
+press **At home** in the popup, then **Open at home**. In Codex and Antigravity you turn the room on again.
 
 ## When something is wrong
 
-Look in the popup first. It names the problem and the next step, and goes on by itself once that is done. After five
+Look in the popup first, under **Away from home**. It names the problem and the next step, and goes on by itself once that is done. After five
 minutes it stops looking: press **Try again**.
 
 | The phone or the popup says | What to do |
 |---|---|
 | The phone's browser can't reach the page | Turn Tailscale on on the phone. If it is on, the computer may be asleep, the room off, or no chat open for ten minutes |
 | Tailscale is signed out | Open Tailscale on the computer and sign in. Tailscale asks for a new sign-in [every 180 days](https://tailscale.com/kb/1028/key-expiry) unless you change that, on the phone too |
-| Another Tailscale route uses port 47613 | If you set that route up yourself, end it. Else [change the room's port](#change-the-rooms-port) |
-| Tailscale can open this port to the internet | Your settings have port 8443 or 10000 for the room. [Change it](#change-the-rooms-port) |
-| Tailscale took the link, but it doesn't open from this computer | Try it on the phone anyway. If it doesn't open there either, update Tailscale and restart it |
+| Another Tailscale route uses the room's port | If you set that route up yourself, end it. Else [change the room's port](#change-the-rooms-port) |
+| Tailscale can open the room's port to the internet | Your settings have port 8443 or 10000 for the room. [Change it](#change-the-rooms-port) |
 | Tailscale takes this from an administrator only | See [the one-time command](#the-one-time-command-on-linux-and-some-macs) |
 
 ### Change the room's port
@@ -116,7 +117,7 @@ After that Brigade can't open the Tailscale link the next time, until the first 
 
 ## Let a friend's phone in
 
-**At home,** give them the link at home. They need no Tailscale.
+**At home,** press **At home** in the popup and give them that link. They need no Tailscale.
 
 **Away from home,** you can [share this one computer with them](https://tailscale.com/kb/1084/sharing) in Tailscale. Know this first:
 
@@ -157,11 +158,12 @@ the file as it is.
 { "action": "accept", "src": ["autogroup:shared"], "dst": ["*:47613"] }
 ```
 
-The first line keeps your own devices as they are. The second lets people you share with reach the room's port alone; if you changed the port, write
+Then save the file. The first line keeps your own devices as they are. The second lets people you share with reach the room's port alone; if you changed the port, write
 that one.
 
-**Stop if your file looks different:** it has other rules, or both parts, or you use devices with tags. These lines then don't fit. Tailscale
+**Stop if your file looks different:** it has other rules, both parts or neither, or you use devices with tags. These lines then don't fit. Tailscale
 [adds up both parts](https://tailscale.com/docs/features/access-control/grants/grants-explained), so as long as a rule with `"src": ["*"]` stays anywhere, a friend can reach what that rule opens.
+Don't send the invite until somebody who knows Tailscale's rules has narrowed the share. At home your friend can join without it.
 
 ## If you lose a phone
 
@@ -179,14 +181,14 @@ too, but it isn't enough: somebody who signs in to Tailscale again on that phone
 
 1. Turn the phone room off.
 2. [Rename the computer](https://tailscale.com/kb/1098/machine-names) on Tailscale's site.
-3. Turn the room on. The popup asks about the new name, because that becomes public too.
+3. Turn the room on and press **Away from home** in the popup. It asks about the new name, because that becomes public too.
 4. Join again on each phone, and remove its old row, which says "over Tailscale". A row that says "at home" stays good.
 
 Turn the room off first, because Brigade may take up to an hour to notice a new name. Until then, a phone that joined can still come in by the old one.
 
 ## Stop using it
 
-Press **Stop using Tailscale** in the popup. The link closes at once, and the link at home stays as it was. Then take back what else you did:
+With the room on, press **Away from home** in the popup, then **Stop using Tailscale**. The link closes at once, and the link at home stays as it was. Then take back what else you did:
 
 - [the one-time command](#the-one-time-command-on-linux-and-some-macs), if you ran it;
 - each share, with **Revoke invite**, and the rules, with the copy you kept;
@@ -197,7 +199,6 @@ Some things stay:
 - **The computer's name and your network's name stay public.**
 - **The phones stay in the list,** for the next time. **Remove** takes one out. To take out all of them, open **About this room** in the popup and press
   **Erase phones, names and certificate**. That also turns the room off.
-- **Tailscale keeps its certificate** for this computer.
 - **Other plain web pages under this computer's full Tailscale name** (`http://`, not `https://`) don't open in the browser of a phone that joined, for
   90 days after its last visit to Brigade. They still open by the computer's short name.
 

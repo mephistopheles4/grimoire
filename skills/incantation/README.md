@@ -360,8 +360,8 @@ or Linux by hand.
 **Multiplayer voice** lets phones join your voice chat from a browser. Press the
 QR button on the Incantation page and turn the switch on, or in Claude Code type
 `/incantation phone on`. Then scan the QR code of the link at home with a phone on the same Wi-Fi or its VPN, go
-past the certificate warning and press **Join**; the names are optional. On a Tailscale link, never go past a warning. The same link stands
-under the QR code, with **Copy** beside it on a page in a browser.
+past the certificate warning and press **Join**; the names are optional. The same link stands
+under the QR code, with **Copy** beside it on a page in a browser. On a Tailscale link, never go past a warning.
 
 **Anyone who joins can do everything you can.** Whoever has the link and can reach
 your computer can join while the room is on. They talk to Claude, which can run commands on your
