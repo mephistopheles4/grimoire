@@ -293,6 +293,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C192.** A host that starts while another holds the phone room leaves the other's route over Tailscale alone, with its choice and its record of the running command. A host alone ends the command that a killed one left.
 
+**C192.** From the press on the popup's switch until the answer, on the voice page, the Brigade page and a phone, the switch turns a ring and the popup says Turning on or Turning off, to a screen reader too. A second press does nothing meanwhile. Then it says that the room is on or off, or why nobody can join or the press was refused.
+
 **C99.** No file or log that Grimoire writes holds the join code. The replies to `on` and `link`, and to `/brigade` and `/incantation browser` over Remote Control, hold the link, so the chat's transcript does too, and the note in the conversation holds none. A model's own call of the switch is refused, and its look at the room gets neither the address nor the code; a page shown to a person gets both, in an app's frame too.
 
 **C100.** The replies to `on` and `link`, and to `/brigade` and `/incantation browser`, over Remote Control say to be on the home network or its VPN, on every system, when a certificate warning comes, in the words the popover has under **About this room**, and to compare the certificate's SHA-256, and, while this computer's mic is open, that people near it are heard. `link` and `phones`, and those two, give the certificate's SHA-256, with no phone joined too.

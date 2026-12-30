@@ -9,6 +9,15 @@
 .switch[aria-checked='true'] { border-color: var(--good); background: color-mix(in srgb, var(--good) 22%, var(--ground)); }
 .switch[aria-checked='true']::after { transform: translateX(18px); background: var(--good); }
 .switch[aria-disabled] { border-style: dashed; cursor: default; }
+/* Waiting: a ring with one side lit turns; with reduced motion it stays still. A voice's Play has it, and a switch from the press until the answer (GRIM-856). */
+.spinner { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: currentColor; border-radius: 50%; animation: play-spin 0.8s linear infinite; }
+@keyframes play-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-color: currentColor; border-right-color: var(--line); } }
+.switch[aria-busy] { border-style: solid; cursor: progress; }
+.switch[aria-busy]::after { background: none; }
+.switch .spinner { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; color: var(--text); }
+.switch[aria-checked='true'] .spinner { left: 21px; }
+.pop .heard { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pop-body { padding: 0 14px 14px; }
 .pop-body > * + * { margin-top: 12px; }
 /* The way to the room's other page on a phone, the same in the Brigade page's popup and the voice page's. */
