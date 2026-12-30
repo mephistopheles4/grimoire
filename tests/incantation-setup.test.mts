@@ -482,4 +482,6 @@ test('incantation C101: phone-link prints the plain address and nothing else the
   };
   assert.deepEqual(await ask('{"link":"https://192.168.1.23:47613/"}'), ['https://192.168.1.23:47613/']);
   assert.deepEqual(await ask('{"link":"https://192.168.1.23:47613/#join=ABCD-EFGH"}'), [LINES.phoneOff]);
+  assert.deepEqual(await ask('{"away":true}'), [LINES.phoneAway]);
+  assert.deepEqual(await ask('{"away":"https://my-computer.example.ts.net:47613/"}'), [LINES.phoneOff]);
 });

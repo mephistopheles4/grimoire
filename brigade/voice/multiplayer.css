@@ -8,12 +8,12 @@
 .why { color: var(--soft); }
 .code { display: grid; justify-items: center; gap: 8px; padding: 14px 12px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); }
 .code svg { width: 184px; height: 184px; border-radius: 4px; background: #fff; }
-.code .address { display: flex; align-items: center; gap: 6px; justify-self: stretch; }
+:is(.code, .step) .address { display: flex; align-items: center; gap: 6px; justify-self: stretch; }
 /* The link on one line: a longer one scrolls inside its box. */
-.code .address .find { flex: 1; min-width: 0; min-height: var(--tall); margin: 0; padding: 0 9px; color: var(--text); font-size: 12px; }
-.code .address .find:focus { outline: 2px solid var(--you-line); outline-offset: 1px; }
+:is(.code, .step) .address .find { flex: 1; min-width: 0; min-height: var(--tall); margin: 0; padding: 0 9px; color: var(--text); font-size: 12px; }
+:is(.code, .step) .address .find:focus { outline: 2px solid var(--you-line); outline-offset: 1px; }
 /* Under 16px an iPhone zooms the page when the box takes the focus. */
-@media (pointer: coarse) { .code .address .find { font-size: 16px; } }
+@media (pointer: coarse) { :is(.code, .step) .address .find { font-size: 16px; } }
 /* Who has joined: a heading with its count, then one row for each phone with Remove at its end (revision 16). */
 .joined h3 { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; font-weight: 600; }
 .joined .count { min-width: 18px; padding: 0 6px; border-radius: 9px; background: var(--raised); color: var(--soft); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
@@ -28,6 +28,17 @@
 .joined .none { padding: 10px; border: 1px dashed var(--line); border-radius: var(--r); }
 .joined > .small { margin-top: 6px; }
 .blocked { padding: 9px 10px; border-radius: 6px; background: var(--raised); }
+/* The two ways in, one beside the other: the chosen one is filled (GRIM-505). */
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--r); }
+.ways button { min-height: var(--tall); padding: 0 8px; border: 0; border-radius: calc(var(--r) - 2px); background: none; color: var(--soft); font-weight: 500; }
+.ways button:hover { color: var(--text); }
+.ways button[aria-pressed='true'] { background: var(--raised); box-shadow: inset 0 0 0 1px var(--edge); color: var(--text); font-weight: 600; }
+@media (forced-colors: active) { .ways button[aria-pressed='true'] { outline: 2px solid Highlight; outline-offset: -2px; } }
+.step { display: grid; gap: 8px; }
+.step code { flex: 1; min-width: 0; font-size: 12px; }
+.step strong { overflow-wrap: anywhere; }
+.step .row { gap: 8px; margin: 4px 0 0; }
+.step a.button { display: inline-flex; align-items: center; color: var(--text); text-decoration: none; }
 .code .join-code { margin: 0; }
 .code .join-code .line { font-weight: 600; letter-spacing: 0.08em; }
 /* A part of the popup that opens under its own line: sharing the room on a phone, and About this room. */

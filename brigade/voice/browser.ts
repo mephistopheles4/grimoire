@@ -17,7 +17,8 @@ import type { BrowserAnswer, VoiceInput } from '../start-run.ts'
 import type { Answer, Args, Caller, RoomList } from '../service/members.ts'
 import { TAG_NAME as NAME } from '../mic-view.ts'
 import type { JoinedChat, RoomApp } from '../mic-view.ts'
-import type { After } from '../service/room-door.ts'
+import type { Way } from '../service/phone-store.ts'
+import type { After, PhoneStatus } from '../service/room-door.ts'
 import type { ShownTurn } from '../service/room.ts'
 import { askStart, previewMic, readJoined, readMic, readMicFrom, readSpeakers, readSpoken, readStarting, reloadMic, removeJoined, stopMic, writeMicCommand } from '../service/mic.ts'
 import type { Mic } from '../service/mic.ts'
@@ -119,8 +120,14 @@ export type Multiplayer = {
   oneNetwork?: true
   /** The list of joined phones could not be read, so each phone joins again. */
   isListLost?: true
+  /** The way in over Tailscale, with its own join code beside its link. An app's frame gets the state, and the name, link and code only with `up` and `unseen`. */
+  away?: PhoneStatus['away'] & { code?: string }
+  /** The home link closed at a restart, and `home` opens it. */
+  isHomeWaiting?: true
   /** Each joined phone, with the handle **Remove** sends back (S4.6). `isYours` is the one whose page asks, and `isUnsaved` one whose removal could not be saved yet. */
-  joined: { person: string; phone: string; ref: string; mark?: string; way?: 'name' | 'address'; isYours?: true; isUnsaved?: true }[] }
+  joined: { person: string; phone: string; ref: string; mark?: string; way?: Way; isYours?: true; isUnsaved?: true }[] }
+/** The longest DNS name. The room takes a yes only when it is the name that Tailscale gives. */
+const MAX_NAME = 253
 /** A handle of S4.6, as the service makes it. */
 const REF = /^[0-9a-f]{16}$/
 
@@ -172,17 +179,23 @@ export const NO_OWNER_NAME = 'the owner'
 /** A coarse cap on what the page passes on, room for spaces around a name; `nameOf` in the service holds S6.1's 32. */
 const MAX_OWNER = 64
 
-export type RoomChange = { isOn?: boolean; owner?: string; remove?: string; renew?: true; erase?: true }
+export type RoomChange = { isOn?: boolean; owner?: string; remove?: string; renew?: true; erase?: true; away?: 'look' | 'again' | 'stop' | { name: string }; home?: true }
 /** One press of the phone room's switch, as this page and the Brigade page send it: at most one change, or undefined for anything else. */
 export function roomChange(inputs: unknown): RoomChange | undefined {
-  const { isOn, owner, remove, renew, erase } = (inputs ?? {}) as Args
+  const { isOn, owner, remove, renew, erase, away, home } = (inputs ?? {}) as Args
   // One press changes one thing (S6.8.1, S4.6).
-  if ([isOn, owner, remove, renew, erase].filter(one => one !== undefined).length > 1) return undefined
+  if ([isOn, owner, remove, renew, erase, away, home].filter(one => one !== undefined).length > 1) return undefined
   if (isOn !== undefined) return typeof isOn === 'boolean' ? { isOn } : undefined
   if (owner !== undefined) return typeof owner === 'string' && owner.length <= MAX_OWNER ? { owner } : undefined
   if (remove !== undefined) return typeof remove === 'string' && REF.test(remove) ? { remove } : undefined
   if (renew !== undefined) return renew === true ? { renew } : undefined
   if (erase !== undefined) return erase === true ? { erase } : undefined
+  if (home !== undefined) return home === true ? { home } : undefined
+  if (away !== undefined) {
+    if (away === 'look' || away === 'again' || away === 'stop') return { away }
+    const { name } = (away ?? {}) as Args
+    return typeof name === 'string' && name.length <= MAX_NAME ? { away: { name } } : undefined
+  }
   return {}
 }
 

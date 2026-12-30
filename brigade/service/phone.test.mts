@@ -24,6 +24,7 @@ import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
 import { guestPressed, OWNER_NAME_SAYS, PHONE_BRIGADE_SAYS, PHONE_HOST_SAYS, PANE_KEY_REFUSALS, PHONE_SAYS, VOICE_PAGE_SAYS, nextOf, voiceListRefusal } from './words.ts';
 import { DEFAULTS } from './names.ts';
+import { openServe, routeStandIn } from './serve-stand-in.mts';
 import { startService } from './service.ts';
 import { browser, connect, modOf, quickLimits, sideClosed, sidesAt } from './stand-in.mts';
 import { HANG_MS, comes, shortTmp, until as wait } from './wait.mts';
@@ -827,6 +828,30 @@ test('S4.8: on a system that is not Windows, macOS or Linux nothing is read and 
   assert.ok(!NETWORK_SCRIPT.includes('$args'));
 });
 
+test('GRIM-856: the quick read of Windows\' network says what its own commands say', { skip: process.platform !== 'win32' && 'Windows alone has them' }, () => {
+  const powershell = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const read = (script: string) => JSON.parse(execFileSync(powershell, ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', timeout: HANG_MS }));
+  const commands = [
+    "$rows = foreach ($r in @(Get-NetRoute -AddressFamily IPv4 | Where-Object { $_.DestinationPrefix -eq '0.0.0.0/0' })) {",
+    '  $i = Get-NetIPInterface -InterfaceIndex $r.InterfaceIndex -AddressFamily IPv4',
+    '  $a = Get-NetAdapter -InterfaceIndex $r.InterfaceIndex -ErrorAction SilentlyContinue',
+    "  $ip = Get-NetIPAddress -InterfaceIndex $r.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.AddressState -eq 'Preferred' } | Select-Object -First 1",
+    '  $p = Get-NetConnectionProfile -InterfaceIndex $r.InterfaceIndex -ErrorAction SilentlyContinue',
+    '  $media = if ("$($a.PhysicalMediaType)" -in \'802.3\', \'Native 802.11\') { "$($a.PhysicalMediaType)" } else { \'\' }',
+    '  [pscustomobject]@{ metric = [int]$r.RouteMetric + [int]$i.InterfaceMetric; address = "$($ip.IPAddress)"; media = $media; isVirtual = [bool]$a.Virtual; isHardware = [bool]$a.HardwareInterface; profile = "$($p.NetworkCategory)" }',
+    '}',
+    'ConvertTo-Json -Compress -InputObject @($rows)',
+  ].join('\n');
+  const rows = read(NETWORK_SCRIPT);
+  assert.ok(rows.length > 0, 'the computer has a default route');
+  assert.deepEqual(rows, read(commands));
+  /** The read with one class that fails, or that holds nothing. */
+  const without = (name: string, how: string) => `function Get-CimInstance { [CmdletBinding()] param($Namespace, $ClassName, $Filter) if ($ClassName -eq '${name}') { ${how} } else { CimCmdlets\\Get-CimInstance @PSBoundParameters } }\n${NETWORK_SCRIPT}`;
+  const unmarked = read(without('MSFT_NetConnectionProfile', "Write-Error 'no'"));
+  assert.deepEqual(unmarked, rows.map((row: object) => ({ ...row, profile: '' })), 'a mark that cannot be read is no Private, and no failed read that would leave an open room open');
+  assert.throws(() => read(without('MSFT_NetRoute', '')), 'no route at all is a failed read');
+});
+
 // --- claim 3: the certificate and its storage ---
 
 /** A stand-in for PowerShell: it keeps what it was given and answers `out`. */
@@ -1025,7 +1050,7 @@ test("GRIM-680: a joined phone's presses reach the lead under its person's name,
     // The app's page switches the same room and is shown the code too, but renews and erases nothing.
     const inApp = (await inChat('panel_room')).structuredContent;
     assert.deepEqual([inApp.isOn, inApp.link, inApp.code, inApp.controls], [true, `https://${ADDRESS}:${port}/`, CODE, undefined]);
-    for (const press of [{ renew: true }, { erase: true }]) assert.equal((await inChat('panel_room', press)).isError, true, JSON.stringify(press));
+    for (const press of [{ renew: true }, { erase: true }, { away: 'look' }, { away: 'stop' }, { away: { name: 'my-computer.example.ts.net' } }, { home: true }]) assert.equal((await inChat('panel_room', press)).isError, true, JSON.stringify(press));
     // A model presses nothing, and its look at the room holds neither the code nor the address.
     const byModel = await inChat('panel_room', { isOn: false }, true);
     assert.match(byModel.content[0].text, /^Refused: only a press in the Brigade panel/);
@@ -1479,20 +1504,21 @@ const waitFor = (check: () => unknown, what: string) => wait(check, what);
 /** A call of a page's tool. */
 type Call = { tool: string | number | undefined; inputs?: Record<string, unknown> };
 type Phone = Awaited<ReturnType<typeof phoneWithSocket>>;
-/** A joined phone with its socket open, on `/socket` or `/listen`, reading what the service sends it. `keys` opens another socket for a phone joined already. */
-async function phoneWithSocket(port: number, person?: string, phone?: string, { path = '/socket', keys: given }: { path?: string; keys?: Keys } = {}) {
-  const keys = given ?? await joined(port, person, phone);
-  const { json } = await ask(port, '/ticket', keys);
+/** A joined phone with its socket open, on `/socket` or `/listen`, reading what the service sends it. `keys` opens another socket for a phone joined already, and `host` is where its page is, with the join `code` of that way in. */
+async function phoneWithSocket(port: number, person?: string, phone?: string, { path = '/socket', keys: given, host = `${ADDRESS}:${port}`, code }: { path?: string; keys?: Keys; host?: string; code?: string } = {}) {
+  const headers = { Host: host, Origin: `https://${host}` };
+  const keys = given ?? await joined(port, person, phone, headers, code);
+  const { json } = await ask(port, '/ticket', { ...keys, headers });
   const socket = await new Promise<tls.TLSSocket>((done, failed) => {
     const s = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` }, () => {
-      const head = [`GET ${path} HTTP/1.1`, `Host: ${ADDRESS}:${port}`, 'Upgrade: websocket', 'Connection: Upgrade', `Sec-WebSocket-Key: ${randomBytes(16).toString('base64')}`, 'Sec-WebSocket-Version: 13', `Origin: https://${ADDRESS}:${port}`, `Sec-WebSocket-Protocol: ${json.ticket}`, `Cookie: ${COOKIE}=${keys.cookie}`];
+      const head = [`GET ${path} HTTP/1.1`, `Host: ${host}`, 'Upgrade: websocket', 'Connection: Upgrade', `Sec-WebSocket-Key: ${randomBytes(16).toString('base64')}`, 'Sec-WebSocket-Version: 13', `Origin: https://${host}`, `Sec-WebSocket-Protocol: ${json.ticket}`, `Cookie: ${COOKIE}=${keys.cookie}`];
       s.write(`${head.join('\r\n')}\r\n\r\n`);
       done(s);
     });
     s.on('error', failed);
   });
   const frames = framesFrom(socket);
-  const call = (body: Call) => ask(port, '/call', { ...keys, body: JSON.stringify(body) }).then(answer => answer.json);
+  const call = (body: Call) => ask(port, '/call', { ...keys, headers, body: JSON.stringify(body) }).then(answer => answer.json);
   await waitFor(() => frames.started, 'the socket is open');
   const send = (opcode: number, payload: Buffer) => socket.write(clientFrame(opcode, payload));
   let marks = 0;
@@ -2591,6 +2617,80 @@ test('GRIM-575 claim 10, S4.3: off and erase tell each open page that the room c
     assert.deepEqual(phone.frames.texts(), [{ ended: true }], close);
     await access.on();
     assert.notEqual((await markOf(await joined(port))).split('.')[0], before.split('.')[0], 'another room');
+  }
+});
+
+// Holds incantation C188.
+test("C188: closing one way into the phone room leaves the other way's phones, sound, mics and waiting calls going, and pages hear that their way was stopped", async t => {
+  const name = 'my-computer.example.ts.net';
+  for (const closes of ['away', 'home'] as const) {
+    const home = join(work, `home-${places}`);
+    const { pipe, heard } = await fakeListener(home);
+    t.after(() => pipe.close());
+    /** The calls of the Brigade page that wait, by their phone's id, and those that the room ended. */
+    const [waiting, ended]: [string[], string[]] = [[], []];
+    let codes = 0;
+    const route = routeStandIn(name);
+    const { access, port, held } = await serve({
+      home,
+      newCode: () => `ABCD-EFG${'ABCDEFGHJK'[codes++]}`,
+      tailscale: route.open,
+      brigade: {
+        page: { html: '', policy: '' },
+        answer: (_body, _caller, { signal, id }) => new Promise(done => {
+          waiting.push(id);
+          signal.addEventListener('abort', () => (ended.push(id), done({ data: {} })));
+        }),
+      },
+    });
+    await access.away({ name });
+    const { port: awayPort, close } = await openServe({ inside: () => route.held.inside, pair: CERT });
+    t.after(close);
+    /** Whether that way in is closed. The stand-in for Tailscale answers for a listener that is gone. */
+    const isShut = async (at: number) => (at === awayPort ? (await ask(at, '/voice', { method: 'GET' })).status === 502 : isRefused(ask(at, '/voice', { method: 'GET' })));
+    const arrives = async (person: string, at: number, host: string, code: string | undefined, others: string | undefined) => {
+      const headers = { Host: host, Origin: `https://${host}` };
+      assert.deepEqual((await ask(at, '/join', { headers, body: JSON.stringify({ person, phone: 'Pixel', code: others }) })).json, { refused: PHONE_SAYS.code }, 'the code of the other way');
+      const phone = await phoneWithSocket(at, person, 'Pixel', { host, code });
+      t.after(() => phone.socket.destroy());
+      await phone.call({ tool: 'phone_take' });
+      const call = ask(at, '/brigade/call', { ...phone, headers, body: JSON.stringify({ tool: 'panel_snapshot' }) }).then(({ status }) => status, () => 'cut' as const);
+      const { id } = access.status().phones.find(one => one.person === person)!;
+      await wait(() => waiting.includes(id), 'the call waits in its room');
+      return { ...phone, id, waits: call };
+    };
+    const [homeCode, awayCode] = [access.joinCode(), access.joinCode('tailscale')];
+    const atHome = await arrives('Maya', port, `${ADDRESS}:${port}`, homeCode, awayCode);
+    const fromAway = await arrives('Omar', awayPort, `${name}:${port}`, awayCode, homeCode);
+    const third = await joined(port, 'Sam', 'Pixel', {}, homeCode);
+    access.disconnect(access.status().phones.find(({ person }) => person === 'Sam')!.id);
+    assert.equal((await ask(port, '/call', third)).status, 401);
+    assert.equal(new Set([homeCode, awayCode, access.joinCode(), access.joinCode('tailscale')]).size, 4, 'a removal makes a new code for each way');
+    const [gone, stays] = closes === 'away' ? [fromAway, atHome] : [atHome, fromAway];
+
+    if (closes === 'away') await access.away('stop');
+    else {
+      held.network = { refused: 'public' };
+      await access.on();
+    }
+    await comes(closed(gone.socket), 'the socket of the closed way closes');
+    assert.equal(await comes(gone.waits, 'the call of the closed way ends'), closes === 'away' ? 403 : 'cut');
+    assert.deepEqual(gone.frames.texts(), closes === 'away' ? [{ ended: true }] : [], 'a page whose way was stopped does not come back');
+    assert.ok(await isShut(closes === 'away' ? awayPort : port));
+    assert.deepEqual([access.joinCode() !== undefined, access.joinCode('tailscale') !== undefined], closes === 'away' ? [true, false] : [false, true]);
+
+    assert.deepEqual((await stays.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true });
+    stays.send(0x2, SAMPLES);
+    await wait(() => heard.samples.length === 1, 'the samples of the other way reach the listener');
+    pipe.play(Buffer.from('RIFF-a-line'));
+    await wait(() => linesDown(stays).length === 1, 'a line plays on the phone of the other way');
+    assert.equal(heard.leaves, 1, 'one mic was let go');
+    assert.deepEqual(ended, [gone.id], 'the other call still waits');
+
+    await access.off();
+    assert.equal(await comes(stays.waits, 'off ends the call that waited'), 403);
+    assert.deepEqual(stays.frames.texts(), [{ ended: true }]);
+    assert.ok(await isShut(closes === 'away' ? port : awayPort), 'off closes both ways');
   }
 });
 

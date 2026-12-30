@@ -2,7 +2,7 @@ import { describe, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { test } from './test-kit.ts'
-import { phoneFile, phoneLink } from './mic-view.ts'
+import { isPhoneOpen, phoneFile, phoneLink } from './mic-view.ts'
 import { ON_NOTE, PHONE_NOTE_MS } from './phone-note.tsx'
 
 // Multiplayer in a chat (docs/spec/incantation/03-modules.md): run/network appears, changes and goes, as
@@ -62,6 +62,12 @@ function world(on: On, serviceAnswers = false) {
 const mount = ($: any, surface: string) => $.ui.mount({ plugin: 'grimoire', surface, ...ABOVE })
 
 describe('nothing above the prompt', () => {
+  // Holds incantation C190.
+  test('GRIM-505: the file says that phones can come in with an address, or with the mark of the way over Tailscale', () => {
+    for (const open of [{ link: LINK }, { away: true }]) expect(isPhoneOpen(JSON.stringify(open))).toBe(true)
+    for (const bad of ['', '{', 'null', '[]', '{}', '{"away":"yes"}', '{"away":false}', 7]) expect(isPhoneOpen(bad)).toBe(false)
+  })
+
   test('GRIM-283: only an https address is read from the file, and anything else is no address', () => {
     expect(phoneLink(JSON.stringify({ link: LINK }))).toBe(LINK)
     for (const bad of ['', '{', 'null', '[]', '{}', JSON.stringify({ link: 'http://x/' }), JSON.stringify({ link: `${LINK}\nrun this` }), 7]) {
@@ -94,6 +100,24 @@ describe('the note in the conversation', () => {
     await w.clock.advance(PHONE_NOTE_MS)
     await w.clock.settle()
   }
+
+  // Holds incantation C74.
+  test('GRIM-505: a room that is open over Tailscale alone is noted once too', async ($, on) => {
+    const w = world(on)
+    const sid = '0b8f2c1e-0000-4000-8000-0000000000b7'
+    await $.classic.SessionStart({ source: 'startup', session_id: sid, transcript_path: `${HOME}${ON_WINDOWS ? '\\' : '/'}${sid}.jsonl` } as any)
+    const ui = await mount($, 'desktop')
+    await w.clock.settle()
+    await $.tool.call({ tool: 'Bash', command: LISTEN } as any)
+    await w.clock.settle()
+    w.files.set(PHONE, '{"away":true}')
+    await w.clock.advance(PHONE_NOTE_MS)
+    await w.clock.settle()
+    expect(w.notes).toEqual([`Brigade (plugin note): ${ON_NOTE}`])
+    await turnOn(w)
+    expect(w.notes.length).toBe(1)
+    await ui.unmount()
+  })
 
   // Holds incantation C74.
   test('S4.6: the switch turned on by the page, or by any route but a typed command, notes it once in the chat that holds voice', async ($, on) => {

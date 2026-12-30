@@ -1,7 +1,7 @@
 // Which network the phone listener may listen on (docs/spec/incantation/03-modules.md):
 // the interface of the default route with the lowest metric, when it is one Ethernet or Wi-Fi
 // adapter that is not virtual, and Windows marks its network Private. One PowerShell call reads it
-// all; it takes no secret and no argument from the network. macOS and Linux have no such mark: there
+// all, from the classes that Get-NetRoute and its like read: loading those took most of the wait to turn the room on (GRIM-856); it takes no secret and no argument from the network. macOS and Linux have no such mark: there
 // phone-place.ts reads which network it is, and room-door.ts holds to the one it was turned on for.
 
 import { execFile } from 'node:child_process'
@@ -18,13 +18,22 @@ const POWERSHELL = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'Wi
 export const NETWORK_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
-  // Asked for a prefix that no route has, Get-NetRoute fails, and no default route would read as `unread`.
-  "$rows = foreach ($r in @(Get-NetRoute -AddressFamily IPv4 | Where-Object { $_.DestinationPrefix -eq '0.0.0.0/0' })) {",
-  '  $i = Get-NetIPInterface -InterfaceIndex $r.InterfaceIndex -AddressFamily IPv4',
-  "  $a = Get-NetAdapter -InterfaceIndex $r.InterfaceIndex -ErrorAction SilentlyContinue",
-  "  $ip = Get-NetIPAddress -InterfaceIndex $r.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.AddressState -eq 'Preferred' } | Select-Object -First 1",
-  "  $p = Get-NetConnectionProfile -InterfaceIndex $r.InterfaceIndex -ErrorAction SilentlyContinue",
-  '  [pscustomobject]@{ metric = [int]$r.RouteMetric + [int]$i.InterfaceMetric; address = "$($ip.IPAddress)"; media = "$($a.PhysicalMediaType)"; isVirtual = [bool]$a.Virtual; isHardware = [bool]$a.HardwareInterface; profile = "$($p.NetworkCategory)" }',
+  "function Read-Class($class, $where, $failing = 'Stop') { Get-CimInstance -Namespace root/StandardCimv2 -ClassName $class -Filter $where -ErrorAction $failing }",
+  // The numbers are Windows' own: address family 2 is IPv4, and address state 4 is Preferred.
+  "$routes = @(Read-Class MSFT_NetRoute 'AddressFamily = 2')",
+  // Windows always has some, the loopback ones at least: none is a failed read.
+  "if ($routes.Count -eq 0) { throw 'no routes' }",
+  "$rows = foreach ($r in @($routes | Where-Object { $_.DestinationPrefix -eq '0.0.0.0/0' })) {",
+  '  $on = "InterfaceIndex = $($r.InterfaceIndex)"',
+  '  $i = Read-Class MSFT_NetIPInterface "$on AND AddressFamily = 2"',
+  "  if ($null -eq $i) { throw 'no metric' }",
+  // These three may fail alone: what is missing refuses below, and closes an open room, which a failed read does not.
+  '  $a = Read-Class MSFT_NetAdapter $on SilentlyContinue | Where-Object { -not $_.Hidden }',
+  '  $ip = Read-Class MSFT_NetIPAddress "$on AND AddressFamily = 2" SilentlyContinue | Where-Object { $_.AddressState -eq 4 } | Select-Object -First 1',
+  '  $p = Read-Class MSFT_NetConnectionProfile $on SilentlyContinue',
+  "  $media = @{ '9' = 'Native 802.11'; '14' = '802.3' }[\"$($a.NdisPhysicalMedium)\"]",
+  "  $mark = @{ '0' = 'Public'; '1' = 'Private'; '2' = 'DomainAuthenticated' }[\"$($p.NetworkCategory)\"]",
+  '  [pscustomobject]@{ metric = [int]$r.RouteMetric + [int]$i.InterfaceMetric; address = "$($ip.IPAddress)"; media = "$media"; isVirtual = [bool]$a.Virtual; isHardware = [bool]$a.HardwareInterface; profile = "$mark" }',
   '}',
   'ConvertTo-Json -Compress -InputObject @($rows)',
 ].join('\n')

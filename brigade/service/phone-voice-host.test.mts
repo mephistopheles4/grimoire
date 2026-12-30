@@ -8,13 +8,13 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
-/** The tests of phone.test.mts about one room's network and its checks, and those of the owner's own name; not those of the service's own switch or mod. */
-const RULES = '^(claim [14589]|C13[3-9]|C14[0-2]|S5\\.5|S6\\.1|S6\\.4|S7\\.5): ';
+/** The tests of phone.test.mts about one room's network and its checks, those of the owner's own name, and those of the way in over Tailscale; not those of the service's own switch or mod. */
+const RULES = '^(claim [14589]|C13[3-9]|C14[0-2]|C18[0-47]|C19[02]|S5\\.5|S6\\.1|S6\\.4|S7\\.5): ';
 
 test('the phone room\'s checks pass as the voice server holds them, by the same tests run in the service', () => {
   // A test run inside a test run reports to its parent unless this is cleared, and then prints nothing.
   const { NODE_TEST_CONTEXT: _, ...env } = process.env;
-  const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', `--test-name-pattern=${RULES}`, join(import.meta.dirname, 'phone.test.mts'), join(import.meta.dirname, 'phone-name.test.mts')], {
+  const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', `--test-name-pattern=${RULES}`, join(import.meta.dirname, 'phone.test.mts'), join(import.meta.dirname, 'phone-name.test.mts'), join(import.meta.dirname, 'phone-tailscale.test.mts')], {
     env: { ...env, GRIMOIRE_PHONE_HOST: 'voice' },
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,

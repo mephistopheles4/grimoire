@@ -32,7 +32,8 @@ export const NOT_ON_A_PHONE: readonly string[] = ['panel_popout', 'panel_open_li
 export function openBrigadeRoom({ page, answer }: BrigadeRoomOptions, { failed }: Pick<DoorSide, 'failed'>): DoorRoom {
   /** By phone: what its calls share, and what ends the ones that wait. */
   const callers = new Map<string, { caller: object; cut: AbortController }>()
-  const running = new Set<Promise<object>>()
+  /** The calls that have no answer yet, each with its phone. */
+  const running = new Map<Promise<object>, string>()
 
   function end(id: string): void {
     callers.get(id)?.cut.abort()
@@ -45,7 +46,7 @@ export function openBrigadeRoom({ page, answer }: BrigadeRoomOptions, { failed }
     const own = callers.get(phone.id) ?? { caller: {}, cut: new AbortController() }
     callers.set(phone.id, own)
     const work = answer(body, own.caller, { presser: presserOf(phone), signal: own.cut.signal, after, id: phone.id })
-    running.add(work)
+    running.set(work, phone.id)
     try {
       return withoutCommand(await work)
     } catch (problem) {
@@ -57,16 +58,16 @@ export function openBrigadeRoom({ page, answer }: BrigadeRoomOptions, { failed }
     }
   }
 
-  const cut = () => [...callers.keys()].forEach(end)
+  const cut = (ids: readonly string[] = [...callers.keys()]) => ids.forEach(end)
 
   return {
     pages: new Map([['/brigade', () => ({ body: page.html, type: 'text/html; charset=utf-8', policy: page.policy })]]),
     calls: new Map([['/brigade/call', call]]),
     cut,
     // The waiting calls end while their connections still stand, so each page hears at once that the room closed.
-    closing: async () => {
-      cut()
-      await Promise.allSettled(running)
+    closing: async ids => {
+      cut(ids)
+      await Promise.allSettled([...running].filter(([, id]) => !ids || ids.includes(id)).map(([work]) => work))
     },
     drop: end,
   }

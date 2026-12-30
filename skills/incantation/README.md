@@ -359,9 +359,9 @@ or Linux by hand.
 
 **Multiplayer voice** lets phones join your voice chat from a browser. Press the
 QR button on the Incantation page and turn the switch on, or in Claude Code type
-`/incantation phone on`. Then scan the QR code with a phone on the same Wi-Fi or its VPN, go
+`/incantation phone on`. Then scan the QR code of the link at home with a phone on the same Wi-Fi or its VPN, go
 past the certificate warning and press **Join**; the names are optional. The same link stands
-under the QR code, with **Copy** beside it on a page in a browser.
+under the QR code, with **Copy** beside it on a page in a browser. On a Tailscale link, never go past a warning.
 
 **Anyone who joins can do everything you can.** Whoever has the link and can reach
 your computer can join while the room is on. They talk to Claude, which can run commands on your
@@ -376,12 +376,20 @@ Everyone who
 joins hears the others live and sees what was said, and what they say goes to your
 model's provider as text.
 
+**Away from home** there are two ways. With Tailscale on the computer and the phone, press **Use away from home** in
+the popup: there is no router to set up and no certificate warning, and the way at home stays as it is.
+[Brigade on your phone, away from home](../../docs/phone-away-from-home.md) has the steps, what it makes public and how to stop. It has been tried once, from Windows with an Android phone. The other way
+is a VPN into your home network, if you have one.
+
 In Claude Code, `/incantation phone on` also works over Remote Control, so you can
 open the room from your phone when you are away from the computer. Be on your home
-network or its VPN to reach it. Its reply and `/incantation phone link` give the link
+network or its VPN to reach it, or have Tailscale on for the Tailscale link. Its reply and `/incantation phone link` give the link
 that joins. The link is then in the chat, so claude.ai and your model's provider get it.
 `/incantation browser` gives the same link once multiplayer is on, and **Start listening** on
 the phone then starts voice in that chat.
+
+This table is for the link at home. The Tailscale link is built to work the same on all three systems: in Claude Code it comes back after a
+restart, its phones stay joined, and it opens nothing on the network you are on.
 
 | | Windows | macOS and Linux |
 |---|---|---|
@@ -422,15 +430,16 @@ nobody joins with it alone.
   on this phone** then comes up there once, and takes the code that the computer shows. If the app shows an empty page, add
   the icon again with **Open as Web App** turned off.
 - **If the browser says that it can't reach the page,** the room is off, the computer is off or asleep, or
-  your phone is not on the home network or its VPN.
-- **When the computer gets a new address,** the icons lead nowhere. Join again and add new ones.
+  your phone is not on the home network or its VPN. For an icon added over Tailscale, turn Tailscale on on the phone.
+- **When the computer gets a new address,** the icons added at home lead nowhere. An icon added over Tailscale does when the computer's Tailscale
+  name changes. Join again and add new ones.
 - **If you installed Brigade before Incantation had an icon,** Chrome on Android says on the voice page that
   the app is already installed. Remove Brigade from the phone, but keep the site's data if the phone asks, so that the phone
   stays joined. Then install both. On an iPhone, add Incantation beside Brigade.
 - **In Codex and Antigravity,** when their voice holds the room, the Brigade icon opens a page that says so, with a
   link to Voice.
 
-To have them as apps with no certificate warning, give the room [a name of your own](#a-name-of-your-own).
+To have them as apps with no certificate warning, use [Tailscale](../../docs/phone-away-from-home.md) or give the room [a name of your own](#a-name-of-your-own).
 
 ### A name of your own
 
@@ -463,7 +472,8 @@ Within a minute, with nothing restarted, the QR code and the link take the name.
 does, don't go past it. Join with the link, add each icon again from
 its page, and remove the phone's old row, which says **by address**, and any row you don't know. A phone joins once for each way, since the name is a
 new place to its browser. From then on it stays joined on every system, also when the room was off or Grimoire restarted, until you press
-**Remove** or it goes unused for 90 days. On macOS and Linux you still turn the room on again after a restart.
+**Remove** or it goes unused for 90 days. On macOS and Linux you still turn the room on again after a restart, unless you use
+[Tailscale](../../docs/phone-away-from-home.md): then a room that was on in Claude Code comes back by itself, over Tailscale alone.
 
 **What it costs you.**
 

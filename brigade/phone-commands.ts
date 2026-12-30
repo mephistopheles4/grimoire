@@ -11,6 +11,7 @@ import {
 } from './roster.ts'
 import {
   CERTIFICATE_SAYS,
+  HOME_WHY_SAYS,
   PHONE_WHY_SAYS,
   RENEW_MS,
   homeFrom,
@@ -55,7 +56,11 @@ export type PhoneStatus = {
   /** What the link's page has for a certificate: the name's own, or this computer's in its place. */
   certificate?: 'name' | 'fallback' | 'elsewhere'
   notices?: { text: string; next: string }[]
-  phones: { id: string; person: string; phone: string; /** None from a service before marks. */ mark?: string; address: string; seenAt: number; way?: 'name' | 'address'; /** Removed, but the list could not be saved. */ isUnsaved?: true }[]
+  /** The way in over Tailscale, once somebody chose it or is setting it up. Its link and code come in the answer to `on` and `link` alone. */
+  away?: { state: string; link?: string; code?: string }
+  /** The link at home closed at a restart, and waits for a press. */
+  isHomeWaiting?: true
+  phones: { id: string; person: string; phone: string; /** None from a service before marks. */ mark?: string; address: string; seenAt: number; way?: 'name' | 'address' | 'tailscale'; /** Removed, but the list could not be saved. */ isUnsaved?: true }[]
 }
 
 export type PhoneCommand =
@@ -108,6 +113,14 @@ export const PHONE_COMMAND_SAYS = {
   off: 'Multiplayer is off. Nothing listens on the network, and every phone was disconnected.',
   erased: "Multiplayer is erased: the joined phones, your display name, the certificate and the switch are gone from this computer. Names already in messages, logs and chats stay. Clear this site's data in each phone's browser.",
   erasedName: " Your own name's certificate files and its phoneName entry in Brigade's settings stay: they are yours to delete.",
+  erasedAway: ' Tailscale keeps its certificate for this computer, and the name in its links stays public.',
+  tailscaleOn: 'Anywhere, over Tailscale: turn Tailscale on on the phone, then open this:',
+  tailscaleWarning: 'It never shows a certificate warning. If one comes, close it and turn Tailscale on.',
+  tailscaleUnseen: "Tailscale took this link, but it doesn't open from this computer. Try it on the phone. If it doesn't open there either, update Tailscale and restart it.",
+  tailscaleStarting: 'The Tailscale link is not ready yet. Type /incantation phone link again in a minute.',
+  tailscaleDown: 'The Tailscale link is not up. The Phone room popup says what to do.',
+  atHome: "At home, on this Wi-Fi or your home network's VPN, open this:",
+  oneNetworkAtHome: 'Use the link at home only on a network you trust. It closes when this computer leaves this network or Grimoire restarts. Type /incantation phone off if this is not your network.',
   none: 'No phone has joined.',
   everyone: 'Anyone who joins can do everything you can, here and on the Brigade page.',
   linkAt: 'Type /incantation phone link for the link that joins.',
@@ -123,18 +136,43 @@ type RoomPath = 'voice' | 'brigade'
 /** The page's address with the room's code after '#', which the phone's page reads and no request carries: opening it is enough to join. */
 const joinLink = ({ link, code }: PhoneStatus, path: RoomPath = 'voice'): string | undefined => (link && code ? `${link}${path}#join=${code}` : undefined)
 
+/** Whether phones can come in over Tailscale: `unseen` is a route that this computer can't open itself, and a phone may. */
+const isAwayOpen = ({ isOn, away }: PhoneStatus): boolean => isOn && (away?.state === 'up' || away?.state === 'unseen')
+
+/** That a chosen Tailscale link is not there, or nothing when nobody chose it. */
+const awayDown = ({ away }: PhoneStatus): string => (away ? `\n\n${away.state === 'starting' ? PHONE_COMMAND_SAYS.tailscaleStarting : PHONE_COMMAND_SAYS.tailscaleDown}` : '')
+
+/** Whether the answer holds a link that joins, at home or over Tailscale. */
+const hasJoinLink = (status: PhoneStatus): boolean => joinLink(status) !== undefined || (isAwayOpen(status) && Boolean(status.away?.link && status.away.code))
+
 const linkLine = (link: string): string => `Open this on each phone that should join, on this Wi-Fi or your home network's VPN: ${link}\n${PHONE_COMMAND_SAYS.everyone} The link works until multiplayer is off or you disconnect a phone.`
 
 /** What is wrong with the owner's own name or a certificate, each with its next step. */
 const noticesSay = ({ notices = [] }: PhoneStatus): string => notices.map(({ text, next }) => `\n\n${text}\nNEXT: ${next}`).join('')
 
+/** That the home link's certificate is near its end. */
+const endsSays = (status: PhoneStatus, now: number): string => (status.certificate !== 'name' && status.endsAt !== undefined && status.endsAt - now < RENEW_MS ? ` The phone certificate ends on ${new Date(status.endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.` : '')
+
+/** Both ways in, each link with its own words: Tailscale's first once it is seen to work. `atHome` is what an answer adds beside the home link alone. */
+function bothSay(status: PhoneStatus, path: RoomPath = 'voice', atHome = ''): string {
+  const { away } = status
+  const awayLink = joinLink({ ...status, link: away?.link, code: away?.code }, path)
+  const homeLink = joinLink(status, path)
+  const overTailscale = awayLink && `${PHONE_COMMAND_SAYS.tailscaleOn} ${awayLink}\n${PHONE_COMMAND_SAYS.tailscaleWarning}${away?.state === 'unseen' ? `\n${PHONE_COMMAND_SAYS.tailscaleUnseen}` : ''}`
+  const why = status.isHomeWaiting ? 'waiting' : status.why ?? (status.link ? undefined : 'unread')
+  const home = why ? HOME_WHY_SAYS[why] : homeLink && `${PHONE_COMMAND_SAYS.atHome} ${homeLink}${atHome}`
+  const joins = awayLink || homeLink ? `${PHONE_COMMAND_SAYS.everyone} A link works until multiplayer is off or you disconnect a phone.` : PHONE_COMMAND_SAYS.linkAt
+  const links = away?.state === 'up' ? [overTailscale, home] : [home, overTailscale]
+  return [...links, joins].filter(Boolean).join('\n\n')
+}
+
 /** That multiplayer is on, with the link where the answer has it (S4.6), or why nothing listens. */
-export function onSays(status: PhoneStatus, now: number): string {
+export function onSays(status: PhoneStatus, now: number, atHome = ''): string {
   if (!status.isOn) return `${offSays(status)}${noticesSay(status)}`
-  if (status.why || !status.link) return `Multiplayer is on. ${PHONE_WHY_SAYS[status.why ?? 'unread']}${noticesSay(status)}`
+  if (isAwayOpen(status)) return `Multiplayer is on. ${bothSay(status, 'voice', atHome)}\n\nType /incantation phone off to stop it.${status.link ? endsSays(status, now) : ''}${noticesSay(status)}`
+  if (status.why || !status.link) return `Multiplayer is on. ${status.isHomeWaiting ? HOME_WHY_SAYS.waiting : PHONE_WHY_SAYS[status.why ?? 'unread']}${noticesSay(status)}${awayDown(status)}`
   const link = joinLink(status)
-  const ends = status.certificate !== 'name' && status.endsAt !== undefined && status.endsAt - now < RENEW_MS ? ` The phone certificate ends on ${new Date(status.endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.` : ''
-  return `Multiplayer is on. ${link ? linkLine(link) : PHONE_COMMAND_SAYS.linkAt} Type /incantation phone off to stop it.${ends}${noticesSay(status)}`
+  return `Multiplayer is on. ${link ? linkLine(link) : PHONE_COMMAND_SAYS.linkAt} Type /incantation phone off to stop it.${endsSays(status, now)}${noticesSay(status)}${atHome}${awayDown(status)}`
 }
 
 const shaSays = (status: PhoneStatus): string => (status.sha256 ? `\n\nCertificate SHA-256: ${status.sha256.toUpperCase().match(/.{2}/g)?.join(':')}` : '')
@@ -143,10 +181,11 @@ const shaSays = (status: PhoneStatus): string => (status.sha256 ? `\n\nCertifica
 const shaOfLink = (status: PhoneStatus): string => (status.certificate === 'name' ? '' : shaSays(status))
 
 /** The reply to `link`, or why there is none. */
-export function linkSays(status: PhoneStatus, now: number, path: RoomPath = 'voice'): string {
+export function linkSays(status: PhoneStatus, now: number, path: RoomPath = 'voice', atHome = ''): string {
   if (!status.isOn) return path === 'voice' ? PHONE_COMMAND_SAYS.noLink : PHONE_COMMAND_SAYS.noPage
+  if (isAwayOpen(status)) return `${bothSay(status, path, `${atHome}${shaOfLink(status)}`)}${noticesSay(status)}`
   const link = joinLink(status, path)
-  return link ? `${linkLine(link)}${shaOfLink(status)}${noticesSay(status)}` : onSays(status, now)
+  return link ? `${linkLine(link)}${shaOfLink(status)}${noticesSay(status)}${atHome}${awayDown(status)}` : onSays(status, now)
 }
 
 /** `/incantation phones`: each joined phone with its number, person, name and when it was last seen. No address: the reply goes to the model's provider. */
@@ -157,7 +196,9 @@ export function listSays(status: PhoneStatus, now: number): string {
     const minutes = Math.max(0, Math.round((now - at) / 60000))
     return minutes < 1 ? 'now' : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} d ago`
   }
-  const rows = status.phones.map(({ person, phone, mark, seenAt, way, isUnsaved }, i) => `${i + 1}. ${person} on "${phone}"${typeof mark === 'string' && /^[0-9a-f]{4}$/.test(mark) ? ` (phone ${mark})` : ''}${way === 'name' ? ', by name' : way === 'address' ? ', by address' : ''}, ${isUnsaved ? 'removed but not saved' : `seen ${ago(seenAt)}`}`)
+  // Beside a phone that came over Tailscale the other way in is home, as in the popup. With an own name in play it keeps its two words.
+  const isHomeSaid = status.ownName === undefined && status.phones.some(({ way }) => way === 'tailscale') && !status.phones.some(({ way }) => way === 'name')
+  const rows = status.phones.map(({ person, phone, mark, seenAt, way, isUnsaved }, i) => `${i + 1}. ${person} on "${phone}"${typeof mark === 'string' && /^[0-9a-f]{4}$/.test(mark) ? ` (phone ${mark})` : ''}${way === 'name' ? ', by name' : way === 'address' ? (isHomeSaid ? ', at home' : ', by address') : way === 'tailscale' ? ', over Tailscale' : ''}, ${isUnsaved ? 'removed but not saved' : `seen ${ago(seenAt)}`}`)
   return `${head}\n\n${rows.join('\n')}\n\nType /incantation phone disconnect <number> to disconnect one.${shaOfLink(status)}`
 }
 
@@ -196,10 +237,22 @@ async function isMicOpen($: EngineInterface): Promise<boolean> {
   }
 }
 
-/** What a reply over Remote Control says beside the address: the reader is away from this computer. */
-async function awaySays($: EngineInterface, { oneNetwork, certificate }: PhoneStatus): Promise<string> {
+/** What a reply over Remote Control says beside the home link: the reader is away from this computer. */
+function awaySays({ oneNetwork, certificate }: PhoneStatus): string {
   const own = certificate === 'name' ? CERTIFICATE_SAYS.byName : certificate ? `${CERTIFICATE_SAYS[certificate]} ${CERTIFICATE_SAYS.compare}` : undefined
-  return `\n\n${own ? `${PHONE_COMMAND_SAYS.awayFirst}\n${own}` : oneNetwork ? PHONE_COMMAND_SAYS.awayOneNetwork : PHONE_COMMAND_SAYS.away}${(await isMicOpen($)) ? `\n${PHONE_COMMAND_SAYS.mic}` : ''}`
+  return `\n\n${own ? `${PHONE_COMMAND_SAYS.awayFirst}\n${own}` : oneNetwork ? PHONE_COMMAND_SAYS.awayOneNetwork : PHONE_COMMAND_SAYS.away}`
+}
+
+/** That this computer's mic is heard on the phones, for a reader who is away, whichever link they take. */
+async function micSays($: EngineInterface): Promise<string> {
+  return (await isMicOpen($)) ? `\n${PHONE_COMMAND_SAYS.mic}` : ''
+}
+
+/** The whole reply to `link`: over Remote Control with what to know before opening it. */
+async function linkReply($: EngineInterface, given: PhoneStatus, now: number, isRemote: boolean, path: RoomPath = 'voice'): Promise<string> {
+  if (!isRemote || !hasJoinLink(given)) return linkSays(given, now, path)
+  const mic = await micSays($)
+  return isAwayOpen(given) ? `${linkSays(given, now, path, awaySays(given))}${mic}` : linkSays(given, now, path, `${awaySays(given)}${mic}`)
 }
 
 /** `/brigade` and `/incantation browser` over Remote Control (GRIM-712, GRIM-724): the link that joins on the Brigade page or the voice page, or why there is none. */
@@ -207,8 +260,7 @@ export async function pageLink($: EngineInterface, sign: Signer, path: RoomPath)
   const proof = sign('link')
   const given = await ask($, { link: {}, ...(proof ? { proof } : {}) })
   if ('refused' in given) return { text: refusal(given), isLinked: false }
-  const isLinked = joinLink(given) !== undefined
-  return { text: `${linkSays(given, Date.now(), path)}${isLinked ? await awaySays($, given) : ''}`, isLinked }
+  return { text: await linkReply($, given, Date.now(), true, path), isLinked: hasJoinLink(given) }
 }
 
 const refusal = ({ refused, next }: { refused: string; next?: string }) => `${refused.endsWith('.') ? refused : `${refused}.`}${next === undefined ? '' : `\nNEXT: ${next}`}`
@@ -225,20 +277,23 @@ export async function replyTo($: EngineInterface, asked: PhoneCommand, sign: Sig
     if ('refused' in given) return refusal(given)
     if (asked.act === 'off') return offSays(given)
     // Where no system marks a network Private, the reply is the only warning a typed command gives.
-    const warning = asked.act === 'on' && given.isOn && given.link && given.oneNetwork ? ` ${PHONE_COMMAND_SAYS.oneNetwork}` : ''
-    const away = isRemote && asked.act === 'on' && given.isOn && given.link ? await awaySays($, given) : ''
+    const isShown = asked.act === 'on' && given.isOn
+    const isAway = isAwayOpen(given)
+    const warning = isShown && given.link && given.oneNetwork ? `${isAway ? '\n' : ' '}${given.away ? PHONE_COMMAND_SAYS.oneNetworkAtHome : PHONE_COMMAND_SAYS.oneNetwork}` : ''
+    const away = isShown && isRemote && given.link ? awaySays(given) : ''
+    const mic = isShown && isRemote && (given.link || isAway) ? await micSays($) : ''
     // Whoever renews from afar checks the new certificate by it, on each phone.
     const sha = asked.act === 'renew' ? shaSays(given) : ''
-    return `${onSays(given, now)}${warning}${away}${sha}`
+    return isAway ? `${onSays(given, now, `${warning}${away}`)}${mic}${sha}` : `${onSays(given, now, `${warning}${away}${mic}`)}${sha}`
   }
   if (asked.act === 'link') {
     const given = await proven({ link: {} }, 'link')
     if ('refused' in given) return refusal(given)
-    return `${linkSays(given, now)}${isRemote && joinLink(given) ? await awaySays($, given) : ''}`
+    return linkReply($, given, now, isRemote)
   }
   if (asked.act === 'erase') {
     const given = await proven({ erase: {} }, 'erase')
-    return 'refused' in given ? refusal(given) : `${PHONE_COMMAND_SAYS.erased}${given.ownName ? PHONE_COMMAND_SAYS.erasedName : ''}`
+    return 'refused' in given ? refusal(given) : `${PHONE_COMMAND_SAYS.erased}${given.ownName ? PHONE_COMMAND_SAYS.erasedName : ''}${given.away ? PHONE_COMMAND_SAYS.erasedAway : ''}`
   }
   const listed = await ask($, { status: {} })
   if ('refused' in listed) return refusal(listed)

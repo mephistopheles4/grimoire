@@ -50,9 +50,9 @@ export function ask(port: number, path: string, { method = 'POST', headers = {},
   });
 }
 
-/** Joins, and answers both halves of the key. */
-export async function joined(port: number, person = 'Maya', phone = 'Pixel') {
-  const answer = await ask(port, '/join', { body: JSON.stringify({ person, phone, code: CODE }) });
+/** Joins, and answers both halves of the key. `headers` are those of a page at another name. */
+export async function joined(port: number, person = 'Maya', phone = 'Pixel', headers: Asking['headers'] = {}, code = CODE) {
+  const answer = await ask(port, '/join', { headers, body: JSON.stringify({ person, phone, code }) });
   assert.equal(answer.status, 200);
   const cookie = /__Host-grimoire-phone=([^;]+)/.exec(answer.headers['set-cookie']![0]!)![1]!;
   return { cookie, key: answer.json.key, answer };
