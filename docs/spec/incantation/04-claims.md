@@ -267,9 +267,19 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C178.** Removing a phone ends its connections and its tickets, refuses its key and makes a new join code, whether or not the list of phones can be saved. While it can't be, the popup and `/incantation phones` keep the phone's row, say that the removal is not saved and what to do, and count it as no joined phone. Removing it again tries the save again, and any later save of the list completes it. Until one does, the phone can come back: at a restart, at the next voice in Codex or Antigravity, or in the other host's room.
 
+**C180.** Over the person's own Tailscale network a phone joins, calls, opens a sound socket and comes back with its key, also after a restart of the room. The room shows the phone's own Tailscale address. Each answer there but the one that opens a socket, a refusal too, tells the browser to refuse the name without a valid certificate for 90 days.
+
+**C181.** What listens for Tailscale refuses a request or an upgrade before it reads a body when its `Host` is not this computer's Tailscale name with the room's port, when it does not carry exactly one address of its caller, or when it came from the internet. Each kind is counted by a word of its own.
+
+**C182.** On the home network the headers that Tailscale sets change nothing: the limits there count the address of the connection itself.
+
+**C183.** Over Tailscale the limits count each phone by its own address: 5 requests under way, 2 sockets and 10 wrong codes a minute, and 40 requests and sockets in all. What is refused by an address's own limit takes nothing of the 40, so a phone still joins while another sends more than 40 requests at once, and Brigade's own visit counts toward none. Each of the two pages loads cold over HTTP/2 and joins with nothing refused.
+
+**C184.** A join code, a key or a ticket of one way into the phone room opens nothing on the other, also where the name of the owner's own is this computer's Tailscale name.
+
 **C186.** The route over the person's own Tailscale network never starts on port 8443 or 10000, which Tailscale can open to the internet, nor over a port that another of its routes uses. The state says which of the two it is, and the other route goes on.
 
-**C188.** The phone room can hold two ways in, each with its own listener and join code. Closing one ends the lines of its own phones alone: the other way's phones keep their sound, mic and waiting calls. When a way is stopped while the room stays on, its pages hear that the room closed. No second way in opens yet.
+**C188.** The phone room can hold two ways in, each with its own listener and join code. Closing one ends the lines of its own phones alone: the other way's phones keep their sound, mic and waiting calls. When a way is stopped while the room stays on, its pages hear that the room closed. The second way is the one over Tailscale, and nothing a person can press opens it yet.
 
 **C99.** No file or log that Grimoire writes holds the join code. The replies to `on` and `link`, and to `/brigade` and `/incantation browser` over Remote Control, hold the link, so the chat's transcript does too, and the note in the conversation holds none. A model's own call of the switch is refused, and its look at the room gets neither the address nor the code; a page shown to a person gets both, in an app's frame too.
 

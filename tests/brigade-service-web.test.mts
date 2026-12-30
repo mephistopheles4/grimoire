@@ -11,6 +11,7 @@ import '../brigade/service/phone.test.mts';
 import '../brigade/service/phone-brigade.test.mts';
 import '../brigade/service/phone-place.test.mts';
 import '../brigade/service/phone-name.test.mts';
+import '../brigade/service/phone-tailscale.test.mts';
 import '../brigade/service/tailscale.test.mts';
 import '../brigade/service/phone-voice-host.test.mts';
 import '../brigade/service/x509.test.mts';

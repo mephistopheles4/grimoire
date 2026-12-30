@@ -52,7 +52,8 @@ strangers from the computer, but it does not cover the first one.
 - **Brigade asks the authority itself.** It would hold a token that can change a whole domain, and
   need a package for it and an adapter for each DNS provider.
 - **A web server in front of the room.** Every phone would come from one local address, so the
-  limits by address would break.
+  limits by address would break. Tailscale says whose each request is, so its way in has one
+  ([ADR 0104](0104-a-phone-may-come-over-the-persons-own-tailscale-network.md)).
 - **An authority of one's own on the phone.** Nobody has to install a trust root (0029).
 - **A page that works offline.** It is a script that stays on the phone and could only list the reasons the
   guide lists.

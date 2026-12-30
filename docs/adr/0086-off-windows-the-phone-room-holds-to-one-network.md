@@ -24,6 +24,8 @@ reaches the computer there, as on Windows.
   computer and not the network, so its phones come back after the room was off, after a
   restart and at another network, as on Windows, until the owner removes them or they
   go unused for 90 days. One that joined by address is forgotten each time the room ends.
+- **The way in over Tailscale holds to no network,** since it opens on none, and its phones
+  stay joined as those of the owner's own name do ([ADR 0104](0104-a-phone-may-come-over-the-persons-own-tailscale-network.md)).
 - **A sleep closes the room until the network is read again.** When the router's
   hardware address is not known, two networks can look the same. Then any
   sleep, failed read or other network keeps the room closed until the owner
@@ -87,3 +89,4 @@ reaches the computer there, as on Windows.
   written out. The owner's yes to it was relayed by the lead.
 - **2026-12-27.** GRIM-830 let the room outlive a read that fails. On a busy computer
   such reads had closed it by themselves.
+- **2026-12-29.** GRIM-505 added the way in over Tailscale (0104).
