@@ -196,7 +196,9 @@ export function listSays(status: PhoneStatus, now: number): string {
     const minutes = Math.max(0, Math.round((now - at) / 60000))
     return minutes < 1 ? 'now' : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} d ago`
   }
-  const rows = status.phones.map(({ person, phone, mark, seenAt, way, isUnsaved }, i) => `${i + 1}. ${person} on "${phone}"${typeof mark === 'string' && /^[0-9a-f]{4}$/.test(mark) ? ` (phone ${mark})` : ''}${way === 'name' ? ', by name' : way === 'address' ? ', by address' : way === 'tailscale' ? ', over Tailscale' : ''}, ${isUnsaved ? 'removed but not saved' : `seen ${ago(seenAt)}`}`)
+  // Beside a phone that came over Tailscale the other way in is home, as in the popup. With an own name in play it keeps its two words.
+  const isHomeSaid = status.ownName === undefined && status.phones.some(({ way }) => way === 'tailscale') && !status.phones.some(({ way }) => way === 'name')
+  const rows = status.phones.map(({ person, phone, mark, seenAt, way, isUnsaved }, i) => `${i + 1}. ${person} on "${phone}"${typeof mark === 'string' && /^[0-9a-f]{4}$/.test(mark) ? ` (phone ${mark})` : ''}${way === 'name' ? ', by name' : way === 'address' ? (isHomeSaid ? ', at home' : ', by address') : way === 'tailscale' ? ', over Tailscale' : ''}, ${isUnsaved ? 'removed but not saved' : `seen ${ago(seenAt)}`}`)
   return `${head}\n\n${rows.join('\n')}\n\nType /incantation phone disconnect <number> to disconnect one.${shaOfLink(status)}`
 }
 

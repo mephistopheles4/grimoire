@@ -361,6 +361,11 @@ describe('phone access at the PC', () => {
     const listed = (await typed($, 'phones')).text
     expect(listed).toContain(HOME_WHY_SAYS.waiting)
     expect(listed).toContain('1. Maya on "Pixel 8", over Tailscale, seen now')
+    const atHome = { ...phones[0], way: 'address' }
+    w.status = { ...w.status, phones: [...phones, atHome] }
+    expect((await typed($, 'phones')).text).toContain('2. Maya on "Pixel 8", at home, seen now')
+    w.status = { ...w.status, ownName: 'your own name' }
+    expect((await typed($, 'phones')).text).toContain('2. Maya on "Pixel 8", by address, seen now')
   })
 
   // Holds incantation C191.
