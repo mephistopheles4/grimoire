@@ -65,7 +65,7 @@ export type TailscaleOptions = {
 
 export type Tailscale = {
   /**
-   * Reads Tailscale's state afresh, and tries again what was refused. For a press, and for each turn of an open popup that
+   * Reads Tailscale's state afresh, and tries again what was refused, but no route that keeps ending. For a press, and for each turn of an open popup that
    * waits for the person: the popup says when it has waited long enough.
    */
   look(): Promise<Away>
@@ -98,8 +98,6 @@ const QUICK_TRIES = 3
 const TRY_MS = 10 * 1000
 /** How long the holder has to end its child before both are ended by their ids. */
 const LETTING_GO_MS = 3000
-/** What is kept of the command's words until the route is taken. */
-const MAX_WORDS = 16 * 1024
 
 // --- the command ---
 
@@ -132,7 +130,7 @@ export function findTailscale({ platform = process.platform as string, env = pro
 /** The Mac app's program may open its window in place of an answer without this. */
 const ENV = { TAILSCALE_BE_CLI: '1' }
 
-const HOLDER = fileURLToPath(new URL('./tailscale-hold.mts', import.meta.url))
+const HOLDER = fileURLToPath(new URL('./tailscale-hold.ts', import.meta.url))
 
 function hold({ file, args: before }: Command, args: readonly string[]): Held {
   const child = spawn(process.execPath, [HOLDER, JSON.stringify({ file, args: [...before, ...args] })], { env: { ...process.env, ...ENV }, stdio: 'pipe', windowsHide: true })
@@ -171,20 +169,27 @@ function hold({ file, args: before }: Command, args: readonly string[]): Held {
   }
 }
 
-/** Opens the page as a phone does, with Node's own list of authorities. `roots` is here for the tests. */
+/**
+ * Opens the page as a phone does, with Node's own list of authorities. It goes out from Tailscale's own address, so that
+ * with Tailscale off it goes to no other network. `roots` is here for the tests.
+ */
 export function visitWith(roots: readonly string[]): System['visit'] {
   return ({ address, name, port, path, limitMs }, signal) =>
     new Promise(done => {
-      const request = https.get({ host: address, port, path, servername: name, headers: { host: `${name}:${port}` }, ca: [...roots], agent: false, signal: AbortSignal.any([signal, AbortSignal.timeout(limitMs)]) })
+      const request = https.get({ host: address, localAddress: address, port, path, servername: name, headers: { host: `${name}:${port}` }, ca: [...roots], agent: false, signal: AbortSignal.any([signal, AbortSignal.timeout(limitMs)]) })
       request.on('response', response => response.resume())
       request.on('error', () => {})
       request.on('close', done)
     })
 }
 
+/** Asks the command for Tailscale's state. `timeoutMs` is here for the tests. */
+export const statusWithin = (timeoutMs: number): System['status'] =>
+  ({ file, args }) => run([file, ...args, 'status', '--json', '--peers=false'], { timeoutMs, env: ENV })
+
 const REAL: System = {
   find: findTailscale,
-  status: ({ file, args }) => run([file, ...args, 'status', '--json', '--peers=false'], { timeoutMs: STATUS_MS, env: ENV }),
+  status: statusWithin(STATUS_MS),
   hold,
   visit: visitWith(rootCertificates),
 }
@@ -252,6 +257,30 @@ function failureIn(words: string, { typed }: Command): Away & { isBusy?: true } 
 const CHILD_FILE = 'tailscale-child.json'
 const isRunning = shape({ pid: v => count(v) && (v as number) > 1, startedAt: count, program: v => typeof v === 'string' && v !== '' })
 
+/** Leaves the file when something holds it: a record of a command that has ended does no harm. */
+function forget(file: string): void {
+  try {
+    rmSync(file, { force: true })
+  } catch {
+    // The next start tries again.
+  }
+}
+
+/**
+ * Ends the command of a service that was killed together with its holder, so that its route leads nowhere. A service calls
+ * it as it starts, once no other one on this computer can have a route from the same folder. It runs no `tailscale`.
+ */
+export async function endLeftRoute(folder: string): Promise<void> {
+  const file = join(folder, CHILD_FILE)
+  let left: unknown
+  try {
+    left = JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    return
+  }
+  if (!isRunning(left) || await endRecorded(left as Running)) forget(file)
+}
+
 // --- the route ---
 
 /** One run of `tailscale serve`, from its start to its end. */
@@ -295,6 +324,8 @@ export function openTailscale({ folder, port, changed, system }: TailscaleOption
   let triedAt = -Infinity
   /** Not before then is the command run again, unless somebody looks. */
   let tryAt = -Infinity
+  /** The next start brings back a route that was taken. */
+  let isRestart = false
   let restarts = 0
   let restartedAt = -Infinity
   /** A route that nobody saw up was started again already. */
@@ -329,13 +360,14 @@ export function openTailscale({ folder, port, changed, system }: TailscaleOption
 
   // --- its end ---
 
-  /** Ends the command by its id, when the holder could not: killed, or stuck. */
-  async function endLeft(mine: Route): Promise<void> {
+  /** Ends the command by its id, when the holder could not: killed, or stuck. Answers false when it may still run. */
+  async function endLeft(mine: Route): Promise<boolean> {
     const pid = await mine.held.pid
-    if (pid === undefined || isGone(pid)) return
+    if (pid === undefined || isGone(pid)) return true
     const running = await mine.running
+    if (typeof running === 'object') return endRecorded(running)
     if (running === 'unknown') await killTree(pid)
-    else if (running !== 'none') await endRecorded(running)
+    return true
   }
 
   async function end(mine: Route): Promise<void> {
@@ -345,8 +377,7 @@ export function openTailscale({ folder, port, changed, system }: TailscaleOption
     await Promise.race([mine.held.ended, new Promise(done => (late = setTimeout(done, LETTING_GO_MS)))])
     clearTimeout(late)
     mine.held.kill()
-    await endLeft(mine)
-    rmSync(file, { force: true })
+    if (await endLeft(mine)) forget(file)
   }
 
   /** Takes the route down, whatever comes next. */
@@ -356,18 +387,6 @@ export function openTailscale({ folder, port, changed, system }: TailscaleOption
     const mine = route
     route = undefined
     ending = Promise.all([ending, end(mine).catch(() => {})]).then(() => {})
-  }
-
-  /** Ends the command of a service that ended with its holder, so that its route leads nowhere. */
-  async function endLeftover(): Promise<void> {
-    let left: unknown
-    try {
-      left = JSON.parse(readFileSync(file, 'utf8'))
-    } catch {
-      return
-    }
-    if (isRunning(left)) await endRecorded(left as Running)
-    rmSync(file, { force: true })
   }
 
   // --- its start ---
@@ -380,12 +399,17 @@ export function openTailscale({ folder, port, changed, system }: TailscaleOption
     }
     route = mine
     triedAt = Date.now()
+    if (isRestart) {
+      restarts++
+      restartedAt = triedAt
+      isRestart = false
+    }
     void mine.running.then(running => {
       if (route === mine && typeof running === 'object') writeFileSync(file, JSON.stringify(running))
     }).catch(() => {})
     held.said(piece => {
       if (route !== mine || mine.takenAt !== undefined) return
-      mine.words = (mine.words + piece).slice(-MAX_WORDS)
+      mine.words += piece
       const enable = ENABLE.exec(mine.words)?.[1]
       if (mine.words.includes(TAKEN)) {
         mine.takenAt = Date.now()
@@ -411,10 +435,10 @@ export function openTailscale({ folder, port, changed, system }: TailscaleOption
     drop()
     if (mine.takenAt !== undefined) {
       failing = undefined
+      isRestart = true
       tryAt = Math.max(Date.now(), restartedAt + pace())
-      noteRestart(tryAt)
     } else {
-      const { isBusy, ...failure } = failureIn(mine.words, command)
+      const { isBusy, ...failure } = failureIn(`${mine.words}\n`, command)
       const isQuick = (isBusy || failure.state === 'port') && quickTries > 0
       if (isQuick) quickTries--
       else failing = failure
@@ -424,10 +448,6 @@ export function openTailscale({ folder, port, changed, system }: TailscaleOption
   }
 
   const pace = (): number => PACE_MS[Math.min(restarts, PACE_MS.length - 1)]
-  function noteRestart(at: number): void {
-    restarts++
-    restartedAt = at
-  }
 
   // --- the visits ---
 
@@ -457,7 +477,7 @@ export function openTailscale({ folder, port, changed, system }: TailscaleOption
     mine.fails++
     if (mine.isSeen) {
       visitIn(mine.view.state === 'up' || mine.fails > 1 ? VISITS_MS : SOON_MS, mine)
-      if (mine.fails < 2) return
+      if (mine.fails < 2 || mine.isDue) return
       mine.isDue = true
       return void step()
     }
@@ -528,7 +548,7 @@ export function openTailscale({ folder, port, changed, system }: TailscaleOption
     if (route) {
       route.address = seen.address
       if (route.isDue && (!route.isSeen || now - restartedAt >= pace())) {
-        if (route.isSeen) noteRestart(now)
+        isRestart = route.isSeen
         drop()
         tryAt = -Infinity
       } else {
@@ -539,19 +559,19 @@ export function openTailscale({ folder, port, changed, system }: TailscaleOption
           void visitNow(route)
         }
         show(route.view)
-        stepIn(HOUR)
+        stepIn(route.isDue ? restartedAt + pace() - now : HOUR)
         return
       }
     }
 
-    if (now < tryAt && !(hasLook && now - triedAt >= TRY_MS)) {
+    if (now < tryAt && !(hasLook && failing && now - triedAt >= TRY_MS)) {
       show(failing ?? { state: 'starting' })
       stepIn(tryAt - now)
       return
     }
     show(failing ?? { state: 'starting' })
     await ending
-    await endLeftover()
+    await endLeftRoute(folder)
     if (!isSame()) return
     serve(command!, mine!, seen)
     stepIn(HOUR)
@@ -571,6 +591,9 @@ export function openTailscale({ folder, port, changed, system }: TailscaleOption
       quickTries = QUICK_TRIES
       tryAt = -Infinity
       hasRetriedUnseen = false
+      isRestart = false
+      restarts = 0
+      restartedAt = -Infinity
       void step()
     },
     async stop() {
@@ -580,6 +603,7 @@ export function openTailscale({ folder, port, changed, system }: TailscaleOption
       away = undefined
       failing = undefined
       downSince = undefined
+      noStateSince = undefined
       clearTimeout(stepAlarm)
       drop()
       await ending

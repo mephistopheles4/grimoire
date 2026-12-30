@@ -1,7 +1,7 @@
 // Holds one `tailscale serve` for the Brigade service (./tailscale.ts): it runs the command as its child, and ends it when
 // its own input closes. When the service ends in any way, a crash included, that input closes, so the route goes with it.
 //
-//   node tailscale-hold.mts '{"file":"<program>","args":["serve", ...]}'
+//   node tailscale-hold.ts '{"file":"<program>","args":["serve", ...]}'
 //
 // Its first line of output is the child's process id. Then the child's output and errors pass through as they come, and it
 // ends with the child's exit code.

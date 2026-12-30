@@ -16,13 +16,14 @@ import { fileURLToPath } from 'node:url';
 import { fakeCertificate } from './fake-certificate.mts';
 import type { Call, World } from './fake-tailscale.mts';
 import { freePort } from './free-port.mts';
-import { runningAs } from './processes.ts';
-import { findTailscale, openTailscale, visitWith, type Away, type Command, type Held, type System, type Tailscale } from './tailscale.ts';
+import { runningAs, type Running } from './processes.ts';
+import { endLeftRoute, findTailscale, openTailscale, statusWithin, visitWith, type Away, type Command, type Held, type System, type Tailscale } from './tailscale.ts';
 import { comes, endLeft, HANG_MS, isRunning, passing, shortTmp, until, untilEnded } from './wait.mts';
 
 const LIMIT = { timeout: 4 * HANG_MS };
 const NAME = 'my-computer.example.ts.net';
 const FAKE = fileURLToPath(new URL('./fake-tailscale.mts', import.meta.url));
+const HOLDER = fileURLToPath(new URL('./tailscale-hold.ts', import.meta.url));
 const MODULE = new URL('./tailscale.ts', import.meta.url).href;
 const PAIR = fakeCertificate([NAME]);
 
@@ -64,7 +65,7 @@ async function computer(world: Partial<World> = {}, port?: number) {
   const command: Command = { file: process.execPath, args: [FAKE, folder], typed: 'tailscale' };
   const outside = port ?? await freePort();
   const seen: (Away | undefined)[] = [];
-  const route = openTailscale({ folder, port: outside, changed: () => seen.push(route.away()), system: { find: () => command, visit: visitWith([PAIR.cert]) } });
+  const route = openTailscale({ folder, port: outside, changed: () => seen.push(route.away()), system: { find: () => command, status: statusWithin(HANG_MS), visit: visitWith([PAIR.cert]) } });
   opened.push(route);
 
   /** What listens at the route's end: it answers a visit, and says hello to anybody else. */
@@ -103,21 +104,48 @@ test('a yes to the name puts one route up, and stop ends it with the command and
   await route.stop();
   await untilEnded([call.pid, call.holder], 'the command and its holder have ended');
   assert.deepEqual([existsSync(child), route.away()], [false, undefined]);
-  assert.deepEqual(calls('status').filter(({ args }) => args.join(' ') !== 'status --json --peers=false'), []);
+  assert.deepEqual(calls('status').filter(({ args, isCli }) => !isCli || args.join(' ') !== 'status --json --peers=false'), []);
 });
 
-test('the route ends with a service that is killed (GRIM-505 K7 b)', LIMIT, async () => {
-  const { folder, port, inside, command, calls } = await computer();
+/** A service of its own that puts the route up, once its command runs and is recorded. */
+async function service() {
+  const { folder, port, inside, command, calls, child } = await computer();
   const text = `
-    const { openTailscale } = await import(${JSON.stringify(MODULE)});
-    openTailscale({ folder: ${JSON.stringify(folder)}, port: ${port}, changed() {}, system: { find: () => (${JSON.stringify(command)}) } }).start({ inside: ${inside}, name: ${JSON.stringify(NAME)} });
+    const { module, folder, port, inside, name, command } = JSON.parse(process.argv[1]);
+    const { openTailscale } = await import(module);
+    openTailscale({ folder, port, changed() {}, system: { find: () => command } }).start({ inside, name });
     process.stdin.resume();
   `;
-  const service = spawn(process.execPath, ['--input-type=module', '-e', text], { stdio: ['pipe', 'ignore', 'inherit'] });
-  pids.push(service.pid!);
-  const [call] = await until(() => calls('serve').length > 0 && calls('serve'), 'the command runs');
-  service.kill('SIGKILL');
-  await untilEnded([service.pid, call.holder, call.pid], 'nothing of the service is left');
+  const given = JSON.stringify({ module: MODULE, folder, port, inside, name: NAME, command });
+  const program = spawn(process.execPath, ['--input-type=module', '-e', text, given], { stdio: ['pipe', 'ignore', 'inherit'] });
+  pids.push(program.pid!);
+  await until(() => existsSync(child) && calls('serve').length > 0, 'the command runs and is recorded');
+  return { folder, child, program, call: calls('serve')[0] };
+}
+
+test('the route ends with a service that is killed (GRIM-505 K7 b)', LIMIT, async () => {
+  const { program, call } = await service();
+  program.kill('SIGKILL');
+  await untilEnded([program.pid, call.holder, call.pid], 'nothing of the service is left');
+});
+
+test('a command whose service and holder were killed at once is ended as the next service starts', LIMIT, async () => {
+  const { folder, child, program, call } = await service();
+  process.kill(call.holder, 'SIGKILL');
+  program.kill('SIGKILL');
+  await untilEnded([program.pid, call.holder], 'both have ended');
+  await endLeftRoute(folder);
+  await untilEnded(call.pid, 'the command has ended');
+  assert.equal(existsSync(child), false);
+});
+
+test('the holder ends a command that ignores a polite request', LIMIT, async () => {
+  const { folder, calls } = await computer();
+  const holder = spawn(process.execPath, [HOLDER, JSON.stringify({ file: process.execPath, args: [FAKE, folder, 'stay'] })], { stdio: ['pipe', 'ignore', 'inherit'] });
+  pids.push(holder.pid!);
+  const [call] = await until(() => calls('stay').length > 0 && calls('stay'), 'the command runs');
+  holder.stdin!.end();
+  await untilEnded([call.pid, holder.pid], 'both have ended');
 });
 
 test('the command ends when its holder is killed, and the route comes back while it is wanted (GRIM-505 K7 c)', LIMIT, async () => {
@@ -131,72 +159,47 @@ test('the command ends when its holder is killed, and the route comes back while
   await is(route, 'up');
 });
 
-test('a command that an ended service left is ended before the first start, and another program under its id is not', LIMIT, async () => {
-  const { folder, route, inside, calls, child } = await computer();
-  const stays = () => {
-    const program = spawn(process.execPath, [FAKE, folder, 'stay'], { stdio: 'ignore' });
-    pids.push(program.pid!);
-    return program.pid!;
-  };
-  const [left, other] = [stays(), stays()];
-  await until(() => calls('stay').length === 2, 'both run');
-  writeFileSync(child, JSON.stringify(await runningAs(left)));
-  route.start({ inside, name: NAME });
-  await until(() => calls('serve').length === 1, 'the route starts');
-  await untilEnded(left, 'the one that was left has ended');
-  await route.stop();
+/** A program that runs, and what the system names it. */
+async function other(folder: string) {
+  const program = spawn(process.execPath, [FAKE, folder, 'stay'], { stdio: 'ignore' });
+  const pid = program.pid!;
+  pids.push(pid);
+  const running = await until(async () => {
+    const now = await runningAs(pid);
+    return typeof now === 'object' && now;
+  }, 'the system names the program') as Running;
+  return { pid, running };
+}
 
-  writeFileSync(child, JSON.stringify({ ...(await runningAs(other) as object), startedAt: 1 }));
-  route.start({ inside, name: NAME });
-  await until(() => calls('serve').length === 2, 'the route starts again');
-  assert.equal(isRunning(other), true);
+test('a command that an ended service left has ended before a start runs anything', LIMIT, async () => {
+  const { folder, port, child } = await computer();
+  const left = await other(folder);
+  writeFileSync(child, JSON.stringify(left.running));
+  const seen: boolean[] = [];
+  const route = openTailscale({
+    folder, port, changed() {}, system: {
+      find: () => ({ file: 'tailscale', args: [], typed: 'tailscale' }),
+      status: async () => ({ exitCode: 0, stdout: JSON.stringify(says()), stderr: '' }),
+      hold() {
+        seen.push(isRunning(left.pid));
+        return { pid: Promise.resolve(undefined), ended: new Promise(() => {}), said() {}, letGo() {}, kill() {} };
+      },
+    },
+  });
+  route.start({ inside: 1, name: NAME });
+  await until(() => seen.length > 0, 'the start runs its command');
+  assert.deepEqual(seen, [false]);
+  await route.stop();
 });
 
-const REFUSALS: { title: string; world: Partial<World>; away: Away }[] = [
-  { title: 'signed out', world: { status: says({ BackendState: 'NeedsLogin' }) }, away: { state: 'signedOut' } },
-  { title: 'turned off', world: { status: says({ BackendState: 'Stopped' }) }, away: { state: 'stopped' } },
-  { title: 'waiting for the network\'s owner', world: { status: says({ BackendState: 'NeedsMachineAuth' }) }, away: { state: 'approval' } },
-  { title: 'used by another account', world: { status: says({ BackendState: 'InUseOtherUser' }) }, away: { state: 'otherUser' } },
-  { title: 'starting', world: { status: says({ BackendState: 'Starting' }) }, away: { state: 'starting' } },
-  { title: 'in a state nobody knows', world: { status: says({ BackendState: 'Dreaming' }) }, away: { state: 'refused' } },
-  { title: 'older than the oldest allowed', world: { status: says({ Version: '1.104.3' }) }, away: { state: 'old' } },
-  { title: 'not running', world: { status: { error: "failed to connect to local tailscaled; it doesn't appear to be running" } }, away: { state: 'silent' } },
-  { title: 'failing in a way nobody knows', world: { status: { error: 'someone@example.com broke it' } }, away: { state: 'refused' } },
-  {
-    title: 'closed to this account on Linux',
-    world: { refusal: { error: "Access denied: serve config denied\n\nUse 'sudo tailscale serve'.\nTo not require root, use 'sudo tailscale set --operator=$USER' once.", exitCode: 1 } },
-    away: { state: 'rights', command: `sudo tailscale set --operator=${account()}` },
-  },
-  {
-    title: 'closed to this account on a Mac',
-    world: { refusal: { error: "Access denied\n\nWrite access requires membership in the admin group.\nAn administrator can grant full CLI access to this user with 'tailscale set --operator=someone'.", exitCode: 1 } },
-    away: { state: 'rights', command: `sudo tailscale set --operator=${account()}` },
-  },
-  {
-    title: 'not allowed to serve yet, and the command does not wait',
-    world: { refusal: { out: '\nTo enable, visit:\n\n         https://login.tailscale.com/f/serve?node=n1\n', exitCode: 0 } },
-    away: { state: 'enable', enable: 'https://login.tailscale.com/f/serve?node=n1' },
-  },
-  { title: 'refusing for a reason nobody knows', world: { refusal: { error: 'someone@example.com may not', exitCode: 1 } }, away: { state: 'refused' } },
-];
-
-/** The account's name as a shell takes it. */
-function account(): string {
-  const { username } = userInfo();
-  return /^[\w.-]+$/.test(username) ? username : `'${username}'`;
-}
-
-for (const { title, world, away } of REFUSALS) {
-  test(`Tailscale ${title}: the state is ${away.state}, and the person's next step goes on by itself`, LIMIT, async t => {
-    const { route, inside, set } = await computer(world);
-    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
-    route.start({ inside, name: NAME });
-    await is(route, away.state);
-    assert.deepEqual(route.away(), away);
-    set({});
-    await passing(t.mock, is(route, 'up'), 'the route is up with no press');
-  });
-}
+test('another program that has the id of the recorded command is not ended', LIMIT, async () => {
+  const { folder, route, inside, child } = await computer();
+  const { pid, running } = await other(folder);
+  writeFileSync(child, JSON.stringify({ ...running, startedAt: 1 }));
+  route.start({ inside, name: NAME });
+  await is(route, 'up');
+  assert.equal(isRunning(pid), true);
+});
 
 test("Tailscale's page for the person's OK shows while the command waits, and the route goes up after it", LIMIT, async () => {
   const enable = 'https://login.tailscale.com/f/serve?node=n1';
@@ -238,26 +241,29 @@ const MINUTE = 60_000;
 const TAKEN = 'Available within your tailnet:\n\nhttps://my-computer.example.ts.net:47613/\n';
 const PORT_TAKEN = 'sending serve config: updating config: listener already exists for port 47613\n';
 
-type Start = { say(piece: string): void; end(): void; isEnded: boolean; at: number };
+type Start = { say(piece: string): void; end(): void; isEnded: boolean; isKilled: boolean; at: number; endsIn(ms: number): void };
 
 /** `serves` is what each start does, and `visits` whether a visit arrives, by the time since the route was taken. */
 function clocked(t: TestContext, { port = 47613, serves = start => start.say(TAKEN), visits = () => true }: { port?: number; serves?: (start: Start, nth: number) => void; visits?: (sinceMs: number) => boolean | Promise<boolean> } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
   const began = Date.now();
   const starts: Start[] = [];
-  const world = { status: says() as object | undefined, serves, visits, statuses: 0, visited: [] as number[] };
+  const world = { status: says() as object | undefined, serves, visits, statuses: 0, visited: [] as number[], isMissing: false, isStuck: false };
   const now = () => Date.now() - began;
+  const dues: { at: number; act(): void }[] = [];
+  const later = (ms: number, act: () => void) => void dues.push({ at: now() + ms, act });
   const system: System = {
-    find: () => ({ file: 'tailscale', args: [], typed: 'tailscale' }),
+    find: () => (world.isMissing ? undefined : { file: 'tailscale', args: [], typed: 'tailscale' }),
     async status() {
       world.statuses++;
+      if (world.status && 'error' in world.status) return { exitCode: 1, stdout: '', stderr: String(world.status.error) };
       return world.status && { exitCode: 0, stdout: JSON.stringify(world.status), stderr: '' };
     },
     hold() {
       let hear = (_: string) => {};
       let done = () => {};
       const ended = new Promise<void>(settle => (done = settle));
-      const start: Start = { say: piece => hear(piece), end: () => (start.isEnded = true, done()), isEnded: false, at: now() };
+      const start: Start = { say: piece => hear(piece), end: () => (start.isEnded = true, done()), isEnded: false, isKilled: false, at: now(), endsIn: ms => later(ms, start.end) };
       starts.push(start);
       const held: Held = {
         pid: Promise.resolve(undefined),
@@ -266,14 +272,18 @@ function clocked(t: TestContext, { port = 47613, serves = start => start.say(TAK
           hear = next;
           world.serves(start, starts.length);
         },
-        letGo: start.end,
-        kill() {},
+        letGo: () => void (world.isStuck || start.end()),
+        kill: () => (start.isKilled = true, start.end()),
       };
       return held;
     },
-    async visit({ path }) {
+    async visit({ path, limitMs }, signal) {
       world.visited.push(now());
-      if (await world.visits(now() - starts.at(-1)!.at)) route.arrives(path);
+      const isOver = new Promise<false>(done => {
+        later(limitMs, () => done(false));
+        signal.addEventListener('abort', () => done(false));
+      });
+      if (await Promise.race([world.visits(now() - starts.at(-1)!.at), isOver])) route.arrives(path);
     },
   };
   const route = openTailscale({ folder: mkdtempSync(join(work, 'm-')), port, changed() {}, system });
@@ -285,11 +295,72 @@ function clocked(t: TestContext, { port = 47613, serves = start => start.say(TAK
   const go = async (ms: number) => {
     for (let past = 0; past < ms; past += 1000) {
       t.mock.timers.tick(1000);
+      for (const { act } of dues.filter(({ at }) => at === now())) act();
       await settle();
     }
   };
   return { route, world, starts, go, settle, state: () => route.away()?.state, start: async (name = NAME) => (route.start({ inside: 1, name }), settle()) };
 }
+
+const REFUSALS: { title: string; world: { status?: object; refusal?: string }; away: Away }[] = [
+  { title: 'signed out', world: { status: says({ BackendState: 'NeedsLogin' }) }, away: { state: 'signedOut' } },
+  { title: 'turned off', world: { status: says({ BackendState: 'Stopped' }) }, away: { state: 'stopped' } },
+  { title: 'waiting for the network\'s owner', world: { status: says({ BackendState: 'NeedsMachineAuth' }) }, away: { state: 'approval' } },
+  { title: 'used by another account', world: { status: says({ BackendState: 'InUseOtherUser' }) }, away: { state: 'otherUser' } },
+  { title: 'starting', world: { status: says({ BackendState: 'Starting' }) }, away: { state: 'starting' } },
+  { title: 'in a state nobody knows', world: { status: says({ BackendState: 'Dreaming' }) }, away: { state: 'refused' } },
+  { title: 'older than the oldest allowed', world: { status: says({ Version: '1.104.3' }) }, away: { state: 'old' } },
+  { title: 'not running', world: { status: { error: "failed to connect to local tailscaled; it doesn't appear to be running" } }, away: { state: 'silent' } },
+  { title: 'failing in a way nobody knows', world: { status: { error: 'someone@example.com broke it' } }, away: { state: 'refused' } },
+  {
+    title: 'closed to this account on Linux',
+    world: { refusal: "Access denied: serve config denied\n\nUse 'sudo tailscale serve'.\nTo not require root, use 'sudo tailscale set --operator=$USER' once." },
+    away: { state: 'rights', command: `sudo tailscale set --operator=${account()}` },
+  },
+  {
+    title: 'closed to this account on a Mac',
+    world: { refusal: "Access denied\n\nWrite access requires membership in the admin group.\nAn administrator can grant full CLI access to this user with 'tailscale set --operator=someone'." },
+    away: { state: 'rights', command: `sudo tailscale set --operator=${account()}` },
+  },
+  {
+    title: 'not allowed to serve yet, and the command does not wait',
+    world: { refusal: '\nTo enable, visit:\n\n         https://login.tailscale.com/f/serve?node=n1\n' },
+    away: { state: 'enable', enable: 'https://login.tailscale.com/f/serve?node=n1' },
+  },
+  { title: 'refusing for a reason nobody knows', world: { refusal: 'someone@example.com may not' }, away: { state: 'refused' } },
+];
+
+/** The account's name as a shell takes it. */
+function account(): string {
+  const { username } = userInfo();
+  return /^[\w.-]+$/.test(username) ? username : `'${username}'`;
+}
+
+for (const { title, world: { status = says(), refusal }, away } of REFUSALS) {
+  test(`Tailscale ${title}: the state is ${away.state}, and the person's next step goes on by itself`, async t => {
+    const { route, world, starts, go, start } = clocked(t, { serves: one => (one.say(refusal!), one.end()) });
+    world.status = status;
+    await start();
+    assert.deepEqual([route.away(), starts.length], [away, refusal === undefined ? 0 : 1]);
+    world.status = says();
+    world.serves = one => one.say(TAKEN);
+    await go(5 * MINUTE);
+    assert.deepEqual(route.away(), { state: 'up', name: NAME }, 'with no press');
+  });
+}
+
+test('the page for the OK shows only once all of its address has come', async t => {
+  const { route, start } = clocked(t, { serves: one => one.say('To enable, visit:\n\n  https://login.tailscale.com/f/ser') });
+  await start();
+  assert.deepEqual(route.away(), { state: 'starting' });
+});
+
+test('the oldest Tailscale allowed carries a route', async t => {
+  const { world, start, state } = clocked(t);
+  world.status = says({ Version: '1.104.4' });
+  await start();
+  assert.equal(state(), 'up');
+});
 
 test('with visits that always fail, a route is started twice at most in ten minutes, and is then left alone as unseen (GRIM-505 K15)', async t => {
   const { route, starts, world, go, start } = clocked(t, { visits: () => false });
@@ -351,14 +422,16 @@ test('a port that stays taken is tried again at a look, after 10 seconds, and ev
   assert.deepEqual([starts.length, state()], [6, 'up']);
 });
 
-test('another program that changes Tailscale\'s routes at the same moment is waited for', async t => {
-  const { starts, go, start, state } = clocked(t, {
-    serves: (one, nth) => (nth > 1 ? one.say(TAKEN) : (one.say('Another client is changing the serve config; please try again.\n'), one.end())),
+for (const words of ['Another client is changing the serve config; please try again.\n', 'updating config: config file is locked\n']) {
+  test(`another program that changes Tailscale's routes at the same moment is waited for: ${words.trim()}`, async t => {
+    const { starts, go, start, state } = clocked(t, {
+      serves: (one, nth) => (nth > 1 ? one.say(TAKEN) : (one.say(words), one.end())),
+    });
+    await start();
+    await go(5000);
+    assert.deepEqual([starts.length, state()], [2, 'up']);
   });
-  await start();
-  await go(5000);
-  assert.deepEqual([starts.length, state()], [2, 'up']);
-});
+}
 
 test('a route that was up and fails two visits in a row is started again, later ones after 1 and 5 minutes', async t => {
   let isBroken = false;
@@ -377,11 +450,34 @@ test('a route that was up and fails two visits in a row is started again, later 
   world.visits = since => !isBroken || since < 1000;
   isBroken = true;
   await go(20 * MINUTE);
-  const gaps = starts.slice(1).map((one, i) => one.at - starts[i].at);
-  assert.ok(gaps[0] <= 4 * MINUTE, 'the first restart waits for nothing but the visits');
-  assert.ok(gaps[1] >= MINUTE && gaps[1] < 5 * MINUTE, `the second comes after a minute: ${gaps}`);
-  assert.ok(gaps.slice(2).every(gap => gap >= 5 * MINUTE), `each later one after five: ${gaps}`);
-  assert.ok(gaps.length >= 3);
+  const gaps = starts.slice(1).map((one, i) => (one.at - starts[i].at) / 1000);
+  assert.deepEqual(gaps.slice(0, 3), [180, 60, 300]);
+});
+
+test('a route whose command keeps ending comes back at once, then after 1 and each 5 minutes, and no look hurries it', async t => {
+  const { route, starts, go, start } = clocked(t, { serves: one => (one.say(TAKEN), one.endsIn(1000)) });
+  await start();
+  for (let past = 0; past < 12 * MINUTE; past += 10_000) {
+    await go(10_000);
+    await route.look();
+  }
+  assert.deepEqual(starts.map(({ at }) => at / 1000), [0, 1, 61, 361, 661]);
+});
+
+test('a Tailscale that goes off and on leaves the route down for 5 minutes at most', async t => {
+  const { world, starts, go, start, state } = clocked(t);
+  await start();
+  for (let turn = 0; turn < 6; turn++) {
+    world.status = says({ BackendState: 'Stopped' });
+    starts.at(-1)!.end();
+    await go(40_000);
+    world.status = says();
+    await go(40_000);
+    assert.equal(state(), 'up');
+  }
+  starts.at(-1)!.end();
+  await go(5 * MINUTE);
+  assert.equal(state(), 'up');
 });
 
 test('while Tailscale is off the route is left alone, and it is seen up again once Tailscale runs', async t => {
@@ -434,6 +530,13 @@ test('a Tailscale that gives no answer, or no state for a minute, is silent', as
   world.status = says();
   await go(MINUTE);
   assert.equal(state(), 'up');
+
+  world.status = says({ BackendState: 'NoState' });
+  await route.look();
+  await route.stop();
+  await go(MINUTE);
+  await start();
+  assert.equal(state(), 'starting', 'the minute counts from this start');
 });
 
 test('a stop while a start is under way leaves nothing up', async t => {
@@ -444,6 +547,31 @@ test('a stop while a start is under way leaves nothing up', async t => {
   const { statuses } = world;
   await go(10 * MINUTE);
   assert.deepEqual([starts.filter(one => !one.isEnded).length, route.away(), world.statuses], [0, undefined, statuses]);
+});
+
+test('a stop while a start waits for the last route to end leaves nothing up', async t => {
+  const { route, world, starts, go, settle, start } = clocked(t);
+  await start();
+  world.isStuck = true;
+  route.start({ inside: 2, name: NAME });
+  await settle();
+  const stopped = route.stop();
+  await go(10_000);
+  await comes(stopped, 'the stop settles');
+  assert.deepEqual([starts.length, route.away()], [1, undefined]);
+});
+
+test('a holder that does not end is killed after 3 seconds', async t => {
+  const { route, world, starts, settle, start } = clocked(t);
+  await start();
+  world.isStuck = true;
+  const stopped = route.stop();
+  t.mock.timers.tick(2999);
+  await settle();
+  assert.equal(starts[0].isKilled, false);
+  t.mock.timers.tick(1);
+  await comes(stopped, 'the stop settles');
+  assert.equal(starts[0].isKilled, true);
 });
 
 test('the command is found where each system installs it, then on PATH, and is named as a person can type it', () => {
@@ -458,8 +586,12 @@ test('the command is found where each system installs it, then on PATH, and is n
   assert.equal(found('win32', ['D:\\tools\\tailscale.exe'], 'C:\\none;D:\\tools')?.file, 'D:\\tools\\tailscale.exe');
 });
 
-test('with no program the state is missing, and nothing is run', async () => {
-  const route = openTailscale({ folder: mkdtempSync(join(work, 'n-')), port: 47613, changed() {}, system: { find: () => undefined, status: () => assert.fail('a command ran') } });
-  opened.push(route);
-  assert.deepEqual(await route.look(), { state: 'missing' });
+test('with no program the state is missing and nothing is run, and the route goes up once there is one', async t => {
+  const { route, world, go, start } = clocked(t);
+  world.isMissing = true;
+  await start();
+  assert.deepEqual([route.away(), world.statuses], [{ state: 'missing' }, 0]);
+  world.isMissing = false;
+  await go(MINUTE);
+  assert.deepEqual(route.away(), { state: 'up', name: NAME });
 });

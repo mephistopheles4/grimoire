@@ -10,10 +10,8 @@ import { join } from 'node:path';
 import { stayOpen, until } from './wait.mts';
 
 export type World = {
-  /** What `status` prints: an object as JSON, or `error` on its error output, with exit code 1. */
-  status: object | { error: string };
-  /** What `serve` says before it ends, for one that takes no route. */
-  refusal?: { out?: string; error?: string; exitCode: number };
+  /** What `status` prints, as JSON. */
+  status: object;
   /** `serve` prints this page of Tailscale's first, and waits until <folder>/enabled is there. */
   enable?: string;
   /** What the route serves TLS with. */
@@ -41,23 +39,14 @@ function serve(world: World, args: string[]) {
 }
 
 async function main(folder: string, args: string[]) {
+  // A command that is stuck, and ends at no polite request.
+  if (args[0] === 'stay') process.on('SIGTERM', () => {});
   const call: Call = { args, pid: process.pid, holder: process.ppid, isCli: process.env.TAILSCALE_BE_CLI === '1' };
   appendFileSync(join(folder, 'calls.log'), `${JSON.stringify(call)}\n`);
   const world: World = JSON.parse(readFileSync(join(folder, 'world.json'), 'utf8'));
-  if (args[0] === 'status') {
-    if (!('error' in world.status)) return console.log(JSON.stringify(world.status, null, 2));
-    console.error(world.status.error);
-    process.exitCode = 1;
-    return;
-  }
-  // One that takes no route and stays, as a command that a killed service left.
+  if (args[0] === 'status') return console.log(JSON.stringify(world.status, null, 2));
+  // Any other program that runs.
   if (args[0] === 'stay') return stayOpen();
-  if (world.refusal) {
-    if (world.refusal.out) console.log(world.refusal.out);
-    if (world.refusal.error) console.error(world.refusal.error);
-    process.exitCode = world.refusal.exitCode;
-    return;
-  }
   if (world.enable) {
     console.log(`\nServe is not enabled on your tailnet.\nTo enable, visit:\n\n         ${world.enable}\n`);
     await until(() => existsSync(join(folder, 'enabled')), 'the person allows it');
