@@ -18,6 +18,7 @@ import { VOICE_PAGE_SAYS, voiceListRefusal } from '../service/words.ts';
 import { freePort } from '../service/free-port.mts';
 import { onMockedClock, shortTmp, until } from '../service/wait.mts';
 import { LISTEN_ARGS, openListener, runListener } from './listener.ts';
+import type { RoomChange } from './browser.ts';
 import { speakerOf } from './voice.ts';
 import { ELSEWHERE, POPPED_OUT, REFUSED } from './tools.ts';
 import { bodies, closeAll, connection, metaOf, pass, read, relay, settle, voiceOn } from './stand-in.mts';
@@ -1810,7 +1811,7 @@ test('GRIM-724: the join code goes to the app\'s page and to the pop-out page in
 });
 
 // Holds incantation C113.
-test('GRIM-514: renew and erase are refused from the app\'s page with the way to the browser page, and taken there', async () => {
+test('GRIM-514: renew, erase and what sets up Tailscale are refused from the app\'s page with the way to the browser page, and taken there', async () => {
   mock.timers.reset();
   for (const name of ['codex', 'antigravity'] as const) {
     const { folder, room, tls } = await roomOptions();
@@ -1818,14 +1819,14 @@ test('GRIM-514: renew and erase are refused from the app\'s page with the way to
     const { app, page: frame } = await voiceOn({ app: name, hasRoom: true, room, opener });
     try {
       await frame.multiplayer({ isOn: true });
-      for (const change of [{ renew: true }, { erase: true }]) {
+      for (const change of [{ renew: true }, { erase: true }, { away: 'look' }, { away: 'stop' }, { away: { name: 'my-computer.example.ts.net' } }, { home: true }] satisfies RoomChange[]) {
         const answer = await frame.multiplayer(change);
         assert.equal(answer, REFUSED.popoutOnly, `${name}: ${JSON.stringify(change)}`);
       }
       assert.equal((await frame.view()).multiplayer, true, 'nothing was erased');
       await frame.popout();
       const page = await signIn(opener.links[0]);
-      for (const bad of [{ renew: 'yes' }, { renew: true, isOn: true }, { renew: true, erase: true }]) assert.equal((await page.call('voice_multiplayer', bad)).data, undefined, JSON.stringify(bad));
+      for (const bad of [{ renew: 'yes' }, { renew: true, isOn: true }, { renew: true, erase: true }, { away: 'yes' }, { away: { name: 'My Computer' } }, { away: {} }, { away: null }, { home: 1 }, { home: true, away: 'look' }]) assert.equal((await page.call('voice_multiplayer', bad)).data, undefined, JSON.stringify(bad));
       assert.equal(await joins(room.port!, tls), 200);
       assert.equal((await page.call('voice_multiplayer', { renew: true })).data.isOn, true);
       assert.equal((await page.call('voice_multiplayer', { erase: true })).data.isOn, false);

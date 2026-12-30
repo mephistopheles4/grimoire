@@ -24,7 +24,7 @@ import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
 import { guestPressed, OWNER_NAME_SAYS, PHONE_BRIGADE_SAYS, PHONE_HOST_SAYS, PANE_KEY_REFUSALS, PHONE_SAYS, VOICE_PAGE_SAYS, nextOf, voiceListRefusal } from './words.ts';
 import { DEFAULTS } from './names.ts';
-import { openServe } from './serve-stand-in.mts';
+import { openServe, routeStandIn } from './serve-stand-in.mts';
 import { startService } from './service.ts';
 import { browser, connect, modOf, quickLimits, sideClosed, sidesAt } from './stand-in.mts';
 import { HANG_MS, comes, shortTmp, until as wait } from './wait.mts';
@@ -2606,11 +2606,11 @@ test("C188: closing one way into the phone room leaves the other way's phones, s
     /** The calls of the Brigade page that wait, by their phone's id, and those that the room ended. */
     const [waiting, ended]: [string[], string[]] = [[], []];
     let codes = 0;
-    let inside = 0;
+    const route = routeStandIn(name);
     const { access, port, held } = await serve({
       home,
       newCode: () => `ABCD-EFG${'ABCDEFGHJK'[codes++]}`,
-      away: { name, opened: port => (inside = port) },
+      tailscale: route.open,
       brigade: {
         page: { html: '', policy: '' },
         answer: (_body, _caller, { signal, id }) => new Promise(done => {
@@ -2619,7 +2619,8 @@ test("C188: closing one way into the phone room leaves the other way's phones, s
         }),
       },
     });
-    const { port: awayPort, close } = await openServe({ inside: () => inside, pair: CERT });
+    await access.away({ name });
+    const { port: awayPort, close } = await openServe({ inside: () => route.held.inside, pair: CERT });
     t.after(close);
     /** Whether that way in is closed. The stand-in for Tailscale answers for a listener that is gone. */
     const isShut = async (at: number) => (at === awayPort ? (await ask(at, '/voice', { method: 'GET' })).status === 502 : isRefused(ask(at, '/voice', { method: 'GET' })));

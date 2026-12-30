@@ -34,7 +34,9 @@ reaches the computer there, as on Windows.
   the network's range, and it joins with the same link or code and the same
   certificate warning.
 - **The switch, the network, the certificate and its key are in memory alone.**
-  A restart ends the room, and it never opens by itself.
+  A restart ends the room, and it never opens by itself. Since GRIM-505 the switch is
+  kept while the way in over Tailscale is chosen, and a restart opens that way alone
+  ([ADR 0104](0104-a-phone-may-come-over-the-persons-own-tailscale-network.md)).
 - **The certificate is new each time the owner turns the room on or renews it.** A
   pinned package, `@peculiar/x509`, makes it with Node's own cryptography. It holds
   the address and no computer name.

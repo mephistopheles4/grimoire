@@ -33,6 +33,7 @@ import { DEFAULT_NAME, SETTINGS_DEFAULTS, SETTINGS_KEYS, hearingOf, cleanCueText
 // A refusal says what failed, then on a NEXT line what to do instead (AGENTS.md, "Refusals").
 export const LINES = {
   phoneOff: 'setup: multiplayer is off, or nothing listens.\nNEXT: Type /incantation phone on.',
+  phoneAway: 'The room is open over Tailscale. Type /incantation phone link to see its link.',
   usage: `usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> [parakeet | cohere] | runtime plan | install | verify [parakeet | cohere] | runtime plan | add | remove <${ADDABLE.map(language => language.id).join(' | ')}> | name [<8 hex>] | settings --stdin | preview --stdin | wizard <act> | phone-link\nNEXT: Run it again as the usage line above shows.`,
   recorder: 'setup: ffmpeg was not found on an absolute PATH entry outside this folder.\nNEXT: See README step 1.',
   devices: 'setup: ffmpeg listed no microphone.\nNEXT: See README step 4.',
@@ -315,11 +316,13 @@ async function previewCommand(args, o, platform) {
 function phoneLinkCommand(args, home) {
   if (args.length) return { lines: [LINES.usage], code: 2 };
   let link;
+  let away;
   try {
-    link = JSON.parse(readText(join(runDir(home), 'network'), 256) ?? '')?.link;
+    ({ link, away } = JSON.parse(readText(join(runDir(home), 'network'), 256) ?? '') ?? {});
   } catch {
-    link = undefined;
+    // No room, or a file that does not read: refused below.
   }
+  if (link === undefined && away === true) return { lines: [LINES.phoneAway], code: 0 };
   return typeof link === 'string' && /^https:\/\/[0-9A-Za-z.:[\]-]{1,80}\/$/.test(link) ? { lines: [link], code: 0 } : { lines: [LINES.phoneOff], code: 1 };
 }
 
