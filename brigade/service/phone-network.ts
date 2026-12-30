@@ -18,15 +18,16 @@ const POWERSHELL = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'Wi
 export const NETWORK_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
-  "function Read-Class($class, $where) { Get-CimInstance -Namespace root/StandardCimv2 -ClassName $class -Filter $where }",
+  "function Read-Class($class, $where, $failing = 'Stop') { Get-CimInstance -Namespace root/StandardCimv2 -ClassName $class -Filter $where -ErrorAction $failing }",
   // The numbers are Windows' own: address family 2 is IPv4, and address state 4 is Preferred.
   "$rows = foreach ($r in @(Read-Class MSFT_NetRoute 'AddressFamily = 2' | Where-Object { $_.DestinationPrefix -eq '0.0.0.0/0' })) {",
   '  $on = "InterfaceIndex = $($r.InterfaceIndex)"',
   '  $i = Read-Class MSFT_NetIPInterface "$on AND AddressFamily = 2"',
   "  if ($null -eq $i) { throw 'no metric' }",
-  '  $a = Read-Class MSFT_NetAdapter $on | Where-Object { -not $_.Hidden }',
-  '  $ip = Read-Class MSFT_NetIPAddress "$on AND AddressFamily = 2" | Where-Object { $_.AddressState -eq 4 } | Select-Object -First 1',
-  '  $p = Read-Class MSFT_NetConnectionProfile $on',
+  // These three may fail alone: what is missing refuses below, and closes an open room, which a failed read does not.
+  '  $a = Read-Class MSFT_NetAdapter $on SilentlyContinue | Where-Object { -not $_.Hidden }',
+  '  $ip = Read-Class MSFT_NetIPAddress "$on AND AddressFamily = 2" SilentlyContinue | Where-Object { $_.AddressState -eq 4 } | Select-Object -First 1',
+  '  $p = Read-Class MSFT_NetConnectionProfile $on SilentlyContinue',
   "  $media = @{ '9' = 'Native 802.11'; '14' = '802.3' }[\"$($a.NdisPhysicalMedium)\"]",
   "  $mark = @{ '0' = 'Public'; '1' = 'Private'; '2' = 'DomainAuthenticated' }[\"$($p.NetworkCategory)\"]",
   '  [pscustomobject]@{ metric = [int]$r.RouteMetric + [int]$i.InterfaceMetric; address = "$($ip.IPAddress)"; media = "$media"; isVirtual = [bool]$a.Virtual; isHardware = [bool]$a.HardwareInterface; profile = "$mark" }',
