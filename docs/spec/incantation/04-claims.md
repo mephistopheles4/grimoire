@@ -267,6 +267,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C178.** Removing a phone ends its connections and its tickets, refuses its key and makes a new join code, whether or not the list of phones can be saved. While it can't be, the popup and `/incantation phones` keep the phone's row, say that the removal is not saved and what to do, and count it as no joined phone. Removing it again tries the save again, and any later save of the list completes it. Until one does, the phone can come back: at a restart, at the next voice in Codex or Antigravity, or in the other host's room.
 
+**C186.** The route over the person's own Tailscale network never starts on port 8443 or 10000, which Tailscale can open to the internet, nor over a port that another of its routes uses. The state says which of the two it is, and the other route goes on.
+
 **C188.** The phone room can hold two ways in, each with its own listener and join code. Closing one ends the lines of its own phones alone: the other way's phones keep their sound, mic and waiting calls. When a way is stopped while the room stays on, its pages hear that the room closed. No second way in opens yet.
 
 **C99.** No file or log that Grimoire writes holds the join code. The replies to `on` and `link`, and to `/brigade` and `/incantation browser` over Remote Control, hold the link, so the chat's transcript does too, and the note in the conversation holds none. A model's own call of the switch is refused, and its look at the room gets neither the address nor the code; a page shown to a person gets both, in an app's frame too.
