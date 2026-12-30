@@ -33,7 +33,7 @@ At home nothing changes. The link for your home network, or for your own VPN int
   show it only to people you trust that far.
 - **Your computer's name in Tailscale becomes public for good,** and your network's name with it. Tailscale writes both into
   [a public list of certificates](https://tailscale.com/kb/1153/enabling-https), and nobody can take them out. The names let nobody in.
-- **Nobody has tried this on a real phone yet.** [What is untried](#what-nobody-has-tried-yet) is listed at the end.
+- **It has been tried once,** with a Windows computer and an Android phone. [What is untried](#what-nobody-has-tried-yet) is listed at the end.
 
 ## Set it up
 
@@ -218,14 +218,17 @@ Some things stay:
 
 ## What nobody has tried yet
 
-Only automated tests have run, with a stand-in for Tailscale. Nobody has yet tried:
+On 30 December 2026 a Windows 11 computer and an Android phone with Chrome, on mobile data, went the whole way: Tailscale's page that asks
+for an OK, joining with no certificate warning, a message and its answer, a restart of Grimoire, and turning the room off. Voice carried
+a test sound both ways, with the phone muted. That was a test copy, a little older than this version. Nobody has yet tried:
 
-- the whole way on a real phone;
+- talking and listening by ear over this link;
+- the link at home and this one open together;
 - a Mac or a Linux computer;
 - an iPhone;
 - a friend's phone through sharing, and the rules that narrow it;
 - installing Brigade as an app over this link;
-- Tailscale's own page that asks for an OK.
+- what happens when your sign-in to Tailscale runs out.
 
 If you try one, a report is welcome as a [GitHub issue](https://github.com/mephistopheles4/grimoire/issues). Leave out the link and the
 computer's name.

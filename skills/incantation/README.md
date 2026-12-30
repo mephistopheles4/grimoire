@@ -378,7 +378,7 @@ model's provider as text.
 
 **Away from home** there are two ways. With Tailscale on the computer and the phone, press **Use away from home** in
 the popup: there is no router to set up and no certificate warning, and the way at home stays as it is.
-[Brigade on your phone, away from home](../../docs/phone-away-from-home.md) has the steps, what it makes public and how to stop. Nobody has tried it on a real phone yet. The other way
+[Brigade on your phone, away from home](../../docs/phone-away-from-home.md) has the steps, what it makes public and how to stop. It has been tried once, from Windows with an Android phone. The other way
 is a VPN into your home network, if you have one.
 
 In Claude Code, `/incantation phone on` also works over Remote Control, so you can
