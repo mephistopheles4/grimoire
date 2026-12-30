@@ -1856,7 +1856,7 @@ test('GRIM-505: an open popup asks Tailscale afresh while a step is due, stops a
 
 // Holds brigade-panel C200.
 test('GRIM-505: an open popup goes on by itself when the state changes, and takes a state it doesn\'t know, or a link that isn\'t there, as a refusal', async () => {
-  const { pop, server, passed } = await openAway({ ...AT_HOME, away: { state: 'dreaming' } });
+  const { pop, page, server, passed } = await openAway({ ...AT_HOME, away: { state: 'dreaming' } });
   await pressIn(pop, 'Away from home');
   assert.match(pop.textContent, AWAY_STATES.refused.says);
   assert.ok(buttonsOf(pop).includes('Try again'));
@@ -1864,7 +1864,9 @@ test('GRIM-505: an open popup goes on by itself when the state changes, and take
   await passed(5000);
   assert.match(pop.textContent, AWAY_STATES.refused.says);
   server.multi = { ...AT_HOME, away: awayIn('up') };
+  page.getElementById('multiplayer-step').focus();
   await passed(5000);
+  assert.match(page.activeElement.textContent, /then scan this or open the link/, 'the keyboard goes on with it');
   assert.equal(linkIn(pop), `https://${AWAY_NAME}:47613/voice#join=ABCD-EFGH`);
   assert.equal(heardIn(pop), 'The link away from home is ready.');
 });
@@ -1884,12 +1886,14 @@ test('GRIM-505: the answer of a look that was under way at a press does not undo
 
 test('GRIM-505: with the link away from home up, a closed link at home says so of itself alone, and Open at home opens it', async () => {
   const away = awayIn('up');
-  const { pop, asked } = await openAway({ isOn: true, controls: true, isHomeWaiting: true, away, joined: [] }, () => ({ isOn: true, controls: true, why: 'public', away, joined: [] }));
+  const { pop, page, asked } = await openAway({ isOn: true, controls: true, isHomeWaiting: true, away, joined: [] }, () => ({ isOn: true, controls: true, why: 'public', away, joined: [] }));
   assert.match(pop.textContent, /Anyone with the link can join/);
   await pressIn(pop, 'At home');
   assert.match(pop.textContent, /The link at home is closed since the restart\./);
+  pop.all().find((node: any) => node.textContent === 'Open at home').focus();
   await pressIn(pop, 'Open at home');
   assert.deepEqual(asked, [{ home: true }]);
+  assert.match(page.activeElement.textContent, /^The link at home is closed\./);
   assert.match(pop.textContent, /The link at home is closed\. Mark this network Private/);
   assert.doesNotMatch(pop.textContent, /Nobody can join/);
   const unread = await openAway({ isOn: true, controls: true, why: 'unread', away, joined: [] });
@@ -1925,6 +1929,10 @@ test('GRIM-505: what Tailscale keeps, and who goes past the warning again, is sa
     await pressIn(pop, 'Erase phones, names and certificate');
     assert.equal(/the name stays public/.test(pop.textContent), isTaken, state);
   }
+  const stopped = await openAway({ ...AT_HOME, oneNetwork: true, joined: [PIXEL] });
+  await pressIn(stopped.pop, 'About this room');
+  assert.match(stopped.pop.textContent, /Phones that joined over Tailscale stay paired/);
+  assert.doesNotMatch(stopped.pop.textContent, /comes back by itself/, 'a Stop ends the choice');
 });
 
 test('GRIM-505: a consent link that is not Tailscale\'s own is not drawn', async () => {

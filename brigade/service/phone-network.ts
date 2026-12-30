@@ -20,7 +20,10 @@ export const NETWORK_SCRIPT = [
   '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
   "function Read-Class($class, $where, $failing = 'Stop') { Get-CimInstance -Namespace root/StandardCimv2 -ClassName $class -Filter $where -ErrorAction $failing }",
   // The numbers are Windows' own: address family 2 is IPv4, and address state 4 is Preferred.
-  "$rows = foreach ($r in @(Read-Class MSFT_NetRoute 'AddressFamily = 2' | Where-Object { $_.DestinationPrefix -eq '0.0.0.0/0' })) {",
+  "$routes = @(Read-Class MSFT_NetRoute 'AddressFamily = 2')",
+  // Windows always has some, the loopback ones at least: none is a failed read.
+  "if ($routes.Count -eq 0) { throw 'no routes' }",
+  "$rows = foreach ($r in @($routes | Where-Object { $_.DestinationPrefix -eq '0.0.0.0/0' })) {",
   '  $on = "InterfaceIndex = $($r.InterfaceIndex)"',
   '  $i = Read-Class MSFT_NetIPInterface "$on AND AddressFamily = 2"',
   "  if ($null -eq $i) { throw 'no metric' }",

@@ -154,7 +154,9 @@ function createMultiplayer(given) {
     // An answer older than a press would undo, on the page, what the press did.
     if (before !== presses || !take(data)) return;
     if (done === NOT_RENEWED && state.notices.length === 0) done = '';
+    const isInside = pop.contains(document.activeElement);
     redraw();
+    if (isInside) toStep();
   }
 
   /** A phone's line ends with the room, so from there nothing turns it on again. */
@@ -233,7 +235,11 @@ function createMultiplayer(given) {
     if (take(data)) done = says;
     else said = typeof refused === 'string' ? refused : 'No answer came. It may have worked: open this again to see.';
     redraw();
-    // The button that was pressed went with its step: the keyboard goes to what stands there now.
+    toStep();
+  }
+
+  /** Where the keyboard was on a step that went, it goes to what stands there now. */
+  function toStep() {
     if (isOpen() && !pop.contains(document.activeElement)) document.getElementById('multiplayer-step')?.focus?.();
   }
 
@@ -268,8 +274,11 @@ function createMultiplayer(given) {
     press('renew', acting === 'renew' ? 'Renewing' : 'Renew certificate', () => act('renew', { renew: true }, isPhone ? `The computer is renewing it. Load this page again${isMineAway() ? '.' : state.hasName ? '. Only at the address do you go past the warning once more.' : ', and go past the warning once more.'}` : `Renewed. ${warnedAgain()} past the warning once more.`)),
   ];
 
+  /** With no way over Tailscale, its button is the step (`links`). */
+  const stepAtHome = () => (state.away ? { id: 'multiplayer-step', tabindex: '-1' } : {});
+
   /** Why nothing listens, with the press that ends it. */
-  const blocked = why => h('div', { key: 'blocked', class: 'blocked' },
+  const blocked = why => h('div', { key: 'blocked', ...stepAtHome(), class: 'blocked' },
     h('p', {}, (isAwayOpen() ? WHY[why].replace(/^Nobody can join( yet)?\./, 'The link at home is closed.') : WHY[why]).replace('Each phone then goes', () => (wasAccepted() ? 'Each phone that joined at home then goes' : 'Each phone then goes'))),
     RENEWS.includes(why) && (state.controls ? renewing() : inBrowser('Renew in your browser', 'Open this page in your browser to renew it.')));
 
@@ -295,7 +304,7 @@ function createMultiplayer(given) {
     return [
       isPhone && room && line('provider', "What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's."),
       line('certificate', `${away ? 'At home: ' : ''}${certificateSays()}`),
-      line('stay', oneNetwork ? `${away ? 'The link at home closes' : 'The room stops'} when this computer leaves the network or Grimoire restarts.${wasAccepted() ? ' The one away from home comes back by itself.' : ''}${isKept || wasAccepted() ? ` Phones that joined ${[isKept && 'by name', wasAccepted() && 'over Tailscale'].filter(Boolean).join(' or ')} stay paired, for up to 90 days unused, until you press Remove.` : ''}` : 'Phones stay paired while the room is off, for up to 90 days unused, until you press Remove.'),
+      line('stay', oneNetwork ? `${away ? 'The link at home closes' : 'The room stops'} when this computer leaves the network or Grimoire restarts.${GOES_ON.includes(away?.state) ? ' The one away from home comes back by itself.' : ''}${isKept || wasAccepted() ? ` Phones that joined ${[isKept && 'by name', wasAccepted() && 'over Tailscale'].filter(Boolean).join(' or ')} stay paired, for up to 90 days unused, until you press Remove.` : ''}` : 'Phones stay paired while the room is off, for up to 90 days unused, until you press Remove.'),
       !isPhone && line('name', 'People who join see your name until you clear it.'),
       isPhone && isOn && ownerName(),
       controls && isOn && !RENEWS.includes(why) && renewing(),
@@ -371,7 +380,7 @@ function createMultiplayer(given) {
 
   /** The link at home, or why it is closed: with the other way open, the reason speaks of this link alone. */
   function atHome() {
-    if (state.isHomeWaiting) return h('div', { key: 'waiting', class: 'blocked' },
+    if (state.isHomeWaiting) return h('div', { key: 'waiting', ...stepAtHome(), class: 'blocked' },
       h('p', {}, 'The link at home is closed since the restart.'),
       state.controls ? press('open-home', 'Open at home', () => change({ home: true })) : inBrowser('Open it in your browser', 'Open this page in your browser to open it.'));
     return state.why ? blocked(state.why) : state.link && homeCode();

@@ -845,6 +845,11 @@ test('GRIM-856: the quick read of Windows\' network says what its own commands s
   const rows = read(NETWORK_SCRIPT);
   assert.ok(rows.length > 0, 'the computer has a default route');
   assert.deepEqual(rows, read(commands));
+  /** The read with one class that fails, or that holds nothing. */
+  const without = (name: string, how: string) => `function Get-CimInstance { [CmdletBinding()] param($Namespace, $ClassName, $Filter) if ($ClassName -eq '${name}') { ${how} } else { CimCmdlets\\Get-CimInstance @PSBoundParameters } }\n${NETWORK_SCRIPT}`;
+  const unmarked = read(without('MSFT_NetConnectionProfile', "Write-Error 'no'"));
+  assert.deepEqual(unmarked, rows.map((row: object) => ({ ...row, profile: '' })), 'a mark that cannot be read is no Private, and no failed read that would leave an open room open');
+  assert.throws(() => read(without('MSFT_NetRoute', '')), 'no route at all is a failed read');
 });
 
 // --- claim 3: the certificate and its storage ---
