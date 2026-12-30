@@ -376,12 +376,20 @@ Everyone who
 joins hears the others live and sees what was said, and what they say goes to your
 model's provider as text.
 
+**Away from home** there are two ways. With Tailscale on the computer and the phone, press **Use away from home** in
+the popup: there is no router to set up and no certificate warning, and the way at home stays as it is.
+[Brigade on your phone, away from home](../../docs/phone-away-from-home.md) has the steps, what it makes public and how to stop. The other way
+is a VPN into your home network, if you have one.
+
 In Claude Code, `/incantation phone on` also works over Remote Control, so you can
 open the room from your phone when you are away from the computer. Be on your home
-network or its VPN to reach it. Its reply and `/incantation phone link` give the link
+network or its VPN to reach it, or have Tailscale on for the Tailscale link. Its reply and `/incantation phone link` give the link
 that joins. The link is then in the chat, so claude.ai and your model's provider get it.
 `/incantation browser` gives the same link once multiplayer is on, and **Start listening** on
 the phone then starts voice in that chat.
+
+This table is for the link at home. The Tailscale link works the same on all three systems: it comes back after a restart, its phones stay
+joined, and it opens nothing on the network you are on.
 
 | | Windows | macOS and Linux |
 |---|---|---|
@@ -422,7 +430,7 @@ nobody joins with it alone.
   on this phone** then comes up there once, and takes the code that the computer shows. If the app shows an empty page, add
   the icon again with **Open as Web App** turned off.
 - **If the browser says that it can't reach the page,** the room is off, the computer is off or asleep, or
-  your phone is not on the home network or its VPN.
+  your phone is not on the home network or its VPN. For an icon added over Tailscale, turn Tailscale on on the phone.
 - **When the computer gets a new address,** the icons lead nowhere. Join again and add new ones.
 - **If you installed Brigade before Incantation had an icon,** Chrome on Android says on the voice page that
   the app is already installed. Remove Brigade from the phone, but keep the site's data if the phone asks, so that the phone
@@ -430,7 +438,7 @@ nobody joins with it alone.
 - **In Codex and Antigravity,** when their voice holds the room, the Brigade icon opens a page that says so, with a
   link to Voice.
 
-To have them as apps with no certificate warning, give the room [a name of your own](#a-name-of-your-own).
+To have them as apps with no certificate warning, use [Tailscale](../../docs/phone-away-from-home.md) or give the room [a name of your own](#a-name-of-your-own).
 
 ### A name of your own
 
