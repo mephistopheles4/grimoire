@@ -24,7 +24,7 @@ import { NETWORK_SCRIPT, pickNetwork, readNetwork } from './phone-network.ts';
 import { MAX_PHONES, UNUSED_MS, nameOf, openPhoneStore, tagOf } from './phone-store.ts';
 import { guestPressed, OWNER_NAME_SAYS, PHONE_BRIGADE_SAYS, PHONE_HOST_SAYS, PANE_KEY_REFUSALS, PHONE_SAYS, VOICE_PAGE_SAYS, nextOf, voiceListRefusal } from './words.ts';
 import { DEFAULTS } from './names.ts';
-import { openServe } from './serve-stand-in.mts';
+import { openServe, routeStandIn } from './serve-stand-in.mts';
 import { startService } from './service.ts';
 import { browser, connect, modOf, quickLimits, sideClosed, sidesAt } from './stand-in.mts';
 import { HANG_MS, comes, shortTmp, until as wait } from './wait.mts';
@@ -1026,7 +1026,7 @@ test("GRIM-680: a joined phone's presses reach the lead under its person's name,
     // The app's page switches the same room and is shown the code too, but renews and erases nothing.
     const inApp = (await inChat('panel_room')).structuredContent;
     assert.deepEqual([inApp.isOn, inApp.link, inApp.code, inApp.controls], [true, `https://${ADDRESS}:${port}/`, CODE, undefined]);
-    for (const press of [{ renew: true }, { erase: true }]) assert.equal((await inChat('panel_room', press)).isError, true, JSON.stringify(press));
+    for (const press of [{ renew: true }, { erase: true }, { away: 'look' }, { away: 'stop' }, { away: { name: 'my-computer.example.ts.net' } }, { home: true }]) assert.equal((await inChat('panel_room', press)).isError, true, JSON.stringify(press));
     // A model presses nothing, and its look at the room holds neither the code nor the address.
     const byModel = await inChat('panel_room', { isOn: false }, true);
     assert.match(byModel.content[0].text, /^Refused: only a press in the Brigade panel/);
@@ -2606,11 +2606,11 @@ test("C188: closing one way into the phone room leaves the other way's phones, s
     /** The calls of the Brigade page that wait, by their phone's id, and those that the room ended. */
     const [waiting, ended]: [string[], string[]] = [[], []];
     let codes = 0;
-    let inside = 0;
+    const route = routeStandIn(name);
     const { access, port, held } = await serve({
       home,
       newCode: () => `ABCD-EFG${'ABCDEFGHJK'[codes++]}`,
-      away: { name, opened: port => (inside = port) },
+      tailscale: route.open,
       brigade: {
         page: { html: '', policy: '' },
         answer: (_body, _caller, { signal, id }) => new Promise(done => {
@@ -2619,7 +2619,8 @@ test("C188: closing one way into the phone room leaves the other way's phones, s
         }),
       },
     });
-    const { port: awayPort, close } = await openServe({ inside: () => inside, pair: CERT });
+    await access.away({ name });
+    const { port: awayPort, close } = await openServe({ inside: () => route.held.inside, pair: CERT });
     t.after(close);
     /** Whether that way in is closed. The stand-in for Tailscale answers for a listener that is gone. */
     const isShut = async (at: number) => (at === awayPort ? (await ask(at, '/voice', { method: 'GET' })).status === 502 : isRefused(ask(at, '/voice', { method: 'GET' })));

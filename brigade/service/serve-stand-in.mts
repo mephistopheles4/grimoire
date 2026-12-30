@@ -10,6 +10,7 @@ import type { Http2ServerRequest, Http2ServerResponse } from 'node:http2';
 import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
+import type { Away, openTailscale } from './tailscale.ts';
 
 /** Of one connection alone, so a proxy passes none of them on. */
 const OF_ONE_CONNECTION = ['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'http2-settings', 'proxy-connection', 'te'];
@@ -26,6 +27,39 @@ export type Serving = {
   /** Hears of each request handed on, and gives what hears that its answer went out whole. */
   handed?(path: string, version: string): () => void;
 };
+
+/** A stand-in for ./tailscale.ts: Tailscale runs with the name in `held`, and a route that is asked for is up at once. `visit` is the path of its own visit. */
+export function routeStandIn(name: string, visit?: string) {
+  const held = { name, inside: 0, starts: [] as string[], stops: 0, looks: 0, /** What a stop waits for, as for a command that takes its time to end. */ leaving: undefined as Promise<void> | undefined };
+  const open: typeof openTailscale = ({ changed }) => {
+    let want: { inside: number; name: string } | undefined;
+    let isLooked = false;
+    const away = (): Away | undefined => (want?.name === held.name ? { state: 'up', name: held.name } : want || isLooked ? { state: 'ask', name: held.name } : undefined);
+    return {
+      async look() {
+        held.looks++;
+        isLooked = true;
+        return away()!;
+      },
+      start(next) {
+        if (want?.inside === next.inside && want.name === next.name) return;
+        want = next;
+        held.inside = next.inside;
+        held.starts.push(next.name);
+        changed();
+      },
+      async stop() {
+        if (want) held.stops++;
+        want = undefined;
+        isLooked = false;
+        await held.leaving;
+      },
+      away,
+      arrives: path => path !== undefined && path === visit,
+    };
+  };
+  return { held, open };
+}
 
 /** Listens on 127.0.0.1 for one device of the network. */
 export async function openServe({ inside, pair, from = '100.64.0.7', isFunnel = false, handed = () => () => {} }: Serving) {

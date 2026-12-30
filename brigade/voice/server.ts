@@ -510,7 +510,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
     if (!fits || typeof name !== 'string') return undefined
     const args = (given ?? {}) as Args
     try {
-      if (name === 'voice_multiplayer' && ['renew', 'erase'].some(press => Object.hasOwn(args, press))) return refused(REFUSED.popoutOnly)
+      if (name === 'voice_multiplayer' && ['renew', 'erase', 'away', 'home'].some(press => Object.hasOwn(args, press))) return refused(REFUSED.popoutOnly)
       if (!fits(args).valid || (name === 'voice_settings' && !validateWispAction(args))) return refused(REFUSED.input)
       return await (PAGE_TOOLS.some(tool => tool.name === name) ? callOfPage(app, name, args, meta, signal) : callOfModel(app, name, args, meta, signal))
     } catch {

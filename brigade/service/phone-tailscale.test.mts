@@ -5,25 +5,36 @@ import { after, afterEach, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadBrigadeDeps } from './deps.ts';
+import { fakeCertificate } from './fake-certificate.mts';
+import type { Call } from './fake-tailscale.mts';
 import { freePort } from './free-port.mts';
 import { ADDRESS, ask, CERT, joined, NAME as PC, roomOptions, type Asking } from './phone-kit.mts';
 import { openPhoneAccess, type PhoneOptions } from './phone.ts';
+import type { Caller } from './members.ts';
+import { openPhoneCalls, writePhoneFile } from './phone-calls.ts';
 import type { Place } from './phone-place.ts';
 import { openPhoneStore } from './phone-store.ts';
-import { COOKIE, type PhoneAccess } from './room-door.ts';
-import { openServe, type Serving } from './serve-stand-in.mts';
-import { answeringChrome, chromeTold, comes, shortTmp, until } from './wait.mts';
+import { COOKIE, TAILSCALE_FILE, type Network, type PhoneAccess } from './room-door.ts';
+import { ownConfig } from './ports.ts';
+import { openRoomSwitch, type RoomSwitch } from './room-switch.ts';
+import { openServe, routeStandIn, type Serving } from './serve-stand-in.mts';
+import { openTailscale, statusWithin, visitWith, type Away } from './tailscale.ts';
+import { answeringChrome, chromeTold, comes, HANG_MS, shortTmp, until, untilEnded } from './wait.mts';
 import { PHONE_HOST_SAYS, PHONE_SAYS } from './words.ts';
 import { phonePanelPage } from '../panel/assemble.ts';
+import type { Multiplayer, RoomChange } from '../voice/browser.ts';
 import { phoneVoicePage } from '../voice/page.ts';
 
 const NAME = 'my-computer.example.ts.net';
 const STRICT = 'max-age=7776000';
+const FAKE = fileURLToPath(new URL('./fake-tailscale.mts', import.meta.url));
+const PAIR = fakeCertificate([NAME]);
 
 const work = realpathSync.native(mkdtempSync(join(shortTmp(), 'gbt-')));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
@@ -32,13 +43,14 @@ afterEach(() => ends.splice(0).reverse().forEach(end => end()));
 const { dir: DEPS, ws: WS } = await loadBrigadeDeps();
 let places = 0;
 
-type Opening = Partial<PhoneOptions> & { folder?: string; visit?: string };
-/** A room with both ways in. */
-async function open({ folder = join(work, String(places++)), visit, ...rest }: Opening = {}) {
+type Opening = Partial<PhoneOptions> & { folder?: string; visit?: string; isOn?: boolean; isChosen?: boolean };
+/** A room with both ways in: turned on, with a yes to the name, unless the test does that itself. */
+async function open({ folder = join(work, String(places++)), visit, isOn = true, isChosen = isOn, ...rest }: Opening = {}) {
   mkdirSync(folder, { recursive: true });
   const port = await freePort();
   const counted: string[] = [];
-  const held = { inside: 0, codes: 0 };
+  const { held: route, open: tailscale } = routeStandIn(NAME, visit);
+  const held = { route, codes: 0, get inside() { return route.inside; } };
   const access: PhoneAccess = openPhoneAccess({
     ws: WS,
     folder,
@@ -47,13 +59,15 @@ async function open({ folder = join(work, String(places++)), visit, ...rest }: O
     page: { html: '<!doctype html><title>phone</title>', policy: "default-src 'none'" },
     answerPage: async (body: any) => ({ data: { tool: body.tool } }),
     counted: what => counted.push(what),
+    failed: (what, problem) => counted.push(`${what} ${problem}`),
     newCode: () => `ABCD-EF${'GHJKLMNPQRSTUVWXYZ'[held.codes++ % 18]}2`,
-    away: { name: NAME, opened: inside => (held.inside = inside), arrives: path => path === visit },
+    tailscale,
     ...(process.env.GRIMOIRE_PHONE_HOST === 'voice' ? { keepsSwitch: false, hostSays: PHONE_HOST_SAYS.service } : {}),
     ...rest,
   });
   ends.push(() => access.close());
-  await access.on();
+  if (isOn) await access.on();
+  if (isChosen) await access.away({ name: NAME });
   const host = `${NAME}:${port}`;
   /** One phone in the person's Tailscale network. */
   const device = async (from?: string, more: Partial<Serving> = {}) => {
@@ -130,7 +144,9 @@ test('C180: over Tailscale a phone joins, calls, opens a sound socket and comes 
   for (const strict of [...[page, call, ticket, maya.answer, ...refusals].map(({ headers }) => headers['strict-transport-security']), upgrade.strict]) assert.equal(strict, STRICT);
 
   access.close();
-  const again = await open({ folder });
+  // The voice server keeps no switch: there a person turns the room on again. The yes to the name is kept in both.
+  const again = await open({ folder, isOn: process.env.GRIMOIRE_PHONE_HOST === 'voice', isChosen: false });
+  await until(() => again.access.status().away?.state === 'up', 'the way comes back by itself');
   assert.equal((await (await again.device()).ask('/call', view)).status, 200, 'a new start of the room');
 });
 
@@ -278,9 +294,11 @@ test("GRIM-505: a phone that joined over Tailscale stays joined when a room that
   assert.equal(await comes(heard, 'the line over Tailscale answers'), 'goes on');
   assert.equal((await phone.ask('/call', maya)).status, 200);
 
+  const old = access.joinCode('tailscale');
   await access.off();
   assert.deepEqual(access.status().phones.map(({ person, way }) => [person, way]), [['Maya', 'tailscale']]);
   await access.on();
+  assert.ok(access.joinCode('tailscale') && access.joinCode('tailscale') !== old, 'each on has a new code');
   assert.equal((await phone.ask('/call', maya)).status, 200);
 });
 
@@ -334,4 +352,287 @@ test('C183: both pages load cold and join over HTTP/2 with nothing refused', { s
     t.diagnostic(`${path}: ${most} under way at most; ${JSON.stringify(handed.slice(0, 20))}`);
     assert.deepEqual(counted.filter(what => /^refused: (requests|connections)$/.test(what)), []);
   }
+});
+
+/** Whether a word is anywhere in a text. */
+const holds = (text: string, word: string) => text.split(word).length > 1;
+const filesOf = (folder: string) => readdirSync(folder).sort();
+const NETWORK = { oneNetwork: true, readNetwork: async () => ({ address: ADDRESS, place: PLACE }) };
+
+// Holds incantation C179.
+test('C179: until somebody chooses Tailscale, nothing asks for it, and the status and the files of the room say nothing of it', async () => {
+  for (const more of [{}, NETWORK]) {
+    const { access, folder, held } = await open({ isChosen: false, ...more });
+    const said = [access.status(), await access.renew(), await access.off(), await access.on(), await access.openHome(), await access.erase()];
+    assert.ok(said.every(status => !('away' in status) && !('isHomeWaiting' in status)), JSON.stringify(said));
+    assert.deepEqual([held.route.starts, held.route.looks, held.inside], [[], 0, 0]);
+    assert.ok(!filesOf(folder).includes(TAILSCALE_FILE));
+    if ('oneNetwork' in more) {
+      await access.on();
+      assert.ok(!existsSync(join(folder, 'phone.on')), 'no file keeps the switch');
+    }
+  }
+});
+
+/** The way with the real ./tailscale.ts over a made-up command. The home way stays closed: both would take the one port of 127.0.0.1. */
+async function withCommand(folder = join(work, String(places++))) {
+  mkdirSync(folder, { recursive: true });
+  const status = { Version: '1.106.7', BackendState: 'Running', Self: { DNSName: `${NAME}.`, TailscaleIPs: ['127.0.0.1'] } };
+  writeFileSync(join(folder, 'world.json'), JSON.stringify({ status, pair: PAIR }));
+  const command = { file: process.execPath, args: [FAKE, folder], typed: 'tailscale' };
+  const room = await open({
+    folder,
+    isChosen: false,
+    readNetwork: async () => ({ refused: 'public' }),
+    tailscale: options => openTailscale({ ...options, system: { find: () => command, status: statusWithin(HANG_MS), visit: visitWith([PAIR.cert]) } }),
+  });
+  const routes = () => readFileSync(join(folder, 'calls.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as Call).filter(({ args }) => args[0] === 'serve');
+  await room.access.away({ name: NAME });
+  await until(() => room.access.status().away?.state === 'up', 'the way is up');
+  return { ...room, routes };
+}
+
+// Holds incantation C185.
+test('C185: the route over Tailscale ends when the room is turned off or erased, when that way is stopped, and with the service', { timeout: 4 * HANG_MS }, async () => {
+  await Promise.all((['off', 'stop', 'erase', 'close'] as const).map(async how => {
+    const { access, routes } = await withCommand();
+    const [route] = routes();
+    assert.equal((await fetch(`http://127.0.0.1:${/:(\d+)$/.exec(route!.args.at(-1)!)![1]}/voice`)).status, 403, 'the plain listener is there');
+    if (how === 'stop') await access.away('stop');
+    else await access[how]();
+    await untilEnded([route!.pid, route!.holder]);
+    await until(() => fetch(route!.args.at(-1)!).then(() => false, () => true), `${how}: the plain listener has closed`);
+    assert.equal(routes().length, 1);
+  }));
+});
+
+// Holds incantation C185.
+test('C185: off answers once the route is gone, and until then its listener stays and lets nobody in', async () => {
+  const { access, held, host, device } = await open();
+  const maya = await (await device()).join();
+  let leave = () => {};
+  held.route.leaving = new Promise(done => (leave = done));
+  let isOver = false;
+  const off = access.off().then(() => (isOver = true));
+  await until(() => held.route.stops === 1, 'the route is asked to end');
+  const body = '{}';
+  assert.equal((await raw(held.inside, { method: 'POST', path: '/call', headers: { ...proper(host), Cookie: `${COOKIE}=${maya.cookie}`, 'x-grimoire-phone': maya.key }, body })).status, 403);
+  assert.equal(isOver, false);
+  leave();
+  await off;
+  await assert.rejects(raw(held.inside, { headers: proper(host) }), { code: 'ECONNREFUSED' });
+});
+
+/** Presses the room's switch, where nothing refuses. */
+const switchOf = (access: PhoneAccess) => {
+  const press = openRoomSwitch({ access: () => access });
+  return async (...pressed: Parameters<RoomSwitch>) => (await press(...pressed)) as Multiplayer;
+};
+
+// Holds incantation C187.
+test('C187: the way over Tailscale opens at a yes to the exact name alone, a new name asks again, and the server takes no such act from the frame of an app', async () => {
+  const { access, held, folder } = await open({ isChosen: false });
+  const press = switchOf(access);
+  for (const change of [{ away: { name: NAME } }, { away: 'look' }, { away: 'again' }, { away: 'stop' }] satisfies RoomChange[]) assert.ok(!('away' in (await press(change))));
+  await press({ away: 'again' }, { hasControls: true });
+  assert.equal(held.route.looks, 0, 'a timer asks nothing before a press');
+  await access.away({ name: 'other.example.ts.net' });
+  assert.deepEqual([access.status().away, held.route.starts], [{ state: 'ask', name: NAME }, []]);
+  const pressed = await press({ away: { name: NAME } }, { hasControls: true });
+  assert.deepEqual(pressed.away, { state: 'up', name: NAME, link: `https://${NAME}:${access.listening()!.port}/`, code: access.joinCode('tailscale') });
+
+  const { looks: seen } = held.route;
+  await press({ away: 'again' }, { hasControls: true });
+  assert.equal(held.route.looks, seen + 1, 'the timer of an open page looks');
+
+  held.route.name = 'renamed.example.ts.net';
+  assert.deepEqual((await press({ away: 'look' }, { hasControls: true })).away, { state: 'ask', name: held.route.name });
+  assert.deepEqual(held.route.starts, [NAME]);
+  await access.away({ name: NAME });
+  assert.deepEqual(held.route.starts, [NAME], 'a yes to the old name');
+  await access.away({ name: held.route.name });
+  assert.deepEqual([held.route.starts, JSON.parse(readFileSync(join(folder, TAILSCALE_FILE), 'utf8'))], [[NAME, held.route.name], { name: held.route.name }]);
+
+  await access.away('stop');
+  const before = held.route.looks;
+  await access.away('again');
+  assert.deepEqual([held.route.looks, access.status().away], [before, undefined], 'the timer of another page brings nothing back');
+  await access.away({ name: held.route.name });
+
+  await access.off();
+  const { looks } = held.route;
+  await access.away('look');
+  await access.away({ name: held.route.name });
+  assert.deepEqual([held.route.looks, access.status().away], [looks, undefined], 'nothing runs while the room is off');
+  await access.away('stop');
+  assert.ok(!filesOf(folder).includes(TAILSCALE_FILE), 'it can be stopped with the room off');
+});
+
+// Holds incantation C189.
+test('C189: where the room holds to one network, a restart opens the way over Tailscale alone, and opening the one at home cuts no phone of it', async () => {
+  const first = await open(NETWORK);
+  const maya = await (await first.device()).join('Maya');
+  await joined(first.port, 'Omar', 'Pixel', {}, first.access.joinCode());
+  first.access.close();
+
+  let network: Network = await NETWORK.readNetwork();
+  const { access, device } = await open({ ...NETWORK, readNetwork: async () => network, folder: first.folder, isOn: false });
+  await until(() => access.status().away?.state === 'up', 'the way over Tailscale is open');
+  const { isOn, isHomeWaiting, why, link, phones } = access.status();
+  assert.deepEqual([isOn, isHomeWaiting, why, link, phones.map(({ person }) => person)], [true, true, undefined, undefined, ['Maya']]);
+  const phone = await device();
+  const line = await phone.socket(maya, (await phone.ask('/ticket', maya)).json.ticket);
+  assert.equal(line.status, 101);
+  const code = access.joinCode('tailscale');
+
+  const press = switchOf(access);
+  assert.equal((await press({ home: true })).isHomeWaiting, true, 'not from the frame of an app');
+  network = { refused: 'unread' };
+  const failed = await press({ home: true }, { hasControls: true });
+  assert.deepEqual([failed.why, failed.isHomeWaiting, access.status().why], ['unread', true, undefined], 'it waits for another press, and this one hears why');
+  assert.equal((await access.renew()).notices, undefined, 'nothing to renew before it opens');
+  network = await NETWORK.readNetwork();
+  await press({ home: true }, { hasControls: true });
+  const opened = access.status();
+  assert.deepEqual([opened.isHomeWaiting, typeof opened.link, access.joinCode('tailscale')], [undefined, 'string', code]);
+  await joined(access.listening()!.port, 'Omar', 'Pixel', {}, access.joinCode());
+  const heard = new Promise(done => (line.socket.on('pong', () => done('goes on')), line.socket.on('close', () => done('ended'))));
+  line.socket.ping();
+  assert.equal(await comes(heard, 'the line over Tailscale answers'), 'goes on');
+
+  await access.away('stop');
+  access.close();
+  const last = await open({ ...NETWORK, folder: first.folder, isOn: false });
+  assert.equal(last.access.status().isOn, false, 'without Tailscale chosen a restart ends the room');
+});
+
+// Holds incantation C187.
+test('C187: a phone that stops the way it came by gets its answer first, and one at home stops it at once', async () => {
+  const { access, port, device } = await open();
+  await (await device()).join();
+  await joined(port, 'Omar', 'Pixel', {}, access.joinCode());
+  const idOf = (over: string) => access.status().phones.find(({ way }) => (way === 'tailscale') === (over === 'tailscale'))!.id;
+  const later: (() => unknown)[] = [];
+  const asPhone = (phone: string) => ({ hasControls: true, after: (act: () => unknown) => void later.push(act), phone });
+  const press = switchOf(access);
+  assert.equal((await press({ away: 'stop' }, asPhone(idOf('tailscale')))).isOn, true);
+  assert.deepEqual([later.length, access.status().away?.state], [1, 'up'], 'the answer is not out yet');
+  await later[0]!();
+  assert.equal(access.status().away, undefined);
+  await access.away({ name: NAME });
+  assert.ok(!('away' in (await press({ away: 'stop' }, asPhone(idOf('home'))))));
+  assert.equal(later.length, 1);
+});
+
+// Holds incantation C190.
+test('C190: the Tailscale name and its consent link are in no answer but to on, link and a page in a browser, in no log line, and in two files', async () => {
+  const { access, folder, counted, device } = await open();
+  await (await device()).join();
+  const calls = openPhoneCalls(access, () => true, (what, problem) => void counted.push(`${what} ${problem}`));
+  const said = async (phone: object) => (await calls.call({ client: 'claude-code' } as Caller, { phone, config: ownConfig() }, {}) as { text: string }).text;
+  for (const act of ['on', 'link']) {
+    const { away } = JSON.parse(await said({ [act]: true }));
+    assert.deepEqual(away, { state: 'up', name: NAME, link: access.status().away!.link, code: access.joinCode('tailscale') }, act);
+  }
+  const holding = filesOf(folder).filter(file => holds(readFileSync(join(folder, file), 'utf8'), NAME));
+  assert.deepEqual(holding, [TAILSCALE_FILE, 'phones.json']);
+  const answers = [await said({ status: true }), await said({ renew: true }), await said({ disconnect: { id: access.status().phones[0]!.id } })];
+  assert.deepEqual(access.status().phones, []);
+  answers.push(await said({ off: true }));
+  await access.on();
+  const erased = await said({ erase: true });
+  assert.deepEqual(JSON.parse(erased).away, { state: 'up' }, 'what stays public once was there');
+  for (const text of [...answers, erased, ...counted]) assert.ok(!holds(text, 'ts.net'), text);
+  assert.ok(!filesOf(folder).includes(TAILSCALE_FILE));
+  assert.ok(!(JSON.parse(await said({ erase: true })) as object).hasOwnProperty('away'), 'nobody had said yes');
+
+  // The file that says to the chat that the room is open.
+  const home = join(folder, 'home');
+  const shown = () => readFileSync(join(home, '.grimoire', 'incantation', 'run', 'network'), 'utf8');
+  const away: Away = { state: 'up', name: NAME };
+  writePhoneFile(home, { isOn: true, phones: [], away: { ...away, link: `https://${NAME}:1/` } });
+  assert.equal(shown(), '{"away":true}');
+  writePhoneFile(home, { isOn: true, phones: [], away: { state: 'starting' } });
+  assert.equal(shown(), '{}');
+
+  // Before the link a frame gets the state alone, whatever a person has to do.
+  for (const away of [{ state: 'enable', enable: 'https://login.tailscale.com/f/serve?node=n' }, { state: 'rights', command: 'sudo tailscale set --operator=maya' }, { state: 'ask', name: NAME }] satisfies Away[]) {
+    const press = switchOf({ ...access, status: () => ({ isOn: true, phones: [], away }) });
+    assert.deepEqual((await press({})).away, { state: away.state });
+    assert.deepEqual((await press({}, { hasControls: true })).away, away);
+  }
+});
+
+// Holds incantation C192.
+test("C192: a second host that starts while the first holds the room leaves the first one's route alone", async () => {
+  const first = await open();
+  const left = join(first.folder, 'tailscale-child.json');
+  writeFileSync(left, '{}');
+  const second = await open({ folder: first.folder, isOn: false });
+  assert.equal((await second.access.on()).why, 'host');
+  await second.access.away({ name: NAME });
+  await second.access.away('stop');
+  second.access.close();
+  assert.deepEqual([second.held.route.starts, second.held.route.looks, first.held.route.stops], [[], 0, 0]);
+  assert.ok(existsSync(left) && existsSync(join(first.folder, TAILSCALE_FILE)));
+  assert.equal(first.access.status().away?.state, 'up');
+  await first.access.off();
+  first.access.close();
+  await open({ folder: first.folder, isOn: false });
+  await until(() => !existsSync(left), 'a host alone ends what a killed one left');
+});
+
+// Holds incantation C192.
+test("C192: a host that runs already takes up the other host's yes and its stop when it turns the room on", async () => {
+  const one = await open({ isChosen: false });
+  await one.access.off();
+  const two = await open({ folder: one.folder });
+  await two.access.off();
+  await one.access.on();
+  await until(() => one.access.status().away?.state === 'up', "the other host's yes counts");
+  await one.access.off();
+  await two.access.away('stop');
+  await one.access.on();
+  assert.deepEqual([one.access.status().away, one.held.route.starts], [undefined, [NAME]]);
+  await one.access.off();
+
+  await two.access.on();
+  await two.access.away({ name: NAME });
+  await two.access.off();
+  assert.ok((await one.access.erase()).away, 'what this host never saw stays public too');
+});
+
+// Holds incantation C189.
+test('C189: a stop in the voice server ends the kept switch too, so a later yes there brings back no room that was turned off', async () => {
+  const service = { ...NETWORK, keepsSwitch: true };
+  const voice = { ...NETWORK, keepsSwitch: false };
+  const first = await open(service);
+  assert.ok(existsSync(join(first.folder, 'phone.on')));
+  first.access.close();
+  const other = await open({ ...voice, folder: first.folder });
+  await other.access.away('stop');
+  assert.ok(!existsSync(join(first.folder, 'phone.on')));
+  await other.access.away({ name: NAME });
+  other.access.close();
+  assert.equal((await open({ ...service, folder: first.folder, isOn: false })).access.status().isOn, false);
+});
+
+test('GRIM-505: a choice that cannot be deleted or saved leaves the way as it was, and the next press works', async () => {
+  const { access, folder, device, held } = await open();
+  const file = join(folder, TAILSCALE_FILE);
+  // A folder there stands for a file that another program holds.
+  const hold = () => (rmSync(file, { force: true }), mkdirSync(join(file, 'held'), { recursive: true }));
+  hold();
+  await assert.rejects(access.away('stop'));
+  rmSync(file, { recursive: true });
+  await access.away('stop');
+  hold();
+  await assert.rejects(access.away({ name: NAME }));
+  const { length } = held.route.starts;
+  await access.on();
+  assert.deepEqual([held.route.starts.length, access.status().away?.state], [length, 'ask'], 'a yes that is not kept opens nothing');
+  rmSync(file, { recursive: true });
+  await access.away({ name: NAME });
+  const phone = await device();
+  assert.equal((await phone.ask('/ticket', await phone.join())).status, 200);
 });

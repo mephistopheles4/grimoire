@@ -29,6 +29,9 @@ hands each request to a plain listener of the phone room on `127.0.0.1`.
 - **A code, a key and a ticket each count on one way.** A phone that joined at home joins once more over
   Tailscale. It then stays joined as by a name of the owner's own, on every system: until **Remove**,
   **Erase** or 90 days unused.
+- **The yes is kept with its name,** in `phone-tailscale.json`, for both programs that host the room, until
+  somebody stops that way or erases multiplayer. On macOS and Linux the Brigade service then keeps the room's switch too.
+  A restart opens the way over Tailscale alone there, since nobody said which home network the room may open on.
 - **Tailscale's words on who its user is are not read.** Joining stays by the code.
 - **Never open to the internet.** No route starts on 8443 or 10000, the ports of those a person can set
   that Tailscale can open to it.

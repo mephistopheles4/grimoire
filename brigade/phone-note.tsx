@@ -1,7 +1,7 @@
 import type { EngineInterface, On, Timer } from 'claude-code'
 
 import {
-  homeFrom, phoneFile, phoneLink,
+  homeFrom, isPhoneOpen, phoneFile,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
 import {
@@ -51,7 +51,7 @@ async function readSwitch($: EngineInterface, home: string) {
   else if (!hasRead) isNoted = true
   hasRead = true
   // Once for each `on`, when it first listens: a room that closed and listens again, as after a trip, is no news.
-  if (isNoted || phoneLink(raw) === undefined) return
+  if (isNoted || !isPhoneOpen(raw)) return
   isNoted = true
   if (!relayBound() || Number(await $.clock.now()) - typedOnAt < TYPED_MS) return
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: `Brigade (plugin note): ${ON_NOTE}` }] } })

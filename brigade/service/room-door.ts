@@ -27,6 +27,7 @@ import type { Notice, OwnNameOptions } from './phone-own-name.ts'
 import { samePlace } from './phone-place.ts'
 import type { Place } from './phone-place.ts'
 import { isUpgradeKey } from './sound-socket.ts'
+import { endLeftRoute, openTailscale } from './tailscale.ts'
 import { bodyOf, parsed, reply, replyJson } from './web-answers.ts'
 import { OWN_NAME_SAYS, OWNER_NAME_SAYS, PHONE_HOST_SAYS, PHONE_SAYS } from './words.ts'
 
@@ -117,21 +118,21 @@ export type DoorOptions = {
   limits?: { handshakeMs?: number; headersMs?: number; perAddress?: number; socketsPerAddress?: number; wrongCodes?: number }
   /**
    * Whether the switch is kept in `phone.on`, as the service keeps it. The voice server of Codex or Antigravity keeps it in
-   * memory alone: it never reads, writes or deletes that file, and starts with the room off (docs/spec/incantation/03-modules.md).
+   * memory alone: it never reads or writes that file, and starts with the room off (docs/spec/incantation/03-modules.md).
+   * With `oneNetwork` it is kept there only while the way in over Tailscale is chosen, and brings that way back alone. Either
+   * host then deletes it with the choice.
    */
   keepsSwitch?: boolean
   /**
    * Holds the room to the network that `on` found (docs/adr/0086), where no system marks a network Private. The switch,
-   * the place and the certificate are then in memory alone, and the end of this process ends the room as `off` does.
+   * the place and the certificate are then in memory alone, and the end of this process ends the room as `off` does, but for
+   * the way in over Tailscale, which opens on no network (docs/adr/0104).
    */
   oneNetwork?: boolean
   /** Here for the tests: whom the certificate of the owner's own name must lead to, and where that name leads. */
   ownName?: Pick<OwnNameOptions, 'roots' | 'lookup'>
-  /**
-   * The way in over Tailscale, at this computer's name there. Here for the tests, until a person can choose it. `opened` hears
-   * the port on 127.0.0.1 that Tailscale is to hand its requests to, and `arrives` knows Brigade's own visit (./tailscale.ts).
-   */
-  away?: { name: string; opened?(inside: number): void; arrives?(path: string | undefined): boolean }
+  /** Here for the tests: what keeps the route up over Tailscale. */
+  tailscale?: typeof openTailscale
   /** The lock that keeps one room on a computer (docs/spec/incantation/03-modules.md). With none, `phone-host.lock` in `folder`. */
   lock?: HostLock
   /** Why another host's lock refuses this one's commands: the service's words, or the voice server's. */
@@ -194,9 +195,9 @@ export type PhoneAccess = {
   /** Off, and nothing of the feature stays: phones, the owner's display name, certificate and switch (S6.5). */
   erase(): Promise<PhoneStatus>
   status(): PhoneStatus
-  /** The way in over Tailscale: `look` checks it again, `stop` ends it, and `name` is the person's yes to that name. */
-  away(change: 'look' | 'stop' | { name: string }): Promise<PhoneStatus>
-  /** Opens the home link that a restart closed, on the network of now. */
+  /** The way in over Tailscale: `look` checks it, for a press; `again` does so for an open page's timer, and only until a stop; `stop` ends it; and `name` is the person's yes to that name. */
+  away(change: 'look' | 'again' | 'stop' | { name: string }): Promise<PhoneStatus>
+  /** Opens the home link that a restart closed, on the network of now. The other way's phones keep their lines. When it can't open, it goes on waiting, and this answer alone says why. */
   openHome(): Promise<PhoneStatus>
   /** Ends all that phone holds and makes a new join code, also when the list can't be saved: the status then marks the phone, and a second call tries again. */
   disconnect(id: string): boolean
@@ -221,6 +222,8 @@ export const KEY_HEADER = 'x-grimoire-phone'
 const SWITCH_FILE = 'phone.on'
 /** What the switch file holds. That it is there is the switch: this service reads no more of it, and the one before it wants this word. */
 const SWITCH_MARK = 'brigade\n'
+/** The Tailscale name that a person said yes to. That it is there is the choice of that way in, for both hosts. */
+export const TAILSCALE_FILE = 'phone-tailscale.json'
 
 /** On the name's own answers alone: from the first good visit a browser offers no way past a warning for that name. */
 const STRICT = 'max-age=7776000'
@@ -459,21 +462,27 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   const store: PhoneStore = openPhoneStore(folder)
   const switchFile = join(folder, SWITCH_FILE)
   const oneNetwork = options.oneNetwork ?? false
-  const keepsSwitch = !oneNetwork && (options.keepsSwitch ?? true)
+  const keepsSwitch = options.keepsSwitch ?? true
+  const choiceFile = join(folder, TAILSCALE_FILE)
   const lock = options.lock ?? openHostLock(folder)
   const hostSays = options.hostSays ?? PHONE_HOST_SAYS.voice
   /** Whether this process held the lock at the last look: a new take reads the store afresh (docs/spec/incantation/03-modules.md). */
   let wasHolder = false
 
   const newCode = options.newCode ?? makeJoinCode
-  /** The second way in, until it is stopped. */
-  let awayAt = options.away
+  /** The name that a person said yes to, while the way in over Tailscale is chosen. */
+  let chosen = readChoice()
+  const route = (options.tailscale ?? openTailscale)({ folder, port, changed: () => void (isClosed || changed()) })
+  /** The end of the last route, and of the listener it led to. */
+  let routeEnd: Promise<void> = Promise.resolve()
 
-  let isOn = keepsSwitch && existsSync(switchFile)
+  let isOn = keepsSwitch && existsSync(switchFile) && (!oneNetwork || chosen !== undefined)
+  /** The home way stays closed after a restart, until somebody opens it: nobody has said which network it may open on. */
+  let isHomeWaiting = oneNetwork && isOn
   /** The join code, in memory only: a new one at each `on`, and at each start with the switch on. */
   let code: string | undefined = isOn ? newCode() : undefined
-  /** The second way's own, made and ended with the home one: a code counts only on the way that its link uses. */
-  let awayCode: string | undefined = isOn && awayAt ? newCode() : undefined
+  /** That of the way over Tailscale, made as it opens and at each `on`: a code counts only on the way that its link uses. */
+  let awayCode: string | undefined
   let isClosed = false
   let why: Why | undefined
   /** Why this computer's own certificate serves nobody, while the owner's own name may keep the room open. */
@@ -555,7 +564,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
 
   /** Tailscale writes the caller's address itself, over anything the caller sent. */
   function askedAway({ headers }: IncomingMessage): Asked | undefined {
-    return awayAt && { by: { byName: awayAt.name, over: 'tailscale' }, hosts: [`${awayAt.name}:${port}`], address: String(headers['x-forwarded-for'] ?? '') }
+    return chosen === undefined ? undefined : { by: { byName: chosen, over: 'tailscale' }, hosts: [`${chosen}:${port}`], address: String(headers['x-forwarded-for'] ?? '') }
   }
 
   /** Has each room do its part of an end. One that fails keeps no other from its own. */
@@ -589,7 +598,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
 
   /** The phones that joined by that way. */
   const idsOn = (way: WayIn): string[] => store.list().filter(({ over = 'home' }) => over === way.over).map(({ id }) => id)
-  const isOpen = (way: WayIn) => isOn && !way.isEnding
+  const isOpen = (way: WayIn) => isOn && !way.isEnding && way.server !== undefined
 
   /** Ends the tickets of these phones, or all of them when left out. */
   function endTickets(ids?: readonly string[]): void {
@@ -611,7 +620,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   function shut(way: WayIn, reason: string): void {
     if (!way.server) return
     counted(way === home ? `room: ${reason}` : `room away: ${reason}`)
-    way.server.close()
+    if (way === home) way.server.close()
     way.server.closeAllConnections()
     for (const socket of way.connections) socket.destroy()
     way.connections.clear()
@@ -628,22 +637,55 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     hosts = []
   }
 
+  /** Closes the way in over Tailscale. Its listener stays, and lets nobody in, until the route is gone: else the route could lead to another program's port. */
+  function stopAway(reason: string): void {
+    const { server } = away
+    shut(away, reason)
+    routeEnd = Promise.all([routeEnd, route.stop().catch(problem => failed('phone way', problem))]).then(() => {
+      server?.close()
+      server?.closeAllConnections()
+    })
+  }
+
   /** Closes every way in. */
   function stopAll(reason: string): void {
-    shut(away, reason)
+    stopAway(reason)
     stop(reason)
   }
 
-  /** Opens the way in over Tailscale, whatever network the computer is on: it listens on 127.0.0.1 alone. */
+  /** Opens the way in over Tailscale, once it is chosen, whatever network the computer is on: it listens on 127.0.0.1 alone. */
   async function openAway(): Promise<void> {
-    if (!awayAt || away.server) return
+    if (chosen === undefined) return away.server && stopAway('off')
     try {
-      away.server = await listenAway()
+      away.server ??= await listenAway()
     } catch (problem) {
       return failed('phone way', problem)
     }
-    if (isClosed || !isOn) return shut(away, 'off')
-    awayAt.opened?.((away.server.address() as AddressInfo).port)
+    if (isClosed || !isOn) return stopAway('off')
+    awayCode ??= newCode()
+    route.start({ inside: (away.server.address() as AddressInfo).port, name: chosen })
+  }
+
+  function readChoice(): string | undefined {
+    try {
+      const { name } = JSON.parse(readFileSync(choiceFile, 'utf8')) as { name?: unknown }
+      return typeof name === 'string' && name !== '' ? name : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  /** Keeps the yes with the name it was for, or forgets it. */
+  function choose(name: string | undefined): void {
+    if (name === undefined) rmSync(choiceFile, { force: true })
+    else {
+      mkdirSync(folder, { recursive: true })
+      const next = `${choiceFile}.${process.pid}.tmp`
+      writeFileSync(next, JSON.stringify({ name }))
+      renameSync(next, choiceFile)
+    }
+    chosen = name
+    awayCode = undefined
   }
 
   /** Gives up the place and its certificate: what was made for one `on` serves no other. */
@@ -756,8 +798,11 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       // Where the room ends with its host, the phones that joined by its address go with it.
       if (oneNetwork) forgetPhones()
       wasHolder = true
+      chosen = readChoice()
+      saveSwitch()
     }
     await openAway()
+    if (isHomeWaiting) return void (why = undefined)
     await own.check()
     settleWay()
     // A sleep since the check began has closed the room and asked for a check of its own.
@@ -832,6 +877,8 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   }, options.lookMs ?? LOOK_MS)
   rechecks.unref()
   looks.unref()
+  // Another host's route is its own.
+  if (!lock.elsewhere()) void inTurn(() => endLeftRoute(folder)).catch(problem => failed('phone way', problem))
   if (isOn) void recheck()
 
   /** The name's certificate for the name, and the server's own for any other. An empty answer would give the server's own, so a name with none is an error. */
@@ -988,7 +1035,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       return void request.socket.destroy()
     }
     if (from.by.byName !== undefined) response.setHeader('Strict-Transport-Security', STRICT)
-    if (way === away && awayAt?.arrives?.(request.url)) return reply(response, 204)
+    if (way === away && route.arrives(request.url)) return reply(response, 204)
     // A website can point a name of its own at this computer.
     if (host === undefined || !from.hosts.includes(host)) return refuse(response, 403, 'host')
     if (way === away) {
@@ -1056,7 +1103,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       return replyJson(response, { refused: PHONE_SAYS.tries })
     }
     const given = codeOf(typed)
-    const wanted = way === away ? awayCode : asked?.by.byName === linkName ? code : undefined
+    const wanted = way === away ? away.server && awayCode : asked?.by.byName === linkName ? code : undefined
     if (wanted === undefined || given === undefined || !asked || !same(sha(given), sha(wanted))) {
       if (tried) tried.count += 1
       else wrongCodes.set(from, { count: 1, since: at })
@@ -1119,6 +1166,13 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
 
   const renewalNotices = (): Notice[] => (!hasFailedRenewal ? [] : [home.server && cert && !selfWhy ? OWN_NAME_SAYS.kept : oneNetwork && !kept ? OWN_NAME_SAYS.placeless : OWN_NAME_SAYS.unmade])
 
+  /** The way in over Tailscale as a page shows it: nothing before somebody chose it or looked, or while the room is off or another host's. */
+  function awayNow(): PhoneStatus['away'] {
+    if (!isOn || !wasHolder) return undefined
+    const seen = route.away() ?? (chosen === undefined ? undefined : { state: 'starting' as const })
+    return seen && { ...seen, ...(away.server && (seen.state === 'up' || seen.state === 'unseen') ? { link: `https://${chosen}:${port}/` } : {}) }
+  }
+
   function status(): PhoneStatus {
     // The certificate can have ended since the last check.
     settleWay()
@@ -1131,12 +1185,15 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     const link = !home.server || !at ? undefined : isByName ? `https://${linkName}:${port}/` : hosts.length > 0 ? `https://${at.address}:${port}/` : undefined
     // The room is open by the name alone, and the name does not lead here.
     const shownWhy = why ?? (home.server && !link ? selfWhy : undefined)
+    const awayStatus = awayNow()
     const notices = [...renewalNotices(), ...own.notices(), ...(link && selfWhy ? [OWN_NAME_SAYS.address] : [])]
     return {
       isOn,
       ...(oneNetwork ? { oneNetwork } : {}),
       ...(link ? { link } : {}),
-      ...(isOn && shownWhy ? { why: shownWhy } : {}),
+      ...(isOn && shownWhy && (!isHomeWaiting || shownWhy === 'host') ? { why: shownWhy } : {}),
+      ...(isOn && isHomeWaiting ? { isHomeWaiting: true as const } : {}),
+      ...(awayStatus ? { away: awayStatus } : {}),
       ...(ownName === undefined ? {} : { ownName, ...(link ? (isByName ? { certificate: 'name' as const } : { certificate: own.context() ? ('elsewhere' as const) : ('fallback' as const) }) : {}) }),
       ...(isOn && notices.length > 0 ? { notices } : {}),
       ...(cert ? { endsAt: cert.endsAt, sha256: cert.sha256 } : {}),
@@ -1146,16 +1203,40 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   }
 
   function setSwitch(wanted: boolean): void {
+    // The other host may have changed the choice since this one last held the lock.
+    if (!wasHolder) chosen = readChoice()
     isOn = wanted
     if (wanted) roomMark = randomBytes(8)
     code = wanted ? newCode() : undefined
-    awayCode = wanted && awayAt ? newCode() : undefined
-    if (!keepsSwitch) return
-    if (wanted) {
+    awayCode = undefined
+    isHomeWaiting = false
+    saveSwitch()
+  }
+
+  /** Keeps the switch as it is now, where it is kept. With `oneNetwork` the file is no word of ours before Tailscale is chosen. */
+  function saveSwitch(): void {
+    if (!keepsSwitch || (oneNetwork && chosen === undefined)) return
+    if (isOn) {
       mkdirSync(folder, { recursive: true })
       writeFileSync(switchFile, SWITCH_MARK)
     } else rmSync(switchFile, { force: true })
   }
+
+  /** Ends the choice of Tailscale, and with `oneNetwork` the kept switch that hung on it, whichever host ends it: else a later yes would bring a room back that was turned off. */
+  function unchoose(): void {
+    if (chosen !== undefined && oneNetwork) rmSync(switchFile, { force: true })
+    choose(undefined)
+  }
+
+  /** Opens the home way on the network of now: a press reads it again, also when the room is open. */
+  async function openHomeNow(): Promise<void> {
+    readAt = -Infinity
+    await check(oneNetwork ? await placeForOn() : undefined)
+    changed()
+  }
+
+  /** Whether this host has the room open, so that Tailscale's command may run for it. */
+  const isHosting = () => isOn && !isClosed && wasHolder
 
   /** Lets the lock go, so the other host may open its room. */
   function letGo(): void {
@@ -1191,10 +1272,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
         if (lock.elsewhere()) return { ...status(), why: 'host' as const }
         hasSlept()
         setSwitch(true)
-        // A press reads the network again, also when the room is open.
-        readAt = -Infinity
-        await check(oneNetwork ? await placeForOn() : undefined)
-        changed()
+        await openHomeNow()
         return status()
       })
       if (!opened.isOn || opened.why === 'host') return opened
@@ -1207,6 +1285,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
         setSwitch(false)
         await tellClosed()
         stopAll('off')
+        await routeEnd
         why = undefined
         if (oneNetwork) forgetPlace()
         // Where the room holds to one network, no pairing by its address is kept (docs/adr/0086).
@@ -1227,6 +1306,8 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
           if (oneNetwork) {
             // For the place that is kept, wherever the computer is now.
             if (!kept && !isOn) return { ...status(), notices: [OWN_NAME_SAYS.none] }
+            // The home way makes a new certificate as it opens.
+            if (isHomeWaiting) return status()
             isMade = kept !== undefined && (await certificate.make({ address: kept.address }))
           } else {
             const network = await networkNow()
@@ -1249,34 +1330,74 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       inTurn(async () => {
         // The answer says that the files of a name stay, also when the room was never on.
         own.read()
+        // The name stays public, so the answer says that there was one, also when the other host took the yes.
+        if (!wasHolder) chosen = readChoice()
+        const was = chosen === undefined ? undefined : { state: awayNow()?.state ?? ('stopped' as const) }
         setSwitch(false)
         await tellClosed()
         stopAll('erase')
+        await routeEnd
         why = undefined
         cert = undefined
         hasFailedRenewal = false
-        if (mayWrite()) store.erase()
+        if (mayWrite()) {
+          store.erase()
+          unchoose()
+        }
         // In memory it is this host's own, whoever holds the lock; Windows' is in files that both hosts use.
         if (oneNetwork) forgetPlace()
         else if (mayWrite()) certificate.erase()
         letGo()
         changed()
-        return status()
+        return { ...status(), ...(was ? { away: was } : {}) }
       }),
     status,
-    away: change =>
-      inTurn(async () => {
-        if (change !== 'stop' || !awayAt) return status()
-        awayCode = undefined
-        away.isEnding = true
-        await tellClosed(away)
-        shut(away, 'stop')
-        away.isEnding = false
-        awayAt = undefined
+    async away(change) {
+      if (change === 'stop') {
+        return inTurn(async () => {
+          if (!mayWrite()) return status()
+          away.isEnding = true
+          try {
+            if (away.server) await tellClosed(away)
+            stopAway('stop')
+            unchoose()
+          } finally {
+            away.isEnding = false
+          }
+          await routeEnd
+          changed()
+          return status()
+        })
+      }
+      if (!isHosting()) return status()
+      if (change === 'again' && route.away() === undefined) return status()
+      if (change === 'look' || change === 'again') return await route.look(), status()
+      const known = route.away()
+      const seen = known?.state === 'ask' ? known : await route.look()
+      return inTurn(async () => {
+        // The yes is to the name that Tailscale gives now, and to no other.
+        if (!isHosting() || seen.state !== 'ask' || seen.name !== change.name) return status()
+        choose(change.name)
+        saveSwitch()
+        await openAway()
         changed()
         return status()
-      }),
-    openHome: async () => status(),
+      })
+    },
+    async openHome() {
+      const pressed = await inTurn(async () => {
+        if (!isHosting() || !isHomeWaiting) return {}
+        hasSlept()
+        isHomeWaiting = false
+        await openHomeNow()
+        if (home.server) return { isOpen: true }
+        // It waits for the next press, and this one hears why. Off and on again would cut the phones of the other way.
+        isHomeWaiting = true
+        return why ? { why } : {}
+      })
+      if ('isOpen' in pressed) await own.settled()
+      return { ...status(), ...('why' in pressed ? pressed : {}) }
+    },
     ownerName: () => store.owner(),
     setOwnerName(typed) {
       // An empty name clears it; one with no letter or digit, such as `---`, is no name people can read.

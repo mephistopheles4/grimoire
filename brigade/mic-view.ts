@@ -363,6 +363,16 @@ export function phoneLink(text: unknown): string | undefined {
   }
 }
 
+/** Whether that file says that phones can come in, at home or over Tailscale, whose link it never holds. */
+export function isPhoneOpen(text: unknown): boolean {
+  if (phoneLink(text) !== undefined) return true
+  try {
+    return typeof text === 'string' && text.length <= 200 && (JSON.parse(text) as { away?: unknown } | null)?.away === true
+  } catch {
+    return false
+  }
+}
+
 /** Why nothing listens, in the reply's words (S4.4, S5.4, S5.5). */
 export const PHONE_WHY_SAYS: { [why in PhoneWhy]: string } = {
   public: 'This network is not marked Private in Windows, so nothing listens. Mark it Private in Windows settings, or use another network.',

@@ -221,13 +221,13 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C71.** On macOS and Linux a phone from outside the network's range, as over a VPN, reaches the phone room's page and joins with the code, and without the code it is turned away.
 
-**C72.** On macOS and Linux no file holds the phone room's key, its certificate, its switch or a detail of the router, and no phone that joined by address and no `run/network` of it stays after its host ends or at the start after a crash.
+**C72.** On macOS and Linux no file holds the phone room's key, its certificate or a detail of the router, and none holds its switch but while the way in over Tailscale is chosen (C189). No phone that joined by address and no `run/network` of it stays after its host ends or at the start after a crash.
 
 **C73.** The Brigade service and the voice server hold the phone room to one network on macOS and Linux and not on Windows; there the popup warns while the switch is off and the reply to `/incantation phone on` warns when the room opens, and no answer names the interface, the router or its hardware address.
 
 **C74.** The chat that holds voice gets the note that multiplayer is on once for each time it is turned on, however often the room closes and listens again.
 
-**C85.** While multiplayer is on, the Claude Code mod draws nothing above the prompt for it. The page's popup shows the join address, who has joined and why nothing listens, and, before anyone joins, what to answer a firewall that asks about Node. `run/network` holds the link alone, by address or by the owner's own name for the room (C140), with no name of a person.
+**C85.** While multiplayer is on, the Claude Code mod draws nothing above the prompt for it. The page's popup shows the join address, who has joined and why nothing listens, and, before anyone joins, what to answer a firewall that asks about Node. `run/network` holds the link alone, by address or by the owner's own name for the room (C140), with no name of a person. While only the way in over Tailscale is open it says that a way is open, and not its name (C190).
 
 **C86.** On a joined phone, a sound socket that closes with nobody ending it is opened again with no press, after 1, 2, 4 and 8 seconds and then every 15, and at once when the browser is online or the page is in front again. With the mic open the same stream is taken again and nothing it heard in between is sent; after 2 minutes without a line the mic is closed.
 
@@ -247,7 +247,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C94.** On Windows every joined phone stays joined after `off` and `on`, and after an update from any older version, until 90 days unused, in both hosts. The reply to `off` says how many stay paired. A list of joined phones that does not read is set aside, and the status, `/incantation phones` and the popup say so and what to do. A saved phone whose name is refused now stays joined too, under the name of a phone that gave none, and the refused name is never shown (GRIM-735). A phone that an older version marked as the owner's takes the computer's display name once; with none set, its own name becomes that name. The cookie half of a phone's key lasts 90 days and is sent again with each ticket.
 
-**C113.** Every page in a browser, a joined phone's included, renews the certificate and erases what multiplayer keeps, in each app and on every system. The page in an app's frame draws neither, and the voice server refuses each from it with the way to the browser page. Both are under **About this room**; when the certificate is why nobody can join, or needs renewing, **Renew certificate** stands beside that line instead (GRIM-789). Erase asks once more. On a phone the answer goes out before the act, because off, renew and erase end its line. The page says that the certificate was renewed only when the room has a new one. The joined phones show with **Remove** while the room is off too.
+**C113.** Every page in a browser, a joined phone's included, renews the certificate and erases what multiplayer keeps, in each app and on every system. The page in an app's frame draws neither, and the voice server refuses each from it with the way to the browser page, and what sets up Tailscale too (C187). Both are under **About this room**; when the certificate is why nobody can join, or needs renewing, **Renew certificate** stands beside that line instead (GRIM-789). Erase asks once more. On a phone the answer goes out before the act, because off, renew and erase end its line. The page says that the certificate was renewed only when the room has a new one. The joined phones show with **Remove** while the room is off too.
 
 **C164.** A certificate renewal that fails says so, with the next step, and says when the old one is still in use (GRIM-833): in the popup of every page while the room is on, a phone's once it is loaded again, at the top of the Brigade page, in the replies to the typed commands, and in one line of the log. It says so until a certificate is made, an erase, or a restart of the room's host. Where the room holds to one network, a renewal typed while it is off is told that nothing was renewed.
 
@@ -267,6 +267,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C178.** Removing a phone ends its connections and its tickets, refuses its key and makes a new join code, whether or not the list of phones can be saved. While it can't be, the popup and `/incantation phones` keep the phone's row, say that the removal is not saved and what to do, and count it as no joined phone. Removing it again tries the save again, and any later save of the list completes it. Until one does, the phone can come back: at a restart, at the next voice in Codex or Antigravity, or in the other host's room.
 
+**C179.** Until somebody chooses Tailscale, the room asks nothing of it: no command of it runs, and the room's link, status and files are those of a room without it.
+
 **C180.** Over the person's own Tailscale network a phone joins, calls, opens a sound socket and comes back with its key, also after a restart of the room. The room keeps the phone's own Tailscale address, and no page shows it. Each answer there but the one that opens a socket, a refusal too, tells the browser to refuse the name without a valid certificate for 90 days.
 
 **C181.** What listens for Tailscale refuses a request or an upgrade before it reads a body when its `Host` is not this computer's Tailscale name with the room's port, when it does not carry exactly one address of its caller, or when it came from the internet. Each kind is counted by a word of its own.
@@ -277,9 +279,19 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C184.** A join code, a key or a ticket of one way into the phone room opens nothing on the other, also where the name of the owner's own is this computer's Tailscale name.
 
+**C185.** The route over the person's own Tailscale network ends when the room is turned off, when that way is stopped, when multiplayer is erased, and with the program that hosts the room.
+
 **C186.** The route over the person's own Tailscale network never starts on port 8443 or 10000, which Tailscale can open to the internet, nor over a port that another of its routes uses. The state says which of the two it is, and the other route goes on.
 
-**C188.** The phone room can hold two ways in, each with its own listener and join code. Closing one ends the lines of its own phones alone: the other way's phones keep their sound, mic and waiting calls. When a way is stopped while the room stays on, its pages hear that the room closed. The second way is the one over Tailscale, and nothing a person can press opens it yet.
+**C187.** The way in over Tailscale opens only at a yes to the exact name that Tailscale gives this computer then, and a new name asks again. The yes, a stop, a look and the press that opens the home way count from a page in a browser, a joined phone's included. A model's call has none of them, and an app's frame is refused. The look of an open page's timer asks nothing before a press or after a stop. Nothing runs while the room is off.
+
+**C188.** The phone room can hold two ways in, each with its own listener and join code. Closing one ends the lines of its own phones alone: the other way's phones keep their sound, mic and waiting calls. When a way is stopped while the room stays on, its pages hear that the room closed. The second way is the one over Tailscale, which opens at a yes to its name (C187).
+
+**C189.** On macOS and Linux, with Tailscale chosen, a restart of the Brigade service brings back the way in over Tailscale alone, and the status says that the home way waits. Opening that one cuts no phone that came over Tailscale, and when it can't open the press says why and it goes on waiting. Without Tailscale chosen a restart ends the room.
+
+**C190.** Only the answers to `on` and `link` and a page shown to a person hold this computer's Tailscale name. Every other answer to the mod holds the state of that way alone, and the answer to `erase` the state it had. No log line holds the name, and of the room's files only `phone-tailscale.json` and `phones.json` do, with `phones.json.bad` when that list can't be read. An app's frame gets neither Tailscale's consent link nor the command to run, and the name only with the link that joins.
+
+**C192.** A host that starts while another holds the phone room leaves the other's route over Tailscale alone, with its choice and its record of the running command. A host alone ends the command that a killed one left.
 
 **C99.** No file or log that Grimoire writes holds the join code. The replies to `on` and `link`, and to `/brigade` and `/incantation browser` over Remote Control, hold the link, so the chat's transcript does too, and the note in the conversation holds none. A model's own call of the switch is refused, and its look at the room gets neither the address nor the code; a page shown to a person gets both, in an app's frame too.
 
