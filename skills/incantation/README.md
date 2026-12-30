@@ -359,8 +359,8 @@ or Linux by hand.
 
 **Multiplayer voice** lets phones join your voice chat from a browser. Press the
 QR button on the Incantation page and turn the switch on, or in Claude Code type
-`/incantation phone on`. Then scan the QR code with a phone on the same Wi-Fi or its VPN, go
-past the certificate warning and press **Join**; the names are optional. The same link stands
+`/incantation phone on`. Then scan the QR code of the link at home with a phone on the same Wi-Fi or its VPN, go
+past the certificate warning and press **Join**; the names are optional. On a Tailscale link, never go past a warning. The same link stands
 under the QR code, with **Copy** beside it on a page in a browser.
 
 **Anyone who joins can do everything you can.** Whoever has the link and can reach
@@ -378,7 +378,7 @@ model's provider as text.
 
 **Away from home** there are two ways. With Tailscale on the computer and the phone, press **Use away from home** in
 the popup: there is no router to set up and no certificate warning, and the way at home stays as it is.
-[Brigade on your phone, away from home](../../docs/phone-away-from-home.md) has the steps, what it makes public and how to stop. The other way
+[Brigade on your phone, away from home](../../docs/phone-away-from-home.md) has the steps, what it makes public and how to stop. Nobody has tried it on a real phone yet. The other way
 is a VPN into your home network, if you have one.
 
 In Claude Code, `/incantation phone on` also works over Remote Control, so you can
@@ -388,8 +388,8 @@ that joins. The link is then in the chat, so claude.ai and your model's provider
 `/incantation browser` gives the same link once multiplayer is on, and **Start listening** on
 the phone then starts voice in that chat.
 
-This table is for the link at home. The Tailscale link works the same on all three systems: it comes back after a restart, its phones stay
-joined, and it opens nothing on the network you are on.
+This table is for the link at home. The Tailscale link is built to work the same on all three systems: in Claude Code it comes back after a
+restart, its phones stay joined, and it opens nothing on the network you are on.
 
 | | Windows | macOS and Linux |
 |---|---|---|
@@ -431,7 +431,8 @@ nobody joins with it alone.
   the icon again with **Open as Web App** turned off.
 - **If the browser says that it can't reach the page,** the room is off, the computer is off or asleep, or
   your phone is not on the home network or its VPN. For an icon added over Tailscale, turn Tailscale on on the phone.
-- **When the computer gets a new address,** the icons lead nowhere. Join again and add new ones.
+- **When the computer gets a new address,** the icons added at home lead nowhere. An icon added over Tailscale does when the computer's Tailscale
+  name changes. Join again and add new ones.
 - **If you installed Brigade before Incantation had an icon,** Chrome on Android says on the voice page that
   the app is already installed. Remove Brigade from the phone, but keep the site's data if the phone asks, so that the phone
   stays joined. Then install both. On an iPhone, add Incantation beside Brigade.

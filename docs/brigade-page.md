@@ -284,7 +284,7 @@ anywhere: see [Brigade on your phone, away from home](phone-away-from-home.md).
 - **From the computer:** press **Phone room** on the page and turn it on. Scan the QR code, or press **Copy** and send
   the link under it. The Codex and the Antigravity app show both too.
 - **Away from the computer:** type `/brigade` in a Claude Code lead over Remote Control. While the room is on, the answer
-  is the same link, with the Tailscale one first when it is up. While it is off, type `/incantation phone on` first. The link is in the chat, so
+  is the same link. When the Tailscale link is up, it comes first. While the room is off, type `/incantation phone on` first. The link is in the chat, so
   claude.ai and your model's provider get it.
 - **On the phone:** press **Join**. The names are optional.
 
