@@ -45,11 +45,11 @@ function kitchen(t: TestContext, more: Partial<NewLeadsOptions> = {}) {
   const looks: string[] = [];
   const used = [{ folder: harbor, at: 1 }, { folder: stranger, at: 3 }, { folder: lantern, at: 2 }, { folder: join(root, 'gone'), at: 4 }, { folder: harbor, at: 0 }];
   const opened: string[] = [];
-  const says: { refusal?: string; run?: string } = {};
+  const says: { refusal?: string; run?: string; slow?: number } = {};
   const leads = openNewLeads({
     folder: own, home: join(root, 'home'), asks, isLeading, failed: (...given) => failed.push(given), hasGrimoire: () => true,
     claude: {
-      refusal: async folder => (looked.push(folder), says.refusal),
+      refusal: async folder => (looked.push(folder), t.mock.timers.tick(says.slow ?? 0), says.refusal),
       trusts: folder => (looks.push(folder), trusted.has(folder)),
       run: (cwd, session) => (says.run === undefined ? { program: 'claude', args: ['--session-id', session], cwd, env: {} } : { refused: says.run }),
     },
@@ -291,6 +291,17 @@ test('GRIM-859: an opener that fails gives the command, is told of by its code a
   await until(() => opened.length === 2, 'the next window is asked for');
   assert.ok(k.claim(opened[1]).holder);
   assert.deepEqual(await next, { state: 'open' });
+});
+
+// Holds brigade-panel C214.
+test('GRIM-859: the 20 seconds count from the press, so a slow look at the version still leaves the page its answer', async t => {
+  const k = kitchen(t);
+  const [{ key }] = await k.keys();
+  k.says.slow = 15_000;
+  const answer = k.leads.start(k.page, { folder: key }, {});
+  await until(() => k.opened.length === 1, 'a window is asked for');
+  k.pass(5_000);
+  assert.ok('command' in (await answer));
 });
 
 // Holds brigade-panel C215.
