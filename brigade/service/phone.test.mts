@@ -1479,10 +1479,10 @@ const waitFor = (check: () => unknown, what: string) => wait(check, what);
 /** A call of a page's tool. */
 type Call = { tool: string | number | undefined; inputs?: Record<string, unknown> };
 type Phone = Awaited<ReturnType<typeof phoneWithSocket>>;
-/** A joined phone with its socket open, on `/socket` or `/listen`, reading what the service sends it. `keys` opens another socket for a phone joined already, and `host` is where its page is. */
-async function phoneWithSocket(port: number, person?: string, phone?: string, { path = '/socket', keys: given, host = `${ADDRESS}:${port}` }: { path?: string; keys?: Keys; host?: string } = {}) {
+/** A joined phone with its socket open, on `/socket` or `/listen`, reading what the service sends it. `keys` opens another socket for a phone joined already, and `host` is where its page is, with the join `code` of that way in. */
+async function phoneWithSocket(port: number, person?: string, phone?: string, { path = '/socket', keys: given, host = `${ADDRESS}:${port}`, code }: { path?: string; keys?: Keys; host?: string; code?: string } = {}) {
   const headers = { Host: host, Origin: `https://${host}` };
-  const keys = given ?? await joined(port, person, phone, headers);
+  const keys = given ?? await joined(port, person, phone, headers, code);
   const { json } = await ask(port, '/ticket', { ...keys, headers });
   const socket = await new Promise<tls.TLSSocket>((done, failed) => {
     const s = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` }, () => {
@@ -2605,8 +2605,10 @@ test("C188: closing one way into the phone room leaves the other way's phones, s
     const awayPort = await freePort();
     /** The calls of the Brigade page that wait, by their phone's id, and those that the room ended. */
     const [waiting, ended]: [string[], string[]] = [[], []];
+    let codes = 0;
     const { access, port, held } = await serve({
       home,
+      newCode: () => `ABCD-EFG${'ABCDEFGHJK'[codes++]}`,
       away: { name, address: ADDRESS, port: awayPort, tls: { cert: CERT.cert, key: CERT.key } },
       brigade: {
         page: { html: '', policy: '' },
@@ -2616,17 +2618,24 @@ test("C188: closing one way into the phone room leaves the other way's phones, s
         }),
       },
     });
-    const arrives = async (person: string, at: number, host: string) => {
-      const phone = await phoneWithSocket(at, person, 'Pixel', { host });
+    const arrives = async (person: string, at: number, host: string, code: string | undefined, others: string | undefined) => {
+      const headers = { Host: host, Origin: `https://${host}` };
+      assert.deepEqual((await ask(at, '/join', { headers, body: JSON.stringify({ person, phone: 'Pixel', code: others }) })).json, { refused: PHONE_SAYS.code }, 'the code of the other way');
+      const phone = await phoneWithSocket(at, person, 'Pixel', { host, code });
       t.after(() => phone.socket.destroy());
       await phone.call({ tool: 'phone_take' });
-      const call = ask(at, '/brigade/call', { ...phone, headers: { Host: host, Origin: `https://${host}` }, body: JSON.stringify({ tool: 'panel_snapshot' }) }).then(({ status }) => status, () => 'cut' as const);
+      const call = ask(at, '/brigade/call', { ...phone, headers, body: JSON.stringify({ tool: 'panel_snapshot' }) }).then(({ status }) => status, () => 'cut' as const);
       const { id } = access.status().phones.find(one => one.person === person)!;
       await wait(() => waiting.includes(id), 'the call waits in its room');
       return { ...phone, id, waits: call };
     };
-    const atHome = await arrives('Maya', port, `${ADDRESS}:${port}`);
-    const fromAway = await arrives('Omar', awayPort, `${name}:${awayPort}`);
+    const [homeCode, awayCode] = [access.joinCode(), access.joinCode('tailscale')];
+    const atHome = await arrives('Maya', port, `${ADDRESS}:${port}`, homeCode, awayCode);
+    const fromAway = await arrives('Omar', awayPort, `${name}:${awayPort}`, awayCode, homeCode);
+    const third = await joined(port, 'Sam', 'Pixel', {}, homeCode);
+    access.disconnect(access.status().phones.find(({ person }) => person === 'Sam')!.id);
+    assert.equal((await ask(port, '/call', third)).status, 401);
+    assert.equal(new Set([homeCode, awayCode, access.joinCode(), access.joinCode('tailscale')]).size, 4, 'a removal makes a new code for each way');
     const [gone, stays] = closes === 'away' ? [fromAway, atHome] : [atHome, fromAway];
 
     if (closes === 'away') await access.away('stop');
@@ -2638,7 +2647,7 @@ test("C188: closing one way into the phone room leaves the other way's phones, s
     assert.equal(await comes(gone.waits, 'the call of the closed way ends'), closes === 'away' ? 403 : 'cut');
     assert.deepEqual(gone.frames.texts(), closes === 'away' ? [{ ended: true }] : [], 'a page whose way was stopped does not come back');
     assert.ok(await isRefused(ask(closes === 'away' ? awayPort : port, '/voice', { method: 'GET' })));
-    assert.deepEqual([access.joinCode(), access.joinCode('tailscale')], closes === 'away' ? [CODE, undefined] : [undefined, CODE]);
+    assert.deepEqual([access.joinCode() !== undefined, access.joinCode('tailscale') !== undefined], closes === 'away' ? [true, false] : [false, true]);
 
     assert.deepEqual((await stays.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true });
     stays.send(0x2, SAMPLES);
@@ -2651,6 +2660,7 @@ test("C188: closing one way into the phone room leaves the other way's phones, s
     await access.off();
     assert.equal(await comes(stays.waits, 'off ends the call that waited'), 403);
     assert.deepEqual(stays.frames.texts(), [{ ended: true }]);
+    assert.ok(await isRefused(ask(closes === 'away' ? port : awayPort, '/voice', { method: 'GET' })), 'off closes both ways');
   }
 });
 
