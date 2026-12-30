@@ -1892,11 +1892,15 @@ test('GRIM-505: with the link away from home up, a closed link at home says so o
   assert.deepEqual(asked, [{ home: true }]);
   assert.match(pop.textContent, /The link at home is closed\. Mark this network Private/);
   assert.doesNotMatch(pop.textContent, /Nobody can join/);
+  const unread = await openAway({ isOn: true, controls: true, why: 'unread', away, joined: [] });
+  await pressIn(unread.pop, 'At home');
+  assert.match(unread.pop.textContent, /The link at home is closed\. This computer did not say/);
 });
 
 test('GRIM-505: with no way over Tailscale, a link at home that waits or is closed still offers both next steps', async () => {
   const waiting = await openAway({ isOn: true, controls: true, isHomeWaiting: true, joined: [] });
   assert.ok(['Open at home', 'Use away from home'].every(step => buttonsOf(waiting.pop).includes(step)), String(buttonsOf(waiting.pop)));
+  assert.doesNotMatch(waiting.pop.textContent, /Anyone with the link can join/, 'nobody can, yet');
   const shut = await openAway({ isOn: true, controls: true, why: 'public', joined: [] });
   await pressIn(shut.pop, 'Use away from home');
   assert.deepEqual(shut.asked, [{ away: 'look' }]);
@@ -1933,7 +1937,7 @@ test('GRIM-505: a consent link that is not Tailscale\'s own is not drawn', async
 
 /** The popup in an app's frame, open: its answers hold no `controls`. */
 async function openAwayInFrame(more: object) {
-  const opened = await started({ app: APPS[0] });
+  const opened = await started({ app: APPS[0], hasIntervals: true });
   const { controls, ...frame } = AT_HOME;
   opened.server.view = { ...opened.server.view, multiplayer: true };
   opened.server.multi = { ...frame, ...more };
@@ -1951,7 +1955,9 @@ test('GRIM-505: in an app\'s frame the steps are left to the browser, and nothin
     await pressIn(pop, 'Away from home');
     assert.match(pop.textContent, /There is one more step\./);
     assert.ok(!['Use this name', "Open Tailscale's page", 'Stop using Tailscale'].some(step => buttonsOf(pop).includes(step)), String(buttonsOf(pop)));
+    const before = callsOf('voice_multiplayer').length;
     await passed(5000);
+    assert.ok(callsOf('voice_multiplayer').length > before, 'it looks');
     assert.ok(callsOf('voice_multiplayer').every(({ away }: any) => away === undefined));
     await pressIn(pop, 'Set it up in your browser');
     assert.equal(callsOf('voice_popout').length, 1);
