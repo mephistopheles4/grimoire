@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { writeProbe } from './page-probe.mts';
 
 export type Ask = { command: string; args: string };
-/** What the mod saw, in order: `at` says where. `asked`, `settled` and `rejected` are its own call's; `command` and `skill` are its hooks'. */
+/** What the mod saw, in order: `at` says where. `asked`, `settled` (its `text` is the whole answer) and `rejected` are its own call's; `command` and `skill` are its hooks'. */
 export type Seen = { at: 'asked' | 'settled' | 'rejected' | 'command' | 'skill'; name: string; args?: string; origin?: { kind?: string; name?: string }; text?: string };
 
 const askFile = (folder: string) => join(folder, 'ask.json');
@@ -57,7 +57,7 @@ export const register = on => {
       const { command, args } = JSON.parse(text)
       void note($, { at: 'asked', name: command })
       $.command.run({ command, args }).then(
-        () => note($, { at: 'settled', name: command }),
+        answer => note($, { at: 'settled', name: command, text: JSON.stringify(answer) }),
         error => note($, { at: 'rejected', name: command, text: String(error?.message ?? error) }),
       )
     })

@@ -262,7 +262,7 @@ up to the leads once it has loaded. A chat at work does it when that work is don
 When nothing came of a press, the row says why and what to do. A chat that was open before you updated grimoire shows once you
 open it again. Codex and Antigravity chats can't be made a lead from here: ask for the head-chef skill in the chat itself.
 
-With one lead the page opens it by itself, and **Change** goes to the list.
+With one lead the page opens it by itself, but for the installed app, which waits for your pick, and **Change** goes to the list.
 
 You can do there what you do in the Antigravity app's panel, for each of these leads, with these differences:
 

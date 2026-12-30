@@ -32,6 +32,8 @@ export type Seats = {
   /** The leads with a seat whose mod has reported its state. */
   live(): Listed[]
   of(lead: string): SeatLead | undefined
+  /** Whether this connection has a seat, also one whose chat has reported nothing under its new id yet. */
+  has(who: Caller): boolean
   /** The page in this connection's chat asks for what it shows. Call what comes back once that is answered. */
   pageAsks(who: Caller): () => void
   /** The connection ended or starts over. */
@@ -299,6 +301,7 @@ export function openSeats({ folder, leads, reports, web, portSays = () => undefi
         return report ? [listed(report, seat.who)] : []
       }),
     of,
+    has: who => [...seats.values()].some(seat => seat.who === who),
     pageAsks(who) {
       const page = pages.get(who) ?? { asking: 0, until: 0 }
       pages.set(who, page)

@@ -34,7 +34,7 @@ function connectPage(door) {
   const words = {
     end: door.end,
     pick: { title: 'Which lead?', says: [] },
-    none: { title: 'No lead is open', says: ['A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.', 'An open Claude Code chat shows here by itself.'] },
+    none: { title: 'No lead is open', says: ['A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.', 'An open Claude Code chat shows here by itself. One that was open before you updated grimoire shows once you open it again.'] },
   };
 
   const queue = [];

@@ -32,9 +32,8 @@ key, in `brigade-keys.json`. The app is that page, installed.
   shows the list of leads and asks for nothing more before a pick, also with one lead. A press, Enter
   included, counts from half a second after the page loads, shows or gets the focus. The one that itself
   brings the focus counts at once, unless it is a double click's second.
-- **A pick asks for the seat.** The list has each Claude Code chat that leads, from what its mod reports. When
-  one is picked there, its mod takes a seat, as `/brigade` typed in that chat does, and the chat then also joins
-  the other pages and the phones.
+- **A pick asks for the seat.** The list has each Claude Code chat that leads, from what its mod reports, on every
+  page and joined phone. When one is opened there, its mod takes a seat, as `/brigade` typed in that chat does.
 - **The three kept ports stay apart.** Incantation's, Brigade's and the pop-out's are never one
   number. When two files clash, the first in that order keeps it. No other page that grimoire
   serves listens on any of them.
@@ -52,8 +51,7 @@ key, in `brigade-keys.json`. The app is that page, installed.
 - The sign-in has no end while it is used, and lasts 90 days when it is not. Each opening of the page that signs
   in by it counts as use, also one that a website caused; the website gets nothing of it. Whatever acts in that
   browser's page can use it, or make one, for all that the person can do there.
-- The app lists chats in which nobody typed `/brigade`, and a pick puts that chat on the other open pages and
-  the joined phones too.
+- Every page and joined phone lists the chats that lead in which nobody typed `/brigade`.
 - A website may tell that this browser has the app, also while Brigade is not running, and after
   `/brigade browser sign-out` until the app next reaches the Brigade service, which takes a Brigade page opened
   in the browser from a chat.
@@ -70,3 +68,8 @@ The owner accepts these at the merge that brings them.
 
 **To take it back,** `/worker.js` serves the self-removing worker of ADR 0102 for one release, and that release deletes
 `brigade-keys.json`, so that no old sign-in counts again later.
+
+## How this was decided
+
+- 2026-12-30: until GRIM-859 only the installed app listed a chat that leads with no `/brigade` typed, and a pick
+  there put it on the other pages. Every page lists them now, so that a chat made a lead on one page shows on all.

@@ -63,6 +63,17 @@ const facts: Fact[] = [
     },
   },
   {
+    // The answer to a plugin's own call has no `ref`, as a typed command's has. Its empty text is what the mod goes by instead.
+    fact: "Claude Code answers a plugin's own call with no text, and another plugin's hook that answers in its place gives its text",
+    async run(bench) {
+      const answerTo = async (command: string, args: string) => JSON.parse((await ran(bench, command, args)).find(one => one.at === 'settled')!.text!);
+      assert.deepEqual(await answerTo(HEAD_CHEF, 'once more'), {});
+      // Grimoire's own hook answers this one, and starts nothing.
+      const { text } = await answerTo('brigade', 'no such words');
+      assert.ok(typeof text === 'string' && text !== '', 'the hook gives its words');
+    },
+  },
+  {
     fact: 'pressed in the middle of a turn, the command runs once that turn has ended, and not before',
     async run(bench) {
       const { session, model, probe } = bench;

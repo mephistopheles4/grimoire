@@ -312,7 +312,7 @@ function createMultiplayer(given) {
         isMineAway() && line('cuts-off', 'This phone came over Tailscale, so stopping disconnects it.'),
         h('div', { key: 'stop-row', class: 'row' }, stopButton()),
       ],
-      isPhone && room && line('provider', "What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's."),
+      isPhone && room && line('provider', "What you write and press here goes to that lead or chat, its members and their AI providers, with your name and this phone's."),
       isAwayOpen() && line('away-certificate', 'The Tailscale link never shows a certificate warning. If one comes, close it and turn on Tailscale.'),
       line('certificate', `${away ? 'At home: ' : ''}${certificateSays()}`),
       line('stay', oneNetwork ? `${away ? 'The link at home closes' : 'The room stops'} when this computer leaves the network or Grimoire restarts.${GOES_ON.includes(away?.state) ? ' The Tailscale link comes back by itself.' : away && away.state !== 'ask' ? ' If you said yes to the Tailscale link, it comes back by itself.' : ''}${isKept || wasAccepted() ? ` Phones that joined ${[isKept && 'by name', wasAccepted() && 'over Tailscale'].filter(Boolean).join(' or ')} stay paired, for up to 90 days unused, until you press Remove.` : ''}` : 'Phones stay paired while the room is off, for up to 90 days unused, until you press Remove.'),

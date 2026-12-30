@@ -169,7 +169,8 @@ const isOurHeadChef = (e: { skill: string; source: string; pluginName?: string }
 // hook, where it runs, clears it for any load of a head-chef name, ours or
 // not, and handles the load itself. A mark still set after a load that ran
 // means the hook was skipped. Then, as the owner settled on #380 (q6), only a
-// typed load core answered makes the session a lead, and only when the session's local
+// typed load core answered, or the command of a press on Make lead (./lead-ask.ts),
+// makes the session a lead, and only when the session's local
 // skill listing shows the loaded copy is ours; a model's load stores one note
 // asking for /brigade. The note follows the load's own answer.
 const isHeadChefName = (name: unknown) => name === 'head-chef' || name === 'grimoire:head-chef'

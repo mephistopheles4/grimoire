@@ -1,6 +1,7 @@
 import { describe, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { folderFrom } from './dispatch.ts'
 import { test } from './test-kit.ts'
 import { levelsFile } from './mic-view.ts'
 
@@ -32,6 +33,10 @@ function world($: any, on: On) {
     isHookSkipped: false, // a managed security default: no skill hook of a plugin runs
     isRejected: false,
     idle: undefined as Promise<void> | undefined, // a command waits for this
+    service: undefined as Promise<void> | undefined, // and an answer of the service for this
+    answer: {} as object, // Claude Code's to a command that the mod runs
+    testCopy: undefined as string | undefined, // where the plugin stands, when that is a checkout
+    usageCalls: 0,
     skills: [PLUGIN_COPY] as object[], // the session's own listing
     notes: [] as string[],
   }
@@ -43,16 +48,17 @@ function world($: any, on: On) {
   on('session.end', () => ({ sessionId: ME }))
   on('fs.read', (_$, e: any) => (w.files.has(e.path) ? { value: w.files.get(e.path) } : { deny: 'ENOENT: no such file or directory' }) as any)
   on('fs.write', () => ({ value: undefined }) as any)
-  on('fs.stat', () => ({ deny: 'ENOENT: no such file or directory' }) as any)
+  on('fs.stat', (_$, e: any) => (w.testCopy === undefined ? { deny: 'ENOENT: no such file or directory' } : { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: w.testCopy } }) as any)
   on('store.get', () => ({ value: undefined }) as any)
   on('tool.list', () => ({ value: [] }) as any)
   on('mcp.connect', () => ({ value: { isConnected: true, server: SERVER } }) as any)
-  on('mcp.call', (_$, e: any) => {
+  on('mcp.call', async (_$, e: any) => {
     const { voice } = e.args.engine ?? {}
     let given: object = {}
     if (voice?.here) {
       w.here.push(voice.here)
       if (voice.here.asks && w.lead) [given, w.lead] = [w.lead, undefined]
+      await w.service
     }
     return { value: { content: [{ type: 'text', text: JSON.stringify(given) }], isError: false } } as any
   })
@@ -62,9 +68,12 @@ function world($: any, on: On) {
     await w.idle
     if (w.isRejected) throw new Error('stopped')
     if (!w.isHookSkipped) await loads($)
-    return { text: '' }
+    return w.answer as any
   })
-  on('session.usage', () => ({ value: { context: { breakdown: { skills: { totalSkills: w.skills.length, includedSkills: w.skills.length, tokens: 0, skillFrontmatter: w.skills.map(s => ({ tokens: 1, ...s })) } } } } }) as any)
+  on('session.usage', async () => {
+    w.usageCalls++
+    return ({ value: { context: { breakdown: { skills: { totalSkills: w.skills.length, includedSkills: w.skills.length, tokens: 0, skillFrontmatter: w.skills.map(s => ({ tokens: 1, ...s })) } } } } }) as any
+  })
   on('session.append', (_$, e: any, next: any) => {
     for (const block of e.message?.content ?? []) w.notes.push(String(block.text))
     return next(e)
@@ -151,6 +160,38 @@ describe('Make lead in the chat', () => {
     await finish($, w, band)
   })
 
+  // Holds brigade-panel C205.
+  test('a test copy hears the bell of its own service, and not the installed one\'s', async ($, on) => {
+    const w = world($, on)
+    w.testCopy = [HOME, 'copy'].join(SEP)
+    const band = await chat($, w)
+    await press(w)
+    expect(w.ran).toEqual([])
+    w.files.set([folderFrom(CONFIG, { profile: HOME, home: HOME }, w.testCopy), 'lead-asks'].join(SEP), `${ME}\n`)
+    await pass(w, 4500)
+    expect(w.ran.length).toBe(1)
+    await finish($, w, band)
+  })
+
+  // Holds brigade-panel C204.
+  test('it says one thing at a time, so nothing said before a press was taken arrives after it', async ($, on) => {
+    const w = world($, on)
+    let answers = () => {}
+    const band = await chat($, w)
+    const told = w.here.length
+    w.service = new Promise(done => (answers = done))
+    await press(w)
+    await pass(w, 40_000)
+    expect(w.here.slice(told)).toEqual([{ session: ME, canLead: true, asks: true }])
+    expect(w.ran).toEqual([])
+    w.service = undefined
+    answers()
+    w.files.delete(BELL)
+    await pass(w, 4500)
+    expect(w.ran.length).toBe(1)
+    await finish($, w, band)
+  })
+
   // Holds brigade-panel C204.
   test('while the command is queued the chat asks for no other, and a stop there is a failure', async ($, on) => {
     const w = world($, on)
@@ -192,6 +233,20 @@ describe('Make lead in the chat', () => {
     w.files.delete(BELL)
     await pass(w, 4500)
     expect(askedOf(w).at(-1)).toBe('failed')
+    await finish($, w, band)
+  })
+
+  // Holds brigade-panel C209.
+  test('where the hook is skipped and another plugin answered in place of Claude Code, the chat does not lead', async ($, on) => {
+    const w = world($, on)
+    w.isHookSkipped = true
+    w.answer = { text: 'Not here.' }
+    const band = await chat($, w)
+    await press(w)
+    w.files.delete(BELL)
+    await pass(w, 4500)
+    expect(askedOf(w).at(-1)).toBe('failed')
+    expect(w.usageCalls).toBe(0)
     await finish($, w, band)
   })
 

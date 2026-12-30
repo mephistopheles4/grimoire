@@ -117,7 +117,7 @@ test('GRIM-859: the command ends as failed, as lost with its mod, or as done, an
 
 // Holds brigade-panel C207.
 test('GRIM-859: an ask ends with its chat, and with the phone that pressed while no mod has taken it', t => {
-  const { asks, rung, one, two, chats } = asked(t);
+  const { asks, rung, one, two, chats, window } = asked(t);
   const phone = new AbortController();
   asks.press(A, { signal: phone.signal });
   asks.press(B, { signal: phone.signal });
@@ -125,10 +125,16 @@ test('GRIM-859: an ask ends with its chat, and with the phone that pressed while
   phone.abort();
   assert.deepEqual([asks.stateOf(A), asks.stateOf(B), rung()], ['taken', undefined, undefined]);
   assert.equal(asks.press(B, { signal: phone.signal }), undefined, 'a phone that is gone asks nothing');
+  const second = new AbortController();
+  asks.press(B, { signal: second.signal });
   asks.press(B);
+  second.abort();
+  assert.equal(asks.stateOf(B), 'asking', 'the computer pressed it too');
   // A clear: the window holds another chat now.
   chats.note(two, '9c8d7e6f-0000-4000-8000-00000000000c');
   assert.deepEqual([asks.stateOf(B), rung()], [undefined, undefined]);
+  // The same chat stays open in a second window, which did not take the press.
+  chats.note(window('3'), A, true);
   chats.left(one.connection);
   assert.equal(asks.stateOf(A), undefined);
   chats.note(one, A, true);

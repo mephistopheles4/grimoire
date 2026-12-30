@@ -303,6 +303,13 @@
     const before = snap?.activeLead === data.activeLead ? snap : undefined;
     for (const { chat, ask } of data.otherChats ?? []) if (ASK_SAYS[ask] && before?.otherChats?.some(one => one.chat === chat && one.ask !== ask)) speak(ASK_SAYS[ask]);
     for (const one of data.leads ?? []) if (before?.otherChats?.some(({ chat, ask }) => ask && chat === one.lead)) speak(`${chatLines(one).title} leads now`);
+    // A chat that left the list: what came of a press there goes at once when it leads now, and else after its time.
+    for (const [place, one] of data.otherChats ? ui.notes : []) {
+      const chat = place.startsWith('lead ') && place.slice(5);
+      if (!chat || data.otherChats.some(other => other.chat === chat)) continue;
+      if (data.leads.some(({ lead }) => lead === chat)) ui.notes.delete(place);
+      else one.until = Math.min(one.until, one.at + SHOWN_FOR);
+    }
     // A pull request with no session (an empty card title) is drawn until it has ended; its row stays for the lead's view.
     const drawn = rows => rows.filter(({ cardTitle }) => cardTitle !== '');
     const pullRequests = data.pullRequests && { ...data.pullRequests, merged: drawn(data.pullRequests.merged), closed: drawn(data.pullRequests.closed) };

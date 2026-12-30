@@ -402,7 +402,7 @@ U6. **Old figures.** While the panel is open, Antigravity and Codex are read eve
 
 ### The lead picker
 
-L1. With `fallbackMode` and more than one lead, the whole panel is the picker: `Which lead?` and `The app did not say which conversation this panel belongs to.`
+L1. With `fallbackMode` and more than one lead or, on the page in a browser, another open chat, the whole panel is the picker: `Which lead?` and `The app did not say which conversation this panel belongs to.`
 
 L2. Each lead is one row of two lines. The first is the chat's session title at 600, or `Untitled chat`, cut at two lines. The second, in `small` `soft`, has the app, the folder and when the chat was last active, such as `Codex · harbour · 3 h ago`, `working now`, or `started 2 h ago` for a chat with no title. The start of the lead's id, 8 characters or as many as it takes to differ, comes last, only when two rows read the same. The voice page's lists use the same two lines.
 
@@ -432,7 +432,7 @@ On Windows, macOS and Linux the owner can open the same panel in an ordinary bro
 
 B1. **Open in browser** is a text button at the end of Sessions, in the Antigravity and the Codex app. **Phone room** stands beside it, and opens the popover that the Incantation page has (I36); on the page in a browser, a phone's included, it stands with the page's own buttons. It is there when the service can open a browser and the app names its conversation. Beside it stands what came of the press: `Opened the Brigade panel in your browser.` or, in amber, `The browser could not be opened on this machine.`
 
-B2. **One lead at a time.** The page starts on the lead that asked for it. The bar of L3 always shows, with the lead's app and folder after its title. The list of L2 says `Which lead?` It holds the leads that are open now, each with its app. A lead whose last activity is not known has no time. With none: `No lead is open` and `A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.` then `An open Claude Code chat shows here by itself.` The page in a browser, a phone's included, draws the list in two parts (L2a). When the lead on the page has gone, the list comes back by itself (L5).
+B2. **One lead at a time.** The page starts on the lead that asked for it. The bar of L3 always shows, with the lead's app and folder after its title. The list of L2 has the title `Which lead?`. It holds the leads that are open now, each with its app. A lead whose last activity is not known has no time. With none and no other open chat: `No lead is open` and `A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.` then `An open Claude Code chat shows here by itself. One that was open before you updated grimoire shows once you open it again.` The page in a browser, a phone's included, draws the list in two parts (L2a). When the lead on the page has gone, the list comes back by itself (L5).
 
 B3. **The end of the page** is the whole page, and the page asks nothing more. A button to go on is not there, because only the lead's side can open a new page. It comes when the page was signed out, its chat opened a newer one, the pop-out sign (B5a) was pressed again and opened another in its place, a ninth page took its place, the link was used before, or the service ended: `This page has ended.` and `To go on, open the panel again from your lead.` A page that is loaded again goes on.
 

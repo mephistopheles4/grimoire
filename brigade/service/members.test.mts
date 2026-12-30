@@ -3211,7 +3211,7 @@ test('a session has one seat, which the last to ask has, and it goes with its co
   const leads = async () => (await page.snapshot()).leads.map((one: any) => one.lead);
   assert.deepEqual(await leads(), [ONE]);
   assert.deepEqual(await lead.ask({ seat, move: { session: TWO } }), {});
-  assert.deepEqual(await leads(), []);
+  assert.deepEqual(await leads(), [], 'the old id is off the list before the new one is reported');
   await lead.report(TWO, shown());
   assert.deepEqual([await leads(), web.links.length], [[TWO], 2]);
 
@@ -3224,6 +3224,8 @@ test('a session has one seat, which the last to ask has, and it goes with its co
   await other.open();
   await refused(third.ask({ seat: its.seat, move: { session: ONE } }), SEAT_REFUSALS.seat);
   await other.report(ONE, shown());
+  // A chat that leads is listed with no seat too, until its reads stop (brigade-panel C194).
+  await third.pane({ stopped: true });
   const last = await web.signIn();
   assert.equal((await last.snapshot()).leads.length, 2);
   await other.close();
@@ -3240,12 +3242,15 @@ test('a session has one seat, which the last to ask has, and it goes with its co
   t.mock.timers.tick(14999);
   assert.equal((await last.snapshot()).leads.length, 1);
   t.mock.timers.tick(1);
-  assert.equal((await last.snapshot()).leads.length, 0);
   await refused(listen(), SEAT_REFUSALS.seat);
+  assert.equal((await last.snapshot()).leads.length, 1, 'listed with no seat');
+  await lead.pane({ stopped: true });
+  assert.equal((await last.snapshot()).leads.length, 0);
 
   const left = await lead.open();
   await lead.report(ONE, shown());
   assert.deepEqual(await lead.ask({ seat: left.seat, leave: true }), {});
+  await lead.pane({ stopped: true });
   assert.deepEqual((await (await web.signIn()).snapshot()).leads, []);
 
   const again = await lead.open();

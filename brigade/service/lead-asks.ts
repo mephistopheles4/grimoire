@@ -1,4 +1,4 @@
-// The presses on Make lead that no chat has answered for yet (GRIM-859). A chat's own mod makes it a lead, by the command that
+// The presses on Make lead, and how each stands (GRIM-859). A chat's own mod makes it a lead, by the command that
 // the person would type there. A small file, the bell, names the chats that are asked: each mod reads it every 2 seconds, and
 // one that finds its own chat asks here, so the file starts nothing by itself. The asks are in memory alone.
 
@@ -103,7 +103,11 @@ export function openLeadAsks({ folder, chats, isLeading, failed, silentMs = 10_0
   return {
     press(chat, { args, signal } = {}) {
       const was = asks.get(chat)
-      if (was?.state === 'asking' || was?.state === 'taken') return was.state
+      if (was?.state === 'asking' || was?.state === 'taken') {
+        // Pressed at the computer too, so it no longer ends with the phone.
+        if (!signal) was.unhear?.()
+        return was.state
+      }
       if (signal?.aborted) return undefined
       const ask: Ask = { state: 'asking', ...(args !== undefined && { args }) }
       asks.set(chat, ask)
@@ -127,11 +131,13 @@ export function openLeadAsks({ folder, chats, isLeading, failed, silentMs = 10_0
         return {}
       }
       if (ask.state === 'taken' && ask.by === who.connection && !ask.isDone) {
-        // With no word of the command, the mod was loaded again and has lost it.
         if (asked === 'done') {
           ask.isDone = true
           later(ask, unseenMs, () => (isLeading(chat) ? drop(chat, ask) : move(ask, 'unseen')))
-        } else if (asked !== 'pending') move(ask, 'failed')
+        } else if (asked !== 'pending') {
+          // Failed, or no word of the command: the mod was loaded again and has lost it.
+          move(ask, 'failed')
+        }
       } else if (ask.state === 'asking' && isAsking === true) {
         move(ask, 'taken')
         ask.by = who.connection

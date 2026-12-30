@@ -115,7 +115,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C30.** A client that cannot show the panel, a member and a stranger get no panel, and a lead sees and steers its own members alone.
 
-**C31.** A browser page lists the live leads, each Claude Code chat that leads included (C194), and then the other open Claude Code chats (C201). It shows each by its session title, with its app, its folder and when it was last active (brigade-service C202). It refuses a call for any other, and a press there is done as the owner for the chosen lead's members alone. It writes to a member as an app's panel does, and the record, the log and the lead's copy name the browser (GRIM-566). The page in the Browser pane and the one popped out of it do so side by side.
+**C31.** A browser page lists the live leads, each Claude Code chat that leads included (C194), and then the other open Claude Code chats (C201). It shows each by its session title, with its app, its folder and when it was last active (brigade-service C202). It refuses a call for any chat that is not a live lead, but for **Make lead** (C203), and a press there is done as the owner for the chosen lead's members alone. It writes to a member as an app's panel does, and the record, the log and the lead's copy name the browser (GRIM-566). The page in the Browser pane and the one popped out of it do so side by side.
 
 **C106.** Each chat has its own page in a browser beside the others', with its own lead and its own token. Those in the default browser are on one kept port, no more than 4 at once beside the page of a kept sign-in, so a press there still gets a connection. A page past those, and each in the Browser pane, is on a free port of its own. A page opens, signs in and is answered while every connection to another port is held; pages on one port share its 32. A chat that opens again ends its own pages alone. Signing out ends one page, and on the kept port also the sign-in that its browser keeps, with the page of that sign-in. A page whose window closed counts as open for 30 seconds more, and goes on when it comes back. The seats and the ports go with the last.
 
@@ -127,7 +127,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C193.** On the kept port, once the browser says that it can install the page, **Install Brigade** stands beside **Sign out**, on the page and on the list of leads. The installed app then keeps its sign-in, or shows **Keep the app signed in**. The app says when it looks for leads, how a lead comes, that it is open in another window, that the service does not answer and that it is signed out, each with what to do. When the service answers again it goes on by itself. When the service did not confirm a **Sign out**, the page says so and keeps the sign-in, and a page of a link goes on saying so once it has ended.
 
-**C194.** A Claude Code chat that leads and never typed `/brigade` is on the list of every page and joined phone (GRIM-859). It leaves the list when its mod's reads stop. Opened there, its mod takes a seat by itself, and the chat then goes by the rules of any lead with a seat. Once no page has asked for that lead for 30 seconds, no seat is asked for. Until then a press for the mod is refused and changes nothing.
+**C194.** A Claude Code chat that leads and never typed `/brigade` is on the list of every page and joined phone (GRIM-859). It leaves the list when its mod's reads stop. Opened there, its mod takes a seat by itself, and the chat then goes by the rules of any lead with a seat. Once no page has asked for that lead for 30 seconds, no seat is asked for. Until it has a seat, a press for the mod is refused and changes nothing.
 
 **C201.** The page of a browser and of a joined phone lists each open Claude Code chat that does not lead, by its title, folder and activity, under the leads, whose rows also say how many sessions each has (GRIM-859). A member, the oracle and a chat whose mod can't take the press are not on it. The home folder reads "home", and no path is there. The foot says when Codex and Antigravity chats show.
 
@@ -141,11 +141,11 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C206.** A chat that loaded head-chef but whose report has not come in 30 seconds, and one whose mod was loaded again and lost the command, each end with a next step and the button on the row.
 
-**C207.** A **Make lead** from a phone shows in the chat as the guest's. Removing the phone, or turning the room off, withdraws one that no chat has taken.
+**C207.** A **Make lead** from a phone shows in the chat as the guest's. Removing the phone, or turning the room off, withdraws one that no chat has taken, unless the computer pressed for that chat too.
 
-**C208.** The service's log notes a **Make lead** by the act, and as a guest's when it was one, and a failure by its code alone. It has no name, title, folder or path.
+**C208.** The service's log notes each **Make lead** that asked a chat, by the act, and as a guest's when it was one, and a failure by its code alone. It has no name, title, folder or path.
 
-**C209.** Where Claude Code skips the plugin's hook on the skill, the mod's own command still makes the chat a lead, once, by the check of whose copy loaded. A `/head-chef` typed while the command is queued is neither missed nor counted twice. No such account was measured.
+**C209.** Where Claude Code skips the plugin's hook on the skill, as under a managed security default, the mod's own command still makes the chat a lead, once, by the check of whose copy loaded. A `/head-chef` typed while the command is queued is neither missed nor counted twice. A command that another plugin answered in Claude Code's place makes no lead there. This was not measured on such an account, and no test covers a `/head-chef` typed there, since the test kit can't answer as Claude Code does.
 
 **C195.** Chrome and Edge find nothing that keeps Brigade from being installed as an app of its own, beside Incantation's. With the service down, the app's address shows a page that says so, and the real page once the service answers.
 

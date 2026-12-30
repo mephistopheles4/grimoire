@@ -5,7 +5,7 @@ import { after, beforeEach, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
@@ -24,7 +24,7 @@ import type { Report } from './reports.ts';
 import { openSeats } from './seats.ts';
 import type { Service } from './service.ts';
 import { browser as linkCatcher, checkout, connect, request, standIn, whyOf } from './stand-in.mts';
-import { APP_WORDS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
+import { APP_WORDS, PANEL_REFUSAL_NEXTS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const LEAD = '0a1b2c3d-0000-4000-8000-00000000000a';
 const OTHER = '0a1b2c3d-0000-4000-8000-00000000000b';
@@ -371,11 +371,14 @@ test('GRIM-859: a Claude Code lead that typed nothing is on every page\'s list, 
     assert.equal((await app.call(tool, { lead: LEAD, ...inputs })).refused, `Refused: ${PANEL_REFUSALS.noSeat}.`, tool);
   }
   assert.equal(existsSync(join(at.folder, 'leads', LEAD)), false, 'a refused press writes nothing');
-  // A page says no goodbye that every kind of page has, so its last look counts for 30 seconds.
+  // Not every kind of page says when it closes, so a page's last look counts for 30 seconds.
+  const before = Date.now();
+  await app.snapshot({ lead: LEAD });
+  const after = Date.now();
   await app.closes();
-  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 29_000 });
+  t.mock.timers.enable({ apis: ['Date'], now: before + 29_999 });
   assert.equal(await waits(), true);
-  t.mock.timers.setTime(Date.now() + 2_000);
+  t.mock.timers.setTime(after + 30_000);
   assert.equal(await waits(), undefined, 'a page that is gone asks for no seat');
   t.mock.timers.reset();
   await linked.snapshot({ lead: LEAD });
@@ -477,8 +480,17 @@ test('GRIM-859: Make lead tells that one chat to lead, and a press on any other 
   for (const id of [LEAD, THIRD, undefined, 7]) assert.equal((await page.call('panel_make_lead', { chat: id })).refused, `${PANEL_REFUSALS.chatClosed}\nNEXT: Pick another one, or open it again.`);
   assert.equal((await page.call('panel_make_lead', { chat: OTHER, args: 'mine' })).refused, `Refused: ${PANEL_REFUSALS.input}.`);
   assert.equal(existsSync(bell), false, 'a refused press writes nothing');
+  // No app has it as a tool, so no model can call it.
+  assert.ok(!(await lead.ask('tools/list')).tools.some(({ name }: { name: string }) => name === 'panel_make_lead'));
+  assert.match((await lead.ask('tools/call', { ...by('toolu_mcp_call_1'), name: 'panel_make_lead', arguments: { chat: OTHER } })).error?.message, /has no such tool/);
+  mkdirSync(`${bell}.tmp`);
+  assert.equal((await page.call('panel_make_lead', { chat: OTHER })).refused, `${PANEL_REFUSALS.notAsked}\nNEXT: ${PANEL_REFUSAL_NEXTS.notAsked}`);
+  rmdirSync(`${bell}.tmp`);
+  const noted = () => readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(line => line.includes('panel_make_lead')).map(line => JSON.parse(line)).map(({ at, ...line }) => line);
+  const before = noted();
   assert.deepEqual(await page.call('panel_make_lead', { chat: OTHER }), { data: { ask: 'asking' } });
   assert.equal(readFileSync(bell, 'utf8'), `${OTHER}\n`);
+  assert.deepEqual([before, noted()], [[], [{ what: 'panel_make_lead' }]], 'the log has a press that asked, and nothing else of it');
   assert.equal((await page.snapshot()).otherChats[0].ask, 'asking');
   assert.equal(await isHere(plain, OTHER, { canLead: true, asks: true }), '{"lead":true}', 'the owner\'s own press adds no words');
   assert.equal((await page.snapshot()).otherChats[0].ask, 'taken');
@@ -486,12 +498,6 @@ test('GRIM-859: Make lead tells that one chat to lead, and a press on any other 
   await plain.report({ session: OTHER });
   const { leads, otherChats } = await page.snapshot();
   assert.deepEqual([leads.map((one: { lead: string }) => one.lead).sort(), otherChats], [[LEAD, OTHER].sort(), []]);
-  // No app has it as a tool, so no model can call it.
-  assert.ok(!(await lead.ask('tools/list')).tools.some(({ name }: { name: string }) => name === 'panel_make_lead'));
-  await assert.rejects(async () => {
-    const given = await lead.tool('panel_make_lead', { chat: OTHER });
-    if (given.isError || (given as { error?: unknown }).error) throw new Error('refused');
-  });
 });
 
 // Holds brigade-panel C196.

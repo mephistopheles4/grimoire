@@ -49,11 +49,13 @@ async function isRung($: EngineInterface, id: string, config: string): Promise<b
 async function makeLead($: EngineInterface, args: string | undefined): Promise<boolean> {
   if (isLead) return true
   const heard = shared.headChefLoads
-  await $.command.run({ command: HEAD_CHEF, ...(args !== undefined && { args }) })
+  const { text } = await $.command.run({ command: HEAD_CHEF, ...(args !== undefined && { args }) })
   // One that the person typed meanwhile may still be on its way.
   await seating()
   // A managed security default skips the skill's hook (./seat.ts). Where it ran, it has judged whose copy loaded.
-  if (!isLead && shared.headChefLoads === heard) await seatedLoad($, HEAD_CHEF)
+  // Claude Code answers this call with no text and no `ref`, so text is of another plugin that answered in its place
+  // (scripts/make-lead-check.mts), and no skill loaded.
+  if (!isLead && shared.headChefLoads === heard && text === undefined) await seatedLoad($, HEAD_CHEF)
   return isLead
 }
 

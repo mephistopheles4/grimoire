@@ -102,8 +102,6 @@ export type Web = {
   isOpen(): boolean
   /** Whether the link of this page, the `caller` of its calls, was handed to `take`, so the page stands in the Browser pane (docs/security/brigade.md, "The Brigade panel in a browser"). */
   isInPane(page: object): boolean
-  /** Whether a kept key signed this page in or it made one, and its window is not closed: Brigade's installed app, or the page it was installed from (ADR 0103). */
-  isByKey(page: object): boolean
   /** Whether the page open now listens on a port other than the one kept for it, as when that one was busy (incantation C28). */
   isOffKeptPort(): boolean
   /** Keeps the sign-in of this page: answers the key for its browser, or undefined for a page that is not on the kept port. */
@@ -558,10 +556,6 @@ export function openWeb({ page, keptPage = page, answer, opener, answered, ended
     },
     isOpen: () => opens.size > 0 || [...doors].some(door => !hasMany || !isOut(door)),
     isInPane: page => doorOf(page)?.isInPane === true,
-    isByKey(page) {
-      const door = doorOf(page)
-      return door !== undefined && !isLinks(door) && !door.hasLeft
-    },
     isOffKeptPort: () => [...doors].some(({ at }) => at.isOffKept),
     keep(page) {
       const door = doorOf(page)

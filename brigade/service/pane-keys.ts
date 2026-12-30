@@ -216,7 +216,7 @@ export function openPaneKeys({ folder, members, reports, look, tell = () => fals
       return give(who, own)
     }
     if (pane.waiting === true) return { text: JSON.stringify(list(who)) }
-    // Its reads stopped, so what it reported holds no longer, and the installed app lists it no more.
+    // Its reads stopped, so what it reported holds no longer, and no page lists it any more.
     if (pane.stopped === true) {
       forget(who, of(who))
       return { text: '{}' }

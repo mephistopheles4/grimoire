@@ -7,6 +7,7 @@ import { hasClaude, NO_SIGN_IN, noPackages, run } from './real-claude-kit.mts';
 
 const SCRIPT = 'make-lead-check.mts';
 
+// CI has no Claude Code, so there only this test loads the script.
 test('with no Claude Code on the machine it says "skipped" with the reason, and passes', t => {
   const { status, stdout } = run(t, SCRIPT, [], { PATH: '', Path: '' });
   assert.equal(status, 0);
