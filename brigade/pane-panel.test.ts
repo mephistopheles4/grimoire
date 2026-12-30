@@ -202,6 +202,9 @@ test('GRIM-712: /brigade over Remote Control answers with the link that joins on
   s.phone = { isOn: true, why: 'public', away: { state: 'up', link: 'https://my-computer.example.ts.net:47613/', code: 'JKLM-NPQR' }, phones: [] }
   expect((await typedLevel($, 'browser', 'bridge')).text).toContain('https://my-computer.example.ts.net:47613/brigade#join=JKLM-NPQR\n')
   expect(s.sits.length).toBe(seats + 1)
+  s.phone = { ...s.phone, why: undefined, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' }
+  const both = (await typedLevel($, 'browser', 'bridge')).text
+  expect(both.match(/https:\S+/g)).toEqual(['https://my-computer.example.ts.net:47613/brigade#join=JKLM-NPQR', 'https://192.168.1.23:47613/brigade#join=ABCD-EFGH'])
 })
 
 // Holds brigade-panel C194.

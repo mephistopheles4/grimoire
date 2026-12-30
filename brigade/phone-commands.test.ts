@@ -300,12 +300,15 @@ describe('phone access at the PC', () => {
     const w = world(on)
     await chat($, w)
     w.mic = 'listening'
-    w.status = { isOn: true, link: LINK, away: overTailscale('up'), phones: [] }
+    const sha256 = 'ab'.repeat(32)
+    w.status = { isOn: true, link: LINK, sha256, notices: [{ text: 'It has ended.', next: 'Run your tool.' }], away: overTailscale('up'), phones: [] }
     const link = (await typed($, 'phone link', 'bridge')).text
     const [first, second, ...rest] = link.split('\n\n')
     expect(first).toBe(`${PHONE_COMMAND_SAYS.tailscaleOn} ${AWAY_JOIN}\n${PHONE_COMMAND_SAYS.tailscaleWarning}`)
     expect(second).toBe(`${PHONE_COMMAND_SAYS.atHome} ${JOIN}`)
     expect(rest[0]).toBe(PHONE_COMMAND_SAYS.away)
+    expect(rest[1]).toBe(`Certificate SHA-256: ${'AB:'.repeat(31)}AB`)
+    expect(link).toContain('It has ended.\nNEXT: Run your tool.')
     expect(link).toContain(PHONE_COMMAND_SAYS.mic)
     w.status = { isOn: true, why: 'public', away: overTailscale('up'), phones: [] }
     const alone = (await typed($, 'phone link', 'bridge')).text
@@ -315,11 +318,17 @@ describe('phone access at the PC', () => {
     w.onAway = overTailscale('up')
     w.oneNetwork = { oneNetwork: true }
     const opened = (await typed($, 'phone on', 'bridge')).text
-    expect(opened.indexOf(AWAY_JOIN)).toBeGreaterThan(-1)
-    expect(opened.indexOf(JOIN)).toBeGreaterThan(opened.indexOf(AWAY_JOIN))
-    expect(opened).toContain(PHONE_COMMAND_SAYS.oneNetworkAtHome)
-    expect(opened).not.toContain(PHONE_COMMAND_SAYS.oneNetwork)
+    expect(opened.split('\n\n').slice(0, 3)).toEqual([
+      `Multiplayer is on. ${PHONE_COMMAND_SAYS.tailscaleOn} ${AWAY_JOIN}\n${PHONE_COMMAND_SAYS.tailscaleWarning}`,
+      `${PHONE_COMMAND_SAYS.atHome} ${JOIN}\n${PHONE_COMMAND_SAYS.oneNetworkAtHome}`,
+      PHONE_COMMAND_SAYS.awayOneNetwork,
+    ])
     expect(opened).toContain(PHONE_COMMAND_SAYS.mic)
+    w.why = 'public'
+    const openedAway = (await typed($, 'phone on', 'bridge')).text
+    expect(openedAway).toContain(AWAY_JOIN)
+    expect(openedAway).toContain(PHONE_COMMAND_SAYS.mic)
+    expect(openedAway).not.toContain(PHONE_COMMAND_SAYS.awayOneNetwork)
   })
 
   // Holds incantation C191.
@@ -339,18 +348,19 @@ describe('phone access at the PC', () => {
     await chat($, w)
     const phones = [{ id: PHONE_ID, person: 'Maya', phone: 'Pixel 8', address: '100.64.0.7', seenAt: Date.now(), way: 'tailscale' }]
     for (const why of Object.keys(PHONE_WHY_SAYS) as (keyof typeof PHONE_WHY_SAYS)[]) {
-      for (const [command, away] of [['phone link', overTailscale('up')], ['phones', { state: 'up' }], ['phone renew', { state: 'up' }]] as const) {
-        w.status = { isOn: true, why, away, phones }
+      for (const [command, away] of [['phone link', overTailscale('up')], ['phones', { state: 'up', link: AWAY_LINK }], ['phone renew', { state: 'up', link: AWAY_LINK }]] as const) {
+        w.status = { isOn: true, why, endsAt: Date.now() - 86400000, away, phones }
         const { text } = await typed($, command)
         expect(text).toContain(HOME_WHY_SAYS[why])
         expect(text).not.toMatch(/nothing listens/i)
+        expect(text).not.toContain('The phone certificate ends on')
+        if (command !== 'phone link') expect(text).not.toContain('ts.net')
       }
     }
     w.status = { isOn: true, isHomeWaiting: true, away: { state: 'up' }, phones }
     const listed = (await typed($, 'phones')).text
     expect(listed).toContain(HOME_WHY_SAYS.waiting)
     expect(listed).toContain('1. Maya on "Pixel 8", over Tailscale, seen now')
-    expect(listed).not.toContain('ts.net')
   })
 
   // Holds incantation C191.
@@ -363,6 +373,8 @@ describe('phone access at the PC', () => {
     expect((await typed($, 'phone link', 'bridge')).text).toBe(`${before}\n\n${PHONE_COMMAND_SAYS.tailscaleDown}`)
     w.status = { ...w.status, away: { state: 'starting' } }
     expect((await typed($, 'phone link', 'bridge')).text).toBe(`${before}\n\n${PHONE_COMMAND_SAYS.tailscaleStarting}`)
+    w.status = { isOn: true, isHomeWaiting: true, away: { state: 'stopped' }, phones: [] }
+    expect((await typed($, 'phones')).text).toContain(`${HOME_WHY_SAYS.waiting}\n\n${PHONE_COMMAND_SAYS.tailscaleDown}`)
   })
 
   // Holds incantation C191.
@@ -380,6 +392,9 @@ describe('phone access at the PC', () => {
     w.status = { isOn: true, link: LINK, sha256: 'ab'.repeat(32), notices: [{ text: 'It has ended.', next: 'Run your tool.' }], phones: [] }
     expect((await typed($, 'phone link', 'bridge')).text).toBe(`${open}${sha}\n\nIt has ended.\nNEXT: Run your tool.${remote}${mic}`)
     expect((await typed($, 'phones')).text).toBe(`Multiplayer is on. Type /incantation phone link for the link that joins. Type /incantation phone off to stop it.\n\nIt has ended.\nNEXT: Run your tool.\n\nNo phone has joined.${sha}`)
+    const endsAt = Date.now() + 86400000
+    w.status = { isOn: true, link: LINK, endsAt, phones: [] }
+    expect((await typed($, 'phones')).text).toBe(`Multiplayer is on. Type /incantation phone link for the link that joins. Type /incantation phone off to stop it. The phone certificate ends on ${new Date(endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.\n\nNo phone has joined.`)
     w.oneNetwork = { oneNetwork: true }
     expect((await typed($, 'phone on')).text).toBe(`Multiplayer is on. ${open} Type /incantation phone off to stop it. Use it only on a network you trust. It stops when this computer leaves this network or Grimoire restarts. Type /incantation phone off if this is not your network.`)
   })

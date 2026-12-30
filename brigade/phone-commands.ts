@@ -169,7 +169,7 @@ function bothSay(status: PhoneStatus, path: RoomPath = 'voice', atHome = ''): st
 /** That multiplayer is on, with the link where the answer has it (S4.6), or why nothing listens. */
 export function onSays(status: PhoneStatus, now: number, atHome = ''): string {
   if (!status.isOn) return `${offSays(status)}${noticesSay(status)}`
-  if (isAwayOpen(status)) return `Multiplayer is on. ${bothSay(status, 'voice', atHome)}\n\nType /incantation phone off to stop it.${endsSays(status, now)}${noticesSay(status)}`
+  if (isAwayOpen(status)) return `Multiplayer is on. ${bothSay(status, 'voice', atHome)}\n\nType /incantation phone off to stop it.${status.link ? endsSays(status, now) : ''}${noticesSay(status)}`
   if (status.why || !status.link) return `Multiplayer is on. ${status.isHomeWaiting ? HOME_WHY_SAYS.waiting : PHONE_WHY_SAYS[status.why ?? 'unread']}${noticesSay(status)}${awayDown(status)}`
   const link = joinLink(status)
   return `Multiplayer is on. ${link ? linkLine(link) : PHONE_COMMAND_SAYS.linkAt} Type /incantation phone off to stop it.${endsSays(status, now)}${noticesSay(status)}${atHome}${awayDown(status)}`
