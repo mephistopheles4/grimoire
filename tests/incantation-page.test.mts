@@ -1719,15 +1719,15 @@ const buttonsOf = (pop: any) => pop.all().filter((node: any) => node.tag === 'bu
 const linkIn = (pop: any) => pop.all().find((node: any) => node.getAttribute('aria-label') === 'The link that joins')?.value;
 
 /** The popup on the computer, open, with this answer. `then` answers the next change, and `asked` holds each. */
-async function openAway(multi: object, then: (inputs: any) => object = () => multi) {
-  const opened = await openInBrowser(listening());
+async function openAway(multi: object, then?: (inputs: any) => object) {
+  const opened = await openInBrowser(listening(), { hasIntervals: true });
   const { server, app, press, page } = opened;
   const asked: any[] = [];
   server.multi = multi;
   app.tools.voice_multiplayer = (inputs: any) => {
     if (Object.keys(inputs).length > 0) {
       asked.push(inputs);
-      server.multi = then(inputs);
+      if (then) server.multi = then(inputs);
     }
     return { data: server.multi };
   };
@@ -1736,6 +1736,7 @@ async function openAway(multi: object, then: (inputs: any) => object = () => mul
 }
 
 for (const [state, says] of Object.entries(AWAY_SAYS)) {
+  // Holds brigade-panel C200.
   test(`GRIM-505: the popup says the state ${state} in the words of the replies, with its next step`, async () => {
     const isOpen = state === 'up' || state === 'unseen';
     const { pop, asked } = await openAway({ ...AT_HOME, away: { state, ...(isOpen ? AWAY_LINK : { name: AWAY_NAME }), ...(state === 'enable' && { enable: 'https://login.tailscale.com/f/serve?node=n1' }), ...(state === 'rights' && { command: 'sudo tailscale set --operator=me' }) } });
@@ -1749,7 +1750,6 @@ for (const [state, says] of Object.entries(AWAY_SAYS)) {
   });
 }
 
-// Holds brigade-panel C200.
 test('GRIM-505: a press asks for the way in over Tailscale, the yes to the name says what it costs and sends that name, and the link away from home then comes first', async () => {
   const { pop, asked, server } = await openAway(AT_HOME, inputs => (inputs.away?.name ? { ...AT_HOME, away: { state: 'up', ...AWAY_LINK } } : { ...AT_HOME, away: { state: 'ask', name: AWAY_NAME } }));
   assert.equal(linkIn(pop), 'https://192.168.1.23:47613/voice#join=ABCD-EFGH');
@@ -1799,6 +1799,17 @@ test('GRIM-505: an open popup asks Tailscale afresh while a step is due, stops a
   assert.equal(asked.length, 62, 'a closed popup asks nothing of Tailscale');
 });
 
+// Holds brigade-panel C200.
+test('GRIM-505: an open popup goes on by itself when the state changes, and takes a state it doesn\'t know as a refusal', async () => {
+  const { pop, server, passed } = await openAway({ ...AT_HOME, away: { state: 'dreaming' } });
+  await pressIn(pop, 'Away from home');
+  assert.ok(pop.textContent.includes(AWAY_SAYS.refused));
+  assert.ok(buttonsOf(pop).includes('Try again'));
+  server.multi = { ...AT_HOME, away: { state: 'up', ...AWAY_LINK } };
+  await passed(5000);
+  assert.equal(linkIn(pop), `https://${AWAY_NAME}:47613/voice#join=ABCD-EFGH`);
+});
+
 test('GRIM-505: an open popup with the link up asks nothing of Tailscale', async () => {
   const { asked, passed } = await openAway({ ...AT_HOME, away: { state: 'up', ...AWAY_LINK } });
   await passed(5000);
@@ -1818,8 +1829,8 @@ test('GRIM-505: with the link away from home up, a closed link at home says so o
 });
 
 test('GRIM-505: a phone that joined over Tailscale says so on its row, and the erase says what Tailscale keeps', async () => {
-  const { pop } = await openAway({ ...AT_HOME, away: { state: 'up', ...AWAY_LINK }, joined: [{ person: 'Maya', phone: 'Pixel 8', ref: '0123456789abcdef', way: 'tailscale' }] });
-  assert.match(pop.textContent, /Pixel 8, over Tailscale/);
+  const { pop } = await openAway({ ...AT_HOME, away: { state: 'up', ...AWAY_LINK }, joined: [{ person: 'Maya', phone: 'Pixel 8', ref: '0123456789abcdef', way: 'tailscale' }, { person: 'Maya', phone: 'Pixel 8', ref: 'fedcba9876543210' }] });
+  assert.match(pop.textContent, /Pixel 8, over Tailscale.*Pixel 8, at home/);
   await pressIn(pop, 'About this room');
   await pressIn(pop, 'Erase phones, names and certificate');
   assert.match(pop.textContent, /Tailscale keeps its certificate for this computer, and the name stays public\./);

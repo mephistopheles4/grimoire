@@ -15,6 +15,7 @@
 
 import { APPS, nameOf } from './apps.mjs'
 import type { App } from './apps.mjs'
+import type { TailscaleState } from './service/tailscale.ts'
 
 export type MicWord = 'listening' | 'hearing' | 'thinking' | 'working' | 'speaking' | 'muted'
 export type MicFrame = { stamp: number; word: MicWord; digits: string }
@@ -401,7 +402,7 @@ export const CERTIFICATE_SAYS = {
 
 /** The states of the way in over Tailscale (GRIM-505), as the popover says them: voice/multiplayer.js holds the same words, and
  *  tests/incantation-page.test.mts holds it to these. `{name}` is the computer's name there. */
-export const AWAY_SAYS: { [state in NonNullable<PhoneStatus['away']>['state']]: string } = {
+export const AWAY_SAYS: { [state in TailscaleState]: string } = {
   missing: "Tailscale isn't on this computer. Install it here and on your phone, and sign in to the same account on both.",
   signedOut: 'Tailscale is signed out on this computer. Open it and sign in.',
   stopped: 'Tailscale is off on this computer. Open it and connect.',
@@ -410,7 +411,7 @@ export const AWAY_SAYS: { [state in NonNullable<PhoneStatus['away']>['state']]: 
   old: 'This Tailscale is too old. Update it, then come back.',
   ask: 'Phones will open this computer as {name}.',
   enable: "Tailscale wants your OK for secure pages. Press Enable on its page, then come back. If it doesn't let you, ask whoever runs your Tailscale network.",
-  rights: 'Tailscale takes this from an administrator only. Run this once in a terminal. On a Mac, an administrator of it has to.',
+  rights: 'Tailscale takes this from an administrator only. An administrator of this computer runs this once in a terminal.',
   port: "Another Tailscale route on this computer uses the room's port. End that route, or set another phonePort in Brigade's settings. With another port, phones that joined at home join again.",
   funnelPort: "Tailscale can open the room's port to the internet, so the room doesn't use it. Set another phonePort in Brigade's settings. Phones that joined at home then join again.",
   starting: 'Getting the certificate. The first time takes up to a minute.',
@@ -424,7 +425,7 @@ export const AWAY_SAYS: { [state in NonNullable<PhoneStatus['away']>['state']]: 
 export const AWAY_COSTS = {
   name: "The name goes on a public list for good, your network's name with it. That lets nobody in. To use another name, rename this computer in Tailscale first.",
   strict: "On a phone that joins, other pages at this full name that don't use https stop opening for 90 days. By the computer's short name they still open.",
-  rights: "After it, every program you run can change Tailscale's settings. To undo it:",
+  rights: "After it, every program you run can change Tailscale's settings. The same administrator undoes it with:",
 }
 
 /** How near its end the phone certificate is when the on reply says to renew it. */

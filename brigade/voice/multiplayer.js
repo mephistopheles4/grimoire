@@ -47,7 +47,7 @@ function createMultiplayer(given) {
     old: 'This Tailscale is too old. Update it, then come back.',
     ask: 'Phones will open this computer as {name}.',
     enable: "Tailscale wants your OK for secure pages. Press Enable on its page, then come back. If it doesn't let you, ask whoever runs your Tailscale network.",
-    rights: 'Tailscale takes this from an administrator only. Run this once in a terminal. On a Mac, an administrator of it has to.',
+    rights: 'Tailscale takes this from an administrator only. An administrator of this computer runs this once in a terminal.',
     port: "Another Tailscale route on this computer uses the room's port. End that route, or set another phonePort in Brigade's settings. With another port, phones that joined at home join again.",
     funnelPort: "Tailscale can open the room's port to the internet, so the room doesn't use it. Set another phonePort in Brigade's settings. Phones that joined at home then join again.",
     starting: 'Getting the certificate. The first time takes up to a minute.',
@@ -60,7 +60,7 @@ function createMultiplayer(given) {
   const AWAY_COSTS = {
     name: "The name goes on a public list for good, your network's name with it. That lets nobody in. To use another name, rename this computer in Tailscale first.",
     strict: "On a phone that joins, other pages at this full name that don't use https stop opening for 90 days. By the computer's short name they still open.",
-    rights: "After it, every program you run can change Tailscale's settings. To undo it:",
+    rights: "After it, every program you run can change Tailscale's settings. The same administrator undoes it with:",
   };
   const DOWNLOAD = 'https://tailscale.com/download';
   /** Tailscale's own page for a state, with the words of its link. */
@@ -119,11 +119,11 @@ function createMultiplayer(given) {
     wasOpen = false;
   };
 
-  /** The way over Tailscale in an answer: a state this page knows, and texts alone. An app's frame gets no more than the state until there is a link. */
+  /** The way over Tailscale in an answer: its state, or `refused` for one that this page doesn't know, and texts alone. An app's frame gets no more than the state until there is a link. */
   function awayOf(away) {
-    if (!Object.hasOwn(AWAY, away?.state ?? '')) return undefined;
+    if (typeof away?.state !== 'string') return undefined;
     const texts = Object.fromEntries(['name', 'link', 'code', 'command'].filter(key => typeof away[key] === 'string').map(key => [key, away[key]]));
-    return { ...texts, state: away.state, enable: typeof away.enable === 'string' && away.enable.startsWith('https://login.tailscale.com/') ? away.enable : undefined };
+    return { ...texts, state: Object.hasOwn(AWAY, away.state) ? away.state : 'refused', enable: typeof away.enable === 'string' && away.enable.startsWith('https://login.tailscale.com/') ? away.enable : undefined };
   }
 
   /** Takes an answer of the service's, keeping only what the popup draws. */
@@ -403,6 +403,8 @@ function createMultiplayer(given) {
   /** Who has joined (S4.6): each phone on a row with its person, its own name and Remove. */
   function joinedList(joined) {
     const count = joined.filter(({ isUnsaved }) => isUnsaved !== true).length;
+    // One phone can stand here twice, once for each way it joined, and a lost one is removed in both.
+    const hasAway = joined.some(({ way }) => way === 'tailscale');
     return h('section', { key: 'joined', class: 'joined', 'aria-labelledby': 'joined-title' },
       h('h3', { id: 'joined-title' }, 'Joined', count > 0 && h('span', { class: 'count' }, String(count))),
       joined.length === 0
@@ -418,7 +420,7 @@ function createMultiplayer(given) {
             h('svg', { class: 'icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' }, h('path', { d: PHONE })),
             h('div', { class: 'grow' },
               h('p', { class: 'who' }, h('span', { dir: 'auto' }, person)),
-              h('p', { class: 'small soft device', dir: 'auto' }, phone, room && typeof mark === 'string' && ` (phone ${mark})`, WAYS[way]),
+              h('p', { class: 'small soft device', dir: 'auto' }, phone, room && typeof mark === 'string' && ` (phone ${mark})`, WAYS[way] ?? (hasAway && ', at home')),
               isUnsaved === true && h('p', { key: 'unsaved', class: 'small warn', role: 'alert' }, 'Removed, but the list of phones could not be saved. Press Remove again, or this phone can come back.'),
               isYours && h('p', { key: 'yours', id: 'multiplayer-yours', class: 'small' }, 'This is your phone. If you remove it, you have to join again with the new link.')),
             h('button', {
