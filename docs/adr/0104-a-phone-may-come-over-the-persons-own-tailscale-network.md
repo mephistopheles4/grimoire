@@ -17,7 +17,8 @@ hands each request to a plain listener of the phone room on `127.0.0.1`.
 - **Two ways in, one room.** Each way has its own listener, limits and join code, and closes without the
   other. The checks, the rooms, the list of phones and the switch are the same. The join code stays
   the only gate, and whoever joins can do what the person can.
-- **The route lives as long as Brigade.** It ends when the command does, after a crash too. Brigade
+- **The route lives as long as Brigade.** It ends when the command does, after a crash too. Only when
+  the service and the program that holds the command are both killed does it run on, until the next start of the service. Brigade
   changes no other route, and never runs `serve reset`, `off` or `--bg`.
 - **What the listener asks of each request,** before it reads a body: the exact `Host`, one address in
   `X-Forwarded-For`, and no `Tailscale-Funnel-Request`. Tailscale sets the last two itself, over anything a caller
@@ -43,6 +44,9 @@ hands each request to a plain listener of the phone room on `127.0.0.1`.
 - A lost, unlocked phone that joined can reach Brigade from anywhere until it is removed in Brigade.
 - On Linux, and for a Mac account that is no administrator, Tailscale wants one command run once. After
   it every program the person runs can change Tailscale's settings, until they undo it.
+- After a rename in Tailscale, a phone's key counts on the old name for up to an hour. Open Brigade
+  from the new link and delete the old one from the phone.
+- A few devices in the network can fill the way's connections and keep phones out, as at home.
 - For 90 days after a visit, the phone's browser opens no plain web page at the computer's full Tailscale
   name, other programs' pages included.
 

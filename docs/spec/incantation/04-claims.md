@@ -267,7 +267,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C178.** Removing a phone ends its connections and its tickets, refuses its key and makes a new join code, whether or not the list of phones can be saved. While it can't be, the popup and `/incantation phones` keep the phone's row, say that the removal is not saved and what to do, and count it as no joined phone. Removing it again tries the save again, and any later save of the list completes it. Until one does, the phone can come back: at a restart, at the next voice in Codex or Antigravity, or in the other host's room.
 
-**C180.** Over the person's own Tailscale network a phone joins, calls, opens a sound socket and comes back with its key, also after a restart of the room. The room shows the phone's own Tailscale address. Each answer there but the one that opens a socket, a refusal too, tells the browser to refuse the name without a valid certificate for 90 days.
+**C180.** Over the person's own Tailscale network a phone joins, calls, opens a sound socket and comes back with its key, also after a restart of the room. The room keeps the phone's own Tailscale address, and no page shows it. Each answer there but the one that opens a socket, a refusal too, tells the browser to refuse the name without a valid certificate for 90 days.
 
 **C181.** What listens for Tailscale refuses a request or an upgrade before it reads a body when its `Host` is not this computer's Tailscale name with the room's port, when it does not carry exactly one address of its caller, or when it came from the internet. Each kind is counted by a word of its own.
 

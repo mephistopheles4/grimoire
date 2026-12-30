@@ -219,7 +219,7 @@ On macOS and Linux ([ADR 0086](../adr/0086-off-windows-the-phone-room-holds-to-o
 
 ### A device in the person's Tailscale network
 
-**Crosses:** any request to the phone room that comes over Tailscale ([ADR 0104](../adr/0104-a-phone-may-come-over-the-persons-own-tailscale-network.md)): from each device in the person's Tailscale network, in a company's network everybody's, and from one that somebody shares the computer with. Behind it stands all that stands behind [the home way](#a-device-on-the-local-network). Nothing opens this way until a person says yes to the computer's exact Tailscale name on a page of the room.
+**Crosses:** any request to the phone room that comes over Tailscale ([ADR 0104](../adr/0104-a-phone-may-come-over-the-persons-own-tailscale-network.md)): from each device in the person's Tailscale network, in a company's network everybody's, and from one that somebody shares the computer with. Behind it stands all that stands behind [the home way](#a-device-on-the-local-network). Nothing a person can press opens this way yet: it will take a yes to the computer's exact Tailscale name on a page of the room.
 
 **Controls:**
 
@@ -232,12 +232,14 @@ On macOS and Linux ([ADR 0086](../adr/0086-off-windows-the-phone-room-holds-to-o
 
 **Residual,** accepted by approving GRIM-505's pull requests:
 
-- The computer's Tailscale name, with the name of the person's network in it, is public for good in the certificate logs. The page shows the exact name before the yes. Whoever joined the room may give that yes, since joining is the only gate.
-- Every device in the network reaches the join page. The code is the gate, with 10 wrong tries a minute for each device against 40 random bits. The person can narrow it in Tailscale's own rules.
+- The computer's Tailscale name, with the name of the person's network in it, is public for good in the certificate logs. The page is to show the exact name before the yes. Whoever joined the room may give that yes, since joining is the only gate.
+- Every device in the network reaches the join page. The code is the gate, with 10 wrong tries a minute for each Tailscale address, of which a device has two, against 40 random bits. The person can narrow who reaches it in Tailscale's own rules.
+- A few such devices can fill the way's connections, 40 in all and five for an address beside its sockets, and keep phones out, as at home.
+- When the service and the program that holds the route are both ended by force, the route can stay until Brigade next starts.
 - Whoever controls the person's Tailscale account, or Tailscale itself, can add a device or lead the name elsewhere, and so pose as Brigade to a phone, as the owner of a domain can with a name of the owner's own. The way back is to secure the account, remove the unknown devices there and then **Erase**.
 - A lost, unlocked phone that joined reaches Brigade from anywhere, on every system, until **Remove**, **Erase** or 90 days unused. Taking it off on Tailscale's site stops it only until somebody signs in there again on that phone.
 - On Linux, and for a Mac account that is no administrator, Tailscale wants `tailscale set --operator=` run once. After it every program of that account can change Tailscale's settings until it is undone.
-- After the computer is renamed in Tailscale, Brigade may read the new name up to an hour later, and until then a phone's key counts on the old one.
+- After the computer is renamed in Tailscale, Brigade may read the new name up to an hour later, and until then a phone's key counts on the old one. After a rename, open Brigade from the new link and delete the old one from the phone.
 - For those 90 days a phone's browser opens no plain `http` page at the computer's full Tailscale name, other programs' pages included.
 - Tailscale the company knows the devices, their names and when they connect, but not what is said.
 

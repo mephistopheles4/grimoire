@@ -7,15 +7,15 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import { join } from 'node:path';
 import { loadBrigadeDeps } from './deps.ts';
-import { fakeCertificate } from './fake-certificate.mts';
 import { freePort } from './free-port.mts';
 import { ADDRESS, ask, CERT, joined, NAME as PC, roomOptions, type Asking } from './phone-kit.mts';
 import { openPhoneAccess, type PhoneOptions } from './phone.ts';
 import type { Place } from './phone-place.ts';
 import { openPhoneStore } from './phone-store.ts';
-import { COOKIE, KEY_HEADER, type PhoneAccess } from './room-door.ts';
+import { COOKIE, type PhoneAccess } from './room-door.ts';
 import { openServe, type Serving } from './serve-stand-in.mts';
 import { answeringChrome, chromeTold, comes, shortTmp, until } from './wait.mts';
 import { PHONE_HOST_SAYS, PHONE_SAYS } from './words.ts';
@@ -30,7 +30,6 @@ after(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDe
 const ends: (() => void)[] = [];
 afterEach(() => ends.splice(0).reverse().forEach(end => end()));
 const { dir: DEPS, ws: WS } = await loadBrigadeDeps();
-const PAIR = fakeCertificate([NAME, `${PC}.local`, ADDRESS]);
 let places = 0;
 
 type Opening = Partial<PhoneOptions> & { folder?: string; visit?: string };
@@ -87,11 +86,11 @@ function socketAt(port: number, host: string, { cookie }: Keys, ticket: string):
   }), 'the socket is answered');
 }
 
-type Raw = { method?: string; path?: string; headers?: Record<string, string | string[] | undefined>; body?: string; length?: number };
+type Raw = { method?: string; path?: string; headers?: Record<string, string | string[] | undefined>; body?: string; length?: number; cut?: AbortSignal };
 /** One request straight at the listener on 127.0.0.1, with just these headers. With a `length` past its body, the listener waits for the rest. */
-function raw(port: number, { method = 'GET', path = '/voice', headers = {}, body = '', length }: Raw) {
+function raw(port: number, { method = 'GET', path = '/voice', headers = {}, body = '', length, cut }: Raw) {
   const all = Object.fromEntries(Object.entries({ ...(method === 'POST' ? { 'Content-Length': String(length ?? body.length) } : {}), ...headers }).filter(([, value]) => value !== undefined)) as http.OutgoingHttpHeaders;
-  const request = http.request({ host: '127.0.0.1', port, path, method, headers: all, setHost: false, agent: false });
+  const request = http.request({ host: '127.0.0.1', port, path, method, headers: all, setHost: false, agent: false, signal: cut });
   ends.push(() => request.destroy());
   const answer = new Promise<{ status: number; strict?: string }>((done, failed) => {
     const answered = (response: http.IncomingMessage) => {
@@ -137,7 +136,7 @@ test('C180: over Tailscale a phone joins, calls, opens a sound socket and comes 
 
 // Holds incantation C181.
 test('C181: over Tailscale a request or an upgrade with another Host, with no one address of its caller, or from the internet is refused before its body is read', async () => {
-  const { access, host, held, port, counted, device } = await open();
+  const { access, host, held, counted, device } = await open();
   const phone = await device();
   const maya = await phone.join();
   const good = proper(host);
@@ -172,7 +171,14 @@ test('C181: over Tailscale a request or an upgrade with another Host, with no on
   assert.equal((await raw(held.inside, { method: 'POST', path: '/join', headers: good, body })).status, 200);
   const visitor = await device(undefined, { isFunnel: true });
   assert.equal((await visitor.ask('/voice', { method: 'GET' })).status, 403);
-  assert.notEqual(held.inside, port);
+  const takes = (address: string) => new Promise<boolean>(done => {
+    const socket = net.connect(held.inside, address, () => done(true));
+    socket.on('error', () => done(false));
+    ends.push(() => socket.destroy());
+  });
+  assert.equal(await takes('127.0.0.1'), true);
+  // On macOS no other address of the loopback network exists.
+  if (process.platform !== 'darwin') assert.equal(await comes(takes('127.0.0.2'), 'an answer at another address'), false, 'the plain listener is on 127.0.0.1 alone');
 });
 
 // Holds incantation C182.
@@ -191,31 +197,42 @@ test('C183: over Tailscale the limits count each phone by itself, and a phone pa
   const visit = '/a-visit-of-brigade';
   const { access, host, held, counted, device } = await open({ visit });
   /** A call whose body never ends. */
-  const hang = (from: string) => raw(held.inside, { method: 'POST', path: '/call', headers: proper(host, from), length: 1000 });
+  const hang = (from: string, cut?: AbortSignal) => raw(held.inside, { method: 'POST', path: '/call', headers: proper(host, from), length: 1000, cut });
+  const look = (from: string) => raw(held.inside, { headers: proper(host, from) });
   const answered: number[] = [];
-  for (let i = 0; i < 50; i++) void hang('100.64.0.1').then(({ status }) => answered.push(status), () => {});
+  const cut = new AbortController();
+  for (let i = 0; i < 50; i++) void hang('100.64.0.1', cut.signal).then(({ status }) => answered.push(status), () => {});
+  assert.equal((await look('100.64.0.9')).status, 200, 'another phone, in the middle of them');
   await until(() => answered.length === 45, 'all but five are refused');
   assert.deepEqual([...new Set(answered)], [429]);
   assert.deepEqual(counted.filter(what => what === 'refused: requests').length, 45);
   const maya = await device('100.64.0.2');
   // Two sockets for each address, beside its calls. A phone keeps one, so these are of three browsers there.
-  const statuses: number[] = [];
+  const sockets: Awaited<ReturnType<typeof maya.socket>>[] = [];
+  const opens = async (keys: Keys) => maya.socket(keys, (await maya.ask('/ticket', keys)).json.ticket);
   for (const person of ['Maya', 'Omar', 'Lea']) {
     const keys = await maya.join(person);
-    statuses.push((await maya.socket(keys, (await maya.ask('/ticket', keys)).json.ticket)).status);
+    sockets.push(await opens(keys));
     assert.equal((await maya.ask('/call', { ...keys, body: '{}' })).status, 200);
   }
-  assert.deepEqual(statuses, [101, 101, 429]);
+  assert.deepEqual(sockets.map(({ status }) => status), [101, 101, 429]);
+  // What ends gives its place back, cut half way too.
+  sockets[0]!.socket.terminate();
+  const lea = await maya.join('Lea');
+  await until(async () => (await opens(lea)).status === 101, 'a new socket takes the place of the closed one');
+  assert.equal((await look('100.64.0.1')).status, 429);
+  cut.abort();
+  await until(async () => (await look('100.64.0.1')).status === 200, 'the cut calls gave their places back');
 
-  const [sam, ali] = [await device('100.64.0.3'), await device('100.64.0.4')];
+  const [sam, ali] = [await device('100.64.0.3'), await device('fd7a:115c:a1e0::4')];
   const wrong = () => sam.ask('/join', { body: JSON.stringify({ person: 'Sam', phone: 'Pixel', code: 'AAAA-AAAA' }) });
   for (let i = 0; i < 10; i++) assert.deepEqual((await wrong()).json, { refused: PHONE_SAYS.code });
   assert.deepEqual((await wrong()).json, { refused: PHONE_SAYS.tries });
   await ali.join('Ali');
 
-  // The whole way is full: only Brigade's own visit still arrives.
+  // The two sockets and 38 of these 50 fill the way: only Brigade's own visit still arrives.
   for (let i = 10; i < 20; i++) for (let j = 0; j < 5; j++) void hang(`100.64.1.${i}`).then(({ status }) => answered.push(status), () => {});
-  await until(() => answered.length > 45, 'the way is full');
+  await until(() => answered.length === 45 + 12, 'the way is full');
   assert.equal((await ali.ask('/voice', { method: 'GET' })).status, 429);
   assert.equal((await ali.ask(visit, { method: 'GET' })).status, 204);
   assert.equal((await ask(access.listening()!.port, '/voice', { method: 'GET' })).status, 200, 'the way at home has limits of its own');

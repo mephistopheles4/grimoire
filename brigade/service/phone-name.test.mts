@@ -5,6 +5,7 @@ import { after, afterEach, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
 import type { IncomingHttpHeaders } from 'node:http';
 import https from 'node:https';
 import { join } from 'node:path';
@@ -477,6 +478,25 @@ test('C141: a key counts only on the way its phone joined by, and a record that 
 });
 
 // Holds incantation C141.
+// Holds incantation C184.
+test("C184: where the name of the owner's own is this computer's Tailscale name too, a key and a ticket still count on their own way alone", async t => {
+  let inside = 0;
+  const { access, port } = await open(t, { away: { name: NAME, opened: at => (inside = at) } });
+  const phone = keysOf(await joinBy(port, access.joinCode(), byName));
+  const { json } = await post(port, '/ticket', { ...byName, ...phone });
+  const host = `${NAME}:${port}`;
+  const headers = { Host: host, 'X-Forwarded-For': '100.64.0.7', Origin: `https://${host}`, Cookie: `${COOKIE}=${phone.cookie}` };
+  const statusOf = (request: http.ClientRequest) => new Promise<number>((done, failed) => {
+    const answered = (response: http.IncomingMessage) => (response.destroy(), done(response.statusCode!));
+    request.on('response', answered).on('upgrade', answered).on('error', failed).end(request.method === 'POST' ? '{}' : undefined);
+  });
+  const overTailscale = (path: string, method: string, more: http.OutgoingHttpHeaders) => statusOf(http.request({ host: ADDRESS, port: inside, path, method, agent: false, headers: { ...headers, ...more } }));
+  assert.equal(await overTailscale('/call', 'POST', { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json', [KEY_HEADER]: phone.key }), 401);
+  assert.equal(await overTailscale('/socket', 'GET', { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': randomBytes(16).toString('base64'), 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Protocol': json.ticket }), 401);
+  const { json: again } = await post(port, '/ticket', { ...byName, ...phone });
+  assert.equal((await upgrade(port, { ...byName, host, ticket: again.ticket, cookie: phone.cookie })).status, 101, 'its own way');
+});
+
 test('C141: another name in the settings has a new code, and takes no code and no key of the old one', async t => {
   const { access, port, folder, files, set, entry, check } = await open(t);
   const old = access.joinCode();
