@@ -1901,6 +1901,23 @@ test('GRIM-505: with the link away from home up, a closed link at home says so o
   assert.match(unread.pop.textContent, /The link at home is closed\. This computer did not say/);
 });
 
+test('GRIM-505: when Open at home can\'t open, the popup says why until the next press, keeps the button, and never says to turn the room off', async () => {
+  const waiting = { isOn: true, controls: true, isHomeWaiting: true, away: awayIn('up'), joined: [] };
+  let why: string | undefined = 'moved';
+  const { pop, app, passed } = await openAway(waiting);
+  app.tools.voice_multiplayer = (inputs: any) => ({ data: inputs.home ? { ...waiting, why } : waiting });
+  await pressIn(pop, 'At home');
+  for (const [given, says] of [['moved', /did not open\. This computer may have changed networks\./], ['public', /did not open\. Mark this network Private/], ['unread', /did not open\. This computer did not say which network/]] as const) {
+    why = given;
+    await pressIn(pop, 'Open at home');
+    assert.match(pop.textContent, says);
+    await passed(5000);
+    assert.match(pop.textContent, says, 'also after a look, whose answer has no reason');
+    assert.doesNotMatch(pop.textContent, /turn it off and on|every 30 seconds|Nobody can join/);
+    assert.ok(buttonsOf(pop).includes('Open at home'));
+  }
+});
+
 test('GRIM-505: with no way over Tailscale, a link at home that waits or is closed still offers both next steps', async () => {
   const waiting = await openAway({ isOn: true, controls: true, isHomeWaiting: true, joined: [] });
   assert.ok(['Open at home', 'Use away from home'].every(step => buttonsOf(waiting.pop).includes(step)), String(buttonsOf(waiting.pop)));

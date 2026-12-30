@@ -100,6 +100,7 @@ function createMultiplayer(given) {
   const NOT_RENEWED = 'Not renewed. The top of this window says what to do.';
   let hasCopied = ''; // what Copy just copied
   let picked; // the way whose link shows, 'away' or 'home', once somebody chose
+  let notOpened; // why the last Open at home did not open it: that answer alone says so, and the link goes on waiting
   let freshLooks = 0; // how many more looks ask Tailscale afresh
   let qrFor = '';
   let qr = { size: 0, path: '' };
@@ -228,11 +229,15 @@ function createMultiplayer(given) {
     busy = true;
     said = '';
     done = '';
+    notOpened = undefined;
     freshLooks = FRESH_LOOKS;
     redraw();
     const { data, refused } = await call('voice_multiplayer', inputs);
     busy = false;
-    if (take(data)) done = says;
+    if (take(data)) {
+      done = says;
+      if (inputs.home && state.isHomeWaiting) notOpened = state.why;
+    }
     else said = typeof refused === 'string' ? refused : 'No answer came. It may have worked: open this again to see.';
     redraw();
     toStep();
@@ -307,7 +312,7 @@ function createMultiplayer(given) {
       line('stay', oneNetwork ? `${away ? 'The link at home closes' : 'The room stops'} when this computer leaves the network or Grimoire restarts.${GOES_ON.includes(away?.state) ? ' The one away from home comes back by itself.' : ''}${isKept || wasAccepted() ? ` Phones that joined ${[isKept && 'by name', wasAccepted() && 'over Tailscale'].filter(Boolean).join(' or ')} stay paired, for up to 90 days unused, until you press Remove.` : ''}` : 'Phones stay paired while the room is off, for up to 90 days unused, until you press Remove.'),
       !isPhone && line('name', 'People who join see your name until you clear it.'),
       isPhone && isOn && ownerName(),
-      controls && isOn && !RENEWS.includes(why) && renewing(),
+      controls && isOn && (state.isHomeWaiting || !RENEWS.includes(why)) && renewing(),
       controls && (isErasing
         ? h('div', { key: 'sure', role: 'group', 'aria-labelledby': 'erase-sure' },
           h('p', { id: 'erase-sure', class: 'small' }, `The room turns off, and each phone joins again${isPhone ? ', this one too' : ''}.${wasAccepted() ? ' Tailscale keeps its certificate for this computer, and the name stays public.' : ''}`),
@@ -378,10 +383,15 @@ function createMultiplayer(given) {
 
   const homeCode = () => code(state, 'Scan it, or open the link on the phone. ' + (OWN_SAYS[state.certificate] ?? "Go past the browser's warning only on your home network or its VPN."));
 
+  /** Why Open at home did not open it, with the press still there. Nothing tries again by itself, and no word of off and on, which would cut the phones on Tailscale. */
+  const notOpenedSays = why => (why === 'moved'
+    ? 'The link at home did not open. This computer may have changed networks. On the one you want to use, press Open at home again.'
+    : WHY[why].replace(/^Nobody can join( yet)?\./, 'The link at home did not open.').replace(' It is asked again every 30 seconds.', ''));
+
   /** The link at home, or why it is closed: with the other way open, the reason speaks of this link alone. */
   function atHome() {
     if (state.isHomeWaiting) return h('div', { key: 'waiting', ...stepAtHome(), class: 'blocked' },
-      h('p', {}, 'The link at home is closed since the restart.'),
+      h('p', { key: 'why', role: 'status' }, notOpened ? notOpenedSays(notOpened) : 'The link at home is closed since the restart.'),
       state.controls ? press('open-home', 'Open at home', () => change({ home: true })) : inBrowser('Open it in your browser', 'Open this page in your browser to open it.'));
     return state.why ? blocked(state.why) : state.link && homeCode();
   }
@@ -605,6 +615,7 @@ function createMultiplayer(given) {
       isErasing = false;
       folds.clear();
       picked = undefined;
+      notOpened = undefined;
       freshLooks = FRESH_LOOKS;
       done = '';
       turned = '';
