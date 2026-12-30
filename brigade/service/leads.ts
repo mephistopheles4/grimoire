@@ -63,8 +63,8 @@ export type Meta = {
   updatedAt: number
 }
 
-/** One lead in a list, with what ./chat-names.ts needs to name it. The folder is a path, and no page gets it. */
-export type Listed = { lead: string; updatedAt: number; app?: App; folder?: string; name?: string }
+/** One lead in a list, with what ./chat-names.ts needs to name it. The folder is a path, and no page gets it. `who` is the connection of one that `callerOf` does not know. */
+export type Listed = { lead: string; updatedAt: number; app?: App; folder?: string; name?: string; who?: Caller }
 
 export type Leads = {
   /** The leads there are files of, the last changed first. Codex chats are left out: the panel that picks from these is another app's. */

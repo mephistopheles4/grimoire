@@ -13,6 +13,7 @@ const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gcn-')));
 const S1 = '11111111-0000-4000-8000-000000000001';
 const S2 = '22222222-0000-4000-8000-000000000002';
 const S3 = '33333333-0000-4000-8000-000000000003';
+const S4 = '44444444-0000-4000-8000-000000000004';
 const STARTED = Date.parse('2026-12-03T14:00:00Z');
 const CHANGED = STARTED + 60_000;
 let count = 0;
@@ -54,13 +55,14 @@ test('C202: a Claude Code chat has its title, its repository\'s folder and its t
 test('C202: a chat that the files do not name, or whose file is broken, keeps the folder its connection gave and has no title', async () => {
   plant(1, S1, { name: 'Checkout redesign' });
   writeFileSync(join(config, 'sessions', '2.json'), '{');
-  const [, broken, antigravity] = await named(open(), [{ session: S1 }, { session: S2, folder: '/src/recipes' }, { session: S3, app: 'antigravity', folder: '/src/harbour/' }], ([one]) => one!.title !== undefined);
-  assert.deepEqual([broken, antigravity], [{ folder: 'recipes' }, { folder: 'harbour' }]);
+  plant(4, S4, {});
+  const [, broken, antigravity, unnamed] = await named(open(), [{ session: S1 }, { session: S2, folder: '/src/recipes' }, { session: S3, app: 'antigravity', folder: '/src/harbour/' }, { session: S4 }], ([one]) => one!.title !== undefined);
+  assert.deepEqual([broken, antigravity, unnamed], [{ folder: 'recipes' }, { folder: 'harbour' }, { folder: 'storefront', activeAt: CHANGED, startedAt: STARTED }]);
 });
 
 // Holds brigade-service C202.
 test('C202: a Codex chat has the newest name of its thread, and a half-written line costs nothing', async () => {
-  index({ id: S1, thread_name: 'Old name' }, { id: S1, thread_name: 'Tide\ntables' }, '{"id":"');
+  index({ id: S1, thread_name: 'Old name' }, { id: S1, thread_name: 'Tide\n\u202Etables' }, '{"id":"');
   const names = open();
   const chats: ChatAt[] = [{ session: S1, app: 'codex', folder: '/src/harbour' }, { session: S1 }];
   assert.deepEqual(await named(names, chats, ([one]) => one!.title !== undefined), [{ title: 'Tide tables', folder: 'harbour' }, {}], 'and only in Codex');
@@ -86,6 +88,7 @@ test('C202: only chats that read the same on a list show the start of their ids'
   const ids = (...chats: ChatAt[]) => open().of(chats).map(({ shortId }) => shortId);
   const other = `${S1.slice(0, 9)}1${S1.slice(10)}`;
   assert.deepEqual(ids({ session: S1, name: `${long}, in Ost Harbor` }, { session: S2, name: `${long.toUpperCase()}, in the north` }), ['11111111', '22222222'], 'what is cut off tells nobody anything');
+  assert.deepEqual(ids({ session: S1, name: `${long.slice(0, 49)}a` }, { session: S2, name: `${long.slice(0, 49)}b` }), [undefined, undefined], 'these differ where a list still shows it');
   assert.deepEqual(ids({ session: S1 }, { session: S2, name: 'Untitled chat' }), ['11111111', '22222222']);
   assert.deepEqual(ids({ session: S1 }, { session: other }), ['11111111-0', '11111111-1'], 'as Codex\'s of one minute, whose ids start with the time');
 });
@@ -98,17 +101,18 @@ test('C202: the home folder is "home", since its own name is often the person\'s
 });
 
 // Holds brigade-service C202.
-test('C202: a home folder reached through a link is "home" by either path', { skip: process.platform === 'win32' && 'a link needs a right here' }, () => {
+test('C202: a home folder reached through a link is "home" by either path', () => {
   const real = join(work, 'homes', 'Sam');
   mkdirSync(real, { recursive: true });
-  symlinkSync(join(work, 'homes'), join(work, 'linked'));
+  symlinkSync(join(work, 'homes'), join(work, 'linked'), 'junction');
   const names = openChatNames({ config, codex, home: join(work, 'linked', 'Sam') });
   assert.deepEqual(names.of([{ session: S1, folder: real }, { session: S2, folder: join(work, 'linked', 'Sam') }]).map(({ folder }) => folder), ['home', 'home']);
 });
 
 // Holds brigade-service C202.
 test('C202: the files are read when a page asks and every 5 seconds at most, and a page can wait for a read that is due', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: STARTED });
+  // With its clock stopped the wait ends by the read alone.
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: STARTED });
   plant(1, S1, { name: 'Checkout redesign' });
   const names = openChatNames({ config, codex });
   const title = async () => {
@@ -120,6 +124,11 @@ test('C202: the files are read when a page asks and every 5 seconds at most, and
   t.mock.timers.tick(4999);
   assert.equal(await title(), 'Checkout redesign');
   t.mock.timers.tick(1);
-  assert.equal(names.of([{ session: S1 }])[0]!.title, 'Checkout redesign', 'nothing was read before it was asked for');
   assert.equal(await title(), 'Checkout, again');
+  plant(1, S1, { name: 'Checkout, a third time' });
+  t.mock.timers.tick(20_000);
+  // As long as another reader takes for the same files.
+  await openChatNames({ config, codex }).fresh();
+  assert.equal(names.of([{ session: S1 }])[0]!.title, 'Checkout, again', 'nothing was read before it was asked for');
+  assert.equal(await title(), 'Checkout, a third time');
 });

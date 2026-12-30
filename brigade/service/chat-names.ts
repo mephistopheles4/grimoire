@@ -105,7 +105,7 @@ export function openChatNames({ config = ownConfig(), codex = codexHome(), home 
   }
 
   async function readClaude(): Promise<void> {
-    const read = await readSessions(config, files)
+    const read = await readSessions(config, files, true)
     if (!read) return
     const next = new Map<string, SessionRow>()
     // One session can be open twice for a moment: the file that changed last counts.

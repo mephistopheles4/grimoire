@@ -270,7 +270,14 @@ async function reachable(room: Pick<Client, 'call'>) {
 }
 
 // Holds incantation C129.
-test('GRIM-749 claims 12, 14 and 16: the page of the chat that holds voice lists who can join, never itself, and Add brings a lead in as Chef and a member by its voice', async () => {
+test('GRIM-749 claims 12, 14 and 16: the page of the chat that holds voice lists who can join, never itself, and Add brings a lead in as Chef and a member by its voice', async t => {
+  // The first answer has the title: it waits for the first read.
+  const config = join(home, 'titled');
+  mkdirSync(join(config, 'sessions'), { recursive: true });
+  writeFileSync(join(config, 'sessions', '1.json'), JSON.stringify({ sessionId: A, name: 'Harbour site' }));
+  const before = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = config;
+  t.after(() => (before === undefined ? delete process.env.CLAUDE_CONFIG_DIR : (process.env.CLAUDE_CONFIG_DIR = before)));
   const roomChat = await serve();
   const chats = await holds(roomChat);
   void queueOf(roomChat, { wait: true });
@@ -279,9 +286,9 @@ test('GRIM-749 claims 12, 14 and 16: the page of the chat that holds voice lists
   await start(roomChat, 'worker');
   harness.members.get('worker')!.events.state('idle');
   const worker = recordOf('worker').id;
-  const lead = { id, app: 'claude-code', folder: 'repo', shortId: id.slice(0, 8) };
+  const lead = { id, app: 'claude-code', folder: 'repo' };
   const member = { id: worker, app: 'claude-code', title: 'worker', folder: 'repo' };
-  const wispy = { name: 'Wisp', app: 'claude-code', isRoom: true, folder: 'repo', shortId: A.slice(0, 8) };
+  const wispy = { name: 'Wisp', app: 'claude-code', isRoom: true, title: 'Harbour site', folder: 'repo' };
   assert.deepEqual(await chats(), { data: { chats: [wispy], canJoin: [lead, member] } });
   for (const add of [own, 'worker', '', 'f'.repeat(32)]) assert.deepEqual(await chats({ add }), { refused: voiceListRefusal('not-listed') }, add);
   assert.deepEqual(listener.got, [], 'no such press reached the listener');
@@ -291,7 +298,7 @@ test('GRIM-749 claims 12, 14 and 16: the page of the chat that holds voice lists
   assert.deepEqual(await chats({ add: id }), { refused: voiceListRefusal('not-listed') }, 'one that is in');
   // The listener writes who is in.
   writeFileSync(join(home, '.grimoire', 'incantation', 'run', 'joined'), JSON.stringify({ stamp: Date.now(), chats: [{ chat: id, name: 'Chef', app: 'claude-code', is: 'busy' }, { chat: worker, name: 'Preston', app: 'claude-code' }] }));
-  assert.deepEqual(await chats(), { data: { chats: [wispy, { name: 'Chef', app: 'claude-code', is: 'busy', folder: 'repo', shortId: lead.shortId }, { name: 'Preston', app: 'claude-code', title: 'worker', folder: 'repo' }], canJoin: [] } });
+  assert.deepEqual(await chats(), { data: { chats: [wispy, { name: 'Chef', app: 'claude-code', is: 'busy', folder: 'repo' }, { name: 'Preston', app: 'claude-code', title: 'worker', folder: 'repo' }], canJoin: [] } });
 });
 
 // Holds incantation C129.

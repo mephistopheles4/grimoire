@@ -564,12 +564,11 @@ export function openPanel({ folder, depsDir, markdown, leads, names, members, pu
 
   /**
    * The rows of a list of leads as a page draws them: each with its chat's title, folder and times, and no path. A model that
-   * looks gets no title and no time: they are of the owner's other chats (docs/security/brigade.md).
+   * looks gets no title, no name and no time: they are of the owner's other chats (docs/security/brigade.md).
    */
   const named = (rows: (Listed & { harness?: string })[], isModel = false) => {
-    const facts = names.of(rows.map(({ lead, app, folder, name: listedAs }) => {
-      const caller = leads.callerOf(lead)
-      const name = (caller && members.nameOf(caller)) ?? listedAs
+    const facts = names.of(rows.map(({ lead, app, folder, name: listedAs, who = leads.callerOf(lead) }) => {
+      const name = (who && members.nameOf(who, lead)) ?? listedAs
       return { session: lead, ...(app && { app }), ...(folder !== undefined && { folder }), ...(name !== undefined && { name }) }
     }))
     return rows.map(({ lead, updatedAt, harness, app }, n) => {

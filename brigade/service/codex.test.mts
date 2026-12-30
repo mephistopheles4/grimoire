@@ -409,8 +409,11 @@ test("a Codex chat is in no other app's list of leads to pick from, and can't be
   assert.equal(await said(early.press('panel_set_autonomy', { level: 2 }, ofPage(B.replace(/b$/, 'e')))), 'ok');
   const unnamed = async (args: object, _meta?: object) => other.ask('tools/call', { ...(_meta && { _meta }), name: 'panel_snapshot', arguments: args });
   await other.ask('tools/call', { _meta: { 'antigravity.google/conversation_id': C }, name: 'join_as_lead', arguments: { name: 'owl' } });
-  const [row] = (await unnamed({})).structuredContent.leads;
-  assert.deepEqual([row.lead, row.title, typeof row.activeAt], [C, 'owl', 'number'], 'with no title from its app, it goes by its Brigade name');
+  const rows = async () => (await unnamed({})).structuredContent.leads.map((one: any) => [one.lead, one.title, typeof one.activeAt]);
+  assert.deepEqual(await rows(), [[C, 'owl', 'number']], 'with no title from its app, it goes by its Brigade name');
+  const D = B.replace(/b$/, 'd');
+  await other.ask('tools/call', { _meta: { 'antigravity.google/conversation_id': D }, name: 'set_roster', arguments: ROSTER });
+  assert.deepEqual((await rows()).sort(), [[C, 'owl', 'number'], [D, undefined, 'number']], 'and another chat on that connection does not');
   // A call with a mark of the model's gets no more than which leads there are.
   assert.deepEqual(Object.keys((await unnamed({}, { callId: 'call_1' })).structuredContent.leads[0]).sort(), ['folder', 'lead']);
   assert.equal(whyOf((await unnamed({ lead: A })).content[0].text), `Refused: ${PANEL_REFUSALS.lead}.`);

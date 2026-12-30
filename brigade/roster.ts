@@ -936,18 +936,21 @@ const WAITING_REASONS: ReadonlySet<string> = new Set(['permission prompt', 'inpu
  *  or has no name of at most 300 characters or no session id of the engine's
  *  shape, gives none; the status is cut to one line of 20 characters, a
  *  folder over 1,000 characters is dropped, and a field outside its shape is
- *  dropped with the row kept. */
-export function sessionRow(text: string): SessionRow | undefined {
+ *  dropped with the row kept. With `takesUnnamed` a file that lacks such a
+ *  name gives a row too, with an empty one. */
+export function sessionRow(text: string, takesUnnamed = false): SessionRow | undefined {
   let r: unknown
   try {
     r = JSON.parse(text)
   } catch {
     return undefined
   }
-  if (!isRecord(r) || typeof r.name !== 'string' || r.name === '' || r.name.length > MAX_TEXT) return undefined
+  if (!isRecord(r)) return undefined
+  const name = typeof r.name === 'string' && r.name.length <= MAX_TEXT ? r.name : ''
+  if (name === '' && !takesUnnamed) return undefined
   if (typeof r.sessionId !== 'string' || !SESSION_ID.test(r.sessionId)) return undefined
   const state = typeof r.status === 'string' ? r.status : typeof r.state === 'string' ? r.state : undefined
-  const row: SessionRow = { name: r.name, status: state === undefined ? '?' : oneLine(state, 20), sessionId: r.sessionId }
+  const row: SessionRow = { name, status: state === undefined ? '?' : oneLine(state, 20), sessionId: r.sessionId }
   if (typeof r.cwd === 'string' && r.cwd.length <= 1000) row.cwd = r.cwd
   if (typeof r.hostSessionId === 'string' && HOST_ID.test(r.hostSessionId)) row.hostId = r.hostSessionId
   if (typeof r.jobId === 'string' && JOB_ID.test(r.jobId)) row.jobId = r.jobId

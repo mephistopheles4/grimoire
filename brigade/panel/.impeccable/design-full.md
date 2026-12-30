@@ -404,7 +404,7 @@ U6. **Old figures.** While the panel is open, Antigravity and Codex are read eve
 
 L1. With `fallbackMode` and more than one lead, the whole panel is the picker: `Which lead?` and `The app did not say which conversation this panel belongs to.`
 
-L2. Each lead is one row of two lines. The first is the chat's session title at 600, or `Untitled chat`, cut at two lines. The second, in `small` `soft`, has the app, the folder and when the chat was last active, such as `Codex · harbour · 3 h ago`, `working now`, or `started 2 h ago` for a chat with no title. The first 8 characters of the lead's id come last, only when two rows read the same. The voice page's lists use the same two lines.
+L2. Each lead is one row of two lines. The first is the chat's session title at 600, or `Untitled chat`, cut at two lines. The second, in `small` `soft`, has the app, the folder and when the chat was last active, such as `Codex · harbour · 3 h ago`, `working now`, or `started 2 h ago` for a chat with no title. The start of the lead's id, 8 characters or as many as it takes to differ, comes last, only when two rows read the same. The voice page's lists use the same two lines.
 
 L3. After the choice a bar at the top shows the title, the app with the folder, and **Change**. Under 640 px the title has a line of its own, and the app, the folder and the buttons stand under it, the buttons at the right. With one lead the panel takes it without asking and still shows the bar. With `fallbackMode` the bar always shows, because nothing else says whose panel this is.
 

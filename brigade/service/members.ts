@@ -523,8 +523,8 @@ export type Members = {
   isInVoiceRoom(id: string): boolean
   /** Who can join the voice room, for the voice page's list, and brings the chat with the id `add` in when it is one of those. Undefined with no voice. */
   roomList(at: RoomChatAt, add?: unknown): Promise<RoomList | undefined>
-  /** The name Brigade shows for the chat on this connection: a member's, or the one a lead was given. */
-  nameOf(who: Caller): string | undefined
+  /** The name Brigade shows for the chat on this connection: a member's, or the one a lead was given. An app can have several chats on one connection, so give the `conversation` when it is known. */
+  nameOf(who: Caller, conversation?: string): string | undefined
   /** Drops old records and log lines, once a day at most. */
   prune(): void
   /** Ends every member whose program the service runs. Settles once each has ended or could not be. */
@@ -2230,7 +2230,13 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     return word
   }
 
-  const nameOf = ({ member, connection }: Caller) => member?.record.name ?? leadIds.all().find(lead => isOnConnection(lead.keys.at(-1) as string, connection))?.name
+  function nameOf({ member, connection }: Caller, conversation?: string): string | undefined {
+    const isIt = (key: string) => {
+      const own = parseLeadKey(key).conversation
+      return isOnConnection(key, connection) && (conversation === undefined || own === undefined || own === conversation.toLowerCase())
+    }
+    return member?.record.name ?? leadIds.all().find(({ keys }) => isIt(keys.at(-1)!))?.name
+  }
 
   /** A chat as `names` takes it. A member's folder is its repository's name, as its worktree's says little. */
   function chatAt(chat: Member | LeadIdRecord): Parameters<NonNullable<typeof names>['of']>[0][number] {
