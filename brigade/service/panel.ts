@@ -45,6 +45,7 @@ import type { Presser } from './phone-store.ts'
 import type { PullRequests } from './pulls.ts'
 import type { ChatAt, ChatNames } from './chat-names.ts'
 import type { LeadAsks } from './lead-asks.ts'
+import type { NewLeads } from './new-lead.ts'
 import type { OpenChat, OpenChats } from './open-chats.ts'
 import { listed } from './reports.ts'
 import type { Reports } from './reports.ts'
@@ -56,7 +57,7 @@ import type { Usage } from './usage.ts'
 import type { Multiplayer } from '../voice/browser.ts'
 import type { Web } from './web.ts'
 import type { Host } from './wire.ts'
-import { APP_WORDS, guestPressed, joinedBy, LEAD_REFUSAL_NEXTS, LEAD_REFUSALS, PANE_KEY_REFUSALS, ownerLineOf, PANEL_REFUSAL_NEXTS, PANEL_REFUSALS, panelSentenceOf, POLICY_SAYS, refusalText, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, TERMINAL_SAYS, WEB_SAYS } from './words.ts'
+import { APP_WORDS, guestPressed, joinedBy, LEAD_REFUSAL_NEXTS, LEAD_REFUSALS, NEW_LEAD_REFUSAL_NEXTS, NEW_LEAD_REFUSALS, PANE_KEY_REFUSALS, ownerLineOf, PANEL_REFUSAL_NEXTS, PANEL_REFUSALS, panelSentenceOf, POLICY_SAYS, refusalText, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, TERMINAL_SAYS, WEB_SAYS } from './words.ts'
 import { randomMark } from './wakes.ts'
 import type { View } from '../view-shape.mjs'
 import type { Wake, WakeOutcome, Wakes } from './wakes.ts'
@@ -108,10 +109,12 @@ export const BROWSER_TOOLS = ['panel_snapshot', 'panel_request_detail', 'panel_m
 const PRESSED = ['panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo']
 
 /** What the page in a browser calls beside those. Of these an app is offered `panel_send_line` alone, and only Claude. */
-export const BROWSER_ALONE = ['panel_send_line', 'panel_popout', 'panel_open_link', 'panel_make_lead']
+export const BROWSER_ALONE = ['panel_send_line', 'panel_popout', 'panel_open_link', 'panel_make_lead', 'panel_lead_folders', 'panel_start_lead']
+/** Those of them whose every press is noted, the owner's too. */
+const NOTED = ['panel_make_lead', 'panel_start_lead']
 
 /** What someone who joined presses that leaves no name in a record or a message. */
-const UNNAMED: readonly string[] = ['panel_mark_decision', 'panel_toggle_todo', 'panel_dismiss', 'panel_clear_history', 'panel_open_member', 'panel_make_lead']
+const UNNAMED: readonly string[] = ['panel_mark_decision', 'panel_toggle_todo', 'panel_dismiss', 'panel_clear_history', 'panel_open_member', ...NOTED]
 
 /** The presses that stay the owner's: a model's call of one is refused. */
 const isOwnersPress = (tool: string, args: Args) =>
@@ -125,6 +128,9 @@ const isNamed = (v: unknown): v is Named => {
 
 /** One line for the lead's chat: the longest quick action's fits with room to spare. */
 const isLine = (v: unknown): v is string => typeof v === 'string' && v.length <= 500 && /\S/.test(v) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(v)
+
+/** Each refusal of a new head chef with its next step. */
+const PLAIN_STARTS: Record<string, string> = Object.fromEntries(Object.entries(NEW_LEAD_REFUSALS).map(([key, why]) => [why, NEW_LEAD_REFUSAL_NEXTS[key as keyof typeof NEW_LEAD_REFUSALS]]))
 
 /** How long a page counts as showing a lead after it last asked: a held call is answered within 20 seconds, and the page then asks again. */
 const SHOWN_MS = 30_000
@@ -178,12 +184,12 @@ export type Asker = {
   isUnseated?: true
 }
 
-type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; /** What the pages call each lead's chat. */ names: Pick<ChatNames, 'of'>; openChats: Pick<OpenChats, 'all'>; leadAsks: Pick<LeadAsks, 'press' | 'stateOf'>; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; /** What to say of the port beside a page that opened. */ portSays?(): string | undefined; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'has' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled' | 'newest'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }>; /** What a page says of the phone room with its popup closed: that the app on the phone stops soon, or has. */ roomNotices?(): Notice[] }
+type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; /** What the pages call each lead's chat. */ names: Pick<ChatNames, 'of'>; openChats: Pick<OpenChats, 'all'>; leadAsks: Pick<LeadAsks, 'press' | 'stateOf'>; newLeads: Pick<NewLeads, 'folders' | 'start' | 'standing' | 'hidden'>; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; /** What to say of the port beside a page that opened. */ portSays?(): string | undefined; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'has' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled' | 'newest'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }>; /** What a page says of the phone room with its popup closed: that the app on the phone stops soon, or has. */ roomNotices?(): Notice[] }
 
 /** The act as the mod gets it: a guest's under their name. */
 const byGuest = (act: PressAct, guest: string | undefined): PressAct | GuestAct => (guest === undefined ? act : { act: 'guest', guest, press: act })
 
-export function openPanel({ folder, depsDir, markdown, leads, names, openChats, leadAsks, members, pullRequests, usage, web, opener, seats, reports, wakes, room, roomNotices = () => [], portSays = () => undefined }: Parts): Panel {
+export function openPanel({ folder, depsDir, markdown, leads, names, openChats, leadAsks, newLeads, members, pullRequests, usage, web, opener, seats, reports, wakes, room, roomNotices = () => [], portSays = () => undefined }: Parts): Panel {
   /** Made at the first reading: it carries the App class's build from the deps folder. */
   let page: string | undefined
   const files = openFiles(folder)
@@ -478,7 +484,8 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
   /** The open Claude Code chats that lead nothing and can: no member, no oracle, and none whose mod is too old to say so. */
   function otherChats(rows: readonly Listed[]): OpenChat[] {
     const leading = new Set(rows.map(({ lead }) => lead))
-    const free = openChats.all().filter(({ chat, who, canLead }) => canLead && who.member === undefined && !leading.has(chat) && !reports.of(who) && !members.isOracleOn(who.connection))
+    const opening = newLeads.hidden()
+    const free = openChats.all().filter(({ chat, who, canLead }) => canLead && chat !== opening && who.member === undefined && !leading.has(chat) && !reports.of(who) && !members.isOracleOn(who.connection))
     return [...new Map(free.map(one => [one.chat, one])).values()]
   }
 
@@ -491,7 +498,9 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
       const asker = browserAsker(lead, new Map(), 'owner')
       return asker && { sessions: asker.sources.members.of(asker.who.connection, lead).filter(isLive).length }
     }
+    const startingLead = newLeads.standing()
     return {
+      ...(startingLead && { startingLead }),
       leads: named(rows, false, facts).map(row => ({ ...row, ...sessionsOf(row.lead) })),
       otherChats: others.map(({ chat }, n) => {
         const ask = leadAsks.stateOf(chat)
@@ -508,6 +517,21 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
     const guest = guestOf(presser)
     const ask = leadAsks.press(found.chat, { ...(signal && { signal }), ...(guest !== undefined && { args: `${guestPressed(guest)}make this chat a lead` }) })
     return ask ? done({ ask }) : { refused: PANEL_REFUSALS.notAsked }
+  }
+
+  /** Opening the form of a new head chef: what it can start in (brigade-panel C212). */
+  async function leadFolders(args: Args, page: object): Promise<PanelAnswer> {
+    if (Object.keys(args).length > 0) return { refused: PANEL_REFUSALS.input }
+    const found = await newLeads.folders(page)
+    return 'refused' in found ? found : done(found)
+  }
+
+  /** The form's Start. No app offers this as a tool, and no text of it is on a command line (brigade-panel C210). */
+  async function startLead({ folder, line, ...more }: Args, page: object, presser: Presser, signal: AbortSignal | undefined): Promise<PanelAnswer> {
+    if (Object.keys(more).length > 0 || (line !== undefined && !isLine(line))) return { refused: PANEL_REFUSALS.input }
+    const guest = guestOf(presser)
+    const started = await newLeads.start(page, { folder, ...(line !== undefined && { line }) }, { ...(guest !== undefined && { guest }), ...(signal && { signal }) })
+    return 'refused' in started ? started : done(started)
   }
 
   async function callOfBrowser(tool: string, args: Args, page: object, presser: Presser, signal: AbortSignal): Promise<PanelAnswer> {
@@ -946,13 +970,13 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
       const signal = ofPhone ?? new AbortController().signal
       const { tool, inputs } = (body ?? {}) as Args
       const args = (inputs ?? {}) as Args
-      const given = tool === 'panel_popout' ? await popOut(args, page) : tool === 'panel_open_link' ? await openLink(args, page) : tool === 'panel_send_line' ? await sendLine(args, presser, signal, page) : tool === 'panel_make_lead' ? makeLead(args, presser, ofPhone) : BROWSER_TOOLS.includes(tool as string) ? await checked(TOOLS_FOR.antigravity, tool as string, args, () => callOfBrowser(tool as string, args, page, presser, signal)) : { refused: PANEL_REFUSALS.notInBrowser }
-      // The presses that no record of theirs names a guest for (./members.ts notes its own), and each Make lead, the owner's too.
+      const given = tool === 'panel_popout' ? await popOut(args, page) : tool === 'panel_open_link' ? await openLink(args, page) : tool === 'panel_send_line' ? await sendLine(args, presser, signal, page) : tool === 'panel_make_lead' ? makeLead(args, presser, ofPhone) : tool === 'panel_lead_folders' ? await leadFolders(args, page) : tool === 'panel_start_lead' ? await startLead(args, page, presser, ofPhone) : BROWSER_TOOLS.includes(tool as string) ? await checked(TOOLS_FOR.antigravity, tool as string, args, () => callOfBrowser(tool as string, args, page, presser, signal)) : { refused: PANEL_REFUSALS.notInBrowser }
+      // The presses that no record of theirs names a guest for (./members.ts notes its own), and each new lead, the owner's too.
       const isGuests = guestOf(presser) !== undefined
-      if (!('refused' in given) && (isGuests ? UNNAMED.includes(tool as string) : tool === 'panel_make_lead')) files.noted({ what: tool as string, ...(isGuests && { by: 'guest' }) })
+      if (!('refused' in given) && (isGuests ? UNNAMED : NOTED).includes(tool as string)) files.noted({ what: tool as string, ...(isGuests && { by: 'guest' }) })
       if (!('refused' in given)) return given.data ? { data: given.data } : {}
       // These read as they stand, with no `Refused:` before them: nobody took the press, or it landed and was not saved.
-      const plain = { [PANEL_REFUSALS.chatClosed]: PANEL_REFUSAL_NEXTS.chatClosed, [PANEL_REFUSALS.notAsked]: PANEL_REFUSAL_NEXTS.notAsked, [SEAT_REFUSALS.unheard]: SEAT_REFUSAL_NEXTS.unheard, [LEAD_REFUSALS.levelUnsaved]: LEAD_REFUSAL_NEXTS.levelUnsaved }[given.refused]
+      const plain = { ...PLAIN_STARTS, [PANEL_REFUSALS.chatClosed]: PANEL_REFUSAL_NEXTS.chatClosed, [PANEL_REFUSALS.notAsked]: PANEL_REFUSAL_NEXTS.notAsked, [SEAT_REFUSALS.unheard]: SEAT_REFUSAL_NEXTS.unheard, [LEAD_REFUSALS.levelUnsaved]: LEAD_REFUSAL_NEXTS.levelUnsaved }[given.refused]
       return { refused: plain === undefined ? refusalText(given) : `${given.refused}\nNEXT: ${plain}` }
     },
   }

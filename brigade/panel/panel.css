@@ -28,7 +28,7 @@ body.touch { --tall: 44px; --low: 44px; }
 ::selection { background: var(--you); color: var(--ground); }
 h2, h3, h4, p, ul, dl, dd { margin: 0; padding: 0; font: inherit; }
 ul { list-style: none; }
-button, input, textarea { font: inherit; color: inherit; margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; margin: 0; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--you-line); outline-offset: 2px; }
 [tabindex='-1']:focus:not(button) { outline: none; }
@@ -130,6 +130,14 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .whole .rows .note { padding-inline: 4px; }
 .whole .rows > li:has(> .pick) { padding-block: 0; }
 .whole .rows > li:first-child:has(> .other) { padding-top: 8px; }
+.starts { margin-top: 16px; }
+.starts > * + * { margin-top: 10px; }
+.button.wide { width: 100%; }
+.start label { display: block; margin-top: 12px; }
+.start > label:first-child { margin-top: 0; }
+.start :is(select, input) { width: 100%; min-height: max(36px, var(--tall)); margin-top: 6px; padding: 0 9px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--ground); }
+.start input::placeholder { color: var(--soft); opacity: 1; }
+.start :is(p, .row) { margin-top: 10px; }
 .pick:hover { background: var(--raised); }
 
 /* The page while it stands in the chat. There it is as high as what is in it. */

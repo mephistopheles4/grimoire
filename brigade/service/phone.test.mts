@@ -1108,6 +1108,10 @@ test("GRIM-680: a joined phone's presses reach the lead under its person's name,
     assert.deepEqual(await isHere(who, own, { asks: true }), { lead: true, args: `${guestPressed(guest)}make this chat a lead` });
     const asksNow = async () => Object.fromEntries((await pc.snapshot()).otherChats.map(({ chat, ask }: { chat: string; ask?: string }) => [chat, ask]));
     assert.deepEqual(await asksNow(), { [own]: 'taken', [second]: 'asking', [both]: 'asking' });
+    // A phone has the form of a new head chef too, and what is refused leaves no line (brigade-panel C212).
+    assert.match((await brigade(phone, 'panel_start_lead', { folder: 'a-key', line: 'Go' })).json.refused, /^That folder is not on the list any more\.\nNEXT: Pick one from the new list\.$/);
+    assert.match((await brigade(phone, 'panel_start_lead', { folder: 'a-key', line: 'Go\nOn' })).json.refused, /^Refused: input: /);
+    assert.ok(!readFileSync(join(folder, 'service.log'), 'utf8').includes('panel_start_lead'));
     const noted = readFileSync(join(folder, 'service.log'), 'utf8').split('\n').filter(line => line.includes('panel_make_lead')).map(line => JSON.parse(line));
     assert.deepEqual(noted.map(({ at, ...line }) => line), Array(3).fill({ what: 'panel_make_lead', by: 'guest' }), 'and nothing else');
     // The owner presses for the third one too.

@@ -11,7 +11,7 @@ import { NOT_ON_A_PHONE, openBrigadeRoom, PHONE_TOOLS, ROOM_TOOL } from './phone
 import type { BrigadeRoomOptions } from './phone-brigade.ts'
 import { markOf } from './phone-store.ts'
 import type { RoomPhone } from './room-door.ts'
-import { guestPressed, PHONE_BRIGADE_SAYS } from './words.ts'
+import { NEW_LEAD_REFUSAL_NEXTS, NEW_LEAD_REFUSALS, guestPressed, PHONE_BRIGADE_SAYS } from './words.ts'
 
 const GUEST = '"Maya" on "Pixel 8" (phone b553)'
 const maya: RoomPhone = { id: '3f2a51c8-0000-4000-8000-000000000001', person: 'Maya', phone: 'Pixel 8', isGuest: false }
@@ -67,6 +67,8 @@ test('GRIM-680: a phone gets no terminal command, and a call that breaks says no
   const command = 'node holder.mjs one-time-ticket'
   const terminal = await roomThat(async () => ({ data: { said: `Paste ${command}`, command } })).call(sam, 'panel_open_terminal')
   assert.deepEqual(terminal, { refused: PHONE_BRIGADE_SAYS.noWindow })
+  const started = await roomThat(async () => ({ data: { command } })).call(sam, 'panel_start_lead')
+  assert.deepEqual(started, { refused: `${NEW_LEAD_REFUSALS.noWindow}\nNEXT: ${NEW_LEAD_REFUSAL_NEXTS.noWindow}` })
   const broken = roomThat(async () => { throw new Error('C:/a/path') })
   assert.deepEqual(await broken.call(maya, 'panel_snapshot'), {})
   assert.deepEqual(broken.failures, ['phone page call'])

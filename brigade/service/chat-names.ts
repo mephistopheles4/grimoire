@@ -65,6 +65,16 @@ function folderName(folder: string, homes: readonly string[]): string | undefine
   return oneLine(own.at(-1) ?? '', MAX_NAME) || undefined
 }
 
+/** A name for each folder, for a list to pick from: two that read the same have the folder above them too. */
+export function folderNames(folders: readonly string[], home: string): string[] {
+  const homes = homesOf(home)
+  const names = folders.map(folder => folderName(folder, homes) ?? 'a folder')
+  return names.map((name, n) => {
+    const above = partsOf(folders[n]!).at(-2)
+    return name !== 'home' && above !== undefined && names.filter(one => one.toLowerCase() === name.toLowerCase()).length > 1 ? `${homes.includes(spelled(folders[n]!).split('/').slice(0, -1).join('/')) ? 'home' : oneLine(above, MAX_NAME)}/${name}` : name
+  })
+}
+
 /** The title of each thread in Codex's index: the newest line of a thread counts. */
 function threadTitles(text: string): Map<string, string> {
   const titles = new Map<string, string>()

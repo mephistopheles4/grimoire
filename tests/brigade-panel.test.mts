@@ -26,7 +26,7 @@ import type { AskState } from '../brigade/service/lead-asks.ts';
 import type { ChatFacts } from '../brigade/service/chat-names.ts';
 import { comes, untilEnded } from '../brigade/service/wait.mts';
 import { TOOLS_FOR } from '../brigade/service/panel-tools.ts';
-import { MIC_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
+import { MIC_REFUSALS, NEW_LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
 import { qrLibrary } from '../brigade/voice/page.ts';
 import { openDocument, settle } from './page-stand-in.mts';
 import { inPhone, ON_ITS_SIDE, UPRIGHT } from './phone-in-chrome.mts';
@@ -42,7 +42,7 @@ type Lead = { lead: string; updatedAt: number; harness?: string; sessions?: numb
 type OtherChat = { chat: string; ask?: AskState } & ChatFacts;
 /** What the service answers a page: the view, and what it says beside it. */
 type Snapshot = View & {
-  fallbackMode: boolean; activeLead: string | null; linearSlug: string | null; leads?: Lead[]; otherChats?: OtherChat[]; mic?: Mic | null;
+  fallbackMode: boolean; activeLead: string | null; linearSlug: string | null; leads?: Lead[]; otherChats?: OtherChat[]; startingLead?: { state: string; lead?: string }; mic?: Mic | null;
   isAutonomyShut?: boolean; inPane?: boolean; sentence?: string; linePrefix?: string; canOpenBrowser?: boolean; canWake?: boolean; roomNotices?: { text: string; next: string }[]; messages?: Message[]; isCut?: boolean; dismissed?: Named[];
 };
 /** What the page asks a snapshot with: what it has drawn of the last one. */
@@ -1587,7 +1587,7 @@ test('GRIM-859: the list has the leads and then the other open chats, each by it
   });
   await press('Change');
   assert.deepEqual(root.querySelectorAll('.pick').map((node: any) => node.textContent), ['Tide tablesAntigravity · harbour · 3 sessions · 20 min agoOpen', 'Berth planCodex · no sessions yetOpen', 'Night watchClaude Code · 1 sessionOpen']);
-  assert.match(seen(), /^Which lead\?Leading now.*Other open chatsMake lead types \/head-chef in that chat for you\.Fix the slow searchstorefront · 12 min agoMake leadCodex and Antigravity chats show here once they use Brigade themselves\./);
+  assert.match(seen(), /^Which lead\?Leading now.*Other open chatsMake lead types \/head-chef in that chat for you\.Fix the slow searchstorefront · 12 min agoMake leadStart a new head chefCodex and Antigravity chats show here once they use Brigade themselves\./);
   assert.ok(!seen().includes('/brigade'));
 });
 
@@ -1681,6 +1681,117 @@ test('GRIM-859: with no lead the open chats are listed, one lead that is there f
   read.snapshot.leads = [LIVE[0]!];
   await read.passed(2500);
   assert.match(read.seen(), /^Which lead\?Leading nowTide tables/);
+});
+
+const STARTS = 'It opens in a terminal window on the computer that runs Brigade. Closing that window ends it. Remote Control is on: its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.';
+/** The list with the form of a new head chef open. */
+async function openStart(tools: object = {}) {
+  const opened = await openInBrowser({ leads: [LIVE[0]!, LIVE[1]!], otherChats: [] });
+  Object.assign(opened.app.tools, { panel_lead_folders: () => ({ folders: [{ key: 'k1', name: 'storefront' }, { key: 'k2', name: 'recipes' }] }), ...tools });
+  await opened.press('Change');
+  await opened.press('Start a new head chef');
+  await settle();
+  const { page, app } = opened;
+  const field = (id: string) => page.getElementById(id) as any;
+  const started = () => app.calls.filter(({ tool }: { tool: string }) => tool === 'panel_start_lead').map(({ tool, ...inputs }: { tool: string }) => inputs);
+  const pick = (value: string) => field('start-folder').onchange({ target: { value } });
+  const write = (value: string) => field('start-line').oninput({ target: { value } });
+  return { ...opened, field, started, pick, write };
+}
+
+// Holds brigade-panel C212, brigade-panel C221.
+test('GRIM-859: the form of a new head chef says where it opens and who can read it, and sends the picked folder and the line', async () => {
+  const { page, seen, press, app, started, pick, write, field } = await openStart({ panel_start_lead: () => ({ state: 'open' }) });
+  assert.equal(page.activeElement.id, 'start-folder');
+  assert.ok(seen().includes(`FolderstorefrontrecipesWhat it should lead (optional)${STARTS}StartNot now`), seen());
+  await press('Not now');
+  assert.equal(page.activeElement.id, 'start-open');
+  assert.ok(!seen().includes(STARTS));
+  await press('Start a new head chef');
+  await settle();
+  assert.equal(app.calls.filter(({ tool }: { tool: string }) => tool === 'panel_lead_folders').length, 2, 'asked at each opening, and at no other time');
+  pick('k2');
+  write('  Get the open pull requests ready ');
+  await press('Start');
+  await settle();
+  assert.deepEqual(started(), [{ folder: 'k2', line: 'Get the open pull requests ready' }]);
+  assert.equal(field('start-form'), null);
+  // With no line none is sent, and Enter in the line is a press on Start.
+  await press('Start a new head chef');
+  await settle();
+  field('start-line').onkeydown({ key: 'Enter' });
+  await settle();
+  assert.deepEqual(started()[1], { folder: 'k1' });
+});
+
+// Holds brigade-panel C212, brigade-panel C218.
+test('GRIM-859: with no folder, or no Claude Code that can start, the form says so and has no Start', async () => {
+  for (const [answer, says] of [
+    [{ folders: [] }, 'No folder yet. NEXT: Open Claude Code in the folder once, and it shows here.'],
+    [REFUSALS.claudeOld, REFUSALS.claudeOld],
+  ] as const) {
+    const { seen, root } = await openStart({ panel_lead_folders: () => answer });
+    assert.ok(seen().includes(says), seen());
+    assert.deepEqual(root.querySelectorAll('.start')[0].querySelectorAll('button').map((node: any) => node.textContent), ['Not now']);
+  }
+});
+
+// Holds brigade-panel C213, brigade-panel C214.
+test('GRIM-859: a refused start keeps the form as it was, a folder that has gone brings the new list, and with no window the command shows', async () => {
+  let answer: unknown = NEW_LEAD_REFUSALS.opening;
+  const { app, seen, press, passed, started, pick, write, field, page } = await openStart({ panel_start_lead: () => answer });
+  pick('k2');
+  write('Go');
+  await press('Start');
+  await settle();
+  assert.ok(seen().includes(NEW_LEAD_REFUSALS.opening));
+  answer = NEW_LEAD_REFUSALS.folder;
+  app.tools.panel_lead_folders = () => ({ folders: [{ key: 'k3', name: 'harbour' }, { key: 'k4', name: 'recipes' }] });
+  await press('Start');
+  await settle();
+  assert.ok(seen().includes(NEW_LEAD_REFUSALS.folder));
+  answer = { command: 'node main.ts terminal a-ticket' };
+  await passed(500);
+  await press('Start');
+  await settle();
+  assert.deepEqual(started(), [{ folder: 'k2', line: 'Go' }, { folder: 'k2', line: 'Go' }, { folder: 'k4', line: 'Go' }], 'the same folder by its new key');
+  assert.equal(page.getElementById('line-start').textContent, 'node main.ts terminal a-ticket');
+  assert.equal(field('start-form'), null);
+  await passed(10 * 60_000);
+  assert.ok(!seen().includes('a-ticket'), 'its ticket is worth nothing by now');
+});
+
+// Holds brigade-panel C215.
+test('GRIM-859: every page says how the window stands, and one that saw it open says when the service started again', async () => {
+  const { snapshot, seen, passed, press, page } = await openInBrowser({ leads: [LIVE[0]!, LIVE[1]!], otherChats: [] });
+  await press('Change');
+  const lost = 'Brigade started again, so that window does not lead. NEXT: Press Make lead beside it in the list, then tell it what to lead.';
+  const states = [
+    ['open', 'The window is open. It leads once head-chef has loaded.'],
+    ['late', 'The window is open, but it does not lead yet. NEXT: In that window, answer what it asks, then type /head-chef and what it should lead.'],
+    ['closed', 'The window has closed, so no head chef started. NEXT: Start it again.'],
+  ] as const;
+  for (const [state, says] of states) {
+    snapshot.startingLead = { state };
+    await passed(2500);
+    assert.ok(seen().includes(says), says);
+    assert.ok(page.getElementById('live').textContent.includes(says), 'and is said');
+  }
+  delete snapshot.startingLead;
+  await passed(2500);
+  assert.ok(!seen().includes(lost), 'its time was over');
+  snapshot.startingLead = { state: 'open' };
+  await passed(2500);
+  delete snapshot.startingLead;
+  await passed(2500);
+  assert.ok(seen().includes(lost));
+  snapshot.startingLead = { state: 'leads', lead: LIVE[1]!.lead };
+  await passed(2500);
+  assert.ok(!seen().includes(lost));
+  assert.ok(seen().includes('The new head chef leads now.Open'));
+  await press('Open the new head chef');
+  await settle();
+  assert.ok(!seen().startsWith('Which lead?'));
 });
 
 // Holds brigade-panel C120.

@@ -19,7 +19,7 @@ import type { Leads } from './leads.ts'
 import { setGitHome } from './member-git.ts'
 import { openMembers } from './members.ts'
 import type { Adapter, Caller, Members } from './members.ts'
-import { isTestCopy, ownPlace } from './names.ts'
+import { isInClaudeCode, isTestCopy, ownPlace } from './names.ts'
 import type { Place, Settings } from './names.ts'
 import { openPanel } from './panel.ts'
 import type { Panel } from './panel.ts'
@@ -29,6 +29,9 @@ import { run } from './processes.ts'
 import { openChatNames } from './chat-names.ts'
 import { openLeadAsks } from './lead-asks.ts'
 import type { LeadAsks, LeadAsksOptions } from './lead-asks.ts'
+import { claudeWindow } from './acp.ts'
+import { openNewLeads } from './new-lead.ts'
+import type { NewLeads, NewLeadsOptions } from './new-lead.ts'
 import { openOpenChats } from './open-chats.ts'
 import type { ChatNames } from './chat-names.ts'
 import { openSessions } from './sessions.ts'
@@ -71,7 +74,7 @@ import { openMemoryCertificate } from './phone-memory-certificate.ts'
 import { interfacesNow, readNetwork } from './phone-network.ts'
 import type { Multiplayer, VoiceBrowser } from '../voice/browser.ts'
 import { makeOpener } from './opener.ts'
-import type { HolderEnd } from './terminal.ts'
+import type { HolderEnd, HolderLink } from './terminal.ts'
 import { KEEP_TOOL, ROOM_TOOL } from './phone-brigade.ts'
 import { KEEP_REFUSALS, KEEP_REFUSAL_NEXTS, NEXT_LINE, nextOf, PHONE_BRIGADE_SAYS, refusalText, REFUSALS, WEB_SAYS } from './words.ts'
 import { useToml } from './trust.ts'
@@ -119,6 +122,7 @@ export type ServiceOptions = {
   wake?: WakeOptions
   /** Here for the tests: how long a chat has to answer a press on Make lead. */
   asksWait?: Pick<LeadAsksOptions, 'silentMs' | 'unseenMs'>
+  newLeadWait?: Pick<NewLeadsOptions, 'windowMs' | 'lateMs' | 'shownMs' | 'lookMs'>
   /** Here for the tests: runs in place of `gh`. */
   runs?: typeof run
   /** Pre-loaded runtime packages, or additive MCP tool/resource extensions. */
@@ -165,7 +169,7 @@ const MOST_PAGES = 8
 /** How long a confirmed restart waits for the calls under way (GRIM-559 D7). */
 const DRAIN_MS = 10 * 1000
 
-export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, asksWait, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions, leadBackMs }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, asksWait, newLeadWait, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions, leadBackMs }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   /** Each caller's own socket, for the pane key's control lines to its shim. */
   const callers = new WeakMap<Caller, net.Socket>()
@@ -214,6 +218,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let paneKeys: PaneKeys
   let voice: VoiceBrowser
   let leadAsks: LeadAsks
+  let newLeads: NewLeads
   let phone: PhoneAccess
   let drops: ReturnType<typeof openDropLog>
   const oneNetwork = phoneOptions?.oneNetwork ?? process.platform !== 'win32'
@@ -295,7 +300,8 @@ export async function startService({ place, version, settings, harnesses = new M
           return
         }
         if (message?.brigade === 'terminal') {
-          holder = members.claimTerminal(message.ticket, message.pid, { tell: told => send(socket, told), isOpen: () => !socket.destroyed && !socket.readableEnded })
+          const link: HolderLink = { tell: told => send(socket, told), isOpen: () => !socket.destroyed && !socket.readableEnded }
+          holder = members.claimTerminal(message.ticket, message.pid, link) ?? newLeads.claim(message.ticket, link)
           if (!holder) {
             send(socket, { brigade: 'refused', message: `${REFUSALS.terminalTicket}${NEXT_LINE}${nextOf(REFUSALS.terminalTicket)}` })
             socket.end()
@@ -437,6 +443,7 @@ export async function startService({ place, version, settings, harnesses = new M
     pullRequests.close()
     sessions.close()
     names.close()
+    newLeads.close()
     leadAsks.close()
     // An app's page gets its answer. A page in a browser ends with the service, and at a confirmed restart its held call is cut off.
     panel.letGo()
@@ -491,6 +498,7 @@ export async function startService({ place, version, settings, harnesses = new M
   const opener = makeOpener({ folder: place.folder, platform, start, windowsFolder, serviceEnv })
   // A window's holder finds the service of its own copy by itself. A test's is somewhere else.
   const elsewhere = ownPlace().address === place.address ? [] : [place.folder, place.address]
+  const terminals = opener.canOpen() ? { open: opener.openTerminal, command: (ticket: string) => [process.execPath, join(import.meta.dirname, 'main.ts'), 'terminal', ticket, ...elsewhere] } : undefined
   members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends, home, leadBackMs, names: {
     fresh: () => names.fresh(),
     // A Claude Code lead gives the service no session id of its own: its mod does, in its report or in its voice call.
@@ -499,7 +507,7 @@ export async function startService({ place, version, settings, harnesses = new M
       const at = folder ?? (own === undefined ? undefined : leads.meta(own)?.workspace) ?? who?.folder
       return { ...chat, session: own ?? id, ...(at !== undefined && { folder: at }) }
     })),
-  }, voicePage: { shown: turn => voice.heardForJoined(turn), notShown: n => voice.lostForJoined(n) }, ...(opener.canOpen() && { terminals: { open: opener.openTerminal, command: (ticket: string) => [process.execPath, join(import.meta.dirname, 'main.ts'), 'terminal', ticket, ...elsewhere] } }) })
+  }, voicePage: { shown: turn => voice.heardForJoined(turn), notShown: n => voice.lostForJoined(n) }, ...(terminals && { terminals }) })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   names = openChatNames()
   const openChats = openOpenChats()
@@ -545,7 +553,14 @@ export async function startService({ place, version, settings, harnesses = new M
   void web.stand()
   sessions = openSessions()
   const reports = openReports({ members, pullRequests, sessions })
-  leadAsks = openLeadAsks({ folder: place.folder, chats: openChats, isLeading: chat => reports.newest().some(({ report }) => report.session === chat), failed: openFiles(place.folder).error, ...asksWait })
+  const isLeading = (chat: string) => reports.newest().some(({ report }) => report.session === chat)
+  leadAsks = openLeadAsks({ folder: place.folder, chats: openChats, isLeading, failed: openFiles(place.folder).error, ...asksWait })
+  newLeads = openNewLeads({
+    folder: place.folder, home: home ?? homedir(), asks: leadAsks, isLeading, failed: openFiles(place.folder).error,
+    claude: claudeWindow(home ?? homedir(), runs), hasGrimoire: () => isInClaudeCode(home ?? homedir()),
+    used: () => [...members.usedFolders(), ...openChats.all().flatMap(({ who }) => (who.folder === undefined ? [] : [{ folder: who.folder, at: Date.now() }]))],
+    ...(terminals && { terminals }), ...newLeadWait,
+  })
   seats = openSeats({
     folder: place.folder, leads, reports, portSays,
     // Whoever has the link can join and look while the room is on, so a Claude Code lead stays for it as for an open page.
@@ -625,7 +640,7 @@ export async function startService({ place, version, settings, harnesses = new M
     }
   }
   phoneCalls = openPhoneCalls(phone, (who, proof, act) => paneKeys.provesPhone(who, proof, act), openFiles(place.folder).error)
-  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, names, openChats, leadAsks, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, portSays, room: inputs => roomCall(inputs, {}), roomNotices: () => pageNotices(phone.status()) })
+  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, names, openChats, leadAsks, newLeads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, portSays, room: inputs => roomCall(inputs, {}), roomNotices: () => pageNotices(phone.status()) })
   const skillPort = join(place.folder, 'skill-pages-port.json')
   const outsidePort = join(place.folder, 'outside-pages-port.json')
   // A browser keeps a sign-in for the address of Incantation's page and of Brigade's, so no skill's page is ever served there.

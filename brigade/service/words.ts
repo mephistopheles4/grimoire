@@ -432,6 +432,14 @@ export const PANEL_REFUSALS = {
   notAsked: 'Brigade could not ask that chat.',
 } as const
 
+/** Why no window of a new head chef opened (./new-lead.ts). A page shows each as it stands. */
+export const NEW_LEAD_REFUSALS = {
+  opening: 'A head chef is opening already.',
+  folder: 'That folder is not on the list any more.',
+  noWindow: 'No window opened on the computer.',
+  noGrimoire: 'Claude Code on the computer that runs Brigade has no grimoire plugin.',
+} as const
+
 /** What names the place of the Brigade panel, by the app it stands in. */
 export const APP_WORDS = {
   'claude-code': {
@@ -1039,6 +1047,13 @@ export const PANEL_REFUSAL_NEXTS = {
   notAsked: 'Type /head-chef in that chat.',
 } as const satisfies Nexts<typeof PANEL_REFUSALS>
 
+export const NEW_LEAD_REFUSAL_NEXTS = {
+  opening: 'Wait for its window.',
+  folder: 'Pick one from the new list.',
+  noWindow: 'Start it from the page on that computer.',
+  noGrimoire: 'Install the plugin there, then open this again.',
+} as const satisfies Nexts<typeof NEW_LEAD_REFUSALS>
+
 export const SEAT_REFUSAL_NEXTS = {
   client: 'Leave this call to the Brigade mod.',
   mark: 'If you typed a command and read this, update grimoire and start Claude Code again: this version of Claude Code can be newer than the plugin knows.',
@@ -1350,6 +1365,7 @@ export const REFUSAL_TABLES: readonly (readonly [string, Readonly<Record<string,
   ['REFUSALS', REFUSALS, REFUSAL_NEXTS],
   ['LEAD_REFUSALS', LEAD_REFUSALS, LEAD_REFUSAL_NEXTS],
   ['PANEL_REFUSALS', PANEL_REFUSALS, PANEL_REFUSAL_NEXTS],
+  ['NEW_LEAD_REFUSALS', NEW_LEAD_REFUSALS, NEW_LEAD_REFUSAL_NEXTS],
   ['SEAT_REFUSALS', SEAT_REFUSALS, SEAT_REFUSAL_NEXTS],
   ['PANE_KEY_REFUSALS', PANE_KEY_REFUSALS, PANE_KEY_REFUSAL_NEXTS],
   ['MIC_REFUSALS', MIC_REFUSALS, MIC_REFUSAL_NEXTS],
