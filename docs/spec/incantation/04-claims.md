@@ -287,9 +287,9 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C188.** The phone room can hold two ways in, each with its own listener and join code. Closing one ends the lines of its own phones alone: the other way's phones keep their sound, mic and waiting calls. When a way is stopped while the room stays on, its pages hear that the room closed. The second way is the one over Tailscale, which opens at a yes to its name (C187).
 
-**C189.** On macOS and Linux, with Tailscale chosen, a restart of the Brigade service brings back the way in over Tailscale alone, and the status says that the home way waits. Opening that one cuts no phone that came over Tailscale. Without Tailscale chosen a restart ends the room.
+**C189.** On macOS and Linux, with Tailscale chosen, a restart of the Brigade service brings back the way in over Tailscale alone, and the status says that the home way waits. Opening that one cuts no phone that came over Tailscale, and when it can't open the press says why and it goes on waiting. Without Tailscale chosen a restart ends the room.
 
-**C190.** Only the answers to `on` and `link` and a page shown to a person hold this computer's Tailscale name. Every other answer to the mod holds the state of that way alone, and the answer to `erase` the state it had. No log line holds the name, and of the room's files only `phone-tailscale.json` and `phones.json` do. An app's frame gets neither Tailscale's consent link nor the command to run, and the name only with the link that joins.
+**C190.** Only the answers to `on` and `link` and a page shown to a person hold this computer's Tailscale name. Every other answer to the mod holds the state of that way alone, and the answer to `erase` the state it had. No log line holds the name, and of the room's files only `phone-tailscale.json` and `phones.json` do, with `phones.json.bad` when that list can't be read. An app's frame gets neither Tailscale's consent link nor the command to run, and the name only with the link that joins.
 
 **C192.** A host that starts while another holds the phone room leaves the other's route over Tailscale alone, with its choice and its record of the running command. A host alone ends the command that a killed one left.
 

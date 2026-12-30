@@ -61,11 +61,11 @@ export function openRoomSwitch({ access: accessNow, steers, canOpen = () => true
       if (isOwnLine) return after(() => access.away('stop')), { isOn: true, ...shown, joined: [] }
       await access.away(away)
     }
-    if (hasControls && home) await access.openHome()
+    const opened = hasControls && home ? await access.openHome() : undefined
     // A certificate that could not be made leaves the old one serving, so the page says which it was.
     const old = access.status().sha256
     if (act) await act()
-    const status = isOn === undefined || wantsOff ? access.status() : await access.on()
+    const status = opened ?? (isOn === undefined || wantsOff ? access.status() : await access.on())
     const name = access.ownerName()
     const code = access.joinCode()
     return {

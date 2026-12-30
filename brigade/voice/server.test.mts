@@ -16,6 +16,7 @@ import { PassThrough } from 'node:stream';
 import { ownPlace, VERSION, VOICE_CHATS } from '../service/names.ts';
 import { VOICE_PAGE_SAYS, voiceListRefusal } from '../service/words.ts';
 import { freePort } from '../service/free-port.mts';
+import { routeStandIn } from '../service/serve-stand-in.mts';
 import { onMockedClock, shortTmp, until } from '../service/wait.mts';
 import { LISTEN_ARGS, openListener, runListener } from './listener.ts';
 import type { RoomChange } from './browser.ts';
@@ -1816,6 +1817,8 @@ test('GRIM-514: renew, erase and what sets up Tailscale are refused from the app
   for (const name of ['codex', 'antigravity'] as const) {
     const { folder, room, tls } = await roomOptions();
     const opener = keptOpener();
+    const route = routeStandIn('my-computer.example.ts.net');
+    room.phone = { ...room.phone, tailscale: route.open };
     const { app, page: frame } = await voiceOn({ app: name, hasRoom: true, room, opener });
     try {
       await frame.multiplayer({ isOn: true });
@@ -1826,8 +1829,14 @@ test('GRIM-514: renew, erase and what sets up Tailscale are refused from the app
       assert.equal((await frame.view()).multiplayer, true, 'nothing was erased');
       await frame.popout();
       const page = await signIn(opener.links[0]);
-      for (const bad of [{ renew: 'yes' }, { renew: true, isOn: true }, { renew: true, erase: true }, { away: 'yes' }, { away: { name: 'My Computer' } }, { away: {} }, { away: null }, { home: 1 }, { home: true, away: 'look' }]) assert.equal((await page.call('voice_multiplayer', bad)).data, undefined, JSON.stringify(bad));
+      for (const bad of [{ renew: 'yes' }, { renew: true, isOn: true }, { renew: true, erase: true }, { away: 'yes' }, { away: { name: 'x'.repeat(254) } }, { away: {} }, { away: null }, { home: 1 }, { home: true, away: 'look' }]) assert.equal((await page.call('voice_multiplayer', bad)).data, undefined, JSON.stringify(bad));
       assert.equal(await joins(room.port!, tls), 200);
+      const away = async (change: RoomChange) => (await page.call('voice_multiplayer', change)).data.away;
+      assert.deepEqual([route.held.looks, await away({ away: 'look' })], [0, { state: 'ask', name: route.held.name }]);
+      assert.equal((await away({ away: { name: route.held.name } })).link, `https://${route.held.name}:${room.port}/`);
+      assert.equal((await frame.multiplayer({}) as { away: { state: string } }).away.state, 'up');
+      assert.equal((await page.call('voice_multiplayer', { home: true })).data.isOn, true);
+      assert.equal(await away({ away: 'stop' }), undefined);
       assert.equal((await page.call('voice_multiplayer', { renew: true })).data.isOn, true);
       assert.equal((await page.call('voice_multiplayer', { erase: true })).data.isOn, false);
       assert.equal((await frame.view()).multiplayer, false);

@@ -30,7 +30,7 @@ export type Serving = {
 
 /** A stand-in for ./tailscale.ts: Tailscale runs with the name in `held`, and a route that is asked for is up at once. `visit` is the path of its own visit. */
 export function routeStandIn(name: string, visit?: string) {
-  const held = { name, inside: 0, starts: [] as string[], stops: 0, looks: 0 };
+  const held = { name, inside: 0, starts: [] as string[], stops: 0, looks: 0, /** What a stop waits for, as for a command that takes its time to end. */ leaving: undefined as Promise<void> | undefined };
   const open: typeof openTailscale = ({ changed }) => {
     let want: { inside: number; name: string } | undefined;
     let isLooked = false;
@@ -52,6 +52,7 @@ export function routeStandIn(name: string, visit?: string) {
         if (want) held.stops++;
         want = undefined;
         isLooked = false;
+        await held.leaving;
       },
       away,
       arrives: path => path !== undefined && path === visit,

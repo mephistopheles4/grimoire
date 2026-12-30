@@ -126,8 +126,8 @@ export type Multiplayer = {
   isHomeWaiting?: true
   /** Each joined phone, with the handle **Remove** sends back (S4.6). `isYours` is the one whose page asks, and `isUnsaved` one whose removal could not be saved yet. */
   joined: { person: string; phone: string; ref: string; mark?: string; way?: Way; isYours?: true; isUnsaved?: true }[] }
-/** A computer's name in a Tailscale network, as `tailscale.ts` reads it. */
-const TAILSCALE_NAME = /^(?=.{1,253}$)[a-z0-9-]+(\.[a-z0-9-]+)+$/
+/** The longest DNS name. The room takes a yes only when it is the name that Tailscale gives. */
+const MAX_NAME = 253
 /** A handle of S4.6, as the service makes it. */
 const REF = /^[0-9a-f]{16}$/
 
@@ -194,7 +194,7 @@ export function roomChange(inputs: unknown): RoomChange | undefined {
   if (away !== undefined) {
     if (away === 'look' || away === 'again' || away === 'stop') return { away }
     const { name } = (away ?? {}) as Args
-    return typeof name === 'string' && TAILSCALE_NAME.test(name) ? { away: { name } } : undefined
+    return typeof name === 'string' && name.length <= MAX_NAME ? { away: { name } } : undefined
   }
   return {}
 }

@@ -1026,7 +1026,7 @@ test("GRIM-680: a joined phone's presses reach the lead under its person's name,
     // The app's page switches the same room and is shown the code too, but renews and erases nothing.
     const inApp = (await inChat('panel_room')).structuredContent;
     assert.deepEqual([inApp.isOn, inApp.link, inApp.code, inApp.controls], [true, `https://${ADDRESS}:${port}/`, CODE, undefined]);
-    for (const press of [{ renew: true }, { erase: true }]) assert.equal((await inChat('panel_room', press)).isError, true, JSON.stringify(press));
+    for (const press of [{ renew: true }, { erase: true }, { away: 'look' }, { away: 'stop' }, { away: { name: 'my-computer.example.ts.net' } }, { home: true }]) assert.equal((await inChat('panel_room', press)).isError, true, JSON.stringify(press));
     // A model presses nothing, and its look at the room holds neither the code nor the address.
     const byModel = await inChat('panel_room', { isOn: false }, true);
     assert.match(byModel.content[0].text, /^Refused: only a press in the Brigade panel/);

@@ -118,8 +118,9 @@ export type DoorOptions = {
   limits?: { handshakeMs?: number; headersMs?: number; perAddress?: number; socketsPerAddress?: number; wrongCodes?: number }
   /**
    * Whether the switch is kept in `phone.on`, as the service keeps it. The voice server of Codex or Antigravity keeps it in
-   * memory alone: it never reads, writes or deletes that file, and starts with the room off (docs/spec/incantation/03-modules.md).
-   * With `oneNetwork` it is kept there only while the way in over Tailscale is chosen, and brings that way back alone.
+   * memory alone: it never reads or writes that file, and starts with the room off (docs/spec/incantation/03-modules.md).
+   * With `oneNetwork` it is kept there only while the way in over Tailscale is chosen, and brings that way back alone. Either
+   * host then deletes it with the choice.
    */
   keepsSwitch?: boolean
   /**
@@ -196,7 +197,7 @@ export type PhoneAccess = {
   status(): PhoneStatus
   /** The way in over Tailscale: `look` checks it, for a press; `again` does so for an open page's timer, and only until a stop; `stop` ends it; and `name` is the person's yes to that name. */
   away(change: 'look' | 'again' | 'stop' | { name: string }): Promise<PhoneStatus>
-  /** Opens the home link that a restart closed, on the network of now. The other way's phones keep their lines. */
+  /** Opens the home link that a restart closed, on the network of now. The other way's phones keep their lines. When it can't open, it goes on waiting, and this answer alone says why. */
   openHome(): Promise<PhoneStatus>
   /** Ends all that phone holds and makes a new join code, also when the list can't be saved: the status then marks the phone, and a second call tries again. */
   disconnect(id: string): boolean
@@ -676,13 +677,15 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
 
   /** Keeps the yes with the name it was for, or forgets it. */
   function choose(name: string | undefined): void {
+    if (name === undefined) rmSync(choiceFile, { force: true })
+    else {
+      mkdirSync(folder, { recursive: true })
+      const next = `${choiceFile}.${process.pid}.tmp`
+      writeFileSync(next, JSON.stringify({ name }))
+      renameSync(next, choiceFile)
+    }
     chosen = name
     awayCode = undefined
-    if (name === undefined) return rmSync(choiceFile, { force: true })
-    mkdirSync(folder, { recursive: true })
-    const next = `${choiceFile}.${process.pid}.tmp`
-    writeFileSync(next, JSON.stringify({ name }))
-    renameSync(next, choiceFile)
   }
 
   /** Gives up the place and its certificate: what was made for one `on` serves no other. */
@@ -1219,9 +1222,9 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     } else rmSync(switchFile, { force: true })
   }
 
-  /** Ends the choice of Tailscale, and with `oneNetwork` the kept switch that hung on it. */
+  /** Ends the choice of Tailscale, and with `oneNetwork` the kept switch that hung on it, whichever host ends it: else a later yes would bring a room back that was turned off. */
   function unchoose(): void {
-    if (chosen !== undefined && keepsSwitch && oneNetwork) rmSync(switchFile, { force: true })
+    if (chosen !== undefined && oneNetwork) rmSync(switchFile, { force: true })
     choose(undefined)
   }
 
@@ -1303,6 +1306,8 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
           if (oneNetwork) {
             // For the place that is kept, wherever the computer is now.
             if (!kept && !isOn) return { ...status(), notices: [OWN_NAME_SAYS.none] }
+            // The home way makes a new certificate as it opens.
+            if (isHomeWaiting) return status()
             isMade = kept !== undefined && (await certificate.make({ address: kept.address }))
           } else {
             const network = await networkNow()
@@ -1325,7 +1330,8 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       inTurn(async () => {
         // The answer says that the files of a name stay, also when the room was never on.
         own.read()
-        // The name stays public, so the answer says that there was one.
+        // The name stays public, so the answer says that there was one, also when the other host took the yes.
+        if (!wasHolder) chosen = readChoice()
         const was = chosen === undefined ? undefined : { state: awayNow()?.state ?? ('stopped' as const) }
         setSwitch(false)
         await tellClosed()
@@ -1351,10 +1357,13 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
         return inTurn(async () => {
           if (!mayWrite()) return status()
           away.isEnding = true
-          if (away.server) await tellClosed(away)
-          stopAway('stop')
-          unchoose()
-          away.isEnding = false
+          try {
+            if (away.server) await tellClosed(away)
+            stopAway('stop')
+            unchoose()
+          } finally {
+            away.isEnding = false
+          }
           await routeEnd
           changed()
           return status()
@@ -1376,15 +1385,18 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       })
     },
     async openHome() {
-      const opened = await inTurn(async () => {
-        if (!isHosting() || !isHomeWaiting) return false
+      const pressed = await inTurn(async () => {
+        if (!isHosting() || !isHomeWaiting) return {}
         hasSlept()
         isHomeWaiting = false
         await openHomeNow()
-        return true
+        if (home.server) return { isOpen: true }
+        // It waits for the next press, and this one hears why. Off and on again would cut the phones of the other way.
+        isHomeWaiting = true
+        return why ? { why } : {}
       })
-      if (opened) await own.settled()
-      return status()
+      if ('isOpen' in pressed) await own.settled()
+      return { ...status(), ...('why' in pressed ? pressed : {}) }
     },
     ownerName: () => store.owner(),
     setOwnerName(typed) {
