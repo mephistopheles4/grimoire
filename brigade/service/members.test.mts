@@ -2980,7 +2980,7 @@ test('the panel shows what the mod tells of each lead, with its own members alon
   // The first page is still there (GRIM-479). What follows is of the second.
   const now = await web.signIn();
   const { leads, ...none } = await now.snapshot();
-  assert.deepEqual(leads.map(({ lead, label, harness: app }: any) => [lead, label, app]).sort(), [[ONE, `Head Chef (${ONE.slice(0, 8)})`, 'Claude Code'], [TWO, TWO.slice(0, 8), 'Claude Code']]);
+  assert.deepEqual(leads.map(({ lead, title, harness: app }: any) => [lead, title, app]).sort(), [[ONE, 'Head Chef', 'Claude Code'], [TWO, undefined, 'Claude Code']]);
   assert.equal(none.activeLead, null);
 
   const drawn = await now.snapshot({ lead: ONE });

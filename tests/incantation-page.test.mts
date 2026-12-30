@@ -672,13 +672,28 @@ const appReady = (chats: object[], more = {}) => ({ state: 'ready', byKey: true,
 /** The page in the installed app's window, signed in by the key this browser keeps. */
 const openApp = (view: any, options = {}) => openInBrowser(view, options, { key: APP_KEY, isApp: true });
 
+// Holds brigade-service C202.
+test('GRIM-858: a chat on a list says when it was last active or started, and the start of its id when it has one', async () => {
+  const [minute, hour, day] = [60_000, 3_600_000, 86_400_000];
+  const now = Date.parse('2026-12-03T14:20:00Z'); // the stand-in page's clock
+  const rows = [
+    [{ title: 'Tide tables', folder: 'harbour', activeAt: now }, 'Tide tablesharbour · just now'],
+    [{ title: 'Tide tables', activeAt: now - 12 * minute, startedAt: now - day }, 'Tide tables12 min ago'],
+    [{ title: 'Tide tables', startedAt: now - 3 * hour, shortId: '0b8f2c1e' }, 'Tide tablesstarted 3 h ago · 0b8f2c1e'],
+    [{ folder: 'harbour', activeAt: now - minute, startedAt: now - 2 * day }, 'Untitled chatharbour · started 2 d ago'],
+    [{}, 'Untitled chat'],
+  ] as const;
+  const { root } = await openApp(appReady(rows.map(([facts], n) => ({ chat: `0b8f2c1e-0000-4000-8000-00000000000${n}`, ...facts }))));
+  assert.deepEqual(root.querySelectorAll('li').map((one: any) => one.textContent), rows.map(([, says]) => `${says}Start listening`));
+});
+
 test('incantation C173: the app lists the chats, and Start listening on one asks for voice in that chat alone', async () => {
   const { server, app, seen, passed, root } = await openApp(appReady([HARBOUR, TIDES]));
   assert.match(seen(), /^Start voice in a chatThe mic stays open until you stop it, also when you close this window\..*Tide tablesharbour · working nowStart listeningUntitled chattidesStart listening.*Codex and Antigravity chats start voice in their own page\./);
   assert.match(seen(), /Sign out$/);
   assert.equal(app.calls.filter(({ tool }: any) => tool === 'voice_start').length, 0, 'opening the app starts nothing');
   const starts = () => root.querySelectorAll('button').filter((one: any) => one.textContent === 'Start listening');
-  assert.deepEqual(starts().map((one: any) => one.getAttribute('aria-label')), ['Start listening in Tide tables', 'Start listening in Untitled chat']);
+  assert.deepEqual(starts().map((one: any) => one.getAttribute('aria-label')), ['Start listening in Tide tables, harbour · working now', 'Start listening in Untitled chat, tides']);
   starts()[1].onclick({ detail: 1 });
   await settle();
   assert.equal(app.calls.filter(({ tool }: any) => tool === 'voice_start').length, 0, 'a press in the first half second');
@@ -1718,7 +1733,8 @@ const AWAY_NAME = 'my-computer.example.ts.net';
 const AWAY_LINK = { name: AWAY_NAME, link: `https://${AWAY_NAME}:47613/`, code: 'ABCD-EFGH' };
 const NO_TAILSCALE = 'Someone here without Tailscale?';
 const buttonsOf = (pop: any) => pop.all().filter((node: any) => node.tag === 'button' || node.tag === 'a').map((node: any) => node.textContent);
-const linkIn = (pop: any) => pop.all().find((node: any) => node.getAttribute('aria-label') === 'The link that joins')?.value;
+const linksOf = (pop: any) => pop.all().filter((node: any) => /^The (?:|Tailscale |home )link that joins$/.test(node.getAttribute('aria-label') ?? ''));
+const linkIn = (pop: any) => linksOf(pop)[0]?.value;
 
 /** The popup on the computer, open, with this answer. `then` answers the next change, and `asked` holds each. */
 async function openAway(multi: object, then?: (inputs: any) => object) {
@@ -1773,6 +1789,8 @@ for (const [state, { says, steps = ['Stop using Tailscale'] }] of Object.entries
     for (const [other, { says: words }] of Object.entries(AWAY_STATES)) assert.equal(words.test(pop.textContent), other === state, `${other}: ${pop.textContent}`);
     assert.match(pop.textContent, says);
     assert.equal(linkIn(pop), isUp ? `https://${AWAY_NAME}:47613/voice#join=ABCD-EFGH` : undefined);
+    await pressIn(pop, NO_TAILSCALE);
+    assert.equal(linksOf(pop).at(-1)?.value, 'https://192.168.1.23:47613/voice#join=ABCD-EFGH', 'the link at home is one press away');
     if (isUp) await pressIn(pop, 'About this room');
     for (const step of steps) {
       const [label, leads] = [step].flat();
@@ -1804,13 +1822,17 @@ test('GRIM-505: a press asks for the way in over Tailscale, the yes to the name 
   assert.deepEqual(asked.at(-1), { away: { name: AWAY_NAME } });
   assert.equal(linkIn(pop), `https://${AWAY_NAME}:47613/voice#join=ABCD-EFGH`);
   assert.match(page.activeElement.textContent, /^Turn on Tailscale on the phone, then scan this or open the link\. It works at home too\./);
-  const linksIn = () => pop.all().filter((node: any) => node.getAttribute('aria-label') === 'The link that joins').map((node: any) => node.value);
+  const linksIn = () => linksOf(pop).map((node: any) => node.value);
   assert.equal(linksIn().length, 1);
-  await pressIn(pop, 'Copy the link');
+  await pressIn(pop, 'Copy the Tailscale link');
   assert.equal(server.copied, `https://${AWAY_NAME}:47613/voice#join=ABCD-EFGH`);
   await pressIn(pop, NO_TAILSCALE);
   assert.deepEqual(linksIn(), [`https://${AWAY_NAME}:47613/voice#join=ABCD-EFGH`, 'https://192.168.1.23:47613/voice#join=ABCD-EFGH']);
-  assert.match(pop.textContent, /This link needs no app\. It works only on your home network or its VPN\.Scan it, or open the link on the phone\. Go past the browser's warning only on/);
+  assert.match(pop.textContent, /This link needs no app\. It works only on your home network or its VPN\.Scan it, or open the link on the phone\. This link shows a certificate warning\. Go past it only on/);
+  for (const kind of ['link that joins', 'link below']) {
+    const told = pop.all().map((node: any) => node.getAttribute('aria-label')).filter((label: any) => label?.endsWith(kind));
+    assert.equal(new Set(told).size, 2, `a screen reader hears two names: ${told}`);
+  }
   const drawn = pop.all().filter((node: any) => node.tag === 'path' && node.getAttribute('fill') === '#000').map((node: any) => node.getAttribute('d'));
   assert.equal(new Set(drawn).size, 2, 'each link has its own code to scan');
   pop.hidePopover();
@@ -1976,6 +1998,7 @@ test('GRIM-505: a phone\'s row says the way it came, by address only beside a na
   const home = { ...PIXEL, ref: 'fedcba9876543210', way: 'address' };
   const rowsOf = async (more: object, ...joined: object[]) => (await openAway({ ...AT_HOME, away: awayIn('up'), ...more, joined })).pop.all().filter((node: any) => node.tag === 'li').map((node: any) => node.textContent.match(/, .*?(?=Remove)/)?.[0]);
   assert.deepEqual(await rowsOf({}, PIXEL), [undefined], 'with everyone over Tailscale it says nothing');
+  assert.deepEqual(await rowsOf({ away: undefined }, PIXEL), [', over Tailscale'], 'once Tailscale is stopped it says so again');
   assert.deepEqual(await rowsOf({}, PIXEL, home), [', over Tailscale', ', at home']);
   assert.deepEqual(await rowsOf({ hasName: true }, PIXEL, home), [', over Tailscale', ', by address']);
   assert.deepEqual(await rowsOf({}, PIXEL, home, { ...home, ref: 'a'.repeat(16), way: 'name' }), [', over Tailscale', ', by address', ', by name']);
@@ -1993,7 +2016,7 @@ test('GRIM-505: what Tailscale keeps, and who goes past the warning again, is sa
   }
   const signedOut = await openAway({ ...AT_HOME, oneNetwork: true, away: awayIn('signedOut') });
   await pressIn(signedOut.pop, 'About this room');
-  assert.match(signedOut.pop.textContent, /If you said yes to the one away from home, it comes back by itself\./, 'the answer does not say whether a yes is kept');
+  assert.match(signedOut.pop.textContent, /If you said yes to the Tailscale link, it comes back by itself\./, 'the answer does not say whether a yes is kept');
   const stopped = await openAway({ ...AT_HOME, oneNetwork: true, joined: [PIXEL] });
   await pressIn(stopped.pop, 'About this room');
   assert.match(stopped.pop.textContent, /Phones that joined over Tailscale stay paired/);
@@ -2003,7 +2026,7 @@ test('GRIM-505: what Tailscale keeps, and who goes past the warning again, is sa
 test('GRIM-505: a consent link that is not Tailscale\'s own is not drawn', async () => {
   for (const enable of ['https://example.com/f/serve', 'https://login.tailscale.com.example.net/f', 'http://login.tailscale.com/f', 'https://example.com/?https://login.tailscale.com/', 'javascript:alert(1)']) {
     const { pop } = await openAway({ ...AT_HOME, away: { state: 'enable', enable } });
-      assert.ok(!pop.all().some((node: any) => node.tag === 'a'), enable);
+    assert.ok(!pop.all().some((node: any) => node.tag === 'a'), enable);
   }
 });
 
@@ -2024,7 +2047,7 @@ test('GRIM-505: in an app\'s frame the steps are left to the browser, and nothin
   assert.equal(first.callsOf('voice_popout').length, 1);
   for (const state of ['ask', 'enable', 'rights']) {
     const { pop, callsOf, passed } = await openAwayInFrame({ away: { state } });
-      assert.match(pop.textContent, /There is one more step\./);
+    assert.match(pop.textContent, /There is one more step\./);
     assert.ok(!['Use this name', "Open Tailscale's page", 'Stop using Tailscale'].some(step => buttonsOf(pop).includes(step)), String(buttonsOf(pop)));
     const before = callsOf('voice_multiplayer').length;
     await passed(5000);
@@ -2035,6 +2058,7 @@ test('GRIM-505: in an app\'s frame the steps are left to the browser, and nothin
   }
 });
 
+// Holds brigade-panel C200.
 test('GRIM-858: while the Tailscale link is open its Stop and what its certificate means are under About this room, with what a stop does to a phone that came that way', async () => {
   const { pop } = await openAway({ ...AT_HOME, away: awayIn('up') });
   assert.ok(!buttonsOf(pop).includes('Stop using Tailscale'));
@@ -3891,10 +3915,10 @@ test('GRIM-749: Add and Remove send the id and the name, one press at a time, th
   app.tools.voice_chats = (inputs: any) => new Promise(done => held.push({ inputs, done }));
   await passed(5000);
   const look = held.shift()!;
-  buttonIn(page, 'Add build-12 to the voice room').onclick({ detail: 1 });
+  buttonIn(page, 'Add build-12, Antigravity, to the voice room').onclick({ detail: 1 });
   await settle();
   assert.match(chatsOf(page).textContent, /build-12AntigravityAdding$/);
-  buttonIn(page, 'Add build-12 to the voice room').onclick({ detail: 1 });
+  buttonIn(page, 'Add build-12, Antigravity, to the voice room').onclick({ detail: 1 });
   await settle();
   assert.deepEqual(held.map(one => one.inputs), [{ add: WORKER.id }], 'a second press waits for the first');
   held.shift()!.done({ data: { chats: [WISPY, CHEF], canJoin: [] } });
@@ -3928,7 +3952,7 @@ test('GRIM-749: with three chats in, or no service that can add one, the list sa
   server.chats = others;
   await passed(5000);
   assert.match(chatsOf(page).textContent, /AddThree chats are in\. Remove one to add another\.$/);
-  const add = buttonIn(page, 'Add build-12 to the voice room');
+  const add = buttonIn(page, 'Add build-12, Antigravity, to the voice room');
   assert.equal(add.getAttribute('aria-disabled'), 'true');
   add.onclick({ detail: 1 });
   await settle();
@@ -3936,7 +3960,7 @@ test('GRIM-749: with three chats in, or no service that can add one, the list sa
   // One that can't be reached leaves its place free. The page has room for as many as there are voices.
   server.chats = { data: { chats: [WISPY, ...ROOM_VOICES.slice(1).map((name, n) => ({ name, app: 'codex', ...(n === 0 && { is: 'gone' }) }))], canJoin: [WORKER] } };
   await passed(5000);
-  assert.equal(buttonIn(page, 'Add build-12 to the voice room').getAttribute('aria-disabled'), null);
+  assert.equal(buttonIn(page, 'Add build-12, Antigravity, to the voice room').getAttribute('aria-disabled'), null);
   for (const [why, says] of [['no-service', /Can joinBrigade is not running, so no chat can be added\. Open a chat that has the grimoire plugin\.$/], ['version', /Restart Brigade: ask for it in a chat that has the grimoire plugin\.$/], ['late', /looks again by itself\.$/]] satisfies [string, RegExp][]) {
     server.chats = { data: { chats: [WISPY], canJoin: [], why } };
     await passed(5000);
@@ -3956,7 +3980,7 @@ test('GRIM-749 claims 12 and 13: a phone and the page in an app have the same li
   await settle();
   phone.page.getElementById('multiplayer-button').onclick({});
   await settle();
-  buttonIn(phone.page, 'Add build-12 to the voice room').onclick({ detail: 1 });
+  buttonIn(phone.page, 'Add build-12, Antigravity, to the voice room').onclick({ detail: 1 });
   await settle();
   buttonIn(phone.page, 'Remove Chef from the voice room').onclick({ detail: 1 });
   await settle();
@@ -3969,7 +3993,7 @@ test('GRIM-749 claims 12 and 13: a phone and the page in an app have the same li
   frame.find('Multiplayer voice').onclick({ detail: 1 });
   await settle();
   assert.match(chatsOf(frame.page).textContent, /^Chats2Harbour siteWispy.*build-12AntigravityAdd$/);
-  buttonIn(frame.page, 'Add build-12 to the voice room').onclick({ detail: 1 });
+  buttonIn(frame.page, 'Add build-12, Antigravity, to the voice room').onclick({ detail: 1 });
   await settle();
   assert.deepEqual(frame.callsOf('voice_chats').at(-1), { tool: 'voice_chats', key: KEY, add: WORKER.id });
 });

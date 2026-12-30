@@ -567,12 +567,16 @@ export function openPanel({ folder, depsDir, markdown, leads, names, members, pu
    * looks gets no title and no time: they are of the owner's other chats (docs/security/brigade.md).
    */
   const named = (rows: (Listed & { harness?: string })[], isModel = false) => {
-    const facts = names.of(rows.map(({ lead, app, folder }) => ({ session: lead, ...(app && { app }), ...(folder !== undefined && { folder }) })))
+    const facts = names.of(rows.map(({ lead, app, folder, name: listedAs }) => {
+      const caller = leads.callerOf(lead)
+      const name = (caller && members.nameOf(caller)) ?? listedAs
+      return { session: lead, ...(app && { app }), ...(folder !== undefined && { folder }), ...(name !== undefined && { name }) }
+    }))
     return rows.map(({ lead, updatedAt, harness, app }, n) => {
       const { folder, ...more } = facts[n]!
       // Only Claude Code says when a chat was last active. Of another app's lead it is known when its own files last changed.
       const activeAt = more.activeAt ?? (app !== 'claude-code' && updatedAt > 0 ? updatedAt : undefined)
-      return { lead, updatedAt, ...(harness !== undefined && { harness }), ...(folder !== undefined && { folder }), ...(!isModel && { ...more, ...(activeAt !== undefined && { activeAt }) }) }
+      return { lead, ...(harness !== undefined && { harness }), ...(folder !== undefined && { folder }), ...(!isModel && { updatedAt, ...more, ...(activeAt !== undefined && { activeAt }) }) }
     })
   }
 

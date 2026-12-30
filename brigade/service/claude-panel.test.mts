@@ -323,8 +323,16 @@ test('GRIM-818: each tool that a model is offered in an app has a line on what i
   assert.deepEqual(Object.keys(LEAD_ENDS).filter(name => name !== 'restart' && !name.startsWith('skill_page_')).sort(), [...LEAD_ONLY].sort());
 });
 
-// Holds brigade-panel C194.
+// Holds brigade-panel C194 and brigade-service C202.
 test("GRIM-850: a Claude Code lead that typed nothing is on the installed app's list alone, and takes a seat once it is picked there", async t => {
+  // The service reads the titles here, and not in the folder of whoever runs this.
+  const config = join(work, 'titled');
+  const sessions = join(config, 'sessions');
+  mkdirSync(sessions, { recursive: true });
+  writeFileSync(join(sessions, '1.json'), JSON.stringify({ sessionId: LEAD, cwd: folder, name: 'Tide tables', status: 'busy', statusUpdatedAt: 1, startedAt: 1 }));
+  const before = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = config;
+  t.after(() => (before === undefined ? delete process.env.CLAUDE_CONFIG_DIR : (process.env.CLAUDE_CONFIG_DIR = before)));
   const { web, links, signIn } = linkCatcher();
   await serve({ web });
   const lead = await chat();
@@ -340,15 +348,10 @@ test("GRIM-850: a Claude Code lead that typed nothing is on the installed app's 
   const { data } = await app.call('panel_keep');
   assert.match(data.key, /^[A-Za-z0-9_-]{43}$/);
   assert.deepEqual((await app.snapshot()).leads.map((one: { lead: string; folder: string; harness: string }) => [one.lead, one.folder, one.harness]), [[LEAD, basename(folder), 'Claude Code']]);
-  // Holds brigade-service C202: a title that the app gives the chat shows on the open page, which gets no path.
-  const sessions = join(ownConfig(), 'sessions');
-  mkdirSync(sessions, { recursive: true });
-  const file = join(sessions, '1.json');
-  t.after(() => rmSync(file, { force: true }));
-  writeFileSync(file, JSON.stringify({ sessionId: LEAD, cwd: folder, name: 'Tide tables', status: 'busy', statusUpdatedAt: 1, startedAt: 1 }));
+  // The title that the app gives the chat, in place of the name its mod reports. The page gets no path.
   const [titled] = await until(async () => {
     const { leads } = await app.snapshot();
-    return leads[0].title && leads;
+    return leads[0].title === 'Tide tables' && leads;
   }, 'the title is read');
   const { updatedAt, ...shown0 } = titled;
   assert.deepEqual(shown0, { lead: LEAD, harness: 'Claude Code', folder: basename(folder), title: 'Tide tables', activeAt: 1, startedAt: 1, isWorking: true });

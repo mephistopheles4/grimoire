@@ -107,7 +107,7 @@ function createChatList(given) {
           ? h('p', { key: 'nobody', class: 'none small soft' }, 'No other chat can join now.')
           : h('ul', { key: 'can', role: 'list', 'aria-labelledby': 'can-join-title' }, canJoin.map(one => {
             const lines = chatLines(one, [appOf(one)]);
-            return chatRow({ key: `can ${one.id}`, ...lines, act: 'Add', going: 'Adding', label: `Add ${lines.title} to the voice room`, inputs: isFull ? undefined : { add: one.id } });
+            return chatRow({ key: `can ${one.id}`, ...lines, act: 'Add', going: 'Adding', label: `Add ${lines.title}, ${lines.says}, to the voice room`, inputs: isFull ? undefined : { add: one.id } });
           })),
       isFull && canJoin.length > 0 && h('p', { key: 'full', class: 'small soft' }, 'Three chats are in. Remove one to add another.'),
       chatSaid && h('p', { key: 'chat-said', class: 'note small any warn', role: 'alert' }, chatSaid));

@@ -64,7 +64,7 @@ export type Meta = {
 }
 
 /** One lead in a list, with what ./chat-names.ts needs to name it. The folder is a path, and no page gets it. */
-export type Listed = { lead: string; updatedAt: number; app?: App; folder?: string }
+export type Listed = { lead: string; updatedAt: number; app?: App; folder?: string; name?: string }
 
 export type Leads = {
   /** The leads there are files of, the last changed first. Codex chats are left out: the panel that picks from these is another app's. */
@@ -315,7 +315,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
       const who = callers.get(lead)?.at(-1)
       const app = who?.host ?? known?.host
       const folder = known?.workspace ?? who?.folder
-      return { lead, updatedAt: known?.updatedAt ?? 0, ...(app && { app }), ...(folder !== undefined && { folder }) }
+      return { lead, updatedAt: known?.updatedAt ?? 0, ...(app && { app }), ...(folder !== undefined && { folder }), ...(known?.title !== undefined && { name: known.title }) }
     })
   }
 

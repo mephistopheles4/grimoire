@@ -124,7 +124,7 @@ After that Brigade can't open the Tailscale link the next time, until the first 
 
 **Away from home,** you can [share this one computer with them](https://tailscale.com/kb/1084/sharing) in Tailscale. Know this first:
 
-- Whoever joins the room can do everything you can, on your computer too.
+- Whoever joins the room can do everything you can, on your computer too. The lists there show the titles of your open chats.
 - A share can also open the computer's other open ports to them, such as a shared folder. [Narrow it](#share-the-room-and-nothing-else) before you send
   the invite.
 
@@ -185,7 +185,7 @@ too, but it isn't enough: somebody who signs in to Tailscale again on that phone
 1. Turn the phone room off.
 2. [Rename the computer](https://tailscale.com/kb/1098/machine-names) on Tailscale's site.
 3. Turn the room on and open the popup. It asks about the new name, because that becomes public too.
-4. Join again on each phone, and remove its old row. Where rows say how a phone came, that is one "over Tailscale". On Windows a row that says "at home" stays good.
+4. Press **Remove** on each phone that came over Tailscale, then join again on it. On Windows a row that says "at home" stays good.
    On a Mac or Linux step 1 took those rows out, so join again at home too, if you use that link.
 
 Turn the room off first, because Brigade may take up to an hour to notice a new name. Until then, a phone that joined can still come in by the old one.

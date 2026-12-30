@@ -1921,7 +1921,7 @@ test('incantation C177: a press asks for the chat that its window holds now, or 
   assert.equal(await press(), CHAT);
 });
 
-test('incantation C173: a chat with no title goes by the name that Brigade shows, and a Claude Code member is on the list where another app\'s is not', async () => {
+test('incantation C173: a chat goes by its session title and with none by the name that Brigade shows, and a Claude Code member is on the list where another app\'s is not', async () => {
   const { who, origin, byKey, place, run } = await serveKept({ harnesses: new Map([['stand-in', standIn()]]) });
   const { token } = (await byKey({ take: true })).given;
   const folder = checkout(join(work, 'berth'));
@@ -1937,6 +1937,11 @@ test('incantation C173: a chat with no title goes by the name that Brigade shows
   assert.deepEqual(await here(), {});
   const { chats } = (await callAs(origin, token, 'voice_view')).given.data;
   assert.deepEqual(chats, [{ chat: CHAT, folder: basename(work) }, { chat: OTHER, title: 'worker', folder: 'berth' }]);
+  const file = join(work, 'sessions', '1.json');
+  mkdirSync(join(work, 'sessions'), { recursive: true });
+  writeFileSync(file, JSON.stringify({ sessionId: OTHER, name: 'Tide tables' }));
+  await wait(async () => (await callAs(origin, token, 'voice_view')).given.data.chats[1].title === 'Tide tables', 'the title takes the place of the name');
+  rmSync(file);
   assert.deepEqual((await callAs(origin, token, 'voice_start', { chat: OTHER })).given, { data: {} });
   assert.equal(readFileSync(join(run, 'start'), 'utf8').trim().split(' ')[1], OTHER);
 });

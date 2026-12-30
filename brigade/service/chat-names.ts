@@ -2,6 +2,7 @@
 // its own session files and Codex's title from its own thread index. Antigravity gives no title. This says facts alone: the
 // words are the page's (../panel/draw.js). Whatever cannot be read costs the title and nothing else.
 
+import { realpathSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -22,7 +23,7 @@ export type ChatFacts = {
   activeAt?: number
   startedAt?: number
   isWorking?: true
-  /** The start of its id, only where another chat of the same call has the same title and folder. */
+  /** The start of its id, only where another chat of the same call reads the same on a list, and as long as it takes to differ. */
   shortId?: string
 }
 export type ChatNames = {
@@ -40,14 +41,27 @@ const FIRST_MS = 500
 /** A larger file is not read. */
 const MAX_INDEX_BYTES = 8 * 1024 * 1024
 
+/** How much of a title counts when two are compared: about what two lines show on a phone. */
+const SEEN = 50
+
 const partsOf = (path: string) => path.split(/[\\/]+/).filter(Boolean)
+const spelled = (path: string) => partsOf(path).join('/').toLowerCase()
+
+/** The home folder as it is spelled, and as it is with its links followed: a chat can give either. */
+function homesOf(home: string): string[] {
+  try {
+    return [spelled(home), spelled(realpathSync.native(home))]
+  } catch {
+    return [spelled(home)]
+  }
+}
 
 /** The name of a folder's checkout, for any system's paths. The home folder is "home": its own name is often the person's, and phones show this. */
-function folderName(folder: string, home: string): string | undefined {
+function folderName(folder: string, homes: readonly string[]): string | undefined {
   const parts = partsOf(folder)
   const at = parts.findIndex((part, i) => part.toLowerCase() === '.claude' && parts[i + 1]?.toLowerCase() === 'worktrees' && parts[i + 2] !== undefined)
   const own = at > 0 ? parts.slice(0, at) : parts
-  if (own.join('/').toLowerCase() === partsOf(home).join('/').toLowerCase()) return 'home'
+  if (homes.includes(own.join('/').toLowerCase())) return 'home'
   return oneLine(own.at(-1) ?? '', MAX_NAME) || undefined
 }
 
@@ -74,6 +88,7 @@ export function openChatNames({ config = ownConfig(), codex = codexHome(), home 
   let threads = new Map<string, string>()
   let threadsOf = '' // the size and time of the index as it was read
   const files = fileCalls(() => isOpen)
+  const homes = homesOf(home)
 
   async function readThreads(): Promise<void> {
     const path = join(codex, 'session_index.jsonl')
@@ -115,7 +130,7 @@ export function openChatNames({ config = ownConfig(), codex = codexHome(), home 
     const row = app === CLAUDE_CODE ? sessions.get(id) : undefined
     const title = oneLine((app === 'codex' ? threads.get(id) : row?.name) ?? '', MAX_NAME) || oneLine(name ?? '', MAX_NAME)
     const at = folder ?? row?.cwd
-    const named = at === undefined ? undefined : folderName(at, home)
+    const named = at === undefined ? undefined : folderName(at, homes)
     return {
       ...(title && { title }),
       ...(named && { folder: named }),
@@ -142,9 +157,14 @@ export function openChatNames({ config = ownConfig(), codex = codexHome(), home 
 
 /** Gives each chat that reads as another of the list does the start of its id. Times are left out: they would make ids come and go. */
 function withShortIds(ids: readonly string[], facts: readonly ChatFacts[]): ChatFacts[] {
-  const keys = facts.map(({ title, folder }) => JSON.stringify([title, folder]))
+  const keys = facts.map(({ title = 'Untitled chat', folder = '' }) => JSON.stringify([title.slice(0, SEEN).toLowerCase(), folder.toLowerCase()]))
   return facts.map((one, n) => {
-    const isTwice = keys.some((key, other) => other !== n && key === keys[n] && ids[other] !== ids[n])
-    return { ...one, ...(isTwice && { shortId: ids[n]!.slice(0, 8) }) }
+    const id = ids[n]!
+    const twins = ids.filter((other, at) => other !== id && keys[at] === keys[n])
+    if (twins.length === 0) return one
+    // Codex's ids start with the time, so two chats of one minute share their first 8 characters.
+    let length = 8
+    while (length < id.length && twins.some(other => other.slice(0, length) === id.slice(0, length))) length++
+    return { ...one, shortId: id.slice(0, length) }
   })
 }

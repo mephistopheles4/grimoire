@@ -85,15 +85,15 @@ K10. **The icon of a pull request has the colour of its state**: `pr-open` green
 
 ## Typography
 
-T1. The font is the app's `--font-sans` when it sent one, else the system font. Input of a request, fixed lines that go to the lead, and a lead's short id use `--font-mono`, else a system mono font. The panel takes no sizes from the app, because a narrow pane needs its own.
+T1. The font is the app's `--font-sans` when it sent one, else the system font. Input of a request and fixed lines that go to the lead use `--font-mono`, else a system mono font. The panel takes no sizes from the app, because a narrow pane needs its own.
 
 T2. Six styles only, as at the top of [DESIGN.md](../DESIGN.md): 13 px for text, 12 px for small facts, 14 px for a group heading, 15 px for a decision's question, 17 px for a view's title from 1300 px, and 12 px mono. Weight 600 marks a heading, a session's name and an unread decision. Weight 500 marks a button.
 
 T3. Numbers use figures of equal width, so ages and counts do not move when they change.
 
-T4. Text wraps. Only two things may be cut short, both at two lines: a session's `work` line and a row in History. Both show in full when opened. A permission request, a fixed line to the lead and a lead's short id are never cut short.
+T4. Text wraps. Only three things may be cut short, all at two lines: a session's `work` line, a row in History and a chat's title. The first two show in full when opened. A title does in its own app. A permission request, a fixed line to the lead and a lead's short id are never cut short.
 
-T5. Ages are short: `now`, `4m`, `3h`, `2d`. A decision from today shows its time, such as `13:28`. An older one shows the date and time.
+T5. Ages are short: `now`, `4m`, `3h`, `2d`. On a list of chats, which stands alone, they are words: `just now`, `12 min ago` (L2). A decision from today shows its time, such as `13:28`. An older one shows the date and time.
 
 ## Layout
 
@@ -404,7 +404,7 @@ U6. **Old figures.** While the panel is open, Antigravity and Codex are read eve
 
 L1. With `fallbackMode` and more than one lead, the whole panel is the picker: `Which lead?` and `The app did not say which conversation this panel belongs to.`
 
-L2. Each lead is one row of two lines. The first is the chat's session title at 600, or `Untitled chat`, cut at two lines. The second, in `small` `soft`, has the app, the folder and when the chat was last active, such as `Codex · harbour · 3 h ago`, `working now`, or `started 2 h ago` for a chat with no title. The first 8 characters of the lead's id come last, only when two rows have the same title and folder. The voice page's lists use the same two lines.
+L2. Each lead is one row of two lines. The first is the chat's session title at 600, or `Untitled chat`, cut at two lines. The second, in `small` `soft`, has the app, the folder and when the chat was last active, such as `Codex · harbour · 3 h ago`, `working now`, or `started 2 h ago` for a chat with no title. The first 8 characters of the lead's id come last, only when two rows read the same. The voice page's lists use the same two lines.
 
 L3. After the choice a bar at the top shows the title, the app with the folder, and **Change**. Under 640 px the title has a line of its own, and the app, the folder and the buttons stand under it, the buttons at the right. With one lead the panel takes it without asking and still shows the bar. With `fallbackMode` the bar always shows, because nothing else says whose panel this is.
 

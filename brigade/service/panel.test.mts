@@ -334,12 +334,12 @@ test('claim 6: a panel with no conversation chooses among the leads there are, a
   meta(B, 3, { workspace: folder });
   meta(C, 4);
   meta(D, 5);
-  plant(C, 'roster', { cards: [card({ title: 'first‮card' })], todos: [] });
+  plant(C, 'roster', { cards: [card()], todos: [] });
   const F = B.replace(/b$/, 'f');
   mkdirSync(join(at.folder, 'leads', F));
   const { leads, activeLead } = await lead.snapshot({}, null);
   const id = A.slice(0, 8);
-  assert.deepEqual(leads.map(({ lead, folder: at, shortId }: any) => [lead, at, shortId]), [[D, undefined, id], [C, undefined, id], [B, 'repo', id], [A, 'repo', id], [F, undefined, id]]);
+  assert.deepEqual(leads.map(({ lead, title, folder: at, shortId }: any) => [lead, title, at, shortId]), [[D, undefined, undefined, D], [C, undefined, undefined, C], [B, undefined, 'repo', undefined], [A, 'The lead', 'repo', undefined], [F, undefined, undefined, F]], `ids that start alike are given as far as they take to differ: ${id}`);
   assert.ok(!JSON.stringify(leads).includes(JSON.stringify(folder).slice(1, -1)));
   assert.equal(activeLead, null);
 

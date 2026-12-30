@@ -315,7 +315,7 @@ function createMultiplayer(given) {
       isPhone && room && line('provider', "What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's."),
       isAwayOpen() && line('away-certificate', 'The Tailscale link never shows a certificate warning. If one comes, close it and turn on Tailscale.'),
       line('certificate', `${away ? 'At home: ' : ''}${certificateSays()}`),
-      line('stay', oneNetwork ? `${away ? 'The link at home closes' : 'The room stops'} when this computer leaves the network or Grimoire restarts.${GOES_ON.includes(away?.state) ? ' The one away from home comes back by itself.' : away && away.state !== 'ask' ? ' If you said yes to the one away from home, it comes back by itself.' : ''}${isKept || wasAccepted() ? ` Phones that joined ${[isKept && 'by name', wasAccepted() && 'over Tailscale'].filter(Boolean).join(' or ')} stay paired, for up to 90 days unused, until you press Remove.` : ''}` : 'Phones stay paired while the room is off, for up to 90 days unused, until you press Remove.'),
+      line('stay', oneNetwork ? `${away ? 'The link at home closes' : 'The room stops'} when this computer leaves the network or Grimoire restarts.${GOES_ON.includes(away?.state) ? ' The Tailscale link comes back by itself.' : away && away.state !== 'ask' ? ' If you said yes to the Tailscale link, it comes back by itself.' : ''}${isKept || wasAccepted() ? ` Phones that joined ${[isKept && 'by name', wasAccepted() && 'over Tailscale'].filter(Boolean).join(' or ')} stay paired, for up to 90 days unused, until you press Remove.` : ''}` : 'Phones stay paired while the room is off, for up to 90 days unused, until you press Remove.'),
       !isPhone && line('name', 'People who join see your name until you clear it.'),
       isPhone && isOn && ownerName(),
       controls && isOn && (state.isHomeWaiting || !RENEWS.includes(why)) && renewing(),
@@ -357,16 +357,16 @@ function createMultiplayer(given) {
   const command = (key, what, text) => h('div', { key, class: 'address' }, h('code', { key: 'text', class: 'line', translate: 'no' }, text), copier(what, text));
 
   /** The link to take along, on one line. */
-  const taken = (key, label, text) => h('div', { key, class: 'address' },
+  const taken = (key, what, text) => h('div', { key, class: 'address' },
     h('input', {
-      key: 'text', class: 'find', type: 'text', readonly: true, autocomplete: 'off', value: text, translate: 'no', 'aria-label': label,
+      key: 'text', class: 'find', type: 'text', readonly: true, autocomplete: 'off', value: text, translate: 'no', 'aria-label': `T${what.slice(1)} that joins`,
       // The whole text at once, for a clipboard that takes nothing from Copy, and for an app's frame, which has no Copy.
       onfocus: event => event.target.select(), onclick: event => event.target.select(),
     }),
-    copier('the link', text));
+    copier(what, text));
 
   /** The code to scan, the link and the join code of one way in, with what to know before opening it. */
-  function code(way, says, id = 'multiplayer-step') {
+  function code(way, says, what, id = 'multiplayer-step') {
     const link = joinLink(way);
     if (!codes.has(link)) {
       const modules = qrModules(link);
@@ -374,9 +374,9 @@ function createMultiplayer(given) {
     }
     const qr = codes.get(link);
     return h('div', { key: 'code', id, tabindex: '-1', class: 'code' },
-      qr.size > 0 && h('svg', { key: 'qr', viewBox: `0 0 ${qr.size} ${qr.size}`, role: 'img', 'aria-label': 'QR code of the link below', 'shape-rendering': 'crispEdges' }, h('path', { d: qr.path, fill: '#000' })),
+      qr.size > 0 && h('svg', { key: 'qr', viewBox: `0 0 ${qr.size} ${qr.size}`, role: 'img', 'aria-label': `QR code of ${what} below`, 'shape-rendering': 'crispEdges' }, h('path', { d: qr.path, fill: '#000' })),
       h('p', { class: 'small' }, says),
-      taken('link', 'The link that joins', link),
+      taken('link', what, link),
       way.code && h('p', { key: 'join-code', class: 'join-code small soft' }, 'Or type the code: ', h('span', { class: 'line', translate: 'no' }, way.code)));
   }
 
@@ -387,7 +387,8 @@ function createMultiplayer(given) {
   /** Nobody can join by any way. */
   const isShut = () => (state.why !== undefined || state.isHomeWaiting) && !isAwayOpen();
 
-  const homeCode = () => code(state, 'Scan it, or open the link on the phone. ' + (OWN_SAYS[state.certificate] ?? "Go past the browser's warning only on your home network or its VPN."), stepAtHome().id);
+  /** Beside the Tailscale link its words are of this link alone, or they would read as leave to go past a warning there. */
+  const homeCode = () => code(state, 'Scan it, or open the link on the phone. ' + (OWN_SAYS[state.certificate] ?? (state.away ? 'This link shows a certificate warning. Go past it only' : "Go past the browser's warning only") + ' on your home network or its VPN.'), state.away ? 'the home link' : 'the link', stepAtHome().id);
 
   /** Why Open at home did not open it, with the press still there. Nothing tries again by itself, and no word of off and on, which would cut the phones on Tailscale. */
   const notOpenedSays = why => (why === 'moved'
@@ -434,7 +435,7 @@ function createMultiplayer(given) {
 
   function awayFromHome() {
     const { away } = state;
-    if (isAwayOpen()) return code(away, AWAY[away.state]);
+    if (isAwayOpen()) return code(away, AWAY[away.state], 'the Tailscale link');
     // An app's frame gets no name, command or consent link, so those three steps are for the browser.
     const isBare = !state.controls && ['ask', 'enable', 'rights'].includes(away.state);
     const [before, after] = AWAY[away.state].split('{name}');
@@ -467,8 +468,8 @@ function createMultiplayer(given) {
     // One phone can stand here twice, once for each way it joined, and a lost one is removed in both.
     const hasAway = joined.some(isAway);
     // Beside a phone over Tailscale the address is the way at home, unless a name of the owner's own is one too.
-    // With everyone over Tailscale the way says nothing.
-    const isOnlyAway = joined.every(isAway);
+    // While that is the link shown, and everyone came by it, the way says nothing.
+    const isOnlyAway = state.away !== undefined && joined.every(isAway);
     const isAtHome = way => hasAway && (way === undefined || way === 'address') && !state.hasName && !joined.some(one => one.way === 'name');
     return h('section', { key: 'joined', class: 'joined', 'aria-labelledby': 'joined-title' },
       h('h3', { id: 'joined-title' }, 'Joined', count > 0 && h('span', { class: 'count' }, String(count))),

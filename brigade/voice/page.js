@@ -777,7 +777,7 @@
         h('div', { class: 'grow' },
           h('p', { class: 'name clip' }, showHidden(title).kids),
           says && h('p', { key: 'says', class: 'small soft any' }, showHidden(says).kids)),
-        button('Start listening', () => start(chat), { key: `start ${chat}`, off: !isStill() || busy.has('start'), look: 'button chat-start', 'data-chat': chat, 'aria-label': `Start listening in ${title}` }));
+        button('Start listening', () => start(chat), { key: `start ${chat}`, off: !isStill() || busy.has('start'), look: 'button chat-start', 'data-chat': chat, 'aria-label': `Start listening in ${title}${says && `, ${says}`}` }));
     })),
     noteAt('start'),
   ];

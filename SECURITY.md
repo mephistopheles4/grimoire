@@ -104,6 +104,9 @@ and its model calls' usage, which gives each card its cache-warmth line and,
 since 0.55.0, its context meter, and since 0.56.0, its burn rate and context
 trend; of the model id it keeps only the window
 size a fixed table gives the model's family.
+While a page shows its list of leads or of chats, the service also reads each open chat's title, folder and times from those
+session files, and Codex's titles from `session_index.jsonl` in its folder, and keeps them in memory alone. Everyone who joined the
+phone room sees them.
 Since 0.127.0 the cards' reads also take the one whole number `autoCompactWindow` from
 `settings.json` in the config folder (a file of at most 1 MiB; nothing else of it
 is kept or shown) to place the context view's compaction tick.
