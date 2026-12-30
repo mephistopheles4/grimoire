@@ -465,7 +465,7 @@ test('GRIM-859: the page starts a head chef in a window, which goes on when the 
   assert.deepEqual(windows.words!.slice(2), ['terminal', windows.tickets[0], at.folder, at.address], 'nothing of the page is on the command line');
   await until(() => inWindow().length > 0, 'the session runs in the window');
   const [{ pid, words, cwd, member }] = inWindow();
-  assert.deepEqual([words[0], words.slice(-2).join(' '), cwd, member], ['--session-id', '--remote-control head chef', folder, undefined]);
+  assert.deepEqual([words[0], words.slice(-4).join(' '), cwd, member], ['--session-id', '--remote-control head chef --name head chef', folder, undefined]);
   const [, session] = words;
   const seen = await page.snapshot();
   assert.deepEqual([seen.startingLead, seen.otherChats.map((one: { chat: string }) => one.chat)], [{ state: 'open', window: 1 }, [A]]);

@@ -432,7 +432,7 @@ test('GRIM-859: the program, arguments, folder and environment of the window', a
     return 'refused' in given ? assert.fail(given.refused) : given;
   };
   const copy = testRoot(home);
-  const ends = [...(copy === undefined ? [] : ['--plugin-dir', copy]), '--remote-control', 'head chef'];
+  const ends = [...(copy === undefined ? [] : ['--plugin-dir', copy]), '--remote-control', 'head chef', '--name', 'head chef'];
   const { env, ...rest } = run();
   assert.deepEqual(rest, { program, args: ['--session-id', 'the-id', ...ends], cwd: folder });
   assert.deepEqual([env[MEMBER_VARIABLE], env.CLAUDE_CODE_DISABLE_AGENT_VIEW, env.PATH], [undefined, '1', bin]);

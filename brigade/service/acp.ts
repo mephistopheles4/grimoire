@@ -399,8 +399,8 @@ export function claudeWindow(home: string, runs: typeof run = run): ClaudeWindow
       const root = testRoot(home)
       return {
         program,
-        // With no name of its own, Remote Control takes one that starts with the computer's.
-        args: ['--session-id', session, ...settingsFor(keptOff), ...(root === undefined ? [] : ['--plugin-dir', root]), '--remote-control', REMOTE_NAME],
+        // With no name of its own, Remote Control takes one that starts with the computer's, and the session one from its folder and a number.
+        args: ['--session-id', session, ...settingsFor(keptOff), ...(root === undefined ? [] : ['--plugin-dir', root]), '--remote-control', REMOTE_NAME, '--name', REMOTE_NAME],
         cwd: folder,
         env: { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== MEMBER_VARIABLE)), CLAUDE_CODE_EXECUTABLE: program, ...ENDS_WITH_WINDOW },
       }
@@ -408,7 +408,7 @@ export function claudeWindow(home: string, runs: typeof run = run): ClaudeWindow
   }
 }
 
-/** What the Claude app calls a new head chef at first. */
+/** What a new head chef is called at first, in the Claude app and in the page's list. */
 const REMOTE_NAME = 'head chef'
 /** The arguments that keep the project's servers off that the owner has not approved. */
 const settingsFor = (keptOff: readonly string[]): string[] => (keptOff.length > 0 ? ['--settings', JSON.stringify({ disabledMcpjsonServers: keptOff })] : [])
