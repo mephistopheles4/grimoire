@@ -3,7 +3,7 @@ import type { On } from 'claude-code'
 
 import { test } from './test-kit.ts'
 import { PHONE_COMMAND_SAYS, mayCommand, phoneCommand } from './phone-commands.ts'
-import { CERTIFICATE_SAYS, PHONE_WHY_SAYS } from './mic-view.ts'
+import { CERTIFICATE_SAYS, HOME_WHY_SAYS, PHONE_WHY_SAYS } from './mic-view.ts'
 import { hmacSha256Hex, keyOf, keyTagOf, phoneMessage, renewMessage, renewSecretOf } from './pane-key.ts'
 
 // Phone access as the owner switches it at the PC (docs/spec/incantation/03-modules.md):
@@ -22,6 +22,11 @@ const PANE_KEY = 'ab'.repeat(32)
 const NONCE = 'cd'.repeat(16)
 const CODE = 'ABCD-EFGH'
 const JOIN = `${LINK}voice#join=${CODE}`
+const AWAY_LINK = 'https://my-computer.example.ts.net:47613/'
+const AWAY_CODE = 'JKLM-NPQR'
+const AWAY_JOIN = `${AWAY_LINK}voice#join=${AWAY_CODE}`
+/** The answer to `link` with the way in over Tailscale: its link and code, as the service gives them with these two states alone. */
+const overTailscale = (state: 'up' | 'unseen') => ({ state, link: AWAY_LINK, code: AWAY_CODE })
 
 let chats = 0
 
@@ -32,6 +37,8 @@ function world(on: On) {
     skills: [] as object[],
     status: { isOn: false, phones: [] as object[] } as Record<string, unknown>,
     why: undefined as string | undefined, // why nothing listens once on
+    onAway: undefined as object | undefined, // the way in over Tailscale, in the answer to `on`
+    erasedAway: undefined as object | undefined, // that way as it stood before an erase, in its answer
     oneNetwork: {} as { oneNetwork?: true }, // the service's answer off Windows
     paneKey: undefined as string | undefined, // the key the service gives this connection
     renewed: undefined as string | undefined, // the key a renewal gives after a restart of the service
@@ -70,7 +77,7 @@ function world(on: On) {
     if (phone.on) w.status = w.why ? { isOn: true, why: w.why, phones: [] } : { isOn: true, link: LINK, phones: [], endsAt: Date.now() + 300 * 86400000 }
     if (phone.link) return { value: { content: [{ type: 'text', text: JSON.stringify({ ...w.status, code: CODE }) }], isError: false } } as any
     if (phone.off || phone.erase) w.status = { isOn: false, phones: phone.off ? w.status.phones : [] }
-    return { value: { content: [{ type: 'text', text: JSON.stringify({ ...w.status, ...w.oneNetwork, ...(phone.on && !w.why ? { code: CODE } : {}) }) }], isError: false } } as any
+    return { value: { content: [{ type: 'text', text: JSON.stringify({ ...w.status, ...w.oneNetwork, ...(phone.on && !w.why ? { code: CODE } : {}), ...(phone.on && w.onAway ? { away: w.onAway } : {}), ...(phone.erase && w.erasedAway ? { away: w.erasedAway } : {}) }) }], isError: false } } as any
   })
   on('command.run', { command: 'grimoire:incantation' }, (_$, e: any) => {
     w.skills.push({ args: e.args, kind: e.origin?.kind })
@@ -286,5 +293,140 @@ describe('phone access at the PC', () => {
     await chat($, w)
     expect((await typed($, 'phone erase')).text).toBe(PHONE_COMMAND_SAYS.erased)
     expect(w.asked).toEqual([{ erase: {} }])
+  })
+
+  // Holds incantation C191.
+  test('C191: on and link give the Tailscale link first when it is up, each link with its own words, and the mic warning with either', async ($, on) => {
+    const w = world(on)
+    await chat($, w)
+    w.mic = 'listening'
+    const sha256 = 'ab'.repeat(32)
+    w.status = { isOn: true, link: LINK, sha256, notices: [{ text: 'It has ended.', next: 'Run your tool.' }], away: overTailscale('up'), phones: [] }
+    const link = (await typed($, 'phone link', 'bridge')).text
+    const [first, second, ...rest] = link.split('\n\n')
+    expect(first).toBe(`${PHONE_COMMAND_SAYS.tailscaleOn} ${AWAY_JOIN}\n${PHONE_COMMAND_SAYS.tailscaleWarning}`)
+    expect(second).toBe(`${PHONE_COMMAND_SAYS.atHome} ${JOIN}`)
+    expect(rest[0]).toBe(PHONE_COMMAND_SAYS.away)
+    expect(rest[1]).toBe(`Certificate SHA-256: ${'AB:'.repeat(31)}AB`)
+    expect(link).toContain('It has ended.\nNEXT: Run your tool.')
+    expect(link).toContain(PHONE_COMMAND_SAYS.mic)
+    w.status = { isOn: true, why: 'public', away: overTailscale('up'), phones: [] }
+    const alone = (await typed($, 'phone link', 'bridge')).text
+    expect(alone).toContain(AWAY_JOIN)
+    expect(alone).toContain(PHONE_COMMAND_SAYS.mic)
+    expect(alone).not.toContain(PHONE_COMMAND_SAYS.away)
+    w.onAway = overTailscale('up')
+    w.oneNetwork = { oneNetwork: true }
+    const opened = (await typed($, 'phone on', 'bridge')).text
+    expect(opened.split('\n\n').slice(0, 3)).toEqual([
+      `Multiplayer is on. ${PHONE_COMMAND_SAYS.tailscaleOn} ${AWAY_JOIN}\n${PHONE_COMMAND_SAYS.tailscaleWarning}`,
+      `${PHONE_COMMAND_SAYS.atHome} ${JOIN}\n${PHONE_COMMAND_SAYS.oneNetworkAtHome}`,
+      PHONE_COMMAND_SAYS.awayOneNetwork,
+    ])
+    expect(opened).toContain(PHONE_COMMAND_SAYS.mic)
+    w.why = 'public'
+    const openedAway = (await typed($, 'phone on', 'bridge')).text
+    expect(openedAway).toContain(AWAY_JOIN)
+    expect(openedAway).toContain(PHONE_COMMAND_SAYS.mic)
+    expect(openedAway).not.toContain(PHONE_COMMAND_SAYS.awayOneNetwork)
+  })
+
+  // Holds incantation C191.
+  test('C191: a Tailscale link that does not open from this computer comes after the home link, and says to try it on the phone', async ($, on) => {
+    const w = world(on)
+    await chat($, w)
+    w.status = { isOn: true, link: LINK, away: overTailscale('unseen'), phones: [] }
+    const { text } = await typed($, 'phone link')
+    expect(text.indexOf(JOIN)).toBeGreaterThan(-1)
+    expect(text.indexOf(AWAY_JOIN)).toBeGreaterThan(text.indexOf(JOIN))
+    expect(text).toContain(PHONE_COMMAND_SAYS.tailscaleUnseen)
+  })
+
+  // Holds incantation C191.
+  test('C191: while the Tailscale way is up no reply says that nothing listens, and phones names who came over it but not the link', async ($, on) => {
+    const w = world(on)
+    await chat($, w)
+    const phones = [{ id: PHONE_ID, person: 'Maya', phone: 'Pixel 8', address: '100.64.0.7', seenAt: Date.now(), way: 'tailscale' }]
+    for (const why of Object.keys(PHONE_WHY_SAYS) as (keyof typeof PHONE_WHY_SAYS)[]) {
+      for (const [command, away] of [['phone link', overTailscale('up')], ['phones', { state: 'up', link: AWAY_LINK }], ['phone renew', { state: 'up', link: AWAY_LINK }]] as const) {
+        w.status = { isOn: true, why, endsAt: Date.now() - 86400000, away, phones }
+        const { text } = await typed($, command)
+        expect(text).toContain(HOME_WHY_SAYS[why])
+        expect(text).not.toMatch(/nothing listens/i)
+        expect(text).not.toContain('The phone certificate ends on')
+        if (command !== 'phone link') expect(text).not.toContain('ts.net')
+      }
+    }
+    w.status = { isOn: true, isHomeWaiting: true, away: { state: 'up' }, phones }
+    const listed = (await typed($, 'phones')).text
+    expect(listed).toContain(HOME_WHY_SAYS.waiting)
+    expect(listed).toContain('1. Maya on "Pixel 8", over Tailscale, seen now')
+    const atHome = { ...phones[0], way: 'address' }
+    w.status = { ...w.status, phones: [...phones, atHome] }
+    expect((await typed($, 'phones')).text).toContain('2. Maya on "Pixel 8", at home, seen now')
+    w.status = { ...w.status, ownName: 'your own name' }
+    expect((await typed($, 'phones')).text).toContain('2. Maya on "Pixel 8", by address, seen now')
+    w.status = { isOn: true, link: LINK, phones: [...phones, atHome, { ...atHome, way: 'name' }] }
+    expect((await typed($, 'phones')).text).toContain('2. Maya on "Pixel 8", by address, seen now')
+    w.status = { isOn: true, link: LINK, phones: [atHome] }
+    expect((await typed($, 'phones')).text).toContain('1. Maya on "Pixel 8", by address, seen now')
+  })
+
+  // Holds incantation C191.
+  test('C191: a chosen Tailscale link that is not up leaves the home reply as it is, with one line on where to look', async ($, on) => {
+    const w = world(on)
+    await chat($, w)
+    w.status = { isOn: true, link: LINK, phones: [] }
+    const before = (await typed($, 'phone link', 'bridge')).text
+    w.status = { ...w.status, away: { state: 'stopped' } }
+    expect((await typed($, 'phone link', 'bridge')).text).toBe(`${before}\n\n${PHONE_COMMAND_SAYS.tailscaleDown}`)
+    w.status = { ...w.status, away: { state: 'starting' } }
+    expect((await typed($, 'phone link', 'bridge')).text).toBe(`${before}\n\n${PHONE_COMMAND_SAYS.tailscaleStarting}`)
+    w.status = { isOn: true, isHomeWaiting: true, away: { state: 'stopped' }, phones: [] }
+    expect((await typed($, 'phones')).text).toContain(`${HOME_WHY_SAYS.waiting}\n\n${PHONE_COMMAND_SAYS.tailscaleDown}`)
+  })
+
+  // Holds incantation C191.
+  test('C191: on says that only the link at home closes with the network, also while the Tailscale link is not up', async ($, on) => {
+    const w = world(on)
+    await chat($, w)
+    w.oneNetwork = { oneNetwork: true }
+    for (const state of ['starting', 'stopped'] as const) {
+      w.onAway = { state }
+      const { text } = await typed($, 'phone on')
+      expect(text).toContain(JOIN)
+      expect(text).toContain(` ${PHONE_COMMAND_SAYS.oneNetworkAtHome}`)
+      expect(text).not.toContain(PHONE_COMMAND_SAYS.oneNetwork)
+    }
+  })
+
+  // Holds incantation C191.
+  test('C191: with Tailscale not chosen the replies are word for word as before it', async ($, on) => {
+    const w = world(on)
+    await chat($, w)
+    const everyone = 'Anyone who joins can do everything you can, here and on the Brigade page.'
+    const open = `Open this on each phone that should join, on this Wi-Fi or your home network's VPN: ${JOIN}\n${everyone} The link works until multiplayer is off or you disconnect a phone.`
+    const remote = "\n\nBe on your home network or its VPN before you open this.\nThe phone's browser shows a certificate warning the first time, and again about once a week. Go past it only on your home network or its VPN. To be sure, compare its SHA-256 with the one /incantation phones gives in a Claude Code chat."
+    const mic = "\nThis computer's mic is on: people near it are heard on the phones."
+    const sha = `\n\nCertificate SHA-256: ${'AB:'.repeat(31)}AB`
+    w.mic = 'listening'
+    expect((await typed($, 'phone on')).text).toBe(`Multiplayer is on. ${open} Type /incantation phone off to stop it.`)
+    expect((await typed($, 'phone on', 'bridge')).text).toBe(`Multiplayer is on. ${open} Type /incantation phone off to stop it.${remote}${mic}`)
+    w.status = { isOn: true, link: LINK, sha256: 'ab'.repeat(32), notices: [{ text: 'It has ended.', next: 'Run your tool.' }], phones: [] }
+    expect((await typed($, 'phone link', 'bridge')).text).toBe(`${open}${sha}\n\nIt has ended.\nNEXT: Run your tool.${remote}${mic}`)
+    expect((await typed($, 'phones')).text).toBe(`Multiplayer is on. Type /incantation phone link for the link that joins. Type /incantation phone off to stop it.\n\nIt has ended.\nNEXT: Run your tool.\n\nNo phone has joined.${sha}`)
+    const endsAt = Date.now() + 86400000
+    w.status = { isOn: true, link: LINK, endsAt, phones: [] }
+    expect((await typed($, 'phones')).text).toBe(`Multiplayer is on. Type /incantation phone link for the link that joins. Type /incantation phone off to stop it. The phone certificate ends on ${new Date(endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.\n\nNo phone has joined.`)
+    w.oneNetwork = { oneNetwork: true }
+    expect((await typed($, 'phone on')).text).toBe(`Multiplayer is on. ${open} Type /incantation phone off to stop it. Use it only on a network you trust. It stops when this computer leaves this network or Grimoire restarts. Type /incantation phone off if this is not your network.`)
+  })
+
+  // Holds incantation C191.
+  test('C191: erase says what Tailscale keeps, when the name was made public', async ($, on) => {
+    const w = world(on)
+    await chat($, w)
+    w.erasedAway = { state: 'up' }
+    expect((await typed($, 'phone erase')).text).toBe(`${PHONE_COMMAND_SAYS.erased}${PHONE_COMMAND_SAYS.erasedAway}`)
   })
 })
