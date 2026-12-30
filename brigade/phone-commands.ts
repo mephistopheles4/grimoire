@@ -55,7 +55,7 @@ export type PhoneStatus = {
   /** What the link's page has for a certificate: the name's own, or this computer's in its place. */
   certificate?: 'name' | 'fallback' | 'elsewhere'
   notices?: { text: string; next: string }[]
-  phones: { id: string; person: string; phone: string; /** None from a service before marks. */ mark?: string; address: string; seenAt: number; way?: 'name' | 'address'; /** Removed, but the list could not be saved. */ isUnsaved?: true }[]
+  phones: { id: string; person: string; phone: string; /** None from a service before marks. */ mark?: string; address: string; seenAt: number; way?: 'name' | 'address' | 'tailscale'; /** Removed, but the list could not be saved. */ isUnsaved?: true }[]
 }
 
 export type PhoneCommand =

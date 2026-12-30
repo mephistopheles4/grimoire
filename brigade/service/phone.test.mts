@@ -1479,20 +1479,21 @@ const waitFor = (check: () => unknown, what: string) => wait(check, what);
 /** A call of a page's tool. */
 type Call = { tool: string | number | undefined; inputs?: Record<string, unknown> };
 type Phone = Awaited<ReturnType<typeof phoneWithSocket>>;
-/** A joined phone with its socket open, on `/socket` or `/listen`, reading what the service sends it. `keys` opens another socket for a phone joined already. */
-async function phoneWithSocket(port: number, person?: string, phone?: string, { path = '/socket', keys: given }: { path?: string; keys?: Keys } = {}) {
-  const keys = given ?? await joined(port, person, phone);
-  const { json } = await ask(port, '/ticket', keys);
+/** A joined phone with its socket open, on `/socket` or `/listen`, reading what the service sends it. `keys` opens another socket for a phone joined already, and `host` is where its page is. */
+async function phoneWithSocket(port: number, person?: string, phone?: string, { path = '/socket', keys: given, host = `${ADDRESS}:${port}` }: { path?: string; keys?: Keys; host?: string } = {}) {
+  const headers = { Host: host, Origin: `https://${host}` };
+  const keys = given ?? await joined(port, person, phone, headers);
+  const { json } = await ask(port, '/ticket', { ...keys, headers });
   const socket = await new Promise<tls.TLSSocket>((done, failed) => {
     const s = tls.connect({ host: ADDRESS, port, ca: CERT.cert, servername: `${NAME}.local` }, () => {
-      const head = [`GET ${path} HTTP/1.1`, `Host: ${ADDRESS}:${port}`, 'Upgrade: websocket', 'Connection: Upgrade', `Sec-WebSocket-Key: ${randomBytes(16).toString('base64')}`, 'Sec-WebSocket-Version: 13', `Origin: https://${ADDRESS}:${port}`, `Sec-WebSocket-Protocol: ${json.ticket}`, `Cookie: ${COOKIE}=${keys.cookie}`];
+      const head = [`GET ${path} HTTP/1.1`, `Host: ${host}`, 'Upgrade: websocket', 'Connection: Upgrade', `Sec-WebSocket-Key: ${randomBytes(16).toString('base64')}`, 'Sec-WebSocket-Version: 13', `Origin: https://${host}`, `Sec-WebSocket-Protocol: ${json.ticket}`, `Cookie: ${COOKIE}=${keys.cookie}`];
       s.write(`${head.join('\r\n')}\r\n\r\n`);
       done(s);
     });
     s.on('error', failed);
   });
   const frames = framesFrom(socket);
-  const call = (body: Call) => ask(port, '/call', { ...keys, body: JSON.stringify(body) }).then(answer => answer.json);
+  const call = (body: Call) => ask(port, '/call', { ...keys, headers, body: JSON.stringify(body) }).then(answer => answer.json);
   await waitFor(() => frames.started, 'the socket is open');
   const send = (opcode: number, payload: Buffer) => socket.write(clientFrame(opcode, payload));
   let marks = 0;
@@ -2591,6 +2592,65 @@ test('GRIM-575 claim 10, S4.3: off and erase tell each open page that the room c
     assert.deepEqual(phone.frames.texts(), [{ ended: true }], close);
     await access.on();
     assert.notEqual((await markOf(await joined(port))).split('.')[0], before.split('.')[0], 'another room');
+  }
+});
+
+// Holds incantation C188.
+test("C188: closing one way into the phone room leaves the other way's phones, sound, mics and waiting calls going, and pages hear that their way was stopped", async t => {
+  const name = 'my-computer.example.ts.net';
+  for (const closes of ['away', 'home'] as const) {
+    const home = join(work, `home-${places}`);
+    const { pipe, heard } = await fakeListener(home);
+    t.after(() => pipe.close());
+    const awayPort = await freePort();
+    /** The calls of the Brigade page that wait, by their phone's id, and those that the room ended. */
+    const [waiting, ended]: [string[], string[]] = [[], []];
+    const { access, port, held } = await serve({
+      home,
+      away: { name, address: ADDRESS, port: awayPort, tls: { cert: CERT.cert, key: CERT.key } },
+      brigade: {
+        page: { html: '', policy: '' },
+        answer: (_body, _caller, { signal, id }) => new Promise(done => {
+          waiting.push(id);
+          signal.addEventListener('abort', () => (ended.push(id), done({ data: {} })));
+        }),
+      },
+    });
+    const arrives = async (person: string, at: number, host: string) => {
+      const phone = await phoneWithSocket(at, person, 'Pixel', { host });
+      t.after(() => phone.socket.destroy());
+      await phone.call({ tool: 'phone_take' });
+      const call = ask(at, '/brigade/call', { ...phone, headers: { Host: host, Origin: `https://${host}` }, body: JSON.stringify({ tool: 'panel_snapshot' }) }).then(({ status }) => status, () => 'cut' as const);
+      const { id } = access.status().phones.find(one => one.person === person)!;
+      await wait(() => waiting.includes(id), 'the call waits in its room');
+      return { ...phone, id, waits: call };
+    };
+    const atHome = await arrives('Maya', port, `${ADDRESS}:${port}`);
+    const fromAway = await arrives('Omar', awayPort, `${name}:${awayPort}`);
+    const [gone, stays] = closes === 'away' ? [fromAway, atHome] : [atHome, fromAway];
+
+    if (closes === 'away') await access.away('stop');
+    else {
+      held.network = { refused: 'public' };
+      await access.on();
+    }
+    await comes(closed(gone.socket), 'the socket of the closed way closes');
+    assert.equal(await comes(gone.waits, 'the call of the closed way ends'), closes === 'away' ? 403 : 'cut');
+    assert.deepEqual(gone.frames.texts(), closes === 'away' ? [{ ended: true }] : [], 'a page whose way was stopped does not come back');
+    assert.ok(await isRefused(ask(closes === 'away' ? awayPort : port, '/voice', { method: 'GET' })));
+    assert.deepEqual([access.joinCode(), access.joinCode('tailscale')], closes === 'away' ? [CODE, undefined] : [undefined, CODE]);
+
+    assert.deepEqual((await stays.call({ tool: 'voice_view' })).data.phoneMic, { isMine: true });
+    stays.send(0x2, SAMPLES);
+    await wait(() => heard.samples.length === 1, 'the samples of the other way reach the listener');
+    pipe.play(Buffer.from('RIFF-a-line'));
+    await wait(() => linesDown(stays).length === 1, 'a line plays on the phone of the other way');
+    assert.equal(heard.leaves, 1, 'one mic was let go');
+    assert.deepEqual(ended, [gone.id], 'the other call still waits');
+
+    await access.off();
+    assert.equal(await comes(stays.waits, 'off ends the call that waited'), 403);
+    assert.deepEqual(stays.frames.texts(), [{ ended: true }]);
   }
 });
 

@@ -46,6 +46,9 @@ const MAX_UNREAD = 32 * 1024 * 1024
 /** What a phone may call (S7.6): all of the page's that is not about this computer's own page, mic or first setup. */
 const PAGE_CALLS = new Set(['voice_view', 'voice_next', 'voice_start', 'voice_stop', 'voice_mute', 'voice_settings', 'voice_multiplayer', 'voice_chats'])
 
+/** Whether a phone is one of `ids`, which names every phone when left out. */
+const isAmong = (ids: readonly string[] | undefined, id: string) => ids === undefined || ids.includes(id)
+
 /** The phone room as both its hosts open it: the door, with the voice and the Brigade page behind it. */
 export const openPhoneAccess = (options: PhoneOptions): PhoneAccess => openRoomDoor(options, [door => openVoiceRoom(options, door), door => (options.brigade ? openBrigadeRoom(options.brigade, door) : openNoBrigadeRoom())])
 
@@ -96,11 +99,12 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
   const sound = madeSound && options.wrapSound ? options.wrapSound(madeSound) : madeSound
 
   /** Tells each open page that the room closed, with the word that ends voice, before its socket closes (S4.3). */
-  async function closing(): Promise<void> {
+  async function closing(ids?: readonly string[]): Promise<void> {
     // No mic is heard from here on, whether its page closes or not.
-    for (const id of sound?.holders() ?? []) sound?.leave(id)
+    for (const id of sound?.holders() ?? []) if (isAmong(ids, id)) sound?.leave(id)
     const closed: Promise<void>[] = []
-    for (const set of sockets.values()) {
+    for (const [id, set] of sockets) {
+      if (!isAmong(ids, id)) continue
       for (const socket of set) {
         if (!socket.isOpen()) continue
         closedHere.add(socket)
@@ -111,15 +115,16 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
     await Promise.all(closed)
   }
 
-  function cut(): void {
-    for (const id of sound?.holders() ?? []) sound?.leave(id)
-    for (const set of sockets.values()) {
+  function cut(ids?: readonly string[]): void {
+    for (const id of sound?.holders() ?? []) if (isAmong(ids, id)) sound?.leave(id)
+    for (const [id, set] of sockets) {
+      if (!isAmong(ids, id)) continue
       for (const socket of set) {
         closedHere.add(socket)
         socket.destroy()
       }
+      sockets.delete(id)
     }
-    sockets.clear()
     pushRoom()
   }
 
