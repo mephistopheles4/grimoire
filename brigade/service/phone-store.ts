@@ -20,8 +20,10 @@ export type Phone = {
   mine: boolean
   /** `mine` marks nobody here: the phone joined since such marks ended, or its mark was read once and is done with. */
   isUnmarked?: true
-  /** The owner's own name that it joined by, which is the one way its key counts on. A record with none joined by address. */
+  /** The name that it joined by, the owner's own or this computer's Tailscale name: its key counts by that name alone. A record with none joined by address. */
   byName?: string
+  /** It joined over Tailscale, and its key counts there alone. */
+  over?: 'tailscale'
   /** SHA-256 of both halves of the key, in hex. */
   keyHash: string
   address: string
@@ -115,7 +117,7 @@ function isPhone(value: unknown): value is Phone {
   )
 }
 
-export const wayOf = ({ byName }: Pick<Phone, 'byName'>): Way => (byName === undefined ? 'address' : 'name')
+export const wayOf = ({ byName, over }: Pick<Phone, 'byName' | 'over'>): Way => over ?? (byName === undefined ? 'address' : 'name')
 
 const isAllowed = (name: string) => name !== '' && nameOf(name) === name
 
@@ -133,12 +135,15 @@ function withAllowedNames(saved: Phone[]): Phone[] {
   }))
 }
 
+/** What a phone came by. */
+export type By = Pick<Phone, 'byName' | 'over'>
+
 export type PhoneStore = {
   list(): Phone[]
   /** Joins a phone. Answers its record and its key, or null when as many phones are joined as the limit allows. */
-  join(person: string, phone: string, address: string, now: number, byName?: string): { phone: Phone; key: Key } | null
+  join(person: string, phone: string, address: string, now: number, by?: By): { phone: Phone; key: Key } | null
   /** The phone whose key this is, while it is used within 90 days and on the way it joined by, or undefined. Marks it seen. */
-  find(key: Partial<Key>, now: number, byName?: string): Phone | undefined
+  find(key: Partial<Key>, now: number, by?: By): Phone | undefined
   /** Gives a phone's person another name (S6.1). Undefined for an empty one. */
   rename(id: string, person: string): Phone | undefined
   /** The owner's display name, or undefined for none (S6.8). */
@@ -155,7 +160,7 @@ export type PhoneStore = {
   hasFile(): boolean
   /** Whether a file that did not read was set aside, so its phones join again. */
   hasBad(): boolean
-  /** Forgets every phone but those that joined by the owner's own name and were used within 90 days, and keeps the file. Deletes a `phones.json.bad`, but until `off` not one that held such a phone, so the page can say that it joins again. */
+  /** Forgets every phone but those that joined by a name and were used within 90 days, and keeps the file. Deletes a `phones.json.bad`, but until `off` not one that held such a phone, so the page can say that it joins again. */
   keepNamed(now: number, isOff?: boolean): void
   /** What `off` keeps (S4.1): the phones used within 90 days. Deletes any `phones.json.bad`. */
   keepUsed(now: number): void
@@ -238,21 +243,21 @@ export function openPhoneStore(folder: string): PhoneStore {
 
   return {
     list: () => phones.map(phone => ({ ...phone })),
-    join(person, phone, address, now, byName) {
+    join(person, phone, address, now, { byName, over } = {}) {
       if (phones.length >= MAX_PHONES) return null
       const isGuest = person === ''
       const key = { cookie: half(), header: half() }
-      const record: Phone = { id: randomUUID(), person: isGuest ? `Guest ${++guests}` : person, isGuest, phone: phone || NO_PHONE_NAME, mine: true, isUnmarked: true, keyHash: hashOf(key), address, joinedAt: now, seenAt: now, ...(byName === undefined ? {} : { byName }) }
+      const record: Phone = { id: randomUUID(), person: isGuest ? `Guest ${++guests}` : person, isGuest, phone: phone || NO_PHONE_NAME, mine: true, isUnmarked: true, keyHash: hashOf(key), address, joinedAt: now, seenAt: now, ...(byName === undefined ? {} : { byName }), ...(over ? { over } : {}) }
       phones.push(record)
       write()
       return { phone: { ...record }, key }
     },
-    find({ cookie, header }, now, byName) {
+    find({ cookie, header }, now, { byName, over } = {}) {
       if (!cookie || !header || !HALF.test(cookie) || !HALF.test(header)) return undefined
       const wanted = Buffer.from(hashOf({ cookie, header }), 'hex')
       const found = phones.find(({ keyHash }) => timingSafeEqual(Buffer.from(keyHash, 'hex'), wanted))
       // The server's own date of the last use counts, not the cookie's.
-      if (!found || found.byName !== byName || now - found.seenAt > UNUSED_MS) return undefined
+      if (!found || found.byName !== byName || found.over !== over || now - found.seenAt > UNUSED_MS) return undefined
       // A write a minute at most, for a phone that asks every few seconds.
       if (now - found.seenAt > 60 * 1000) {
         found.seenAt = now
@@ -306,7 +311,7 @@ export function openPhoneStore(folder: string): PhoneStore {
       guests = mostGuests(phones)
     },
     keepNamed(now, isOff = false) {
-      phones = phones.filter(phone => wayOf(phone) === 'name' && now - phone.seenAt <= UNUSED_MS)
+      phones = phones.filter(phone => phone.byName !== undefined && now - phone.seenAt <= UNUSED_MS)
       write()
       const bad = join(folder, BAD_FILE)
       // A set-aside file holds names and addresses no one can use: off removes it too.

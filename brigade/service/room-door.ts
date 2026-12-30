@@ -4,20 +4,24 @@
 // It holds the switch, the network, the certificate, the joined phones and every check of a request. What a phone
 // finds behind it is a room's: but for its pages, which hold no data, the door hands a room only a call or a socket that
 // passed each check, with the phone it came from. It logs counts only.
-// A second way in can stand beside the one at home: each has its own listener, join code and phones, and closes without the other.
+// A second way in, over Tailscale, can stand beside the one at home: each has its own listener, join code and phones, and
+// closes without the other. There Tailscale holds the TLS connection, and hands each request to a plain listener on
+// 127.0.0.1 with the caller's address in a header (docs/adr/0104).
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
-import https from 'node:https'
+import http from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Socket } from 'node:net'
+import https from 'node:https'
+import { isIP } from 'node:net'
+import type { AddressInfo, Socket } from 'node:net'
 import type { SecureContext, TLSSocket } from 'node:tls'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { phoneAppFiles } from '../panel/phone-app.ts'
 import { foldName, markOf, nameOf, openPhoneStore, tagOf, UNUSED_MS, wayOf } from './phone-store.ts'
-import type { Phone, PhoneStore, Way } from './phone-store.ts'
+import type { By, Phone, PhoneStore, Way } from './phone-store.ts'
 import { openOwnName } from './phone-own-name.ts'
 import type { Notice, OwnNameOptions } from './phone-own-name.ts'
 import { samePlace } from './phone-place.ts'
@@ -109,7 +113,7 @@ export type DoorOptions = {
   lookMs?: number
   /** Makes the join code at each `on`. Here for the tests. */
   newCode?(): string
-  /** Here for the tests: shorter waits, and more connections from one address than a phone may hold. */
+  /** Here for the tests: shorter waits, and more connections from one address than a phone may hold. Over Tailscale `perAddress` counts requests. */
   limits?: { handshakeMs?: number; headersMs?: number; perAddress?: number; socketsPerAddress?: number; wrongCodes?: number }
   /**
    * Whether the switch is kept in `phone.on`, as the service keeps it. The voice server of Codex or Antigravity keeps it in
@@ -123,8 +127,11 @@ export type DoorOptions = {
   oneNetwork?: boolean
   /** Here for the tests: whom the certificate of the owner's own name must lead to, and where that name leads. */
   ownName?: Pick<OwnNameOptions, 'roots' | 'lookup'>
-  /** A second way in, beside the one at home. Here for the tests, until the way in over Tailscale takes its place. */
-  away?: { name: string; address: string; port: number; tls: Tls }
+  /**
+   * The way in over Tailscale, at this computer's name there. Here for the tests, until a person can choose it. `opened` hears
+   * the port on 127.0.0.1 that Tailscale is to hand its requests to, and `arrives` knows Brigade's own visit (./tailscale.ts).
+   */
+  away?: { name: string; opened?(inside: number): void; arrives?(path: string | undefined): boolean }
   /** The lock that keeps one room on a computer (docs/spec/incantation/03-modules.md). With none, `phone-host.lock` in `folder`. */
   lock?: HostLock
   /** Why another host's lock refuses this one's commands: the service's words, or the voice server's. */
@@ -180,7 +187,7 @@ export type DoorSide = {
 export type PhoneAccess = {
   /** Turns the switch on and listens, if this network allows. */
   on(): Promise<PhoneStatus>
-  /** Turns it off: the port closes, every socket with it, and the phones used within 90 days stay joined (S4.1). Where the room holds to one network, only those that joined by the owner's own name do. */
+  /** Turns it off: the port closes, every socket with it, and the phones used within 90 days stay joined (S4.1). Where the room holds to one network, only those that joined by a name do. */
   off(): Promise<PhoneStatus>
   /** A new certificate for the network of now (S5.4). */
   renew(): Promise<PhoneStatus>
@@ -425,17 +432,22 @@ export function openHostLock(folder: string, { pid = process.pid, isAlive: alive
   }
 }
 
+/** What a request came by, what `Host` may say on it, and the address its limits count by. */
+type Asked = { by: By; hosts: readonly string[]; address: string }
+
 /** One way into the room, with what it holds while it listens. */
-type WayIn = {
+type WayIn<Server extends http.Server | https.Server = http.Server | https.Server> = {
   over: Over
-  /** The name that a connection came by, and what `Host` may say on it, or undefined for a connection to cut. */
-  asked(socket: unknown): { name?: string; hosts: readonly string[] } | undefined
-  server?: https.Server
+  /** Undefined for a connection to cut. */
+  asked(request: IncomingMessage): Asked | undefined
+  server?: Server
   /** It closes while the room stays on: until it has, its phones hear what they hear from a room that is off. */
   isEnding: boolean
   connections: Set<Socket>
   /** The answers to calls in the rooms that have not gone out whole. */
   leaving: Set<ServerResponse>
+  /** Wrong join codes by the address that sent them, for the last minute (S6.1). */
+  wrongCodes: Map<string, { count: number; since: number }>
 }
 
 const roomPhone = ({ id, person, phone, isGuest }: Phone): RoomPhone => ({ id, person, phone, isGuest })
@@ -492,10 +504,10 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   let roomMark = randomBytes(8)
   /** One `on`, `off` or check at a time. */
   let turn: Promise<unknown> = Promise.resolve()
-  /** Wrong join codes by the address that sent them, for the last minute (S6.1). */
-  const wrongCodes = new Map<string, { count: number; since: number }>()
-  const home: WayIn = { over: 'home', asked: askedAtHome, isEnding: false, connections: new Set(), leaving: new Set() }
-  const away: WayIn = { over: 'tailscale', asked: () => awayAt && { name: awayAt.name, hosts: [`${awayAt.name}:${awayAt.port}`] }, isEnding: false, connections: new Set(), leaving: new Set() }
+  const home: WayIn<https.Server> = { over: 'home', asked: askedAtHome, isEnding: false, connections: new Set(), leaving: new Set(), wrongCodes: new Map() }
+  const away: WayIn<http.Server> = { over: 'tailscale', asked: askedAway, isEnding: false, connections: new Set(), leaving: new Set(), wrongCodes: new Map() }
+  /** What each address has under way over Tailscale. */
+  const underWay = { requests: new Map<string, number>(), sockets: new Map<string, number>() }
   const tickets = new Map<string, { id: string; cookie: Buffer; until: number }>()
 
   const rooms = makes.map(make =>
@@ -533,11 +545,17 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   }
 
   /** What a connection over the home network came by, from the name it asked for in TLS, and what `Host` may say on it. None for a name whose certificate is not good, or an address with no certificate: a resumed session asks for none. */
-  function askedAtHome(socket: unknown): { name?: string; hosts: readonly string[] } | undefined {
+  function askedAtHome({ socket }: IncomingMessage): Asked | undefined {
     const asked = (socket as TLSSocket & { servername?: string | false | null }).servername
+    const address = socket.remoteAddress ?? ''
     const name = own.name()
-    if (name !== undefined && typeof asked === 'string' && asked.toLowerCase() === name) return own.context() ? { name, hosts: [`${name}:${port}`] } : undefined
-    return hosts.length > 0 ? { hosts } : undefined
+    if (name !== undefined && typeof asked === 'string' && asked.toLowerCase() === name) return own.context() ? { by: { byName: name }, hosts: [`${name}:${port}`], address } : undefined
+    return hosts.length > 0 ? { by: {}, hosts, address } : undefined
+  }
+
+  /** Tailscale writes the caller's address itself, over anything the caller sent. */
+  function askedAway({ headers }: IncomingMessage): Asked | undefined {
+    return awayAt && { by: { byName: awayAt.name, over: 'tailscale' }, hosts: [`${awayAt.name}:${port}`], address: String(headers['x-forwarded-for'] ?? '') }
   }
 
   /** Has each room do its part of an end. One that fails keeps no other from its own. */
@@ -570,7 +588,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   }
 
   /** The phones that joined by that way. */
-  const idsOn = (way: WayIn): string[] => store.list().filter(({ byName }) => (awayAt !== undefined && byName === awayAt.name) === (way === away)).map(({ id }) => id)
+  const idsOn = (way: WayIn): string[] => store.list().filter(({ over = 'home' }) => over === way.over).map(({ id }) => id)
   const isOpen = (way: WayIn) => isOn && !way.isEnding
 
   /** Ends the tickets of these phones, or all of them when left out. */
@@ -616,15 +634,16 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     stop(reason)
   }
 
-  /** Opens the second way in, whatever network the computer is on. */
+  /** Opens the way in over Tailscale, whatever network the computer is on: it listens on 127.0.0.1 alone. */
   async function openAway(): Promise<void> {
     if (!awayAt || away.server) return
     try {
-      away.server = await listen(away, awayAt, awayAt.tls)
+      away.server = await listenAway()
     } catch (problem) {
       return failed('phone way', problem)
     }
-    if (isClosed || !isOn) shut(away, 'off')
+    if (isClosed || !isOn) return shut(away, 'off')
+    awayAt.opened?.((away.server.address() as AddressInfo).port)
   }
 
   /** Gives up the place and its certificate: what was made for one `on` serves no other. */
@@ -788,7 +807,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     }
     try {
       if (home.server) home.server.setSecureContext(tls ?? {})
-      else home.server = await listen(home, { address: network.address, port }, { ...tls, SNICallback })
+      else home.server = await listenAtHome({ address: network.address, port }, { ...tls, SNICallback })
     } catch (problem) {
       why = (problem as { code?: string }).code === 'EADDRINUSE' ? 'port' : 'unread'
       return
@@ -823,9 +842,20 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     else done(new Error('no certificate for the name'))
   }
 
-  /** Listens for one way in, with limits of its own. */
-  async function listen(way: WayIn, { address, port }: { address: string; port: number }, tls: https.ServerOptions): Promise<https.Server> {
-    const { connections } = way
+  /** Has the server of one way in answer nothing but whole requests, and waits until it listens. */
+  async function listen<Server extends http.Server | https.Server>(way: WayIn, made: Server, { address, port }: { address: string; port: number }): Promise<Server> {
+    made.on('clientError', (_problem: Error, socket: Duplex) => socket.destroy())
+    made.on('checkExpectation', (request: IncomingMessage) => request.socket.destroy())
+    made.on('request', (request: IncomingMessage, response: ServerResponse) => void receive(way, request, response).catch(() => response.destroy()))
+    made.listen(port, address)
+    await Promise.race([once(made, 'listening'), once(made, 'error').then(([problem]) => Promise.reject(problem))])
+    made.on('error', () => {})
+    return made
+  }
+
+  /** Listens over the home network, with limits on the connections of each address. */
+  async function listenAtHome(at: { address: string; port: number }, tls: https.ServerOptions): Promise<https.Server> {
+    const { connections } = home
     const { handshakeMs = HANDSHAKE_MS, headersMs = HEADERS_MS, perAddress: maxPerAddress = MAX_PER_ADDRESS, socketsPerAddress: maxSockets = MAX_SOCKETS_PER_ADDRESS } = options.limits ?? {}
     const made = https.createServer({ ...tls, handshakeTimeout: handshakeMs, requestTimeout: CALL_MS, headersTimeout: headersMs, requireHostHeader: true, connectionsCheckingInterval: 500 })
     made.maxConnections = MAX_CONNECTIONS
@@ -843,7 +873,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       const from = socket.remoteAddress ?? ''
       // Before TLS, and before it counts: after a sleep nothing is let in until the network is read again. Where the
       // phone comes from is no test, so that one on a VPN joins (docs/adr/0086).
-      if (way === home && oneNetwork && (hasSlept() || sleeps !== begun)) {
+      if (oneNetwork && (hasSlept() || sleeps !== begun)) {
         counted('refused: sleep')
         return void socket.destroy()
       }
@@ -866,9 +896,6 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       })
     })
     made.on('tlsClientError', (_problem, socket) => socket.destroy())
-    made.on('clientError', (_problem, socket) => socket.destroy())
-    made.on('checkExpectation', request => request.socket.destroy())
-    made.on('request', (request, response) => void receive(way, request, response).catch(() => response.destroy()))
     made.on('upgrade', (request, socket, head: Buffer) => {
       socket.on('error', () => {})
       try {
@@ -878,7 +905,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
           counted('refused: connections')
           return void socket.destroy()
         }
-        if (upgrade(way, request, socket, head)) {
+        if (upgrade(home, request, socket, head)) {
           socketsAt.set(from, (socketsAt.get(from) ?? 0) + 1)
           asSocket.add(`${from}|${(socket as Socket).remotePort}`)
           release(from)
@@ -887,10 +914,56 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
         socket.destroy()
       }
     })
-    made.listen(port, address)
-    await Promise.race([once(made, 'listening'), once(made, 'error').then(([problem]) => Promise.reject(problem))])
-    made.on('error', () => {})
-    return made
+    return listen(home, made, at)
+  }
+
+  /**
+   * Listens for what Tailscale hands on. Each request comes on a connection of its own from this computer, so nothing is
+   * capped before its headers say whose it is: `receive` and `upgrade` count by that address.
+   */
+  async function listenAway(): Promise<http.Server> {
+    const { connections } = away
+    const made = http.createServer({ requestTimeout: CALL_MS, headersTimeout: options.limits?.headersMs ?? HEADERS_MS, requireHostHeader: false, connectionsCheckingInterval: 500 })
+    made.on('connection', (socket: Socket) => {
+      connections.add(socket)
+      socket.on('error', () => {})
+      socket.on('close', () => connections.delete(socket))
+    })
+    made.on('upgrade', (request, socket, head: Buffer) => {
+      socket.on('error', () => {})
+      try {
+        if (upgrade(away, request, socket, head)) countAway('sockets', askedAway(request)!.address, socket)
+      } catch {
+        socket.destroy()
+      }
+    })
+    return listen(away, made, { address: '127.0.0.1', port: 0 })
+  }
+
+  /** What a request over Tailscale lacks beside its `Host`, in the word it is counted by. */
+  function lackIn({ headers }: IncomingMessage): 'caller' | 'funnel' | undefined {
+    // More than one of them reads as one with commas in it.
+    if (isIP(String(headers['x-forwarded-for'] ?? '')) === 0) return 'caller'
+    // Tailscale sets it on a visit from the internet, and takes it off what a caller sent.
+    return headers['tailscale-funnel-request'] === undefined ? undefined : 'funnel'
+  }
+
+  /** Whether that address, or the whole way over Tailscale, has all it may have under way. */
+  function isFull(kind: keyof typeof underWay, address: string): boolean {
+    const { perAddress = MAX_PER_ADDRESS, socketsPerAddress = MAX_SOCKETS_PER_ADDRESS } = options.limits ?? {}
+    const inAll = [...underWay.requests.values(), ...underWay.sockets.values()].reduce((sum, count) => sum + count, 0)
+    return (underWay[kind].get(address) ?? 0) >= (kind === 'requests' ? perAddress : socketsPerAddress) || inAll >= MAX_CONNECTIONS
+  }
+
+  /** Counts one more until `held` closes. */
+  function countAway(kind: keyof typeof underWay, address: string, held: ServerResponse | Duplex): void {
+    const counts = underWay[kind]
+    counts.set(address, (counts.get(address) ?? 0) + 1)
+    held.once('close', () => {
+      const left = counts.get(address)! - 1
+      if (left > 0) counts.set(address, left)
+      else counts.delete(address)
+    })
   }
 
   // --- the checks of every request (S7) ---
@@ -903,20 +976,27 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   /** The joined phone that both halves of the key name. */
   const phoneOf = (way: WayIn, request: IncomingMessage): Phone | undefined => {
     const header = request.headers[KEY_HEADER]
-    const from = way.asked(request.socket)
-    return from && store.find({ cookie: cookieOf(request, COOKIE), header: typeof header === 'string' ? header : undefined }, now(), from.name)
+    const from = way.asked(request)
+    return from && store.find({ cookie: cookieOf(request, COOKIE), header: typeof header === 'string' ? header : undefined }, now(), from.by)
   }
 
   async function receive(way: WayIn, request: IncomingMessage, response: ServerResponse): Promise<void> {
     const { host, origin, 'sec-fetch-site': site, 'content-type': type } = request.headers
-    const from = way.asked(request.socket)
+    const from = way.asked(request)
     if (!from) {
       counted('refused: certificate')
       return void request.socket.destroy()
     }
-    if (from.name !== undefined) response.setHeader('Strict-Transport-Security', STRICT)
+    if (from.by.byName !== undefined) response.setHeader('Strict-Transport-Security', STRICT)
+    if (way === away && awayAt?.arrives?.(request.url)) return reply(response, 204)
     // A website can point a name of its own at this computer.
     if (host === undefined || !from.hosts.includes(host)) return refuse(response, 403, 'host')
+    if (way === away) {
+      const lack = lackIn(request)
+      if (lack) return refuse(response, 403, lack)
+      if (isFull('requests', from.address)) return refuse(response, 429, 'requests')
+      countAway('requests', from.address, response)
+    }
     const path = request.url ?? ''
     const method = methods.get(path)
     if (!method) return refuse(response, 404, 'path')
@@ -965,7 +1045,9 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   }
 
   async function joinPhone(way: WayIn, { person, phone, code: typed }: { person?: unknown; phone?: unknown; code?: unknown }, request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const from = request.socket.remoteAddress ?? ''
+    const asked = way.asked(request)
+    const from = asked?.address ?? ''
+    const { wrongCodes } = way
     const at = now()
     for (const [address, tried] of wrongCodes) if (tried.since + WRONG_CODES_MS <= at) wrongCodes.delete(address)
     const tried = wrongCodes.get(from)
@@ -974,8 +1056,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
       return replyJson(response, { refused: PHONE_SAYS.tries })
     }
     const given = codeOf(typed)
-    const asked = way.asked(request.socket)
-    const wanted = way === away ? awayCode : asked?.name === linkName ? code : undefined
+    const wanted = way === away ? awayCode : asked?.by.byName === linkName ? code : undefined
     if (wanted === undefined || given === undefined || !asked || !same(sha(given), sha(wanted))) {
       if (tried) tried.count += 1
       else wrongCodes.set(from, { count: 1, since: at })
@@ -985,7 +1066,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     const personName = nameOf(person ?? '')
     const phoneName = nameOf(phone ?? '')
     if (personName === null || phoneName === null) return replyJson(response, { refused: PHONE_SAYS.name })
-    const joined = store.join(personName, phoneName, from, at, asked.name)
+    const joined = store.join(personName, phoneName, from, at, asked.by)
     if (!joined) return replyJson(response, { refused: PHONE_SAYS.full })
     changed()
     const { phone: record, key } = joined
@@ -1003,15 +1084,20 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     const { host, origin, upgrade: asked, 'sec-websocket-key': key, 'sec-websocket-version': version, 'sec-websocket-protocol': protocol } = request.headers
     const no = (status: number, reason: string) => {
       counted(`refused: ${reason}`)
-      raw.end(`HTTP/1.1 ${status} No\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
+      raw.end(`HTTP/1.1 ${status} No\r\n${way === away ? `Strict-Transport-Security: ${STRICT}\r\n` : ''}Connection: close\r\nContent-Length: 0\r\n\r\n`)
       return false
     }
-    const from = way.asked(raw)
+    const from = way.asked(request)
     if (!from) {
       counted('refused: certificate')
       return void raw.destroy(), false
     }
     if (host === undefined || !from.hosts.includes(host)) return no(403, 'host')
+    if (way === away) {
+      const lack = lackIn(request)
+      if (lack) return no(403, lack)
+      if (isFull('sockets', from.address)) return no(429, 'connections')
+    }
     if (!isOpen(way)) return no(403, 'closed')
     const taker = rooms.find(({ sockets }) => sockets?.paths.includes(request.url ?? ''))?.sockets
     if (!taker || request.method !== 'GET' || asked?.toLowerCase() !== 'websocket') return no(404, 'path')
@@ -1024,7 +1110,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     const cookie = cookieOf(request, COOKIE)
     if (!held || held.until < now() || cookie === undefined || !same(held.cookie, sha(cookie))) return no(401, 'ticket')
     const phone = store.list().find(({ id }) => id === held.id)
-    if (!phone || phone.byName !== from.name) return no(401, 'key')
+    if (!phone || phone.byName !== from.by.byName || phone.over !== from.by.over) return no(401, 'key')
     taker.take(roomPhone(phone), request, raw, head, ticket)
     return true
   }
@@ -1039,7 +1125,7 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
     const unsaved = store.unsaved()
     const joined = [...store.list(), ...unsaved]
     const ownName = own.name()
-    const showsWay = ownName !== undefined || joined.some(phone => wayOf(phone) === 'name')
+    const showsWay = ownName !== undefined || joined.some(phone => wayOf(phone) !== 'address')
     const phones = joined.map(phone => ({ id: phone.id, person: phone.person, phone: phone.phone, mark: markOf(phone.id), address: phone.address, seenAt: phone.seenAt, ...(showsWay ? { way: wayOf(phone) } : {}), ...(unsaved.includes(phone) ? { isUnsaved: true as const } : {}) }))
     const isByName = linkName !== undefined
     const link = !home.server || !at ? undefined : isByName ? `https://${linkName}:${port}/` : hosts.length > 0 ? `https://${at.address}:${port}/` : undefined
@@ -1086,8 +1172,8 @@ export function openRoomDoor(options: DoorOptions, makes: readonly ((door: DoorS
   }
 
   /**
-   * Forgets the phones that joined by the address of a room which ended. One that joined by the owner's own name stays:
-   * its certificate names the computer, on any network (docs/adr/0086). Another host's phones are its own.
+   * Forgets the phones that joined by the address of a room which ended. One that joined by a name stays:
+   * its certificate names the computer, on any network (docs/adr/0086, 0104). Another host's phones are its own.
    */
   function forgetPhones(): void {
     if (!mayWrite() || !store.hasFile()) return

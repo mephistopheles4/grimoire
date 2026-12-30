@@ -15,6 +15,8 @@ a phone therefore involves a certificate warning and trust on first use. On
 Windows the certificate is kept between rooms; elsewhere it is new each time.
 With a name of the owner's own and its certificate there is no warning
 ([ADR 0099](0099-the-phone-room-may-have-a-name-of-the-owners-own.md)).
+A phone away from home may come over the person's own Tailscale network
+([ADR 0104](0104-a-phone-may-come-over-the-persons-own-tailscale-network.md)).
 The room caps connections, sound sockets and failed join attempts by
 address. Every page shown to a person has the link; a model's own look at the room has none.
 
@@ -38,5 +40,6 @@ says what whoever joined can do, and why every mic is open.
 - **2026-12-25.** GRIM-724 dropped the one-time link and the owner's mark (0023, 0092).
 - **2026-12-26.** GRIM-792 gave the phone's pages an icon and a web app manifest, and the
   room an optional name of the owner's own (0099).
+- **2026-12-29.** GRIM-505 gave it a second way in, over Tailscale (0104).
 - **2026-12-28.** GRIM-842 gave the voice page an app of its own beside Brigade
   ([0097](0097-the-brigade-page-goes-through-the-phone-room.md)).
