@@ -17,6 +17,11 @@ import { nextOf, PANE_KEY_REFUSALS, PANEL_REFUSALS, REFUSALS } from './words.ts'
 /** What the mod may ask, as `engine.phone`. */
 export type PhoneInput = { on?: object; link?: object; off?: object; renew?: object; erase?: object; status?: object; disconnect?: { id: string }; proof?: { nonce: string; mac: string } }
 
+/** The proven answers to `on` and `link`, which hold what a phone joins by. */
+export type ShownAnswer = PhoneStatus & { code?: string; away?: PhoneStatus['away'] & { code?: string } }
+/** Every other answer: of the way in over Tailscale it holds the state alone. */
+export type SaidAnswer = Omit<PhoneStatus, 'away'> & { away?: { state: string } }
+
 export type PhoneCalls = { call(who: Caller, engine: Args, meta: unknown): Promise<Answer> }
 
 const ID = /^[0-9a-f-]{36}$/
@@ -29,7 +34,7 @@ export function openPhoneCalls(access: PhoneAccess, proves: PaneKeys['provesPhon
     ...(notices ? { notices: notices.map(notice => named(notice, isShown && ownName !== undefined ? ownName : UNNAMED)) } : {}),
   })
 
-  async function answer(who: Caller, asked: PhoneInput): Promise<(PhoneStatus & { code?: string }) | { refused: string; next?: string }> {
+  async function answer(who: Caller, asked: PhoneInput): Promise<ShownAnswer | SaidAnswer | { refused: string; next?: string }> {
     // Another process hosts the phone room: each command is refused, with its next step (docs/spec/incantation/03-modules.md).
     const elsewhere = access.elsewhere()
     if (elsewhere) return { refused: elsewhere }

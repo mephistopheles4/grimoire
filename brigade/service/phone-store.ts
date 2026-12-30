@@ -6,8 +6,8 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** How a phone reaches the room: by the owner's own name (./phone-own-name.ts), or by the computer's address or its `.local` name. */
-export type Way = 'name' | 'address'
+/** How a phone reaches the room: by the owner's own name (./phone-own-name.ts), by the computer's address or its `.local` name, or over Tailscale. */
+export type Way = 'name' | 'address' | 'tailscale'
 
 /** One joined phone, as `phones.json` keeps it. */
 export type Phone = {
