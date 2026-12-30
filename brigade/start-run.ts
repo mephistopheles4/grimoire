@@ -72,8 +72,15 @@ export type VoiceInput = {
   isThere?: { session: string; isSent?: true }
   /** One heard line of the chat that holds voice, or the end of its voice (incantation C48). */
   heard?: { session: string; text?: string; ended?: true }
-  /** This chat can take a press on Start listening, so the page that a browser installed lists it (incantation C173). */
-  here?: { session: string }
+  /** This chat can take a press on Start listening, so the page that a browser installed lists it (incantation C173). With `canLead` its mod can make it a lead for a press on the Brigade page, which lists it for that (GRIM-859). */
+  here?: {
+    session: string
+    canLead?: true
+    /** The bell names this chat, so its mod asks whether a press on Make lead still stands (service/lead-asks.ts). */
+    asks?: true
+    /** How the command of such a press stands: it waits or runs, the chat leads by it, or it does not. */
+    asked?: 'pending' | 'done' | 'failed'
+  }
   /** Ends every sign-in that a browser keeps for the page, and a page that is open (ADR 0101). */
   signOut?: { session: string }
 }
@@ -119,7 +126,7 @@ export type Press = (PressAct | GuestAct) & { id: string }
 export type PressResult = { id: string; result: 'done' | 'waiting' | 'changed' | 'no room' | 'unwritten' | 'unsaved' | 'refused' }
 
 /** What the service answers the mod, as JSON. `said` is for the owner, and `isOver` ends the seat. `link`, `isThere` and `pageKey` are the Incantation page's. */
-export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[]; link?: string; isThere?: boolean; pageKey?: string }
+export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[]; link?: string; isThere?: boolean; pageKey?: string; /** Make this chat a lead, with `args` for head-chef: someone pressed for it (GRIM-859). */ lead?: true; args?: string }
 
 /** What one answer of the service tells the mod of a page: an empty one is an older service's, and undefined a failure. */
 export function browserAnswer(answer: ServiceAnswer): BrowserAnswer | { refused: string; next?: string } | undefined {
@@ -128,7 +135,7 @@ export function browserAnswer(answer: ServiceAnswer): BrowserAnswer | { refused:
     // The step of a call that reached no service is written for the lead.
     return { refused: answer.refused, ...(answer.failed === 'refused' && answer.next !== undefined ? { next: answer.next } : {}) }
   }
-  const { said, seat, isOver, presses, link, isThere, pageKey } = answer.data
+  const { said, seat, isOver, presses, link, isThere, pageKey, lead, args } = answer.data
   return {
     ...(typeof said === 'string' ? { said } : {}),
     ...(typeof seat === 'string' ? { seat } : {}),
@@ -137,6 +144,7 @@ export function browserAnswer(answer: ServiceAnswer): BrowserAnswer | { refused:
     ...(typeof link === 'string' ? { link } : {}),
     ...(typeof isThere === 'boolean' ? { isThere } : {}),
     ...(typeof pageKey === 'string' ? { pageKey } : {}),
+    ...(lead === true ? { lead, ...(typeof args === 'string' ? { args } : {}) } : {}),
   }
 }
 

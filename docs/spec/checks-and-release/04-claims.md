@@ -30,6 +30,8 @@
 
 **C29.** The engine check finds what the pages in Claude's chat rest on: the mark on a page's call, who is asked about it in each mode, that the chat's model cannot make it, and that it takes no message that waits for the lead. It asks no real model, needs no sign-in, leaves nothing behind, and says "skipped" where there is no Claude Code. Test: [`tests/claude-page-check.test.mts`](../../../tests/claude-page-check.test.mts), "its facts hold, with no sign-in, and it leaves the home and the temporary folder as they were" · "with no Claude Code on the machine it says "skipped" with the reason, and passes" · "when Claude Code ends early it fails, and leaves no folder and no process".
 
+**C31.** The engine check of **Make lead** finds what the press rests on: a command that a mod runs in its chat is heard by that mod's hook on the skill, and not by its own hook on commands; pressed in the middle of a turn, it runs once that turn has ended; and a command in its arguments does not run. It asks no real model, needs no sign-in, leaves nothing behind, and says "skipped" where there is no Claude Code. Test: [`tests/make-lead-check.test.mts`](../../../tests/make-lead-check.test.mts), "its facts hold, with no sign-in, and it leaves the home and the temporary folder as they were" · "with no Claude Code on the machine it says "skipped" with the reason, and passes".
+
 ## An agent's own runs
 
 **C6.** *(Retired in GRIM-834, when the agent guard stopped refusing a host check.)*

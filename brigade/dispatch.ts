@@ -92,13 +92,18 @@ export function serviceFolder(home: string, sep: string, testRoot?: string): str
   return [home.replace(/[\\/]+$/, ''), '.grimoire', testRoot === undefined ? 'brigade-service' : `brigade-test-${folderId(testRoot)}`].join(sep)
 }
 
-/** The records folder of that service, from the home folder in the engine's environment. `config` tells the host: a path with a `\` is a Windows one. */
-export function recordsFolder(config: string, env: { profile: unknown; home: unknown }, testRoot?: string): string | undefined {
+/** The folder of that service, from the home folder in the engine's environment. `config` tells the host: a path with a `\` is a Windows one. */
+export function folderFrom(config: string, env: { profile: unknown; home: unknown }, testRoot?: string): string | undefined {
   const isWindows = sepOf(config) === '\\'
   const home = isWindows ? env.profile : env.home
   if (typeof home !== 'string' || home.length > 260 || /[\0\r\n]/.test(home) || !(isWindows ? /^[A-Za-z]:[\\/]/ : /^\//).test(home)) return undefined
-  const sep = sepOf(config)
-  return `${serviceFolder(home, sep, testRoot)}${sep}records`
+  return serviceFolder(home, sepOf(config), testRoot)
+}
+
+/** The folder of its member records. */
+export function recordsFolder(...from: Parameters<typeof folderFrom>): string | undefined {
+  const folder = folderFrom(...from)
+  return folder === undefined ? undefined : `${folder}${sepOf(folder)}records`
 }
 
 function memberIn(text: string, id: string): Member | undefined {

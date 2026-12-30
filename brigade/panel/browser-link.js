@@ -148,14 +148,9 @@ function connectHost(page) {
   });
   if (!keepsSignIn) return host;
   if (isBeside) {
-    // The installed app, and a page that made a key: it belongs to no chat, and lists each Claude Code lead there is.
+    // The installed app, and a page that made a key: it belongs to no chat.
     const isByKey = () => ownKey() !== undefined;
-    const { pick, none } = host.words;
-    const LEADS = 'A Claude Code chat shows here once it leads. Typing /brigade in it does that.';
-    const forApp = ({ title, says }) => ({ title, says: [...says.slice(0, -1), LEADS] });
     Object.defineProperties(host.words, {
-      pick: { get: () => (isByKey() ? forApp(pick) : pick) },
-      none: { get: () => (isByKey() ? forApp(none) : none) },
       // After the typed sign-out nothing listens at this address, so the page can't tell that from a service that is down.
       lost: { get: () => (isByKey() ? 'It starts with your next chat, and this page goes on by itself. If a lead’s chat is open and this stays, open the Brigade page from it in your browser.' : undefined) },
     });

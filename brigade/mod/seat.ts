@@ -177,7 +177,16 @@ const isHeadChefName = (name: unknown) => name === 'head-chef' || name === 'grim
 const CONFIRM_FAILED_NOTE = 'Brigade started nothing for this head-chef load: it could not confirm which copy of the skill loaded. Ask the owner to type /brigade.'
 const MODEL_LOAD_NOTE = 'Brigade started nothing for this head-chef load: in this session only a load that the owner typed starts it. Ask the owner to type /brigade.'
 
-export async function seatedLoad($: EngineInterface, name: string) {
+/** The load that is being seated, or the last one. */
+let seated: Promise<void> = Promise.resolve()
+/** Settles once no load is being seated. */
+export const seating = () => seated.catch(() => undefined)
+
+export function seatedLoad($: EngineInterface, name: string): Promise<void> {
+  return (seated = seatLoad($, name))
+}
+
+async function seatLoad($: EngineInterface, name: string) {
   let ours = false
   try {
     const usage = await $.session.usage(LOCAL_BREAKDOWN)
@@ -280,7 +289,10 @@ export function brigadeFailed($: EngineInterface, e: Args<'command.run'>, next: 
 // line to the skill's text (#380). Every other load passes on untouched, with
 // no engine call.
 export async function headChefPrompt($: EngineInterface, e: Args<'skill.prompt'>, next: Next<'skill.prompt'>) {
-  if (isHeadChefName(e.skill)) shared.loadPending = false
+  if (isHeadChefName(e.skill)) {
+    shared.loadPending = false
+    shared.headChefLoads++
+  }
   if (!isOurHeadChef(e)) return next(e)
   const answered = await next(e)
   return { text: `${answered.text}\n\n${await headChefLoad($)}` }

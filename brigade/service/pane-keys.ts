@@ -76,7 +76,7 @@ const MAX_ASKED = 64 * 1024
 const MAC_HEX = /^[0-9a-f]{64}$/
 const object = (v: unknown) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v : undefined) as Args | undefined
 
-export function openPaneKeys({ folder, members, reports, look, tell = () => false, wantsSeat = () => false }: { folder: string; members: Pick<Members, 'of' | 'ownerEntries' | 'rejoins'>; reports: Reports; look: Panel['lookOfPane']; tell?: (who: Caller, line: Control) => boolean; /** Whether the installed app shows this connection's lead, which has no seat yet. */ wantsSeat?: (who: Caller) => boolean }): PaneKeys {
+export function openPaneKeys({ folder, members, reports, look, tell = () => false, wantsSeat = () => false }: { folder: string; members: Pick<Members, 'of' | 'ownerEntries' | 'rejoins'>; reports: Reports; look: Panel['lookOfPane']; tell?: (who: Caller, line: Control) => boolean; /** Whether a page shows this connection's lead, which has no seat yet. */ wantsSeat?: (who: Caller) => boolean }): PaneKeys {
   const held = new WeakMap<Caller, Held>()
   const files = openFiles(folder)
   const of = (who: Caller): Held => held.get(who) ?? (held.set(who, { isAsked: false }).get(who) as Held)

@@ -101,14 +101,15 @@ function drawing(motion) {
   }
   /**
    * The two lines of a chat on a list (GRIM-858), from what ../service/chat-names.ts gives: its title, and then `before`, its
-   * folder, when it was last active and, where another row reads the same, the start of its id.
+   * folder, how many sessions it leads if the row says so, when it was last active and, where another row reads the same, the start of its id.
    */
-  function chatLines({ title, folder, activeAt, startedAt, isWorking, shortId }, before = []) {
+  function chatLines({ title, folder, sessions, activeAt, startedAt, isWorking, shortId }, before = []) {
+    const led = Number.isSafeInteger(sessions) && (sessions === 0 ? 'no sessions yet' : sessions === 1 ? '1 session' : `${sessions} sessions`);
     const isTitled = typeof title === 'string' && title !== '';
     const began = Number.isFinite(startedAt) && `started ${agoText(startedAt, Date.now())}`;
     const active = Number.isFinite(activeAt) && agoText(activeAt, Date.now());
     const when = isWorking === true ? 'working now' : isTitled ? active || began : began || active;
-    return { title: isTitled ? title : 'Untitled chat', says: [...before, folder, when, shortId].filter(one => typeof one === 'string' && one !== '').join(' · ') };
+    return { title: isTitled ? title : 'Untitled chat', says: [...before, folder, led, when, shortId].filter(one => typeof one === 'string' && one !== '').join(' · ') };
   }
 
   return { h, fill, showHidden, chatLines };
