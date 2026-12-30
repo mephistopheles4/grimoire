@@ -472,7 +472,8 @@ Within a minute, with nothing restarted, the QR code and the link take the name.
 does, don't go past it. Join with the link, add each icon again from
 its page, and remove the phone's old row, which says **by address**, and any row you don't know. A phone joins once for each way, since the name is a
 new place to its browser. From then on it stays joined on every system, also when the room was off or Grimoire restarted, until you press
-**Remove** or it goes unused for 90 days. On macOS and Linux you still turn the room on again after a restart.
+**Remove** or it goes unused for 90 days. On macOS and Linux you still turn the room on again after a restart, unless you use
+[Tailscale](../../docs/phone-away-from-home.md): then a room that was on in Claude Code comes back by itself, over Tailscale alone.
 
 **What it costs you.**
 

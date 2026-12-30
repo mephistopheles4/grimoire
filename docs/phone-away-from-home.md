@@ -73,6 +73,9 @@ provider and claude.ai get it.
 After a restart of Grimoire, a room that was on in Claude Code comes back by itself over Tailscale. On a Mac or Linux the link at home stays closed until you
 press **At home** in the popup, then **Open at home**. In Codex and Antigravity you turn the room on again.
 
+Your yes to Tailscale counts for Claude Code, Codex and Antigravity together, and so does **Stop using Tailscale**. Each app has its own switch for the room,
+though, and only one room is open at a time. So turning the room off in one app can let another app's room open. To have none open, turn it off in each.
+
 ## When something is wrong
 
 Look in the popup first, under **Away from home**. It names the problem and the next step, and goes on by itself once that is done. After five
@@ -182,7 +185,8 @@ too, but it isn't enough: somebody who signs in to Tailscale again on that phone
 1. Turn the phone room off.
 2. [Rename the computer](https://tailscale.com/kb/1098/machine-names) on Tailscale's site.
 3. Turn the room on and press **Away from home** in the popup. It asks about the new name, because that becomes public too.
-4. Join again on each phone, and remove its old row, which says "over Tailscale". A row that says "at home" stays good.
+4. Join again on each phone, and remove its old row, which says "over Tailscale". On Windows a row that says "at home" stays good.
+   On a Mac or Linux step 1 took those rows out, so join again at home too, if you use that link.
 
 Turn the room off first, because Brigade may take up to an hour to notice a new name. Until then, a phone that joined can still come in by the old one.
 
@@ -199,8 +203,8 @@ Some things stay:
 - **The computer's name and your network's name stay public.**
 - **The phones stay in the list,** for the next time. **Remove** takes one out. To take out all of them, open **About this room** in the popup and press
   **Erase phones, names and certificate**. That also turns the room off.
-- **Other plain web pages under this computer's full Tailscale name** (`http://`, not `https://`) don't open in the browser of a phone that joined, for
-  90 days after its last visit to Brigade. They still open by the computer's short name.
+- **Other plain web pages under this computer's full Tailscale name** (`http://`, not `https://`) don't open in any browser that has opened Brigade's
+  Tailscale link, joined or not, for 90 days after its last visit. They still open by the computer's short name.
 
 ## Who can reach it
 
