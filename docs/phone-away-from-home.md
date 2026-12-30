@@ -51,7 +51,8 @@ You do this once.
 7. **On the phone, turn Tailscale on,** scan the code and press **Join**.
 
 The phone stays joined until you press **Remove** in its row, or until it goes unused for 90 days. A phone that joined at home joins
-once more over Tailscale, because its browser sees a new address. It then has two rows in the popup.
+once more over Tailscale, because its browser sees a new address. It then has two rows in the popup,
+such as "Pixel 8, over Tailscale" and "Pixel 8, at home".
 
 You can also [put Brigade on the phone's home screen](../skills/incantation/README.md#multiplayer-voice). With this link the phone should
 offer to install it as an app.
@@ -72,7 +73,8 @@ press **Open at home** in the popup. In Codex and Antigravity you turn the room 
 
 ## When something is wrong
 
-Look in the popup first. It names the problem and the next step, and goes on by itself once that is done.
+Look in the popup first. It names the problem and the next step, and goes on by itself once that is done. After five
+minutes it stops looking: press **Try again**.
 
 | The phone or the popup says | What to do |
 |---|---|
@@ -178,7 +180,7 @@ too, but it isn't enough: somebody who signs in to Tailscale again on that phone
 1. Turn the phone room off.
 2. [Rename the computer](https://tailscale.com/kb/1098/machine-names) on Tailscale's site.
 3. Turn the room on. The popup asks about the new name, because that becomes public too.
-4. Join again on each phone, and remove its old row, which says that it came over Tailscale. A row from home stays good.
+4. Join again on each phone, and remove its old row, which says "over Tailscale". A row that says "at home" stays good.
 
 Turn the room off first, because Brigade may take up to an hour to notice a new name. Until then, a phone that joined can still come in by the old one.
 
