@@ -520,7 +520,7 @@ sends or writes:
   or Cohere Transcribe when you choose it, and Phonon (`uv` Python). It keeps its runtime, settings and state under
   `~/.grimoire/incantation`.
 - When friends join from their phones, each phone's mic audio comes over your local
-  network to your PC and is transcribed there, the same as yours.
+  network, or over Tailscale if you chose that, to your PC and is transcribed there, the same as yours.
 - Nothing it hears leaves your machine until the listener hands the transcribed words
   to Claude, or in the Antigravity and Codex apps to the provider of that chat's model. A second
   chat that you bring in hands them to its own provider too.

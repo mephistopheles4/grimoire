@@ -97,12 +97,12 @@ press on the Brigade page, or with the `/brigade manual`, `/brigade auto` or `/b
 _Avoid_: auto mode, autonomy switch
 
 **Phone room**:
-The one place on this computer that phones join, over the home network or its VPN, for voice, the Brigade page or both.
+The one place on this computer that phones join, for voice, the Brigade page or both. It has two ways in: at home, over the home network or its VPN, and away from home, over Tailscale once somebody chose that.
 Joining is its only gate: whoever joined can do everything the owner can.
 _Avoid_: multiplayer session, lobby
 
 **Join link**:
-The address of one of the phone room's two pages, `/voice` or `/brigade`, with the room's join code after `#join=`, as text and as a QR code. Opening it and pressing Join lets a phone in.
+The address of one of the phone room's two pages, `/voice` or `/brigade`, with the room's join code after `#join=`, as text and as a QR code. Opening it and pressing Join lets a phone in. Each way in has a link and a code of its own.
 _Avoid_: one-time link, invite
 
 **Decision log**:
