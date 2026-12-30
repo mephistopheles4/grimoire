@@ -151,7 +151,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C211.** Once the new chat's mod asks, it is told once to run `/head-chef`, with the person's line as the arguments. No other chat is told.
 
-**C212.** The form offers only folders that Claude Code trusts, of those that an open chat uses or that a Brigade member used in the last 30 days, by a name, with the folders above it as far as two need them to read apart, and a key that is good on that page alone. A key that was not offered to that page, or whose folder is trusted no longer, is refused, and the page shows the new list. No answer to a page holds a path, but for the command of C214.
+**C212.** The form offers only folders that Claude Code trusts, of those that an open chat uses or that a Brigade member used in the last 30 days, by a name, with the folders above it as far as two need them to read apart, and a key that is good on that page alone. A key that was not offered to that page, or whose folder is trusted no longer, is refused, and the page shows the new list. No answer to a page holds a path, but for the command of C214 and two folders that differ only at the top, whose names are the whole path.
 
 **C213.** While a window is on its way, a second start from any page is refused, so two presses open one window. After that a press opens another.
 

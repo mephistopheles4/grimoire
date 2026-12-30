@@ -431,6 +431,12 @@ test('claim 2: with no holder the member works on, the owner gets the command, a
 
 // Holds brigade-panel C208, brigade-panel C210, brigade-panel C211, brigade-panel C212, brigade-panel C216, brigade-panel C217, brigade-panel C219.
 test('GRIM-859: the page starts a head chef in a window, which goes on when the service ends', { ...LIMIT, skip: WINDOWS && 'a stand-in for claude would have to be an .exe there. The parts are held in new-lead.test.mts' }, async t => {
+  // A member that has ended leaves its folder on the list. The chat that is open is in another one.
+  const { service: before } = await withWorker();
+  await before!.close();
+  open.length = 0;
+  const site = join(seat, 'site');
+  mkdirSync(site);
   const kept = { PATH: process.env.PATH, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR };
   t.after(() => {
     for (const [name, value] of Object.entries(kept)) value === undefined ? delete process.env[name] : (process.env[name] = value);
@@ -439,13 +445,13 @@ test('GRIM-859: the page starts a head chef in a window, which goes on when the 
   for (const made of [bin, join(config, 'plugins'), join(copy, '.claude-plugin')]) mkdirSync(made, { recursive: true });
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\nexec '${process.execPath}' '${join(import.meta.dirname, 'fake-terminal.mts')}' '${seat}' "$@"\n`, { mode: 0o755 });
   writeFileSync(join(seat, 'seen.jsonl'), '');
-  writeFileSync(join(config, '.claude.json'), JSON.stringify({ projects: { [folder]: { hasTrustDialogAccepted: true } } }));
+  writeFileSync(join(config, '.claude.json'), JSON.stringify({ projects: { [folder]: { hasTrustDialogAccepted: true }, [site]: { hasTrustDialogAccepted: true } } }));
   writeFileSync(join(copy, '.claude-plugin', 'plugin.json'), '{"name":"grimoire","version":"0.0.1"}');
   writeFileSync(join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'grimoire@mephistopheles4': [{ installPath: copy }] } }));
   Object.assign(process.env, { PATH: `${bin}${delimiter}${process.env.PATH}`, CLAUDE_CONFIG_DIR: config });
   const port = await freePort();
   const { service, web } = await serve({ settings: { ...DEFAULTS, phonePort: port }, phone: roomOptions, runs: (async () => ({ exitCode: 0, stdout: '2.1.354 (Claude Code)', stderr: '' })) as unknown as ServiceOptions['runs'], newLeadWait: { windowMs: 60_000 } });
-  const chat = await connect(at, { folder });
+  const chat = await connect(at, { folder: site });
   await chat.ask('initialize', {});
   /** What the mod of a chat in that window is answered. */
   const here = async (session: string, more = {}) => (await chat.ask('tools/call', { _meta: { 'claudecode/toolUseId': 'toolu_plugin_1' }, name: 'status', arguments: { engine: { config, voice: { here: { session, canLead: true, ...more } } } } })).content[0].text;
@@ -453,9 +459,9 @@ test('GRIM-859: the page starts a head chef in a window, which goes on when the 
   await service!.web.open('');
   const page = await web.signIn();
   const { folders } = (await page.call('panel_lead_folders')).data;
-  assert.deepEqual(folders.map(({ name }: { name: string }) => name), [basename(folder)]);
+  assert.deepEqual(folders.map(({ name }: { name: string }) => name), ['site', basename(folder)]);
   const line = 'Get the open pull requests ready';
-  assert.deepEqual(await page.call('panel_start_lead', { folder: folders[0].key, line }), { data: { state: 'open' } });
+  assert.deepEqual(await page.call('panel_start_lead', { folder: folders[1].key, line }), { data: { state: 'open' } });
   assert.deepEqual(windows.words!.slice(2), ['terminal', windows.tickets[0], at.folder, at.address], 'nothing of the page is on the command line');
   await until(() => inWindow().length > 0, 'the session runs in the window');
   const [{ pid, words, cwd, member }] = inWindow();
@@ -492,10 +498,19 @@ test('GRIM-859: the page starts a head chef in a window, which goes on when the 
   assert.deepEqual((await page.call('panel_room', { remove: (await page.call('panel_room')).data.joined[0].ref })).data.joined, []);
   assert.equal(await here(last, { asks: true }), '{}');
 
+  // One that cannot start, and one that ends at once: its window has no member to speak of.
+  for (const [script, says] of [['#!/none', TERMINAL_SAYS.notStarted(false)], ['#!/bin/sh\nexit 3', TERMINAL_SAYS.early(3, false)]]) {
+    writeFileSync(join(bin, 'claude'), `${script}\n`);
+    assert.deepEqual(await page.call('panel_start_lead', { folder: folders[1].key }), { data: { state: 'open' } });
+    await until(() => windows.said!.includes(says), says);
+    windows.holder!.stdin!.end();
+  }
+
   const pids = inWindow().map(one => one.pid);
   await service!.close();
   assert.ok(pids.includes(pid) && pids.every(isRunning));
   await until(() => (close(), !pids.some(isRunning)), 'each ends with its window');
+  assert.equal(linesOf('closed.jsonl').length, pids.length, 'by the window, and by nobody before');
 });
 
 // Holds brigade-service C158.

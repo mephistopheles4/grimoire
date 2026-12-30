@@ -69,10 +69,11 @@ function folderName(folder: string, homes: readonly string[]): string | undefine
 export function folderNames(folders: readonly string[], home: string): string[] {
   const homes = homesOf(home)
   const names = folders.map(folder => folderName(folder, homes) ?? 'a folder')
-  /** Each name's folders above it, the nearest first. None is above "home". */
-  const above = folders.map((folder, n) => {
-    if (names[n] === 'home') return []
-    const parts = partsOf(folder).slice(0, -1)
+  /** Each name's folders above it, the nearest first. None is given for the home folder. */
+  const above = folders.map(folder => {
+    const own = partsOf(folder)
+    if (homes.includes(own.join('/').toLowerCase())) return []
+    const parts = own.slice(0, -1)
     const at = parts.findIndex((_, i) => homes.includes(parts.slice(0, i + 1).join('/').toLowerCase()))
     return [...(at < 0 ? [] : ['home']), ...parts.slice(at + 1).map(part => oneLine(part, MAX_NAME))].reverse()
   })

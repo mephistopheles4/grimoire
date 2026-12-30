@@ -2288,10 +2288,12 @@
     const mine = form;
     if (!mine?.folder || isWaiting('start')) return;
     const line = mine.line.trim();
+    // Read now: a page that shows a lead when the answer comes is told of no window.
+    const after = snap?.startingLead?.window;
     const { data } = await press('start', 'Opening', 'panel_start_lead', { folder: mine.folder, ...(line && { line }) });
     // Also when the page shows a lead by now: nobody else has the command.
     if (data) {
-      startByHand = data.command && { command: data.command, until: Date.now() + TICKET_MS, after: snap?.startingLead?.window };
+      startByHand = data.command && { command: data.command, until: Date.now() + TICKET_MS, after };
       if (form === mine) closeForm();
       render();
     }

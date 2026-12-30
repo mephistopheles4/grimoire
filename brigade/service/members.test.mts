@@ -1342,7 +1342,7 @@ test('C106: neither a sleep of the computer nor what an earlier run of the servi
   const oldId = 'f'.repeat(record.id.length);
   writeFileSync(join(data, 'records', `${oldId}.json`), JSON.stringify({ ...record, id: oldId, name: 'older', state: 'stopped', stateAt: Date.now() - 31 * 24 * HOUR }));
   const next = openMembers({ folder: data, settings: DEFAULTS, harnesses, home, changed: () => {}, processes: alive } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
-  assert.deepEqual(next.usedFolders().map(({ at }) => at), [Date.now() - HOUR]);
+  assert.deepEqual(next.usedFolders(), [{ folder, at: Date.now() - HOUR }]);
   t.after(() => next.close());
   const lead = next.caller({ folder });
   await next.call('take_over', lead, { member: 'worker' });

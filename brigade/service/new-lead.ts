@@ -12,7 +12,7 @@ import type { LeadAsks } from './lead-asks.ts'
 import { commandFile, pasted } from './opener.ts'
 import { TICKET_MS, WINDOW_MS } from './terminal.ts'
 import type { HolderEnd, HolderLink, TerminalRun } from './terminal.ts'
-import { mainOf } from './trust.ts'
+import { mainOf, ownsWorktree } from './trust.ts'
 import { guestPressed, NEW_LEAD_REFUSALS, NEXT_LINE, nextOf } from './words.ts'
 
 /** How the last start stands, on every page: its window is open, it does not lead after 2 minutes, it closed first, or it leads. */
@@ -110,7 +110,7 @@ export function openNewLeads({ folder: own, home, claude, hasGrimoire, used, ask
   }
   const looks = setInterval(look, lookMs).unref()
 
-  /** The trusted main checkouts in use, the newest use first. */
+  /** The trusted folders in use, the newest use first. A worktree goes by its main checkout when that is trusted too. */
   function trusted(): string[] {
     const keyOf = (folder: string) => (process.platform === 'win32' ? folder.toLowerCase() : folder)
     /** Each look at the trust reads a whole file of Claude Code's, so there is one for each folder. */
@@ -124,10 +124,12 @@ export function openNewLeads({ folder: own, home, claude, hasGrimoire, used, ask
     for (const { folder } of used().sort((a, b) => b.at - a.at)) {
       try {
         const real = realpathSync.native(folder)
-        // Also of the folder itself: anyone can write a `.git` file that names another checkout.
+        // Anyone can write a `.git` file that names another checkout, so that one must be trusted and name the folder back.
         if (!isTrusted(real)) continue
-        const main = realpathSync.native(mainOf(real)?.folder ?? real)
-        if (!found.has(keyOf(main)) && isTrusted(main)) found.set(keyOf(main), main)
+        const named = mainOf(real)
+        const main = named && realpathSync.native(named.folder)
+        const shown = main && isTrusted(main) && ownsWorktree(named.entry, real) ? main : real
+        if (!found.has(keyOf(shown))) found.set(keyOf(shown), shown)
       } catch {
         // It is gone.
       }

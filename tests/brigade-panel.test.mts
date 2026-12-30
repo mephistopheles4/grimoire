@@ -1782,9 +1782,13 @@ test('GRIM-859: the command stays while an older window is told of, also with a 
   await settle();
   await press('Start');
   root.querySelectorAll('.pick')[0].onclick({ detail: 1 });
-  await settle();
+  // A page that shows a lead is told of no window.
+  const { startingLead } = snapshot;
+  delete snapshot.startingLead;
+  await passed(2500);
   answered({ command: 'node main.ts terminal b-ticket' });
   await settle();
+  snapshot.startingLead = startingLead;
   await press('Change');
   await settle();
   assert.equal(command(), 'node main.ts terminal b-ticket');

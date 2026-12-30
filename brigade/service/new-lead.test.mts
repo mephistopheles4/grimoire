@@ -45,13 +45,18 @@ function kitchen(t: TestContext, more: Partial<NewLeadsOptions> = {}) {
   const looks: string[] = [];
   const used = [{ folder: harbor, at: 1 }, { folder: stranger, at: 3 }, { folder: lantern, at: 2 }, { folder: join(root, 'gone'), at: 4 }, { folder: harbor, at: 0 }];
   const opened: string[] = [];
-  const says: { refusal?: string; run?: string; slow?: number } = {};
+  const says: { refusal?: string; run?: string; slow?: number; problem?: Error; more?: string[] } = {};
   const leads = openNewLeads({
     folder: own, home: join(root, 'home'), asks, isLeading, failed: (...given) => failed.push(given), hasGrimoire: () => true,
     claude: {
-      refusal: async folder => (looked.push(folder), t.mock.timers.tick(says.slow ?? 0), says.refusal),
+      refusal: async folder => {
+        looked.push(folder);
+        t.mock.timers.tick(says.slow ?? 0);
+        if (says.problem) throw says.problem;
+        return says.refusal;
+      },
       trusts: folder => (looks.push(folder), trusted.has(folder)),
-      run: (cwd, session) => (says.run === undefined ? { program: 'claude', args: ['--session-id', session], cwd, env: {} } : { refused: says.run }),
+      run: (cwd, session) => (says.run === undefined ? { program: 'claude', args: ['--session-id', session, ...(says.more ?? [])], cwd, env: {} } : { refused: says.run }),
     },
     used: () => [...used],
     terminals: { open: async (_, ticket) => (opened.push(ticket), true), command: ticket => ['node', 'main.ts', 'terminal', ticket] },
@@ -112,28 +117,36 @@ test('GRIM-859: a page is offered the trusted folders in use, the newest first, 
 });
 
 // Holds brigade-panel C212.
-test('GRIM-859: a folder goes by its name, the home folder never by its own, and two alike with the one above', () => {
+test('GRIM-859: a folder goes by its name, the home folder never by its own, and two alike with as many above as tell them apart', () => {
   const home = join(work, 'maria');
   const at = (...path: string[]) => join(work, ...path);
   assert.deepEqual(folderNames([at('a', 'x', 'api'), at('b', 'x', 'api')], home), ['a/x/api', 'b/x/api']);
   assert.deepEqual(folderNames([home, at('acme', 'site'), at('borealis', 'Site'), at('maria', 'site'), at('lantern')], home), ['home', 'acme/site', 'borealis/Site', 'home/site', 'lantern']);
+  assert.deepEqual(folderNames([home, at('acme', 'home')], home), ['home', 'acme/home'], 'another folder named home');
 });
 
 // Holds brigade-panel C212.
-test('GRIM-859: a worktree in use stands for its main checkout, and a folder that is not trusted itself for none', async t => {
+test('GRIM-859: a worktree in use stands for its main checkout, and no folder for a checkout that does not name it back', async t => {
   const k = kitchen(t);
   const [tree, unpacked] = ['tree', 'unpacked'].map(name => join(k.lantern, '..', name));
   for (const folder of [tree, unpacked]) {
     mkdirSync(folder);
     writeFileSync(join(folder, '.git'), `gitdir: ${join(k.harbor, '.git', 'worktrees', 'tree')}\n`);
   }
+  mkdirSync(join(k.harbor, '.git', 'worktrees', 'tree'), { recursive: true });
+  writeFileSync(join(k.harbor, '.git', 'worktrees', 'tree', 'gitdir'), `${join(tree, '.git')}\n`);
   k.trusted.add(tree);
   k.used.splice(0, Infinity, { folder: unpacked, at: 9 });
   assert.deepEqual(await k.keys(), [], 'the checkout that its file names is not in use');
-  k.used.push({ folder: tree, at: 3 }, { folder: tree, at: 2 }, { folder: k.harbor, at: 1 });
+  k.trusted.add(unpacked);
+  assert.deepEqual((await k.keys()).map(({ name }) => name), ['unpacked'], 'nor when the person trusts the folder');
+  k.used.splice(0, Infinity, { folder: tree, at: 3 }, { folder: tree, at: 2 }, { folder: k.harbor, at: 1 });
   k.looks.length = 0;
   assert.deepEqual((await k.keys()).map(({ name }) => name), ['harbor']);
   assert.equal(new Set(k.looks).size, k.looks.length, 'no folder is looked at twice');
+  k.used.splice(0, Infinity, { folder: tree, at: 3 });
+  k.trusted.delete(k.harbor);
+  assert.deepEqual((await k.keys()).map(({ name }) => name), ['tree'], 'its main checkout is trusted no longer');
 });
 
 // Holds brigade-panel C218.
@@ -254,7 +267,7 @@ test('GRIM-859: with no window in time this computer gets the command for 10 min
 });
 
 // Holds brigade-panel C214, brigade-panel C220.
-test('GRIM-859: a window that comes is looked at again, so what changed since the press opens nothing', async t => {
+test('GRIM-859: a window that comes is looked at again, so what changed since the press counts', async t => {
   const k = kitchen(t);
   const answer = k.press();
   await until(() => k.opened.length === 1, 'a window is asked for');
@@ -264,13 +277,18 @@ test('GRIM-859: a window that comes is looked at again, so what changed since th
   assert.deepEqual(k.claim().told, [{ brigade: 'refused', message: `${NEW_LEAD_REFUSALS.terminalServers}${NEXT_LINE}${NEW_LEAD_REFUSAL_NEXTS.terminalServers}` }]);
   delete k.says.run;
   assert.equal(k.claim().holder, undefined, 'its ticket is used');
+  const later = k.press();
+  await until(() => k.opened.length === 2, 'another window is asked for');
+  k.says.more = ['--settings', 'off'];
+  const [run] = k.claim().told;
+  assert.deepEqual(run.brigade === 'run' && run.args.slice(2), k.says.more, 'it runs what the second look says');
+  assert.deepEqual(await later, { state: 'open' });
   const second = k.press();
-  await until(() => k.opened.length === 2, 'the next window is asked for');
+  await until(() => k.opened.length === 3, 'the next window is asked for');
   k.trusted.delete(k.lantern);
   k.claim();
   assert.deepEqual(await second, { refused: NEW_LEAD_REFUSALS.untrusted });
-  assert.equal(k.leads.windows(), 0);
-  assert.deepEqual([k.leads.standing(), k.rung()], [undefined, undefined]);
+  assert.equal(k.leads.windows(), 1, 'the refused ones count for none');
 });
 
 // Holds brigade-panel C208, brigade-panel C214.
@@ -293,6 +311,16 @@ test('GRIM-859: an opener that fails gives the command, is told of by its code a
   assert.deepEqual(await next, { state: 'open' });
 });
 
+// Holds brigade-panel C218.
+test('GRIM-859: a look at Claude Code that breaks holds up no later start', async t => {
+  const k = kitchen(t);
+  const [{ key }] = await k.keys();
+  k.says.problem = new Error('broken');
+  await assert.rejects(k.leads.start(k.page, { folder: key }, {}), k.says.problem);
+  delete k.says.problem;
+  await started(k);
+});
+
 // Holds brigade-panel C214.
 test('GRIM-859: the 20 seconds count from the press, so a slow look at the version still leaves the page its answer', async t => {
   const k = kitchen(t);
@@ -309,10 +337,11 @@ test('GRIM-859: the end of an older window says nothing of the newer one', async
   const k = kitchen(t);
   const first = await started(k);
   k.leading.add(first.chat);
+  assert.deepEqual(k.leads.standing(), { state: 'leads', lead: first.chat });
   const second = await started(k);
   first.holder!.ended();
   assert.equal(k.leads.windows(), 2);
-  assert.deepEqual([k.leads.standing(), k.leads.hidden()], [{ state: 'open' }, second.chat]);
+  assert.deepEqual([k.leads.standing(), k.leads.hidden(), k.rung()], [{ state: 'open' }, second.chat, second.chat]);
 });
 
 // Holds brigade-panel C217.
