@@ -399,8 +399,11 @@ test('GRIM-859: a Claude Code lead that typed nothing is on every page\'s list, 
 
   const { seat } = await lead.browser({ sit: { session: LEAD } });
   assert.equal(await waits(), undefined);
+  // Also when the other window of the chat reports after the one that has the seat.
+  await twin.report();
   assert.deepEqual((await linked.snapshot()).leads.map((one: { lead: string }) => one.lead), [LEAD]);
   assert.equal((await app.snapshot()).leads.length, 1, 'once, not twice');
+  await ofTwin({ stopped: true });
   const heard = lead.browser({ seat, listen: { results: [] } });
   const pressed = app.call('panel_set_autonomy', { lead: LEAD, level: 2 });
   const [{ id, ...act }] = (await heard).presses;

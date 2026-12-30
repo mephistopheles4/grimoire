@@ -54,7 +54,7 @@ async function makeLead($: EngineInterface, args: string | undefined): Promise<b
   await seating()
   // A managed security default skips the skill's hook (./seat.ts). Where it ran, it has judged whose copy loaded.
   // Claude Code answers this call with no text and no `ref`, so text is of another plugin that answered in its place
-  // (scripts/make-lead-check.mts), and no skill loaded.
+  // (scripts/make-lead-check.mts), and no skill loaded. One that answered with nothing is not told apart.
   if (!isLead && shared.headChefLoads === heard && text === undefined) await seatedLoad($, HEAD_CHEF)
   return isLead
 }

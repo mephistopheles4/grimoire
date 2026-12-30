@@ -250,7 +250,7 @@ describe('Make lead in the chat', () => {
     await finish($, w, band)
   })
 
-  // Holds brigade-panel C209.
+  // Holds brigade-panel C209, for a load that the skill's hook hears. The kit can't answer a typed one as Claude Code does.
   test('a head-chef typed while the command is queued makes the chat lead by itself, and the command adds nothing to it', async ($, on) => {
     const w = world($, on)
     let idle = () => {}

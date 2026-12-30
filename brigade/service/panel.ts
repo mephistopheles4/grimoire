@@ -458,8 +458,8 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
     return reports.newest().some(one => one.who === who)
   }
 
-  /** The Claude Code leads whose mod reports them and that have no seat yet. After a clear a seat has the chat's new id before the report does. */
-  const unseated = () => reports.newest().filter(({ report: { session }, who }) => !leads.callerOf(session) && !seats.has(who))
+  /** The Claude Code leads whose mod reports them and that have no seat yet. A chat open in two windows has it on one of them, and after a clear a seat has the chat's new id before the report does. */
+  const unseated = () => reports.newest().filter(({ report: { session }, who }) => !leads.callerOf(session) && !seats.of(session) && !seats.has(who))
   /** Every lead that a page in a browser can show. */
   const allLeads = (): (Listed & { harness?: string })[] =>
     [...liveLeads(), ...unseated().map(({ report, who }) => ({ ...listed(report, who), harness: APPS['claude-code'].name }))].sort((a, b) => b.updatedAt - a.updatedAt)

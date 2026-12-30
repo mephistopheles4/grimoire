@@ -3240,7 +3240,8 @@ test('a session has one seat, which the last to ask has, and it goes with its co
   t.mock.timers.tick(1);
   assert.deepEqual(await held, { presses: [] });
   t.mock.timers.tick(14999);
-  assert.equal((await last.snapshot()).leads.length, 1);
+  // The seat still stands: what is refused is the session, and that keeps no seat.
+  await refused(lead.ask({ seat, move: { session: 'x' } }), SEAT_REFUSALS.session);
   t.mock.timers.tick(1);
   await refused(listen(), SEAT_REFUSALS.seat);
   assert.equal((await last.snapshot()).leads.length, 1, 'listed with no seat');
@@ -3250,6 +3251,7 @@ test('a session has one seat, which the last to ask has, and it goes with its co
   const left = await lead.open();
   await lead.report(ONE, shown());
   assert.deepEqual(await lead.ask({ seat: left.seat, leave: true }), {});
+  await refused(lead.ask({ seat: left.seat, leave: true }), SEAT_REFUSALS.seat);
   await lead.pane({ stopped: true });
   assert.deepEqual((await (await web.signIn()).snapshot()).leads, []);
 

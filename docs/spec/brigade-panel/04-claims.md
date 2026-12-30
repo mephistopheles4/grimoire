@@ -145,7 +145,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C208.** The service's log notes each **Make lead** that asked a chat, by the act, and as a guest's when it was one, and a failure by its code alone. It has no name, title, folder or path.
 
-**C209.** Where Claude Code skips the plugin's hook on the skill, as under a managed security default, the mod's own command still makes the chat a lead, once, by the check of whose copy loaded. A `/head-chef` typed while the command is queued is neither missed nor counted twice. A command that another plugin answered in Claude Code's place makes no lead there. This was not measured on such an account, and no test covers a `/head-chef` typed there, since the test kit can't answer as Claude Code does.
+**C209.** Where Claude Code skips the plugin's hook on the skill, as under a managed security default, the mod's own command still makes the chat a lead, once, by the check of whose copy loaded. A `/head-chef` typed while the command is queued is neither missed nor counted twice. A command that another plugin answered with text in Claude Code's place makes no lead there. This was not measured on such an account, and no test covers a `/head-chef` typed there, since the test kit can't answer as Claude Code does.
 
 **C195.** Chrome and Edge find nothing that keeps Brigade from being installed as an app of its own, beside Incantation's. With the service down, the app's address shows a page that says so, and the real page once the service answers.
 
