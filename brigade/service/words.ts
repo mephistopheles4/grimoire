@@ -436,8 +436,13 @@ export const PANEL_REFUSALS = {
 export const NEW_LEAD_REFUSALS = {
   opening: 'A head chef is opening already.',
   folder: 'That folder is not on the list any more.',
+  untrusted: 'Claude Code does not trust that folder any more.',
   noWindow: 'No window opened on the computer.',
   noGrimoire: 'Claude Code on the computer that runs Brigade has no grimoire plugin.',
+  claudeProgram: 'Claude Code was not found on the computer that runs Brigade, or only inside the folder you picked.',
+  claudeShim: "Claude Code on the computer that runs Brigade was installed with npm, and that copy can't open in a window.",
+  claudeOld: 'Claude Code on the computer that runs Brigade is older than 2.1.328, or its version could not be read.',
+  terminalServers: 'The .mcp.json in that folder could not be read, so the tool servers in it that you have not approved could not be kept off.',
 } as const
 
 /** What names the place of the Brigade panel, by the app it stands in. */
@@ -791,9 +796,10 @@ export const TERMINAL_SAYS = {
   waits: (name: string): string => `Waiting for ${name} to end in Brigade, so that only one program has its session. This can take 20 seconds.`,
   /** The owner is told before they write there (docs/security/brigade.md, "Claude Code members"). */
   remote: 'After you close this window, Brigade turns Remote Control on again for this session: the whole conversation, with what you write here, then goes to claude.ai and to your signed-in devices.',
-  noService: `The Brigade service is gone, so nothing was opened.${NEXT_LINE}Open the member from its card again, or press Take back there if it shows as in a terminal.`,
-  notStarted: 'The program of this member did not start. Brigade takes the member back.',
-  early: (code: number | null): string => `The program ended at once, with exit code ${code}. Brigade takes the member back.`,
+  noService: `The Brigade service is gone, so nothing was opened.${NEXT_LINE}Open it again from the Brigade page, or press Take back on the member's card if it shows as in a terminal.`,
+  /** `isMember` is false in a new head chef's window (./new-lead.ts): nothing takes that one back. */
+  notStarted: (isMember: boolean): string => (isMember ? 'The program of this member did not start. Brigade takes the member back.' : 'Claude Code did not start, so there is no head chef. Start it again from the Brigade page.'),
+  early: (code: number | null, isMember: boolean): string => `The program ended at once, with exit code ${code}. ${isMember ? 'Brigade takes the member back.' : 'There is no head chef in this window now. Start it again from the Brigade page.'}`,
   anyKey: 'Press any key to close this window.',
   /** To the owner who pressed. */
   heldNext: 'Go on in that window. To end it, close it, or press Take back on the card of the member.',
@@ -985,7 +991,7 @@ export const REFUSAL_NEXTS = {
   terminalHarness: 'Leave it in Brigade.',
   terminalProgram: 'Install the program of its harness where the service finds it on its PATH, then press again.',
   terminalRejoin: 'Answer that request, or end the session that rejoined, then press again.',
-  terminalTicket: "Press Open in terminal on the member's card again.",
+  terminalTicket: 'Open it again from the Brigade page.',
   terminalServers: 'Repair that .mcp.json, then press again.',
   terminalStop: 'Ask its lead to stop the member. Once it is stopped, press Open in terminal again.',
   terminalKept: AGAIN_LATER,
@@ -1050,8 +1056,13 @@ export const PANEL_REFUSAL_NEXTS = {
 export const NEW_LEAD_REFUSAL_NEXTS = {
   opening: 'Wait for its window.',
   folder: 'Pick one from the new list.',
+  untrusted: 'Open Claude Code in it once, say yes, then start again.',
   noWindow: 'Start it from the page on that computer.',
   noGrimoire: 'Install the plugin there, then open this again.',
+  claudeProgram: "Install Claude Code there, or put it on the PATH, then restart Brigade's service and start again.",
+  claudeShim: 'Install Claude Code there with its own installer, or again with npm and its optional packages, then start again.',
+  claudeOld: 'Update Claude Code, then start again.',
+  terminalServers: 'Repair that file, then start again.',
 } as const satisfies Nexts<typeof NEW_LEAD_REFUSALS>
 
 export const SEAT_REFUSAL_NEXTS = {

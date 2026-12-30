@@ -9,13 +9,15 @@ import { basename, delimiter, join } from 'node:path';
 import { claudeWindow } from './acp.ts';
 import { BELL_FILE, openLeadAsks } from './lead-asks.ts';
 import type { Caller } from './members.ts';
-import { MEMBER_VARIABLE, testRoot } from './names.ts';
+import { isInClaudeCode, MEMBER_VARIABLE, testRoot } from './names.ts';
+import { folderNames } from './chat-names.ts';
+import { until } from './wait.mts';
 import { openNewLeads } from './new-lead.ts';
 import type { NewLeadsOptions } from './new-lead.ts';
 import { openOpenChats } from './open-chats.ts';
 import { TICKET_MS } from './terminal.ts';
 import type { ToHolder } from './terminal.ts';
-import { guestPressed, NEW_LEAD_REFUSALS, REFUSALS } from './words.ts';
+import { guestPressed, NEW_LEAD_REFUSAL_NEXTS, NEW_LEAD_REFUSALS, NEXT_LINE } from './words.ts';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gnl-')));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -40,16 +42,18 @@ function kitchen(t: TestContext, more: Partial<NewLeadsOptions> = {}) {
   const failed: unknown[] = [];
   const asks = openLeadAsks({ folder: own, chats, isLeading, failed: (...given) => failed.push(given) });
   const looked: string[] = [];
+  const looks: string[] = [];
+  const used = [{ folder: harbor, at: 1 }, { folder: stranger, at: 3 }, { folder: lantern, at: 2 }, { folder: join(root, 'gone'), at: 4 }, { folder: harbor, at: 0 }];
   const opened: string[] = [];
   const says: { refusal?: string; run?: string } = {};
   const leads = openNewLeads({
     folder: own, home: join(root, 'home'), asks, isLeading, failed: (...given) => failed.push(given), hasGrimoire: () => true,
     claude: {
       refusal: async folder => (looked.push(folder), says.refusal),
-      trusts: folder => trusted.has(folder),
+      trusts: folder => (looks.push(folder), trusted.has(folder)),
       run: (cwd, session) => (says.run === undefined ? { program: 'claude', args: ['--session-id', session], cwd, env: {} } : { refused: says.run }),
     },
-    used: () => [{ folder: harbor, at: 1 }, { folder: stranger, at: 3 }, { folder: lantern, at: 2 }, { folder: join(root, 'gone'), at: 4 }, { folder: harbor, at: 0 }],
+    used: () => [...used],
     terminals: { open: async (_, ticket) => (opened.push(ticket), true), command: ticket => ['node', 'main.ts', 'terminal', ticket] },
     ...more,
   });
@@ -79,14 +83,14 @@ function kitchen(t: TestContext, more: Partial<NewLeadsOptions> = {}) {
     }
   };
   const chatOf = (told: ToHolder[]) => (told[0].brigade === 'run' ? told[0].args[1] : assert.fail('nothing to run'));
-  return { leads, asks, chats, leading, trusted, looked, opened, says, failed, claim, page, keys, press, rung, chatOf, lantern, harbor, pass: (ms: number) => t.mock.timers.tick(ms) };
+  return { leads, asks, chats, leading, trusted, looked, looks, used, opened, says, failed, claim, page, keys, press, rung, chatOf, lantern, harbor, pass: (ms: number) => t.mock.timers.tick(ms) };
 }
 const windowOf = (connection: string) => ({ connection }) as Caller;
 /** One press whose window comes at once. */
 async function started(k: ReturnType<typeof kitchen>, ...given: Parameters<ReturnType<typeof kitchen>['press']>) {
   const before = k.opened.length;
   const answer = k.press(...given);
-  while (k.opened.length === before) await new Promise(setImmediate);
+  await until(() => k.opened.length > before, 'a window is asked for');
   const window = k.claim();
   assert.deepEqual(await answer, { state: 'open' });
   return { ...window, chat: k.chatOf(window.told) };
@@ -107,21 +111,66 @@ test('GRIM-859: a page is offered the trusted folders in use, the newest first, 
   assert.deepEqual([k.opened, k.leads.standing()], [[], undefined]);
 });
 
+// Holds brigade-panel C212.
+test('GRIM-859: a folder goes by its name, the home folder never by its own, and two alike with the one above', () => {
+  const home = join(work, 'maria');
+  const at = (...path: string[]) => join(work, ...path);
+  assert.deepEqual(folderNames([at('a', 'x', 'api'), at('b', 'x', 'api')], home), ['a/x/api', 'b/x/api']);
+  assert.deepEqual(folderNames([home, at('acme', 'site'), at('borealis', 'Site'), at('maria', 'site'), at('lantern')], home), ['home', 'acme/site', 'borealis/Site', 'home/site', 'lantern']);
+});
+
+// Holds brigade-panel C212.
+test('GRIM-859: a worktree in use stands for its main checkout, and a folder that is not trusted itself for none', async t => {
+  const k = kitchen(t);
+  const [tree, unpacked] = ['tree', 'unpacked'].map(name => join(k.lantern, '..', name));
+  for (const folder of [tree, unpacked]) {
+    mkdirSync(folder);
+    writeFileSync(join(folder, '.git'), `gitdir: ${join(k.harbor, '.git', 'worktrees', 'tree')}\n`);
+  }
+  k.trusted.add(tree);
+  k.used.splice(0, Infinity, { folder: unpacked, at: 9 });
+  assert.deepEqual(await k.keys(), [], 'the checkout that its file names is not in use');
+  k.used.push({ folder: tree, at: 3 }, { folder: tree, at: 2 }, { folder: k.harbor, at: 1 });
+  k.looks.length = 0;
+  assert.deepEqual((await k.keys()).map(({ name }) => name), ['harbor']);
+  assert.equal(new Set(k.looks).size, k.looks.length, 'no folder is looked at twice');
+});
+
+// Holds brigade-panel C218.
+test('GRIM-859: grimoire is in Claude Code when it is installed there with its manifest, or is a test copy', () => {
+  const home = join(work, 'installs');
+  const [plugins, copy] = [join(home, '.claude', 'plugins'), join(home, 'copy')];
+  for (const made of [plugins, join(copy, '.claude-plugin'), join(home, 'checkout', '.git')]) mkdirSync(made, { recursive: true });
+  const config = process.env.CLAUDE_CONFIG_DIR;
+  delete process.env.CLAUDE_CONFIG_DIR;
+  try {
+    assert.equal(isInClaudeCode(home, copy), false, 'none');
+    writeFileSync(join(plugins, 'installed_plugins.json'), JSON.stringify({ plugins: { 'grimoire@mephistopheles4': [{ installPath: copy }] } }));
+    assert.equal(isInClaudeCode(home, copy), false, 'a listed folder with nothing in it');
+    writeFileSync(join(copy, '.claude-plugin', 'plugin.json'), '{"name":"grimoire","version":"0.0.1"}');
+    assert.equal(isInClaudeCode(home, copy), true);
+    rmSync(join(plugins, 'installed_plugins.json'));
+    assert.equal(isInClaudeCode(home, join(home, 'checkout')), true, 'a test copy');
+  } finally {
+    if (config !== undefined) process.env.CLAUDE_CONFIG_DIR = config;
+  }
+});
+
 // Holds brigade-panel C218.
 test('GRIM-859: with no Claude Code or no grimoire in it, the form gets the reason, and a start opens no window', async t => {
   const k = kitchen(t, { hasGrimoire: () => false });
   assert.deepEqual(await k.leads.folders(k.page), { refused: NEW_LEAD_REFUSALS.noGrimoire });
-  k.says.refusal = REFUSALS.claudeOld;
-  assert.deepEqual(await k.leads.folders(k.page), { refused: REFUSALS.claudeOld });
+  k.says.refusal = NEW_LEAD_REFUSALS.claudeOld;
+  assert.deepEqual(await k.leads.folders(k.page), { refused: NEW_LEAD_REFUSALS.claudeOld });
   t.mock.timers.reset();
   const other = kitchen(t);
   const [{ key }] = await other.keys();
-  other.says.refusal = REFUSALS.claudeProgram;
-  assert.deepEqual(await other.leads.start(other.page, { folder: key }, {}), { refused: REFUSALS.claudeProgram }, 'looked for again with the picked folder');
+  other.says.refusal = NEW_LEAD_REFUSALS.claudeProgram;
+  assert.deepEqual(await other.leads.start(other.page, { folder: key }, {}), { refused: NEW_LEAD_REFUSALS.claudeProgram }, 'looked for again with the picked folder');
   assert.equal(other.looked.at(-1), other.lantern);
   delete other.says.refusal;
-  other.says.run = REFUSALS.terminalServers;
-  assert.deepEqual(await other.leads.start(other.page, { folder: key }, {}), { refused: REFUSALS.terminalServers });
+  other.says.run = NEW_LEAD_REFUSALS.terminalServers;
+  assert.deepEqual(await other.leads.start(other.page, { folder: key }, {}), { refused: NEW_LEAD_REFUSALS.terminalServers });
   assert.deepEqual([other.opened, other.leads.standing()], [[], undefined]);
 });
 
@@ -129,7 +178,7 @@ test('GRIM-859: with no Claude Code or no grimoire in it, the form gets the reas
 test('GRIM-859: the claimed window runs Claude Code in the picked folder, and that chat alone is told to lead, with the line', async t => {
   const k = kitchen(t);
   const { told, chat, holder } = await started(k, { line: LINE });
-  assert.deepEqual(told, [{ brigade: 'run', name: 'the head chef', program: 'claude', args: ['--session-id', chat], cwd: k.lantern, env: {} }]);
+  assert.deepEqual(told, [{ brigade: 'run', name: 'the head chef', isMember: false, program: 'claude', args: ['--session-id', chat], cwd: k.lantern, env: {} }]);
   assert.deepEqual([k.leads.standing(), k.leads.hidden(), k.rung()], [{ state: 'open' }, chat, chat]);
   holder!.started(7);
   assert.deepEqual(told.at(-1), { brigade: 'kept' }, 'the window may outlive the service');
@@ -171,7 +220,7 @@ test('GRIM-859: until the window is claimed no page starts another, and a ticket
   assert.deepEqual(await first, { state: 'open' });
   assert.equal(k.claim().holder, undefined, 'used');
   const again = k.leads.start(k.page, { folder: key }, {});
-  while (k.opened.length === 1) await new Promise(setImmediate);
+  await until(() => k.opened.length === 2, 'the next window is asked for');
   assert.deepEqual(k.leads.standing(), { state: 'open' }, 'the window before is told of until the next one is there');
   assert.ok(k.claim().holder, 'a press after that is a new wish');
   assert.deepEqual(await again, { state: 'open' });
@@ -183,7 +232,7 @@ test('GRIM-859: with no window in time this computer gets the command for 10 min
   const tried = async (from: Parameters<typeof k.press>[1]) => {
     const before = k.opened.length;
     const answer = k.press({}, from);
-    while (k.opened.length === before) await new Promise(setImmediate);
+    await until(() => k.opened.length > before, 'a window is asked for');
     k.pass(20_000);
     return answer;
   };
@@ -204,12 +253,63 @@ test('GRIM-859: with no window in time this computer gets the command for 10 min
   assert.equal(k.claim().holder, undefined);
 });
 
-// Holds brigade-panel C207.
+// Holds brigade-panel C214, brigade-panel C220.
+test('GRIM-859: a window that comes is looked at again, so what changed since the press opens nothing', async t => {
+  const k = kitchen(t);
+  const answer = k.press();
+  await until(() => k.opened.length === 1, 'a window is asked for');
+  k.pass(20_000);
+  assert.ok('command' in (await answer));
+  k.says.run = NEW_LEAD_REFUSALS.terminalServers;
+  assert.deepEqual(k.claim().told, [{ brigade: 'refused', message: `${NEW_LEAD_REFUSALS.terminalServers}${NEXT_LINE}${NEW_LEAD_REFUSAL_NEXTS.terminalServers}` }]);
+  delete k.says.run;
+  assert.equal(k.claim().holder, undefined, 'its ticket is used');
+  const second = k.press();
+  await until(() => k.opened.length === 2, 'the next window is asked for');
+  k.trusted.delete(k.lantern);
+  k.claim();
+  assert.deepEqual(await second, { refused: NEW_LEAD_REFUSALS.untrusted });
+  assert.equal(k.leads.windows(), 0);
+  assert.deepEqual([k.leads.standing(), k.rung()], [undefined, undefined]);
+});
+
+// Holds brigade-panel C208, brigade-panel C214.
+test('GRIM-859: an opener that fails gives the command, is told of by its code alone, and holds up no later start', async t => {
+  let fails = true;
+  const opened: string[] = [];
+  const open = async (_: readonly string[], ticket: string) => {
+    opened.push(ticket);
+    if (fails) throw Object.assign(new Error(join(work, 'maria')), { code: 'EACCES' });
+    return true;
+  };
+  const k = kitchen(t, { terminals: { open, command: ticket => ['node', ticket] } });
+  assert.ok('command' in (await k.press()));
+  const [[what, problem]] = k.failed as [string, NodeJS.ErrnoException][];
+  assert.deepEqual([what, problem.code, String(problem).includes('maria')], ['new lead window', 'EACCES', false]);
+  fails = false;
+  const next = k.press();
+  await until(() => opened.length === 2, 'the next window is asked for');
+  assert.ok(k.claim(opened[1]).holder);
+  assert.deepEqual(await next, { state: 'open' });
+});
+
+// Holds brigade-panel C215.
+test('GRIM-859: the end of an older window says nothing of the newer one', async t => {
+  const k = kitchen(t);
+  const first = await started(k);
+  k.leading.add(first.chat);
+  const second = await started(k);
+  first.holder!.ended();
+  assert.equal(k.leads.windows(), 2);
+  assert.deepEqual([k.leads.standing(), k.leads.hidden()], [{ state: 'open' }, second.chat]);
+});
+
+// Holds brigade-panel C217.
 test('GRIM-859: a phone that goes takes its ticket along, and the ask that no chat has fetched', async t => {
   const k = kitchen(t);
   const [early, late] = [new AbortController(), new AbortController()];
   const answer = k.press({}, { guest: GUEST, signal: early.signal });
-  while (k.opened.length === 0) await new Promise(setImmediate);
+  await until(() => k.opened.length === 1, 'a window is asked for');
   early.abort();
   assert.equal(k.claim().holder, undefined);
   assert.deepEqual(await answer, { refused: NEW_LEAD_REFUSALS.noWindow });
@@ -224,7 +324,7 @@ test('GRIM-859: a window that does not lead in 2 minutes, or closes first, is to
   const k = kitchen(t);
   const { chat, holder } = await started(k);
   k.pass(LATE - 1);
-  assert.deepEqual(k.leads.standing(), { state: 'open' });
+  assert.deepEqual([k.leads.standing(), k.rung()], [{ state: 'open' }, chat], 'its chat is asked for as long');
   k.pass(1);
   assert.deepEqual([k.leads.standing(), k.leads.hidden(), k.rung()], [{ state: 'late' }, undefined, undefined], 'and its chat is on the list by now');
   k.pass(SHOWN - 1);
@@ -243,6 +343,13 @@ test('GRIM-859: a window that does not lead in 2 minutes, or closes first, is to
 
 // Holds brigade-panel C216.
 test('GRIM-859: the end of the service ends no window, and leaves no ticket', async t => {
+  const opening = kitchen(t);
+  const coming = opening.press();
+  await until(() => opening.opened.length === 1, 'a window is asked for');
+  opening.leads.close();
+  assert.equal(opening.claim().holder, undefined, 'its ticket went too');
+  await coming;
+  t.mock.timers.reset();
   const k = kitchen(t);
   const { told, holder } = await started(k);
   holder!.started(7);
@@ -285,7 +392,7 @@ test('GRIM-859: the program, arguments, folder and environment of the window', a
     return 'refused' in given ? assert.fail(given.refused) : given;
   };
   const copy = testRoot(home);
-  const ends = [...(copy === undefined ? [] : ['--plugin-dir', copy]), '--remote-control'];
+  const ends = [...(copy === undefined ? [] : ['--plugin-dir', copy]), '--remote-control', 'head chef'];
   const { env, ...rest } = run();
   assert.deepEqual(rest, { program, args: ['--session-id', 'the-id', ...ends], cwd: folder });
   assert.deepEqual([env[MEMBER_VARIABLE], env.CLAUDE_CODE_DISABLE_AGENT_VIEW, env.PATH], [undefined, '1', bin]);
@@ -296,12 +403,12 @@ test('GRIM-859: the program, arguments, folder and environment of the window', a
   writeFileSync(join(folder, '.claude', 'settings.json'), JSON.stringify({ enableAllProjectMcpServers: true }));
   assert.deepEqual(run().args, ['--session-id', 'the-id', '--settings', '{"disabledMcpjsonServers":["other"]}', ...ends]);
   writeFileSync(join(folder, '.mcp.json'), 'no JSON');
-  assert.deepEqual(claude.run(folder, 'the-id'), { refused: REFUSALS.terminalServers });
+  assert.deepEqual(claude.run(folder, 'the-id'), { refused: NEW_LEAD_REFUSALS.terminalServers });
 
   version = '2.0.0 (Claude Code)';
-  assert.equal(await claude.refusal(own), REFUSALS.claudeOld);
+  assert.equal(await claude.refusal(own), NEW_LEAD_REFUSALS.claudeOld);
   rmSync(program);
   process.env.PATH = [folder, bin].join(delimiter);
   put(folder);
-  assert.equal(await claude.refusal(folder), REFUSALS.claudeProgram, 'one inside the picked folder is none');
+  assert.equal(await claude.refusal(folder), NEW_LEAD_REFUSALS.claudeProgram, 'one inside the picked folder is none');
 });

@@ -134,7 +134,7 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .starts > * + * { margin-top: 10px; }
 .button.wide { width: 100%; }
 .start label { display: block; margin-top: 12px; }
-.start > label:first-child { margin-top: 0; }
+.start > h3 + label { margin-top: 10px; }
 .start :is(select, input) { width: 100%; min-height: max(36px, var(--tall)); margin-top: 6px; padding: 0 9px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--ground); }
 .start input::placeholder { color: var(--soft); opacity: 1; }
 .start :is(p, .row) { margin-top: 10px; }

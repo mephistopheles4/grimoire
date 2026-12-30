@@ -42,7 +42,7 @@ type Lead = { lead: string; updatedAt: number; harness?: string; sessions?: numb
 type OtherChat = { chat: string; ask?: AskState } & ChatFacts;
 /** What the service answers a page: the view, and what it says beside it. */
 type Snapshot = View & {
-  fallbackMode: boolean; activeLead: string | null; linearSlug: string | null; leads?: Lead[]; otherChats?: OtherChat[]; startingLead?: { state: string; lead?: string }; mic?: Mic | null;
+  fallbackMode: boolean; activeLead: string | null; linearSlug: string | null; leads?: Lead[]; otherChats?: OtherChat[]; startingLead?: { state: string; lead?: string; window?: number }; mic?: Mic | null;
   isAutonomyShut?: boolean; inPane?: boolean; sentence?: string; linePrefix?: string; canOpenBrowser?: boolean; canWake?: boolean; roomNotices?: { text: string; next: string }[]; messages?: Message[]; isCut?: boolean; dismissed?: Named[];
 };
 /** What the page asks a snapshot with: what it has drawn of the last one. */
@@ -1703,7 +1703,7 @@ async function openStart(tools: object = {}) {
 test('GRIM-859: the form of a new head chef says where it opens and who can read it, and sends the picked folder and the line', async () => {
   const { page, seen, press, app, started, pick, write, field } = await openStart({ panel_start_lead: () => ({ state: 'open' }) });
   assert.equal(page.activeElement.id, 'start-folder');
-  assert.ok(seen().includes(`FolderstorefrontrecipesWhat it should lead (optional)${STARTS}StartNot now`), seen());
+  assert.ok(seen().includes(`Start a new head chefFolderstorefrontrecipesWhat it should lead (optional)${STARTS}StartNot now`), seen());
   await press('Not now');
   assert.equal(page.activeElement.id, 'start-open');
   assert.ok(!seen().includes(STARTS));
@@ -1728,7 +1728,7 @@ test('GRIM-859: the form of a new head chef says where it opens and who can read
 test('GRIM-859: with no folder, or no Claude Code that can start, the form says so and has no Start', async () => {
   for (const [answer, says] of [
     [{ folders: [] }, 'No folder yet. NEXT: Open Claude Code in the folder once, and it shows here.'],
-    [REFUSALS.claudeOld, REFUSALS.claudeOld],
+    [NEW_LEAD_REFUSALS.claudeOld, NEW_LEAD_REFUSALS.claudeOld],
   ] as const) {
     const { seen, root } = await openStart({ panel_lead_folders: () => answer });
     assert.ok(seen().includes(says), seen());
@@ -1759,6 +1759,35 @@ test('GRIM-859: a refused start keeps the form as it was, a folder that has gone
   assert.equal(field('start-form'), null);
   await passed(10 * 60_000);
   assert.ok(!seen().includes('a-ticket'), 'its ticket is worth nothing by now');
+});
+
+// Holds brigade-panel C214.
+test('GRIM-859: the command stays while an older window is told of, also with a lead opened meanwhile, and goes once its own window came', async () => {
+  let answered = (_: unknown) => {};
+  const { snapshot, press, passed, page, seen, root } = await openStart({ panel_start_lead: () => new Promise(done => (answered = done)) });
+  const command = () => page.getElementById('line-start')?.textContent;
+  snapshot.startingLead = { state: 'closed', window: 1 };
+  await passed(2500);
+  await press('Start');
+  answered({ command: 'node main.ts terminal a-ticket' });
+  await settle();
+  await passed(2500);
+  assert.equal(command(), 'node main.ts terminal a-ticket');
+  assert.ok(!seen().includes('The window has closed'));
+  snapshot.startingLead = { state: 'open', window: 2 };
+  await passed(2500);
+  assert.equal(command(), undefined);
+  assert.ok(seen().includes('The window is open.'));
+  await press('Start a new head chef');
+  await settle();
+  await press('Start');
+  root.querySelectorAll('.pick')[0].onclick({ detail: 1 });
+  await settle();
+  answered({ command: 'node main.ts terminal b-ticket' });
+  await settle();
+  await press('Change');
+  await settle();
+  assert.equal(command(), 'node main.ts terminal b-ticket');
 });
 
 // Holds brigade-panel C215.

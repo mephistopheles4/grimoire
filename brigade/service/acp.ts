@@ -38,7 +38,7 @@ import type { AnyMessage, RequestPermissionResponse, Stream } from '@agentclient
 import type { AcpModule } from './mcp-types.ts'
 import { codexProjects, isTrusted, projectFolders, trustedWorkspaces } from './trust.ts'
 import { STARTED_ON } from '../view-model.mjs'
-import { CHOICES_SAY, codexOld, FIRST_LINES, REFUSALS, ResumeFailed, StartFailed } from './words.ts'
+import { CHOICES_SAY, codexOld, FIRST_LINES, NEW_LEAD_REFUSALS, REFUSALS, ResumeFailed, StartFailed } from './words.ts'
 import { install, lockWorktree, makeWorktree, nameRefusal, takeBack, unlockWorktree } from './worktree.ts'
 
 const PROTOCOL = 1
@@ -382,23 +382,25 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
  */
 export function claudeWindow(home: string, runs: typeof run = run): ClaudeWindow {
   return {
-    refusal: folder => claudeProgramRefusal(folder, runs),
+    async refusal(folder) {
+      const why = await claudeProgramWhy(folder, runs)
+      return why && NEW_LEAD_REFUSALS[why]
+    },
     trusts: folder => claudeTrustRefusal(folder, home) === undefined,
     run(folder, session) {
       const program = claudePath(folder)
-      if (!program) return { refused: REFUSALS.claudeProgram }
+      if (!program) return { refused: NEW_LEAD_REFUSALS.claudeProgram }
       let keptOff: string[]
       try {
         keptOff = unapprovedServers(folder, folder, home)
       } catch (problem) {
-        if (problem instanceof StartFailed) return { refused: REFUSALS.terminalServers }
-        throw problem
+        return { refused: problem instanceof StartFailed ? NEW_LEAD_REFUSALS.terminalServers : NEW_LEAD_REFUSALS.claudeProgram }
       }
       const root = testRoot(home)
       return {
         program,
-        // `--remote-control` takes a name after it, so it stands last.
-        args: ['--session-id', session, ...settingsFor(keptOff), ...(root === undefined ? [] : ['--plugin-dir', root]), '--remote-control'],
+        // With no name of its own, Remote Control takes one that starts with the computer's.
+        args: ['--session-id', session, ...settingsFor(keptOff), ...(root === undefined ? [] : ['--plugin-dir', root]), '--remote-control', REMOTE_NAME],
         cwd: folder,
         env: { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== MEMBER_VARIABLE)), CLAUDE_CODE_EXECUTABLE: program, ...ENDS_WITH_WINDOW },
       }
@@ -406,18 +408,25 @@ export function claudeWindow(home: string, runs: typeof run = run): ClaudeWindow
   }
 }
 
+/** What the Claude app calls a new head chef at first. */
+const REMOTE_NAME = 'head chef'
 /** The arguments that keep the project's servers off that the owner has not approved. */
 const settingsFor = (keptOff: readonly string[]): string[] => (keptOff.length > 0 ? ['--settings', JSON.stringify({ disabledMcpjsonServers: keptOff })] : [])
 /** Without it, `/background` or an exit prompt can keep a session running after its window closes. */
 const ENDS_WITH_WINDOW = { CLAUDE_CODE_DISABLE_AGENT_VIEW: '1' }
 
-/** Whether the Claude Code it would run is found, and new enough. */
 async function claudeProgramRefusal(folder: string, runs: typeof run): Promise<string | undefined> {
+  const why = await claudeProgramWhy(folder, runs)
+  return why && REFUSALS[why]
+}
+
+/** Whether the Claude Code it would run is found, and new enough: the name of the refusal, which a lead and a page word each their own way. */
+async function claudeProgramWhy(folder: string, runs: typeof run): Promise<'claudeShim' | 'claudeProgram' | 'claudeOld' | undefined> {
   const program = claudePath(folder)
-  if (!program) return isShimOnly('claude', folder) ? REFUSALS.claudeShim : REFUSALS.claudeProgram
+  if (!program) return isShimOnly('claude', folder) ? 'claudeShim' : 'claudeProgram'
   if (await claudeVersion(program, runs)) return undefined
   // npm's package keeps a placeholder claude.exe until its install script runs: then the advice is to reinstall.
-  return isShimOnly('claude', folder) ? REFUSALS.claudeShim : REFUSALS.claudeOld
+  return isShimOnly('claude', folder) ? 'claudeShim' : 'claudeOld'
 }
 
 /** Whether Windows has the program only as an npm `.cmd` shim, so any program found came from beside it. */

@@ -265,7 +265,7 @@ open it again. Codex and Antigravity chats can't be made a lead from here: ask f
 **Start a new head chef** opens a new Claude Code session in a terminal window on the computer that runs Brigade, and makes it a
 lead. Pick the folder, and write what it should lead if you like. The folders are those that Claude Code trusts and that an open
 chat uses, or a Brigade member used in the last 30 days. When yours is not there, open Claude Code in it once. The session has your
-own permission mode and model. Closing its window ends it, and a restart of Brigade doesn't. Remote Control is on, so you find it in the
+own permission mode and model, and the account and provider of the chat that started Brigade. Closing its window ends it, and a restart of Brigade doesn't. Remote Control is on, so you find it in the
 Claude app too, its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.
 If no window opens, the page shows a command to paste into any terminal on that computer; a phone doesn't get it. If the
 session doesn't lead after two minutes, it probably has a question for you: answer it in its window, then type `/head-chef` there.

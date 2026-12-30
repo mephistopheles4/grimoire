@@ -19,7 +19,7 @@ chat to lead by the way of **Make lead**.
   other accounts of the computer can read.
 - **The person's own settings decide in it,** the permission mode and the model included. As in a member's
   window, a project's tool server that the person has not approved stays off.
-- **Remote Control is on,** so the head chef can be reached from a phone in the Claude app too. The form says so
+- **Remote Control is on,** under a name of ours, since its own would start with the computer's name, so the head chef can be reached from a phone in the Claude app too. The form says so
   before the press.
 - **Only a folder that Claude Code trusts already is offered,** by a key that is good on that page alone. A
   page can't name a path.

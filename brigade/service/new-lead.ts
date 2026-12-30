@@ -13,12 +13,12 @@ import { commandFile, pasted } from './opener.ts'
 import { TICKET_MS, WINDOW_MS } from './terminal.ts'
 import type { HolderEnd, HolderLink, TerminalRun } from './terminal.ts'
 import { mainOf } from './trust.ts'
-import { guestPressed, NEW_LEAD_REFUSALS } from './words.ts'
+import { guestPressed, NEW_LEAD_REFUSALS, NEXT_LINE, nextOf } from './words.ts'
 
 /** How the last start stands, on every page: its window is open, it does not lead after 2 minutes, it closed first, or it leads. */
 export type StartingLead = { state: 'open' | 'late' | 'closed' } | { state: 'leads'; lead: string }
 
-/** The Claude Code that a window runs. Each answers why not in the words of a member's start. */
+/** The Claude Code that a window runs. Each answers why not in the words of `NEW_LEAD_REFUSALS`. */
 export type ClaudeWindow = {
   /** Looks for the program from a folder, and asks its version. */
   refusal(folder: string): Promise<string | undefined>
@@ -37,6 +37,8 @@ export type NewLeads = {
   /** A holder's ticket. Undefined for one that is not good, or a member's. */
   claim(ticket: unknown, link: HolderLink): HolderEnd | undefined
   standing(): StartingLead | undefined
+  /** How many windows have come, so a page can tell the newest from the one before. */
+  windows(): number
   /** The new chat while its window opens and it is asked: no page lists it with a button of its own then. */
   hidden(): string | undefined
   close(): void
@@ -65,8 +67,10 @@ export type NewLeadsOptions = {
 type Start = {
   phase: 'checking' | 'opening' | 'failed' | 'open' | 'late' | 'closed' | 'leads'
   chat: string
+  folder: string
   ticket?: string
-  run?: TerminalRun
+  /** Why its window, which had come, runs nothing. */
+  refused?: string
   args?: string
   from: StartFrom
   since: number
@@ -81,6 +85,7 @@ export function openNewLeads({ folder: own, home, claude, hasGrimoire, used, ask
   let last: Start | undefined
   /** One that has no window yet. */
   let coming: Start | undefined
+  let count = 0
   const code = (problem: unknown) => Object.assign(new Error('the window'), { code: (problem as NodeJS.ErrnoException).code })
 
   function dropTicket(start: Start): void {
@@ -107,13 +112,22 @@ export function openNewLeads({ folder: own, home, claude, hasGrimoire, used, ask
 
   /** The trusted main checkouts in use, the newest use first. */
   function trusted(): string[] {
+    const keyOf = (folder: string) => (process.platform === 'win32' ? folder.toLowerCase() : folder)
+    /** Each look at the trust reads a whole file of Claude Code's, so there is one for each folder. */
+    const looked = new Map<string, boolean>()
+    const isTrusted = (folder: string) => {
+      const key = keyOf(folder)
+      if (!looked.has(key)) looked.set(key, claude.trusts(folder))
+      return looked.get(key)
+    }
     const found = new Map<string, string>()
     for (const { folder } of used().sort((a, b) => b.at - a.at)) {
       try {
         const real = realpathSync.native(folder)
+        // Also of the folder itself: anyone can write a `.git` file that names another checkout.
+        if (!isTrusted(real)) continue
         const main = realpathSync.native(mainOf(real)?.folder ?? real)
-        const key = process.platform === 'win32' ? main.toLowerCase() : main
-        if (!found.has(key) && claude.trusts(main)) found.set(key, main)
+        if (!found.has(keyOf(main)) && isTrusted(main)) found.set(keyOf(main), main)
       } catch {
         // It is gone.
       }
@@ -140,32 +154,40 @@ export function openNewLeads({ folder: own, home, claude, hasGrimoire, used, ask
       const { guest, signal } = from
       const args = guest === undefined ? line : `${guestPressed(guest)}${line ?? 'start a head chef'}`
       if (coming) dropTicket(coming)
-      const start: Start = { phase: 'checking', chat: randomUUID(), from, since: Date.now(), ...(args !== undefined && { args }) }
+      const start: Start = { phase: 'checking', chat: randomUUID(), folder, from, since: Date.now(), ...(args !== undefined && { args }) }
       coming = start
+      const pressedAt = start.since
       /** Nothing was opened. */
       const giveUp = (refused: string): Started => {
         dropTicket(start)
         if (coming === start) coming = undefined
         return { refused }
       }
-      const refused = await claude.refusal(folder)
-      if (refused) return giveUp(refused)
-      const run = claude.run(folder, start.chat)
-      if ('refused' in run) return giveUp(run.refused)
+      try {
+        const refused = await claude.refusal(folder)
+        if (refused) return giveUp(refused)
+        const run = claude.run(folder, start.chat)
+        if ('refused' in run) return giveUp(run.refused)
+      } catch (problem) {
+        // Else every later start would wait for this one.
+        giveUp('')
+        throw problem
+      }
       if (signal?.aborted) return giveUp(NEW_LEAD_REFUSALS.noWindow)
 
       const ticket = randomBytes(16).toString('hex')
-      Object.assign(start, { ticket, run })
+      start.ticket = ticket
       start.expiry = setTimeout(() => dropTicket(start), TICKET_MS).unref()
       move(start, 'opening')
       const isClaimed = new Promise<boolean>(resolve => {
         start.claimed = () => resolve(true)
-        setTimeout(() => resolve(false), windowMs).unref()
+        // From the press on, so the answer comes before a page gives up (30 seconds, ../panel/browser.js), also when the version took long.
+        setTimeout(() => resolve(false), Math.max(0, windowMs - (Date.now() - pressedAt))).unref()
         signal?.addEventListener('abort', () => resolve(false), { once: true })
       })
       const command = terminals.command(ticket)
       const isOpened = await terminals.open(command, ticket).catch(problem => (failed('new lead window', code(problem)), false))
-      if ((isOpened && (await isClaimed)) || start.phase !== 'opening') return { state: 'open' }
+      if ((isOpened && (await isClaimed)) || start.phase !== 'opening') return start.refused === undefined ? { state: 'open' } : giveUp(start.refused)
       // The command holds the ticket and paths of this computer, so a phone gets none, and nobody could use the ticket.
       if (guest !== undefined || signal) return giveUp(NEW_LEAD_REFUSALS.noWindow)
       move(start, 'failed')
@@ -174,14 +196,24 @@ export function openNewLeads({ folder: own, home, claude, hasGrimoire, used, ask
 
     claim(ticket, link) {
       const start = coming
-      if (!start?.run || start.ticket === undefined || start.ticket !== ticket || start.from.signal?.aborted) return undefined
+      if (start?.ticket === undefined || start.ticket !== ticket || start.from.signal?.aborted) return undefined
       dropTicket(start)
+      // Looked at again: the command can be pasted minutes after the press, with another branch in the folder by then.
+      const run = claude.trusts(start.folder) ? claude.run(start.folder, start.chat) : { refused: NEW_LEAD_REFUSALS.untrusted }
+      if ('refused' in run) {
+        start.refused = run.refused
+        coming = undefined
+        start.claimed?.()
+        link.tell({ brigade: 'refused', message: `${run.refused}${NEXT_LINE}${nextOf(run.refused)}` })
+        return { started() {}, ended() {}, left() {} }
+      }
       move(start, 'open')
       ;[last, coming] = [start, undefined]
+      count++
       start.claimed?.()
       // The chat comes by itself, and may first have a question for the person: longer than one that is open already gets.
       asks.press(start.chat, { ...(start.from.signal && { signal: start.from.signal }), isComing: true, silentMs: lateMs, ...(start.args !== undefined && { args: start.args }) })
-      link.tell({ brigade: 'run', name: 'the head chef', ...start.run })
+      link.tell({ brigade: 'run', name: 'the head chef', isMember: false, ...run })
       const closed = () => {
         look()
         asks.withdraw(start.chat)
@@ -199,6 +231,7 @@ export function openNewLeads({ folder: own, home, claude, hasGrimoire, used, ask
       const { phase, chat } = last
       return phase === 'leads' ? { state: phase, lead: chat } : { state: phase as 'open' | 'late' | 'closed' }
     },
+    windows: () => count,
     hidden: () => (look(), last?.phase === 'open' ? last.chat : undefined),
     close() {
       clearInterval(looks)

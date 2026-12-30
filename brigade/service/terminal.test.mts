@@ -23,7 +23,7 @@ import { comes, cutShort, HANG_MS, isRunning, shortTmp, until, untilEnded } from
 import { onLines, parse, send } from './wire.ts';
 import { freePort } from './free-port.mts';
 import { guestThrough, roomOptions } from './phone-kit.mts';
-import { NEXT_LINE, PANEL_REFUSALS, REFUSALS, RESUME_SAYS, TERMINAL_SAYS } from './words.ts';
+import { guestPressed, NEXT_LINE, PANEL_REFUSALS, REFUSALS, RESUME_SAYS, TERMINAL_SAYS } from './words.ts';
 import type { ChildProcess, ExecFileSyncOptionsWithStringEncoding, SpawnOptions } from 'node:child_process';
 import type { Place } from './names.ts';
 import type { Choices } from './files.ts';
@@ -429,7 +429,7 @@ test('claim 2: with no holder the member works on, the owner gets the command, a
   await until(() => prompts().at(-1).endsWith('say later'), 'it is back, with its message');
 });
 
-// Holds brigade-panel C210, brigade-panel C211, brigade-panel C212, brigade-panel C216, brigade-panel C219.
+// Holds brigade-panel C208, brigade-panel C210, brigade-panel C211, brigade-panel C212, brigade-panel C216, brigade-panel C217, brigade-panel C219.
 test('GRIM-859: the page starts a head chef in a window, which goes on when the service ends', { ...LIMIT, skip: WINDOWS && 'a stand-in for claude would have to be an .exe there. The parts are held in new-lead.test.mts' }, async t => {
   const kept = { PATH: process.env.PATH, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR };
   t.after(() => {
@@ -443,7 +443,8 @@ test('GRIM-859: the page starts a head chef in a window, which goes on when the 
   writeFileSync(join(copy, '.claude-plugin', 'plugin.json'), '{"name":"grimoire","version":"0.0.1"}');
   writeFileSync(join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'grimoire@mephistopheles4': [{ installPath: copy }] } }));
   Object.assign(process.env, { PATH: `${bin}${delimiter}${process.env.PATH}`, CLAUDE_CONFIG_DIR: config });
-  const { service, web } = await serve({ runs: (async () => ({ exitCode: 0, stdout: '2.1.354 (Claude Code)', stderr: '' })) as unknown as ServiceOptions['runs'], newLeadWait: { windowMs: 60_000 } });
+  const port = await freePort();
+  const { service, web } = await serve({ settings: { ...DEFAULTS, phonePort: port }, phone: roomOptions, runs: (async () => ({ exitCode: 0, stdout: '2.1.354 (Claude Code)', stderr: '' })) as unknown as ServiceOptions['runs'], newLeadWait: { windowMs: 60_000 } });
   const chat = await connect(at, { folder });
   await chat.ask('initialize', {});
   /** What the mod of a chat in that window is answered. */
@@ -458,25 +459,43 @@ test('GRIM-859: the page starts a head chef in a window, which goes on when the 
   assert.deepEqual(windows.words!.slice(2), ['terminal', windows.tickets[0], at.folder, at.address], 'nothing of the page is on the command line');
   await until(() => inWindow().length > 0, 'the session runs in the window');
   const [{ pid, words, cwd, member }] = inWindow();
-  assert.deepEqual([words[0], words.at(-1), cwd, member], ['--session-id', '--remote-control', folder, undefined]);
+  assert.deepEqual([words[0], words.slice(-2).join(' '), cwd, member], ['--session-id', '--remote-control head chef', folder, undefined]);
   const [, session] = words;
   const seen = await page.snapshot();
-  assert.deepEqual([seen.startingLead, seen.otherChats.map((one: { chat: string }) => one.chat)], [{ state: 'open' }, [A]]);
+  assert.deepEqual([seen.startingLead, seen.otherChats.map((one: { chat: string }) => one.chat)], [{ state: 'open', window: 1 }, [A]]);
   // The chat that is there already can't take it, and the new one has it once.
   assert.equal(await here(A, { asks: true }), '{}');
   assert.deepEqual(JSON.parse(await here(session, { asks: true })), { lead: true, args: line });
   assert.equal(await here(session, { asks: true }), '{}');
   const log = readFileSync(join(at.folder, 'service.log'), 'utf8');
-  assert.deepEqual(log.split('\n').filter(one => one.includes('panel_start_lead')).map(one => JSON.parse(one)).map(({ at, ...one }) => one), [{ what: 'panel_start_lead' }]);
+  const noted = () => readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(one => one.includes('panel_start_lead')).map(one => JSON.parse(one)).map(({ at, ...one }) => one);
+  assert.deepEqual(noted(), [{ what: 'panel_start_lead' }]);
   for (const text of [line, folder, windows.tickets[0], session]) assert.ok(!log.includes(text), text);
   // A used ticket starts nothing.
   startHolder(windows.words!);
   await until(() => windows.said!.includes(REFUSALS.terminalTicket), 'the second window is refused');
+  assert.ok(windows.said!.includes('Open it again from the Brigade page.'));
   windows.holder!.stdin!.end();
+
+  // A phone starts two, and is removed before the second one is asked.
+  const { guest, call } = await guestThrough(page, port);
+  const byGuest = async () => {
+    const before = inWindow().length;
+    const [{ key }] = (await call('panel_lead_folders')).data.folders;
+    assert.deepEqual(await call('panel_start_lead', { folder: key, line }), { data: { state: 'open' } });
+    await until(() => inWindow().length > before, 'its session runs');
+    return inWindow().at(-1).words[1];
+  };
+  assert.deepEqual(JSON.parse(await here(await byGuest(), { asks: true })), { lead: true, args: `${guestPressed(guest)}${line}` });
+  const last = await byGuest();
+  assert.deepEqual(noted(), [{ what: 'panel_start_lead' }, ...Array(2).fill({ what: 'panel_start_lead', by: 'guest' })]);
+  assert.deepEqual((await page.call('panel_room', { remove: (await page.call('panel_room')).data.joined[0].ref })).data.joined, []);
+  assert.equal(await here(last, { asks: true }), '{}');
+
+  const pids = inWindow().map(one => one.pid);
   await service!.close();
-  assert.equal(isRunning(pid), true);
-  close();
-  await until(() => !isRunning(pid), 'it ends with its window');
+  assert.ok(pids.includes(pid) && pids.every(isRunning));
+  await until(() => (close(), !pids.some(isRunning)), 'each ends with its window');
 });
 
 // Holds brigade-service C158.
@@ -616,7 +635,7 @@ test('a harness that cannot be started gives the member back, and the window say
   windows.program = join(seat, 'none');
   await lead.press('panel_open_terminal');
   await until(() => agents().length === 2 && recordOf().state === 'idle', 'it is back');
-  await until(() => windows.said!.includes(TERMINAL_SAYS.notStarted), 'the window says so');
+  await until(() => windows.said!.includes(TERMINAL_SAYS.notStarted(true)), 'the window says so');
   windows.holder!.stdin!.end();
   await untilEnded(windows.holder!.pid);
 });

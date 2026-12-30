@@ -3683,7 +3683,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     tellLead(member, TERMINAL_SAYS.toLead(record.name, terminal.guest), true)
     // The window closed meanwhile, so no harness ever ran in it.
     if (!link.isOpen()) return back(member, terminal)
-    link.tell({ brigade: 'run', name: record.name, ...run })
+    link.tell({ brigade: 'run', name: record.name, isMember: true, ...run })
   }
 
   async function startedInTerminal(member: Member, terminal: Terminal, pid: unknown): Promise<void> {

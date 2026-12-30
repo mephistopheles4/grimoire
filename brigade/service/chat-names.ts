@@ -65,14 +65,22 @@ function folderName(folder: string, homes: readonly string[]): string | undefine
   return oneLine(own.at(-1) ?? '', MAX_NAME) || undefined
 }
 
-/** A name for each folder, for a list to pick from: two that read the same have the folder above them too. */
+/** A name for each folder, for a list to pick from: those that read the same have as many of the folders above as tell them apart. */
 export function folderNames(folders: readonly string[], home: string): string[] {
   const homes = homesOf(home)
   const names = folders.map(folder => folderName(folder, homes) ?? 'a folder')
-  return names.map((name, n) => {
-    const above = partsOf(folders[n]!).at(-2)
-    return name !== 'home' && above !== undefined && names.filter(one => one.toLowerCase() === name.toLowerCase()).length > 1 ? `${homes.includes(spelled(folders[n]!).split('/').slice(0, -1).join('/')) ? 'home' : oneLine(above, MAX_NAME)}/${name}` : name
+  /** Each name's folders above it, the nearest first. None is above "home". */
+  const above = folders.map((folder, n) => {
+    if (names[n] === 'home') return []
+    const parts = partsOf(folder).slice(0, -1)
+    const at = parts.findIndex((_, i) => homes.includes(parts.slice(0, i + 1).join('/').toLowerCase()))
+    return [...(at < 0 ? [] : ['home']), ...parts.slice(at + 1).map(part => oneLine(part, MAX_NAME))].reverse()
   })
+  for (;;) {
+    const alike = names.map((name, n) => above[n]!.length > 0 && names.some((one, i) => i !== n && one.toLowerCase() === name.toLowerCase()))
+    if (!alike.includes(true)) return names
+    alike.forEach((isAlike, n) => isAlike && (names[n] = `${above[n]!.shift()}/${names[n]}`))
+  }
 }
 
 /** The title of each thread in Codex's index: the newest line of a thread counts. */

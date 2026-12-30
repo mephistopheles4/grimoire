@@ -296,11 +296,12 @@
       stopWakes();
       ui = fresh();
     }
-    const lost = snap?.startingLead?.state === 'open' && !data.activeLead && !data.startingLead && Date.now() - snapAt < TICKET_MS;
+    const lost = snap?.startingLead?.state === 'open' && !data.activeLead && !data.startingLead && Date.now() - snapAt < START_SHOWN_MS;
     if (lost) note('starting', 'Brigade started again, so that window does not lead. NEXT: Press Make lead beside it in the list, then tell it what to lead.', { stays: true, tone: 'warn' });
     else if (data.startingLead) {
       ui.notes.delete('starting');
-      if (byHand) byHand = undefined;
+      // A window came after the press that gave the command. One that was open before says nothing of it.
+      if (data.startingLead.window !== startByHand?.after) startByHand = undefined;
       if (data.startingLead.state !== snap?.startingLead?.state) speak(START_SAYS[data.startingLead.state]);
     }
     listedAt = data.activeLead || !data.otherChats?.length ? undefined : (listedAt ?? Date.now());
@@ -368,7 +369,7 @@
   // A list that has stood for a while is being read, so a chat that starts to lead opens nothing by itself there. After a start
   // of the service the chats can come before the leads, hence the while.
   let listedAt; // since when the list of leads and other chats is up
-  const isReading = () => hasMadeLead || (listedAt !== undefined && Date.now() - listedAt >= LOOKS_FOR);
+  const isReading = () => staysOnList || (listedAt !== undefined && Date.now() - listedAt >= LOOKS_FOR);
 
   function end() {
     hasEnded = true;
@@ -2228,13 +2229,13 @@
     failed: 'That chat could not load head-chef. NEXT: Type /head-chef in that chat.',
     unseen: 'That chat loaded head-chef, but Brigade can\'t show it yet. NEXT: Type /brigade in that chat.',
   };
-  let hasMadeLead = false; // someone pressed Make lead here, or opened the form of a new one, so the page stays on the list
+  let staysOnList = false; // someone pressed Make lead here, or opened the form of a new one, so the page stays on the list
   function otherRow(one) {
     const { chat, title, folder, ask } = one;
     const place = `lead ${chat}`;
     const isAsking = ask === 'asking' || isBusy(place);
     const make = () => {
-      hasMadeLead = true;
+      staysOnList = true;
       return press(place, 'Asking', 'panel_make_lead', { chat }, () => {});
     };
     const name = title || `untitled chat${folder ? ` in ${folder}` : ''}`;
@@ -2257,7 +2258,8 @@
     leads: 'The new head chef leads now.',
   };
   let form; // the open form: { folders, folder, line }, with no folders until the service has answered
-  let byHand; // { command, until }: what opens it by hand when no window came. It holds a one-time ticket, so it lives here alone.
+  const START_SHOWN_MS = 10 * MINUTE; // as long as the service tells of a start (`shownMs` in ../service/new-lead.ts)
+  let startByHand; // { command, until, after }: what opens it by hand when no window came, and the window that stood before it. It holds a one-time ticket, so it lives here alone.
 
   /** Asks what a new head chef can start in. Each answer has new keys, so the old ones go, and the picked folder stays by its name. */
   async function lookForFolders() {
@@ -2271,9 +2273,9 @@
     });
   }
   function openForm() {
-    hasMadeLead = true;
+    staysOnList = true;
     form = { line: '' };
-    byHand = undefined;
+    startByHand = undefined;
     for (const place of ['folders', 'start', 'starting']) ui.notes.delete(place);
     wanted = 'start-form';
     void lookForFolders();
@@ -2286,10 +2288,13 @@
     const mine = form;
     if (!mine?.folder || isWaiting('start')) return;
     const line = mine.line.trim();
-    const { data } = await press('start', 'Opening', 'panel_start_lead', { folder: mine.folder, ...(line && { line }) }, ({ command }) => {
-      byHand = command && { command, until: Date.now() + TICKET_MS };
+    const { data } = await press('start', 'Opening', 'panel_start_lead', { folder: mine.folder, ...(line && { line }) });
+    // Also when the page shows a lead by now: nobody else has the command.
+    if (data) {
+      startByHand = data.command && { command: data.command, until: Date.now() + TICKET_MS, after: snap?.startingLead?.window };
       if (form === mine) closeForm();
-    });
+      render();
+    }
     // The service knows its key no more, so the list is an old one.
     if (!data && form === mine && ui.notes.get('start')?.text.includes('That folder is not on the list')) void lookForFolders();
   }
@@ -2298,7 +2303,8 @@
   function startForm() {
     const { folders, line } = form;
     const isOpening = isBusy('start');
-    return h('div', { key: 'start-form', id: 'start-form', class: 'start', role: 'group', 'aria-label': 'Start a new head chef', tabindex: '-1' },
+    return h('div', { key: 'start-form', id: 'start-form', class: 'start', role: 'group', 'aria-labelledby': 'start-title', tabindex: '-1' },
+      h('h3', { id: 'start-title' }, 'Start a new head chef'),
       folders?.length > 0 && [
         h('label', { for: 'start-folder', class: 'strong' }, 'Folder'),
         h('select', { key: folders[0].key, id: 'start-folder', 'aria-describedby': 'start-place', onchange: ({ target }) => (form.folder = target.value) },
@@ -2320,16 +2326,16 @@
   }
   /** The button or its form, and over them how the last start stands. */
   function startPart() {
-    if (byHand && !isAhead(byHand.until)) byHand = undefined;
+    if (startByHand && !isAhead(startByHand.until)) startByHand = undefined;
     const { state, lead: started } = snap.startingLead ?? {};
     return h('div', { key: 'start', class: 'starts' },
-      state && h('div', { key: 'state', class: 'row' },
+      state && !startByHand && h('div', { key: 'state', class: 'row' },
         h('p', { class: `small any grow ${state === 'late' || state === 'closed' ? 'warn' : 'soft'}` }, START_SAYS[state]),
         state === 'leads' && button('Open', () => choose(started), { key: 'open', 'aria-label': 'Open the new head chef' })),
       noteAt('starting'),
-      byHand && h('div', { key: 'by-hand', class: 'question' },
+      startByHand && h('div', { key: 'by-hand', class: 'question' },
         h('p', { class: 'small any' }, 'No terminal window opened. To start the head chef, paste this command into a terminal on this computer within 10 minutes.'),
-        h('p', { id: 'line-start', class: 'line any' }, byHand.command),
+        h('p', { id: 'line-start', class: 'line any' }, startByHand.command),
         h('div', { class: 'row' }, copyButton('start')),
         noteAt('copy start')),
       form ? startForm() : button('Start a new head chef', openForm, { key: 'open-form', id: 'start-open', look: 'button wide' }));

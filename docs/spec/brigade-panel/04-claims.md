@@ -147,19 +147,19 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C209.** Where Claude Code skips the plugin's hook on the skill, as under a managed security default, the mod's own command still makes the chat a lead, once, by the check of whose copy loaded. A `/head-chef` typed while the command is queued is neither missed nor counted twice. A command that another plugin answered with text in Claude Code's place makes no lead there. This was not measured on such an account, and no test covers a `/head-chef` typed there, since the test kit can't answer as Claude Code does.
 
-**C210.** **Start** in the form **Start a new head chef** opens one window that runs `claude` in the picked folder, with a session id of the service's, the project's unapproved tool servers off and Remote Control on, and nothing more but, in a test copy, that copy as its plugin (GRIM-859). No text from the page is on a command line. The window has no member's variable, and closing it ends the session ([ADR 0105](../../adr/0105-a-new-head-chef-is-an-ordinary-session-in-a-window.md)).
+**C210.** **Start** in the form **Start a new head chef** opens one window that runs `claude` in the picked folder, with a session id of the service's, the project's unapproved tool servers off and Remote Control on under the name "head chef", and nothing more but, in a test copy, that copy as its plugin. No text from the page is on a command line. The window has no member's variable, and closing it ends the session ([ADR 0105](../../adr/0105-a-new-head-chef-is-an-ordinary-session-in-a-window.md)).
 
 **C211.** Once the new chat's mod asks, it is told once to run `/head-chef`, with the person's line as the arguments. No other chat is told.
 
-**C212.** The form offers only folders that Claude Code trusts, of those that an open chat uses or that a Brigade member used in the last 30 days, by a name and a key that is good on that page alone. A key that was not offered to that page, or whose folder is trusted no longer, is refused, and the page shows the new list. No answer to a page holds a path, but for the command of C214.
+**C212.** The form offers only folders that Claude Code trusts, of those that an open chat uses or that a Brigade member used in the last 30 days, by a name, with the folders above it as far as two need them to read apart, and a key that is good on that page alone. A key that was not offered to that page, or whose folder is trusted no longer, is refused, and the page shows the new list. No answer to a page holds a path, but for the command of C214.
 
 **C213.** While a window is on its way, a second start from any page is refused, so two presses open one window. After that a press opens another.
 
 **C214.** When no window opens in 20 seconds, the answer to the press at the computer has the command to paste, good once and for 10 minutes. No snapshot has it. A phone gets a refusal in its place, and its ticket is dropped at once.
 
-**C215.** Every page and joined phone whose list shows says how the newest window stands: open, not leading after 2 minutes, closed before it led, or leading, with **Open**. A page that saw it open says so when the service started again before it led. Each but the first two has its next step or its button, and the word goes 10 minutes after the last change.
+**C215.** Every page and joined phone whose list shows says how the newest window stands: open, not leading after 2 minutes, closed before it led, or leading, with **Open**. A page that saw it open says so when the service started again before it led. Each but the first has its next step or its button, and the word goes 10 minutes after the last change.
 
-**C216.** The new head chef goes on when the service ends. No file of the service names it.
+**C216.** The new head chef goes on when the service ends. No record names it. The service's files hold its id only in the bell, while the chat is asked, and on macOS the window's own file holds the ticket until that is claimed or dropped.
 
 **C217.** A start from a phone shows in the new chat as the guest's, with a line and with none. Removing the phone, or turning the room off, withdraws a ticket or an ask that nothing has taken. A window that is open stays.
 
@@ -167,7 +167,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C219.** A ticket that was used, dropped or is over 10 minutes old starts nothing. A head chef's ticket never opens a member, nor a member's a head chef.
 
-**C220.** A project's tool server that the person has not approved stays off in the new window, also one that the project's own settings approve. A `.mcp.json` that can't be read opens no window.
+**C220.** A project's tool server that the person has not approved stays off in the new window, also one that the project's own settings approve, and one that came between the press and a command pasted later. A `.mcp.json` that can't be read opens no window.
 
 **C221.** Before the press the form says, on a phone too, that a window opens on the computer, that closing it ends the head chef, that the conversation goes to claude.ai, and that any device signed in to the account can read it and type to it.
 
