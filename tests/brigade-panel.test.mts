@@ -2903,6 +2903,31 @@ test('GRIM-789: in an app the popup says where to renew a certificate that has e
   assert.match(page.getElementById('multiplayer').textContent, /^Phone roomNobody can join\. The certificate has ended\.Open this page in your browser to renew it\./);
 });
 
+// Holds incantation C193, brigade-panel C200.
+test('GRIM-856, GRIM-505: the Brigade page\'s popup shows that its switch works, and in an app\'s frame sends each step over Tailscale to the browser in words', async () => {
+  const answer = Promise.withResolvers<object>();
+  const { app, page, press } = await openPage();
+  app.tools.panel_room = ({ isOn }: { isOn?: boolean }) => (isOn ? answer.promise : { isOn: false, steers: true, joined: [] });
+  await press('Phone room');
+  const pop = page.getElementById('multiplayer');
+  const toggle = pop.all().find((node: any) => node.getAttribute('role') === 'switch');
+  toggle.onclick({});
+  await settle();
+  assert.equal(toggle.getAttribute('aria-busy'), 'true');
+  assert.match(pop.textContent, /^Phone roomTurning on/);
+  answer.resolve({ isOn: true, steers: true, joined: [] });
+  await settle();
+  assert.equal(toggle.getAttribute('aria-busy'), null);
+  assert.match(pop.textContent, /To use it away from home, open this page in your browser\./);
+  app.tools.panel_room = () => ({ isOn: true, steers: true, joined: [], away: { state: 'ask' } });
+  pop.hidePopover();
+  pop.showPopover();
+  await settle();
+  pop.all().find((node: any) => node.textContent === 'Away from home').onclick({});
+  await settle();
+  assert.match(pop.textContent, /There is one more step\.Open this page in your browser to set it up\./);
+});
+
 // Holds brigade-panel C172.
 test('GRIM-712: a page in the Browser pane switches the room as one in the browser does', async () => {
   const { page, press, callsOf } = await openInBrowser({ inPane: true }, undefined, { tools: { panel_room: ({ isOn = false }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }) } });

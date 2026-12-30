@@ -133,6 +133,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C196.** A page on a free port, the Browser pane's included, has no manifest and no worker, and can keep no sign-in: it is told what to do instead. `/brigade browser sign-out`, which needs no seat and also works over Remote Control, ends every kept sign-in and every page on the kept port, and no other page.
 
+**C200.** The Phone room popup shows each state of the way in over Tailscale in its own words, with its next step, a state it doesn't know included, and an open one goes on by itself when the state changes.
+
 **C108.** At most 8 pages and waiting links are open. A ninth is never refused: it ends the signed-in page used longest ago, and a link that waits only when no signed-in page is left.
 
 **C109.** When a Claude Code chat's session id changes while its seat lasts, its page goes with it, and its next open ends that page and any the new id had.

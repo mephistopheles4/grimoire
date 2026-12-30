@@ -223,7 +223,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C72.** On macOS and Linux no file holds the phone room's key, its certificate or a detail of the router, and none holds its switch but while the way in over Tailscale is chosen (C189). No phone that joined by address and no `run/network` of it stays after its host ends or at the start after a crash.
 
-**C73.** The Brigade service and the voice server hold the phone room to one network on macOS and Linux and not on Windows; there the popup warns while the switch is off and the reply to `/incantation phone on` warns when the room opens, and no answer names the interface, the router or its hardware address.
+**C73.** The Brigade service and the voice server hold the phone room to one network on macOS and Linux and not on Windows; there the popup warns while the switch is off and beside **Open at home**, and the reply to `/incantation phone on` warns when the room opens, and no answer names the interface, the router or its hardware address.
 
 **C74.** The chat that holds voice gets the note that multiplayer is on once for each time it is turned on, however often the room closes and listens again.
 
@@ -292,6 +292,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 **C190.** Only the answers to `on` and `link` and a page shown to a person hold this computer's Tailscale name. Every other answer to the mod holds the state of that way alone, and the answer to `erase` the state it had. No log line holds the name, and of the room's files only `phone-tailscale.json` and `phones.json` do, with `phones.json.bad` when that list can't be read. An app's frame gets neither Tailscale's consent link nor the command to run, and the name only with the link that joins.
 
 **C192.** A host that starts while another holds the phone room leaves the other's route over Tailscale alone, with its choice and its record of the running command. A host alone ends the command that a killed one left.
+
+**C193.** From the press on the popup's switch until the answer, on the voice page, the Brigade page and a phone, the switch turns a ring and the popup says Turning on or Turning off, to a screen reader too. A second press does nothing meanwhile. Then it says that the room is on or off, or why nobody can join or the press was refused.
 
 **C99.** No file or log that Grimoire writes holds the join code. The replies to `on` and `link`, and to `/brigade` and `/incantation browser` over Remote Control, hold the link, so the chat's transcript does too, and the note in the conversation holds none. A model's own call of the switch is refused, and its look at the room gets neither the address nor the code; a page shown to a person gets both, in an app's frame too.
 

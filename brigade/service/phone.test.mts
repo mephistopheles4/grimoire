@@ -828,6 +828,30 @@ test('S4.8: on a system that is not Windows, macOS or Linux nothing is read and 
   assert.ok(!NETWORK_SCRIPT.includes('$args'));
 });
 
+test('GRIM-856: the quick read of Windows\' network says what its own commands say', { skip: process.platform !== 'win32' && 'Windows alone has them' }, () => {
+  const powershell = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const read = (script: string) => JSON.parse(execFileSync(powershell, ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', timeout: HANG_MS }));
+  const commands = [
+    "$rows = foreach ($r in @(Get-NetRoute -AddressFamily IPv4 | Where-Object { $_.DestinationPrefix -eq '0.0.0.0/0' })) {",
+    '  $i = Get-NetIPInterface -InterfaceIndex $r.InterfaceIndex -AddressFamily IPv4',
+    '  $a = Get-NetAdapter -InterfaceIndex $r.InterfaceIndex -ErrorAction SilentlyContinue',
+    "  $ip = Get-NetIPAddress -InterfaceIndex $r.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.AddressState -eq 'Preferred' } | Select-Object -First 1",
+    '  $p = Get-NetConnectionProfile -InterfaceIndex $r.InterfaceIndex -ErrorAction SilentlyContinue',
+    '  $media = if ("$($a.PhysicalMediaType)" -in \'802.3\', \'Native 802.11\') { "$($a.PhysicalMediaType)" } else { \'\' }',
+    '  [pscustomobject]@{ metric = [int]$r.RouteMetric + [int]$i.InterfaceMetric; address = "$($ip.IPAddress)"; media = $media; isVirtual = [bool]$a.Virtual; isHardware = [bool]$a.HardwareInterface; profile = "$($p.NetworkCategory)" }',
+    '}',
+    'ConvertTo-Json -Compress -InputObject @($rows)',
+  ].join('\n');
+  const rows = read(NETWORK_SCRIPT);
+  assert.ok(rows.length > 0, 'the computer has a default route');
+  assert.deepEqual(rows, read(commands));
+  /** The read with one class that fails, or that holds nothing. */
+  const without = (name: string, how: string) => `function Get-CimInstance { [CmdletBinding()] param($Namespace, $ClassName, $Filter) if ($ClassName -eq '${name}') { ${how} } else { CimCmdlets\\Get-CimInstance @PSBoundParameters } }\n${NETWORK_SCRIPT}`;
+  const unmarked = read(without('MSFT_NetConnectionProfile', "Write-Error 'no'"));
+  assert.deepEqual(unmarked, rows.map((row: object) => ({ ...row, profile: '' })), 'a mark that cannot be read is no Private, and no failed read that would leave an open room open');
+  assert.throws(() => read(without('MSFT_NetRoute', '')), 'no route at all is a failed read');
+});
+
 // --- claim 3: the certificate and its storage ---
 
 /** A stand-in for PowerShell: it keeps what it was given and answers `out`. */

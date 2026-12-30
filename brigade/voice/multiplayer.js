@@ -12,7 +12,7 @@ function createMultiplayer(given) {
   'use strict';
   const { h, fill, render, onOpen, wisp, onWisp, popOut, isLive, inFrame = false, isPhone = false, room } = given;
   // On the Brigade page (`room`, GRIM-680) it is the same room under the page's own words: another call, and no group rules.
-  const call = (tool, inputs, isPoll) => given.call(room && tool === 'voice_multiplayer' ? room.tool : tool, inputs, isPoll);
+  const call = (tool, inputs, isPoll) => (isPoll || presses++, given.call(room && tool === 'voice_multiplayer' ? room.tool : tool, inputs, isPoll));
   const TITLE = room?.title ?? 'Multiplayer voice';
   // In a frame each call goes through the app, and a phone has few lines to the computer, so there the popup looks only while
   // it is open. The rest of the time a frame's button is lit from the page's own view (`isLive`), and a phone is in the room.
@@ -34,6 +34,42 @@ function createMultiplayer(given) {
   };
   /** The reasons that **Renew certificate** ends. */
   const RENEWS = ['expired', 'certificate', 'renew'];
+  /**
+   * The way in over Tailscale (GRIM-505), by its state. `{name}` is the computer's name there.
+   */
+  const AWAY = {
+    missing: "Tailscale isn't on this computer. Install it here and on your phone, and sign in to the same account on both.",
+    signedOut: 'Tailscale is signed out on this computer. Open it and sign in.',
+    stopped: 'Tailscale is off on this computer. Open it and connect.',
+    approval: "This computer isn't approved in your Tailscale network yet. Ask whoever runs that network. If that is you, approve it on Tailscale's site.",
+    otherUser: 'Another account on this computer is using Tailscale. Sign out of Tailscale there first.',
+    old: 'This Tailscale is too old. Update it, then come back.',
+    ask: 'Phones will open this computer as {name}.',
+    enable: "Tailscale wants your OK for secure pages. Press Enable on its page, then come back. If it doesn't let you, ask whoever runs your Tailscale network.",
+    rights: 'Tailscale takes this from an administrator only. An administrator of this computer runs this once in a terminal.',
+    port: "Another Tailscale route on this computer uses the room's port. End that route, or set another phonePort in Brigade's settings. With another port, phones that joined at home join again.",
+    funnelPort: "Tailscale can open the room's port to the internet, so the room doesn't use it. Set another phonePort in Brigade's settings. Phones that joined at home then join again.",
+    starting: 'Getting the certificate. The first time takes up to a minute.',
+    up: 'On the phone, turn on Tailscale, then scan this or open the link. It never shows a certificate warning. If one comes, close it and turn on Tailscale.',
+    unseen: "Tailscale took the link, but it doesn't open from this computer. Try it on the phone, with Tailscale on. If it doesn't open there either, update Tailscale and restart it.",
+    silent: "Tailscale isn't answering. Open it and see that it runs.",
+    refused: 'Tailscale refused this. Open it and look for a message, then try again.',
+  };
+  /** What a yes to the name costs, said where the person decides, and what the administrator's command does. */
+  const AWAY_COSTS = {
+    name: "The name goes on a public list for good, your network's name with it. That lets nobody in. To use another name, rename this computer in Tailscale first.",
+    strict: "On a phone that joins, other pages at this full name that don't use https stop opening for 90 days. By the computer's short name they still open.",
+    reach: 'Every device in your Tailscale network can then open the join page. The yes counts for Claude Code, Codex and Antigravity, until you press Stop using Tailscale.',
+    rights: "After it, every program you run can change Tailscale's settings. The same administrator undoes it with:",
+  };
+  const DOWNLOAD = 'https://tailscale.com/download';
+  /** Tailscale's own page for a state, with the words of its link. */
+  const AWAY_PAGES = { missing: ['Get Tailscale', DOWNLOAD], old: ['Get the update', DOWNLOAD], approval: ["Open Tailscale's site", 'https://login.tailscale.com/admin/machines'] };
+  /** The states with a link that a phone can open, and those that wait for nobody. */
+  const IS_AWAY_OPEN = ['up', 'unseen'];
+  const GOES_ON = ['starting', ...IS_AWAY_OPEN];
+  /** An open popup asks Tailscale afresh for 5 minutes, counted in looks, while a step of the person's is due. */
+  const FRESH_LOOKS = 60;
   const SIGN = [
     h('rect', { x: 3.5, y: 3.5, width: 6.5, height: 6.5, rx: 1 }),
     h('rect', { x: 14, y: 3.5, width: 6.5, height: 6.5, rx: 1 }),
@@ -49,6 +85,10 @@ function createMultiplayer(given) {
   let isTyping = false; // the field holds what the owner typed, not yet saved
   let nameSaid = ''; // why the last Save did not save
   let busy = false;
+  let turning = ''; // what the switch is doing, from its press until the answer: it can take seconds (GRIM-856)
+  let turned = ''; // what a screen reader hears of how that ended
+  let notTurned = ''; // why the switch's press did not go through, said under it
+  let presses = 0; // how many changes were sent, so a look sent before one says nothing after it
   let groupBusy = false;
   let said = ''; // what went wrong with the last press
   let localWisp; // fallback when view.wisp is updated via group switches before next poll
@@ -59,7 +99,10 @@ function createMultiplayer(given) {
   let isErasing = false; // Erase was pressed once, and asks once more
   let done = ''; // what the last renew or erase did
   const NOT_RENEWED = 'Not renewed. The top of this window says what to do.';
-  let hasCopied = false; // Copy just worked
+  let hasCopied = ''; // what Copy just copied
+  let picked; // the way whose link shows, 'away' or 'home', once somebody chose
+  let notOpened; // why the last Open at home did not open it: that answer alone says so, and the link goes on waiting
+  let freshLooks = 0; // how many more looks ask Tailscale afresh
   let qrFor = '';
   let qr = { size: 0, path: '' };
 
@@ -81,23 +124,41 @@ function createMultiplayer(given) {
     wasOpen = false;
   };
 
+  /** The way over Tailscale in an answer: its state, or `refused` for one that this page doesn't know, and texts alone. An app's frame gets no more than the state until there is a link. */
+  function awayOf(away) {
+    if (typeof away?.state !== 'string') return undefined;
+    const texts = Object.fromEntries(['name', 'link', 'code', 'command'].filter(key => typeof away[key] === 'string').map(key => [key, away[key]]));
+    // Open with no link to open is no state either.
+    const isKnown = Object.hasOwn(AWAY, away.state) && !(IS_AWAY_OPEN.includes(away.state) && texts.link === undefined);
+    return { ...texts, state: isKnown ? away.state : 'refused', enable: typeof away.enable === 'string' && away.enable.startsWith('https://login.tailscale.com/') ? away.enable : undefined };
+  }
+
   /** Takes an answer of the service's, keeping only what the popup draws. */
   function take(data) {
     if (typeof data?.isOn !== 'boolean') return false;
     const joined = Array.isArray(data.joined) ? data.joined.filter(one => typeof one?.person === 'string' && typeof one?.phone === 'string' && typeof one?.ref === 'string') : [];
     const code = typeof data.code === 'string' && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(data.code) ? data.code : undefined;
     const owner = typeof data.owner === 'string' && NAME.test(data.owner) ? data.owner : undefined;
-    state = { isOn: data.isOn, oneNetwork: data.oneNetwork === true, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, owner, joined, controls: data.controls === true, steers: data.steers === true, isListLost: data.isListLost === true, hasName: data.hasName === true, certificate: Object.hasOwn(OWN_SAYS, data.certificate) ? data.certificate : undefined, notices: Array.isArray(data.notices) ? data.notices.filter(one => typeof one?.text === 'string' && typeof one?.next === 'string') : [] };
+    state = { isOn: data.isOn, oneNetwork: data.oneNetwork === true, link: typeof data.link === 'string' ? data.link : undefined, code, why: WHY[data.why] ? data.why : undefined, owner, joined, away: awayOf(data.away), isHomeWaiting: data.isHomeWaiting === true, controls: data.controls === true, steers: data.steers === true, isListLost: data.isListLost === true, hasName: data.hasName === true, certificate: Object.hasOwn(OWN_SAYS, data.certificate) ? data.certificate : undefined, notices: Array.isArray(data.notices) ? data.notices.filter(one => typeof one?.text === 'string' && typeof one?.next === 'string') : [] };
     // The field opens with the saved name, and keeps what the owner is typing.
     if (!isTyping) typed = owner ?? '';
     return true;
   }
 
   async function look() {
-    const { data } = await call('voice_multiplayer', {}, true);
-    if (!take(data)) return;
+    // While a press is under way its answer is the one that counts.
+    if (busy || acting || removing.size > 0) return;
+    const isFresh = isOpen() && freshLooks > 0 && state.isOn && state.controls && state.away && !GOES_ON.includes(state.away.state);
+    if (isFresh) freshLooks--;
+    const before = presses;
+    // `again` asks Tailscale only while this way in is on offer: another page may have stopped it since.
+    const { data } = await call('voice_multiplayer', isFresh ? { away: 'again' } : {}, true);
+    // An answer older than a press would undo, on the page, what the press did.
+    if (before !== presses || !take(data)) return;
     if (done === NOT_RENEWED && state.notices.length === 0) done = '';
+    const isInside = pop.contains(document.activeElement);
     redraw();
+    if (isInside) toStep();
   }
 
   /** A phone's line ends with the room, so from there nothing turns it on again. */
@@ -107,10 +168,15 @@ function createMultiplayer(given) {
     if (isLocked()) return;
     busy = true;
     said = '';
+    notTurned = '';
+    turned = '';
+    turning = state.isOn ? 'Turning off' : 'Turning on';
     redraw();
     const { data, refused } = await call('voice_multiplayer', { isOn: !state.isOn });
     busy = false;
-    if (!take(data)) said = typeof refused === 'string' ? refused : 'No answer came. It may have worked: open this again to see.';
+    turning = '';
+    if (take(data)) turned = state.isOn ? (isShut() && state.why ? WHY[state.why] : 'It is on.') : 'It is off.';
+    else notTurned = typeof refused === 'string' ? refused : 'No answer came. It may have worked: open this again to see.';
     redraw();
   }
 
@@ -158,6 +224,33 @@ function createMultiplayer(given) {
     redraw();
   }
 
+  /** One press about the ways in: Tailscale's, or the link at home after a restart. */
+  async function change(inputs, says = '') {
+    if (busy || acting) return;
+    busy = true;
+    said = '';
+    done = '';
+    notOpened = undefined;
+    // The switch is done with: why the link at home is closed is no word on the next step.
+    turned = '';
+    freshLooks = FRESH_LOOKS;
+    redraw();
+    const { data, refused } = await call('voice_multiplayer', inputs);
+    busy = false;
+    if (take(data)) {
+      done = says;
+      if (inputs.home && state.isHomeWaiting) notOpened = state.why;
+    }
+    else said = typeof refused === 'string' ? refused : 'No answer came. It may have worked: open this again to see.';
+    redraw();
+    toStep();
+  }
+
+  /** Where the keyboard was on a step that went, it goes to what stands there now. */
+  function toStep() {
+    if (isOpen() && !pop.contains(document.activeElement)) document.getElementById('multiplayer-step')?.focus?.();
+  }
+
   /** A question that a press opened: into view, with the keyboard on its safe answer. */
   function toSafe() {
     const safe = document.getElementById('multiplayer-safe');
@@ -174,15 +267,28 @@ function createMultiplayer(given) {
 
   const press = (key, label, onclick, more) => h('button', { key, type: 'button', class: 'button', 'aria-disabled': busy || acting ? 'true' : undefined, onclick: () => busy || acting || onclick(), ...more }, label);
 
+  const isAway = ({ way }) => way === 'tailscale';
+  /** The computer's name was accepted: phones come over Tailscale, or did. */
+  const wasAccepted = () => GOES_ON.includes(state.away?.state) || state.joined.some(isAway);
+  const isMineAway = () => isPhone && state.joined.some(one => one.isYours && isAway(one));
+  /** Who goes past the certificate warning once more after a renewal: nobody over Tailscale, where none ever shows. */
+  const warnedAgain = () => (state.hasName ? 'Phones that joined by address go' : wasAccepted() ? 'Each phone that joined at home goes' : 'Each phone goes');
+
+  /** The way to the browser from an app's frame; where the page can't open it, the words alone. */
+  const inBrowser = (label, says) => (popOut ? press('popout', label, popOut) : h('p', { key: 'popout', class: 'small' }, says));
+
   const renewing = () => [
     isPhone && line('cuts', 'Renewing cuts this page off: load it again afterwards.'),
-    press('renew', acting === 'renew' ? 'Renewing' : 'Renew certificate', () => act('renew', { renew: true }, isPhone ? `The computer is renewing it. Load this page again${state.hasName ? '. Only at the address do you go past the warning once more.' : ', and go past the warning once more.'}` : `Renewed. ${state.hasName ? 'Phones that joined by address go' : 'Each phone goes'} past the warning once more.`)),
+    press('renew', acting === 'renew' ? 'Renewing' : 'Renew certificate', () => act('renew', { renew: true }, isPhone ? `The computer is renewing it. Load this page again${isMineAway() ? '.' : state.hasName ? '. Only at the address do you go past the warning once more.' : ', and go past the warning once more.'}` : `Renewed. ${warnedAgain()} past the warning once more.`)),
   ];
 
+  /** With no way over Tailscale, its button is the step (`links`). */
+  const stepAtHome = () => (state.away ? { id: 'multiplayer-step', tabindex: '-1' } : {});
+
   /** Why nothing listens, with the press that ends it. */
-  const blocked = why => h('div', { key: 'blocked', class: 'blocked' },
-    h('p', {}, WHY[why]),
-    RENEWS.includes(why) && (state.controls ? renewing() : popOut ? press('popout', 'Renew in your browser', popOut) : h('p', {}, 'Open this page in your browser to renew it.')));
+  const blocked = why => h('div', { key: 'blocked', ...stepAtHome(), class: 'blocked' },
+    h('p', {}, (isAwayOpen() ? WHY[why].replace(/^Nobody can join( yet)?\./, 'The link at home is closed.') : WHY[why]).replace('Each phone then goes', () => (wasAccepted() ? 'Each phone that joined at home then goes' : 'Each phone then goes'))),
+    RENEWS.includes(why) && (state.controls ? renewing() : inBrowser('Renew in your browser', 'Open this page in your browser to renew it.')));
 
   /** Those of CERTIFICATE_SAYS in ../mic-view.ts for a link with the owner's own name, and for the address in its place. */
   const OWN_SAYS = {
@@ -190,7 +296,7 @@ function createMultiplayer(given) {
     fallback: 'Run your certificate tool first. This address shows a warning that the app never does. Use it only on your home network or its VPN.',
     elsewhere: 'The name does not lead here, so this link uses the address and shows a warning that the app never does. Go past it only on your home network or its VPN.',
   };
-  const WAYS = { name: ', by name', address: ', by address' };
+  const WAYS = { name: ', by name', address: ', by address', tailscale: ', over Tailscale' };
 
   /** The words of CERTIFICATE_SAYS in ../mic-view.ts. The last sentence is for the Brigade service's room alone (`steers`): no command gives the SHA-256 of a room that Codex or Antigravity hosts. */
   function certificateSays() {
@@ -201,17 +307,18 @@ function createMultiplayer(given) {
 
   /** What someone may want to know, and the presses that few need: one tap away. */
   function about() {
-    const { isOn, why, oneNetwork, controls, hasName, joined } = state;
+    const { isOn, why, oneNetwork, controls, hasName, joined, away } = state;
+    const isKept = hasName || joined.some(({ way }) => way === 'name');
     return [
       isPhone && room && line('provider', "What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's."),
-      line('certificate', certificateSays()),
-      line('stay', oneNetwork ? `The room stops when this computer leaves the network or Grimoire restarts.${hasName || joined.some(({ way }) => way === 'name') ? ' Phones that joined by name stay paired, for up to 90 days unused, until you press Remove.' : ''}` : 'Phones stay paired while the room is off, for up to 90 days unused, until you press Remove.'),
+      line('certificate', `${away ? 'At home: ' : ''}${certificateSays()}`),
+      line('stay', oneNetwork ? `${away ? 'The link at home closes' : 'The room stops'} when this computer leaves the network or Grimoire restarts.${GOES_ON.includes(away?.state) ? ' The one away from home comes back by itself.' : away && away.state !== 'ask' ? ' If you said yes to the one away from home, it comes back by itself.' : ''}${isKept || wasAccepted() ? ` Phones that joined ${[isKept && 'by name', wasAccepted() && 'over Tailscale'].filter(Boolean).join(' or ')} stay paired, for up to 90 days unused, until you press Remove.` : ''}` : 'Phones stay paired while the room is off, for up to 90 days unused, until you press Remove.'),
       !isPhone && line('name', 'People who join see your name until you clear it.'),
       isPhone && isOn && ownerName(),
-      controls && isOn && !RENEWS.includes(why) && renewing(),
+      controls && isOn && (state.isHomeWaiting || !RENEWS.includes(why)) && renewing(),
       controls && (isErasing
         ? h('div', { key: 'sure', role: 'group', 'aria-labelledby': 'erase-sure' },
-          h('p', { id: 'erase-sure', class: 'small' }, `The room turns off, and each phone joins again${isPhone ? ', this one too' : ''}.`),
+          h('p', { id: 'erase-sure', class: 'small' }, `The room turns off, and each phone joins again${isPhone ? ', this one too' : ''}.${wasAccepted() ? ' Tailscale keeps its certificate for this computer, and the name stays public.' : ''}`),
           h('div', { class: 'row' },
             press('yes', 'Erase it', () => act('erase', { erase: true }, "Erased. Clear this site's data in each phone's browser too."), { class: 'button remove' }),
             press('no', 'Keep it', () => { isErasing = false; redraw(); }, { id: 'multiplayer-safe' })))
@@ -220,45 +327,134 @@ function createMultiplayer(given) {
     ];
   }
 
-  /** The page that a phone opens: the Brigade page from the Brigade page, where nothing asks for a mic, and else the voice page. */
-  const address = () => (state.link ? `${state.link}${room ? room.path : 'voice'}` : undefined);
+  /**
+   * The page that a phone opens: the Brigade page from the Brigade page, where nothing asks for a mic, and else the voice
+   * page. The join code stands after '#', which the phone's page reads and no request carries.
+   */
+  const joinLink = ({ link, code }) => `${link}${room ? room.path : 'voice'}${code ? `#join=${code}` : ''}`;
 
-  /** The address with the join code after '#', which the phone's page reads and no request carries. */
-  const joinLink = () => (state.code ? `${address()}#join=${state.code}` : address());
-
-  /** Copies the link that joins; the button says so for two seconds. A clipboard that takes nothing leaves the link to select. */
-  async function copy() {
+  /** Copies a text; its button says so for two seconds. A clipboard that takes nothing leaves the text to select. */
+  async function copy(text) {
     try {
-      await navigator.clipboard.writeText(joinLink());
+      await navigator.clipboard.writeText(text);
     } catch {
       return;
     }
-    hasCopied = true;
+    hasCopied = text;
     redraw();
     setTimeout(() => {
-      hasCopied = false;
+      hasCopied = '';
       redraw();
     }, 2000);
   }
 
-  function code() {
-    const link = joinLink();
+  const copier = (what, text) => !inFrame && h('button', { key: 'copy', type: 'button', class: 'text-button', 'aria-label': `${hasCopied === text ? 'Copied' : 'Copy'} ${what}`, onclick: () => copy(text) }, hasCopied === text ? 'Copied' : 'Copy');
+
+  /** A command to take along, whole: its end matters as much as its start. */
+  const command = (key, what, text) => h('div', { key, class: 'address' }, h('code', { key: 'text', class: 'line', translate: 'no' }, text), copier(what, text));
+
+  /** The link to take along, on one line. */
+  const taken = (key, label, text) => h('div', { key, class: 'address' },
+    h('input', {
+      key: 'text', class: 'find', type: 'text', readonly: true, autocomplete: 'off', value: text, translate: 'no', 'aria-label': label,
+      // The whole text at once, for a clipboard that takes nothing from Copy, and for an app's frame, which has no Copy.
+      onfocus: event => event.target.select(), onclick: event => event.target.select(),
+    }),
+    copier('the link', text));
+
+  /** The code to scan, the link and the join code of one way in, with what to know before opening it. */
+  function code(way, says) {
+    const link = joinLink(way);
     if (link !== qrFor) {
       qrFor = link;
       const modules = qrModules(link);
       qr = modules ? { size: modules.length + 8, path: qrPath(modules) } : { size: 0, path: '' };
     }
-    return h('div', { key: 'code', class: 'code' },
+    return h('div', { key: 'code', id: 'multiplayer-step', tabindex: '-1', class: 'code' },
       qr.size > 0 && h('svg', { key: 'qr', viewBox: `0 0 ${qr.size} ${qr.size}`, role: 'img', 'aria-label': 'QR code of the link below', 'shape-rendering': 'crispEdges' }, h('path', { d: qr.path, fill: '#000' })),
-      h('p', { class: 'small' }, 'Scan it, or open the link on the phone. ' + (OWN_SAYS[state.certificate] ?? "Go past the browser's warning only on your home network or its VPN.")),
-      h('div', { class: 'address' },
-        h('input', {
-          key: 'link', class: 'find', type: 'text', readonly: true, autocomplete: 'off', value: link, translate: 'no', 'aria-label': 'The link that joins',
-          // The whole link at once, for a clipboard that takes nothing from Copy, and for an app's frame, which has no Copy.
-          onfocus: event => event.target.select(), onclick: event => event.target.select(),
-        }),
-        !inFrame && h('button', { key: 'copy', type: 'button', class: 'text-button', onclick: copy }, hasCopied ? 'Copied' : 'Copy')),
-      state.code && h('p', { key: 'join-code', class: 'join-code small soft' }, 'Or type the code: ', h('span', { class: 'line', translate: 'no' }, state.code)));
+      h('p', { class: 'small' }, says),
+      taken('link', 'The link that joins', link),
+      way.code && h('p', { key: 'join-code', class: 'join-code small soft' }, 'Or type the code: ', h('span', { class: 'line', translate: 'no' }, way.code)));
+  }
+
+  // --- the two ways in: at home, and away from home over Tailscale (GRIM-505) ---
+
+  const isAwayOpen = () => state.isOn && IS_AWAY_OPEN.includes(state.away?.state) && state.away.link !== undefined;
+  const isHomeOpen = () => state.isOn && !state.why && !state.isHomeWaiting && state.link !== undefined;
+  /** Nobody can join by any way. */
+  const isShut = () => (state.why !== undefined || state.isHomeWaiting) && !isAwayOpen();
+
+  const homeCode = () => code(state, 'Scan it, or open the link on the phone. ' + (OWN_SAYS[state.certificate] ?? "Go past the browser's warning only on your home network or its VPN."));
+
+  /** Why Open at home did not open it, with the press still there. Nothing tries again by itself, and no word of off and on, which would cut the phones on Tailscale. */
+  const notOpenedSays = why => (why === 'moved'
+    ? 'The link at home did not open. This computer may have changed networks. On the one you want to use, press Open at home again.'
+    : WHY[why].replace(/^Nobody can join( yet)?\./, 'The link at home did not open.').replace(' It is asked again every 30 seconds.', ''));
+
+  /** The link at home, or why it is closed: with the other way open, the reason speaks of this link alone. */
+  function atHome() {
+    if (state.isHomeWaiting) return h('div', { key: 'waiting', ...stepAtHome(), class: 'blocked' },
+      h('p', { key: 'why', role: 'status' }, notOpened ? notOpenedSays(notOpened) : 'The link at home is closed since the restart.'),
+      // As beside the switch while it is off (docs/adr/0086): after a restart nobody has said that this network is trusted.
+      state.controls && state.oneNetwork && h('p', { key: 'home-network', id: 'multiplayer-home-network', class: 'small' }, 'This opens it on the network the computer is on now. Do that only on a network you trust.'),
+      state.controls ? press('open-home', 'Open at home', () => change({ home: true }), { 'aria-describedby': state.oneNetwork ? 'multiplayer-home-network' : undefined }) : inBrowser('Open it in your browser', 'Open this page in your browser to open it.'));
+    return state.why ? blocked(state.why) : state.link && homeCode();
+  }
+
+  const outside = (label, href) => h('a', { key: 'outside', class: 'button', href, target: '_blank', rel: 'noreferrer' }, label);
+
+  /** What a Stop leaves: the name is public once it was used. Before a yes there is nothing to say, and some answers do not tell. */
+  const stopSays = () => (wasAccepted()
+    ? "Stopped. The name in this computer's Tailscale links stays public. Phones that joined over Tailscale stay in the list until you press Remove."
+    : ['missing', 'ask'].includes(state.away?.state) ? '' : 'Stopped. If this computer had a Tailscale link, the name in it stays public.');
+
+  /** What stands under a state's words: its next step. */
+  function awaySteps({ state: now, name, enable, command: given }) {
+    const isLate = freshLooks === 0 && !GOES_ON.includes(now) && now !== 'ask';
+    const stop = (label = 'Stop using Tailscale') => press('stop', label, () => change({ away: 'stop' }, stopSays()));
+    return [
+      now === 'ask' && [line('reach', AWAY_COSTS.reach), line('public', AWAY_COSTS.name), line('strict', AWAY_COSTS.strict)],
+      now === 'rights' && given && [
+        command('command', 'the command', given),
+        line('undo-says', AWAY_COSTS.rights),
+        command('undo', 'the command that undoes it', given.replace(/--operator=.*$/, '--operator=')),
+      ],
+      h('div', { key: 'steps', class: 'row' },
+        now === 'ask' && name && press('yes', 'Use this name', () => change({ away: { name } }), { class: 'button main' }),
+        now === 'enable' && enable && outside("Open Tailscale's page", enable),
+        AWAY_PAGES[now] && outside(...AWAY_PAGES[now]),
+        (now === 'refused' || isLate) && press('again', 'Try again', () => change({ away: 'look' })),
+        now === 'ask' || now === 'missing' ? stop('Not now') : stop()),
+    ];
+  }
+
+  function awayFromHome() {
+    const { away } = state;
+    if (isAwayOpen()) return [
+      code(away, AWAY[away.state]),
+      state.controls && isMineAway() && line('cuts-off', 'This phone came over Tailscale, so stopping disconnects it.'),
+      state.controls && h('div', { key: 'stop-row', class: 'row' }, press('stop', 'Stop using Tailscale', () => change({ away: 'stop' }, stopSays()))),
+    ];
+    // An app's frame gets no name, command or consent link, so those three steps are for the browser.
+    const isBare = !state.controls && ['ask', 'enable', 'rights'].includes(away.state);
+    const [before, after] = AWAY[away.state].split('{name}');
+    return h('div', { key: 'away', id: 'multiplayer-step', tabindex: '-1', class: 'blocked step' },
+      h('p', { role: 'status' }, isBare ? 'There is one more step.' : [before, after !== undefined && [h('strong', { key: 'name', translate: 'no' }, away.name ?? 'its Tailscale name'), after]]),
+      state.controls ? awaySteps(away) : away.state !== 'starting' && inBrowser('Set it up in your browser', 'Open this page in your browser to set it up.'));
+  }
+
+  /** The links of the room: the one at home with a press for the other, or both to pick from. The one away from home comes first once it is up, since it works at home too. */
+  function links() {
+    if (!state.away) return [
+      isHomeOpen() && homeCode(),
+      state.why !== 'unsupported' && (state.controls ? press('use-away', 'Use away from home', () => { picked = 'away'; change({ away: 'look' }); }, { id: 'multiplayer-step' }) : inBrowser('Use away from home: set it up in your browser', 'To use it away from home, open this page in your browser.')),
+    ];
+    const shown = picked ?? (isAwayOpen() ? 'away' : 'home');
+    const pick = (way, label) => h('button', { key: way, type: 'button', 'aria-pressed': String(shown === way), onclick: () => { picked = way; turned = ''; redraw(); } }, label);
+    return [
+      h('div', { key: 'ways', class: 'ways', role: 'group', 'aria-label': 'Where the phone is' }, pick('away', 'Away from home'), pick('home', 'At home')),
+      shown === 'away' ? awayFromHome() : atHome(),
+    ];
   }
 
   // The phone of the Joined rows: the same drawn sign as a phone's line in What was said (I34).
@@ -267,12 +463,16 @@ function createMultiplayer(given) {
   /** Who has joined (S4.6): each phone on a row with its person, its own name and Remove. */
   function joinedList(joined) {
     const count = joined.filter(({ isUnsaved }) => isUnsaved !== true).length;
+    // One phone can stand here twice, once for each way it joined, and a lost one is removed in both.
+    const hasAway = joined.some(isAway);
+    // Beside a phone over Tailscale the address is the way at home, unless a name of the owner's own is one too.
+    const isAtHome = way => hasAway && (way === undefined || way === 'address') && !state.hasName && !joined.some(one => one.way === 'name');
     return h('section', { key: 'joined', class: 'joined', 'aria-labelledby': 'joined-title' },
       h('h3', { id: 'joined-title' }, 'Joined', count > 0 && h('span', { class: 'count' }, String(count))),
       joined.length === 0
         ? [
           h('p', { key: 'none', class: 'none small soft' }, 'Nobody yet.'),
-          !isPhone && h('p', { key: 'firewall', class: 'small soft' }, state.oneNetwork
+          !isPhone && isHomeOpen() && h('p', { key: 'firewall', class: 'small soft' }, state.oneNetwork
             ? 'If a Mac asks about Node, allow it. That lets every Node program accept connections.'
             : 'If Windows asks about Node, allow Private networks only.'),
         ]
@@ -282,7 +482,7 @@ function createMultiplayer(given) {
             h('svg', { class: 'icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' }, h('path', { d: PHONE })),
             h('div', { class: 'grow' },
               h('p', { class: 'who' }, h('span', { dir: 'auto' }, person)),
-              h('p', { class: 'small soft device', dir: 'auto' }, phone, room && typeof mark === 'string' && ` (phone ${mark})`, WAYS[way]),
+              h('p', { class: 'small soft device', dir: 'auto' }, phone, room && typeof mark === 'string' && ` (phone ${mark})`, isAtHome(way) ? ', at home' : WAYS[way]),
               isUnsaved === true && h('p', { key: 'unsaved', class: 'small warn', role: 'alert' }, 'Removed, but the list of phones could not be saved. Press Remove again, or this phone can come back.'),
               isYours && h('p', { key: 'yours', id: 'multiplayer-yours', class: 'small' }, 'This is your phone. If you remove it, you have to join again with the new link.')),
             h('button', {
@@ -355,27 +555,29 @@ function createMultiplayer(given) {
       nameSaid && h('p', { key: 'name-said', class: 'note small any warn', role: 'alert' }, nameSaid));
 
   function body() {
-    const { isOn, link, why, joined, oneNetwork } = state;
+    const { isOn, why, joined, oneNetwork, away } = state;
     // A phone stays paired with the room off or blocked, so it can be removed there too.
-    const people = ((isOn && !why) || joined.length > 0) && joinedList(joined);
-    const canShare = isOn && !why && link;
+    const people = ((isOn && !isShut()) || joined.length > 0) && joinedList(joined);
     // Who can join, and what they can do then: before the room is turned on at the computer, and while someone can join.
-    const isWarned = isOn ? !why : !isPhone;
+    const isWarned = isOn ? !isShut() || away !== undefined : !isPhone;
     const caution = isWarned && h('p', { key: 'caution', id: 'multiplayer-caution', class: 'caution' }, 'Anyone with the link can join and do everything you can, commands on the computer included.');
     const alerts = [
-      isOn && why && blocked(why),
+      isOn && !away && (why || state.isHomeWaiting) && atHome(),
       state.notices.map(({ text, next }) => h('div', { key: text, class: 'blocked' }, h('p', { class: 'any' }, text), h('p', { class: 'small any' }, `NEXT: ${next}`))),
       state.isListLost && h('p', { key: 'lost', class: 'blocked' }, 'The list of phones could not be read. Join again on each phone, with the link.'),
     ];
     return [
       h('div', { class: 'pop-head' },
         h('h2', { id: 'multiplayer-title' }, TITLE),
+        turning && h('span', { key: 'turning', class: 'small soft', 'aria-hidden': 'true' }, turning),
+        h('p', { key: 'heard', class: 'pop-heard', role: 'status' }, turning || (isAwayOpen() && (picked ?? 'away') === 'away' ? 'The link away from home is ready.' : turned)),
         h('button', {
-          key: 'switch', type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(isOn), 'aria-labelledby': 'multiplayer-title',
+          key: 'switch', type: 'button', class: 'switch', role: 'switch', 'aria-busy': turning ? 'true' : undefined, 'aria-checked': String(isOn), 'aria-labelledby': 'multiplayer-title',
           'aria-describedby': [isWarned && 'multiplayer-caution', isPhone && isOn && 'multiplayer-off', !isPhone && !isOn && oneNetwork && 'multiplayer-network'].filter(Boolean).join(' ') || undefined,
           'aria-disabled': isLocked() ? 'true' : undefined, onclick: flip,
-        })),
+        }, turning && h('span', { key: 'spinner', class: 'spinner', 'aria-hidden': 'true' }))),
       h('div', { class: 'pop-body' },
+        notTurned && h('p', { key: 'not-turned', class: 'note small any warn', role: 'alert' }, notTurned),
         // On a phone someone is in the room already, so who is there comes before how to share it.
         isPhone ? [
           isOn
@@ -385,7 +587,7 @@ function createMultiplayer(given) {
           alerts,
           people,
           caution,
-          canShare && fold('share', 'Share this room', code),
+          (isHomeOpen() || (isOn && (away || state.controls))) && fold('share', 'Share this room', links),
         ] : [
           caution,
           !isOn && h('p', { key: 'why', class: 'why' }, 'Join from your phone, or with other people.'),
@@ -393,7 +595,7 @@ function createMultiplayer(given) {
           !isOn && oneNetwork && h('p', { key: 'one-network', id: 'multiplayer-network' }, 'Turn it on only on a network you trust, such as your home Wi-Fi.'),
           alerts,
           ownerName(),
-          canShare && code(),
+          isOn && links(),
           people,
         ],
         chatList?.draw(),
@@ -422,7 +624,12 @@ function createMultiplayer(given) {
       onOpen?.();
       isErasing = false;
       folds.clear();
+      picked = undefined;
+      notOpened = undefined;
+      freshLooks = FRESH_LOOKS;
       done = '';
+      turned = '';
+      notTurned = '';
       chatList?.opened();
       redraw();
       look();

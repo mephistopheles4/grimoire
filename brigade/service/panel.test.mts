@@ -179,19 +179,21 @@ test('claim 2: the page is one document whose policy names its own script and st
   const hashOf = (element: string) => createHash('sha256').update(new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(page.text)![1]).digest('base64');
   assert.equal(policy, `default-src 'none'; script-src 'sha256-${hashOf('script')}'; style-src 'sha256-${hashOf('style')}'; require-trusted-types-for 'script';`);
   // The addresses that are there: what a link may start with (any https address since GRIM-288), and the name of SVG's
-  // elements. Nothing is loaded from them, and no host is named.
+  // elements. Nothing is loaded from them. The one host named is Tailscale's: its pages that the phone room's popup links to,
+  // and what its consent link has to start with (GRIM-505).
   // The ext-apps App class's build stands first in the script, as the package has it (GRIM-518); the rest is the panel's own.
   // The Markdown lexer stands after it (GRIM-569).
   // The QR code's package stands last of the three (GRIM-724).
   const library = `${appLibrary(deps.dir)}${markdownLibrary(deps.dir)}${qrPackage(deps.dir)}\n`;
   assert.ok(page.text.includes(`<script>${library}`));
   const own = page.text.replace(library, '');
-  assert.deepEqual([...new Set(own.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://']);
+  assert.deepEqual([...new Set(own.match(/https?:[^'"\s)]*/g))].sort(), ['http://www.w3.org/2000/svg', 'https:', 'https://', 'https://login.tailscale.com/', 'https://login.tailscale.com/admin/machines', 'https://tailscale.com/download']);
   assert.doesNotMatch(own, /\{\{|\r|\ssrc=|@import|url\(/);
   assert.doesNotMatch(library, /\{\{\w+\}\}|\r/, 'no mark of the page stands in the build');
   // 200 KiB since the page has the phone room's popup, 26 KiB with its style (GRIM-712), and 4 more with the words for the owner's own name (GRIM-792).
   // 208 KiB since an idle card says what it waits on (GRIM-840); it had under 100 characters left of its 204.
-  assert.ok(own.length < 208 * 1024, `the page's own part is ${own.length} characters`);
+  // 224 KiB since the popup has the way in over Tailscale, with the words of its 16 states (GRIM-505).
+  assert.ok(own.length < 224 * 1024, `the page's own part is ${own.length} characters`);
   // No translation service of the app reads the page or what the owner types in it (GRIM-540, DESIGN.md M5).
   assert.match(page.text, /<html[^>]*\btranslate="no"/);
   delete process.env.BRIGADE_PANEL_HTML;
