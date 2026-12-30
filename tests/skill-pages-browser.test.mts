@@ -1208,9 +1208,10 @@ test('a self-contained page of 760 KB runs whole in the browser: read, act and a
   assert.match((await ask('skill_page_act', { op: 'fill', label: 'More', value: 'x' })).content[0].text, /^Refused: That control is not a text input\.\nNEXT: /);
 
   await tab.click('#send');
-  assert.match((await ask('skill_page_wait')).content[0].text, /\nname=Ada filler=778240\n<\/skill_page_data>$/);
+  // The click returns before the service has the send, and an agent that already waits would get it at once: then the page says that it was sent.
   await waitFor(async () => (await noticeOf(tab)) === WAITS, 'the page says that its send waits, for no pane was there');
   assert.equal(await tab.js('window.__sent'), false);
+  assert.match((await ask('skill_page_wait')).content[0].text, /\nname=Ada filler=778240\n<\/skill_page_data>$/);
 
   await systemIs(tab, 'dark');
   await reload(tab);
