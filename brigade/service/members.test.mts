@@ -50,7 +50,7 @@ type MembersOptions = Parameters<typeof openMembers>[0];
 type ServiceOptions = Parameters<typeof startService>[0];
 /** What a mod's `status` call holds for the panel in a browser, and for its pane. */
 type BrowserInput = { [Name in 'open' | 'seat' | 'listen' | 'move' | 'leave' | 'state']?: unknown };
-type PaneInput = { [Name in 'key' | 'waiting' | 'report' | 'look' | 'renew']?: unknown };
+type PaneInput = { [Name in 'key' | 'waiting' | 'report' | 'look' | 'renew' | 'stopped']?: unknown };
 /** What a call carries beside its name and arguments. */
 type Beside = { _meta?: object };
 type Processes = MembersOptions['processes'];
