@@ -116,12 +116,8 @@ function reviewOf(lead: string, writer: string, log: LeadState['log'] | undefine
   return { logs, states: withLeadFlags(mergeMarks([marks], Date.now()), logs, lead) }
 }
 
-/** A reported lead as the panel's list has it. */
-export function listed({ session, name, at }: Report): Listed {
-  const words = oneLine(name, 80)
-  const id = session.slice(0, 8)
-  return { lead: session, label: words ? `${words} (${id})` : id, updatedAt: at }
-}
+/** A reported lead as the panel's list has it, with the folder of the connection it came on. */
+export const listed = ({ session, at }: Report, { folder }: Caller): Listed => ({ lead: session, updatedAt: at, app: 'claude-code', ...(folder !== undefined && { folder }) })
 
 export function openReports({ members, pullRequests, sessions, repositoryOf = repositoryAt }: { sessions?: Pick<Sessions, 'look' | 'first'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins' | 'terminal' | 'isInVoiceRoom'>; pullRequests: Pick<PullRequests, 'look'> & Partial<Pick<PullRequests, 'watched'>>; repositoryOf?: typeof repositoryAt }): Reports {
   const reports = new Map<Caller, Report>()

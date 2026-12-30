@@ -917,6 +917,7 @@ export type SessionRow = {
   jobId?: string
   waitingFor?: string
   updatedAt?: number
+  startedAt?: number
 }
 
 // The shapes the fields keep: a Desktop id as the link route takes it, a job
@@ -929,7 +930,7 @@ const WAITING_REASONS: ReadonlySet<string> = new Set(['permission prompt', 'inpu
 /** One of the engine's session files, `<config>/sessions/<pid>.json`, as a
  *  row: the name, the status (`?` while a new session has none yet), the
  *  session id and the folder, and for matching and grouping the Desktop id,
- *  job id, background state, waiting reason and update time. Every other
+ *  job id, background state, waiting reason, update time and start. Every other
  *  field the engine writes there (its messaging socket, bridge id, process
  *  start, former names) is never taken. A file that is not one JSON object,
  *  or has no name of at most 300 characters or no session id of the engine's
@@ -952,6 +953,7 @@ export function sessionRow(text: string): SessionRow | undefined {
   if (typeof r.jobId === 'string' && JOB_ID.test(r.jobId)) row.jobId = r.jobId
   if (typeof r.waitingFor === 'string' && WAITING_REASONS.has(r.waitingFor)) row.waitingFor = r.waitingFor
   if (typeof r.statusUpdatedAt === 'number' && Number.isFinite(r.statusUpdatedAt)) row.updatedAt = r.statusUpdatedAt
+  if (typeof r.startedAt === 'number' && Number.isFinite(r.startedAt)) row.startedAt = r.startedAt
   return row
 }
 

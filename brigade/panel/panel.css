@@ -119,9 +119,8 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .whole h2 { margin-bottom: 6px; font-size: 15px; font-weight: 600; }
 .whole p + p { margin-top: 10px; }
 .whole ul { margin-top: 12px; }
-.pick { display: flex; align-items: baseline; gap: 10px; width: 100%; min-height: var(--tall); padding: 10px 4px; border: 0; background: none; text-align: left; }
+.pick { display: grid; gap: 1px; width: 100%; min-height: var(--tall); padding: 10px 4px; border: 0; background: none; text-align: left; }
 .pick:hover { background: var(--raised); }
-.pick .age { min-width: 24px; text-align: right; }
 
 /* The page while it stands in the chat. There it is as high as what is in it. */
 #panel:has(.in-chat) { min-height: 0; }

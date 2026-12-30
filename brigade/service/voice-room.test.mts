@@ -279,9 +279,9 @@ test('GRIM-749 claims 12, 14 and 16: the page of the chat that holds voice lists
   await start(roomChat, 'worker');
   harness.members.get('worker')!.events.state('idle');
   const worker = recordOf('worker').id;
-  const lead = { id, what: `lead ${id.slice(0, 8)}`, app: 'claude-code' };
-  const member = { id: worker, what: 'worker', app: 'claude-code' };
-  const wispy = { name: 'Wisp', app: 'claude-code', what: 'this chat' };
+  const lead = { id, app: 'claude-code', folder: 'repo', shortId: id.slice(0, 8) };
+  const member = { id: worker, app: 'claude-code', title: 'worker', folder: 'repo' };
+  const wispy = { name: 'Wisp', app: 'claude-code', isRoom: true, folder: 'repo', shortId: A.slice(0, 8) };
   assert.deepEqual(await chats(), { data: { chats: [wispy], canJoin: [lead, member] } });
   for (const add of [own, 'worker', '', 'f'.repeat(32)]) assert.deepEqual(await chats({ add }), { refused: voiceListRefusal('not-listed') }, add);
   assert.deepEqual(listener.got, [], 'no such press reached the listener');
@@ -291,7 +291,7 @@ test('GRIM-749 claims 12, 14 and 16: the page of the chat that holds voice lists
   assert.deepEqual(await chats({ add: id }), { refused: voiceListRefusal('not-listed') }, 'one that is in');
   // The listener writes who is in.
   writeFileSync(join(home, '.grimoire', 'incantation', 'run', 'joined'), JSON.stringify({ stamp: Date.now(), chats: [{ chat: id, name: 'Chef', app: 'claude-code', is: 'busy' }, { chat: worker, name: 'Preston', app: 'claude-code' }] }));
-  assert.deepEqual(await chats(), { data: { chats: [wispy, { name: 'Chef', app: 'claude-code', is: 'busy', what: lead.what }, { name: 'Preston', app: 'claude-code', what: 'worker' }], canJoin: [] } });
+  assert.deepEqual(await chats(), { data: { chats: [wispy, { name: 'Chef', app: 'claude-code', is: 'busy', folder: 'repo', shortId: lead.shortId }, { name: 'Preston', app: 'claude-code', title: 'worker', folder: 'repo' }], canJoin: [] } });
 });
 
 // Holds incantation C129.
@@ -332,11 +332,11 @@ test('GRIM-749 claim 12: two leads of one name show the start of their ids too',
     const all = (await askService(at, A)() as RoomList).canJoin.filter(({ id }) => ids.includes(id));
     return all.length === 2 && all;
   }, 'both can join');
-  assert.deepEqual(listed.map(({ id, what }) => [id, what]).sort(), ids.map(id => [id, `lead owl (${id.slice(0, 8)})`]).sort());
+  assert.deepEqual(listed.map(({ id, title, shortId }) => [id, title, shortId]).sort(), ids.map(id => [id, 'owl', id.slice(0, 8)]).sort());
   // With one of them in the room, both still do.
-  const { canJoin, what } = await askService(at, A)(first.id) as RoomList;
-  assert.equal(what![first.id], `lead owl (${first.id.slice(0, 8)})`);
-  assert.equal(canJoin.find(({ id }) => id === second.id)!.what, `lead owl (${second.id.slice(0, 8)})`);
+  const { canJoin, facts } = await askService(at, A)(first.id) as RoomList;
+  assert.equal(facts[first.id]!.shortId, first.id.slice(0, 8));
+  assert.equal(canJoin.find(({ id }) => id === second.id)!.shortId, second.id.slice(0, 8));
 });
 
 // Holds incantation C130.

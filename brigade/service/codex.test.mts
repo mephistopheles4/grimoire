@@ -406,8 +406,11 @@ test("a Codex chat is in no other app's list of leads to pick from, and can't be
   const early = await app();
   await early.call('read_autonomy', {}, ofChat(B.replace(/b$/, 'e')));
   assert.equal(await said(early.press('panel_set_autonomy', { level: 2 }, ofPage(B.replace(/b$/, 'e')))), 'ok');
-  const unnamed = async (args: object) => other.ask('tools/call', { name: 'panel_snapshot', arguments: args });
-  assert.deepEqual((await unnamed({})).structuredContent.leads.map((one: any) => one.lead), [C]);
+  const unnamed = async (args: object, _meta?: object) => other.ask('tools/call', { ...(_meta && { _meta }), name: 'panel_snapshot', arguments: args });
+  const [row] = (await unnamed({})).structuredContent.leads;
+  assert.deepEqual([row.lead, typeof row.activeAt], [C, 'number']);
+  // Holds brigade-service C202: a call with a mark of the model's gets no more than which leads there are.
+  assert.deepEqual(Object.keys((await unnamed({}, { callId: 'call_1' })).structuredContent.leads[0]).sort(), ['folder', 'lead', 'updatedAt']);
   assert.equal(whyOf((await unnamed({ lead: A })).content[0].text), `Refused: ${PANEL_REFUSALS.lead}.`);
 });
 

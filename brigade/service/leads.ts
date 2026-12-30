@@ -5,7 +5,7 @@
 // Nothing here is pruned but a decision archive's entries the owner read and did not flag (brigade-panel C10).
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   addMarks, appendEntry, archiveMove, changedTodos, checkArchive, checkAsk, checkInput, checkLog, checkMarks, dropsLiveMark, emptyLog, endsAtManual, GOAL_MAX, leadFlagKeys, LEVEL_NAMES,
   LEVEL_REPLIES, logAnswer, mapInput, markAllSet, markKey, MAX_ARCHIVE_BYTES, MAX_LOG_BYTES, MAX_MARKS_BYTES, mergeMarks, openWaitIds, guestEntry, ownerEntry, paneEntry, pruneArchive,
@@ -63,8 +63,8 @@ export type Meta = {
   updatedAt: number
 }
 
-/** One lead in a list, with a name to choose it by. A lead gives itself that name, so its id is in it too. */
-export type Listed = { lead: string; label: string; updatedAt: number }
+/** One lead in a list, with what ./chat-names.ts needs to name it. The folder is a path, and no page gets it. */
+export type Listed = { lead: string; updatedAt: number; app?: App; folder?: string }
 
 export type Leads = {
   /** The leads there are files of, the last changed first. Codex chats are left out: the panel that picks from these is another app's. */
@@ -312,11 +312,10 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
     const named = leads.map(lead => ({ lead, known: meta(lead) }))
     const newest = named.sort((a, b) => (b.known?.updatedAt ?? 0) - (a.known?.updatedAt ?? 0)).slice(0, MAX_LISTED)
     return newest.map(({ lead, known }) => {
-      const list = roster(lead)
-      const title = known?.title ?? (known?.workspace && basename(known.workspace)) ?? ('value' in list ? list.value?.cards[0]?.title : undefined)
-      const id = lead.slice(0, 8)
-      const name = oneLine(title ?? '', MAX_TITLE)
-      return { lead, label: name ? `${name} (${id})` : id, updatedAt: known?.updatedAt ?? 0 }
+      const who = callers.get(lead)?.at(-1)
+      const app = who?.host ?? known?.host
+      const folder = known?.workspace ?? who?.folder
+      return { lead, updatedAt: known?.updatedAt ?? 0, ...(app && { app }), ...(folder !== undefined && { folder }) }
     })
   }
 

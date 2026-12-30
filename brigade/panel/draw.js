@@ -93,6 +93,24 @@ function drawing(motion) {
     return { count: kids.length / 2, kids: [...kids, text.slice(at)] };
   }
 
-  return { h, fill, showHidden };
+  /** How long ago a time was, in words. A clock that is behind the computer's gives no time ahead. */
+  function agoText(at, now) {
+    const minutes = Math.floor((now - at) / 60000);
+    if (minutes < 1) return 'just now';
+    return minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.floor(minutes / 60)} h ago` : `${Math.floor(minutes / 1440)} d ago`;
+  }
+  /**
+   * The two lines of a chat on a list (GRIM-858), from what ../service/chat-names.ts gives: its title, and then `before`, its
+   * folder, when it was last active and, where another row reads the same, the start of its id.
+   */
+  function chatLines({ title, folder, activeAt, startedAt, isWorking, shortId }, before = []) {
+    const isTitled = typeof title === 'string' && title !== '';
+    const began = Number.isFinite(startedAt) && `started ${agoText(startedAt, Date.now())}`;
+    const active = Number.isFinite(activeAt) && agoText(activeAt, Date.now());
+    const when = isWorking === true ? 'working now' : isTitled ? active || began : began || active;
+    return { title: isTitled ? title : 'Untitled chat', says: [...before, folder, when, shortId].filter(one => typeof one === 'string' && one !== '').join(' · ') };
+  }
+
+  return { h, fill, showHidden, chatLines };
 }
 

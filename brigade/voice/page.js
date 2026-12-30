@@ -22,7 +22,7 @@
 
   const key = JSON.parse(document.getElementById('page-key').textContent);
   const host = connectHost({ name: 'incantation', inputs: { key }, isVouched: true, keepsSignIn: true });
-  const { h, fill, showHidden } = drawing();
+  const { h, fill, showHidden, chatLines } = drawing();
   const root = document.getElementById('page');
   const live = document.getElementById('live');
   const canvas = document.getElementById('creature');
@@ -39,7 +39,7 @@
   const chatIs = is => Object.hasOwn(CHAT_IS, is ?? '') && CHAT_IS[is];
   // Multiplayer voice: on every page whose script has it, a phone's included (docs/spec/incantation/03-modules.md).
   multi = typeof createMultiplayer === 'function'
-    ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); }, isPhone: !!host.hasDoor, chatList: popup => createChatList({ ...popup, h, isVoiceOn: () => view?.state === 'on', appName: app => apps.nameOf(app), chatIs }), ...(!isBrowser && { inFrame: true, popOut: () => popOutOfFrame(), isLive: () => view?.multiplayer === true }) })
+    ? createMultiplayer({ h, fill, call: host.call, render: () => render(), onOpen: () => wisp?.close(), wisp: () => view?.wisp, onWisp: next => { if (view && next) view = { ...view, wisp: next }; wisp?.sync(next); }, isPhone: !!host.hasDoor, chatList: popup => createChatList({ ...popup, h, showHidden, chatLines, isVoiceOn: () => view?.state === 'on', appName: app => apps.nameOf(app), chatIs }), ...(!isBrowser && { inFrame: true, popOut: () => popOutOfFrame(), isLive: () => view?.multiplayer === true }) })
     : undefined;
   // The setup wizard (incantation C57): on every PC page whose script has it, never on a phone's.
   const setup = typeof createSetupWizard === 'function'
@@ -770,9 +770,15 @@
   /** The chats that voice can start in, for a page that knows none: the person picks one (incantation C173, C175). */
   const chatRows = () => [
     // The summary of the setup has these rows with no picker around them, so they say it there.
-    (view.chats ?? []).length === 0 ? h('p', { key: 'no-chat' }, 'No chat is open. Start one in Claude Code; it shows up here.') : h('ul', { key: 'chats', class: 'chat-rows', role: 'list' }, (view.chats ?? []).map(({ chat, name }) => h('li', { key: `chat ${chat}` },
-      h('span', { class: 'name' }, showHidden(name).kids),
-      button('Start listening', () => start(chat), { key: `start ${chat}`, off: !isStill() || busy.has('start'), look: 'button chat-start', 'data-chat': chat, 'aria-label': `Start listening in ${name}` })))),
+    (view.chats ?? []).length === 0 ? h('p', { key: 'no-chat' }, 'No chat is open. Start one in Claude Code; it shows up here.') : h('ul', { key: 'chats', class: 'chat-rows', role: 'list' }, (view.chats ?? []).map(one => {
+      const { chat } = one;
+      const { title, says } = chatLines(one);
+      return h('li', { key: `chat ${chat}` },
+        h('div', { class: 'grow' },
+          h('p', { class: 'name clip' }, showHidden(title).kids),
+          says && h('p', { key: 'says', class: 'small soft any' }, showHidden(says).kids)),
+        button('Start listening', () => start(chat), { key: `start ${chat}`, off: !isStill() || busy.has('start'), look: 'button chat-start', 'data-chat': chat, 'aria-label': `Start listening in ${title}` }));
+    })),
     noteAt('start'),
   ];
   async function signOut() {

@@ -377,7 +377,7 @@ joins hears the others live and sees what was said, and what they say goes to yo
 model's provider as text.
 
 **Away from home** there are two ways. With Tailscale on the computer and the phone, press **Use away from home** in
-the popup: there is no router to set up and no certificate warning, and the way at home stays as it is.
+the popup: there is no router to set up and no certificate warning, and one link works at home and away. The home link stays, behind **Someone here without Tailscale?**
 [Brigade on your phone, away from home](../../docs/phone-away-from-home.md) has the steps, what it makes public and how to stop. It has been tried once, from Windows with an Android phone. The other way
 is a VPN into your home network, if you have one.
 

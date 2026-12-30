@@ -31,7 +31,7 @@ import type { HeldFor } from './holds.ts'
 import type { Notice } from './phone-own-name.ts'
 import { lookOf, madeBy, metaFor } from './hosts.ts'
 import { goalFor, isClaudeThatDraws, isLevel, isOfModel, panelAppOf } from './leads.ts'
-import type { Checked, Leads } from './leads.ts'
+import type { Checked, Leads, Listed } from './leads.ts'
 import { openLeadView } from './lead-view.ts'
 import { guestOf, OPEN_TERMINAL, OWNER_ENTRY, TAKE_BACK } from './members.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
@@ -43,6 +43,7 @@ import { countsOf, entriesOf, entryFields, ownSlug, requestFields, requestsOf, v
 import type { Sources } from './panel-view.ts'
 import type { Presser } from './phone-store.ts'
 import type { PullRequests } from './pulls.ts'
+import type { ChatNames } from './chat-names.ts'
 import { listed } from './reports.ts'
 import type { Reports } from './reports.ts'
 import type { SeatLead, Seats } from './seats.ts'
@@ -172,12 +173,12 @@ export type Asker = {
   isUnseated?: true
 }
 
-type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane' | 'isByKey'>; /** What to say of the port beside a page that opened. */ portSays?(): string | undefined; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled' | 'newest'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }>; /** What a page says of the phone room with its popup closed: that the app on the phone stops soon, or has. */ roomNotices?(): Notice[] }
+type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; /** What the pages call each lead's chat. */ names: Pick<ChatNames, 'of'>; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane' | 'isByKey'>; /** What to say of the port beside a page that opened. */ portSays?(): string | undefined; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled' | 'newest'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }>; /** What a page says of the phone room with its popup closed: that the app on the phone stops soon, or has. */ roomNotices?(): Notice[] }
 
 /** The act as the mod gets it: a guest's under their name. */
 const byGuest = (act: PressAct, guest: string | undefined): PressAct | GuestAct => (guest === undefined ? act : { act: 'guest', guest, press: act })
 
-export function openPanel({ folder, depsDir, markdown, leads, members, pullRequests, usage, web, opener, seats, reports, wakes, room, roomNotices = () => [], portSays = () => undefined }: Parts): Panel {
+export function openPanel({ folder, depsDir, markdown, leads, names, members, pullRequests, usage, web, opener, seats, reports, wakes, room, roomNotices = () => [], portSays = () => undefined }: Parts): Panel {
   /** Made at the first reading: it carries the App class's build from the deps folder. */
   let page: string | undefined
   const files = openFiles(folder)
@@ -361,7 +362,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
         return snapshot(asker, args, {
           fallbackMode,
           ...(isModel ? {} : ofRoom()),
-          ...(there || from.lead === undefined ? { leads: there ?? [] } : {
+          ...(there || from.lead === undefined ? { leads: named(there ?? [], isModel) } : {
             canWake: true,
             ...(web.canOpen() ? { canOpenBrowser: true } : {}),
             ...(pageOf(who.host)?.needsCode ? { sentence: panelSentenceOf(codeOf(from.lead)), linePrefix: ownerLineOf(codeOf(from.lead)) } : {}),
@@ -455,7 +456,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
   const unseated = () => reports.newest().filter(({ report: { session } }) => !leads.callerOf(session) && !seats.of(session))
   const leadsFor = (page: object) =>
     web.isByKey(page)
-      ? [...liveLeads(), ...unseated().map(({ report }) => ({ ...listed(report), harness: APPS['claude-code'].name }))].sort((a, b) => b.updatedAt - a.updatedAt)
+      ? [...liveLeads(), ...unseated().map(({ report, who }) => ({ ...listed(report, who), harness: APPS['claude-code'].name }))].sort((a, b) => b.updatedAt - a.updatedAt)
       : liveLeads()
 
   function browserAsker(lead: string, asked: Asked, presser: Presser, page?: object): Asker | undefined {
@@ -488,7 +489,7 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
         const asker = askerNow()
         if (args.lead !== undefined && !asker) return { refused: PANEL_REFUSALS.lead }
         // The page in Claude Desktop's Browser pane shows its pop-out sign (docs/security/brigade.md, "The Brigade panel in a browser").
-        const given = snapshot(asker, args, { fallbackMode: true, leads: leadsFor(page), ...ofRoom(), ...(web.isInPane(page) ? { inPane: true } : {}) })
+        const given = snapshot(asker, args, { fallbackMode: true, leads: named(leadsFor(page)), ...ofRoom(), ...(web.isInPane(page) ? { inPane: true } : {}) })
         if (asker && web.isInPane(page) && 'data' in given) linksInPane.set(page, new Map(linksInPane.get(page)).set(lead, linksOf(given.data as View)))
         return given
       })
@@ -559,6 +560,20 @@ export function openPanel({ folder, depsDir, markdown, leads, members, pullReque
     const came = await seat.press(byGuest({ act: 'say', line: guest === undefined ? line : `${guestPressed(guest)}${line}` }, guest), signal)
     if (!came) return tell('silent')
     return tell('value' in came ? (came.value === 'waiting' ? 'waiting' : 'taken') : came.error === SEAT_REFUSALS.unheard ? 'unheard' : 'refused')
+  }
+
+  /**
+   * The rows of a list of leads as a page draws them: each with its chat's title, folder and times, and no path. A model that
+   * looks gets no title and no time: they are of the owner's other chats (docs/security/brigade.md).
+   */
+  const named = (rows: (Listed & { harness?: string })[], isModel = false) => {
+    const facts = names.of(rows.map(({ lead, app, folder }) => ({ session: lead, ...(app && { app }), ...(folder !== undefined && { folder }) })))
+    return rows.map(({ lead, updatedAt, harness, app }, n) => {
+      const { folder, ...more } = facts[n]!
+      // Only Claude Code says when a chat was last active. Of another app's lead it is known when its own files last changed.
+      const activeAt = more.activeAt ?? (app !== 'claude-code' && updatedAt > 0 ? updatedAt : undefined)
+      return { lead, updatedAt, ...(harness !== undefined && { harness }), ...(folder !== undefined && { folder }), ...(!isModel && { ...more, ...(activeAt !== undefined && { activeAt }) }) }
+    })
   }
 
   const liveLeads = () =>

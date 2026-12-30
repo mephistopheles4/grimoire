@@ -22,6 +22,7 @@ import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { OTHER_VERSION, VIEW_SCHEMA } from '../brigade/view-shape.mjs';
 import type { MemberAct, View, ViewCard, ViewDecisions, ViewGraph, ViewHeader, ViewMember, ViewOwnerEntry, ViewPlan, ViewRejoin, ViewRequest, ViewRow } from '../brigade/view-shape.mjs';
 import { cardLook } from '../brigade/view-model.mjs';
+import type { ChatFacts } from '../brigade/service/chat-names.ts';
 import { comes, untilEnded } from '../brigade/service/wait.mts';
 import { TOOLS_FOR } from '../brigade/service/panel-tools.ts';
 import { MIC_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
@@ -36,7 +37,7 @@ const script = scriptOf(panelPage(deps.dir));
 const browserScript = scriptOf(browserPanelPages(deps.dir).page.html);
 
 /** One of the leads that a browser's page picks from. */
-type Lead = { lead: string; label: string; updatedAt: number; harness?: string };
+type Lead = { lead: string; updatedAt: number; harness?: string } & ChatFacts;
 /** What the service answers a page: the view, and what it says beside it. */
 type Snapshot = View & {
   fallbackMode: boolean; activeLead: string | null; linearSlug: string | null; leads?: Lead[]; mic?: Mic | null;
@@ -702,7 +703,7 @@ test('claim 12: when the card changes, its question closes and nothing is sent',
 });
 
 test('claim 12: where nothing can be sent, the line is there to copy and there is no Send it', async () => {
-  const leads = [{ lead: LEAD, label: 'harbour (1f3c9a2b)', updatedAt: 0 }];
+  const leads = [{ lead: LEAD, title: 'Tide tables', updatedAt: 0 }];
   for (const [changes, options] of [[{ fallbackMode: true, leads }, {}], [{}, { abilities: {} }]] satisfies [Partial<Snapshot>, PageOptions][]) {
     const { app, press, seen, find } = await openPage({ cards: [merges('crane-hours')], ...changes }, options);
     await mergeOn({ press });
@@ -934,7 +935,7 @@ test('claim 7: a lower level is told to the lead in one fixed line, and a higher
 });
 
 test('claim 7: when the lead could not be told, a warning with the line stays until the owner told it', async () => {
-  const leads = [{ lead: LEAD, label: 'harbour (1f3c9a2b)', updatedAt: 0 }];
+  const leads = [{ lead: LEAD, title: 'Tide tables', updatedAt: 0 }];
   const ways = [[{}, {}, app => (app.takes = () => ({ isError: true }))], [{}, { abilities: {} }, () => {}], [{ fallbackMode: true, leads }, {}, () => {}], [{}, {}, app => app.holds.add('ui/message')]] satisfies [Partial<Snapshot>, PageOptions, (app: Page['app']) => unknown][];
   for (const [changes, options, spoil] of ways) {
     const opened = await openPage(changes, options);
@@ -954,7 +955,7 @@ test('claim 7: when the lead could not be told, a warning with the line stays un
 
 test('claim 7: nothing is sent while another lead\'s first answer is under way, and the first lead\'s warning stays', async () => {
   const other = `77d0be41${LEAD.slice(8)}`;
-  const leads = [LEAD, other].map(lead => ({ lead, label: lead, updatedAt: 0 }));
+  const leads = [LEAD, other].map(lead => ({ lead, updatedAt: 0 }));
   const opened = await openPage({ fallbackMode: true, leads });
   const { app, root, press } = opened;
   levels(opened, 2);
@@ -1176,15 +1177,15 @@ test('C182: what stops the app on the phone stands at the top of the page with t
   assert.deepEqual(lines(opened), [], 'it goes with its cause');
   const none = { activeLead: null, pullRequests: null, decisions: null, autonomy: null, roomNotices: [{ text, next }] } as unknown as Partial<Snapshot>;
   assert.deepEqual(lines(await openPage({ fallbackMode: true, leads: [], ...none })), [`${text}NEXT: ${next}`]);
-  const two = [LEAD, `77d0be41${LEAD.slice(8)}`].map(lead => ({ lead, label: 'harbour', updatedAt: 0 }));
+  const two = [LEAD, `77d0be41${LEAD.slice(8)}`].map(lead => ({ lead, title: 'Tide tables', updatedAt: 0 }));
   assert.deepEqual(lines(await openPage({ fallbackMode: true, leads: two, ...none })), [`${text}NEXT: ${next}`]);
 });
 
 // --- whose panel it is ---
 
-test('L1 to L5: without a conversation the owner picks a lead by its whole short id, and one that leaves brings the picker back', async () => {
+test('L1 to L5: without a conversation the owner picks a lead by its title, and one that leaves brings the picker back', async () => {
   const other = `77d0be41${LEAD.slice(8)}`;
-  const leads = [{ lead: LEAD, label: 'harbour (1f3c9a2b)', updatedAt: 0 }, { lead: other, label: `${'long '.repeat(40)}(77d0be41)`, updatedAt: 0 }];
+  const leads = [{ lead: LEAD, title: 'Tide tables', folder: 'harbour', harness: 'Codex', updatedAt: 0 }, { lead: other, title: 'long '.repeat(40), folder: 'harbour', harness: 'Codex', updatedAt: 0 }];
   const { app, snapshot, root, seen, press, type, passed } = await openPage();
   app.tools.panel_snapshot = ({ lead }: { lead?: string }) => {
     if (lead === undefined) return { ...snapshot, fallbackMode: true, leads, activeLead: null, pullRequests: null, decisions: null, autonomy: null };
@@ -1192,11 +1193,11 @@ test('L1 to L5: without a conversation the owner picks a lead by its whole short
   };
   await passed(2500);
   assert.match(seen(), /^Which lead\?/);
-  assert.deepEqual(root.querySelectorAll('.id').map((node: any) => node.textContent), ['1f3c9a2b', '77d0be41']);
+  assert.ok(!/1f3c9a2b|77d0be41/.test(seen()), 'no id where the titles differ');
   const pick = root.querySelectorAll('.pick')[1];
   pick.onclick({ detail: 1 });
   await settle();
-  assert.match(seen(), /77d0be41Change/);
+  assert.match(seen(), /^(long ){40}Codex · harbourChange/);
   await press('level-3');
   await type('goal', 'for the second lead');
   leads.pop();
@@ -1204,7 +1205,7 @@ test('L1 to L5: without a conversation the owner picks a lead by its whole short
   assert.match(seen(), /^Which lead\?/, 'also with one lead left');
   root.querySelectorAll('.pick')[0].onclick({ detail: 1 });
   await settle();
-  assert.match(seen(), /harbour1f3c9a2bChange/);
+  assert.match(seen(), /^Tide tablesCodex · harbourChange/);
   assert.doesNotMatch(seen(), /Goal for Turbo/, 'nothing typed for one lead is there for another');
   assert.ok(app.calls.at(-1).lead === LEAD);
 });
@@ -1859,7 +1860,7 @@ test('GRIM-240: the browser opens each Antigravity quota group separately', asyn
 // Holds brigade-panel C180.
 test('U1 to U6: the plan usage shows the fuller limit, opens on a press with both and their pace, and is not there without figures', async () => {
   // A lead was picked, and the choice is still of no lead.
-  const leads = [LEAD, `77d0be41${LEAD.slice(8)}`].map(lead => ({ lead, label: lead, updatedAt: 0 }));
+  const leads = [LEAD, `77d0be41${LEAD.slice(8)}`].map(lead => ({ lead, updatedAt: 0 }));
   const { snapshot, seen, root, page, press, passed, app, callsOf } = await openPage({ usage: [plan()], fallbackMode: true, leads });
   app.tools.panel_snapshot = ({ lead }: { lead?: string }) => ({ ...snapshot, activeLead: lead ?? null });
   await press('Change');
@@ -2393,8 +2394,8 @@ test('E3: when the first question is refused, the page says why', async () => {
 
 const OTHER = `77d0be41${LEAD.slice(8)}`;
 const LIVE = [
-  { lead: LEAD, label: 'harbour (1f3c9a2b)', updatedAt: Date.parse('2026-12-03T14:00:00Z'), harness: 'Antigravity' },
-  { lead: OTHER, label: '77d0be41', updatedAt: 0, harness: 'Codex' },
+  { lead: LEAD, title: 'Tide tables', folder: 'harbour', updatedAt: 0, activeAt: Date.parse('2026-12-03T14:00:00Z'), harness: 'Antigravity' },
+  { lead: OTHER, updatedAt: 0, harness: 'Codex' },
 ];
 const ENDED = /^This page has ended\.To go on, open the panel again from your lead\.$/;
 
@@ -2462,9 +2463,9 @@ test('GRIM-850: opened by its key, with one lead live, the app lists it and asks
   assert.deepEqual(again.app.calls.filter(({ tool }: { tool: string }) => tool !== 'panel_snapshot'), []);
   // The pick, and from then on the tab goes back to it.
   await pickFirst(again);
-  assert.match(again.seen(), /^harbour/);
+  assert.match(again.seen(), /^Tide tables/);
   const third = await openApp({ leads: [LIVE[0]!] }, { kept, trail });
-  assert.match(third.seen(), /^harbour/);
+  assert.match(third.seen(), /^Tide tables/);
 });
 
 // Holds brigade-panel C190, brigade-panel C192.
@@ -2479,7 +2480,7 @@ test('GRIM-850: a tab with a made-up code shows no lead and sends no key, and on
   await held.passed(3000);
   assert.match(held.seen(), /^Which lead\?/);
   const linked = await openInBrowser({ leads: [LIVE[0]!] }, undefined, { isOnKeptPort: true });
-  assert.match(linked.seen(), /^harbour/);
+  assert.match(linked.seen(), /^Tide tables/);
 });
 
 // --- the page on Brigade's kept port (ADR 0103) ---
@@ -2615,13 +2616,13 @@ test('GRIM-850: with the service gone the app says when it starts, goes on askin
   const app = await openApp();
   const { seen, passed, server } = app;
   await pickFirst(app);
-  assert.match(seen(), /^harbour/);
+  assert.match(seen(), /^Tide tables/);
   server.isGone = true;
   await passed(120_000);
   assert.match(seen(), /The service does not answer\. The panel keeps trying\. It starts with your next chat, and this page goes on by itself\. If a lead’s chat is open and this stays, open the Brigade page from it in your browser\./);
   server.isGone = false;
   await passed(5000);
-  assert.match(seen(), /^harbour/);
+  assert.match(seen(), /^Tide tables/);
   assert.doesNotMatch(seen(), /does not answer/);
 });
 
@@ -2660,10 +2661,10 @@ test('Open in browser: the app\'s page has the button where the service can open
 test('S4.1 and S4.2: in a browser the page signs in, starts on the lead that asked, and lists the leads with their apps', async () => {
   const { app, root, seen, press } = await openInBrowser();
   assert.deepEqual(app.posts.slice(0, 2).map(({ path, token, body }: any) => [path, token, body.code ?? body.inputs.lead]), [['/sign-in', undefined, 'the-code'], ['/call', 'Bearer the-token', LEAD]]);
-  assert.match(seen(), /^harbourAntigravity1f3c9a2bChangePhone roomSign out/);
+  assert.match(seen(), /^Tide tablesAntigravity · harbourChangePhone roomSign out/);
   await press('Change');
   assert.match(seen(), /^Which lead\?These are open now/);
-  assert.deepEqual(root.querySelectorAll('.pick').map((node: any) => node.textContent), ['harbourAntigravity1f3c9a2b20m', 'No nameCodex77d0be41']);
+  assert.deepEqual(root.querySelectorAll('.pick').map((node: any) => node.textContent), ['Tide tablesAntigravity · harbour · 20 min ago', 'Untitled chatCodex']);
   root.querySelectorAll('.pick')[1].onclick({ detail: 1 });
   await settle();
   assert.equal(app.calls.at(-1).lead, OTHER);
@@ -2861,7 +2862,7 @@ test('S3.2: a page that is loaded again goes on with its token and its lead, unt
   assert.deepEqual([...kept], [['token', 'the-token'], ['lead', LEAD]]);
   const again = await openInBrowser({}, undefined, { kept, hash: '' });
   assert.deepEqual(again.app.posts.map(({ path, token, body }: any) => [path, token, body.inputs.lead]), [['/call', 'Bearer the-token', LEAD]]);
-  assert.match(again.seen(), /^harbour/);
+  assert.match(again.seen(), /^Tide tables/);
   await again.press('Sign out');
   assert.deepEqual(again.app.posts.at(-1), { path: '/sign-out', token: 'Bearer the-token', body: {}, keepalive: true });
   const sent = again.app.posts.length;
@@ -2922,8 +2923,6 @@ test('GRIM-856, GRIM-505: the Brigade page\'s popup shows that its switch works,
   app.tools.panel_room = () => ({ isOn: true, steers: true, joined: [], away: { state: 'ask' } });
   pop.hidePopover();
   pop.showPopover();
-  await settle();
-  pop.all().find((node: any) => node.textContent === 'Away from home').onclick({});
   await settle();
   assert.match(pop.textContent, /There is one more step\.Open this page in your browser to set it up\./);
 });
@@ -3024,7 +3023,7 @@ test('GRIM-680: a phone joins before anything is asked, keeps its key, and sends
   assert.deepEqual([phone.posts[1].path, phone.posts[1].key, phone.posts[1].body.tool], ['/brigade/call', 'the-key', 'panel_snapshot']);
   assert.equal(phone.kept.get('key'), 'the-key');
   assert.equal(phone.form(), undefined);
-  assert.match(phone.seen(), /harbour/);
+  assert.match(phone.seen(), /Tide tables/);
   assert.match(phone.seen(), /Phone room/);
   assert.doesNotMatch(phone.seen(), /Sign out/);
 });
@@ -3049,7 +3048,7 @@ test('GRIM-724: the code field shows only once the link\'s code is refused, and 
 test('GRIM-680: a phone whose room closed ends, says so and keeps its key', async () => {
   let isOff = false;
   const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: () => (isOff ? { status: 403 } : undefined) });
-  assert.match(phone.seen(), /harbour/);
+  assert.match(phone.seen(), /Tide tables/);
   const { addresses } = phone.app;
   const before = addresses.length;
   isOff = true;
@@ -3057,7 +3056,7 @@ test('GRIM-680: a phone whose room closed ends, says so and keeps its key', asyn
   assert.match(phone.seen(), OUT);
   assert.deepEqual(addresses.slice(before), ['/brigade'], 'no lead or member stays in the tab');
   assert.match(phone.seen(), /The room is off/);
-  assert.doesNotMatch(phone.seen(), /harbour/);
+  assert.doesNotMatch(phone.seen(), /Tide tables/);
   assert.equal(phone.form(), undefined, 'no Join: the key may still be good');
   assert.equal(phone.kept.get('key'), 'the-key');
   const sent = phone.posts.length;
@@ -3070,7 +3069,7 @@ test('GRIM-711: a phone whose key the computer refuses gets Join in place of the
   for (const wasOpen of [false, true]) {
     let isKnown = wasOpen;
     const phone = await openOnPhone({ kept: new Map([['key', 'old']]), answers: path => (path === '/join' ? { body: { key: 'new' } } : isKnown ? undefined : { status: 401 }) });
-    if (wasOpen) assert.match(phone.seen(), /harbour/);
+    if (wasOpen) assert.match(phone.seen(), /Tide tables/);
     isKnown = false;
     await phone.passed(10_000);
     assert.equal(phone.page.body.querySelectorAll('form').length, 1);
@@ -3084,7 +3083,7 @@ test('GRIM-711: a phone whose key the computer refuses gets Join in place of the
     isKnown = true;
     await phone.join('Maya', 'Pixel');
     assert.equal(phone.page.body.querySelectorAll('form').length, 0);
-    assert.match(phone.seen(), /harbour/);
+    assert.match(phone.seen(), /Tide tables/);
     assert.equal(phone.posts.at(-1)!.key, 'new');
   }
 });
@@ -3116,7 +3115,7 @@ test('GRIM-680: a phone with a key the computer forgot joins anew with a new lin
   assert.ok(phone.form(), 'the old key was refused, so it asks');
   isJoined = true;
   await phone.join('Maya', 'Pixel');
-  assert.match(phone.seen(), /harbour/);
+  assert.match(phone.seen(), /Tide tables/);
   assert.equal(phone.posts.at(-1)!.key, 'new');
 });
 
@@ -3134,7 +3133,7 @@ test('GRIM-712: a phone whose computer is silent or out of reach says so, keeps 
     fails = undefined;
     await askedFor(phone.posts.length + 1);
     await phone.passed(1000);
-    assert.match(phone.seen(), /harbour/);
+    assert.match(phone.seen(), /Tide tables/);
     assert.doesNotMatch(phone.seen(), STALE);
   }
   assert.equal(phone.kept.get('key'), 'the-key');
@@ -3179,7 +3178,7 @@ const placeOf = ({ root, seen }: Page) => {
   if (/^Which lead\?/.test(seen())) return 'picker';
   const chat = root.querySelector('#chat-title') ?? root.all().find((node: any) => node.getAttribute('id') === 'chat-title');
   const tab = root.querySelectorAll('[aria-selected]').find((node: any) => node.getAttribute('aria-selected') === 'true');
-  return [root.querySelector('.id').textContent, chat ? `chat ${chat.textContent}` : tab.getAttribute('id')].join(' ');
+  return [root.querySelector('.lead').querySelector('.strong').textContent, chat ? `chat ${chat.textContent}` : tab.getAttribute('id')].join(' ');
 };
 const pickLead = async (opened: Page, index: number) => {
   await opened.press('Change');
@@ -3187,7 +3186,7 @@ const pickLead = async (opened: Page, index: number) => {
   await settle();
 };
 const twoChats = () => ({ cards: ['tide-tables', 'crane-hours'].map(name => writes(name, writer(wrote('Ready.')).kept)) });
-const [HOME, AWAY] = ['1f3c9a2b', '77d0be41'];
+const [HOME, AWAY] = ['Tide tables', 'Untitled chat'];
 
 // Holds brigade-panel C149.
 test('GRIM-598 C149: in a browser back closes the chat and goes to the chat, the tab and the lead before, and forward does the reverse', async () => {

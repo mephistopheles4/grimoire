@@ -11,9 +11,9 @@
 
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
-import { basename } from 'node:path'
 import { SESSION_ID } from '../roster.ts'
 import type { BrowserAnswer, VoiceInput } from '../start-run.ts'
+import type { ChatFacts, ChatNames } from '../service/chat-names.ts'
 import type { Answer, Args, Caller, RoomList } from '../service/members.ts'
 import { TAG_NAME as NAME } from '../mic-view.ts'
 import type { JoinedChat, RoomApp } from '../mic-view.ts'
@@ -49,6 +49,8 @@ export type VoiceBrowser = {
    *  setup, the pop-out and the computer's sound. `tag` is the calling phone's own, which its view marks `me` among those heard
    *  (incantation C55). */
   page(body: unknown, tag?: string, after?: After, phone?: string): Promise<object>
+  /** The session of the chat on that connection, once its mod made a voice call. */
+  chatOn(connection: string): string | undefined
   close(): void
   /** A turn that went to a joined chat of a voice room, for the page's list, and one that did not get there after all (GRIM-624). */
   heardForJoined(turn: ShownTurn): void
@@ -82,6 +84,8 @@ export type VoiceBrowserOptions = {
   chats?(connection: string, add?: string): Promise<RoomList | undefined>
   /** The name that Brigade shows for the chat on this connection, or undefined for one that has none. */
   nameOf?(who: Caller): string | undefined
+  /** What the pages call each chat (../service/chat-names.ts). */
+  names?: Pick<ChatNames, 'of' | 'fresh'>
   /** The owner's display name, or undefined for none (docs/spec/incantation/03-modules.md). */
   ownerName?(): string | undefined
   /** How many phones are joined: who is heard goes to the pages only while one is (incantation C55). With none, never. */
@@ -268,7 +272,7 @@ export function speakersOf(tags: readonly string[], owner: string | undefined, m
   })
 }
 
-export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, chats, nameOf, ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
+export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, chats, nameOf, names, ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let pageChat: Chat | undefined
   /** Where a phone's press does: that chat, or the one that sent a phone here since. */
@@ -412,10 +416,11 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     lines = lines.filter(line => !lost.includes(line))
   }
 
-  /** The chats in `here`, as the pages list them. One that Brigade has no name for goes by its folder, and two of one name show their ids. */
-  function chatsHere(): { chat: string; name: string }[] {
-    const chats = [...new Map([...here.values()].map(({ chat, who }) => [chat, nameOf?.(who) ?? basename(who.folder ?? '')]))]
-    return chats.map(([chat, name]) => ({ chat, name: name !== '' && chats.filter(([, other]) => other === name).length === 1 ? name : `${name || 'Chat'} (${chat.slice(0, 8)})` }))
+  /** The chats in `here`, as the pages list them. One with no title goes by the name Brigade has for it, if any. */
+  function chatsHere(): ({ chat: string } & ChatFacts)[] {
+    const chats = [...new Map([...here.values()].map(({ chat, who }) => [chat, who]))]
+    const facts = names?.of(chats.map(([session, who]) => ({ session, name: nameOf?.(who), folder: who.folder })))
+    return chats.map(([chat], n) => ({ chat, ...facts?.[n] }))
   }
 
   /** The list changed, so each page that waits and may show it hears at once. */
@@ -537,6 +542,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       case 'voice_next':
         return next(isOn, isPhone)
       case 'voice_view':
+        // Voice is off, so the page may list the chats.
+        if (!isOnNow()) await names?.fresh()
         return view(isPhone, own, me)
       case 'voice_mute':
         // The listener does it a moment later, and the page sees that at a next look.
@@ -743,6 +750,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   }
 
   return {
+    chatOn: connection => here.get(connection)?.chat,
     async call(who, engine, meta) {
       try {
         return { text: JSON.stringify(await answerMod(who, engine, meta)) }

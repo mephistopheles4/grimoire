@@ -115,7 +115,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C30.** A client that cannot show the panel, a member and a stranger get no panel, and a lead sees and steers its own members alone.
 
-**C31.** A browser page lists the live leads, and one that a kept sign-in opened also each Claude Code chat that leads (C194). It refuses a call for any other, and a press there is done as the owner for the chosen lead's members alone. It writes to a member as an app's panel does, and the record, the log and the lead's copy name the browser (GRIM-566). The page in the Browser pane and the one popped out of it do so side by side.
+**C31.** A browser page lists the live leads, and one that a kept sign-in opened also each Claude Code chat that leads (C194). It shows each by its session title, with its app, its folder and when it was last active (brigade-service C202). It refuses a call for any other, and a press there is done as the owner for the chosen lead's members alone. It writes to a member as an app's panel does, and the record, the log and the lead's copy name the browser (GRIM-566). The page in the Browser pane and the one popped out of it do so side by side.
 
 **C106.** Each chat has its own page in a browser beside the others', with its own lead and its own token. Those in the default browser are on one kept port, no more than 4 at once beside the page of a kept sign-in, so a press there still gets a connection. A page past those, and each in the Browser pane, is on a free port of its own. A page opens, signs in and is answered while every connection to another port is held; pages on one port share its 32. A chat that opens again ends its own pages alone. Signing out ends one page, and on the kept port also the sign-in that its browser keeps, with the page of that sign-in. A page whose window closed counts as open for 30 seconds more, and goes on when it comes back. The seats and the ports go with the last.
 
@@ -133,7 +133,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C196.** A page on a free port, the Browser pane's included, has no manifest and no worker, and can keep no sign-in: it is told what to do instead. `/brigade browser sign-out`, which needs no seat and also works over Remote Control, ends every kept sign-in and every page on the kept port, and no other page.
 
-**C200.** The Phone room popup shows each state of the way in over Tailscale in its own words, with its next step, a state it doesn't know included, and an open one goes on by itself when the state changes.
+**C200.** The Phone room popup shows each state of the way in over Tailscale in its own words, with its next step, a state it doesn't know included, and an open one goes on by itself when the state changes. Once that way is chosen, the home link is behind one line, **Someone here without Tailscale?**, and while the Tailscale link is open **Stop using Tailscale** is under **About this room**.
 
 **C108.** At most 8 pages and waiting links are open. A ninth is never refused: it ends the signed-in page used longest ago, and a link that waits only when no signed-in page is left.
 

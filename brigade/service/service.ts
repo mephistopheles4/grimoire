@@ -26,6 +26,8 @@ import type { Panel } from './panel.ts'
 import { openPullRequests } from './pulls.ts'
 import type { PullRequests } from './pulls.ts'
 import { run } from './processes.ts'
+import { openChatNames } from './chat-names.ts'
+import type { ChatNames } from './chat-names.ts'
 import { openSessions } from './sessions.ts'
 import type { Sessions } from './sessions.ts'
 import { openWakes } from './wakes.ts'
@@ -194,6 +196,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let code: Code
   let edits: EditsCheck
   let leads: Leads
+  let names: ChatNames
   let pullRequests: PullRequests
   let sessions: Sessions
   let wakes: Wakes
@@ -427,6 +430,7 @@ export async function startService({ place, version, settings, harnesses = new M
     wakes.close()
     pullRequests.close()
     sessions.close()
+    names.close()
     // An app's page gets its answer. A page in a browser ends with the service, and at a confirmed restart its held call is cut off.
     panel.letGo()
     skillPageExt.letGo()
@@ -480,8 +484,17 @@ export async function startService({ place, version, settings, harnesses = new M
   const opener = makeOpener({ folder: place.folder, platform, start, windowsFolder, serviceEnv })
   // A window's holder finds the service of its own copy by itself. A test's is somewhere else.
   const elsewhere = ownPlace().address === place.address ? [] : [place.folder, place.address]
-  members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends, home, leadBackMs, voicePage: { shown: turn => voice.heardForJoined(turn), notShown: n => voice.lostForJoined(n) }, ...(opener.canOpen() && { terminals: { open: opener.openTerminal, command: (ticket: string) => [process.execPath, join(import.meta.dirname, 'main.ts'), 'terminal', ticket, ...elsewhere] } }) })
+  members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends, home, leadBackMs, names: {
+    fresh: () => names.fresh(),
+    // A Claude Code lead gives the service no session id of its own: its mod does, in its report or in its voice call.
+    of: chats => names.of(chats.map(({ id, session, who, folder, ...chat }) => {
+      const own = session ?? (who && (reports.of(who)?.session ?? voice.chatOn(who.connection)))
+      const at = folder ?? (own === undefined ? undefined : leads.meta(own)?.workspace) ?? who?.folder
+      return { ...chat, session: own ?? id, ...(at !== undefined && { folder: at }) }
+    })),
+  }, voicePage: { shown: turn => voice.heardForJoined(turn), notShown: n => voice.lostForJoined(n) }, ...(opener.canOpen() && { terminals: { open: opener.openTerminal, command: (ticket: string) => [process.execPath, join(import.meta.dirname, 'main.ts'), 'terminal', ticket, ...elsewhere] } }) })
   leads = openLeads({ folder: place.folder, prune: members.prune })
+  names = openChatNames()
   pullRequests = openPullRequests({ folder: place.folder, leads, members, runs, everyMs: wake?.prPollMs })
   wakes = openWakes({ leads, pulls: pullRequests, dismissedOf: (connection, lead) => panel.dismissedOf(connection, lead), options: wake })
   members.setWakes?.(wakes)
@@ -553,6 +566,7 @@ export async function startService({ place, version, settings, harnesses = new M
     ownerName: () => phone.ownerName(),
     chats: (connection, add) => members.roomList({ connection }, add),
     nameOf: who => members.nameOf(who),
+    names,
     joined: () => joinedIn(phone.status()),
   })
   // Phone access (docs/spec/incantation/03-modules.md): off until the owner's switch is on, and then on one network only:
@@ -600,7 +614,7 @@ export async function startService({ place, version, settings, harnesses = new M
     }
   }
   phoneCalls = openPhoneCalls(phone, (who, proof, act) => paneKeys.provesPhone(who, proof, act), openFiles(place.folder).error)
-  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, portSays, room: inputs => roomCall(inputs, {}), roomNotices: () => pageNotices(phone.status()) })
+  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, names, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, portSays, room: inputs => roomCall(inputs, {}), roomNotices: () => pageNotices(phone.status()) })
   const skillPort = join(place.folder, 'skill-pages-port.json')
   const outsidePort = join(place.folder, 'outside-pages-port.json')
   // A browser keeps a sign-in for the address of Incantation's page and of Brigade's, so no skill's page is ever served there.
