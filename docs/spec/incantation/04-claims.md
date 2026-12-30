@@ -223,7 +223,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C72.** On macOS and Linux no file holds the phone room's key, its certificate or a detail of the router, and none holds its switch but while the way in over Tailscale is chosen (C189). No phone that joined by address and no `run/network` of it stays after its host ends or at the start after a crash.
 
-**C73.** The Brigade service and the voice server hold the phone room to one network on macOS and Linux and not on Windows; there the popup warns while the switch is off and the reply to `/incantation phone on` warns when the room opens, and no answer names the interface, the router or its hardware address.
+**C73.** The Brigade service and the voice server hold the phone room to one network on macOS and Linux and not on Windows; there the popup warns while the switch is off and beside **Open at home**, and the reply to `/incantation phone on` warns when the room opens, and no answer names the interface, the router or its hardware address.
 
 **C74.** The chat that holds voice gets the note that multiplayer is on once for each time it is turned on, however often the room closes and listens again.
 

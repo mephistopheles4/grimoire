@@ -1758,10 +1758,11 @@ const AWAY_STATES: { [state in TailscaleState]: { says: RegExp; steps?: (string 
   silent: { says: /isn't answering/ },
   refused: { says: /refused this/, steps: ['Try again'] },
 };
+const PIXEL = { person: 'Maya', phone: 'Pixel 8', ref: '0123456789abcdef', way: 'tailscale' };
 const awayIn = (state: string) => ({ state, ...(state === 'up' || state === 'unseen' ? AWAY_LINK : { name: AWAY_NAME }), ...(state === 'enable' && { enable: CONSENT }), ...(state === 'rights' && { command: COMMAND }) });
 const switchIn = (pop: any) => pop.all().find((node: any) => node.getAttribute('role') === 'switch');
 /** What a screen reader is told: the line that is always there. */
-const heardIn = (pop: any) => pop.all().find((node: any) => node.getAttribute('class') === 'heard').textContent;
+const heardIn = (pop: any) => pop.all().find((node: any) => node.getAttribute('class') === 'pop-heard').textContent;
 
 for (const [state, { says, steps = ['Stop using Tailscale'] }] of Object.entries(AWAY_STATES)) {
   // Holds brigade-panel C200.
@@ -1796,6 +1797,7 @@ test('GRIM-505: a press asks for the way in over Tailscale, the yes to the name 
   assert.match(page.activeElement.textContent, /^Phones will open this computer as/, 'the keyboard is at the new step');
   assert.match(pop.textContent, /The name goes on a public list for good/);
   assert.match(pop.textContent, /stop opening for 90 days/);
+  assert.match(pop.textContent, /Every device in your Tailscale network can then open the join page\. The yes counts for Claude Code, Codex and Antigravity/);
   pop.all().find((node: any) => node.textContent === 'Use this name').focus();
   await pressIn(pop, 'Use this name');
   assert.deepEqual(asked.at(-1), { away: { name: AWAY_NAME } });
@@ -1812,6 +1814,38 @@ test('GRIM-505: a press asks for the way in over Tailscale, the yes to the name 
   pop.showPopover();
   await settle();
   assert.equal(linkIn(pop), `https://${AWAY_NAME}:47613/voice#join=ABCD-EFGH`, 'opened again, the one away from home is first');
+});
+
+test('GRIM-505: with the link at home closed, why it is closed stands under At home alone once the way over Tailscale is picked', async () => {
+  const shut = { isOn: true, controls: true, why: 'adapter', joined: [] };
+  const closed = /needs one Wi-Fi or Ethernet network/;
+  let now = 'ask';
+  const { pop, passed } = await openAway({ isOn: false, joined: [] }, inputs => (inputs.isOn ? shut : { ...shut, away: awayIn(now) }));
+  await pressIn(pop, 'switch');
+  assert.match(heardIn(pop), closed);
+  await pressIn(pop, 'Use away from home');
+  assert.match(pop.textContent, AWAY_STATES.ask.says);
+  assert.doesNotMatch(pop.textContent, closed, 'nor in the line for a screen reader');
+  for (const state of ['enable', 'starting']) {
+    now = state;
+    await passed(5000);
+    assert.match(pop.textContent, AWAY_STATES[state as TailscaleState].says);
+    assert.doesNotMatch(pop.textContent, closed, state);
+  }
+  await pressIn(pop, 'At home');
+  assert.match(pop.textContent, closed);
+  await pressIn(pop, 'Away from home');
+  assert.doesNotMatch(pop.textContent, closed);
+});
+
+test('GRIM-505: Stop using Tailscale says that the name stays public, unless nobody can have said yes', async () => {
+  for (const [state, joined, says] of [['up', [], /Stopped\. The name in this computer's Tailscale links stays public\. Phones/], ['missing', [PIXEL], /links stays public/], ['signedOut', [], /If this computer had a Tailscale link, the name in it stays public\./], ['ask', [], undefined]] as const) {
+    const { pop } = await openAway({ ...AT_HOME, joined, away: awayIn(state) }, () => ({ ...AT_HOME, joined }));
+    if (state !== 'up') await pressIn(pop, 'Away from home');
+    await pressIn(pop, state === 'missing' || state === 'ask' ? 'Not now' : 'Stop using Tailscale');
+    if (says) assert.match(pop.textContent, says);
+    else assert.doesNotMatch(pop.textContent, /Stopped|stays public/);
+  }
 });
 
 test('GRIM-505: a press that is refused says why', async () => {
@@ -1901,6 +1935,17 @@ test('GRIM-505: with the link away from home up, a closed link at home says so o
   assert.match(unread.pop.textContent, /The link at home is closed\. This computer did not say/);
 });
 
+// Holds incantation C73.
+test('GRIM-505: Open at home warns of the network beside the button where no system marks one, and who can join is said while the way over Tailscale is on offer', async () => {
+  const waiting = { isOn: true, controls: true, isHomeWaiting: true, away: awayIn('signedOut'), joined: [] };
+  const { pop, page } = await openAway({ ...waiting, oneNetwork: true });
+  assert.match(pop.textContent, /Anyone with the link can join/);
+  const press = pop.all().find((node: any) => node.textContent === 'Open at home');
+  assert.match(page.getElementById(press.getAttribute('aria-describedby')).textContent, /on the network the computer is on now\. Do that only on a network you trust\./);
+  const marked = await openAway(waiting);
+  assert.doesNotMatch(marked.pop.textContent, /a network you trust/);
+});
+
 test('GRIM-505: when Open at home can\'t open, the popup says why until the next press, keeps the button, and never says to turn the room off', async () => {
   const waiting = { isOn: true, controls: true, isHomeWaiting: true, away: awayIn('up'), joined: [] };
   let why: string | undefined = 'moved';
@@ -1927,7 +1972,6 @@ test('GRIM-505: with no way over Tailscale, a link at home that waits or is clos
   assert.deepEqual(shut.asked, [{ away: 'look' }]);
 });
 
-const PIXEL = { person: 'Maya', phone: 'Pixel 8', ref: '0123456789abcdef', way: 'tailscale' };
 test('GRIM-505: a phone\'s row says the way it came, by address only beside a name of the owner\'s own', async () => {
   const home = { ...PIXEL, ref: 'fedcba9876543210', way: 'address' };
   const rowsOf = async (more: object, ...joined: object[]) => (await openAway({ ...AT_HOME, away: awayIn('up'), ...more, joined })).pop.all().filter((node: any) => node.tag === 'li').map((node: any) => node.textContent.match(/, .*?(?=Remove)/)?.[0]);
@@ -1946,6 +1990,9 @@ test('GRIM-505: what Tailscale keeps, and who goes past the warning again, is sa
     await pressIn(pop, 'Erase phones, names and certificate');
     assert.equal(/the name stays public/.test(pop.textContent), isTaken, state);
   }
+  const signedOut = await openAway({ ...AT_HOME, oneNetwork: true, away: awayIn('signedOut') });
+  await pressIn(signedOut.pop, 'About this room');
+  assert.match(signedOut.pop.textContent, /If you said yes to the one away from home, it comes back by itself\./, 'the answer does not say whether a yes is kept');
   const stopped = await openAway({ ...AT_HOME, oneNetwork: true, joined: [PIXEL] });
   await pressIn(stopped.pop, 'About this room');
   assert.match(stopped.pop.textContent, /Phones that joined over Tailscale stay paired/);
