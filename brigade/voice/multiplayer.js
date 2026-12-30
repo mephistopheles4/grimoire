@@ -149,7 +149,8 @@ function createMultiplayer(given) {
     const isFresh = isOpen() && freshLooks > 0 && state.isOn && state.controls && state.away && !GOES_ON.includes(state.away.state);
     if (isFresh) freshLooks--;
     const before = presses;
-    const { data } = await call('voice_multiplayer', isFresh ? { away: 'look' } : {}, true);
+    // `again` asks Tailscale only while this way in is on offer: another page may have stopped it since.
+    const { data } = await call('voice_multiplayer', isFresh ? { away: 'again' } : {}, true);
     // An answer older than a press would undo, on the page, what the press did.
     if (before !== presses || !take(data)) return;
     if (done === NOT_RENEWED && state.notices.length === 0) done = '';

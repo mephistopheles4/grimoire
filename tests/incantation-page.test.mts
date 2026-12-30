@@ -1780,7 +1780,7 @@ for (const [state, { says, steps = ['Stop using Tailscale'] }] of Object.entries
     }
     assert.equal(heardIn(pop), isUp ? 'The link away from home is ready.' : '');
     await passed(5000);
-    assert.deepEqual(asked, isUp || state === 'starting' ? [] : [{ away: 'look' }], 'Tailscale is asked afresh only while a step is due');
+    assert.deepEqual(asked, isUp || state === 'starting' ? [] : [{ away: 'again' }], 'Tailscale is asked afresh only while a step is due');
     await pressIn(pop, state === 'missing' || state === 'ask' ? 'Not now' : 'Stop using Tailscale');
     assert.deepEqual(asked.at(-1), { away: 'stop' });
   });
@@ -1837,7 +1837,7 @@ test('GRIM-505: an open popup asks Tailscale afresh while a step is due, stops a
   const { pop, asked, passed, server } = await openAway({ ...AT_HOME, away: awayIn('signedOut') });
   await pressIn(pop, 'Away from home');
   await passed(5000);
-  assert.deepEqual(asked, [{ away: 'look' }]);
+  assert.deepEqual(asked, [{ away: 'again' }]);
   assert.ok(!buttonsOf(pop).includes('Try again'), 'the looks still go');
   for (let looks = 1; looks < 70; looks++) await passed(5000);
   assert.equal(asked.length, 60, '5 minutes of looks');
@@ -1977,7 +1977,7 @@ test('GRIM-505: a phone can start the way over Tailscale, also while the link at
 
 // --- the wait for the switch (GRIM-856) ---
 
-// Holds incantation C192.
+// Holds incantation C193.
 test('GRIM-856: from the press until the answer the switch shows and says that it works, takes no second press, and then says how it ended', async () => {
   const { pop, app, passed } = await openAway({ isOn: false, joined: [] });
   const waits: { inputs: any; answer: PromiseWithResolvers<object> }[] = [];

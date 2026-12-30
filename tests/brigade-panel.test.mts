@@ -2903,7 +2903,7 @@ test('GRIM-789: in an app the popup says where to renew a certificate that has e
   assert.match(page.getElementById('multiplayer').textContent, /^Phone roomNobody can join\. The certificate has ended\.Open this page in your browser to renew it\./);
 });
 
-// Holds incantation C192, brigade-panel C200.
+// Holds incantation C193, brigade-panel C200.
 test('GRIM-856, GRIM-505: the Brigade page\'s popup shows that its switch works, and in an app\'s frame sends each step over Tailscale to the browser in words', async () => {
   const answer = Promise.withResolvers<object>();
   const { app, page, press } = await openPage();

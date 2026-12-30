@@ -293,7 +293,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C192.** A host that starts while another holds the phone room leaves the other's route over Tailscale alone, with its choice and its record of the running command. A host alone ends the command that a killed one left.
 
-**C192.** From the press on the popup's switch until the answer, on the voice page, the Brigade page and a phone, the switch turns a ring and the popup says Turning on or Turning off, to a screen reader too. A second press does nothing meanwhile. Then it says that the room is on or off, or why nobody can join or the press was refused.
+**C193.** From the press on the popup's switch until the answer, on the voice page, the Brigade page and a phone, the switch turns a ring and the popup says Turning on or Turning off, to a screen reader too. A second press does nothing meanwhile. Then it says that the room is on or off, or why nobody can join or the press was refused.
 
 **C99.** No file or log that Grimoire writes holds the join code. The replies to `on` and `link`, and to `/brigade` and `/incantation browser` over Remote Control, hold the link, so the chat's transcript does too, and the note in the conversation holds none. A model's own call of the switch is refused, and its look at the room gets neither the address nor the code; a page shown to a person gets both, in an app's frame too.
 
