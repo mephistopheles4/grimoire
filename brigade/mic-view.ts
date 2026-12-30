@@ -386,6 +386,20 @@ export const PHONE_WHY_SAYS: { [why in PhoneWhy]: string } = {
   renew: "This computer's address changed. Type /incantation phone renew; each phone then goes past the warning once more.",
 }
 
+/** Why the link at home is closed while the room has its way in over Tailscale, in the reply's words: PHONE_WHY_SAYS says that nothing listens, which is false then. */
+export const HOME_WHY_SAYS: { [why in PhoneWhy | 'waiting']: string } = {
+  public: 'The link at home is closed: this network is not marked Private in Windows. Mark it Private in Windows settings, or use another network.',
+  adapter: 'The link at home is closed: it needs one Wi-Fi or Ethernet network.',
+  unread: 'The link at home is closed: this computer did not say which network it is on, which can happen when it is busy. It is asked again every 30 seconds.',
+  moved: 'The link at home is closed: this computer is not on the network you opened it for. Go back to that network, or turn multiplayer off and on to use it here.',
+  unsupported: 'The link at home is closed: it works on Windows, macOS and Linux.',
+  port: 'The link at home is closed: the phone port is in use.',
+  expired: 'The link at home is closed: the phone certificate has ended. Type /incantation phone renew.',
+  certificate: 'The link at home is closed: the phone certificate could not be made or read. Type /incantation phone renew.',
+  renew: "The link at home is closed: this computer's address changed. Type /incantation phone renew; each phone that joined at home then goes past the warning once more.",
+  waiting: 'The link at home is closed since the restart. To open it, press Open at home in the Phone room popup.',
+}
+
 /** What a person is told of the certificate warning before they open the link: the replies' words, and the popover's in voice/multiplayer.js,
  *  a page script that imports nothing; tests/incantation-page.test.mts holds it to these. */
 export const CERTIFICATE_SAYS = {

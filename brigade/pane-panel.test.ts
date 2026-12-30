@@ -162,7 +162,7 @@ test('GRIM-678 line 3: bare /brigade from any origin but the computer and Remote
   expect([w.open, s.calls, seen, w.registered]).toEqual([false, 0, [], []])
 })
 
-// Holds brigade-service C180.
+// Holds brigade-service C180, incantation C191.
 test('GRIM-712: /brigade over Remote Control answers with the link that joins on the page and a seat for this lead, gives it its turn, and opens nothing here', async ($, on) => {
   const w = world(on)
   const seen = submits(on)
@@ -197,6 +197,11 @@ test('GRIM-712: /brigade over Remote Control answers with the link that joins on
   await sent(w)
   expect([w.open, s.opens]).toEqual([false, []])
   expect(wakes()).toBe(2)
+  // With the home link closed, the one over Tailscale is a link too, so the lead gets its seat.
+  const seats = s.sits.length
+  s.phone = { isOn: true, why: 'public', away: { state: 'up', link: 'https://my-computer.example.ts.net:47613/', code: 'JKLM-NPQR' }, phones: [] }
+  expect((await typedLevel($, 'browser', 'bridge')).text).toContain('https://my-computer.example.ts.net:47613/brigade#join=JKLM-NPQR\n')
+  expect(s.sits.length).toBe(seats + 1)
 })
 
 // Holds brigade-panel C194.
