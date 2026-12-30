@@ -387,6 +387,20 @@ describe('phone access at the PC', () => {
   })
 
   // Holds incantation C191.
+  test('C191: on says that only the link at home closes with the network, also while the Tailscale link is not up', async ($, on) => {
+    const w = world(on)
+    await chat($, w)
+    w.oneNetwork = { oneNetwork: true }
+    for (const state of ['starting', 'stopped'] as const) {
+      w.onAway = { state }
+      const { text } = await typed($, 'phone on')
+      expect(text).toContain(JOIN)
+      expect(text).toContain(` ${PHONE_COMMAND_SAYS.oneNetworkAtHome}`)
+      expect(text).not.toContain(PHONE_COMMAND_SAYS.oneNetwork)
+    }
+  })
+
+  // Holds incantation C191.
   test('C191: with Tailscale not chosen the replies are word for word as before it', async ($, on) => {
     const w = world(on)
     await chat($, w)

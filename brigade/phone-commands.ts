@@ -279,7 +279,7 @@ export async function replyTo($: EngineInterface, asked: PhoneCommand, sign: Sig
     // Where no system marks a network Private, the reply is the only warning a typed command gives.
     const isShown = asked.act === 'on' && given.isOn
     const isAway = isAwayOpen(given)
-    const warning = isShown && given.link && given.oneNetwork ? (isAway ? `\n${PHONE_COMMAND_SAYS.oneNetworkAtHome}` : ` ${PHONE_COMMAND_SAYS.oneNetwork}`) : ''
+    const warning = isShown && given.link && given.oneNetwork ? `${isAway ? '\n' : ' '}${given.away ? PHONE_COMMAND_SAYS.oneNetworkAtHome : PHONE_COMMAND_SAYS.oneNetwork}` : ''
     const away = isShown && isRemote && given.link ? awaySays(given) : ''
     const mic = isShown && isRemote && (given.link || isAway) ? await micSays($) : ''
     // Whoever renews from afar checks the new certificate by it, on each phone.
