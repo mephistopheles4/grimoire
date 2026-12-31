@@ -28,6 +28,7 @@ import { loadPageInput as loadContract } from '../skills/contract/scripts/page.m
 import { loadPageInput as loadEagleEye } from '../skills/eagle-eye/lib/page.mjs';
 import { loadPageInput as loadGroundtrack } from '../skills/groundtrack/scripts/page.mjs';
 
+const realTimeout = globalThis.setTimeout;
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 const EXAMPLE_BOX = join(ROOT, 'skills', 'eagle-eye', 'examples', 'eagle-eye-skill.box.json');
 const EXAMPLE_CONTRACT = join(ROOT, 'skills', 'contract', 'examples', 'release-notes.interview.json');
@@ -3734,6 +3735,8 @@ test('while the app asks the person about a send, the pane counts as there and t
   const pane = await openTab(host.urlOf(pageId));
   cleanups.push(() => pane.close());
   await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane is live');
+  const heldMs = Number(process.env.HOLD_CLAIM_MS ?? 0);
+  if (heldMs) host.holds = (args: any) => args.op === 'claim' ? new Promise(done => realTimeout(done, heldMs)) : undefined;
   // The app takes the message and says nothing.
   await pane.js('window.__messageAnswer = undefined');
   const tab = await openTab(openedUrls.at(-1)!);
