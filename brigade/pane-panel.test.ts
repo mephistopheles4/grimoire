@@ -1000,24 +1000,6 @@ test('504 C6: a roster file holding phase loads without it; a tool call holding 
   expect(JSON.parse(w.text(FILE) ?? 'null').cards[0].since).toBe(w.clock.now())
 })
 
-test("504 S1: a subagent's compaction, a precompute and a compaction that was skipped leave a dismissed level-3 line hidden; a real one shows it again", async ($, on) => {
-  const w = await decisionsPane(on, $)
-  const b = await band($)
-  await w.clock.advance(1000)
-  const at = await pageLevel($, 3)
-  await b.press({ key: `l3dismiss-${at}` })
-  expect(await bandTexts(b)).toEqual([])
-  await compactNow($, { agentId: 'a-subagent' })
-  await compactNow($, { trigger: 'precompute' })
-  w.compactSkip = true
-  await compactNow($)
-  w.compactSkip = false
-  expect(await bandTexts(b)).toEqual([])
-  expect((await readLevel($)).text).toBe(PRESSED_3(at))
-  await compactNow($)
-  expect(await bandTexts(b)).toEqual([BAND_3(at)])
-})
-
 // --- the roster reminder (issue 532) ---------------------------------------------
 //
 // A lead turn that sent a message or logged a decision, and did not call

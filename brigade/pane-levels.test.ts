@@ -835,31 +835,6 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
-test("claim 27: the compaction hook returns the engine's result unchanged, and no message, instruction or summary text reaches state, the log, a toast or a tool answer", async ($, on) => {
-  const SENTINEL = 'SENTINEL-430-text'
-  const result = { messages: [{ role: 'user', text: `summary ${SENTINEL}`, toolUses: [] }], tokensBefore: 900, tokensAfter: 90 }
-  const w = await decisionsPane(on, $)
-  w.compactResult = result
-  const wrote: string[] = []
-  const write = w.write
-  w.write = (p: string, t: string) => {
-    wrote.push(t)
-    write(p, t)
-  }
-  await pageLevel($, 2)
-  const got = await $.session.compact({ trigger: 'manual', instructions: `keep ${SENTINEL}`, messages: [{ role: 'user', text: `hello ${SENTINEL}`, toolUses: [] }] })
-  expect(got).toEqual(result)
-  expect(w.compactSeen.instructions).toBe(`keep ${SENTINEL}`)
-  const started: any = await compactStart($)
-  await turnEnd($)
-  await w.clock.advance(15000)
-  const answers = [(await readLevel($)).text, (await decide($)).text]
-  // The other sinks too: the SessionStart result and the notes appended to the conversation.
-  for (const text of [...w.states.map(([, v]) => v), ...wrote, ...w.toasts, ...answers, JSON.stringify(started ?? {}), ...w.notes]) expect(text.includes(SENTINEL)).toBe(false)
-  expect(ownEntries(w).slice(0, 1)).toEqual(['owner 2 Auto · Set on the Brigade page · level 1'])
-  expect(ownEntries(w).includes(COMPACTED)).toBe(false)
-})
-
 // --- issue 415: PR chips for other repositories (spec 402, S5.6; claim 17) -------
 //
 // A card may name its pull request's repository as `repo`. The mod runs the

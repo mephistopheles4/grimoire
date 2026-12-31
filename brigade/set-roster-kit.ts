@@ -205,12 +205,6 @@ export type World = ReturnType<typeof makeFs> & {
   failCheck: boolean
   /** Every offer fails, or only the named tool's. */
   failRegister: boolean | string
-  /** The engine's compaction answers a skip. */
-  compactSkip: boolean
-  /** What the engine's compaction answers in place of the messages it was given. */
-  compactResult: unknown
-  /** The compaction the engine was last handed. */
-  compactSeen: any
   holdWrite: boolean
   /** A path whose next write the engine refuses, once. */
   failWriteOnce?: string
@@ -362,9 +356,6 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
     existsCalls: [] as string[],
     failCheck: false,
     failRegister: false,
-    compactSkip: false,
-    compactResult: undefined,
-    compactSeen: undefined,
     holdWrite: false,
     release: () => {},
     errors: [] as string[],
@@ -593,13 +584,8 @@ export function world(on: On, setup: (w: World) => void = w => w.dirs(`${CONFIG}
   // The engine's own mode labels and its empty room beside the prompt.
   on('ui.render', { component: 'SessionMode' }, ($, e) => $.ui.resolve(e).Box({ key: 'engine' }))
   on('ui.render', { component: 'BesidePrompt' }, ($, e) => $.ui.resolve(e).Box({ key: 'engine' }))
-  // The engine's own compaction: the conversation as it was handed down, a
-  // result the test gives, or a skip.
-  on('session.compact', ($, e: any) => {
-    w.compactSeen = e
-    if (w.compactSkip) return { skip: 'a classic hook blocked it' }
-    return (w.compactResult ?? { messages: e.messages }) as any
-  })
+  // The engine's own compaction: the conversation as it was handed down.
+  on('session.compact', ($, e: any) => ({ messages: e.messages }) as any)
   for (const command of ['head-chef', 'grimoire:head-chef']) {
     on('command.run', { command }, async ($: any) => {
       await expand($, command)

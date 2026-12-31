@@ -24,7 +24,7 @@ import { levelLog, logTurn } from './log.ts'
 import { takeCleared } from '../voice-relay.ts'
 
 /** A session's level as plugin state and the plugin's store hold it, with the log entry that set it. */
-export type StoredLevel = { session: string; level: Level; by: 'guest' | 'command' | 'press'; guest?: string; at?: number; goal?: string; entry?: SetBy }
+export type StoredLevel = { session: string; level: Level; by: 'guest' | 'command' | 'press'; guest?: string; at?: number; goal?: string; entry?: SetBy; isDismissed?: true }
 
 const autonomy = atom({ plugin: 'grimoire', key: 'autonomy' } as const, [])
 
@@ -150,9 +150,10 @@ function recordOf(sid: string, level: Level, entry: SetBy | undefined): StoredLe
   const guest = shared.levelGuests.get(sid)
   const command = shared.commanded.get(sid)
   const at = command?.at ?? (level === 3 ? shared.pressedAt.get(sid) : undefined)
+  const isDismissed = level === 3 && shared.bandDismissed?.sid === sid && shared.bandDismissed.at === at
   return {
     session: sid, level, by: guest !== undefined ? 'guest' : command !== undefined ? 'command' : 'press',
-    ...(guest !== undefined ? { guest } : {}), ...(at !== undefined ? { at } : {}), ...(command !== undefined ? { goal: command.goal } : {}), ...(entry !== undefined ? { entry } : {}),
+    ...(guest !== undefined ? { guest } : {}), ...(at !== undefined ? { at } : {}), ...(command !== undefined ? { goal: command.goal } : {}), ...(entry !== undefined ? { entry } : {}), ...(isDismissed ? { isDismissed } : {}),
   }
 }
 const setBy = ({ id, at }: DecisionEntry): SetBy => ({ id, at })
@@ -163,6 +164,17 @@ function putBack(sid: string, k: KeptLevel) {
   if (k.command !== undefined) shared.commanded.set(sid, k.command)
   if (k.guest !== undefined) shared.levelGuests.set(sid, k.guest)
   if (k.level === 3) shared.levelNoted = true
+  if (k.isDismissed && k.pressAt !== undefined) shared.bandDismissed = { sid, at: k.pressAt }
+}
+
+// Hides the band's line for the Turbo of this press time, or shows it again with none, and keeps that in the Turbo's
+// own record, so it lasts as long as that Turbo. Inside the lock, with Turbo in force.
+export async function setDismissed($: EngineInterface, sid: string, at: number | undefined) {
+  shared.bandDismissed = at === undefined ? undefined : { sid, at }
+  const entry = setByFrom(ownLevelRecord(await read($, autonomy), sid)?.entry)
+  const record = recordOf(sid, 3, entry)
+  await update($, autonomy, () => [record])
+  if (entry !== undefined) keepLevel($, sid, record)
 }
 
 // A lowering to Auto lands before its entry is written, so its record takes the entry after, unless the level moved on.
@@ -277,6 +289,8 @@ async function setLevel($: EngineInterface, sid: string, l: Level, set: Setting 
   levelTurns++
   shared.commanded.delete(sid)
   shared.levelGuests.delete(sid)
+  // A new Turbo shows its band line, even at a dismissed one's time.
+  shared.bandDismissed = undefined
   if (set.guest !== undefined) shared.levelGuests.set(sid, set.guest)
   if (l !== 3) {
     shared.pressedAt.delete(sid)
@@ -403,7 +417,7 @@ export async function pressLevel($: EngineInterface, l: Level, guest?: string): 
     const isTakenOver = guest === undefined && shared.levelGuests.has(sid)
     if (l === inForce && l === pressed && !shared.raising.has(sid) && !isTakenOver) {
       // A press of the 3 in force brings back the band's level-3 line it dismissed.
-      if (l === 3 && shared.bandDismissed?.sid === sid) shared.bandDismissed = undefined
+      if (l === 3 && shared.bandDismissed?.sid === sid) await setDismissed($, sid, undefined)
       if (l === 1) return endKept($, sid)
       return { kind: 'none' as const }
     }
@@ -430,8 +444,6 @@ export async function pressLevel($: EngineInterface, l: Level, guest?: string): 
       else if (levelTurns === step.turn) {
         const pressed = l === 3 && clockTime(now)
         await setLevel($, sid, l, { ...(pressed ? { pressAt: now } : {}), ...ofGuest, entry: setBy(written) })
-        // A new 3 shows its band line, even at a dismissed 3's time.
-        if (pressed && shared.bandDismissed?.sid === sid) shared.bandDismissed = undefined
       }
     })
   }
@@ -540,8 +552,6 @@ export async function commandLevel($: EngineInterface, l: Level, goal: string | 
     if (entry === undefined || levelTurns !== step.turn || shared.commandsVoided !== voided || (l === 3 && !clockTime(now))) return
     if (l === 3 && goal !== undefined) {
       await setLevel($, sid, l, { pressAt: now, command: { at: now, goal }, ...ofGuest, entry: setBy(entry) })
-      // A landing command 3 shows its band line again.
-      if (shared.bandDismissed?.sid === sid) shared.bandDismissed = undefined
     } else {
       await setLevel($, sid, l, { ...(l === 2 && goal !== undefined ? { command: { at: now, goal } } : {}), ...ofGuest, entry: setBy(entry) })
     }
@@ -574,13 +584,12 @@ export async function levelCommand($: EngineInterface, origin: unknown, args: st
   }
 }
 
-// A swap of the conversation voids a raise still being logged, and shows the band's line again.
+// A swap of the conversation voids a raise still being logged.
 export async function voidRaises() {
   await levelTurn(async () => {
     shared.raising.clear()
     shared.commandsVoided++
     levelTurns++
-    shared.bandDismissed = undefined
   })
 }
 
@@ -603,17 +612,6 @@ export async function resetPressed($: EngineInterface, sid: string) {
     if (!Array.isArray(stored) || stored.length === 0) return
     for (const { session } of stored) if (SESSION_ID.test(session)) keepLevel($, session, null)
     await update($, autonomy, () => [recordOf(sid, 1, undefined)])
-  })
-  await redraw($)
-}
-
-// A compaction keeps the level, whether a press or a command set it: nothing
-// is reset and no entry is written. The band's level-3 line shows again if it was dismissed.
-export async function compacted($: EngineInterface) {
-  const sid = await levelSid($).catch(() => undefined)
-  if (sid === undefined) return
-  await levelTurn(async () => {
-    if (shared.bandDismissed?.sid === sid) shared.bandDismissed = undefined
   })
   await redraw($)
 }
