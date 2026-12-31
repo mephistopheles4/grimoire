@@ -12,7 +12,12 @@ function createMultiplayer(given) {
   'use strict';
   const { h, fill, render, onOpen, wisp, onWisp, popOut, isLive, inFrame = false, isPhone = false, room } = given;
   // On the Brigade page (`room`, GRIM-680) it is the same room under the page's own words: another call, and no group rules.
-  const call = (tool, inputs, isPoll) => (isPoll || presses++, given.call(room && tool === 'voice_multiplayer' ? room.tool : tool, inputs, isPoll));
+  const call = async (tool, inputs, isPoll) => {
+    if (!isPoll) presses++;
+    const answer = await given.call(room && tool === 'voice_multiplayer' ? room.tool : tool, inputs, isPoll);
+    // A refusal marks its next step with NEXT:, for a model and a terminal. A person reads the two as sentences.
+    return typeof answer?.refused === 'string' ? { ...answer, refused: answer.refused.replace(/\s*NEXT: /g, ' ') } : answer;
+  };
   const TITLE = room?.title ?? 'Multiplayer voice';
   // In a frame each call goes through the app, and a phone has few lines to the computer, so there the popup looks only while
   // it is open. The rest of the time a frame's button is lit from the page's own view (`isLive`), and a phone is in the room.
@@ -108,6 +113,7 @@ function createMultiplayer(given) {
   pop.setAttribute('id', 'multiplayer');
   pop.setAttribute('class', 'pop');
   pop.setAttribute('popover', '');
+  pop.setAttribute('tabindex', '-1');
   pop.setAttribute('role', 'dialog');
   pop.setAttribute('aria-labelledby', 'multiplayer-title');
   document.body.append(pop);
@@ -154,7 +160,8 @@ function createMultiplayer(given) {
     // An answer older than a press would undo, on the page, what the press did.
     if (before !== presses || !take(data)) return;
     if (done === NOT_RENEWED && state.notices.length === 0) done = '';
-    const isInside = pop.contains(document.activeElement);
+    // Not when the popup itself has the keyboard, as it does from its opening.
+    const isInside = document.activeElement !== pop && pop.contains(document.activeElement);
     redraw();
     if (isInside) toStep();
   }
@@ -246,7 +253,8 @@ function createMultiplayer(given) {
 
   /** Where the keyboard was on a step that went, it goes to what stands there now: at `first`, if that is there. */
   function toStep(first) {
-    if (isOpen() && !pop.contains(document.activeElement)) ((first && document.getElementById(first)) || document.getElementById('multiplayer-step'))?.focus?.();
+    // Safari gives the popup itself the focus when a button in it is pressed.
+    if (isOpen() && (document.activeElement === pop || !pop.contains(document.activeElement))) ((first && document.getElementById(first)) || document.getElementById('multiplayer-step'))?.focus?.();
   }
 
   /** A question that a press opened: into view, with the keyboard on its safe answer. */
@@ -567,7 +575,7 @@ function createMultiplayer(given) {
     const caution = isWarned && h('p', { key: 'caution', id: 'multiplayer-caution', class: 'caution' }, 'Anyone with the link can join and do everything you can, commands on the computer included.');
     const alerts = [
       isOn && !away && (why || state.isHomeWaiting) && atHome(),
-      state.notices.map(({ text, next }) => h('div', { key: text, class: 'blocked' }, h('p', { class: 'any' }, text), h('p', { class: 'small any' }, `NEXT: ${next}`))),
+      state.notices.map(({ text, next }) => h('div', { key: text, class: 'blocked' }, h('p', { class: 'any' }, text), h('p', { class: 'small any' }, next))),
       state.isListLost && h('p', { key: 'lost', class: 'blocked' }, 'The list of phones could not be read. Join again on each phone, with the link.'),
     ];
     return [
@@ -635,9 +643,11 @@ function createMultiplayer(given) {
       notTurned = '';
       chatList?.opened();
       redraw();
+      // The keyboard and a screen reader go into it, and back to its button once it closes, unless a press took them elsewhere.
+      pop.focus({ preventScroll: true });
       look();
       chatList?.look();
-    }
+    } else if (!document.activeElement || document.activeElement === document.body || pop.contains(document.activeElement)) document.getElementById('multiplayer-button')?.focus({ preventScroll: true });
   });
   addEventListener('resize', () => isOpen() && place());
   setInterval(() => document.hidden || (looksOpenOnly && !isOpen()) || look(), LOOK_MS);

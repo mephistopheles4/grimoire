@@ -1459,6 +1459,31 @@ const pressIn = async (node: any, label: string) => {
   await settle();
 };
 
+// Holds incantation C194.
+test('GRIM-866: the popup takes the keyboard when it opens and gives it back to its button when it closes, and a refusal in it reads as sentences', async () => {
+  const { server, page, press, find, app } = await openInBrowser(listening());
+  await press('Multiplayer voice');
+  const pop = popOf(page);
+  assert.equal(page.activeElement, pop);
+  app.tools.voice_multiplayer = ({ isOn }: any) => (isOn ? { refused: 'Refused: the port is taken.\nNEXT: Close the other program.' } : { data: { isOn: false, joined: [] } });
+  await pressIn(pop, 'switch');
+  assert.match(pop.textContent, /Refused: the port is taken\. Close the other program\./);
+  assert.doesNotMatch(pop.textContent, /NEXT/);
+  pop.focus();
+  pop.hidePopover();
+  assert.equal(page.activeElement, find('Multiplayer voice'), 'the keyboard is back on the button');
+  pop.showPopover();
+  const elsewhere = find('Stop voice');
+  elsewhere.focus();
+  pop.hidePopover();
+  assert.equal(page.activeElement, elsewhere, 'a press elsewhere keeps the focus it took');
+  server.multi = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [] };
+  delete app.tools.voice_multiplayer;
+  await press('Multiplayer voice');
+  assert.match(pop.textContent, /ABCD-EFGH/);
+  assert.equal(page.activeElement, pop, 'with the room on too, the title and the switch come before the code');
+});
+
 // Holds incantation C49, incantation C85, incantation C100.
 test('S4.1: the QR button opens the popup with the warning and the switch off, and one press turns multiplayer on and shows the code, the address and who has joined', async () => {
   const { server, page, press, find, seen, callsOf } = await openInBrowser(listening());
@@ -1624,7 +1649,7 @@ test('GRIM-514: with the server\'s controls the popup renews, and erases only at
   // GRIM-833: the server's notice alone has the next step, and the press's own line goes with it.
   server.multi = { ...server.multi, notices: [{ text: 'It failed.', next: 'Renew again.' }] };
   await pressIn(pop, 'Renew certificate');
-  assert.match(pop.textContent, /It failed\.NEXT: Renew again\..*Not renewed\. The top of this window says what to do\./);
+  assert.match(pop.textContent, /It failed\.Renew again\..*Not renewed\. The top of this window says what to do\./);
   server.multi = { ...server.multi, notices: undefined };
   await passed(5000);
   assert.doesNotMatch(pop.textContent, /Not renewed/);
@@ -1666,7 +1691,6 @@ test("C143: with the owner's own name the popup draws each notice with its next 
   assert.equal(pop.textContent.split(CERTIFICATE_SAYS.byName).length, 3, 'and in About this room');
   assert.doesNotMatch(pop.textContent, /SHA-256|Go past/);
   assert.match(pop.textContent, /Pixel 8, by name.*Old, by address/);
-  assert.doesNotMatch(pop.textContent, /NEXT:/);
   await pressIn(pop, 'Renew certificate');
   assert.doesNotMatch(pop.textContent, /Each phone goes past/, 'by name no phone goes past a warning');
   await pressIn(pop, 'Erase phones, names and certificate');
@@ -1675,7 +1699,7 @@ test("C143: with the owner's own name the popup draws each notice with its next 
   await reopen({ ...base, link: 'https://192.168.1.23:47613/', certificate: 'fallback', notices: [{ text: 'The certificate for brigade.example.com has ended.', next: 'Run your certificate tool.' }] });
   assert.ok(pop.textContent.includes(`Scan it, or open the link on the phone. ${CERTIFICATE_SAYS.fallback}`));
   assert.ok(pop.textContent.includes(`${CERTIFICATE_SAYS.fallback} ${CERTIFICATE_SAYS.compare}`));
-  assert.match(pop.textContent, /The certificate for brigade\.example\.com has ended\.NEXT: Run your certificate tool\./);
+  assert.match(pop.textContent, /The certificate for brigade\.example\.com has ended\.Run your certificate tool\./);
   await reopen({ ...base, link: 'https://192.168.1.23:47613/', certificate: 'elsewhere' });
   assert.ok(pop.textContent.includes(`Scan it, or open the link on the phone. ${CERTIFICATE_SAYS.elsewhere}`));
   assert.ok(pop.textContent.includes(`${CERTIFICATE_SAYS.elsewhere} ${CERTIFICATE_SAYS.compare}`));

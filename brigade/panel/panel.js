@@ -83,8 +83,12 @@
     if (unsaid.push(text) === 1) setTimeout(() => (live.textContent = unsaid.splice(0).join(', ')), 50);
   }
 
+  /** A refusal marks its next step with NEXT:, for a model and a terminal. A person reads the two as sentences (X9). */
+  const unmarked = text => text.replace(/\s*NEXT: /g, ' ');
+
   /** Puts words beside a control. A refusal `stays` until the next press there (E5). */
-  const note = (place, text, { stays = false, tone = 'soft', notes = ui.notes } = {}) => {
+  const note = (place, said, { stays = false, tone = 'soft', notes = ui.notes } = {}) => {
+    const text = unmarked(said);
     notes.set(place, { text, tone, at: Date.now(), until: stays ? Infinity : Date.now() + SHOWN_FOR });
     if (notes === ui.notes) speak(text);
   };
@@ -297,7 +301,7 @@
       ui = fresh();
     }
     const lost = snap?.startingLead?.state === 'open' && !data.activeLead && !data.startingLead && Date.now() - snapAt < START_SHOWN_MS;
-    if (lost) note('starting', 'Brigade started again, so that window does not lead. NEXT: Press Make lead beside it in the list, then tell it what to lead.', { stays: true, tone: 'warn' });
+    if (lost) note('starting', 'Brigade started again, so that window does not lead. Press Make lead beside it in the list, then tell it what to lead.', { stays: true, tone: 'warn' });
     else if (data.startingLead) {
       ui.notes.delete('starting');
       // A window came after the press that gave the command. One that was open before says nothing of it.
@@ -1991,22 +1995,26 @@
     limits.map(({ id, r, percent, isLow }) => arc(r, percent, isLow ? 'arc low' : `arc ${id}`)),
     isLarge && limits.filter(limit => limit.resetsAt !== undefined).map(timeMark));
 
+  const ANTIGRAVITY = 'antigravity';
+
   function planUsage() {
-    const plans = snap.usage.map(plan => ({
+    const apps = new Map();
+    for (const plan of snap.usage.map(plan => ({
       ...plan,
-      key: plan.key ?? plan.harness,
-      isOpen: openPlans.has(plan.key ?? plan.harness),
       limits: LIMITS.filter(({ id }) => plan[id]).map(limit => {
         const exact = plan[limit.id].percent;
         const percent = Math.round(exact);
         const one = { ...limit, ...plan[limit.id], exact, percent, isLow: percent >= NEARLY };
         return { ...one, pace: paceOf(one) };
       }),
-    }));
-    const turnOver = ({ key, isOpen }) => event => {
+    }))) {
+      // Antigravity's quota groups are of one app, so they share a button (U1).
+      const key = plan.harness === ANTIGRAVITY ? ANTIGRAVITY : plan.key ?? plan.harness;
+      apps.set(key, [...(apps.get(key) ?? []), plan]);
+    }
+    const turnOver = key => event => {
       if (event.detail > 1) return; // The second click of a double click would undo the first.
-      if (isOpen) openPlans.delete(key);
-      else openPlans.add(key);
+      if (!openPlans.delete(key)) openPlans.add(key);
       wanted = `plan-${key}`; // The button that takes the pressed one's place.
       render();
     };
@@ -2015,27 +2023,27 @@
       h('span', { class: pace?.earlyMs === undefined ? 'pace soft' : 'pace warn' }, pace && (pace.earlyMs === undefined ? `on pace for ${Math.round(pace.percent)}%` : `runs out about ${roughly(pace.earlyMs)} early`)),
       h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, resetsAt === undefined ? 'starts on use' : resetsIn(resetsAt, now)));
     // The whole part closes on a press, and its name is the button for the keyboard.
-    const opened = plan => h('div', { key: plan.key, class: `plan-open of-${plan.harness}`, onclick: turnOver(plan) },
+    const opened = key => (plan, index) => h('div', { key: `${key} ${index}`, class: `plan-open of-${plan.harness}`, onclick: turnOver(key) },
       rings(plan.limits, true),
       h('div', { class: 'grow' },
         h('p', { class: 'plan-name' },
-          h('button', { id: `plan-${plan.key}`, type: 'button', 'aria-expanded': 'true', onclick: event => {
+          h('button', { id: index === 0 ? `plan-${key}` : undefined, type: 'button', 'aria-expanded': 'true', onclick: event => {
             event.stopPropagation?.();
-            turnOver(plan)(event);
-          } }, plan.name),
+            turnOver(key)(event);
+          } }, key === ANTIGRAVITY ? `Antigravity: ${plan.name}` : plan.name),
           now - plan.readAt > OLD && h('span', { class: 'small soft' }, `read ${ageText(plan.readAt, now) ?? 'now'} ago`)),
         plan.limits.map(row)));
-    const closed = plan => {
-      const fullest = plan.limits.reduce((a, b) => (b.percent > a.percent ? b : a));
-      return h('button', { key: plan.key, id: `plan-${plan.key}`, type: 'button', class: `plan of-${plan.harness}`, 'aria-expanded': 'false', onclick: turnOver(plan) },
-        rings(plan.limits),
+    const closed = ([key, plans]) => {
+      const fullest = plans.flatMap(plan => plan.limits.map(limit => ({ ...limit, plan }))).reduce((a, b) => (b.percent > a.percent ? b : a));
+      return h('button', { key, id: `plan-${key}`, type: 'button', class: `plan of-${fullest.plan.harness}`, 'aria-expanded': 'false', onclick: turnOver(key) },
+        rings(fullest.plan.limits),
         h('span', {},
-          h('span', { class: 'plan-name' }, fullest.isLow && icon('warning', 'warn'), plan.name),
+          h('span', { class: 'plan-name' }, fullest.isLow && icon('warning', 'warn'), key === ANTIGRAVITY ? 'Antigravity' : fullest.plan.name),
           h('span', { class: fullest.isLow ? 'plan-says small warn' : 'plan-says small soft' }, `${fullest.short} ${fullest.percent}%`)));
     };
     return h('section', { key: 'usage', class: 'usage', 'aria-label': 'Plan usage' },
       // An opened plan takes the place of its button, so no figure shows twice (U3).
-      h('div', { key: 'plans', class: 'plans' }, plans.filter(({ isOpen }) => isOpen).map(opened), plans.filter(({ isOpen }) => !isOpen).map(closed)));
+      h('div', { key: 'plans', class: 'plans' }, [...apps].map(([key, plans]) => openPlans.has(key) && plans.map(opened(key))), [...apps].filter(([key]) => !openPlans.has(key)).map(closed)));
   }
 
   /** Moves the focus along a row of buttons. Only a press then chooses (X1). */
@@ -2248,9 +2256,9 @@
   /** What a row says once its chat was asked to lead. While it is asked, the button alone says so. */
   const ASK_SAYS = {
     taken: 'It leads once its current work is done. If that chat waits for an answer from you, give it there.',
-    silent: 'That chat did not answer, so nothing changed. NEXT: Press again, or type /head-chef in that chat.',
-    failed: 'That chat could not load head-chef. NEXT: Type /head-chef in that chat.',
-    unseen: 'That chat loaded head-chef, but Brigade can\'t show it yet. NEXT: Type /brigade in that chat.',
+    silent: 'That chat did not answer, so nothing changed. Press again, or type /head-chef in that chat.',
+    failed: 'That chat could not load head-chef. Type /head-chef in that chat.',
+    unseen: 'That chat loaded head-chef, but Brigade can\'t show it yet. Type /brigade in that chat.',
   };
   let staysOnList = false; // someone pressed Make lead here, or opened the form of a new one, so the page stays on the list
   function otherRow(one) {
@@ -2276,8 +2284,8 @@
   /** How the last window stands, on every page (../service/new-lead.ts). */
   const START_SAYS = {
     open: 'The window is open. It leads once head-chef has loaded.',
-    late: 'The window is open, but it does not lead yet. NEXT: In that window, answer what it asks, then type /head-chef and what it should lead.',
-    closed: 'The window has closed, so no head chef started. NEXT: Start it again.',
+    late: 'The window is open, but it does not lead yet. In that window, answer what it asks, then type /head-chef and what it should lead.',
+    closed: 'The window has closed, so no head chef started. Start it again.',
     leads: 'The new head chef leads now.',
   };
   let form; // the open form: { folders, folder, line }, with no folders until the service has answered
@@ -2340,7 +2348,7 @@
           oninput: ({ target }) => (form.line = target.value), onkeydown: ({ key, isComposing }) => key === 'Enter' && !isComposing && startLead(),
         }),
         h('p', { id: 'start-place', class: 'small soft any' }, START_PLACE)],
-      folders?.length === 0 && h('p', { class: 'any' }, 'No folder yet. NEXT: Open Claude Code in the folder once, and it shows here.'),
+      folders?.length === 0 && h('p', { class: 'any' }, 'No folder yet. Open Claude Code in the folder once, and it shows here.'),
       !folders && isBusy('folders') && small('Looking for Claude Code and your folders.'),
       noteAt('folders'),
       isOpening && small('Opening a window on the computer that runs Brigade.'),
@@ -2401,7 +2409,7 @@
 
   /** That the app on the phone stops soon, or has, with what to do: here too, since nobody opens the phone room's popup to learn it. */
   const roomLines = () => (Array.isArray(snap.roomNotices) ? snap.roomNotices : []).map(({ text, next }) =>
-    h('section', { key: text, class: 'notice warn' }, icon('warning'), h('div', { class: 'grow any' }, h('p', {}, text), h('p', {}, `NEXT: ${next}`))));
+    h('section', { key: text, class: 'notice warn' }, icon('warning'), h('div', { class: 'grow any' }, h('p', {}, text), h('p', {}, next))));
 
   /** The owner's sentence (brigade-panel C42 to C45). */
   function vouch() {

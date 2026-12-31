@@ -1206,14 +1206,14 @@ test('C182: what stops the app on the phone stands at the top of the page with t
   const [text, next] = ['The certificate for the phone room\'s own name ends on 2027-01-02 and was not renewed.', 'Run your certificate tool.'];
   const lines = ({ root }: { root: any }) => root.querySelectorAll('.notice').map((node: any) => node.textContent);
   const opened = await openPage({ roomNotices: [{ text, next }] });
-  assert.deepEqual(lines(opened), [`${text}NEXT: ${next}`]);
+  assert.deepEqual(lines(opened), [`${text}${next}`]);
   opened.snapshot.roomNotices = undefined;
   await opened.passed(2500);
   assert.deepEqual(lines(opened), [], 'it goes with its cause');
   const none = { activeLead: null, pullRequests: null, decisions: null, autonomy: null, roomNotices: [{ text, next }] } as unknown as Partial<Snapshot>;
-  assert.deepEqual(lines(await openPage({ fallbackMode: true, leads: [], ...none })), [`${text}NEXT: ${next}`]);
+  assert.deepEqual(lines(await openPage({ fallbackMode: true, leads: [], ...none })), [`${text}${next}`]);
   const two = [LEAD, `77d0be41${LEAD.slice(8)}`].map(lead => ({ lead, title: 'Tide tables', updatedAt: 0 }));
-  assert.deepEqual(lines(await openPage({ fallbackMode: true, leads: two, ...none })), [`${text}NEXT: ${next}`]);
+  assert.deepEqual(lines(await openPage({ fallbackMode: true, leads: two, ...none })), [`${text}${next}`]);
 });
 
 // --- whose panel it is ---
@@ -1679,9 +1679,9 @@ test('GRIM-859: a row says how its press stands, and gives the button back where
   const [row] = snapshot.otherChats!;
   for (const [ask, says, hasButton] of [
     ['taken', 'It leads once its current work is done. If that chat waits for an answer from you, give it there.', false],
-    ['silent', 'That chat did not answer, so nothing changed. NEXT: Press again, or type /head-chef in that chat.', true],
-    ['failed', 'That chat could not load head-chef. NEXT: Type /head-chef in that chat.', true],
-    ['unseen', "That chat loaded head-chef, but Brigade can't show it yet. NEXT: Type /brigade in that chat.", true],
+    ['silent', 'That chat did not answer, so nothing changed. Press again, or type /head-chef in that chat.', true],
+    ['failed', 'That chat could not load head-chef. Type /head-chef in that chat.', true],
+    ['unseen', "That chat loaded head-chef, but Brigade can't show it yet. Type /brigade in that chat.", true],
   ] as const) {
     row!.ask = ask;
     await passed(2500);
@@ -1702,7 +1702,7 @@ test('GRIM-859: a row says how its press stands, and gives the button back where
   };
   await press('Make untitled chat in recipes a lead');
   await passed(1000);
-  assert.match(seen(), /That chat has closed\.\s*NEXT: Pick another one, or open it again\./);
+  assert.match(seen(), /That chat has closed\. Pick another one, or open it again\./);
   await passed(12_000);
   assert.doesNotMatch(seen(), /That chat has closed/, 'no row is left that it could be about');
   // Another page made this one a lead before the press here arrived.
@@ -1795,7 +1795,7 @@ test('GRIM-859: the form of a new head chef says where it opens and who can read
 // Holds brigade-panel C212, brigade-panel C218.
 test('GRIM-859: with no folder, or no Claude Code that can start, the form says so and has no Start', async () => {
   for (const [answer, says] of [
-    [{ folders: [] }, 'No folder yet. NEXT: Open Claude Code in the folder once, and it shows here.'],
+    [{ folders: [] }, 'No folder yet. Open Claude Code in the folder once, and it shows here.'],
     [NEW_LEAD_REFUSALS.claudeOld, NEW_LEAD_REFUSALS.claudeOld],
   ] as const) {
     const { seen, root } = await openStart({ panel_lead_folders: () => answer });
@@ -1866,11 +1866,11 @@ test('GRIM-859: the command stays while an older window is told of, also with a 
 test('GRIM-859: every page says how the window stands, and one that saw it open says when the service started again', async () => {
   const { snapshot, seen, passed, press, page } = await openInBrowser({ leads: [LIVE[0]!, LIVE[1]!], otherChats: [] });
   await press('Change');
-  const lost = 'Brigade started again, so that window does not lead. NEXT: Press Make lead beside it in the list, then tell it what to lead.';
+  const lost = 'Brigade started again, so that window does not lead. Press Make lead beside it in the list, then tell it what to lead.';
   const states = [
     ['open', 'The window is open. It leads once head-chef has loaded.'],
-    ['late', 'The window is open, but it does not lead yet. NEXT: In that window, answer what it asks, then type /head-chef and what it should lead.'],
-    ['closed', 'The window has closed, so no head chef started. NEXT: Start it again.'],
+    ['late', 'The window is open, but it does not lead yet. In that window, answer what it asks, then type /head-chef and what it should lead.'],
+    ['closed', 'The window has closed, so no head chef started. Start it again.'],
   ] as const;
   for (const [state, says] of states) {
     snapshot.startingLead = { state };
@@ -1895,7 +1895,7 @@ test('GRIM-859: every page says how the window stands, and one that saw it open 
   assert.ok(!seen().startsWith('Which lead?'));
 });
 
-// Holds brigade-panel C120.
+// Holds brigade-panel C120, brigade-panel C234.
 test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off while the call runs, and keeps its text when a send is refused', async () => {
   const { kept, tools } = writer(wrote('Ready.'));
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools: { ...tools, panel_send_member: () => ({ said: 'delivered' }) } });
@@ -1937,7 +1937,10 @@ test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off whil
   await opened.passed(2500);
   await press('chat-send');
   assert.equal(box().value, 'Second', 'a refused text stays');
-  assert.match(seen(), /Refused: ended: tide-tables has ended\./);
+  assert.match(seen(), /Refused: ended: tide-tables has ended\. start another/, 'the next step reads as a sentence');
+  assert.doesNotMatch(seen(), /NEXT/);
+  await opened.passed(100);
+  assert.match(page.getElementById('live').textContent, /tide-tables has ended\. start another/, 'and is said as one');
   assert.equal(isOff('chat-send'), false);
 });
 
@@ -2161,19 +2164,27 @@ const plan = (more: Partial<ViewPlan> = {}): ViewPlan => {
   return { harness: 'claude', name: 'Claude', isOpen: false, readAt: now, hours: { percent: 18, resetsAt: now + 3.75 * HOUR }, week: { percent: 32.4, resetsAt: now + 100 * HOUR }, ...more };
 };
 
-test('GRIM-240: the browser opens each Antigravity quota group separately', async () => {
+// Holds brigade-panel C235.
+test('GRIM-866 U1: Antigravity\'s quota groups share one button with the fullest limit of both, and one press opens and closes the two', async () => {
   const usage = [
     plan({ key: 'antigravity-gemini', harness: 'antigravity', name: 'Gemini' }),
-    plan({ key: 'antigravity-claude-gpt', harness: 'antigravity', name: 'Claude and GPT', hours: { percent: 0 } }),
+    plan({ key: 'antigravity-claude-gpt', harness: 'antigravity', name: 'Claude and GPT', week: { percent: 61, resetsAt: Date.parse('2026-12-03T14:20:00Z') + 100 * HOUR }, hours: { percent: 0 } }),
+    plan(),
   ];
-  const { root, press, passed } = await openPage({ usage }, { answers: () => undefined });
-  await press('Claude and GPTweek 32%');
+  const { root, page, press, passed } = await openPage({ usage }, { answers: () => undefined });
+  const closed = () => root.querySelectorAll('.plan').map((node: any) => node.textContent);
+  assert.deepEqual(closed(), ['Antigravityweek 61%', 'Claudeweek 32%'], 'the group that is used the most speaks for both');
+  await press('Antigravityweek 61%');
   await passed(2500);
-  assert.deepEqual(root.querySelectorAll('.plan-open').map((node: any) => node.querySelector('button').getAttribute('id')), ['plan-antigravity-claude-gpt']);
-  assert.deepEqual(root.querySelectorAll('.plan').map((node: any) => node.getAttribute('id')), ['plan-antigravity-gemini'], 'an opened one leaves the line of buttons');
-  assert.match(root.querySelector('.plan-open').textContent, /Weekon pace for 80%32%resets in 4d5 hours0%starts on use$/);
-  assert.equal(root.querySelectorAll('.ahead').length, 1);
-  assert.equal(root.querySelectorAll('.mark').length, 1, 'a window that starts on use has no time mark');
+  assert.deepEqual(closed(), ['Claudeweek 32%'], 'an opened one leaves the line of buttons');
+  const opened = root.querySelectorAll('.plan-open');
+  assert.deepEqual(opened.map((node: any) => node.querySelector('button').textContent), ['Antigravity: Gemini', 'Antigravity: Claude and GPT']);
+  assert.match(opened[1].textContent, /Week.*61%resets in 4d5 hours0%starts on use$/);
+  assert.equal(opened[1].querySelectorAll('.mark').length, 1, 'a window that starts on use has no time mark');
+  assert.equal(page.activeElement.textContent, 'Antigravity: Gemini', 'the focus is on a button that closes them');
+  await press('Antigravity: Claude and GPT');
+  assert.deepEqual(closed(), ['Antigravityweek 61%', 'Claudeweek 32%'], 'either name closes both');
+  assert.equal(page.activeElement.textContent, 'Antigravityweek 61%');
 });
 
 // Holds brigade-panel C180.
@@ -3960,19 +3971,19 @@ async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: numbe
   }
 }
 
-test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, two of them opened, with and without warnings', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
+test('F7: in Chrome nothing scrolls sideways from 300 px up with three apps, two of them opened, with and without warnings', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [300, 320, 339, 340, 360, 380, 400, 420, 900, 1440];
   const one = (key: string, harness: string, name: string, percent: number): ViewPlan => ({ key, harness, name, isOpen: false, readAt: Date.now(), week: { percent, resetsAt: Date.now() + 4 * 24 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } });
   for (const high of [32, 93]) {
     const usage = [one('claude', 'claude', 'Claude', high), one('gemini', 'antigravity', 'Gemini', 41), one('other', 'antigravity', 'Claude and GPT', high), one('codex', 'codex', 'Codex', 12)];
     const measured = await measure(t, snapshotOf({ usage }), widths, '.plan', () => {
-      for (const key of ['other', 'codex']) document.getElementById(`plan-${key}`)!.click();
+      for (const key of ['antigravity', 'codex']) document.getElementById(`plan-${key}`)!.click();
       const { scrollWidth, clientWidth } = document.scrollingElement!;
       const ends = [...document.querySelectorAll('.plan, .plan-open')].map(plan => plan.getBoundingClientRect().right);
       return { plans: ends.length, opened: document.querySelectorAll('.plan-open').length, over: Math.max(scrollWidth, ...ends) > clientWidth };
     });
-    assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { plans: 4, opened: 2, over: false }])), `the fullest limit at ${high}%`);
+    assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { plans: 4, opened: 3, over: false }])), `the fullest limit at ${high}%`);
   }
 });
 
@@ -3988,7 +3999,7 @@ test('GRIM-685 F7: in Chrome the opened plans never scroll sideways and cut no f
     one('codex', 'codex', 'Codex', { percent: 93, resetsAt: now + 95.5 * HOUR }, { percent: 24, resetsAt: now + 2.4 * HOUR }),
   ];
   const measured = await measure(t, snapshotOf({ usage }), widths, '.plan', () => {
-    for (const plan of ['claude', 'other', 'codex']) document.getElementById(`plan-${plan}`)!.click();
+    for (const plan of ['claude', 'antigravity', 'codex']) document.getElementById(`plan-${plan}`)!.click();
     const plans = document.querySelector('.plans');
     const boxOf = (node: Element) => node.getBoundingClientRect();
     const rows = [...document.querySelectorAll('.limit')];
@@ -4272,6 +4283,31 @@ test('GRIM-790: in Chrome with touch a card\'s title and work stand beside its d
     };
   }, [], { deviceCapabilities: { touch: true } });
   assert.deepEqual(measured, sameAt(widths, { isPair: true, isEven: true, heights: 44, isPillFree: true }));
+});
+
+// Holds brigade-panel C236.
+test('GRIM-866 X8: in Chrome with touch a press reaches 44 px around a box, a link and a pull request, and with a mouse they stay as they were', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [320, 360, 1440];
+  const pulls = [{ repo: 'acme/harbour', number: '7', state: 'open' }];
+  // A card's pull request has its address from its row here.
+  const pullRequests = { open: [{ ...pulls[0], title: 'Tide 7', cardTitle: 'crane-hours', url: 'https://github.com/acme/harbour/pull/7' }], draft: [], merged: [], closed: [] };
+  const todos = [{ id: 't1', text: 'Look', session: 'berth-planner', label: 'HAR-1', url: 'https://linear.app/acme/issue/HAR-1', isDone: false }];
+  const snapshot = { ...movable({ todos }), pullRequests, cards: [...movable().cards.map(card => ({ ...card, pulls })), card('broke', { word: 'working', member: member('broke', { state: 'failed', isLive: false }) })] } as Snapshot;
+  const probe = () => {
+    const reach = (selector: string) => {
+      const node = document.querySelector(selector)!;
+      node.scrollIntoView({ block: 'center' });
+      const { left, top, width, height } = node.getBoundingClientRect();
+      const hits = (across: number, down: number) => Array.from({ length: 80 }, (_, i) => document.elementFromPoint(left + width / 2 + across * (i - 40), top + height / 2 + down * (i - 40))).filter(hit => hit !== null && node.contains(hit)).length;
+      return Math.min(hits(1, 0), hits(0, 1)) >= 44;
+    };
+    return Object.fromEntries(['.todo .box', '.todo a', '.card .pill a', '.quit'].map(selector => [selector, reach(selector)]));
+  };
+  for (const touch of [true, false]) {
+    const measured = await measure(t, snapshot, widths, `${touch ? '.touch' : 'body:not(.touch)'} .card .pill a`, probe, [], { deviceCapabilities: { touch } });
+    assert.deepEqual(measured, sameAt(widths, { '.todo .box': touch, '.todo a': touch, '.card .pill a': touch, '.quit': touch }));
+  }
 });
 
 // Holds brigade-panel C188.
