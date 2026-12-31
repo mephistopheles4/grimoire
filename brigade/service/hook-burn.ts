@@ -57,7 +57,7 @@ void (async () => {
       if (answer === 'welcome') send(socket, told as { [key: string]: unknown })
       else if (answer === 'ok') done()
     })
-    // With no folder and no member, the service takes this for no member whose worktree the chat stands in.
+    // Any other chat's hello leaves out the folder: with it, the service would take a chat in a member's worktree for that member.
     send(socket, { brigade: 'hello', version: VERSION, ...(member && { folder: process.cwd(), member }) })
   } catch {
     done()

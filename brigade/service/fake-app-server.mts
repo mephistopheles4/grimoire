@@ -7,8 +7,8 @@
 // It ends when the arguments are not the fixed ones, or when the read comes before `initialized`.
 //
 // For the recent chats (GRIM-863) it answers `thread/list` with the rows in FAKE_CHATS. `old` knows no such call, `nonsense`
-// answers with no list, `silent` never answers, and `tree` starts a program that stays, answers and stays too, with both ids
-// in FAKE_PID. Each line it gets is added to FAKE_LOG when that is set.
+// answers with no list, `flood` writes one line of 1,100 KiB first, and `silent` never answers. `tree` starts a second program that
+// stays, then answers and stays itself; `silent` starts one too. Both ids are then in FAKE_PID. Each line it gets is added to FAKE_LOG when that is set.
 import { spawn } from 'node:child_process';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -19,7 +19,7 @@ if (process.argv.slice(2).join(' ') !== '-s read-only -a never app-server' || mo
 
 if (process.env.FAKE_PID) writeFileSync(process.env.FAKE_PID, String(process.pid));
 if (mode === 'hang' || mode === 'silent' || mode === 'tree') stayOpen();
-if (mode === 'tree') {
+if (mode === 'tree' || (mode === 'silent' && process.env.FAKE_PID)) {
   const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   writeFileSync(process.env.FAKE_PID!, `${process.pid} ${child.pid}`);
 }

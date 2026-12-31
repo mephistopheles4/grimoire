@@ -1603,7 +1603,7 @@ test('GRIM-863: recent Codex and Antigravity chats stand under the open ones wit
   });
   const { root, press, passed, snapshot, seen } = opened;
   await press('Change');
-  assert.match(seen(), /Fix the slow search.*Recent in Codex and Antigravity.*used in the last 24 hours\..*once a message is sent in it while Brigade runs\..*Sort the soupsCodex · recipes · 12 min ago.*Antigravity · storefront · 40 min agoStart a new head chef/);
+  assert.match(seen(), /Fix the slow search.*Recent in Codex and Antigravity.*don't tell Brigade which chats are open.*last 24 hours.*ask for head-chef in that chat.*once a message is sent in it while Brigade runs\..*Sort the soupsCodex · recipes · 12 min ago.*Antigravity · storefront · 40 min agoStart a new head chef/);
   const rows = root.querySelectorAll('.other').slice(1);
   assert.deepEqual([rows.length, rows.flatMap((row: any) => row.querySelectorAll('button, a')).length], [2, 0]);
 
@@ -1619,13 +1619,19 @@ test('GRIM-863: recent Codex and Antigravity chats stand under the open ones wit
   assert.doesNotMatch(seen(), /Recent in Codex/);
 });
 
-// Holds brigade-panel C222.
-test('GRIM-863: with no lead and no open chat the recent ones are listed still', async () => {
+// Holds brigade-panel C202, brigade-panel C222.
+test('GRIM-863: with no lead and no open chat the recent ones are listed still, and a lead that comes then opens', async () => {
   const nothingOpen: Partial<Snapshot> = { leads: [], otherChats: [], recentChats: [{ app: 'codex', title: 'Sort the soups' }], recentFrom: { codex: 'read' } };
   const none = snapshotOf({ ...nothingOpen, fallbackMode: true, activeLead: null });
-  const opened = await openInBrowser(nothingOpen, path => (path === '/sign-in' ? { body: { token: 'the-token', lead: '' } } : undefined), { tools: { panel_snapshot: () => ({ ...none, pullRequests: null, decisions: null, autonomy: null }) } });
+  const start = () => openInBrowser(nothingOpen, path => (path === '/sign-in' ? { body: { token: 'the-token', lead: '' } } : undefined), { tools: { panel_snapshot: () => ({ ...none, pullRequests: null, decisions: null, autonomy: null }) } });
+  const opened = await start();
   await opened.passed(6000);
-  assert.match(opened.seen(), /Recent in Codex and Antigravity.*Sort the soupsCodex.*Start a new head chef/);
+  assert.match(opened.seen(), /^No lead is open.*Recent in Codex and Antigravity.*Sort the soupsCodex.*Start a new head chef/);
+
+  const early = await start();
+  early.snapshot.leads = [LIVE[0]!];
+  await early.passed(2500);
+  assert.match(early.seen(), /^Tide tables/);
 });
 
 // Holds brigade-panel C203, brigade-panel C204, brigade-panel C206.

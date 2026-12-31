@@ -71,3 +71,5 @@ it across every non-test code file.
   It is the same unmodified `agy`, typed into there.
 - **2026-12-27.** GRIM-818: a command that a person runs may write Brigade's own rules into
   Antigravity's two permission lists, so that it stops asking before each call of a Brigade tool.
+- **2026-12-31.** GRIM-863: the hook also tells the service on this computer of chats that are no
+  member's, for the page's list of recent chats.

@@ -24,7 +24,8 @@ export type RecentChats = {
   list(taken: ReadonlySet<string>): { chats: RecentChat[]; from: RecentFrom }
   /** What Antigravity's hook told of a chat (./wire.ts, `chat_seen`). A line of a wrong shape is dropped. */
   seen(told: Message): void
-  close(): void
+  /** Forgets every chat, and settles once a read under way has ended its program. */
+  close(): Promise<void>
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -85,7 +86,7 @@ export function openRecentChats({ apps = NO_APPS, failed = () => {} }: { apps?: 
   let codexRows: RecentChat[] = []
   let codex: RecentFrom['codex']
   let hasAntigravity = false
-  let isReading = false
+  let reading: Promise<void> | undefined
   /** When the programs were last looked up, and a read of Codex begun if it was there. */
   let lookedAt = -Infinity
   let unasked: NodeJS.Timeout | undefined
@@ -96,7 +97,7 @@ export function openRecentChats({ apps = NO_APPS, failed = () => {} }: { apps?: 
   function look(): void {
     const since = Date.now() - lookedAt
     // Less than 0 when the computer's clock went back.
-    if (closing.signal.aborted || isReading || (since >= 0 && since < (codex === 'failed' ? FAILED_MS : EVERY_MS))) return
+    if (closing.signal.aborted || reading || (since >= 0 && since < (codex === 'failed' ? FAILED_MS : EVERY_MS))) return
     lookedAt = Date.now()
     hasAntigravity = apps.hasAntigravity()
     const read = apps.codex()
@@ -106,9 +107,8 @@ export function openRecentChats({ apps = NO_APPS, failed = () => {} }: { apps?: 
       return
     }
     codex ??= 'looking'
-    isReading = true
-    void read(closing.signal).catch(() => undefined).then(rows => {
-      isReading = false
+    reading = read(closing.signal).catch(() => undefined).then(rows => {
+      reading = undefined
       if (closing.signal.aborted) return
       codexRows = rows ?? []
       codex = rows ? 'read' : 'failed'
@@ -158,12 +158,13 @@ export function openRecentChats({ apps = NO_APPS, failed = () => {} }: { apps?: 
       if (told.size > MOST_SEEN) told.delete(told.keys().next().value!)
       expire()
     },
-    close() {
+    async close() {
       closing.abort()
       clearTimeout(unasked)
       clearTimeout(expiry)
       codexRows = []
       told.clear()
+      await reading
     },
   }
 }

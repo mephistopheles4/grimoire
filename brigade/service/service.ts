@@ -451,7 +451,6 @@ export async function startService({ place, version, settings, harnesses = new M
     pullRequests.close()
     sessions.close()
     names.close()
-    recentChats.close()
     newLeads.close()
     leadAsks.close()
     // An app's page gets its answer. A page in a browser ends with the service, and at a confirmed restart its held call is cut off.
@@ -469,8 +468,8 @@ export async function startService({ place, version, settings, harnesses = new M
     } catch {
       // The next start writes it again.
     }
-    // The pipe is held until the members have ended, so that the next service meets none of them.
-    void members.close().finally(() => {
+    // The pipe is held until the members have ended, so that the next service meets none of them. A read of Codex under way ends too.
+    void Promise.all([members.close(), recentChats.close()]).finally(() => {
       // Whoever would start the next service may have closed since, most of all while turns were waited for. Then this one starts its own
       // copy, so that the members and messages it hands over don't wait until a chat calls (GRIM-741).
       const isLeftAlone = why === 'restart' && restartNow && ![...connections].some(socket => socket === starter || askers.has(socket))

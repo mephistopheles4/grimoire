@@ -131,7 +131,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C201.** The page of a browser and of a joined phone lists each open Claude Code chat that does not lead, by its title, folder and activity, under the leads, whose rows also say how many sessions each has (GRIM-859). A member, the oracle and a chat whose mod can't take the press are not on it. The home folder reads "home", and no path is there. Codex and Antigravity chats that never used Brigade stand in a part of their own (C222).
 
-**C202.** With no lead and another open chat, or a recent one (C222), the page shows the list. With one lead it opens that lead, but for a page that a kept sign-in opened (C192). **Change** is always there and leads to the list. A chat that comes to lead while the list is read opens nothing by itself.
+**C202.** With no lead and another open chat the page shows the list. With recent chats alone (C222) it says that no lead is open, with those chats under it. With one lead it opens that lead, but for a page that a kept sign-in opened (C192). **Change** is always there and leads to the list. A chat that comes to lead while the list is read opens nothing by itself.
 
 **C203.** One press on **Make lead** runs `/head-chef` in that chat once, and in no other, however many presses and pages there were, and also while voice is on. A chat at work runs it once it is idle, and the row says so until then. The chat then moves up to the leads.
 
@@ -181,9 +181,9 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C226.** A Codex that is missing, too old, slow or answers nonsense takes no Antigravity row away. When it is not installed the page says nothing of it. When a read failed the page says so with the next step, and has none of its rows until a read succeeds.
 
-**C227.** No row of a recent chat has a button, and **Make lead** for its id is refused. No path, whole id or preview of one reaches a page, but for ids that two alike rows need to read apart. No title or folder of one is in the log or a file, and no tool of any app answers with them.
+**C227.** No row of a recent chat has a button, and **Make lead** for its id is refused. No path or preview of one reaches a page, and of its id only as much as tells two alike rows apart. No title or folder of one is in the log or a file, and no tool of any app answers with them.
 
-**C228.** A read of Codex's chats sends Codex only `initialize`, `initialized` and `thread/list`. It ends its program and all that this started: after its answer, after a failure, after 15 seconds, and when the service ends.
+**C228.** A read of Codex's chats sends Codex only `initialize`, `initialized` and `thread/list`. It ends its program and all that this started: after its answer, after a failure, after 15 seconds, and before the service ends. On Windows what Codex's program started outlives one that ended by itself during a read.
 
 **C195.** Chrome and Edge find nothing that keeps Brigade from being installed as an app of its own, beside Incantation's. With the service down, the app's address shows a page that says so, and the real page once the service answers.
 

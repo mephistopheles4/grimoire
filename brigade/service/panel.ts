@@ -512,7 +512,7 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
         const ask = leadAsks.stateOf(chat)
         return { chat, ...facts[rows.length + n], ...(ask && { ask }) }
       }),
-      // No id of theirs goes to a page: nothing there can act on one.
+      // Of their ids a page gets only the `shortId` that tells two alike rows apart: nothing there can act on one.
       recentChats: recent.chats.map(({ app, activeAt }, n) => ({ app, ...facts[rows.length + others.length + n], ...(activeAt !== undefined && { activeAt }) })),
       recentFrom: recent.from,
     }

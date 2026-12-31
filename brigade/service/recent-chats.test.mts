@@ -6,8 +6,9 @@ import { after, afterEach, beforeEach, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { askCodex } from './codex-app-server.ts';
 import { DEFAULTS } from './names.ts';
 import type { Place } from './names.ts';
 import { codexChats, openRecentChats, readCodexChats } from './recent-chats.ts';
@@ -15,7 +16,7 @@ import type { RecentApps, RecentChat } from './recent-chats.ts';
 import { startService } from './service.ts';
 import type { Service } from './service.ts';
 import { browser, checkout, connect, ofChat, request, seenByHook, standIn } from './stand-in.mts';
-import { passing, until, untilEnded } from './wait.mts';
+import { shortTmp, until, untilEnded } from './wait.mts';
 import { PANEL_REFUSALS } from './words.ts';
 
 const FAKE = join(import.meta.dirname, 'fake-app-server.mts');
@@ -25,7 +26,7 @@ const NOW = Date.parse('2026-12-31T12:00:00Z');
 const idOf = (n: number) => `019b7000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const NONE = new Set<string>();
 
-const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'grc-')));
+const work = realpathSync.native(mkdtempSync(join(shortTmp(), 'grc-')));
 const open: Service[] = [];
 let count = 0;
 let at: Place;
@@ -80,16 +81,19 @@ test('GRIM-863: a read ends its program and what that started: once answered, on
   process.env.FAKE_CODEX = 'silent';
   const calledOff = new AbortController();
   const waits = read(calledOff.signal);
-  await until(() => started()[0], 'the program runs');
+  await until(() => started()[1], 'the program runs');
   calledOff.abort();
   assert.equal(await waits, undefined);
   await untilEnded(started(), 'one that was called off');
-  rmSync(pids);
+  process.env.FAKE_CODEX = 'tree';
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const slow = read();
-  await until(() => started()[0], 'the program runs');
-  assert.equal(await passing(t.mock, slow, 'the read gives up'), undefined);
-  await untilEnded(started(), 'one that never answered');
+  const answeredAfter = (ms: number) => askCodex({ program: [process.execPath, FAKE], folder: work, maxBytes: 1024 }, async request => {
+    t.mock.timers.tick(ms);
+    return (await request('thread/list', {})).result;
+  });
+  assert.deepEqual(await answeredAfter(14_999), { data: [], nextCursor: null });
+  assert.equal(await answeredAfter(15_000), undefined);
+  await untilEnded(started(), 'one that took too long');
 });
 
 /** The list on a mocked clock. Each read of Codex waits until the test gives its answer. */
@@ -105,7 +109,8 @@ function listOn(t: TestContext) {
     hasAntigravity: () => is.hasAntigravity,
   };
   const recent = openRecentChats({ apps, failed: () => is.failures++ });
-  t.after(() => recent.close());
+  // A read that the test left unanswered holds this up for good.
+  t.after(() => void recent.close());
   return { recent, reads, is, list: (taken: ReadonlySet<string> = NONE) => recent.list(taken), ids: (taken: ReadonlySet<string> = NONE) => recent.list(taken).chats.map(({ id }) => id) };
 }
 const ofCodex = (n: number, ago = 0): RecentChat => ({ id: idOf(n), app: 'codex', activeAt: Date.now() - ago });
@@ -154,6 +159,29 @@ test('GRIM-863: with no page asking for 2 minutes Codex\'s rows go, and nothing 
   assert.equal(reads.length, 2);
 });
 
+// Holds brigade-panel C228.
+test('GRIM-863: closing waits for the read under way, and the service ends its program', async t => {
+  const pids = join(work, 'pids-of-the-service');
+  const { page } = await serve(t, []);
+  fake(t, { FAKE_CODEX: 'silent', FAKE_PID: pids });
+  await page.snapshot();
+  const both = await until(() => {
+    const ids = readFileSync(pids, 'utf8').split(' ').map(Number);
+    return ids.length === 2 && ids;
+  }, 'the read is under way');
+  await open.at(-1)!.close();
+  await untilEnded(both, 'the program and the one it started');
+
+  const { recent, reads, list } = listOn(t);
+  list();
+  let isClosed = false;
+  const closing = recent.close().then(() => (isClosed = true));
+  await new Promise<void>(settled => setImmediate(settled));
+  assert.equal(isClosed, false);
+  await reads[0]!(undefined);
+  await closing;
+});
+
 // Holds brigade-panel C222, brigade-panel C223.
 test('GRIM-863: the list has the newest 10 of each app, of the last 24 hours, and none that is taken', async t => {
   const { recent, reads, list, ids } = listOn(t);
@@ -164,6 +192,10 @@ test('GRIM-863: the list has the newest 10 of each app, of the last 24 hours, an
   for (let n = 21; n <= 32; n++) (t.mock.timers.tick(1), recent.seen(lineOf(n)));
   assert.deepEqual(ids().filter(id => id >= idOf(21) && id <= idOf(32)), [32, 31, 30, 29, 28, 27, 26, 25, 24, 23].map(idOf));
   assert.deepEqual(list().from, { codex: 'read', antigravity: true }, 'a row says that the app is there');
+  t.mock.timers.tick(MINUTE);
+  list();
+  await reads[1]!(Array.from({ length: 12 }, (_, n) => ofCodex(41 + n, n)));
+  assert.deepEqual(list().chats.filter(({ app }) => app === 'codex').map(({ id }) => id), [41, 42, 43, 44, 45, 46, 47, 48, 49, 50].map(idOf));
 });
 
 // Holds brigade-panel C224, brigade-service C203.
@@ -213,16 +245,18 @@ const logOf = () => readdirSync(at.folder, { recursive: true, withFileTypes: tru
 
 // Holds brigade-panel C222, brigade-panel C227, brigade-panel C224.
 test('GRIM-863: a page with no lead chosen gets the chats of both apps with no id, path or preview, no tool does, and none can be made a lead', async t => {
-  const { page, codexRead } = await serve(t, [row(1, { name: 'Tide tables', updatedAt: now() }), row(2, { name: 'Tide tables', updatedAt: now() - 60 }), row(3, { name: null, cwd: homedir(), updatedAt: now() - 120 })]);
+  // Of one minute, as real ids are: they start alike and differ soon after.
+  const [one, two] = ['019b7000-1a2b-7000-8000-4c5d6e7f8a9b', '019b7000-9f8e-7000-8000-7d6c5b4a3f2e'];
+  const { page, codexRead } = await serve(t, [row(1, { id: one, name: 'Tide tables', updatedAt: now() }), row(2, { id: two, name: 'Tide tables', updatedAt: now() - 60 }), row(3, { name: null, cwd: homedir(), updatedAt: now() - 120 })]);
   await codexRead();
   await seenByHook(at, lineOf(4, { folder: 'c:\\code\\recipes', line: 'Sort the soups' }));
   const { recentChats, recentFrom, otherChats, leads } = await page.snapshot();
   const [first, ...rest] = recentChats;
   assert.deepEqual({ ...first, activeAt: 0 }, { app: 'antigravity', title: 'Sort the soups', folder: 'recipes', activeAt: 0 });
-  assert.deepEqual(rest.map(({ app, title, folder, shortId }: RecentChat & { shortId?: string }) => [app, title, folder, shortId?.length]), [['codex', 'Tide tables', 'storefront', 36], ['codex', 'Tide tables', 'storefront', 36], ['codex', undefined, 'home', undefined]]);
+  assert.deepEqual(rest.map(({ app, title, folder, shortId }: RecentChat & { shortId?: string }) => [app, title, folder, shortId]), [['codex', 'Tide tables', 'storefront', '019b7000-1'], ['codex', 'Tide tables', 'storefront', '019b7000-9'], ['codex', undefined, 'home', undefined]]);
   assert.deepEqual([recentFrom, otherChats, leads], [{ codex: 'read', antigravity: true }, [], []]);
   assert.doesNotMatch(JSON.stringify(rest), /secret of the preview|code\\\\|vscode|notLoaded/);
-  for (const n of [1, 4]) assert.match((await page.call('panel_make_lead', { chat: idOf(n) })).refused, new RegExp(PANEL_REFUSALS.chatClosed));
+  for (const chat of [one, idOf(4)]) assert.match((await page.call('panel_make_lead', { chat })).refused, new RegExp(PANEL_REFUSALS.chatClosed));
 
   const app = await connect(at, { folder: work });
   await app.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
@@ -251,7 +285,10 @@ test('GRIM-863: a member\'s chat, live or ended, and the oracle\'s are not liste
   assert.deepEqual(await titles(), ['Chat 3', 'Chat 4', 'Line 5'], 'neither the lead nor its members');
   await codex.call('stop', { member: 'worker' }, ofChat(idOf(1)));
   assert.deepEqual(await titles(), ['Chat 3', 'Chat 4', 'Line 5']);
-  await codex.call('join_as_lead', { name: 'owl', oracle: 'on' }, ofChat(idOf(3)));
+  // In a terminal, whose chats are never among the page's leads.
+  const terminal = await connect(at, { folder });
+  await terminal.ask('initialize', { capabilities: {}, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } });
+  await terminal.call('join_as_lead', { name: 'owl', oracle: 'on' }, ofChat(idOf(3)));
   assert.deepEqual(await titles(), ['Chat 4', 'Line 5']);
 
   const CONVERSATION = 'antigravity.google/conversation_id';
