@@ -20,8 +20,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** One card: the skill it is for, and the words on it. */
-type Card = { name: string; title: string; tagline: string[]; footer: string };
+/** One card: the skill it is for, and the words on it. With `about`, the tagline is one large headline and `about` the lines under it. */
+type Card = { name: string; title: string; tagline: string[]; about?: string[]; footer: string };
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fonts = join(here, 'plex');
@@ -79,7 +79,8 @@ const CARDS: Card[] = [
   {
     name: 'incantation',
     title: 'Incantation',
-    tagline: ['A familiar at your shoulder.', 'Think out loud together.'],
+    tagline: ['Talk to the model doing the work'],
+    about: ['No voice agent in between.', 'Slower to answer, never second-hand.'],
     footer: 'grimoire · skills/incantation',
   },
   {
@@ -107,7 +108,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
  * the design system's own zone-border card. No zone is cited, because no card
  * names one. The border and the crosses are drawn here in SVG, since a card
  * cannot load a stylesheet. */
-function card({ name, title, tagline, footer }: Card) {
+function card({ name, title, tagline, about, footer }: Card) {
   const W = 1280, H = 640, RULE = 2, BAND = 36, PAD = 36;
   const F = { x: RULE + BAND, y: RULE + BAND } as { x: number; y: number; w: number; h: number };
   F.w = W - 2 * F.x; F.h = H - 2 * F.y;
@@ -118,6 +119,8 @@ function card({ name, title, tagline, footer }: Card) {
   // The mark and its sheet sit on the middle of the field above the title
   // block, so the crosses show evenly above and below them.
   const TOP = Math.round((IN.y + IN.b - FOOT - MARK) / 2);
+  // The sheet is as tall as the mark, or taller around it when the card has more lines.
+  const SHEET_H = about ? 272 : MARK, SHEET_Y = TOP - (SHEET_H - MARK) / 2;
 
   // One band's labels and the hairlines between them, centred on each zone.
   const label = (x: number, y: number, t: string | number) =>
@@ -135,11 +138,12 @@ function card({ name, title, tagline, footer }: Card) {
     if (i) band.push(`<path d="M${RULE} ${F.y + rh * i}H${F.x}M${F.x + F.w} ${F.y + rh * i}H${W - RULE}" stroke="${alpha(0.3)}" stroke-width="1"/>`);
   }
 
-  const tag = tagline
-    .map((line, i) => `<tspan x="${TEXT_X}" y="${TOP + 128 + i * 40}">${esc(line)}</tspan>`)
-    .join('');
+  const lines = (words: string[], y: number) => words.map((line, i) => `<tspan x="${TEXT_X}" y="${y + i * 40}">${esc(line)}</tspan>`).join('');
+  const tag = about
+    ? `<text font-size="42" font-weight="600" fill="${INK}">${lines(tagline, SHEET_Y + 146)}</text>\n<text font-size="30" font-weight="400" fill="${alpha(0.8)}">${lines(about, SHEET_Y + 198)}</text>`
+    : `<text font-size="30" font-weight="400" fill="${alpha(0.8)}">${lines(tagline, SHEET_Y + 128)}</text>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="t">
-<title id="t">${esc(title)} — ${esc(tagline.join(' '))}</title>
+<title id="t">${esc(title)} — ${esc(about ? `${tagline[0]}. ${about.join(' ')}` : tagline.join(' '))}</title>
 <style>
 ${face(400, 'IBMPlexMono-Regular-Latin1.woff2')}
 ${face(600, 'IBMPlexMono-SemiBold-Latin1.woff2')}
@@ -157,10 +161,10 @@ ${band.join('\n')}
 <svg x="${IN.x}" y="${TOP}" width="${MARK}" height="${MARK}" viewBox="0 0 24 24">
 ${markBody(name)}
 </svg>
-<rect x="${SHEET_X + 1}" y="${TOP + 1}" width="${IN.r - SHEET_X - 2}" height="${MARK - 2}" fill="${SURFACE}" stroke="${INK}" stroke-width="2"/>
-<text x="${TEXT_X}" y="${TOP + 66}" font-size="64" font-weight="600" letter-spacing="7.68" fill="${INK}">${esc(title.toUpperCase())}</text>
-<rect x="${TEXT_X}" y="${TOP + 86}" width="520" height="2" fill="${INK}"/>
-<text font-size="30" font-weight="400" fill="${alpha(0.8)}">${tag}</text>
+<rect x="${SHEET_X + 1}" y="${SHEET_Y + 1}" width="${IN.r - SHEET_X - 2}" height="${SHEET_H - 2}" fill="${SURFACE}" stroke="${INK}" stroke-width="2"/>
+<text x="${TEXT_X}" y="${SHEET_Y + 66}" font-size="64" font-weight="600" letter-spacing="7.68" fill="${INK}">${esc(title.toUpperCase())}</text>
+<rect x="${TEXT_X}" y="${SHEET_Y + 86}" width="520" height="2" fill="${INK}"/>
+${tag}
 <rect x="${IN.x + 0.5}" y="${IN.b - FOOT + 0.5}" width="${IN.r - IN.x - 1}" height="${FOOT - 1}" fill="${SURFACE}" stroke="${alpha(0.3)}" stroke-width="1"/>
 <text x="${IN.x + 24}" y="${IN.b - FOOT / 2}" font-size="18" font-weight="400" letter-spacing="2.88" fill="${alpha(0.7)}" dominant-baseline="central">${esc(footer.toUpperCase())}</text>
 <text x="${IN.r - 24}" y="${IN.b - FOOT / 2}" font-size="18" font-weight="400" letter-spacing="2.88" fill="${alpha(0.7)}" text-anchor="end" dominant-baseline="central">A. DIAB</text>
