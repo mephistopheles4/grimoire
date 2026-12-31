@@ -1736,6 +1736,8 @@ test('GRIM-866 X7: a lead with no session has an example of what to write and no
   await opened.passed(2500);
   assert.match(opened.seen(), /Waiting on you0.*Read the harbour rules/, 'a ticked one stays as long as its tick can be taken back');
   assert.match((await openPage({ cards: [card('tide-tables', { word: 'working' })] })).seen(), /Waiting on you0/);
+  const damaged = await openPage({ header: headerOf({ sessions: 'no roster', pullRequests: 'no roster' }) });
+  assert.match(damaged.seen(), /Waiting on you0No permission waits\./, 'a damaged roster says so in its place');
 });
 
 // Holds brigade-panel C203, brigade-panel C204, brigade-panel C206.
@@ -4411,7 +4413,7 @@ test('GRIM-866 X4: in Chrome the pages that show no lead fill a screen up to 640
       isWide: Math.abs(width - Math.min(640, page)) < 1, isMiddle: Math.abs(left - (page - width) / 2) < 1,
       isButtonWide: Math.abs(boxOf('.starts button').width - (width - 32)) < 1,
       isFootInLine: Math.abs(text.getBoundingClientRect().left - boxOf('.whole h2').left) < 1,
-      isSentenceShort: [...document.querySelectorAll('.whole p')].every(one => one.getBoundingClientRect().width < 480),
+      isSentenceShort: [...document.querySelectorAll('.whole p')].every(one => one.getBoundingClientRect().width < 560), // 60ch is about 420 px in Windows' font and 500 px in Linux's; with no limit it is 608 px
       hasLine: Number.parseFloat(getComputedStyle(document.querySelector('.foot')!).borderTopWidth) > 0,
       isOver: document.documentElement.scrollWidth > page,
     };
