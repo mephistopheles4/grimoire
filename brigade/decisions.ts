@@ -1159,7 +1159,7 @@ export const endsAtManual = (log: DecisionLog): boolean => {
  *  when every field passes the check a press or a command applies on the way
  *  in; undefined means the reload resets. A record an older version wrote has
  *  no `by`, so it resets. No record, or a level of 1 or of no known shape, is level 1. */
-export type KeptLevel = { level: Level; pressAt?: number; command?: { at: number; goal: string }; guest?: string }
+export type KeptLevel = { level: Level; pressAt?: number; command?: { at: number; goal: string }; guest?: string; isDismissed?: true }
 export function keptLevel(stored: unknown, sid: string): KeptLevel | undefined {
   if (!Array.isArray(stored)) return { level: 1 }
   const own = stored.find(s => isRecord(s) && s.session === sid)
@@ -1172,14 +1172,16 @@ export function keptLevel(stored: unknown, sid: string): KeptLevel | undefined {
     return kept && { ...kept, guest: own.guest }
   }
   if (own.at !== undefined && !clockTime(own.at)) return undefined
+  // A Turbo line the owner dismissed. Any other value shows the line, and takes nothing from the level.
+  const dismissed = own.isDismissed === true ? { isDismissed: true as const } : {}
   if (own.by === 'command') {
     const goal = own.goal
     if (!clockTime(own.at) || typeof goal !== 'string' || goal === '' || [...goal].length > GOAL_MAX || oneLine(goal, Number.MAX_SAFE_INTEGER) !== goal) return undefined
     const command = { at: own.at, goal }
-    return level === 3 ? { level, pressAt: own.at, command } : { level, command }
+    return level === 3 ? { level, pressAt: own.at, command, ...dismissed } : { level, command }
   }
   if (own.by !== 'press' || own.goal !== undefined) return undefined
-  if (level === 3) return clockTime(own.at) ? { level, pressAt: own.at } : undefined
+  if (level === 3) return clockTime(own.at) ? { level, pressAt: own.at, ...dismissed } : undefined
   return { level }
 }
 

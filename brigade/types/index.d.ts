@@ -108,11 +108,11 @@ declare module 'claude-code' {
        *  holding only its own, with how it was set and the log entry that set
        *  it. Read only through storedLevel and keptLevel: anything but the
        *  number 1, 2 or 3 reads as 1. */
-      autonomy: { session: string; level: number; by?: string; guest?: string; at?: number; goal?: string; entry?: { id: string; at: number } }[]
+      autonomy: { session: string; level: number; by?: string; guest?: string; at?: number; goal?: string; entry?: { id: string; at: number }; isDismissed?: true }[]
       /** The permission warning is shown in this session: set by its tool. */
       warningShown: boolean
-      /** "I understand" hid the permission warning for this session. */
-      warningHidden: boolean
+      /** The id of the session whose owner pressed "I understand", or empty. */
+      warningHidden: string
       /** The warning's "Don't show again" box is ticked, for this session. */
       warningTicked: boolean
       /** The owner's "Don't show again", as the store holds it: when, and the

@@ -1,4 +1,4 @@
-// What a session's start does, a clear, a resume and a compaction included, and the
+// What a session's start does, a clear and a resume included, and the
 // offer of the permission warning's tool.
 
 import { atom, read, update } from 'claude-code'
@@ -22,7 +22,7 @@ import { writerEpoch, writerSession } from '../writer.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { shared } from './state.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { compacted, ensureLevelPoll, forgetOtherLevels, resetPressed, restoreKept, restoreLevel, stopLevelPoll, voidRaises } from './level.ts'
+import { ensureLevelPoll, forgetOtherLevels, resetPressed, restoreKept, restoreLevel, stopLevelPoll, voidRaises } from './level.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { quietRows, watch } from './reads.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -157,8 +157,6 @@ export async function sessionStartedAnew($: EngineInterface, e: Args<'classic.Se
   if (e.source === 'clear') await resetPressed($, e.session_id).catch(() => undefined)
   else if (e.source !== 'compact') await voidRaises()
   await forgetOtherLevels($, e.session_id).catch(() => undefined)
-  // The second sign of a compaction: this branch reads only `source`.
-  if (e.source === 'compact') await compacted($).catch(() => undefined)
   if (SESSION_ID.test(e.session_id) && typeof e.transcript_path === 'string') {
     await update($, started, () => ({ sessionId: e.session_id, transcript: e.transcript_path }))
   }
@@ -174,22 +172,4 @@ export async function sessionStartedAnew($: EngineInterface, e: Args<'classic.Se
   // whether the reads run or not.
   await ensureLevelPoll($)
   return next(e)
-}
-
-// A compaction of the lead's main conversation keeps the level (issue 504,
-// S1). It reads only the trigger, the agent id and
-// whether the result is a skip, passes the event on as received and
-// returns the result unchanged. A
-// `precompute` is the engine computing a summary ahead of time, which
-// installs nothing, so it is no compaction of the conversation.
-export async function sessionCompacted($: EngineInterface, e: Args<'session.compact'>, next: Next<'session.compact'>) {
-  const result = await next(e)
-  try {
-    if (e.agentId === undefined && e.trigger !== 'precompute' && result.skip === undefined) {
-      await compacted($)
-    }
-  } catch {
-    // The result goes back as it came.
-  }
-  return result
 }

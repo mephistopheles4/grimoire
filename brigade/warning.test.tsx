@@ -13,6 +13,8 @@ const BAND = {
   component: 'AbovePrompt',
   props: { hasSurvey: false, isWorking: false, maxRows: 20, bodyColumns: 80, scroll: { offset: 0, bodyRows: 20 }, view: {} },
 } as const
+const SID = 'a1b2c3d4-0000-4000-8000-000000000000'
+const NEXT_SID = 'a1b2c3d4-0000-4000-8000-000000000001'
 const START = { cwd: 'C:\\work', surface: null, isInteractive: true } as const
 // A transcript path as the host spells one: a drive letter in this file's
 // address is Windows (#481).
@@ -22,7 +24,7 @@ const TRANSCRIPT = /^file:\/\/\/[A-Za-z]:/.test(import.meta.url) ? 'C:\\work\\t.
 // mod's own start, with no pane open, and a store the test can seed, or one
 // that cannot be written.
 function session(on: On, entries?: Record<string, unknown> | 'unwritable') {
-  const w = { registered: [] as string[], verdict: { decision: 'allow' } as Record<string, unknown>, clock: undefined as unknown as ReturnType<typeof mock.clock> }
+  const w = { sid: SID, registered: [] as string[], verdict: { decision: 'allow' } as Record<string, unknown>, clock: undefined as unknown as ReturnType<typeof mock.clock> }
   on('tool.check', () => w.verdict as any)
   on('classic.SessionStart', () => ({}))
   if (entries === 'unwritable') {
@@ -37,7 +39,7 @@ function session(on: On, entries?: Record<string, unknown> | 'unwritable') {
   on('session.start', ($, e: any) => ({ cwd: e.cwd }))
   on('command.register', ($, e: any) => ({ value: { command: e.name } }))
   on('ui.panes', () => ({ value: [] }))
-  on('session.id', () => ({ value: 'a1b2c3d4-0000-4000-8000-000000000000' }))
+  on('session.id', () => ({ value: w.sid }))
   on('tool.register', ($, e: any) => {
     w.registered.push(e.name)
     return { value: { tool: `mcp__grimoire__${e.name}` } }
@@ -76,6 +78,7 @@ describe('permission warning', () => {
       await ui.unmount()
 
       // Without the box ticked, the next lead shows it again.
+      w.sid = NEXT_SID
       await $.session.start(START)
       await call($)
       const later = await mount($, surface)
@@ -83,8 +86,30 @@ describe('permission warning', () => {
     })
   }
 
+  // Holds brigade-panel C21.
+  test('GRIM-865: I understand holds for the rest of the session, however often the tool is called, a reload included', async ($, on) => {
+    const w = session(on)
+    await $.session.start(START)
+    await call($)
+    // A second call before the press leaves the band up.
+    expect(String((await call($)).result)).toMatch(/shown above the prompt/)
+    const ui = await mount($, 'desktop')
+    await ui.press({ key: 'understand' })
+    for (const isReloaded of [false, true]) {
+      if (isReloaded) await $.session.start(START)
+      expect(String((await call($)).result)).toMatch(/already pressed I understand/)
+      expect(await ui.find({ key: 'understand' })).toBeUndefined()
+    }
+    // A cleared chat is another lead: its band waits for its own first call.
+    w.sid = NEXT_SID
+    await $.classic.SessionStart({ source: 'clear', session_id: NEXT_SID, transcript_path: TRANSCRIPT })
+    expect(await ui.find({ key: 'understand' })).toBeUndefined()
+    expect(String((await call($)).result)).toMatch(/shown above the prompt/)
+    expect(await ui.find({ key: 'understand' })).toBeDefined()
+  })
+
   test("Don't show again, then I understand, hides it in every later lead", async ($, on) => {
-    session(on)
+    const w = session(on)
     await $.session.start(START)
     await call($)
     const ui = await mount($, 'desktop')
@@ -93,6 +118,7 @@ describe('permission warning', () => {
     await ui.press({ key: 'understand' })
     await ui.unmount()
 
+    w.sid = NEXT_SID
     await $.session.start(START)
     const r = await call($)
     expect(String(r.result)).toMatch(/Don't show again/)
@@ -111,7 +137,7 @@ describe('permission warning', () => {
   })
 
   test('ticking the box twice unticks it, and I understand then hides it for this session only', async ($, on) => {
-    session(on)
+    const w = session(on)
     await $.session.start(START)
     await call($)
     const ui = await mount($, 'desktop')
@@ -121,6 +147,7 @@ describe('permission warning', () => {
     await ui.press({ key: 'understand' })
     await ui.unmount()
 
+    w.sid = NEXT_SID
     await $.session.start(START)
     await call($)
     const later = await mount($, 'desktop')
@@ -150,7 +177,7 @@ describe('permission warning', () => {
     await $.session.start(START)
     const warnings = () => w.registered.filter((name: string) => name === 'show_permission_warning')
     expect(warnings()).toEqual(['show_permission_warning'])
-    await $.classic.SessionStart({ source: 'clear', session_id: 'a1b2c3d4-0000-4000-8000-000000000000', transcript_path: TRANSCRIPT })
+    await $.classic.SessionStart({ source: 'clear', session_id: SID, transcript_path: TRANSCRIPT })
     expect(warnings()).toEqual(['show_permission_warning', 'show_permission_warning'])
   })
 
