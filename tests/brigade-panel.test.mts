@@ -2841,8 +2841,25 @@ test('GRIM-866: a sign-in that was not kept says so on a lead too, with the butt
   app.tools.panel_keep = () => 'no usual port';
   await send('appinstalled');
   assert.match(seen(), /^Tide tables.*Keep the app signed in.*Refused: no usual port\./);
+  assert.equal(find('Sign out'), undefined, 'that button alone');
+  await send('beforeinstallprompt', { preventDefault() {}, prompt() {}, userChoice: Promise.resolve({}) });
+  assert.equal(find('Install Brigade'), undefined, 'the browser offers the app again, which is for the list');
+  await send('appinstalled');
   app.tools.panel_keep = () => ({ key: APP_KEY });
+  app.holds.add('panel_keep');
   await press('Keep the app signed in');
+  assert.equal(find('Keep the app signed in').getAttribute('aria-disabled'), 'true', 'it stays while the call runs');
+  app.holds.delete('panel_keep');
+  app.release();
+  await settle();
+  assert.equal(inBrowser.get('key'), APP_KEY);
+  // Signed out in the app: the page that its words send people to opens on the lead.
+  inBrowser.delete('key');
+  const again = await openInBrowser({}, undefined, { isOnKeptPort: true, inBrowser });
+  assert.match(again.seen(), /^Tide tables.*Keep the app signed inThe installed app then opens without a link again\./);
+  assert.equal(again.find('Sign out'), undefined);
+  again.app.tools.panel_keep = () => ({ key: APP_KEY });
+  await again.press('Keep the app signed in');
   assert.equal(inBrowser.get('key'), APP_KEY);
   assert.equal(find('Keep the app signed in'), undefined);
   assert.doesNotMatch(seen(), /no usual port|Sign out/);
@@ -2926,9 +2943,10 @@ test('Open in browser: the app\'s page has the button where the service can open
 });
 
 test('S4.1 and S4.2: in a browser the page signs in, starts on the lead that asked, and lists the leads with their apps', async () => {
-  const { app, root, seen, press } = await openInBrowser();
+  const { app, root, seen, find, press } = await openInBrowser();
   assert.deepEqual(app.posts.slice(0, 2).map(({ path, token, body }: any) => [path, token, body.code ?? body.inputs.lead]), [['/sign-in', undefined, 'the-code'], ['/call', 'Bearer the-token', LEAD]]);
-  assert.match(seen(), /^Tide tablesAntigravity · harbourChangePhone room(?!Sign out)/);
+  assert.match(seen(), /^Tide tablesAntigravity · harbourChangePhone room/);
+  assert.equal(find('Sign out'), undefined);
   await press('Change');
   assert.match(seen(), /^Which lead\?/);
   assert.deepEqual(root.querySelectorAll('.pick').map((node: any) => node.textContent), ['Tide tablesAntigravity · harbour · 20 min agoOpen', 'Untitled chatCodexOpen']);

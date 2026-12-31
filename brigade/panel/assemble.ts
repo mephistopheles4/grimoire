@@ -67,7 +67,7 @@ export function slim(text: string, kind: 'script' | 'style'): string {
     // A comment's mark inside a quoted value would be cut as a comment.
     if (/(['"])[^'"\n]*\/\*/.test(text)) throw new Error('A quoted value in the style holds /*, so its comments are not cut.')
     const rules = text.replace(/\/\*(?:(?!\*\/)[\s\S])*\*\//g, '')
-    if ((rules.match(/'[^'\n]*'|"[^"\n]*"/g) ?? []).some(value => /[{};]/.test(value))) throw new Error('A quoted value in the style holds a brace or a semicolon, so the space around those is not cut.')
+    if ((rules.match(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g) ?? []).some(value => /[{};]/.test(value))) throw new Error('A quoted value in the style holds a brace or a semicolon, so the space around those is not cut.\nNEXT: Write that character as a CSS escape, such as \\3b for a semicolon.')
     return rules.replace(/\s*([{};])\s*/g, '$1').trim()
   }
   const cut = text.replace(/^[ \t]*\/\*(?:(?!\*\/)[\s\S])*\*\/[ \t]*\n/gm, '').replace(/^[ \t]*\/\/.*\n/gm, '')

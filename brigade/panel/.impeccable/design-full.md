@@ -440,7 +440,7 @@ The page also ends after twelve connections in a row that failed, about half a m
 
 B4. **The level** goes up and down as in the app, with a goal at Turbo. After a lower level the notice of A6 goes to the lead through the service, and the warning comes when nothing took it.
 
-B5. **Sign out** is a text button below the list of leads and below `No lead is open`, with **Install Brigade** beside it where the browser can install the page. The lead's bar has neither: **Change** goes to the list. It asks nothing first: the owner can open the page again at once, and nothing is lost.
+B5. **Sign out** is a text button below the list of leads and below `No lead is open`, with **Install Brigade** beside it where the browser can install the page. The lead's bar has neither: **Change** goes to the list. **Sign out** asks nothing first: the owner can open the page again at once, and nothing is lost. While the installed app has no sign-in, **Keep the app signed in** stands under the lead's bar too, with why when one could not be kept.
 
 B5a. **The pop-out sign** stands only on the page in Claude Desktop's Browser pane (docs/security/brigade.md, "The Brigade panel in a browser"): an icon button with a box and an arrow out of it, named **Open in your browser**, at the right end of the lead's bar, and at the top right of the page where no lead is chosen. Its press opens the same panel in the default browser, on the lead shown, and the page in the pane goes on beside it. A second press opens a new page in place of the one opened before. Its answer, `Opened the Brigade panel in your browser.` or that it could not be opened, or why it was refused, shows under it. The second click of a double click does nothing.
 

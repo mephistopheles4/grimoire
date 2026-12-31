@@ -206,7 +206,7 @@ test('GRIM-390 and GRIM-866: the page leaves out the comments of its files, thei
   assert.equal(slim("/* a's */\np > a :hover { margin: 0 calc(-1 * var(--b)); } /* b */\n@media print {\n  p { content: ' - '; }\n}\n", 'style'), "p > a :hover{margin: 0 calc(-1 * var(--b));}@media print{p{content: ' - ';}}");
   assert.throws(() => slim('const t = `one\n// two`;\n', 'script'), /template runs over lines/);
   assert.throws(() => slim("p::after { content: '/*'; }\n", 'style'), /quoted value/);
-  assert.throws(() => slim("p::after { content: 'a ; b'; }\n", 'style'), /quoted value/);
+  for (const value of ["'a ; b'", '"a { b"', "'a } b'", "'it\\'s ; b'"]) assert.throws(() => slim(`p::after { content: ${value}; }\n`, 'style'), /quoted value/, value);
   for (const page of [assemblePage(), browserPanelPages(deps.dir).page.html.replace(markdownLibrary(deps.dir), '').replace(qrPackage(deps.dir), ''), phonePanelPage(deps.dir).html.replace(markdownLibrary(deps.dir), '').replace(qrPackage(deps.dir), '')]) {
     const [style, script] = ['style', 'script'].map(element => new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(page)![1]);
     assert.doesNotMatch(style, /\/\*/);

@@ -2204,7 +2204,7 @@
     const offer = install?.now();
     return offer && button(offer.label, offer.act, { key: 'install', look: 'text-button', off: offer.isBusy });
   }
-  /** What stands under those two. */
+  /** What stands under the install button and Sign out, or under the first alone on a lead. */
   function appLines() {
     const offer = install?.now();
     return (offer || ui.notes.has('leave')) && h('div', { key: 'app-lines', class: 'app-lines' },
@@ -2212,10 +2212,10 @@
       offer?.failed && h('p', { class: 'note small any warn', role: 'status' }, offer.failed),
       noteAt('leave'));
   }
-  /** All of it, where no lead is shown. */
+  /** Both buttons and their lines, where no lead is shown. */
   const appPart = () => [installButton(), signOut(), appLines()];
-  /** The browser's own menu can install the page while a lead shows, so a sign-in that was not kept says so there too. */
-  const appTrouble = () => install?.now()?.failed && [installButton(), appLines()];
+  /** A page from a lead's chat opens on the lead, and the signed-out app sends people to this button there. */
+  const appTrouble = () => install?.now()?.isSignedOut && [installButton(), appLines()];
 
   const whole = (...kids) => [h('main', { key: 'whole', class: 'whole' }, kids)];
 
