@@ -2845,14 +2845,15 @@ test('GRIM-866: a sign-in that was not kept says so on a lead too, with the butt
   await send('beforeinstallprompt', { preventDefault() {}, prompt() {}, userChoice: Promise.resolve({}) });
   assert.equal(find('Install Brigade'), undefined, 'the browser offers the app again, which is for the list');
   await send('appinstalled');
-  app.tools.panel_keep = () => ({ key: APP_KEY });
-  app.holds.add('panel_keep');
+  let answer!: (given: { key: string }) => void;
+  app.tools.panel_keep = () => new Promise(done => (answer = done));
   await press('Keep the app signed in');
   assert.equal(find('Keep the app signed in').getAttribute('aria-disabled'), 'true', 'it stays while the call runs');
-  app.holds.delete('panel_keep');
-  app.release();
+  answer({ key: APP_KEY });
   await settle();
   assert.equal(inBrowser.get('key'), APP_KEY);
+  assert.equal(find('Keep the app signed in'), undefined);
+  assert.doesNotMatch(seen(), /no usual port|Sign out/);
   // Signed out in the app: the page that its words send people to opens on the lead.
   inBrowser.delete('key');
   const again = await openInBrowser({}, undefined, { isOnKeptPort: true, inBrowser });
@@ -2861,8 +2862,7 @@ test('GRIM-866: a sign-in that was not kept says so on a lead too, with the butt
   again.app.tools.panel_keep = () => ({ key: APP_KEY });
   await again.press('Keep the app signed in');
   assert.equal(inBrowser.get('key'), APP_KEY);
-  assert.equal(find('Keep the app signed in'), undefined);
-  assert.doesNotMatch(seen(), /no usual port|Sign out/);
+  assert.equal(again.find('Keep the app signed in'), undefined);
 });
 
 // Holds brigade-panel C193.
