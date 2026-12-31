@@ -225,7 +225,7 @@ at most; `/brigade browser` wakes nobody. Typed from your phone, both open nothi
 page starts on the lead that opened it, and **Change** lists the others.
 
 Each chat can have its own page open beside the others, up to eight pages in all. Opening the panel again from the same chat ends
-what that chat had open. A ninth page ends the one used longest ago. **Sign out** ends the page you press it on.
+what that chat had open. A ninth page ends the one used longest ago. **Sign out** ends the page you press it on. It stands under the list of leads: on a lead, press **Change** first.
 
 In Claude Desktop a Claude Code lead's page opens in the app's Browser pane, beside the chat, as the Incantation page does.
 The small arrow out of a box at its top right opens the same page in your default browser too. Both then work side by side: each stays up to date, what you press on one shows on
@@ -236,7 +236,7 @@ Outside Claude Desktop, or when the Browser pane does not take the page, it open
 #### Brigade as an app
 
 In Chrome or Edge you can install the page as an app, which opens in a window of its own from an icon, with no link. Open it in
-your default browser and press **Install Brigade**, beside **Sign out**. When the button is not there, the page may be the one in
+your default browser, press **Change** if it shows a lead, and press **Install Brigade** under the list. When the button is not there, the page may be the one in
 Claude Desktop's Browser pane, whose arrow opens the one that can, or a fifth page, or another program holds the page's port.
 If your default browser is neither Chrome nor Edge, make one of them the default for the install.
 

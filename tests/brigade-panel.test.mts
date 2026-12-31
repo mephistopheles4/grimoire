@@ -2789,14 +2789,14 @@ test('GRIM-850: with no lead the app says that it looks for 5 seconds, and then 
 });
 
 // Holds brigade-panel C193.
-test('GRIM-850: Install Brigade stands beside Sign out once the browser can, and the installed app then keeps its sign-in', async () => {
+test('GRIM-850: Install Brigade stands beside Sign out on the list of leads once the browser can, and the installed app then keeps its sign-in', async () => {
   const { app, seen, find, press, send, inBrowser, kept } = await openInBrowserOnKept();
   assert.equal(find('Install Brigade'), undefined, 'the browser has not said that it can');
   let prompts = 0;
   await send('beforeinstallprompt', { preventDefault() {}, prompt: () => prompts++, userChoice: Promise.resolve({ outcome: 'accepted' }) });
-  assert.match(seen(), /Phone roomInstall BrigadeSign outIt opens without a link from then on, until you press Sign out in it\. With your browser’s sync on, its name and address go to that browser account\./);
+  assert.doesNotMatch(seen(), /Install Brigade|Sign out|without a link/, 'the page on a lead leaves them to the list');
   await press('Change');
-  assert.match(seen(), /^Which lead\?.*Install BrigadeSign out/, 'on the list of leads too');
+  assert.match(seen(), /^Which lead\?.*Install BrigadeSign outThe app opens without a link, until you press Sign out in it\. With your browser’s sync on, its name and address go to that browser account\./);
   await press('Install Brigade');
   assert.equal(prompts, 1);
   assert.equal(inBrowser.has('key'), false, 'a question is no install');
@@ -2836,6 +2836,36 @@ test('GRIM-850: a second window of the browser waits for Use it here', async () 
 });
 
 // Holds brigade-panel C193.
+test('GRIM-866: a sign-in that was not kept says so on a lead too, with the button that tries again', async () => {
+  const { app, seen, find, press, send, inBrowser } = await openInBrowserOnKept();
+  app.tools.panel_keep = () => 'no usual port';
+  await send('appinstalled');
+  assert.match(seen(), /^Tide tables.*Keep the app signed in.*Refused: no usual port\./);
+  assert.equal(find('Sign out'), undefined, 'that button alone');
+  await send('beforeinstallprompt', { preventDefault() {}, prompt() {}, userChoice: Promise.resolve({}) });
+  assert.equal(find('Install Brigade'), undefined, 'the browser offers the app again, which is for the list');
+  await send('appinstalled');
+  let answer!: (given: { key: string }) => void;
+  app.tools.panel_keep = () => new Promise(done => (answer = done));
+  await press('Keep the app signed in');
+  assert.equal(find('Keep the app signed in').getAttribute('aria-disabled'), 'true', 'it stays while the call runs');
+  answer({ key: APP_KEY });
+  await settle();
+  assert.equal(inBrowser.get('key'), APP_KEY);
+  assert.equal(find('Keep the app signed in'), undefined);
+  assert.doesNotMatch(seen(), /no usual port|Sign out/);
+  // Signed out in the app: the page that its words send people to opens on the lead.
+  inBrowser.delete('key');
+  const again = await openInBrowser({}, undefined, { isOnKeptPort: true, inBrowser });
+  assert.match(again.seen(), /^Tide tables.*Keep the app signed inThe installed app then opens without a link again\./);
+  assert.equal(again.find('Sign out'), undefined);
+  again.app.tools.panel_keep = () => ({ key: APP_KEY });
+  await again.press('Keep the app signed in');
+  assert.equal(inBrowser.get('key'), APP_KEY);
+  assert.equal(again.find('Keep the app signed in'), undefined);
+});
+
+// Holds brigade-panel C193.
 test('GRIM-850: Sign out in the app ends it once the service says so, and a refused key is signed out too', async () => {
   const { seen, press, server, inBrowser } = await openApp({}, { is: { signOut: 500 } });
   await press('Sign out');
@@ -2856,6 +2886,7 @@ test("GRIM-850: a link's page whose Sign out was not confirmed ends, and goes on
   for (const isInstalled of [false, true]) {
     const inBrowser = new Map([['key', APP_KEY]]);
     const { app, seen, press, passed } = await openInBrowser({}, path => (path === '/sign-out' ? { status: 500 } : undefined), { isOnKeptPort: true, inBrowser, isInstalled });
+    await press('Change');
     await press('Sign out');
     app.tools.panel_snapshot = () => assert.fail('it has no token');
     await passed(3000);
@@ -2912,9 +2943,10 @@ test('Open in browser: the app\'s page has the button where the service can open
 });
 
 test('S4.1 and S4.2: in a browser the page signs in, starts on the lead that asked, and lists the leads with their apps', async () => {
-  const { app, root, seen, press } = await openInBrowser();
+  const { app, root, seen, find, press } = await openInBrowser();
   assert.deepEqual(app.posts.slice(0, 2).map(({ path, token, body }: any) => [path, token, body.code ?? body.inputs.lead]), [['/sign-in', undefined, 'the-code'], ['/call', 'Bearer the-token', LEAD]]);
-  assert.match(seen(), /^Tide tablesAntigravity · harbourChangePhone roomSign out/);
+  assert.match(seen(), /^Tide tablesAntigravity · harbourChangePhone room/);
+  assert.equal(find('Sign out'), undefined);
   await press('Change');
   assert.match(seen(), /^Which lead\?/);
   assert.deepEqual(root.querySelectorAll('.pick').map((node: any) => node.textContent), ['Tide tablesAntigravity · harbour · 20 min agoOpen', 'Untitled chatCodexOpen']);
@@ -3116,6 +3148,7 @@ test('S3.2: a page that is loaded again goes on with its token and its lead, unt
   const again = await openInBrowser({}, undefined, { kept, hash: '' });
   assert.deepEqual(again.app.posts.map(({ path, token, body }: any) => [path, token, body.inputs.lead]), [['/call', 'Bearer the-token', LEAD]]);
   assert.match(again.seen(), /^Tide tables/);
+  await again.press('Change');
   await again.press('Sign out');
   assert.deepEqual(again.app.posts.at(-1), { path: '/sign-out', token: 'Bearer the-token', body: {}, keepalive: true });
   const sent = again.app.posts.length;
