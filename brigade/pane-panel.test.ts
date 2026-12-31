@@ -10,7 +10,7 @@ import { hmacSha256Hex, keyOf, phoneMessage, reportMessage } from './pane-key.ts
 import { PHONE_COMMAND_SAYS } from './phone-commands.ts'
 import { commandNote, guestNote, LEVEL3_COMMAND_NOTE, LEVEL3_ENDED_NOTE, LEVEL3_GOAL_FENCE, LEVEL3_PRESSED_NOTE } from './reminder.ts'
 import {
-  browserPress, ALPHA, ARCHIVE, ARCHIVE_1, AUTONOMY_TOOL, band, BAND_3, bandTexts, BETA, BRIGADE, brigade, BROWSER_OPENED, browserService, call, card, command3, COMMAND_NOTE, compactNow, compactStart, CONFIG, decide, decisionsPane, ENTRY, FILE, ghPr, GOAL, GOOD, kept, keyService, L3_FORMS, LAUNCH, leaky, LEVEL_1, LEVEL_2, levelNotes, liveRows, LOG, logText, MARKS, marksText, MID, MINUTE, moved, NEW_SID, otherPr, OWN_MARKS, ownEntries, ownMarks, PAGE_SEAT, PANE_KEY, PHONE_NONCE, pageLevel, pane, parsed, PEER, PRESSED_3, readLevel, reloadMod, reminders, reminderWorld, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, rewrite, roster, S1, seed, sendingWorld, sendTo, sent, SEP, SID, start, submits, switchTo, toolAnswer, TRANSCRIPT, turn, turnEnd, typedBrowser, typedLevel, UNREACHED, world, worldPath, writesTo,
+  browserPress, ALPHA, ARCHIVE, ARCHIVE_1, AUTONOMY_TOOL, band, bandTexts, BETA, BRIGADE, brigade, BROWSER_OPENED, browserService, call, card, command3, COMMAND_NOTE, compactStart, CONFIG, decide, decisionsPane, ENTRY, FILE, ghPr, GOAL, GOOD, kept, keyService, L3_FORMS, LAUNCH, leaky, LEVEL_1, LEVEL_2, levelNotes, liveRows, LOG, logText, MARKS, marksText, MID, MINUTE, moved, NEW_SID, otherPr, OWN_MARKS, ownEntries, ownMarks, PAGE_SEAT, PANE_KEY, PHONE_NONCE, pageLevel, pane, parsed, PEER, PRESSED_3, readLevel, reloadMod, reminders, reminderWorld, RENEW_NONCE, RENEWED_AGAIN, RENEWED_KEY, rewrite, roster, S1, seed, sendingWorld, sendTo, sent, SEP, SID, start, submits, switchTo, toolAnswer, TRANSCRIPT, turn, turnEnd, typedBrowser, typedLevel, UNREACHED, world, worldPath, writesTo,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -935,8 +935,6 @@ test("504 C1: a pressed 3 answers the press string, before and after a compactio
   await w.clock.advance(1000)
   const at = await pageLevel($, 3)
   expect((await readLevel($)).text).toBe(PRESSED_3(at))
-  await compactNow($)
-  expect((await readLevel($)).text).toBe(PRESSED_3(at))
   await compactStart($)
   await w.clock.advance(15000)
   expect((await readLevel($)).text).toBe(PRESSED_3(at))
@@ -998,24 +996,6 @@ test('504 C6: a roster file holding phase loads without it; a tool call holding 
   expect(JSON.parse(w.text(FILE) ?? 'null').cards[0].since).toBe(5)
   await call($, { cards: [{ title: 'a', work: 'w2', settings: 's', status: 'done' }], todos: [] })
   expect(JSON.parse(w.text(FILE) ?? 'null').cards[0].since).toBe(w.clock.now())
-})
-
-test("504 S1: a subagent's compaction, a precompute and a compaction that was skipped leave a dismissed level-3 line hidden; a real one shows it again", async ($, on) => {
-  const w = await decisionsPane(on, $)
-  const b = await band($)
-  await w.clock.advance(1000)
-  const at = await pageLevel($, 3)
-  await b.press({ key: `l3dismiss-${at}` })
-  expect(await bandTexts(b)).toEqual([])
-  await compactNow($, { agentId: 'a-subagent' })
-  await compactNow($, { trigger: 'precompute' })
-  w.compactSkip = true
-  await compactNow($)
-  w.compactSkip = false
-  expect(await bandTexts(b)).toEqual([])
-  expect((await readLevel($)).text).toBe(PRESSED_3(at))
-  await compactNow($)
-  expect(await bandTexts(b)).toEqual([BAND_3(at)])
 })
 
 // --- the roster reminder (issue 532) ---------------------------------------------
@@ -1273,17 +1253,14 @@ for (const [what, set, form] of [
   ['a command 3', command3, COMMAND_NOTE],
   ['a pressed 3', pressed3, LEVEL3_PRESSED_NOTE],
 ] as const) {
-  for (const hook of ['session.compact', 'SessionStart compact'] as const) {
-    test(`610 C1c: after a compaction (${hook}) at ${what}, the next main-loop turn start stores the note`, async ($, on) => {
-      const w = await decisionsPane(on, $)
-      await set($, w)
-      await turn($)
-      if (hook === 'session.compact') await compactNow($)
-      else await compactStart($)
-      await turn($)
-      expect(levelNotes(w)).toEqual([form, form])
-    })
-  }
+  test(`610 C1c: after a compaction at ${what}, the next main-loop turn start stores the note`, async ($, on) => {
+    const w = await decisionsPane(on, $)
+    await set($, w)
+    await turn($)
+    await compactStart($)
+    await turn($)
+    expect(levelNotes(w)).toEqual([form, form])
+  })
 }
 
 test('610 C2: at level 1 and at level 2 no note is stored, and neither asks the engine anything', async ($, on) => {

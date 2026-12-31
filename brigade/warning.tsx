@@ -28,8 +28,9 @@ const VERSION = versionOf(WORDING)
 
 // Shown in this session: set by the tool, and kept across a reload.
 const shown = atom({ plugin: 'grimoire', key: 'warningShown' } as const, false)
-// Hidden by "I understand" for the rest of this session.
-const hidden = atom({ plugin: 'grimoire', key: 'warningHidden' } as const, false)
+// The id of the session whose owner pressed "I understand", which hides the band
+// until another session's first call. Empty while nobody has.
+const hidden = atom({ plugin: 'grimoire', key: 'warningHidden' } as const, '')
 // The box's tick, for this session. "I understand" reads it.
 const ticked = atom({ plugin: 'grimoire', key: 'warningTicked' } as const, false)
 // The owner's "Don't show again", read from the store at each start.
@@ -59,8 +60,13 @@ export function registerWarning(on: On) {
     if (isAcknowledged(await read($, ack), VERSION)) {
       return { result: "The owner chose Don't show again for this wording, so the warning stays hidden. Go on with the launch." }
     }
+    // A long chat forgets that it called this, and calls again.
+    const sid = await $.session.id().catch(() => undefined)
+    if (sid !== undefined && (await read($, hidden)) === sid) {
+      return { result: 'The owner has already pressed I understand in this session, so the warning stays hidden. Go on with the launch.' }
+    }
     await update($, shown, () => true)
-    await update($, hidden, () => false)
+    await update($, hidden, () => '')
     return { result: 'The permission warning is shown above the prompt. Go on with the launch; it needs no answer.' }
   }).catch(() => ({ deny: `${TOOL} refused: the tool failed.\nNEXT: Say the warning to the owner in chat instead.` }))
 
@@ -118,7 +124,8 @@ export function registerWarning(on: On) {
                     // Not kept for later leads; the band still hides for this one.
                   }
                 }
-                await update($, hidden, () => true)
+                const sid = await $.session.id().catch(() => 'unknown')
+                await update($, hidden, () => sid)
               }}
             />
           </Box>

@@ -37,6 +37,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C4.** A pressed or commanded level lasts, with its time and goal, through a reload of the mod and a reopening of the chat, and in an app through restarts of the app and of the service. In Claude Code a clear ends it, and a level that fails its check is put back to Manual, with a Pane entry unless the log already ends at Manual. So is a level, there or in an app, that the decision log doesn't bear out. In an app a damaged level reads as Manual. With a log that can't be read the level is Manual for that run, and its record stays.
 
+**C229.** A dismissed Turbo line stays hidden for as long as that Turbo lasts, through a compaction, a reload of the mod and a reopening of the chat. Setting Turbo again, by a press or a command, shows it. A clear drops the dismissal, and a kept one of another shape counts as none.
+
 **C5.** In an app's panel and in a browser the owner sets the level and its goal, a lower level is told to the lead in one fixed line, and opening or closing a page changes none.
 
 **C102.** A press on a Claude Code lead, in the browser panel or in Claude's app, goes to its mod once. With no seat it is refused before anything is written. One that the mod does not fetch in 5 seconds is withdrawn, and the page says that nothing changed.
@@ -93,7 +95,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C20.** Until the mod has offered them, `log_decision` refuses and writes nothing and `read_autonomy` answers 1; the tools are offered again on a reload and a head-chef load.
 
-**C21.** The permission warning hides for good only on an acknowledgement of its current wording, and the owner's deny or ask rule naming the tool refuses the call and shows nothing.
+**C21.** The permission warning hides for good only on an acknowledgement of its current wording, and the owner's deny or ask rule naming the tool refuses the call and shows nothing. I understand hides it for the rest of that session: a later call of the tool shows nothing, and its answer says the owner has pressed it.
 
 ## Owner's presses
 

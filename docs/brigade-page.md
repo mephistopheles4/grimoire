@@ -167,7 +167,7 @@ and when it was set and its goal; a compaction, a plugin update and `/reload-plu
 the level it kept, the level is Manual, and the log says "The level, reset", unless it already ends at Manual. When the log itself can't be read, nothing is logged,
 and the level can come back at a later opening. A new chat and a cleared one start at Manual.
 When the same chat is open in two places, a change of level in one sets the other to Manual within seconds. While Turbo is in force, a line above the lead's prompt says
-so, with the time of its press, the date too when that was another day, and a Dismiss, which hides it until the next press of Turbo, or the next compaction or reload. The
+so, with the time of its press, the date too when that was another day, and a Dismiss, which hides it until you set Turbo again. The
 line shows on the terminal and Desktop only: the mobile app, claude.ai and VS Code draw nothing above the prompt.
 
 ### A Claude Code lead on an old copy or with no key

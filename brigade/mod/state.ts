@@ -76,7 +76,8 @@ export const shared = {
   // level in force is 1, whatever the session.
   resetWaits: undefined as ResetWhy | undefined,
   // The band above the lead's prompt (spec 402 rev 6.2, S3). A Dismiss of the
-  // level-3 line, by the session id and the press time it was drawn for.
+  // level-3 line, by the session id and the press time it was drawn for. A copy in the level's record puts it back after a
+  // reload or a reopening of the chat.
   bandDismissed: undefined as { sid: string; at: number } | undefined,
   // The session id the mod last offered the tools that read and write the
   // level and the log for, since its last reload: under any other

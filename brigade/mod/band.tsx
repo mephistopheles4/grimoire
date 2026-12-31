@@ -9,7 +9,7 @@ import { redraw, shared } from './state.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { levelState } from './level-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { ensureLevelPoll, levelSid, levelTurn } from './level.ts'
+import { ensureLevelPoll, levelSid, levelTurn, setDismissed } from './level.ts'
 
 const decisionsSeen = atom({ plugin: 'grimoire', key: 'decisionsSeen' } as const, 0)
 const autonomy = atom({ plugin: 'grimoire', key: 'autonomy' } as const, [])
@@ -67,8 +67,10 @@ export function registerBand(on: Parameters<Register>[0]) {
                 onPress={async () => {
                   // Only for the press time and the session id it was drawn for.
                   const live = await levelSid($).catch(() => undefined)
-                  if (live !== sid || shared.pressedAt.get(sid) !== at) return
-                  shared.bandDismissed = { sid, at }
+                  if (live !== sid) return
+                  await levelTurn(async () => {
+                    if (shared.pressedAt.get(sid) === at) await setDismissed($, sid, at)
+                  })
                   await redraw($)
                 }}
               />
