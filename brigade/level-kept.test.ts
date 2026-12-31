@@ -461,7 +461,7 @@ test("the band's line names the day once it is another one", async ($, on) => {
 })
 
 // Holds brigade-panel C229.
-test('GRIM-865: a dismissed Turbo line stays hidden when the chat is opened again, and a clear drops the Dismiss', async ($, on) => {
+test('GRIM-865: a dismissed Turbo line stays hidden when the chat is opened again, and one brought back stays back', async ($, on) => {
   const w = await decisionsPane(on, $)
   const at = await pressed($, w)
   const b = await band($)
@@ -469,10 +469,9 @@ test('GRIM-865: a dismissed Turbo line stays hidden when the chat is opened agai
   await reopen($, w)
   expect(await text($)).toBe(PRESSED_3(at))
   expect(await bandTexts(b)).toEqual([])
-  // The next Turbo is at the same time of the clock, so only a dropped Dismiss lets its line show.
-  await switchTo($, w, SID, 'clear')
-  expect(await text($)).toBe(LEVEL_1)
-  expect(await pageLevel($, 3)).toBe(at)
+  // A press of the Turbo in force brings the line back, for the next opening too.
+  await pageLevel($, 3)
+  await reopen($, w)
   expect(await bandTexts(b)).toEqual([BAND_3(at)])
 })
 

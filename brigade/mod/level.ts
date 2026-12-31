@@ -607,7 +607,6 @@ export async function resetPressed($: EngineInterface, sid: string) {
     shared.raising.clear()
     shared.commandsVoided++
     levelTurns++
-    shared.bandDismissed = undefined
     const stored: unknown = await read($, autonomy)
     if (!Array.isArray(stored) || stored.length === 0) return
     for (const { session } of stored) if (SESSION_ID.test(session)) keepLevel($, session, null)

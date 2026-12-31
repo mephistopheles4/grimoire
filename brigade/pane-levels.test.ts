@@ -4,7 +4,7 @@
 import { expect } from 'claude-code/testing'
 import { LEVEL3_ENDED_NOTE } from './reminder.ts'
 import {
-  added, CHECKOUT, ARCHIVE, ARCHIVE_1, band, BAND_3, bandTexts, BRIGADE, brigade, BROWSER_OPENED, browserService, call, card, command3, COMMAND_NOTE, compactNow, compactStart, CONFIG, decide, DECISIONS, decisionsPane, ENTRY, FILE, FILE_RULE, GOAL, grouped, hhmm, kept, level3, LEVEL_1, LEVEL_2, levelNotes, load, LOG, logText, MARKS, marksText, MINUTE, NEW_SID, NO_SUCH_WORDS, OWN_MARKS, ownEntries, pageLevel, parsed, PRESSED_3, readLevel, readsOf, READY, reloadMod, rewrite, seed, sent, SEP, SET_3, SID, start, submits, switchTo, TRANSCRIPT, turn, turnEnd, typedBrigade, typedLevel, WAIT, world,
+  added, CHECKOUT, ARCHIVE, ARCHIVE_1, band, BAND_3, bandTexts, BRIGADE, brigade, BROWSER_OPENED, browserService, call, card, command3, COMMAND_NOTE, compactStart, CONFIG, decide, DECISIONS, decisionsPane, ENTRY, FILE, FILE_RULE, GOAL, grouped, hhmm, kept, level3, LEVEL_1, LEVEL_2, levelNotes, load, LOG, logText, MARKS, marksText, MINUTE, NEW_SID, NO_SUCH_WORDS, OWN_MARKS, ownEntries, pageLevel, parsed, PRESSED_3, readLevel, readsOf, READY, reloadMod, rewrite, seed, sent, SEP, SET_3, SID, start, submits, switchTo, TRANSCRIPT, turn, turnEnd, typedBrigade, typedLevel, WAIT, world,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -536,13 +536,13 @@ test('claims 10 and 11: a reload while a raise is still being logged voids the r
   expect(ownEntries(w)).toEqual(['owner 3 Turbo · Set on the Brigade page · level 1', 'pane 1 Manual · The level kept from before could not be confirmed · level 1'])
 })
 
-// --- the level-3 band and the compaction reset (spec 402 rev 6.2, #430) ------------
+// --- the level-3 band and compactions (spec 402 rev 6.2, #430) ------------
 //
-// The band above the lead's prompt, the level's own poll, the compaction
-// reset, and the tools with the mod hidden or closed. The band is mounted as
+// The band above the lead's prompt, the level's own poll, compactions,
+// and the tools with the mod hidden or closed. The band is mounted as
 // the terminal and Desktop draw it; beneath it the engine draws one empty box
-// (`engine`). A compaction is raised as the engine raises one, with
-// session.compact and then classic.SessionStart with source `compact`. Each
+// (`engine`). A compaction is raised as the mod hears of
+// one, by classic.SessionStart with source `compact`. Each
 // test names the claim of spec 402 (S7) it backs, or C9 to C12 for the
 // decisions taken at the build and its Test rounds, which the closing read's
 // claims list on #430 records.
@@ -603,9 +603,7 @@ test('GRIM-865: a dismissed Turbo line stays hidden through a compaction, and a 
   const first = await pageLevel($, 3)
   await b.press({ key: `l3dismiss-${first}` })
   expect(await bandTexts(b)).toEqual([])
-  // Both signals of a compaction, twice over.
   for (let i = 0; i < 2; i++) {
-    await compactNow($)
     await compactStart($)
     await w.clock.advance(15000)
     expect(await bandTexts(b)).toEqual([])
@@ -749,24 +747,20 @@ test('claim 25: a head-chef load keeps the level', async ($, on) => {
   expect(ownEntries(w)).toEqual(['owner 2 Auto · Set on the Brigade page · level 1'])
 })
 
-test('504 S1: a compaction keeps a pressed level, by either signal, and writes no entry', async ($, on) => {
+test('504 S1: a compaction keeps a pressed level and writes no entry', async ($, on) => {
   const w = await decisionsPane(on, $)
   await w.clock.advance(1000)
   const at = await pageLevel($, 3)
-  await compactNow($)
-  expect((await readLevel($)).text).toBe(PRESSED_3(at))
   await compactStart($)
   await w.clock.advance(15000)
   expect((await readLevel($)).text).toBe(PRESSED_3(at))
   expect(ownEntries(w)).toEqual(['owner 3 Turbo · Set on the Brigade page · level 1'])
-  // The classic start alone, as where the hook is answered in core's place.
   await pageLevel($, 2)
   await compactStart($)
   await w.clock.settle()
   expect((await readLevel($)).text).toBe(LEVEL_2)
-  // At level 1 neither signal writes anything.
+  // At level 1 it writes nothing either.
   await pageLevel($, 1)
-  await compactNow($)
   await compactStart($)
   await w.clock.advance(15000)
   expect(ownEntries(w).length).toBe(3)
@@ -779,7 +773,7 @@ test('504 S1: a compaction while a raise is still being logged leaves the raise,
   w.holdWrite = true
   const raise = pageLevel($, 3)
   await w.clock.settle()
-  const compacting = compactNow($)
+  const compacting = compactStart($)
   await w.clock.settle()
   w.holdWrite = false
   w.release()
@@ -999,7 +993,7 @@ test('GRIM-54: an Auto goal lasts through a compaction and ends at a press on th
   await w.clock.advance(1000)
   const at = w.clock.now()
   await typedLevel($, `auto ${GOAL}`)
-  await compactNow($)
+  await compactStart($)
   expect((await readLevel($)).text).toBe(level2cmd(at))
   await pageLevel($, 1)
   expect((await readLevel($)).text).toBe(LEVEL_1)
@@ -1043,17 +1037,14 @@ test('GRIM-54: an Auto goal from any other origin sets nothing, and a goal past 
   expect(ownEntries(w)).toEqual([])
 })
 
-for (const hook of ['session.compact', 'SessionStart compact'] as const) {
-  test(`C4: at a compaction (${hook}) a command 3 keeps its level, time and goal, with no Pane entry`, async ($, on) => {
-    const w = await decisionsPane(on, $)
-    const at = await command3($, w)
-    if (hook === 'session.compact') await compactNow($)
-    else await compactStart($)
-    await w.clock.advance(15000)
-    expect((await readLevel($)).text).toBe(level3cmd(at))
-    expect(ownEntries(w)).toEqual([COMMANDED('3 Turbo', 1)])
-  })
-}
+test('C4: at a compaction a command 3 keeps its level, time and goal, with no Pane entry', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  const at = await command3($, w)
+  await compactStart($)
+  await w.clock.advance(15000)
+  expect((await readLevel($)).text).toBe(level3cmd(at))
+  expect(ownEntries(w)).toEqual([COMMANDED('3 Turbo', 1)])
+})
 
 test('C5: at a compaction a 3 pressed after a command 3, and a 2, are kept, with no Pane entry', async ($, on) => {
   const w = await decisionsPane(on, $)
@@ -1061,10 +1052,10 @@ test('C5: at a compaction a 3 pressed after a command 3, and a 2, are kept, with
   await pageLevel($, 2)
   await w.clock.advance(1000)
   const at = await pageLevel($, 3)
-  await compactNow($)
+  await compactStart($)
   expect((await readLevel($)).text).toBe(PRESSED_3(at))
   await pageLevel($, 2)
-  await compactNow($)
+  await compactStart($)
   expect((await readLevel($)).text).toBe(LEVEL_2)
   await w.clock.advance(15000)
   expect(ownEntries(w).filter(e => e === COMPACTED).length).toBe(0)
@@ -1097,7 +1088,7 @@ for (const [what, end] of ENDERS) {
     expect(text.includes("set by the owner's /brigade turbo command")).toBe(false)
     // A compaction keeps whatever the ender left.
     const before = (await readLevel($)).text
-    await compactNow($)
+    await compactStart($)
     expect((await readLevel($)).text).toBe(before)
   })
 }
@@ -1134,7 +1125,7 @@ test('C4, C5: a compaction while a second level-3 command is being logged leaves
   const run = typedLevel($, 'turbo mephistopheles4/grimoire issue 465')
   await w.clock.settle()
   w.holdWrite = false
-  const compact = compactNow($)
+  const compact = compactStart($)
   await w.clock.settle()
   w.release()
   await compact
@@ -1228,7 +1219,7 @@ test('C10: a level command of 1 or 2 below the level in force lowers at once, lo
   expect(ownEntries(w)).toEqual([COMMANDED('3 Turbo', 1), COMMANDED('2 Auto', 2), COMMANDED('1 Manual', 1)])
 })
 
-test('C12: a dismissed band line shows again when a command 3 lands, in the command words, and stays dismissed through a compaction', async ($, on) => {
+test('C12: a dismissed band line shows again when a command 3 lands, in the command words, and stays dismissed through a compaction and a reload', async ($, on) => {
   const w = await decisionsPane(on, $)
   const b = await band($)
   await w.clock.advance(1000)
@@ -1243,7 +1234,8 @@ test('C12: a dismissed band line shows again when a command 3 lands, in the comm
   expect(await bandTexts(b)).toEqual([BAND_CMD(at)])
   await b.press({ key: `l3dismiss-${at}` })
   expect(await bandTexts(b)).toEqual([])
-  await compactNow($)
+  await compactStart($)
+  await reloadMod($, w)
   expect(await bandTexts(b)).toEqual([])
 })
 
@@ -1281,7 +1273,7 @@ test('C14: the goal reaches no log entry, band line or toast, plugin state only 
   const w = await decisionsPane(on, $)
   const b = await band($)
   await command3($, w)
-  await compactNow($)
+  await compactStart($)
   expect(w.text(LOG)?.includes(GOAL)).toBe(false)
   expect((await bandTexts(b)).some(t => t.includes(GOAL))).toBe(false)
   expect(w.toasts.some(t => t.includes(GOAL))).toBe(false)
