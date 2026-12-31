@@ -4288,10 +4288,12 @@ test('GRIM-790: in Chrome with touch a card\'s title and work stand beside its d
 // Holds brigade-panel C236.
 test('GRIM-866 X8: in Chrome with touch a press reaches 44 px around a box, a link and a pull request, and with a mouse they stay as they were', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [360, 1440];
-  const pulls = [{ repo: 'acme/harbour', number: '7', state: 'open', url: 'https://github.com/acme/harbour/pull/7' }];
+  const widths = [320, 360, 1440];
+  const pulls = [{ repo: 'acme/harbour', number: '7', state: 'open' }];
+  // A card's pull request has its address from its row here.
+  const pullRequests = { open: [{ ...pulls[0], title: 'Tide 7', cardTitle: 'crane-hours', url: 'https://github.com/acme/harbour/pull/7' }], draft: [], merged: [], closed: [] };
   const todos = [{ id: 't1', text: 'Look', session: 'berth-planner', label: 'HAR-1', url: 'https://linear.app/acme/issue/HAR-1', isDone: false }];
-  const snapshot = { ...movable({ todos }), cards: [...movable().cards.map(card => ({ ...card, pulls })), card('broke', { word: 'failed', member: member('broke', { state: 'failed', isLive: false }) })] } as Snapshot;
+  const snapshot = { ...movable({ todos }), pullRequests, cards: [...movable().cards.map(card => ({ ...card, pulls })), card('broke', { word: 'failed', member: member('broke', { state: 'failed', isLive: false }) })] } as Snapshot;
   const probe = () => {
     const reach = (selector: string) => {
       const node = document.querySelector(selector)!;

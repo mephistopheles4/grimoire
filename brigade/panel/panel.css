@@ -268,7 +268,7 @@ header > .text-button { margin-left: calc(var(--side) - 6px); }
 .card > .grow { container-type: inline-size; }
 .sub { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-columns: auto; column-gap: 10px; align-items: center; }
 .sub > .side { grid-column: 2; grid-row: 1; white-space: nowrap; }
-@container (max-width: 280px) { .sub > .side { grid-column: 1; grid-row: 2; justify-self: start; margin-top: 4px; } }
+@container (max-width: 280px) { .sub > .side { grid-column: 1; grid-row: 2; justify-self: start; margin-top: 4px; } .touch .sub > .side { margin-bottom: 5px; } }
 /* An opened card's burn: a bar a minute over 30 minutes, on the session's own scale. */
 .trend-box { margin: 2px 0 8px; }
 .trend { display: block; width: 100%; height: 28px; }
