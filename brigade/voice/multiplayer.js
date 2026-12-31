@@ -18,7 +18,7 @@ function createMultiplayer(given) {
     // A refusal marks its next step with NEXT:, for a model and a terminal. A person reads the two as sentences.
     return typeof answer?.refused === 'string' ? { ...answer, refused: answer.refused.replace(/\s*NEXT: /g, ' ') } : answer;
   };
-  const TITLE = room?.title ?? 'Multiplayer voice';
+  const TITLE = 'Remote';
   // In a frame each call goes through the app, and a phone has few lines to the computer, so there the popup looks only while
   // it is open. The rest of the time a frame's button is lit from the page's own view (`isLive`), and a phone is in the room.
   const looksOpenOnly = inFrame || isPhone || room !== undefined;
@@ -594,7 +594,7 @@ function createMultiplayer(given) {
         isPhone ? [
           isOn
             ? h('p', { key: 'phone-off', id: 'multiplayer-off', class: 'small soft' }, 'Turning it off disconnects this phone too.')
-            : h('p', { key: 'phone-over', class: 'blocked', role: 'status' }, 'The room is off. Turn it on at the computer or over Remote Control.'),
+            : h('p', { key: 'phone-over', class: 'blocked', role: 'status' }, "The room is off. Turn it on at the computer or over Claude's Remote Control."),
           room && h('a', { key: 'way', class: 'button way', href: '/voice' }, 'Open Voice'),
           alerts,
           people,
@@ -664,9 +664,9 @@ function createMultiplayer(given) {
       }, TITLE) :
       h('button', {
         key: 'multiplayer', id: 'multiplayer-button', type: 'button', class: `button icon-button share right${isLit() ? ' live' : ''}`,
-        'aria-label': 'Multiplayer voice', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()), onpointerdown: () => { wasOpen = isOpen(); }, onclick: toggle,
+        'aria-label': TITLE, 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()), onpointerdown: () => { wasOpen = isOpen(); }, onclick: toggle,
       },
       h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, SIGN),
-      h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'Multiplayer voice')),
+      h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, TITLE)),
   };
 }

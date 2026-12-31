@@ -1785,7 +1785,7 @@
 
   const WHO = { lead: "The lead's own pick", relayed: 'Your answer, as the lead relayed it', owner: 'The level, set by you', pane: 'The level, reset', alarm: 'Not from a press' };
 
-  const whoOf = ({ source, guest }) => (guest === undefined ? WHO[source] : `The level, set by someone who joined the phone room, ${guest}`);
+  const whoOf = ({ source, guest }) => (guest === undefined ? WHO[source] : `The level, set by someone who joined over Remote, ${guest}`);
 
   /** One decision, or a question with the entry that answers it. In a row, whose title is the question, it doesn't stand again. */
   function decision(entry, answer, place, isInRow = false) {
@@ -2129,7 +2129,7 @@
       ui.goal === undefined
         ? h('div', { key: 'says', class: 'says small' },
           h('p', { class: 'explains' }, wasReset && 'Set back to Manual: the level kept here could not be confirmed. ', LEVEL_LINES[level]),
-          guest !== undefined && h('p', { class: 'any' }, `Set by someone who joined the phone room, ${guest}.`),
+          guest !== undefined && h('p', { class: 'any' }, `Set by someone who joined over Remote, ${guest}.`),
           (level === 3 || goal) && h('p', { class: 'goal any' }, goal ? `Goal: ${goal}` : 'No goal set here, so the lead asks you for one in its chat.', ' ',
             level === 3 && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))
         : h('div', { key: 'goal', class: 'goal-box' },
@@ -2200,7 +2200,7 @@
 
   /** The phone room, on every page (GRIM-712, GRIM-724). */
   const room = typeof createMultiplayer === 'function'
-    ? createMultiplayer({ h, fill, call: host.call, render: () => {}, inFrame: host.app !== undefined, isPhone: host.isPhone === true, room: { tool: 'panel_room', title: 'Phone room', path: 'brigade' } })
+    ? createMultiplayer({ h, fill, call: host.call, render: () => {}, inFrame: host.app !== undefined, isPhone: host.isPhone === true, room: { tool: 'panel_room', path: 'brigade' } })
     : undefined;
   const phoneRoom = () => host.hasRoom !== false && room?.button();
 
@@ -2332,7 +2332,7 @@
     if (!data && form === mine && ui.notes.get('start')?.text.includes('That folder is not on the list')) void lookForFolders();
   }
 
-  const START_PLACE = 'It opens in a terminal window on the computer that runs Brigade. Closing that window ends it. Remote Control is on: its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.';
+  const START_PLACE = "It opens in a terminal window on the computer that runs Brigade. Closing that window ends it. Claude's Remote Control is on: its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.";
   function startForm() {
     const { folders, line } = form;
     const isOpening = isBusy('start');

@@ -128,7 +128,7 @@ pick. **Mark all as read** marks everything under To review, whatever is typed i
 marks nothing if the set changed since the page last drew it, or if your marks file is so full that the write would push out
 marks of entries you read. A mark from it records the press, not a reading of each entry. **History** holds every decision,
 newest first, 50 at a time. Open a row there to read it whole, and press **Flag** in it to put it in Flagged to revisit, even if you have already read it. The search filters all three by every word you type. **Clear history** empties it on every
-page of this lead, for you and for whoever joined the phone room. What still waits stays: a question without an answer, and
+page of this lead, for you and for whoever joined over Remote. What still waits stays: a question without an answer, and
 an unread or flagged decision. **Show 17 cleared**, under the list, brings the rest back, and a search finds them meanwhile.
 No press removes a decision from a log, and the lead still reads all of it.
 
@@ -157,7 +157,7 @@ waits, and the lead decides it, flagged "Owner's call:", stopped only by the app
 is yours in chat at Manual and Auto, and at Turbo, inside the goal, the lead takes it, logged and flagged first; a fresh session
 a context figure prompts waits for you at Auto, and is logged and flagged at Turbo.
 
-Only you move the level, or whoever joined the phone room: with a press on the page, or for you in Claude Code also with `/brigade manual`, `/brigade auto [goal]` or
+Only you move the level, or whoever joined over Remote: with a press on the page, or for you in Claude Code also with `/brigade manual`, `/brigade auto [goal]` or
 `/brigade turbo <goal>`, at the prompt or from your phone. A lowering or an Auto you type also gives the lead one turn, so it reads
 the new level at once (a Turbo does not: tell the lead yourself). Each move is logged as your own decision ("Owner"), and a joined person's under their name. A move up
 that can't be logged does not happen. The lead reads its level with the `read_autonomy` tool, with a page open or not.
@@ -214,7 +214,7 @@ it loads head-chef. It belongs to the chat it stands beside, and the Codex comma
 In a Claude Code chat in Claude's app, type `/brigade`, or ask the lead to show the Brigade page. In the chat it is small: counts, and who waits
 on you, as of the time it names. The app's own **Show in another pane** puts all of it beside the chat, with its buttons. Claude may ask you before what the page does.
 The settings that end each question, one by one, are in
-[the security notes](security/brigade.md#the-panel-in-claudes-chat). The phone room's switch and the microphone are not there.
+[the security notes](security/brigade.md#the-panel-in-claudes-chat). Remote's switch and the microphone are not there.
 
 ### In a browser
 
@@ -249,7 +249,7 @@ in that browser, ends that. Press it before you remove the app: removing it ends
 Code lead, ends the sign-in of every browser, and each page on that port. With your browser's sync on, the app's name and address go to
 that browser account.
 
-If you installed Brigade from the phone room's page on this computer, you have two apps named Brigade, and may remove that one.
+If you installed Brigade from Remote's page on this computer, you have two apps named Brigade, and may remove that one.
 
 #### The list of leads
 
@@ -265,7 +265,7 @@ open it again. Codex and Antigravity chats can't be made a lead from here: ask f
 **Start a new head chef** opens a new Claude Code session in a terminal window on the computer that runs Brigade, and makes it a
 lead. Pick the folder, and write what it should lead if you like. The folders are those that Claude Code trusts and that an open
 chat uses, or a Brigade member used in the last 30 days. When yours is not there, open Claude Code in it once. The session has your
-own permission mode and model, and the account and provider of the chat that started Brigade. Closing its window ends it, and a restart of Brigade doesn't. Remote Control is on, so you find it in the
+own permission mode and model, and the account and provider of the chat that started Brigade. Closing its window ends it, and a restart of Brigade doesn't. Claude's Remote Control is on, so you find it in the
 Claude app too, its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.
 If no window opens, the page shows a command to paste into any terminal on that computer; a phone doesn't get it. If the
 session doesn't lead after two minutes, it probably has a question for you: answer it in its window, then type `/head-chef` there.
@@ -295,15 +295,15 @@ can, a level with a goal included. What the page can reach:
 A phone on your home network, or on its VPN, can have the page too. With Tailscale on both devices, so can a phone
 anywhere: see [Brigade on your phone, away from home](phone-away-from-home.md).
 
-- **From the computer:** press **Phone room** on the page and turn it on. Scan the QR code, or press **Copy** and send
+- **From the computer:** press **Remote** on the page and turn it on. Scan the QR code, or press **Copy** and send
   the link under it. With Tailscale in use, that is the Tailscale link, and the home link is behind **Someone here without Tailscale?** The Codex and the Antigravity app show both too.
-- **Away from the computer:** type `/brigade` in a Claude Code lead over Remote Control. While the room is on, the answer
+- **Away from the computer:** type `/brigade` in a Claude Code lead over Claude's Remote Control. While the room is on, the answer
   is the same link. When the Tailscale link is up, it comes first. While the room is off, type `/incantation phone on` first. The link is in the chat, so
   claude.ai and your model's provider get it.
 - **On the phone:** press **Join**. The names are optional. **Autonomy** starts closed there: press its line to open it, and the phone remembers how you left it.
 
 **Whoever joins can do everything you can**, under their own name: allow, make an open chat a lead, set the level, write to a lead or a member, and
-use the phone room's popup to let others in, remove a phone or turn the room off. The link lets in anyone who has it and
+use Remote's popup to let others in, remove a phone or turn the room off. The link lets in anyone who has it and
 can reach your computer while the room is on. **Remove**, and turning the room on, make a new one. When the phone loses the network the page says that nothing
 answers, and goes on by itself once it is back.
 
@@ -327,10 +327,10 @@ Since 0.115.0 it looks for a member's summary in the data folder of every
 install of the plugin, not only the lead's own, because a member started from
 another install writes to that install's folder. It reads at most eight of them, each a plain folder named `grimoire-` and an id, by
 the same checks. The passing file with the newest last call feeds the card.
-Since 0.62.0 a member keeps the Remote Control link that was read while its
+Since 0.62.0 a member keeps the link of Claude's Remote Control that was read while its
 transcript was 4 MiB or less, once the transcript grows past that, until the
 lead's session or the Brigade service ends. **Known limits:** a member first seen with a transcript already
-over 4 MiB, or one that turned Remote Control on after it passed 4 MiB, shows
+over 4 MiB, or one that turned Claude's Remote Control on after it passed 4 MiB, shows
 no link. If you notice a missing link, a read of just
 the start of a large transcript, through a process, is the next step (issue
 #308).

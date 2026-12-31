@@ -66,7 +66,7 @@ page in your browser. Loading the skill opens nothing.
 In Chrome or Edge that page can be installed as an app, with **Install Brigade**
 beside **Sign out**, under the list of leads that **Change** goes to. If your
 default browser is another one, make Chrome or Edge the default for the install.
-Whoever installed Brigade from the phone room's page on this computer then has
+Whoever installed Brigade from Remote's page on this computer then has
 two apps named Brigade, and may remove that one.
 Before you remove the app, press **Sign out** in it: removing it does not end
 its sign-in.

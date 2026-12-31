@@ -1751,7 +1751,7 @@ test('GRIM-859: with no lead the open chats are listed, one lead that is there f
   assert.match(read.seen(), /^Which lead\?Leading nowTide tables/);
 });
 
-const STARTS = 'It opens in a terminal window on the computer that runs Brigade. Closing that window ends it. Remote Control is on: its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.';
+const STARTS = "It opens in a terminal window on the computer that runs Brigade. Closing that window ends it. Claude's Remote Control is on: its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.";
 /** The list with the form of a new head chef open. */
 async function openStart(tools: object = {}) {
   const opened = await openInBrowser({ leads: [LIVE[0]!, LIVE[1]!], otherChats: [] });
@@ -2703,7 +2703,7 @@ test("GRIM-767: a page in Claude's chat that no service answers says how to get 
 test("GRIM-767: beside Claude's chat the page is whole, asks at most every 5 seconds, tells the chat nothing and has no phone room", async () => {
   const { app, seen, find, passed, asked, callsOf } = await inClaude('fullscreen');
   assert.match(seen(), /tide-tables asks for permission/);
-  assert.equal(find('Phone room'), undefined);
+  assert.equal(find('Remote'), undefined);
   assert.equal(asked(), 1);
   await passed(4900);
   assert.equal(asked(), 1);
@@ -3068,7 +3068,7 @@ test('Open in browser: the app\'s page has the button where the service can open
 test('S4.1 and S4.2: in a browser the page signs in, starts on the lead that asked, and lists the leads with their apps', async () => {
   const { app, root, seen, find, press } = await openInBrowser();
   assert.deepEqual(app.posts.slice(0, 2).map(({ path, token, body }: any) => [path, token, body.code ?? body.inputs.lead]), [['/sign-in', undefined, 'the-code'], ['/call', 'Bearer the-token', LEAD]]);
-  assert.match(seen(), /^Tide tablesAntigravity · harbourChangePhone room/);
+  assert.match(seen(), /^Tide tablesAntigravity · harbourChangeRemote/);
   assert.equal(find('Sign out'), undefined);
   await press('Change');
   assert.match(seen(), /^Which lead\?/);
@@ -3291,9 +3291,9 @@ const linkIn = (pop: any) => pop.querySelectorAll('.address')[0].kids[0].value;
 test('GRIM-680: the room is switched from the page in the browser through a call of its own, and nothing of it is asked before the popup opens', async () => {
   const { app, page, press } = await openInBrowser({}, undefined, { tools: { panel_room: ({ isOn = false }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }) } });
   assert.ok(!app.calls.some(({ tool }: any) => tool === 'panel_room'));
-  await press('Phone room');
+  await press('Remote');
   const pop = page.getElementById('multiplayer');
-  assert.match(pop.textContent, /^Phone roomAnyone with the link can join and do everything you can, commands on the computer included\./);
+  assert.match(pop.textContent, /^RemoteAnyone with the link can join and do everything you can, commands on the computer included\./);
   assert.doesNotMatch(pop.textContent, /Group rooms|Open Voice/);
   pop.querySelectorAll('.switch')[0].onclick({});
   await settle();
@@ -3309,8 +3309,8 @@ test('GRIM-680: the room is switched from the page in the browser through a call
 test('GRIM-789: in an app the popup says where to renew a certificate that has ended', async () => {
   const { app, page, press } = await openPage();
   app.tools.panel_room = () => ({ isOn: true, why: 'expired', steers: true, joined: [] });
-  await press('Phone room');
-  assert.match(page.getElementById('multiplayer').textContent, /^Phone roomNobody can join\. The certificate has ended\.Open this page in your browser to renew it\./);
+  await press('Remote');
+  assert.match(page.getElementById('multiplayer').textContent, /^RemoteNobody can join\. The certificate has ended\.Open this page in your browser to renew it\./);
 });
 
 // Holds incantation C193, brigade-panel C200.
@@ -3318,13 +3318,13 @@ test('GRIM-856, GRIM-505: the Brigade page\'s popup shows that its switch works,
   const answer = Promise.withResolvers<object>();
   const { app, page, press } = await openPage();
   app.tools.panel_room = ({ isOn }: { isOn?: boolean }) => (isOn ? answer.promise : { isOn: false, steers: true, joined: [] });
-  await press('Phone room');
+  await press('Remote');
   const pop = page.getElementById('multiplayer');
   const toggle = pop.all().find((node: any) => node.getAttribute('role') === 'switch');
   toggle.onclick({});
   await settle();
   assert.equal(toggle.getAttribute('aria-busy'), 'true');
-  assert.match(pop.textContent, /^Phone roomTurning on/);
+  assert.match(pop.textContent, /^RemoteTurning on/);
   answer.resolve({ isOn: true, steers: true, joined: [] });
   await settle();
   assert.equal(toggle.getAttribute('aria-busy'), null);
@@ -3339,7 +3339,7 @@ test('GRIM-856, GRIM-505: the Brigade page\'s popup shows that its switch works,
 // Holds brigade-panel C172.
 test('GRIM-712: a page in the Browser pane switches the room as one in the browser does', async () => {
   const { page, press, callsOf } = await openInBrowser({ inPane: true }, undefined, { tools: { panel_room: ({ isOn = false }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }) } });
-  await press('Phone room');
+  await press('Remote');
   const pop = page.getElementById('multiplayer');
   pop.querySelectorAll('.switch')[0].onclick({});
   await settle();
@@ -3354,7 +3354,7 @@ test("GRIM-712, GRIM-724: the app's page switches the room, and shows the QR cod
       panel_room: ({ isOn = false }: { isOn?: boolean }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }),
     } });
     assert.equal(callsOf('panel_room').length, 0, 'nothing is asked before the popup opens');
-    await press('Phone room');
+    await press('Remote');
     const pop = page.getElementById('multiplayer');
     pop.querySelectorAll('.switch')[0].onclick({});
     await settle();
@@ -3369,7 +3369,7 @@ test("GRIM-712, GRIM-724: the app's page switches the room, and shows the QR cod
 test('GRIM-724: Copy puts the link that joins on the Brigade page in the clipboard', async () => {
   const copied: string[] = [];
   const { page, press } = await openInBrowser({}, undefined, { copied, tools: { panel_room: () => ({ isOn: true, steers: true, joined: [], link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' }) } });
-  await press('Phone room');
+  await press('Remote');
   page.getElementById('multiplayer').querySelectorAll('button').find((node: any) => node.textContent === 'Copy').onclick({});
   await settle();
   assert.deepEqual(copied, ['https://192.168.1.23:47613/brigade#join=ABCD-EFGH']);
@@ -3433,7 +3433,7 @@ test('GRIM-680: a phone joins before anything is asked, keeps its key, and sends
   assert.equal(phone.kept.get('key'), 'the-key');
   assert.equal(phone.form(), undefined);
   assert.match(phone.seen(), /Tide tables/);
-  assert.match(phone.seen(), /Phone room/);
+  assert.match(phone.seen(), /Remote/);
   assert.doesNotMatch(phone.seen(), /Sign out/);
 });
 
@@ -3552,9 +3552,9 @@ test('GRIM-712: a phone whose computer is silent or out of reach says so, keeps 
 test('GRIM-724: a phone\'s Brigade page has the computer\'s popup, whose off ends this phone\'s page too', async () => {
   const room = { isOn: true, steers: true, controls: true, link: `${ORIGIN}/`, code: 'WXYZ-2345', joined: [{ person: 'Maya', phone: 'Pixel', ref: '0123456789abcdef', mark: 'a1b2' }] };
   const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: (_, { tool, inputs }) => (tool !== 'panel_room' ? undefined : { body: { data: inputs.isOn === false ? { isOn: false, steers: true, controls: true, joined: [] } : room } }) });
-  await phone.press('Phone room');
+  await phone.press('Remote');
   const pop = phone.page.getElementById('multiplayer');
-  assert.match(pop.textContent, /^Phone roomTurning it off disconnects this phone too\.Open VoiceJoined1/);
+  assert.match(pop.textContent, /^RemoteTurning it off disconnects this phone too\.Open VoiceJoined1/);
   const [way] = pop.querySelectorAll('.way');
   assert.deepEqual([way.textContent, way.getAttribute('href')], ['Open Voice', '/voice']);
   for (const part of ['share', 'about']) phone.page.getElementById(`multiplayer-${part}`).onclick({});
@@ -3572,10 +3572,10 @@ test('GRIM-680: the page names the guest who set the level, under Autonomy and i
   const guest = '"Maya" on "Pixel" (phone 3f2a)';
   const entry = { ...LOGGED, source: 'owner', guest };
   const { seen, press } = await openPage({ ...full(), decisions: { ...full().decisions!, flagged: [], history: [entry] }, autonomy: { level: 2, setAt: 1, guest } });
-  assert.ok(seen().includes(`Set by someone who joined the phone room, ${guest}.`));
+  assert.ok(seen().includes(`Set by someone who joined over Remote, ${guest}.`));
   await press('tab-decisions');
   await press('History1');
-  assert.ok(seen().includes(`The level, set by someone who joined the phone room, ${guest}`));
+  assert.ok(seen().includes(`The level, set by someone who joined over Remote, ${guest}`));
   assert.ok(!seen().includes('The level, set by you'));
   assert.doesNotMatch((await openPage()).seen(), /Set by someone who joined/);
 });
@@ -4365,7 +4365,7 @@ test('GRIM-846: in Chrome on a phone the phone room\'s popup on the Brigade page
     press('Join');
     await until(() => document.querySelector('.name'));
     await until(() => document.getElementById('multiplayer-button'));
-    press('Phone room');
+    press('Remote');
     const pop = document.getElementById('multiplayer')!;
     await until(() => pop.textContent!.includes('Share this room'));
     press('Share this room');
@@ -4390,7 +4390,7 @@ test('GRIM-845: in Chrome every text field of the Brigade page on a phone has te
     press('Join');
     await until(() => document.querySelector('.name'));
     await until(() => document.getElementById('multiplayer-button'));
-    press('Phone room');
+    press('Remote');
     await until(() => document.getElementById('multiplayer')!.textContent!.includes('Share this room'));
     press('Share this room');
     await until(() => document.querySelector('#multiplayer .find'));

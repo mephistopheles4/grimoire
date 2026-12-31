@@ -37,8 +37,8 @@ For typed `/incantation phones`, `phone on`, `phone off`,
 `phone link`, `phone disconnect <number>`, `phone renew` or
 `phone erase` (use `$incantation` in Codex), call
 `open_voice` with `browser: true`. After it opens, point the person to
-**Multiplayer voice**. For `phones`, show them where to find **Joined**.
-For `on` or `off`, point to the **Multiplayer voice** switch, and for `link` to
+**Remote**. For `phones`, show them where to find **Joined**.
+For `on` or `off`, point to the **Remote** switch, and for `link` to
 the QR code and the link under it, on a phone under **Share this room**. For
 `disconnect`, point to **Remove** next to the intended phone. For `renew`,
 open **About this room** and point to **Renew certificate**, which stands beside the reason instead when the

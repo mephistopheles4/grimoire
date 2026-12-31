@@ -139,7 +139,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C172.** No other page that grimoire serves listens on the page's kept port; the pop-out of Codex and Antigravity has a kept port of its own. While another program holds the port, no sign-in is made and `/incantation browser` says so; the service tries it again every 30 seconds.
 
-**C173.** Chrome and Edge can install the page on this computer as an app, in a window of its own with no link. **Install Incantation** shows only when the browser can do it, never in the Browser pane or on a free port; once installed, the browser keeps a sign-in (C170). With voice off the app lists each Claude Code chat open here that can start voice, a Brigade member's too, by session title, folder and last activity (brigade-service C202), and **Start listening** on one starts voice there alone; a chat not on the list is refused. With voice on in any Claude Code chat it shows that chat's lines, and in **Multiplayer voice** its room, with **Add** and **Remove**. Another page lists them only as C175 says. The app says when Brigade is not running, and when it is signed out.
+**C173.** Chrome and Edge can install the page on this computer as an app, in a window of its own with no link. **Install Incantation** shows only when the browser can do it, never in the Browser pane or on a free port; once installed, the browser keeps a sign-in (C170). With voice off the app lists each Claude Code chat open here that can start voice, a Brigade member's too, by session title, folder and last activity (brigade-service C202), and **Start listening** on one starts voice there alone; a chat not on the list is refused. With voice on in any Claude Code chat it shows that chat's lines, and in **Remote** its room, with **Add** and **Remove**. Another page lists them only as C175 says. The app says when Brigade is not running, and when it is signed out.
 
 **C174.** While the browser keeps a sign-in (C170), and nothing answers at the page's address, the browser shows a page of grimoire's own there and not its error page. It says that Brigade is not running and what to do, looks every 2 seconds, and loads the real page once the service answers. A small worker in the browser has it, and nothing else: it answers no request but a page load that failed, sees no key, and stores no answer. **Sign out**, and a key that the service refuses, take it away. The page has a policy of its own and can't be framed. A phone gets none.
 
@@ -153,7 +153,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 ## Page apps
 
-**C82.** In Codex and Antigravity the typed browser command opens the existing local browser page for its chat, before or during voice. It returns status alone. The browser page leaves starting voice to the app pane. The typed phone commands point to the existing Multiplayer voice controls in `references/apps.md` (skill wording, no runtime test).
+**C82.** In Codex and Antigravity the typed browser command opens the existing local browser page for its chat, before or during voice. It returns status alone. The browser page leaves starting voice to the app pane. The typed phone commands point to the existing Remote controls in `references/apps.md` (skill wording, no runtime test).
 
 **C30.** The page-app server offers its tools and page only to clients that can show pages and excludes Brigade members.
 
@@ -259,7 +259,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C168.** On a joined phone, the line at the top says how that phone's own mic is, and never that it is open while the room does not hear it: off, reconnecting or muted. The computer's own mute does not change it, since the room still hears the phone. With no mic open, the mic's button opens **This phone**, which says why and has **Use this phone**. Both hold while voice starts and while the computer gives no answer (GRIM-846).
 
-**C169.** On a phone, the row with **Close** in Multiplayer voice stays in view while the rest scrolls and hides nothing that takes the focus, and the popup does not scroll sideways at 320 px (GRIM-846).
+**C169.** On a phone, the row with **Close** in Remote stays in view while the rest scrolls and hides nothing that takes the focus, and the popup does not scroll sideways at 320 px (GRIM-846).
 
 **C97.** Every phone command counts typed at this computer or over Remote Control. From any other origin every command changes nothing.
 
@@ -421,9 +421,9 @@ The skill is text, so these claims rest on evals, which a person starts (GRIM-50
 
 **C123.** The voice page in the chat has **Expand** on the same terms as the panel ([brigade-panel C175](../brigade-panel/04-claims.md), GRIM-718).
 
-**C124.** The voice page's **Multiplayer voice** popup has a list, **Chats**, while voice is on, phone room on or off: who is in the voice room and who can join, by session title (brigade-service C202), app and folder, and for one that is in, its spoken name and state. **Add** brings a chat in at once, and **Remove** sends one out. This computer's page, the pop-out, an app's page and a joined phone's have it alike. The Brigade page has none, and neither does a Claude Code page while another app runs voice, or another chat does that was not picked on the page (C175) and the page is not the installed app (C173), or once the chat that held voice is gone. If only its connection dropped, the list comes back with the next words said to it. The page asks only while the popup is open.
+**C124.** The voice page's **Remote** popup has a list, **Chats**, while voice is on, phone room on or off: who is in the voice room and who can join, by session title (brigade-service C202), app and folder, and for one that is in, its spoken name and state. **Add** brings a chat in at once, and **Remove** sends one out. This computer's page, the pop-out, an app's page and a joined phone's have it alike. The Brigade page has none, and neither does a Claude Code page while another app runs voice, or another chat does that was not picked on the page (C175) and the page is not the installed app (C173), or once the chat that held voice is gone. If only its connection dropped, the list comes back with the next words said to it. The page asks only while the popup is open.
 
-**C194.** The **Multiplayer voice** popup takes the keyboard's focus when it opens. When it closes, the focus goes back to its button, unless a press took it elsewhere. A refusal and a notice in it show their next step as a sentence, without the mark `NEXT:`.
+**C194.** The **Remote** popup takes the keyboard's focus when it opens. When it closes, the focus goes back to its button, unless a press took it elsewhere. A refusal and a notice in it show their next step as a sentence, without the mark `NEXT:`.
 
 **C129.** Who can join the voice room from its list (C124) is what `status` tells a lead, less the room chat and the chats that are in, and **Add** takes only one of those. A lead comes in as Chef and the oracle as Oracle, or by its voice's name when that is taken, and a member by its voice's name. Two that would read alike show the start of their ids too.
 

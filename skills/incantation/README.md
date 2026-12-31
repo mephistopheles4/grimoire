@@ -17,7 +17,7 @@ time and it stops.
 Hearing and speaking run locally on your CPU inside the listener's own
 processes (`Parakeet` or `Cohere Transcribe` hears, `Phonon` speaks). No audio leaves your machine and
 nothing opens a port to the network, unless you turn on
-[Multiplayer voice](#multiplayer-voice). What is heard reaches your model's
+[Remote](#remote). What is heard reaches your model's
 provider as text. Incantation is a skill of the `grimoire` plugin (`grimoire@mephistopheles4`), whose mod carries each heard turn into
 chat, nudges you at permission prompts, and draws the mic band. The
 skill is told to start the mic only when you ask with `/incantation`, anywhere
@@ -132,10 +132,10 @@ show as your messages and are not repeated.
 | `/incantation mute-voice` / `unmute-voice` | Silences spoken audio while keeping transcript turns and chat replies active |
 | `/incantation dip off` / `dip on` | Stops or starts turning other programs' sound down while Claude speaks (or ask aloud: `"stop turning my music down"`); on at first |
 | `/incantation browser` | Opens the Incantation page beside the chat where Claude Desktop has the Browser pane, and else in your browser, also while voice is off ([more](#the-page-in-a-browser)) |
-| `/incantation browser` over Remote Control | Answers with the link that opens the page on your phone, while multiplayer is on |
+| `/incantation browser` over Claude's Remote Control | Answers with the link that opens the page on your phone, while Remote is on |
 | `/incantation browser default` | Opens it in your default browser, and keeps it there |
 | `/incantation browser off` / `browser on` | Stops or lets the page open by itself when voice starts, in every chat; on at first |
-| `/incantation browser sign-out` | Ends every sign-in that a browser keeps for the page, and closes the open page; also over Remote Control |
+| `/incantation browser sign-out` | Ends every sign-in that a browser keeps for the page, and closes the open page; also over Claude's Remote Control |
 | `"stop"`, `"that's all"`, `"goodbye"`, `"we're done"` | Ends the listener and prints `Stopped listening.` |
 
 ## Quick start
@@ -156,7 +156,7 @@ show as your messages and are not repeated.
 > **Tell people within the mic's reach that it is always listening.** While
 > Incantation runs, the mic stays open continuously. Audio stays on your machine,
 > but everything transcribed reaches your model provider as chat (and `claude.ai`
-> / signed-in devices if Remote Control is on). A muted mic sends nothing.
+> / signed-in devices if Claude's Remote Control is on). A muted mic sends nothing.
 
 ## The page in a browser
 
@@ -173,7 +173,7 @@ stop there, and start voice again with **Start listening**.
 - **To keep the page off the mic,** say no when your browser asks for it, or take the permission
   back in the browser's settings for the page.
 - **Start listening** asks the chat that opened the page, or the one that started voice since. On a phone, it asks
-  the chat where you typed `/incantation browser` over Remote Control, if that was later.
+  the chat where you typed `/incantation browser` over Claude's Remote Control, if that was later.
   When there is no such chat, or it has closed, it lists the Claude Code chats that are open
   here, and you pick one.
   It starts when that chat is free. If nothing happens, look in the chat.
@@ -194,7 +194,7 @@ stop there, and start voice again with **Start listening**.
 - **As an app,** in Chrome and Edge: press **Install Incantation** on the page in your browser. The
   icon then opens it in a window of its own, with no link. With voice off it lists the Claude Code chats that
   are open here, each with **Start listening**. With voice on it shows what is said in whichever
-  chat has voice, and **Multiplayer voice** can add and remove chats there. Opening it starts nothing and takes no mic.
+  chat has voice, and **Remote** can add and remove chats there. Opening it starts nothing and takes no mic.
   When nothing answers, because no chat is open, it says so and goes on by itself once one is.
   - **Sign out** in the app ends its sign-in, and `/incantation browser sign-out` ends every one. To
     sign the app in again, type `/incantation browser default` and press **Keep the app signed in** there.
@@ -311,7 +311,7 @@ that asked. With other people in the room, only the first words right after the 
 "Chef, yes". "Wait" stops them all. To send a chat away, say so or press its **Remove**, in the list below or in the mic band.
 
 Or use the list on the page: press the QR button, and under **Chats** you see who is in and
-who can join, also while multiplayer is off. **Add** brings a chat in at once: the press is your yes,
+who can join, also while Remote is off. **Add** brings a chat in at once: the press is your yes,
 so nothing asks again. A lead you add this way is called Chef and the oracle Oracle. Any other chat, or one
 whose name is taken, goes by its voice's name, such as Pippa. Everyone who joined by phone has the same list and the same buttons. In Codex
 and Antigravity, adding a chat needs a running Brigade.
@@ -333,7 +333,7 @@ A chat that you don't speak to costs nothing until you name it. Then it reads wh
   the app: allow it for the conversation or always, or each line waits for you. Codex asks nothing,
   also when a Codex chat brings another one in.
 - **Whoever is in the room hears it.** What is said goes to each joined chat's model provider as
-  text, the words of people who joined too. For a Claude Code chat with Remote Control on, it also goes to
+  text, the words of people who joined too. For a Claude Code chat with Claude's Remote Control on, it also goes to
   claude.ai and your signed-in devices. With Antigravity's own Remote Control on, a browser signed
   in to your Google account can read an Antigravity chat. Nobody has checked what the Codex and
   Antigravity apps themselves keep or send of it.
@@ -355,9 +355,9 @@ A chat that you don't speak to costs nothing until you name it. Then it reads wh
 The code is the same on Windows, macOS and Linux. Nobody has tried a voice room with other chats on macOS
 or Linux by hand.
 
-## Multiplayer voice
+## Remote
 
-**Multiplayer voice** lets phones join your voice chat from a browser. Press the
+**Remote** lets phones join your voice chat from a browser. Press the
 QR button on the Incantation page and turn the switch on, or in Claude Code type
 `/incantation phone on`. Then scan the QR code of the link at home with a phone on the same Wi-Fi or its VPN, go
 past the certificate warning and press **Join**; the names are optional. The same link stands
@@ -381,11 +381,11 @@ the popup: there is no router to set up and no certificate warning, and one link
 [Brigade on your phone, away from home](../../docs/phone-away-from-home.md) has the steps, what it makes public and how to stop. It has been tried once, from Windows with an Android phone. The other way
 is a VPN into your home network, if you have one.
 
-In Claude Code, `/incantation phone on` also works over Remote Control, so you can
+In Claude Code, `/incantation phone on` also works over Claude's Remote Control, so you can
 open the room from your phone when you are away from the computer. Be on your home
 network or its VPN to reach it, or have Tailscale on for the Tailscale link. Its reply and `/incantation phone link` give the link
 that joins. The link is then in the chat, so claude.ai and your model's provider get it.
-`/incantation browser` gives the same link once multiplayer is on, and **Start listening** on
+`/incantation browser` gives the same link once Remote is on, and **Start listening** on
 the phone then starts voice in that chat.
 
 This table is for the link at home. The Tailscale link is built to work the same on all three systems: in Claude Code it comes back after a
@@ -404,7 +404,7 @@ café's Wi-Fi there. Turn it on only on a network you trust. On one that gives o
 public addresses, or through a router that forwards the port, people on the internet
 can reach the join page too. They still need the join code.
 
-**Multiplayer is experimental on macOS and Linux.** It has been tried with a real
+**Remote is experimental on macOS and Linux.** It has been tried with a real
 phone on Windows only; on macOS and Linux only automated tests have run. If you try
 it there, a report is welcome as a
 [GitHub issue](https://github.com/mephistopheles4/grimoire/issues). Leave out the
@@ -521,7 +521,7 @@ firewall.
 - **Windows** asks about Node the first time. Allow it on Private networks only.
 - **macOS** asks whether `node` may accept incoming connections, when its
   firewall is on. Allowing it covers every Node program, on every network, also
-  while multiplayer is off. To take that back, open System Settings, Network,
+  while Remote is off. To take that back, open System Settings, Network,
   Firewall, Options, select `node` and press the minus button.
 - **Linux** asks nothing. If your firewall blocks the phone, open TCP port 47613
   in it, only for the addresses of your home network, such as `192.168.1.0/24`, and

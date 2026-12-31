@@ -209,7 +209,7 @@ describe('phone access at the PC', () => {
     const w = world(on)
     await chat($, w)
     w.why = 'public'
-    expect((await typed($, 'phone on')).text).toBe(`Multiplayer is on. ${PHONE_WHY_SAYS.public}`)
+    expect((await typed($, 'phone on')).text).toBe(`Remote is on. ${PHONE_WHY_SAYS.public}`)
   })
 
   // Holds incantation C73.
@@ -220,7 +220,7 @@ describe('phone access at the PC', () => {
     expect((await typed($, 'phone on')).text).toContain(` ${PHONE_COMMAND_SAYS.oneNetwork}`)
     for (const command of ['phones', 'phone renew', 'phone off']) expect((await typed($, command)).text).not.toContain(PHONE_COMMAND_SAYS.oneNetwork)
     w.why = 'moved'
-    expect((await typed($, 'phone on')).text).toBe(`Multiplayer is on. ${PHONE_WHY_SAYS.moved}`)
+    expect((await typed($, 'phone on')).text).toBe(`Remote is on. ${PHONE_WHY_SAYS.moved}`)
   })
 
   test('S6.2, S9.3: phones lists who joined, and Disconnect goes by its numbers', async ($, on) => {
@@ -319,7 +319,7 @@ describe('phone access at the PC', () => {
     w.oneNetwork = { oneNetwork: true }
     const opened = (await typed($, 'phone on', 'bridge')).text
     expect(opened.split('\n\n').slice(0, 3)).toEqual([
-      `Multiplayer is on. ${PHONE_COMMAND_SAYS.tailscaleOn} ${AWAY_JOIN}\n${PHONE_COMMAND_SAYS.tailscaleWarning}`,
+      `Remote is on. ${PHONE_COMMAND_SAYS.tailscaleOn} ${AWAY_JOIN}\n${PHONE_COMMAND_SAYS.tailscaleWarning}`,
       `${PHONE_COMMAND_SAYS.atHome} ${JOIN}\n${PHONE_COMMAND_SAYS.oneNetworkAtHome}`,
       PHONE_COMMAND_SAYS.awayOneNetwork,
     ])
@@ -410,16 +410,16 @@ describe('phone access at the PC', () => {
     const mic = "\nThis computer's mic is on: people near it are heard on the phones."
     const sha = `\n\nCertificate SHA-256: ${'AB:'.repeat(31)}AB`
     w.mic = 'listening'
-    expect((await typed($, 'phone on')).text).toBe(`Multiplayer is on. ${open} Type /incantation phone off to stop it.`)
-    expect((await typed($, 'phone on', 'bridge')).text).toBe(`Multiplayer is on. ${open} Type /incantation phone off to stop it.${remote}${mic}`)
+    expect((await typed($, 'phone on')).text).toBe(`Remote is on. ${open} Type /incantation phone off to stop it.`)
+    expect((await typed($, 'phone on', 'bridge')).text).toBe(`Remote is on. ${open} Type /incantation phone off to stop it.${remote}${mic}`)
     w.status = { isOn: true, link: LINK, sha256: 'ab'.repeat(32), notices: [{ text: 'It has ended.', next: 'Run your tool.' }], phones: [] }
     expect((await typed($, 'phone link', 'bridge')).text).toBe(`${open}${sha}\n\nIt has ended.\nNEXT: Run your tool.${remote}${mic}`)
-    expect((await typed($, 'phones')).text).toBe(`Multiplayer is on. Type /incantation phone link for the link that joins. Type /incantation phone off to stop it.\n\nIt has ended.\nNEXT: Run your tool.\n\nNo phone has joined.${sha}`)
+    expect((await typed($, 'phones')).text).toBe(`Remote is on. Type /incantation phone link for the link that joins. Type /incantation phone off to stop it.\n\nIt has ended.\nNEXT: Run your tool.\n\nNo phone has joined.${sha}`)
     const endsAt = Date.now() + 86400000
     w.status = { isOn: true, link: LINK, endsAt, phones: [] }
-    expect((await typed($, 'phones')).text).toBe(`Multiplayer is on. Type /incantation phone link for the link that joins. Type /incantation phone off to stop it. The phone certificate ends on ${new Date(endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.\n\nNo phone has joined.`)
+    expect((await typed($, 'phones')).text).toBe(`Remote is on. Type /incantation phone link for the link that joins. Type /incantation phone off to stop it. The phone certificate ends on ${new Date(endsAt).toISOString().slice(0, 10)}. Type /incantation phone renew.\n\nNo phone has joined.`)
     w.oneNetwork = { oneNetwork: true }
-    expect((await typed($, 'phone on')).text).toBe(`Multiplayer is on. ${open} Type /incantation phone off to stop it. Use it only on a network you trust. It stops when this computer leaves this network or Grimoire restarts. Type /incantation phone off if this is not your network.`)
+    expect((await typed($, 'phone on')).text).toBe(`Remote is on. ${open} Type /incantation phone off to stop it. Use it only on a network you trust. It stops when this computer leaves this network or Grimoire restarts. Type /incantation phone off if this is not your network.`)
   })
 
   // Holds incantation C191.
