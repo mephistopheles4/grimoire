@@ -8,6 +8,9 @@
 
 <p align="center"><a href="https://grimoire.aymandiab.com">grimoire.aymandiab.com</a></p>
 
+<p align="center">Most skill libraries give your agent more things to do. Grimoire is about you: each
+skill here makes something about working with AI easier to see, steer or say.</p>
+
 <p align="center">
   <a href="skills/incantation"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/incantation/incantation-sigil-dark.svg"><img src="docs/brand/incantation/incantation-sigil-light.svg" width="100" alt="incantation"></picture></a>
   &nbsp;&nbsp;
@@ -26,8 +29,6 @@
 
 ---
 
-Most skill libraries give your agent more things to do. Grimoire is about you: each
-skill here makes something about working with AI easier to see, steer or say.
 There are two ways in.
 
 ## Just the skills
