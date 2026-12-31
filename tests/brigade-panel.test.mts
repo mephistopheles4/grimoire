@@ -4293,7 +4293,7 @@ test('GRIM-866 X8: in Chrome with touch a press reaches 44 px around a box, a li
   // A card's pull request has its address from its row here.
   const pullRequests = { open: [{ ...pulls[0], title: 'Tide 7', cardTitle: 'crane-hours', url: 'https://github.com/acme/harbour/pull/7' }], draft: [], merged: [], closed: [] };
   const todos = [{ id: 't1', text: 'Look', session: 'berth-planner', label: 'HAR-1', url: 'https://linear.app/acme/issue/HAR-1', isDone: false }];
-  const snapshot = { ...movable({ todos }), pullRequests, cards: [...movable().cards.map(card => ({ ...card, pulls })), card('broke', { word: 'failed', member: member('broke', { state: 'failed', isLive: false }) })] } as Snapshot;
+  const snapshot = { ...movable({ todos }), pullRequests, cards: [...movable().cards.map(card => ({ ...card, pulls })), card('broke', { word: 'working', member: member('broke', { state: 'failed', isLive: false }) })] } as Snapshot;
   const probe = () => {
     const reach = (selector: string) => {
       const node = document.querySelector(selector)!;
