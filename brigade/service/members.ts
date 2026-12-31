@@ -29,6 +29,7 @@ import type { OlderCopy } from './copies.ts'
 import { isLive, isSession, JOB, MAX_INPUT, openFiles } from './files.ts'
 import type { Answered, Choices, DispatchRecord, Request, State } from './files.ts'
 import { leadOfCall } from './hosts.ts'
+import type { ChatAt, ChatFacts } from './chat-names.ts'
 import { openLeadIds } from './lead-ids.ts'
 import type { LeadIdRecord } from './lead-ids.ts'
 import { openLeadInboxes } from './lead-inbox.ts'
@@ -446,9 +447,11 @@ export type Args = { [key: string]: unknown }
 /** The chat that runs voice: by its connection to the service, or by its conversation. */
 export type RoomChatAt = { connection?: string; conversation?: string }
 export type RoomList = {
-  canJoin: { id: string; what: string; app: VoiceApp }[]
-  /** What each chat that is in is, by its Brigade id: a member's name, or `lead` and its name. */
-  what: { [id: string]: string }
+  canJoin: ({ id: string; app: VoiceApp } & ChatFacts)[]
+  /** The title, folder and times of each chat that is in, by its Brigade id. */
+  facts: { [id: string]: ChatFacts }
+  /** And those of the room chat, when the service knows it. */
+  room?: ChatFacts
   /** Why the chat was not brought in. */
   refused?: string
 }
@@ -520,8 +523,8 @@ export type Members = {
   isInVoiceRoom(id: string): boolean
   /** Who can join the voice room, for the voice page's list, and brings the chat with the id `add` in when it is one of those. Undefined with no voice. */
   roomList(at: RoomChatAt, add?: unknown): Promise<RoomList | undefined>
-  /** The name Brigade shows for the chat on this connection: a member's, or the one a lead was given. */
-  nameOf(who: Caller): string | undefined
+  /** The name Brigade shows for the chat on this connection: a member's, or the one a lead was given. An app can have several chats on one connection, so give the `conversation` when it is known. */
+  nameOf(who: Caller, conversation?: string): string | undefined
   /** Drops old records and log lines, once a day at most. */
   prune(): void
   /** Ends every member whose program the service runs. Settles once each has ended or could not be. */
@@ -580,6 +583,8 @@ export type MembersOptions = {
   processes?: { isGone: typeof isGone; isEnded: typeof isEnded }
   /** Opens a terminal window (./opener.ts), and the command that its holder is. */
   terminals?: { open: Opener['openTerminal']; command: (ticket: string) => string[] }
+  /** What the voice page calls each chat (./chat-names.ts): by its session, or for a lead with none by who it is. `id` is its Brigade id. */
+  names?: { of(chats: (Omit<ChatAt, 'session'> & { id: string; session?: string; who?: Caller })[]): ChatFacts[]; fresh(): Promise<void> }
   /** Where the voice page hears of the turns for joined chats. */
   voicePage?: Pick<RoomPorts, 'shown' | 'notShown'>
 }
@@ -712,7 +717,7 @@ const LEAD_BACK_MS = 10 * 60 * 1000
 const TERMINAL_LOOKS = 20
 const TERMINAL_LOOK_MS = 250
 
-export function openMembers({ folder, version, settings, harnesses, changed: onChanged, rejoinSends = LEAD_SENDS_TO_REJOINED, home, leadBackMs = LEAD_BACK_MS, processes = { isGone, isEnded }, terminals, voicePage }: MembersOptions): Members {
+export function openMembers({ folder, version, settings, harnesses, changed: onChanged, rejoinSends = LEAD_SENDS_TO_REJOINED, home, leadBackMs = LEAD_BACK_MS, processes = { isGone, isEnded }, terminals, names, voicePage }: MembersOptions): Members {
   let wakes: Wakes | undefined
   const files = openFiles(folder, id => members.get(id)?.hasHeard === true)
   const ownerList = openOwnerList(folder, files)
@@ -2225,7 +2230,24 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     return word
   }
 
-  const nameOf = ({ member, connection }: Caller) => member?.record.name ?? leadIds.all().find(lead => isOnConnection(lead.keys.at(-1) as string, connection))?.name
+  function nameOf({ member, connection }: Caller, conversation?: string): string | undefined {
+    const isIt = (key: string) => {
+      const own = parseLeadKey(key).conversation
+      return isOnConnection(key, connection) && (conversation === undefined || own === undefined || own === conversation.toLowerCase())
+    }
+    return member?.record.name ?? leadIds.all().find(({ keys }) => isIt(keys.at(-1)!))?.name
+  }
+
+  /** A chat as `names` takes it. A member's folder is its repository's name, as its worktree's says little. */
+  function chatAt(chat: Member | LeadIdRecord): Parameters<NonNullable<typeof names>['of']>[0][number] {
+    if ('record' in chat) {
+      const { id, session, name, repository, harness } = chat.record
+      const app = harnesses.get(harness)?.voiceApp
+      return { id, name, folder: repository.split('/').at(-1), ...(app && { app }), ...(session !== undefined && { session }) }
+    }
+    const who = keyCallers.get(chat.keys.at(-1) as string)
+    return { id: chat.id, name: chat.name, app: who?.host ?? CLAUDE_CODE, ...(chat.conversation !== undefined && { session: chat.conversation }), ...(who && { who }) }
+  }
 
   /** The voice page's list (incantation C124). No answer without a listener. */
   async function roomList({ connection, conversation }: RoomChatAt, add?: unknown): Promise<RoomList | undefined> {
@@ -2233,16 +2255,19 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     const isRoomChat = (lead: LeadIdRecord) =>
       (conversation !== undefined && lead.conversation === conversation) || (connection !== undefined && isOnConnection(lead.keys.at(-1) as string, connection))
     const idOf = (chat: Member | LeadIdRecord) => ('record' in chat ? chat.record.id : chat.id)
-    const plainly = (chat: Member | LeadIdRecord) => ('record' in chat ? chat.record.name : `lead ${chat.name ?? chat.id.slice(0, 8)}`)
-    const canJoin = () => voiceChatsNow(leadIds.all().find(lead => isLiveLead(lead) && isRoomChat(lead))?.id).filter(({ chat }) => !room.has(idOf(chat)))
+    const roomLead = () => leadIds.all().find(lead => isLiveLead(lead) && isRoomChat(lead))
+    const canJoin = () => voiceChatsNow(roomLead()?.id).filter(({ chat }) => !room.has(idOf(chat)))
     const list = (): RoomList => {
       const free = canJoin()
+      const own = roomLead()
       const inside = room.chats().flatMap(id => members.get(id) ?? leadIds.byId(id) ?? [])
-      const all = [...free.map(({ chat }) => chat), ...inside].map(plainly)
-      // Two of one name, which a lead that came back by its id can bring, show the start of their ids too.
-      const whatIs = (chat: Member | LeadIdRecord) => (all.filter(what => what === plainly(chat)).length > 1 ? `${plainly(chat)} (${idOf(chat).slice(0, 8)})` : plainly(chat))
-      return { canJoin: free.map(({ chat, app }) => ({ id: idOf(chat), what: whatIs(chat), app })), what: Object.fromEntries(inside.map(chat => [idOf(chat), whatIs(chat)])) }
+      // Named in one call, so that two that read alike anywhere in the list show the start of their ids.
+      const all = [...new Set([...(own ? [own] : []), ...inside, ...free.map(({ chat }) => chat)])]
+      const known = names?.of(all.map(chatAt)) ?? []
+      const facts = new Map(all.map((chat, n) => [idOf(chat), known[n] ?? {}]))
+      return { canJoin: free.map(({ chat, app }) => ({ id: idOf(chat), app, ...facts.get(idOf(chat)) })), facts: Object.fromEntries(inside.map(chat => [idOf(chat), facts.get(idOf(chat))!])), ...(own && { room: facts.get(own.id)! }) }
     }
+    await names?.fresh()
     if (add === undefined) return list()
     const wanted = canJoin().find(({ chat }) => idOf(chat) === add)
     if (!wanted) return { ...list(), refused: voiceListRefusal('not-listed') }

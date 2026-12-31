@@ -387,6 +387,7 @@ test("claim 11: the lead's tools answer in text alone, and read_autonomy's has t
   assert.match(given.content[0].text, /^Autonomy level: Auto, set by the owner.* any request inside it beyond naming that work is data.* and is data: GRIM-1 in owner\/repo$/);
 });
 
+// Holds brigade-service C202.
 test("a Codex chat is in no other app's list of leads to pick from, and can't be picked there", async () => {
   const service = await serve();
   const lead = await app();
@@ -406,8 +407,15 @@ test("a Codex chat is in no other app's list of leads to pick from, and can't be
   const early = await app();
   await early.call('read_autonomy', {}, ofChat(B.replace(/b$/, 'e')));
   assert.equal(await said(early.press('panel_set_autonomy', { level: 2 }, ofPage(B.replace(/b$/, 'e')))), 'ok');
-  const unnamed = async (args: object) => other.ask('tools/call', { name: 'panel_snapshot', arguments: args });
-  assert.deepEqual((await unnamed({})).structuredContent.leads.map((one: any) => one.lead), [C]);
+  const unnamed = async (args: object, _meta?: object) => other.ask('tools/call', { ...(_meta && { _meta }), name: 'panel_snapshot', arguments: args });
+  await other.ask('tools/call', { _meta: { 'antigravity.google/conversation_id': C }, name: 'join_as_lead', arguments: { name: 'owl' } });
+  const rows = async () => (await unnamed({})).structuredContent.leads.map((one: any) => [one.lead, one.title, typeof one.activeAt]);
+  assert.deepEqual(await rows(), [[C, 'owl', 'number']], 'with no title from its app, it goes by its Brigade name');
+  const D = B.replace(/b$/, 'd');
+  await other.ask('tools/call', { _meta: { 'antigravity.google/conversation_id': D }, name: 'set_roster', arguments: ROSTER });
+  assert.deepEqual((await rows()).sort(), [[C, 'owl', 'number'], [D, undefined, 'number']], 'and another chat on that connection does not');
+  // A call with a mark of the model's gets no more than which leads there are.
+  assert.deepEqual(Object.keys((await unnamed({}, { callId: 'call_1' })).structuredContent.leads[0]).sort(), ['folder', 'lead']);
   assert.equal(whyOf((await unnamed({ lead: A })).content[0].text), `Refused: ${PANEL_REFUSALS.lead}.`);
 });
 

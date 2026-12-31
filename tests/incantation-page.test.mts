@@ -47,7 +47,7 @@ type PageOptions = Partial<Parameters<typeof openDocument>[0]> & { app?: string 
 /** The stand-in's side of the page: what `voice_view` answers, and the calls that wait for a line. */
 type FakeServer = { view: any; waiting: ((data?: unknown) => void)[]; give: (data?: unknown) => Promise<void>; multi?: any; chats?: any; poppedOut?: number };
 
-const ALONE = { chats: [{ name: 'Wisp', app: 'codex', what: 'this chat' }], canJoin: [] };
+const ALONE = { chats: [{ name: 'Wisp', app: 'codex', isRoom: true }], canJoin: [] };
 
 /** The voice page, drawn and connected. A test changes `server.view`, and gives a line with `server.give`. */
 async function openPage(view: any, { app = 'antigravity', context = app === 'codex' ? DOCKED : {}, ...options }: PageOptions = {}) {
@@ -666,19 +666,34 @@ const listening = (more = {}) => on({ heard: '', ...more });
 // --- the page as an app that the browser installs (incantation C173) ---
 
 const APP_KEY = 'k'.repeat(43);
-const HARBOUR = { chat: '0b8f2c1e-0000-4000-8000-000000000001', name: 'harbour' };
-const TIDES = { chat: '0b8f2c1e-0000-4000-8000-000000000002', name: 'tides' };
+const HARBOUR = { chat: '0b8f2c1e-0000-4000-8000-000000000001', title: 'Tide tables', folder: 'harbour', isWorking: true };
+const TIDES = { chat: '0b8f2c1e-0000-4000-8000-000000000002', folder: 'tides' };
 const appReady = (chats: object[], more = {}) => ({ state: 'ready', byKey: true, chats, ...more });
 /** The page in the installed app's window, signed in by the key this browser keeps. */
 const openApp = (view: any, options = {}) => openInBrowser(view, options, { key: APP_KEY, isApp: true });
 
+// Holds brigade-service C202.
+test('GRIM-858: a chat on a list says when it was last active or started, and the start of its id when it has one', async () => {
+  const [minute, hour, day] = [60_000, 3_600_000, 86_400_000];
+  const now = Date.parse('2026-12-03T14:20:00Z'); // the stand-in page's clock
+  const rows = [
+    [{ title: 'Tide tables', folder: 'harbour', activeAt: now }, 'Tide tablesharbour · just now'],
+    [{ title: 'Tide tables', activeAt: now - 12 * minute, startedAt: now - day }, 'Tide tables12 min ago'],
+    [{ title: 'Tide tables', startedAt: now - 3 * hour, shortId: '0b8f2c1e' }, 'Tide tablesstarted 3 h ago · 0b8f2c1e'],
+    [{ folder: 'harbour', activeAt: now - minute, startedAt: now - 2 * day }, 'Untitled chatharbour · started 2 d ago'],
+    [{}, 'Untitled chat'],
+  ] as const;
+  const { root } = await openApp(appReady(rows.map(([facts], n) => ({ chat: `0b8f2c1e-0000-4000-8000-00000000000${n}`, ...facts }))));
+  assert.deepEqual(root.querySelectorAll('li').map((one: any) => one.textContent), rows.map(([, says]) => `${says}Start listening`));
+});
+
 test('incantation C173: the app lists the chats, and Start listening on one asks for voice in that chat alone', async () => {
   const { server, app, seen, passed, root } = await openApp(appReady([HARBOUR, TIDES]));
-  assert.match(seen(), /^Start voice in a chatThe mic stays open until you stop it, also when you close this window\..*harbourStart listeningtidesStart listening.*Codex and Antigravity chats start voice in their own page\./);
+  assert.match(seen(), /^Start voice in a chatThe mic stays open until you stop it, also when you close this window\..*Tide tablesharbour · working nowStart listeningUntitled chattidesStart listening.*Codex and Antigravity chats start voice in their own page\./);
   assert.match(seen(), /Sign out$/);
   assert.equal(app.calls.filter(({ tool }: any) => tool === 'voice_start').length, 0, 'opening the app starts nothing');
   const starts = () => root.querySelectorAll('button').filter((one: any) => one.textContent === 'Start listening');
-  assert.deepEqual(starts().map((one: any) => one.getAttribute('aria-label')), ['Start listening in harbour', 'Start listening in tides']);
+  assert.deepEqual(starts().map((one: any) => one.getAttribute('aria-label')), ['Start listening in Tide tables, harbour · working now', 'Start listening in Untitled chat, tides']);
   starts()[1].onclick({ detail: 1 });
   await settle();
   assert.equal(app.calls.filter(({ tool }: any) => tool === 'voice_start').length, 0, 'a press in the first half second');
@@ -701,7 +716,7 @@ test('incantation C175: with no chat known, Start listening on a page opened by 
   assert.ok(!seen().includes('harbour'), 'no list before the press');
   await press('Start listening');
   assert.equal(callsOf('voice_start').length, 0);
-  assert.match(seen(), /^Start voice in a chatThe mic stays open until you stop it, also when you look at another chat\..*harbourStart listeningtidesStart listening.*Codex and Antigravity chats start voice in their own page\.Wisp settings/);
+  assert.match(seen(), /^Start voice in a chatThe mic stays open until you stop it, also when you look at another chat\..*Tide tablesharbour · working nowStart listeningUntitled chattidesStart listening.*Codex and Antigravity chats start voice in their own page\.Wisp settings/);
   const starts = () => root.querySelectorAll('button').filter((one: any) => one.textContent === 'Start listening');
   await starts()[1].onclick({ detail: 1 });
   assert.equal(callsOf('voice_start').length, 0, 'the press that opened the list is not one on a row');
@@ -733,7 +748,7 @@ test('incantation C175: a page whose chat has closed since its last look opens t
   };
   await press('Start listening');
   assert.equal(callsOf('voice_start').length, 1);
-  assert.match(seen(), /^Start voice in a chat.*harbourStart listening/);
+  assert.match(seen(), /^Start voice in a chat.*harbour · working nowStart listening/);
   assert.ok(!seen().includes('does not know'));
 });
 
@@ -792,7 +807,7 @@ test('incantation C175: with no chat known, Start listening on a joined phone op
   await passed(1000);
   await press('Start listening');
   assert.deepEqual(sentOf(sent), []);
-  assert.match(seen(), /Start voice in a chatVoice starts on the computer, for everyone in the room\. Its mic stays open until someone stops voice\. What it hears goes into the chat you pick.*harbourStart listeningtidesStart listening.*Codex and Antigravity chats start voice in their own page\.Wisp settings/);
+  assert.match(seen(), /Start voice in a chatVoice starts on the computer, for everyone in the room\. Its mic stays open until someone stops voice\. What it hears goes into the chat you pick.*harbour · working nowStart listeningUntitled chattidesStart listening.*Codex and Antigravity chats start voice in their own page\.Wisp settings/);
   assert.ok(find('Multiplayer voice'));
   await passed(1000);
   await press('Start listening');
@@ -1716,8 +1731,10 @@ test('M9: where the room holds to one network the popup warns before the press, 
 const AT_HOME = { isOn: true, controls: true, steers: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [] as object[] };
 const AWAY_NAME = 'my-computer.example.ts.net';
 const AWAY_LINK = { name: AWAY_NAME, link: `https://${AWAY_NAME}:47613/`, code: 'ABCD-EFGH' };
+const NO_TAILSCALE = 'Someone here without Tailscale?';
 const buttonsOf = (pop: any) => pop.all().filter((node: any) => node.tag === 'button' || node.tag === 'a').map((node: any) => node.textContent);
-const linkIn = (pop: any) => pop.all().find((node: any) => node.getAttribute('aria-label') === 'The link that joins')?.value;
+const linksOf = (pop: any) => pop.all().filter((node: any) => /^The (?:|Tailscale |home )link that joins$/.test(node.getAttribute('aria-label') ?? ''));
+const linkIn = (pop: any) => linksOf(pop)[0]?.value;
 
 /** The popup on the computer, open, with this answer. `then` answers the next change, and `asked` holds each. */
 async function openAway(multi: object, then?: (inputs: any) => object) {
@@ -1769,17 +1786,19 @@ for (const [state, { says, steps = ['Stop using Tailscale'] }] of Object.entries
   test(`GRIM-505: the popup says the state ${state}, with its next step`, async () => {
     const isUp = state === 'up' || state === 'unseen';
     const { pop, asked, passed } = await openAway({ ...AT_HOME, away: awayIn(state) });
-    if (!isUp) await pressIn(pop, 'Away from home');
     for (const [other, { says: words }] of Object.entries(AWAY_STATES)) assert.equal(words.test(pop.textContent), other === state, `${other}: ${pop.textContent}`);
     assert.match(pop.textContent, says);
     assert.equal(linkIn(pop), isUp ? `https://${AWAY_NAME}:47613/voice#join=ABCD-EFGH` : undefined);
+    await pressIn(pop, NO_TAILSCALE);
+    assert.equal(linksOf(pop).at(-1)?.value, 'https://192.168.1.23:47613/voice#join=ABCD-EFGH', 'the link at home is one press away');
+    if (isUp) await pressIn(pop, 'About this room');
     for (const step of steps) {
       const [label, leads] = [step].flat();
       const drawn = pop.all().find((node: any) => ['button', 'a'].includes(node.tag) && node.textContent === label);
       assert.ok(drawn, `${label} in ${buttonsOf(pop)}`);
       if (leads) assert.equal(drawn.getAttribute('href'), leads);
     }
-    assert.equal(heardIn(pop), isUp ? 'The link away from home is ready.' : '');
+    assert.equal(heardIn(pop), isUp ? 'The Tailscale link is ready.' : '');
     await passed(5000);
     assert.deepEqual(asked, isUp || state === 'starting' ? [] : [{ away: 'again' }], 'Tailscale is asked afresh only while a step is due');
     await pressIn(pop, state === 'missing' || state === 'ask' ? 'Not now' : 'Stop using Tailscale');
@@ -1787,10 +1806,10 @@ for (const [state, { says, steps = ['Stop using Tailscale'] }] of Object.entries
   });
 }
 
-test('GRIM-505: a press asks for the way in over Tailscale, the yes to the name says what it costs and sends that name, and the link away from home then comes first', async () => {
+test('GRIM-505: a press asks for the way in over Tailscale, the yes to the name says what it costs and sends that name, and that link is then the only one until a press on the line for the other', async () => {
   const { pop, page, asked, server } = await openAway(AT_HOME, inputs => (inputs.away?.name ? { ...AT_HOME, away: awayIn('up') } : { ...AT_HOME, away: awayIn('ask') }));
   assert.equal(linkIn(pop), 'https://192.168.1.23:47613/voice#join=ABCD-EFGH');
-  assert.ok(!buttonsOf(pop).includes('At home'), 'one link, so nothing to pick');
+  assert.ok(!buttonsOf(pop).includes(NO_TAILSCALE), 'one link, so no line for another');
   pop.all().find((node: any) => node.textContent === 'Use away from home').focus();
   await pressIn(pop, 'Use away from home');
   assert.deepEqual(asked, [{ away: 'look' }]);
@@ -1802,21 +1821,27 @@ test('GRIM-505: a press asks for the way in over Tailscale, the yes to the name 
   await pressIn(pop, 'Use this name');
   assert.deepEqual(asked.at(-1), { away: { name: AWAY_NAME } });
   assert.equal(linkIn(pop), `https://${AWAY_NAME}:47613/voice#join=ABCD-EFGH`);
-  assert.match(page.activeElement.textContent, /turn on Tailscale, then scan this/);
-  const pressedOf = () => ['Away from home', 'At home'].map(label => pop.all().find((node: any) => node.tag === 'button' && node.textContent === label).getAttribute('aria-pressed'));
-  assert.deepEqual(pressedOf(), ['true', 'false']);
-  await pressIn(pop, 'Copy the link');
+  assert.match(page.activeElement.textContent, /^Turn on Tailscale on the phone, then scan this or open the link\. It works at home too\./);
+  const linksIn = () => linksOf(pop).map((node: any) => node.value);
+  assert.equal(linksIn().length, 1);
+  await pressIn(pop, 'Copy the Tailscale link');
   assert.equal(server.copied, `https://${AWAY_NAME}:47613/voice#join=ABCD-EFGH`);
-  await pressIn(pop, 'At home');
-  assert.deepEqual(pressedOf(), ['false', 'true']);
-  assert.equal(linkIn(pop), 'https://192.168.1.23:47613/voice#join=ABCD-EFGH');
+  await pressIn(pop, NO_TAILSCALE);
+  assert.deepEqual(linksIn(), [`https://${AWAY_NAME}:47613/voice#join=ABCD-EFGH`, 'https://192.168.1.23:47613/voice#join=ABCD-EFGH']);
+  assert.match(pop.textContent, /This link needs no app\. It works only on your home network or its VPN\.Scan it, or open the link on the phone\. This link shows a certificate warning\. Go past it only on/);
+  for (const kind of ['link that joins', 'link below']) {
+    const told = pop.all().map((node: any) => node.getAttribute('aria-label')).filter((label: any) => label?.endsWith(kind));
+    assert.equal(new Set(told).size, 2, `a screen reader hears two names: ${told}`);
+  }
+  const drawn = pop.all().filter((node: any) => node.tag === 'path' && node.getAttribute('fill') === '#000').map((node: any) => node.getAttribute('d'));
+  assert.equal(new Set(drawn).size, 2, 'each link has its own code to scan');
   pop.hidePopover();
   pop.showPopover();
   await settle();
-  assert.equal(linkIn(pop), `https://${AWAY_NAME}:47613/voice#join=ABCD-EFGH`, 'opened again, the one away from home is first');
+  assert.deepEqual(linksIn(), [`https://${AWAY_NAME}:47613/voice#join=ABCD-EFGH`], 'opened again, there is one');
 });
 
-test('GRIM-505: with the link at home closed, why it is closed stands under At home alone once the way over Tailscale is picked', async () => {
+test('GRIM-505: with the link at home closed, why it is closed stands behind its own line once the way over Tailscale is picked', async () => {
   const shut = { isOn: true, controls: true, why: 'adapter', joined: [] };
   const closed = /needs one Wi-Fi or Ethernet network/;
   let now = 'ask';
@@ -1832,16 +1857,16 @@ test('GRIM-505: with the link at home closed, why it is closed stands under At h
     assert.match(pop.textContent, AWAY_STATES[state as TailscaleState].says);
     assert.doesNotMatch(pop.textContent, closed, state);
   }
-  await pressIn(pop, 'At home');
+  await pressIn(pop, NO_TAILSCALE);
   assert.match(pop.textContent, closed);
-  await pressIn(pop, 'Away from home');
+  await pressIn(pop, NO_TAILSCALE);
   assert.doesNotMatch(pop.textContent, closed);
 });
 
 test('GRIM-505: Stop using Tailscale says that the name stays public, unless nobody can have said yes', async () => {
   for (const [state, joined, says] of [['up', [], /Stopped\. The name in this computer's Tailscale links stays public\. Phones/], ['missing', [PIXEL], /links stays public/], ['signedOut', [], /If this computer had a Tailscale link, the name in it stays public\./], ['ask', [], undefined]] as const) {
     const { pop } = await openAway({ ...AT_HOME, joined, away: awayIn(state) }, () => ({ ...AT_HOME, joined }));
-    if (state !== 'up') await pressIn(pop, 'Away from home');
+    if (state === 'up') await pressIn(pop, 'About this room');
     await pressIn(pop, state === 'missing' || state === 'ask' ? 'Not now' : 'Stop using Tailscale');
     if (says) assert.match(pop.textContent, says);
     else assert.doesNotMatch(pop.textContent, /Stopped|stays public/);
@@ -1850,7 +1875,6 @@ test('GRIM-505: Stop using Tailscale says that the name stays public, unless nob
 
 test('GRIM-505: a press that is refused says why', async () => {
   const { pop, app } = await openAway({ ...AT_HOME, away: awayIn('ask') });
-  await pressIn(pop, 'Away from home');
   app.tools.voice_multiplayer = () => ({ refused: 'That name has changed.' });
   await pressIn(pop, 'Use this name');
   assert.equal(pop.all().find((node: any) => node.getAttribute('role') === 'alert').textContent, 'That name has changed.');
@@ -1858,7 +1882,6 @@ test('GRIM-505: a press that is refused says why', async () => {
 
 test('GRIM-505: the administrator\'s command stands whole, with what it allows and the command that undoes it, and each has its own Copy', async () => {
   const { pop, server } = await openAway({ ...AT_HOME, away: awayIn('rights') });
-  await pressIn(pop, 'Away from home');
   assert.deepEqual(pop.all().filter((node: any) => node.tag === 'code').map((node: any) => node.textContent), [COMMAND, 'sudo tailscale set --operator=']);
   assert.match(pop.textContent, /every program you run can change Tailscale's settings/);
   await pressIn(pop, 'Copy the command that undoes it');
@@ -1869,7 +1892,6 @@ test('GRIM-505: the administrator\'s command stands whole, with what it allows a
 
 test('GRIM-505: an open popup asks Tailscale afresh while a step is due, stops after 5 minutes, and Try again starts it again', async () => {
   const { pop, asked, passed, server } = await openAway({ ...AT_HOME, away: awayIn('signedOut') });
-  await pressIn(pop, 'Away from home');
   await passed(5000);
   assert.deepEqual(asked, [{ away: 'again' }]);
   assert.ok(!buttonsOf(pop).includes('Try again'), 'the looks still go');
@@ -1891,7 +1913,6 @@ test('GRIM-505: an open popup asks Tailscale afresh while a step is due, stops a
 // Holds brigade-panel C200.
 test('GRIM-505: an open popup goes on by itself when the state changes, and takes a state it doesn\'t know, or a link that isn\'t there, as a refusal', async () => {
   const { pop, page, server, passed } = await openAway({ ...AT_HOME, away: { state: 'dreaming' } });
-  await pressIn(pop, 'Away from home');
   assert.match(pop.textContent, AWAY_STATES.refused.says);
   assert.ok(buttonsOf(pop).includes('Try again'));
   server.multi = { ...AT_HOME, away: { state: 'up', name: AWAY_NAME } };
@@ -1902,12 +1923,11 @@ test('GRIM-505: an open popup goes on by itself when the state changes, and take
   await passed(5000);
   assert.match(page.activeElement.textContent, /then scan this or open the link/, 'the keyboard goes on with it');
   assert.equal(linkIn(pop), `https://${AWAY_NAME}:47613/voice#join=ABCD-EFGH`);
-  assert.equal(heardIn(pop), 'The link away from home is ready.');
+  assert.equal(heardIn(pop), 'The Tailscale link is ready.');
 });
 
 test('GRIM-505: the answer of a look that was under way at a press does not undo the press', async () => {
   const { pop, app, passed } = await openAway({ ...AT_HOME, away: awayIn('signedOut') });
-  await pressIn(pop, 'Away from home');
   const late = Promise.withResolvers<object>();
   app.tools.voice_multiplayer = (inputs: any) => (inputs.away === 'stop' ? { data: AT_HOME } : late.promise);
   await passed(5000);
@@ -1922,7 +1942,7 @@ test('GRIM-505: with the link away from home up, a closed link at home says so o
   const away = awayIn('up');
   const { pop, page, asked } = await openAway({ isOn: true, controls: true, isHomeWaiting: true, away, joined: [] }, () => ({ isOn: true, controls: true, why: 'public', away, joined: [] }));
   assert.match(pop.textContent, /Anyone with the link can join/);
-  await pressIn(pop, 'At home');
+  await pressIn(pop, NO_TAILSCALE);
   assert.match(pop.textContent, /The link at home is closed since the restart\./);
   pop.all().find((node: any) => node.textContent === 'Open at home').focus();
   await pressIn(pop, 'Open at home');
@@ -1931,7 +1951,7 @@ test('GRIM-505: with the link away from home up, a closed link at home says so o
   assert.match(pop.textContent, /The link at home is closed\. Mark this network Private/);
   assert.doesNotMatch(pop.textContent, /Nobody can join/);
   const unread = await openAway({ isOn: true, controls: true, why: 'unread', away, joined: [] });
-  await pressIn(unread.pop, 'At home');
+  await pressIn(unread.pop, NO_TAILSCALE);
   assert.match(unread.pop.textContent, /The link at home is closed\. This computer did not say/);
 });
 
@@ -1940,9 +1960,11 @@ test('GRIM-505: Open at home warns of the network beside the button where no sys
   const waiting = { isOn: true, controls: true, isHomeWaiting: true, away: awayIn('signedOut'), joined: [] };
   const { pop, page } = await openAway({ ...waiting, oneNetwork: true });
   assert.match(pop.textContent, /Anyone with the link can join/);
+  await pressIn(pop, NO_TAILSCALE);
   const press = pop.all().find((node: any) => node.textContent === 'Open at home');
   assert.match(page.getElementById(press.getAttribute('aria-describedby')).textContent, /on the network the computer is on now\. Do that only on a network you trust\./);
   const marked = await openAway(waiting);
+  await pressIn(marked.pop, NO_TAILSCALE);
   assert.doesNotMatch(marked.pop.textContent, /a network you trust/);
 });
 
@@ -1951,7 +1973,7 @@ test('GRIM-505: when Open at home can\'t open, the popup says why until the next
   let why: string | undefined = 'moved';
   const { pop, app, passed } = await openAway(waiting);
   app.tools.voice_multiplayer = (inputs: any) => ({ data: inputs.home ? { ...waiting, why } : waiting });
-  await pressIn(pop, 'At home');
+  await pressIn(pop, NO_TAILSCALE);
   for (const [given, says] of [['moved', /did not open\. This computer may have changed networks\./], ['public', /did not open\. Mark this network Private/], ['unread', /did not open\. This computer did not say which network/]] as const) {
     why = given;
     await pressIn(pop, 'Open at home');
@@ -1975,6 +1997,8 @@ test('GRIM-505: with no way over Tailscale, a link at home that waits or is clos
 test('GRIM-505: a phone\'s row says the way it came, by address only beside a name of the owner\'s own', async () => {
   const home = { ...PIXEL, ref: 'fedcba9876543210', way: 'address' };
   const rowsOf = async (more: object, ...joined: object[]) => (await openAway({ ...AT_HOME, away: awayIn('up'), ...more, joined })).pop.all().filter((node: any) => node.tag === 'li').map((node: any) => node.textContent.match(/, .*?(?=Remove)/)?.[0]);
+  assert.deepEqual(await rowsOf({}, PIXEL), [undefined], 'with everyone over Tailscale it says nothing');
+  assert.deepEqual(await rowsOf({ away: undefined }, PIXEL), [', over Tailscale'], 'once Tailscale is stopped it says so again');
   assert.deepEqual(await rowsOf({}, PIXEL, home), [', over Tailscale', ', at home']);
   assert.deepEqual(await rowsOf({ hasName: true }, PIXEL, home), [', over Tailscale', ', by address']);
   assert.deepEqual(await rowsOf({}, PIXEL, home, { ...home, ref: 'a'.repeat(16), way: 'name' }), [', over Tailscale', ', by address', ', by name']);
@@ -1992,7 +2016,7 @@ test('GRIM-505: what Tailscale keeps, and who goes past the warning again, is sa
   }
   const signedOut = await openAway({ ...AT_HOME, oneNetwork: true, away: awayIn('signedOut') });
   await pressIn(signedOut.pop, 'About this room');
-  assert.match(signedOut.pop.textContent, /If you said yes to the one away from home, it comes back by itself\./, 'the answer does not say whether a yes is kept');
+  assert.match(signedOut.pop.textContent, /If you said yes to the Tailscale link, it comes back by itself\./, 'the answer does not say whether a yes is kept');
   const stopped = await openAway({ ...AT_HOME, oneNetwork: true, joined: [PIXEL] });
   await pressIn(stopped.pop, 'About this room');
   assert.match(stopped.pop.textContent, /Phones that joined over Tailscale stay paired/);
@@ -2002,7 +2026,6 @@ test('GRIM-505: what Tailscale keeps, and who goes past the warning again, is sa
 test('GRIM-505: a consent link that is not Tailscale\'s own is not drawn', async () => {
   for (const enable of ['https://example.com/f/serve', 'https://login.tailscale.com.example.net/f', 'http://login.tailscale.com/f', 'https://example.com/?https://login.tailscale.com/', 'javascript:alert(1)']) {
     const { pop } = await openAway({ ...AT_HOME, away: { state: 'enable', enable } });
-    await pressIn(pop, 'Away from home');
     assert.ok(!pop.all().some((node: any) => node.tag === 'a'), enable);
   }
 });
@@ -2024,7 +2047,6 @@ test('GRIM-505: in an app\'s frame the steps are left to the browser, and nothin
   assert.equal(first.callsOf('voice_popout').length, 1);
   for (const state of ['ask', 'enable', 'rights']) {
     const { pop, callsOf, passed } = await openAwayInFrame({ away: { state } });
-    await pressIn(pop, 'Away from home');
     assert.match(pop.textContent, /There is one more step\./);
     assert.ok(!['Use this name', "Open Tailscale's page", 'Stop using Tailscale'].some(step => buttonsOf(pop).includes(step)), String(buttonsOf(pop)));
     const before = callsOf('voice_multiplayer').length;
@@ -2034,6 +2056,23 @@ test('GRIM-505: in an app\'s frame the steps are left to the browser, and nothin
     await pressIn(pop, 'Set it up in your browser');
     assert.equal(callsOf('voice_popout').length, 1);
   }
+});
+
+// Holds brigade-panel C200.
+test('GRIM-858: while the Tailscale link is open its Stop and what its certificate means are under About this room, with what a stop does to a phone that came that way', async () => {
+  const { pop } = await openAway({ ...AT_HOME, away: awayIn('up') });
+  assert.ok(!buttonsOf(pop).includes('Stop using Tailscale'));
+  assert.doesNotMatch(pop.textContent, /certificate warning/);
+  await pressIn(pop, 'About this room');
+  assert.ok(buttonsOf(pop).includes('Stop using Tailscale'));
+  assert.match(pop.textContent, /The Tailscale link never shows a certificate warning\. If one comes, close it and turn on Tailscale\./);
+  assert.doesNotMatch(pop.textContent, /stopping disconnects it/);
+  const { page, submit } = await openOnPhone('#join=ABCD-EFGH', listening(), { voice_multiplayer: { data: { ...AT_HOME, away: awayIn('up'), joined: [{ ...PIXEL, isYours: true }] } } });
+  await submit();
+  page.getElementById('multiplayer-button').onclick({});
+  await settle();
+  await pressIn(popOf(page), 'About this room');
+  assert.match(popOf(page).textContent, /This phone came over Tailscale, so stopping disconnects it\.Stop using Tailscale/);
 });
 
 test('GRIM-505: a phone can start the way over Tailscale, also while the link at home is closed', async () => {
@@ -3834,9 +3873,9 @@ test('GRIM-624 claim 14: the page shows who is in the room with app and state, a
 
 // --- the list of chats in the popup (GRIM-749) ---
 
-const WISPY = { name: 'Wispy', app: 'claude-code', what: 'this chat' };
-const CHEF = { name: 'Chef', app: 'codex', is: 'busy', what: 'lead <b>docs</b>' };
-const WORKER = { id: 'b'.repeat(32), what: 'build-12', app: 'antigravity' };
+const WISPY = { name: 'Wispy', app: 'claude-code', isRoom: true, title: 'Harbour site', folder: 'harbour' };
+const CHEF = { name: 'Chef', app: 'codex', is: 'busy', title: '<b>docs</b>', folder: 'harbour' };
+const WORKER = { id: 'b'.repeat(32), title: 'build-12', app: 'antigravity' };
 const chatsOf = (page: any) => popOf(page).querySelector('.chats');
 const buttonIn = (page: any, label: string) => popOf(page).all().find((node: any) => node.tag === 'button' && node.getAttribute('aria-label') === label);
 const HEARS = "What is said here goes to each chat's AI provider, and may also reach devices and browsers signed in to that account.";
@@ -3849,7 +3888,7 @@ test('GRIM-749 claims 12 and 17: the popup lists who is in and who can join, as 
   assert.equal(callsOf('voice_chats').length, 0);
   await press('Multiplayer voice');
   await settle();
-  const seen = `Chats3Wispythis chat · Claude CodeCheflead <b>docs</b> · Codex · busyRemovePippaClaude Code · can’t be reached${HEARS}Can joinbuild-12AntigravityAdd`;
+  const seen = `Chats3Harbour siteWispy · this chat · Claude Code · harbour<b>docs</b>Chef · Codex · busy · harbourRemovePippaClaude Code · can’t be reached${HEARS}Can joinbuild-12AntigravityAdd`;
   assert.equal(chatsOf(page).textContent, seen);
   assert.ok(!popOf(page).all().some((node: any) => node.tag === 'b'), 'a name is no markup');
   assert.equal(callsOf('voice_chats').length, 1);
@@ -3876,10 +3915,10 @@ test('GRIM-749: Add and Remove send the id and the name, one press at a time, th
   app.tools.voice_chats = (inputs: any) => new Promise(done => held.push({ inputs, done }));
   await passed(5000);
   const look = held.shift()!;
-  buttonIn(page, 'Add build-12 to the voice room').onclick({ detail: 1 });
+  buttonIn(page, 'Add build-12, Antigravity, to the voice room').onclick({ detail: 1 });
   await settle();
   assert.match(chatsOf(page).textContent, /build-12AntigravityAdding$/);
-  buttonIn(page, 'Add build-12 to the voice room').onclick({ detail: 1 });
+  buttonIn(page, 'Add build-12, Antigravity, to the voice room').onclick({ detail: 1 });
   await settle();
   assert.deepEqual(held.map(one => one.inputs), [{ add: WORKER.id }], 'a second press waits for the first');
   held.shift()!.done({ data: { chats: [WISPY, CHEF], canJoin: [] } });
@@ -3889,7 +3928,7 @@ test('GRIM-749: Add and Remove send the id and the name, one press at a time, th
   assert.match(chatsOf(page).textContent, /^Chats2.*Can joinNo other chat can join now\.$/);
   buttonIn(page, 'Remove Chef from the voice room').onclick({ detail: 1 });
   await settle();
-  assert.match(chatsOf(page).textContent, /busyRemoving/);
+  assert.match(chatsOf(page).textContent, /busy · harbourRemoving/);
   assert.deepEqual(held[0].inputs, { remove: 'Chef' });
   held.shift()!.done({ refused: 'Refused: it did not go.\nNEXT: Stop voice.' });
   await settle();
@@ -3901,7 +3940,7 @@ test('GRIM-749: Add and Remove send the id and the name, one press at a time, th
 // Holds incantation C124, incantation C130.
 test('GRIM-749: with three chats in, or no service that can add one, the list says why and what to do, and Add sends nothing', async () => {
   const { server, page, press, passed, callsOf } = await openInBrowser(listening(), { hasIntervals: true });
-  const three = ['Chef', 'Pippa', 'Trevor'].map(name => ({ name, app: 'codex', what: name.toLowerCase() }));
+  const three = ['Chef', 'Pippa', 'Trevor'].map(name => ({ name, app: 'codex', title: name.toLowerCase() }));
   server.chats = { data: { chats: [WISPY, ...three], canJoin: [WORKER] } };
   await press('Multiplayer voice');
   await settle();
@@ -3913,7 +3952,7 @@ test('GRIM-749: with three chats in, or no service that can add one, the list sa
   server.chats = others;
   await passed(5000);
   assert.match(chatsOf(page).textContent, /AddThree chats are in\. Remove one to add another\.$/);
-  const add = buttonIn(page, 'Add build-12 to the voice room');
+  const add = buttonIn(page, 'Add build-12, Antigravity, to the voice room');
   assert.equal(add.getAttribute('aria-disabled'), 'true');
   add.onclick({ detail: 1 });
   await settle();
@@ -3921,7 +3960,7 @@ test('GRIM-749: with three chats in, or no service that can add one, the list sa
   // One that can't be reached leaves its place free. The page has room for as many as there are voices.
   server.chats = { data: { chats: [WISPY, ...ROOM_VOICES.slice(1).map((name, n) => ({ name, app: 'codex', ...(n === 0 && { is: 'gone' }) }))], canJoin: [WORKER] } };
   await passed(5000);
-  assert.equal(buttonIn(page, 'Add build-12 to the voice room').getAttribute('aria-disabled'), null);
+  assert.equal(buttonIn(page, 'Add build-12, Antigravity, to the voice room').getAttribute('aria-disabled'), null);
   for (const [why, says] of [['no-service', /Can joinBrigade is not running, so no chat can be added\. Open a chat that has the grimoire plugin\.$/], ['version', /Restart Brigade: ask for it in a chat that has the grimoire plugin\.$/], ['late', /looks again by itself\.$/]] satisfies [string, RegExp][]) {
     server.chats = { data: { chats: [WISPY], canJoin: [], why } };
     await passed(5000);
@@ -3941,7 +3980,7 @@ test('GRIM-749 claims 12 and 13: a phone and the page in an app have the same li
   await settle();
   phone.page.getElementById('multiplayer-button').onclick({});
   await settle();
-  buttonIn(phone.page, 'Add build-12 to the voice room').onclick({ detail: 1 });
+  buttonIn(phone.page, 'Add build-12, Antigravity, to the voice room').onclick({ detail: 1 });
   await settle();
   buttonIn(phone.page, 'Remove Chef from the voice room').onclick({ detail: 1 });
   await settle();
@@ -3953,8 +3992,8 @@ test('GRIM-749 claims 12 and 13: a phone and the page in an app have the same li
   assert.equal(frame.callsOf('voice_chats').length, 0);
   frame.find('Multiplayer voice').onclick({ detail: 1 });
   await settle();
-  assert.match(chatsOf(frame.page).textContent, /^Chats2Wispy.*build-12AntigravityAdd$/);
-  buttonIn(frame.page, 'Add build-12 to the voice room').onclick({ detail: 1 });
+  assert.match(chatsOf(frame.page).textContent, /^Chats2Harbour siteWispy.*build-12AntigravityAdd$/);
+  buttonIn(frame.page, 'Add build-12, Antigravity, to the voice room').onclick({ detail: 1 });
   await settle();
   assert.deepEqual(frame.callsOf('voice_chats').at(-1), { tool: 'voice_chats', key: KEY, add: WORKER.id });
 });

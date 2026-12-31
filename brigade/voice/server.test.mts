@@ -2073,7 +2073,7 @@ for (const name of APPS) {
       const popped = await signIn(opener.links[0]);
       const ofPage = async (inputs = {}) => (await app.call('voice_chats', { key: page.key, ...inputs }, app.marks.page(A)));
       joined.write({ name: 'Chef', app: 'claude-code' });
-      const wisp = { name: 'Wisp', app: name, what: 'this chat' };
+      const wisp = { name: 'Wisp', app: name, isRoom: true };
       const chef = { name: 'Chef', app: 'claude-code' };
       const id = 'b'.repeat(32);
       assert.deepEqual(await popped.call('voice_chats'), { data: { chats: [wisp, chef], canJoin: [], why: 'no-service' } });
@@ -2084,7 +2084,7 @@ for (const name of APPS) {
       const place = ownPlace(undefined, joined.home);
       mkdirSync(place.folder, { recursive: true });
       const asked: any[] = [];
-      const list = { canJoin: [{ id, what: 'worker', app: 'codex' }, { id, what: 'odd', app: 'no-app' }], what: { ['a'.repeat(32)]: 'lead docs' } };
+      const list = { canJoin: [{ id, title: 'worker', app: 'codex', activeAt: 'soon', path: '/src/harbour' }, { id, title: 'odd', app: 'no-app' }], facts: { ['a'.repeat(32)]: { title: 'Tide tables', folder: 'harbour' } }, room: { title: 'Harbour site', isWorking: true } };
       const service = net.createServer(socket => {
         socket.on('error', () => {});
         createInterface({ input: socket }).on('line', line => {
@@ -2098,7 +2098,7 @@ for (const name of APPS) {
       });
       await new Promise<void>(done => service.listen(place.address, done));
       t.after(() => service.close());
-      const whole = { chats: [wisp, { ...chef, what: 'lead docs' }], canJoin: [list.canJoin[0]] };
+      const whole = { chats: [{ ...wisp, ...list.room }, { ...chef, title: 'Tide tables', folder: 'harbour' }], canJoin: [{ id, title: 'worker', app: 'codex' }] };
       joined.write({ name: 'Chef', app: 'claude-code' });
       assert.deepEqual((await ofPage()).structuredContent, whole);
       assert.deepEqual(await popped.call('voice_chats', { add: id }), { data: whole });

@@ -30,7 +30,7 @@ type Watched = { cards: readonly Card[]; own: readonly DispatchRecord[]; readAt:
 const kindOf = (one: { isFile(): boolean; isDirectory(): boolean }) => (one.isFile() ? 'file' : one.isDirectory() ? 'dir' : 'other')
 
 /** Node's file calls in the form that the engine answers in (../recorded-stats.ts). Each fails once the service has closed, which ends a read under way. */
-const io = (isOpen: () => boolean): PollIo => {
+export const fileCalls = (isOpen: () => boolean): PollIo => {
   const open = <T>(call: (path: string) => Promise<T>) => async (path: string): Promise<T> => {
     if (!isOpen()) throw new Error('closed')
     return call(path)
@@ -52,7 +52,7 @@ const io = (isOpen: () => boolean): PollIo => {
 export function openSessions({ config = ownConfig(), everyMs = EVERY_MS }: { config?: string; everyMs?: number } = {}): Sessions {
   const watched = new WeakMap<object, Watched>()
   let isOpen = true
-  const files = io(() => isOpen)
+  const files = fileCalls(() => isOpen)
   return {
     look(lead, cards, own) {
       const one: Watched = watched.get(lead) ?? { cards, own, readAt: 0, isReading: false, memory: newCardMemory() }

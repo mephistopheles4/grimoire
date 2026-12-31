@@ -1512,7 +1512,7 @@ const gone = (err: unknown): boolean => /\bENOENT\b/.test(String(err instanceof 
  *  read is skipped, and the read is then not complete; a file gone since the
  *  listing is skipped too, the read stays complete, and `fileGone` is set.
  *  Never rejects. */
-export async function readSessions(config: string, io: PollIo): Promise<SessionsRead | undefined> {
+export async function readSessions(config: string, io: PollIo, takesUnnamed = false): Promise<SessionsRead | undefined> {
   const sep = sepOf(config)
   const dir = `${config}${sep}sessions`
   const fold = foldsCase(config)
@@ -1552,7 +1552,7 @@ export async function readSessions(config: string, io: PollIo): Promise<Sessions
       const text = String(await io.read(path))
       // The cap again on what was read: a file swapped after the stat.
       if (new TextEncoder().encode(text).length > MAX_SESSION_FILE_BYTES) throw new Error('size')
-      const row = sessionRow(text)
+      const row = sessionRow(text, takesUnnamed)
       if (row === undefined) throw new Error('shape')
       rows.push(row)
     } catch (err) {

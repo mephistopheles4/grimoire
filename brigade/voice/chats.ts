@@ -4,6 +4,7 @@
 
 import { readJoined } from '../service/mic.ts'
 import { nameOf } from '../apps.mjs'
+import type { ChatFacts } from '../service/chat-names.ts'
 import type { RoomList } from '../service/members.ts'
 import type { JoinedChat, RoomApp } from '../mic-view.ts'
 import { VOICE_CHATS } from '../service/names.ts'
@@ -21,7 +22,7 @@ const ADD_MS = 55 * 1000
 type Why = 'no-service' | 'version' | 'late'
 export type ChatList = {
   /** The room chat first. */
-  chats: { name: string; app: RoomApp; is?: JoinedChat['is']; what?: string }[]
+  chats: ({ name: string; app: RoomApp; is?: JoinedChat['is']; isRoom?: true } & ChatFacts)[]
   canJoin: RoomList['canJoin']
   why?: Why
 }
@@ -40,6 +41,8 @@ type Voice = {
 /** The refusal of an **Add** for each. `version` among the refusals is another fault: the listener and the service differ. */
 const REFUSED_WHY = { 'no-service': 'no-service', version: 'old', late: 'late' } as const
 
+const NOBODY: RoomList = { canJoin: [], facts: {} }
+
 /** One call of the page's: a look, or a press on **Add** or **Remove** and then a look. */
 export async function voiceChats({ home, app, ask, remove }: Voice, inputs: unknown): Promise<{ data: ChatList } | { refused: string }> {
   const { add, remove: name } = (inputs ?? {}) as { add?: unknown; remove?: unknown }
@@ -51,20 +54,31 @@ export async function voiceChats({ home, app, ask, remove }: Voice, inputs: unkn
     if ('why' in answer) return { refused: voiceListRefusal(REFUSED_WHY[answer.why]) }
     if (answer.refused !== undefined) return { refused: answer.refused }
   }
-  const { canJoin, what, why } = answer && 'why' in answer ? { canJoin: [], what: {} as RoomList['what'], why: answer.why } : { canJoin: [], what: {} as RoomList['what'], ...answer, why: undefined }
-  const joined = readJoined(home).map(({ chat, name, app, is }) => ({ name, app, ...(is && { is }), ...(Object.hasOwn(what, chat) && { what: what[chat] }) }))
-  return { data: { chats: [{ name: readWispSettings(home).name, app, what: 'this chat' }, ...joined], canJoin, ...(why && { why }) } }
+  const { canJoin, facts, room, why } = answer && 'why' in answer ? { ...NOBODY, why: answer.why } : { ...NOBODY, ...answer, why: undefined }
+  const joined = readJoined(home).map(({ chat, name, app, is }) => ({ name, app, ...(is && { is }), ...(Object.hasOwn(facts, chat) && facts[chat]) }))
+  return { data: { chats: [{ name: readWispSettings(home).name, app, isRoom: true, ...room }, ...joined], canJoin, ...(why && { why }) } }
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string'
+const isTime = (value: unknown): value is number => typeof value === 'number'
+
+/** What the service said of one chat, with nothing else that came along. */
+function readFacts(value: unknown): ChatFacts {
+  const { title, folder, shortId, activeAt, startedAt, isWorking } = (value ?? {}) as { [key in keyof ChatFacts]: unknown }
+  return {
+    ...(isText(title) && { title }), ...(isText(folder) && { folder }), ...(isText(shortId) && { shortId }),
+    ...(isTime(activeAt) && { activeAt }), ...(isTime(startedAt) && { startedAt }), ...(isWorking === true && { isWorking }),
+  }
+}
 
 /** The list as the service sent it over its pipe, or undefined for anything else. */
 function readList(text: string): RoomList | undefined {
-  const { canJoin, what, refused } = parse(text) ?? {}
-  if (!Array.isArray(canJoin) || typeof what !== 'object' || what === null) return undefined
+  const { canJoin, facts, room, refused } = parse(text) ?? {}
+  if (!Array.isArray(canJoin) || typeof facts !== 'object' || facts === null) return undefined
   return {
-    canJoin: canJoin.flatMap(one => (isText(one?.id) && isText(one.what) && nameOf(one.app) !== undefined ? [{ id: one.id, what: one.what, app: one.app }] : [])),
-    what: Object.fromEntries(Object.entries(what).filter((one): one is [string, string] => isText(one[1]))),
+    canJoin: canJoin.flatMap(one => (isText(one?.id) && nameOf(one.app) !== undefined ? [{ id: one.id, app: one.app, ...readFacts(one) }] : [])),
+    facts: Object.fromEntries(Object.entries(facts).map(([id, one]) => [id, readFacts(one)])),
+    ...(room !== undefined && { room: readFacts(room) }),
     ...(isText(refused) && { refused }),
   }
 }

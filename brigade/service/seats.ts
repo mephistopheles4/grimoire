@@ -296,7 +296,7 @@ export function openSeats({ folder, leads, reports, web, portSays = () => undefi
     live: () =>
       [...seats.values()].flatMap(seat => {
         const report = reportOf(seat)
-        return report ? [listed(report)] : []
+        return report ? [listed(report, seat.who)] : []
       }),
     of,
     pageAsks(who) {

@@ -105,6 +105,7 @@
 .chat-rows li { display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
 .chat-rows li:last-child { border-bottom: 1px solid var(--line); }
 .chat-rows .name { min-width: 0; min-height: 0; font-weight: 600; overflow-wrap: anywhere; }
+.start .chat-rows .name + p { margin-top: 1px; }
 .start .chat-rows .button { flex: none; margin-top: 0; }
 .app-part { padding: 14px var(--side) 20px; border-top: 1px solid var(--line); }
 .app-part .text-button { margin-left: -6px; }

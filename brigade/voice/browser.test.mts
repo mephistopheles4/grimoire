@@ -580,7 +580,7 @@ test('claim 14, GRIM-749 claim 13: Remove asks the listener, from a phone too (G
   const token = 'c'.repeat(64);
   assert.deepEqual(await page.call('voice_chats', { remove: 'Chef' }), { refused: voiceListRefusal('unremoved') });
   writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: (listener.address() as AddressInfo).port, token }));
-  const alone = { data: { chats: [{ name: 'Wisp', app: 'claude-code', what: 'this chat' }], canJoin: [] } };
+  const alone = { data: { chats: [{ name: 'Wisp', app: 'claude-code', isRoom: true }], canJoin: [] } };
   assert.deepEqual(await service!.voice.page({ tool: 'voice_chats', inputs: { remove: 'Chef' } }), alone);
   assert.deepEqual(await page.call('voice_chats', { remove: 'Chef' }), alone);
   for (const remove of ['', 'Chef\nstop', 4]) assert.deepEqual(await page.call('voice_chats', { remove }), { refused: voiceListRefusal('unremoved') }, 'no name');
@@ -602,7 +602,7 @@ test('GRIM-749 claims 13 and 16: the list is for the page of the chat that holds
   assert.deepEqual(await page.call('voice_chats'), { refused: voiceListRefusal('elsewhere') }, "another chat's page");
   await mod({ started: { session: CHAT } });
   writeFileSync(join(run, 'joined'), JSON.stringify({ stamp: Date.now(), chats: [{ chat: 'a'.repeat(32), name: 'Chef', app: 'codex', is: 'gone' }] }));
-  assert.deepEqual((await page.call('voice_chats')).data.chats, [{ name: 'Wisp', app: 'claude-code', what: 'this chat' }, { name: 'Chef', app: 'codex', is: 'gone' }]);
+  assert.deepEqual((await page.call('voice_chats')).data.chats, [{ name: 'Wisp', app: 'claude-code', isRoom: true }, { name: 'Chef', app: 'codex', is: 'gone' }]);
   await mod({ heard: { session: CHAT, ended: true } });
   for (const inputs of [{}, { add: 'a'.repeat(32) }, { remove: 'Chef' }]) assert.deepEqual(await page.call('voice_chats', inputs), { refused: voiceListRefusal('elsewhere') }, 'its voice ended, and another app runs voice');
   await mod({ started: { session: CHAT } });
@@ -1617,7 +1617,7 @@ test('incantation C173: the app lists the chats that can take a start, hears of 
   const view = async () => (await callAs(origin, token, 'voice_view')).given.data;
   const start = async (inputs: object) => (await callAs(origin, token, 'voice_start', inputs)).given;
   const asked = () => readFileSync(join(run, 'start'), 'utf8').trim().split(' ')[1];
-  const own = { chat: CHAT, name: basename(work) };
+  const own = { chat: CHAT, folder: basename(work) };
   assert.deepEqual((await view()).chats, [own]);
 
   // The page's open call answers at once, not at the end of its wait: a phone's, which began before it, is still open then.
@@ -1634,7 +1634,7 @@ test('incantation C173: the app lists the chats that can take a start, hears of 
   assert.deepEqual(await harbour.mod({ here: { session: OTHER } }), {});
   assert.deepEqual((await comes(held, 'the wait ends')).given, { data: { isOn: false } });
   assert.deepEqual(order, ['page']);
-  assert.deepEqual((await view()).chats, [own, { chat: OTHER, name: 'harbour' }]);
+  assert.deepEqual((await view()).chats, [own, { chat: OTHER, folder: 'harbour' }]);
 
   assert.deepEqual(await start({ chat: OTHER }), { data: {} });
   assert.equal(asked(), OTHER);
@@ -1644,12 +1644,12 @@ test('incantation C173: the app lists the chats that can take a start, hears of 
   for (const inputs of [{}, { chat: THIRD }, { chat: 5 }]) assert.deepEqual(await start(inputs), { refused: VOICE_PAGE_SAYS.notListed }, JSON.stringify(inputs));
   assert.ok(!existsSync(join(run, 'start')), 'no chat is asked');
 
-  // Two chats of one name are told apart, and a new session in the same window takes the place of the one before.
+  // Two chats that read alike are told apart, and a new session in the same window takes the place of the one before.
   const twin = await chatIn(place, join(work, 'other', 'harbour'));
   await twin.mod({ here: { session: THIRD } });
-  assert.deepEqual((await view()).chats.slice(1), [{ chat: OTHER, name: `harbour (${OTHER.slice(0, 8)})` }, { chat: THIRD, name: `harbour (${THIRD.slice(0, 8)})` }]);
+  assert.deepEqual((await view()).chats.slice(1), [{ chat: OTHER, folder: 'harbour', shortId: OTHER.slice(0, 8) }, { chat: THIRD, folder: 'harbour', shortId: THIRD.slice(0, 8) }]);
   await harbour.mod({ here: { session: THIRD } });
-  assert.deepEqual((await view()).chats.slice(1), [{ chat: THIRD, name: 'harbour' }]);
+  assert.deepEqual((await view()).chats.slice(1), [{ chat: THIRD, folder: 'harbour' }]);
 
   const leaving = await wait();
   await harbour.end();
@@ -1682,7 +1682,7 @@ test('incantation C175: a joined phone gets the list while no chat is known for 
   const harbour = await chatIn(place, join(work, 'harbour'));
   await harbour.mod({ here: { session: OTHER } });
   assert.deepEqual(await comes(held, 'the wait ends'), { data: { isOn: false } });
-  assert.deepEqual(await chats(), [{ chat: OTHER, name: 'harbour' }]);
+  assert.deepEqual(await chats(), [{ chat: OTHER, folder: 'harbour' }]);
   assert.deepEqual(await byPhone('voice_start'), { refused: VOICE_PAGE_SAYS.noChat }, 'one chat alone is still the person\'s pick');
   assert.deepEqual(await byPhone('voice_start', { chat: THIRD }), { refused: VOICE_PAGE_SAYS.notListed });
   assert.ok(!existsSync(join(run, 'start')), 'no chat is asked');
@@ -1725,7 +1725,7 @@ test('incantation C175: a page opened by a link gets the list once the chats it 
   await desk.mod({ here: { session: THIRD } });
   await tides.end();
   await waitFor(async () => (await call('voice_view')).data.chats !== undefined, 'that one has closed too');
-  assert.deepEqual((await call('voice_view')).data.chats, [{ chat: THIRD, name: 'desk' }]);
+  assert.deepEqual((await call('voice_view')).data.chats, [{ chat: THIRD, folder: 'desk' }]);
   assert.deepEqual(await call('voice_start'), { refused: VOICE_PAGE_SAYS.noChat });
 });
 
@@ -1921,7 +1921,11 @@ test('incantation C177: a press asks for the chat that its window holds now, or 
   assert.equal(await press(), CHAT);
 });
 
-test('incantation C173: a chat goes by the name that Brigade shows, and a Claude Code member is on the list where another app\'s is not', async () => {
+test('incantation C173: a chat goes by its session title and with none by the name that Brigade shows, and a Claude Code member is on the list where another app\'s is not', async t => {
+  const file = join(work, 'sessions', '1.json');
+  mkdirSync(join(work, 'sessions'), { recursive: true });
+  t.after(() => rmSync(file, { force: true }));
+  writeFileSync(file, JSON.stringify({ sessionId: CHAT, name: 'Harbour site' }));
   const { who, origin, byKey, place, run } = await serveKept({ harnesses: new Map([['stand-in', standIn()]]) });
   const { token } = (await byKey({ take: true })).given;
   const folder = checkout(join(work, 'berth'));
@@ -1936,7 +1940,9 @@ test('incantation C173: a chat goes by the name that Brigade shows, and a Claude
   member.client({ ui: false, page: true, name: 'claude-code' });
   assert.deepEqual(await here(), {});
   const { chats } = (await callAs(origin, token, 'voice_view')).given.data;
-  assert.deepEqual(chats, [{ chat: CHAT, name: basename(work) }, { chat: OTHER, name: 'worker' }]);
+  assert.deepEqual(chats, [{ chat: CHAT, title: 'Harbour site', folder: basename(work) }, { chat: OTHER, title: 'worker', folder: 'berth' }], 'the first answer has the title');
+  writeFileSync(file, JSON.stringify({ sessionId: OTHER, name: 'Tide tables' }));
+  await wait(async () => (await callAs(origin, token, 'voice_view')).given.data.chats[1].title === 'Tide tables', 'the title takes the place of the name');
   assert.deepEqual((await callAs(origin, token, 'voice_start', { chat: OTHER })).given, { data: {} });
   assert.equal(readFileSync(join(run, 'start'), 'utf8').trim().split(' ')[1], OTHER);
 });

@@ -23,7 +23,7 @@
   const host = connectHost({ name: 'brigade-panel', startsOver: true });
   const root = document.getElementById('panel');
   const motion = movement(root, () => render());
-  const { h, fill, showHidden } = drawing(motion);
+  const { h, fill, showHidden, chatLines } = drawing(motion);
   const live = document.getElementById('live');
   const medium = matchMedia('(min-width: 900px)');
   const wide = matchMedia('(min-width: 1300px)');
@@ -2119,15 +2119,14 @@
   }
 
   const shortOf = id => id.slice(0, 8);
-  /** A lead's label without the short id that the service puts at its end (L2). */
-  const nameOf = (id, label) => (label === shortOf(id) ? '' : label.endsWith(` (${shortOf(id)})`) ? label.slice(0, -shortOf(id).length - 3) : label);
 
-  const shownLead = () => snap.leads.find(one => one.lead === snap.activeLead) ?? { label: shortOf(snap.activeLead) };
+  /** The lead shown. One that is on the list no more has its id alone. */
+  const shownLead = () => snap.leads.find(one => one.lead === snap.activeLead) ?? { shortId: shortOf(snap.activeLead) };
 
   function leadBar() {
-    const id = snap.activeLead;
-    const { label, harness } = shownLead();
-    return h('div', { key: 'lead', class: 'lead' }, h('span', { class: 'strong grow any' }, nameOf(id, label) || 'No name'), harness && h('span', { class: 'small soft' }, harness), h('span', { class: 'id' }, shortOf(id)),
+    const { harness, title: own, folder, shortId } = shownLead();
+    const { title, says } = chatLines({ title: own, folder, shortId }, [harness]);
+    return h('div', { key: 'lead', class: 'lead' }, h('span', { class: 'strong grow any clip' }, showHidden(title).kids), h('span', { class: 'small soft any' }, showHidden(says).kids),
       button('Change', () => {
         change();
         mark('new');
@@ -2200,10 +2199,10 @@
   const picker = () => whole(
     popOutLine(),
     passage(host.words.pick),
-    h('ul', { class: 'rows' }, snap.leads.map(({ lead: id, label, updatedAt, harness }) => {
-      const name = nameOf(id, label);
-      return h('li', { key: id }, h('button', { type: 'button', class: 'pick', onclick: () => choose(id) },
-        h('span', { class: name ? 'grow any' : 'grow soft' }, name || 'No name'), harness && h('span', { class: 'small soft' }, harness), h('span', { class: 'id' }, shortOf(id)), h('span', { class: 'small soft age' }, updatedAt > 0 && ageText(updatedAt, now))));
+    h('ul', { class: 'rows' }, snap.leads.map(one => {
+      const { title, says } = chatLines(one, [one.harness]);
+      return h('li', { key: one.lead }, h('button', { type: 'button', class: 'pick', onclick: () => choose(one.lead) },
+        h('span', { class: 'strong any clip' }, showHidden(title).kids), h('span', { class: 'small soft any' }, showHidden(says).kids)));
     })),
     phoneRoom(),
     appPart());

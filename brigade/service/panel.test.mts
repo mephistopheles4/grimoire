@@ -334,12 +334,12 @@ test('claim 6: a panel with no conversation chooses among the leads there are, a
   meta(B, 3, { workspace: folder });
   meta(C, 4);
   meta(D, 5);
-  plant(C, 'roster', { cards: [card({ title: 'first‮card' })], todos: [] });
+  plant(C, 'roster', { cards: [card()], todos: [] });
   const F = B.replace(/b$/, 'f');
   mkdirSync(join(at.folder, 'leads', F));
   const { leads, activeLead } = await lead.snapshot({}, null);
   const id = A.slice(0, 8);
-  assert.deepEqual(leads.map(({ lead, label }: any) => [lead, label]), [[D, id], [C, `firstcard (${id})`], [B, `repo (${id})`], [A, `The lead (${id})`], [F, id]]);
+  assert.deepEqual(leads.map(({ lead, title, folder: at, shortId }: any) => [lead, title, at, shortId]), [[D, undefined, undefined, D], [C, undefined, undefined, C], [B, undefined, 'repo', undefined], [A, 'The lead', 'repo', undefined], [F, undefined, undefined, F]], `ids that start alike are given as far as they take to differ: ${id}`);
   assert.ok(!JSON.stringify(leads).includes(JSON.stringify(folder).slice(1, -1)));
   assert.equal(activeLead, null);
 
@@ -1517,7 +1517,7 @@ test('claim 8: a page in a browser lists the live leads, and a call for any othe
   await (await connect(at, { folder })).call('status', {}, ofModel(B.replace(/b$/, 'e')));
   const page = await inBrowser(web, first);
   const { leads, activeLead, ...rest } = await page.snapshot({ includeMic: true });
-  assert.deepEqual(leads.map(({ lead, label, harness }: any) => [lead, label, harness]), [[A, `build-1 (${A.slice(0, 8)})`, 'Antigravity'], [B, B.slice(0, 8), 'Antigravity']]);
+  assert.deepEqual(leads.map(({ lead, folder: at, harness }: any) => [lead, at, harness]), [[A, 'repo', 'Antigravity'], [B, 'repo', 'Antigravity']]);
   assert.deepEqual([activeLead, rest.fallbackMode, 'mic' in rest], [null, true, false]);
   assert.equal('mic' in (await page.snapshot({ lead: A, includeMic: true })), false);
 

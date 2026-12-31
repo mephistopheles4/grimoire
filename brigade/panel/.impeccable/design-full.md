@@ -85,15 +85,15 @@ K10. **The icon of a pull request has the colour of its state**: `pr-open` green
 
 ## Typography
 
-T1. The font is the app's `--font-sans` when it sent one, else the system font. Input of a request, fixed lines that go to the lead, and a lead's short id use `--font-mono`, else a system mono font. The panel takes no sizes from the app, because a narrow pane needs its own.
+T1. The font is the app's `--font-sans` when it sent one, else the system font. Input of a request and fixed lines that go to the lead use `--font-mono`, else a system mono font. The panel takes no sizes from the app, because a narrow pane needs its own.
 
 T2. Six styles only, as at the top of [DESIGN.md](../DESIGN.md): 13 px for text, 12 px for small facts, 14 px for a group heading, 15 px for a decision's question, 17 px for a view's title from 1300 px, and 12 px mono. Weight 600 marks a heading, a session's name and an unread decision. Weight 500 marks a button.
 
 T3. Numbers use figures of equal width, so ages and counts do not move when they change.
 
-T4. Text wraps. Only two things may be cut short, both at two lines: a session's `work` line and a row in History. Both show in full when opened. A permission request, a fixed line to the lead and a lead's short id are never cut short.
+T4. Text wraps. Only three things may be cut short, all at two lines: a session's `work` line, a row in History and a chat's title. The first two show in full when opened. A title does in its own app. A permission request, a fixed line to the lead and a lead's short id are never cut short.
 
-T5. Ages are short: `now`, `4m`, `3h`, `2d`. A decision from today shows its time, such as `13:28`. An older one shows the date and time.
+T5. Ages are short: `now`, `4m`, `3h`, `2d`. On a list of chats, which stands alone, they are words: `just now`, `12 min ago` (L2). A decision from today shows its time, such as `13:28`. An older one shows the date and time.
 
 ## Layout
 
@@ -404,9 +404,9 @@ U6. **Old figures.** While the panel is open, Antigravity and Codex are read eve
 
 L1. With `fallbackMode` and more than one lead, the whole panel is the picker: `Which lead?` and `The app did not say which conversation this panel belongs to.`
 
-L2. Each lead is one row: the name, the short id, and the age of `updatedAt`. The short id is the first 8 characters of `lead`, in mono, in a column of its own that never wraps and is never cut. The name is `label` without the ` (<short id>)` that the service puts at its end, and it wraps. A label that is only the short id reads `No name`.
+L2. Each lead is one row of two lines. The first is the chat's session title at 600, or `Untitled chat`, cut at two lines. The second, in `small` `soft`, has the app, the folder and when the chat was last active, such as `Codex · harbour · 3 h ago`, `working now`, or `started 2 h ago` for a chat with no title. The start of the lead's id, 8 characters or as many as it takes to differ, comes last, only when two rows read the same. The voice page's lists use the same two lines.
 
-L3. After the choice a bar at the top shows the name, the short id and **Change**. Under 640 px the name has a line of its own, and the app, the short id and the buttons stand under it, the buttons at the right. With one lead the panel takes it without asking and still shows the bar. With `fallbackMode` the bar always shows, because nothing else says whose panel this is.
+L3. After the choice a bar at the top shows the title, the app with the folder, and **Change**. Under 640 px the title has a line of its own, and the app, the folder and the buttons stand under it, the buttons at the right. With one lead the panel takes it without asking and still shows the bar. With `fallbackMode` the bar always shows, because nothing else says whose panel this is.
 
 L4. **Change** forgets what was open, chosen, skipped and searched, so nothing of one lead can act on another. Some of it waits while the page is open, and shows only when its own lead is chosen again: a message or a goal that was typed and not sent, a press on its way with its answer, and what was dismissed. No lead tool reads it. The warning of A6 belongs to its lead. It is kept while the page is open, and shows only when that lead is chosen.
 
@@ -430,7 +430,7 @@ On Windows, macOS and Linux the owner can open the same panel in an ordinary bro
 
 B1. **Open in browser** is a text button at the end of Sessions, in the Antigravity and the Codex app. **Phone room** stands beside it, and opens the popover that the Incantation page has (I36); on the page in a browser, a phone's included, it stands with the page's own buttons. It is there when the service can open a browser and the app names its conversation. Beside it stands what came of the press: `Opened the Brigade panel in your browser.` or, in amber, `The browser could not be opened on this machine.`
 
-B2. **One lead at a time.** The page starts on the lead that asked for it. The bar of L3 always shows, with the lead's app between its name and its short id. The list of L2 says `Which lead?` and `These are open now. The page shows one at a time.` It holds the leads that are open now, each with its app. A lead that only just opened and has kept nothing yet has no age. With none: `No lead is open` and `A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.` Both end with `A Claude Code lead joins when you type /brigade in its chat.` When the lead on the page has gone, the list comes back by itself (L5).
+B2. **One lead at a time.** The page starts on the lead that asked for it. The bar of L3 always shows, with the lead's app and folder after its title. The list of L2 says `Which lead?` and `These are open now. The page shows one at a time.` It holds the leads that are open now, each with its app. A lead whose last activity is not known has no time. With none: `No lead is open` and `A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.` Both end with `A Claude Code lead joins when you type /brigade in its chat.` When the lead on the page has gone, the list comes back by itself (L5).
 
 B3. **The end of the page** is the whole page, and the page asks nothing more. A button to go on is not there, because only the lead's side can open a new page. It comes when the page was signed out, its chat opened a newer one, the pop-out sign (B5a) was pressed again and opened another in its place, a ninth page took its place, the link was used before, or the service ended: `This page has ended.` and `To go on, open the panel again from your lead.` A page that is loaded again goes on.
 
@@ -549,7 +549,7 @@ The design draws only what `panel_snapshot` holds. These things would help the o
 | Patching keeps typing, focus and scroll | X5 |
 | 500 ms delay, and no Allow for an input not kept whole | P3, P7 |
 | Hidden characters drawn | P8, P9, P10 |
-| The short id of a lead is never cut | L2, T4 |
+| The short id of a lead, where it shows, is never cut | L2, T4 |
 | Quick actions in two steps, bound to `quickDigest` | Q1, Q2, Q3 |
 | **Stop** in two steps | C9 |
 | A drop that the lead was not told of | A6 |

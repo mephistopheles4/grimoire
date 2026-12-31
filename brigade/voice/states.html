@@ -55,9 +55,9 @@ const TALK = [
 const APP_TALK = TALK.filter(line => line.from !== 'phone');
 
 const CHATS = [
-  { chat: 'a', name: 'tide-table' },
-  { chat: 'b', name: 'berth-planner' },
-  { chat: 'c', name: 'the north pier’s ticket desk, its opening hours and its two old printers' },
+  { chat: 'a', title: 'Tide table', folder: 'harbor', activeAt: Date.now(), isWorking: true },
+  { chat: 'b', folder: 'berth-planner', startedAt: Date.now() - 7_200_000 },
+  { chat: 'c', title: 'The north pier’s ticket desk, its opening hours and its two old printers', folder: 'harbor', activeAt: Date.now() - 720_000 },
 ];
 
 /** What the server answers while voice is on. */
