@@ -12,7 +12,7 @@ import { askCodex } from './codex-app-server.ts';
 import { DEFAULTS } from './names.ts';
 import type { Place } from './names.ts';
 import { codexChats, openRecentChats, readCodexChats } from './recent-chats.ts';
-import type { RecentApps, RecentChat } from './recent-chats.ts';
+import type { ReadCodexChats, RecentApps, RecentChat } from './recent-chats.ts';
 import { startService } from './service.ts';
 import type { Service } from './service.ts';
 import { browser, checkout, connect, ofChat, request, seenByHook, standIn } from './stand-in.mts';
@@ -79,6 +79,8 @@ test('GRIM-863: a read ends its program and what that started: once answered, on
   }
   rmSync(pids);
   process.env.FAKE_CODEX = 'silent';
+  // From here the 15 s pass only where the test says so.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const calledOff = new AbortController();
   const waits = read(calledOff.signal);
   await until(() => started()[1], 'the program runs');
@@ -86,7 +88,6 @@ test('GRIM-863: a read ends its program and what that started: once answered, on
   assert.equal(await waits, undefined);
   await untilEnded(started(), 'one that was called off');
   process.env.FAKE_CODEX = 'tree';
-  t.mock.timers.enable({ apis: ['setTimeout'] });
   const answeredAfter = (ms: number) => askCodex({ program: [process.execPath, FAKE], folder: work, maxBytes: 1024 }, async request => {
     t.mock.timers.tick(ms);
     return (await request('thread/list', {})).result;
@@ -162,14 +163,23 @@ test('GRIM-863: with no page asking for 2 minutes Codex\'s rows go, and nothing 
 // Holds brigade-panel C228.
 test('GRIM-863: closing waits for the read under way, and the service ends its program', async t => {
   const pids = join(work, 'pids-of-the-service');
-  const { page } = await serve(t, []);
+  let signal: AbortSignal | undefined;
+  let isSettled = false;
+  const { page } = await serve(t, [], async given => {
+    signal = given;
+    const rows = await readCodexChats(at.folder, [process.execPath, FAKE])(given);
+    isSettled = true;
+    return rows;
+  });
   fake(t, { FAKE_CODEX: 'silent', FAKE_PID: pids });
   await page.snapshot();
   const both = await until(() => {
     const ids = readFileSync(pids, 'utf8').split(' ').map(Number);
     return ids.length === 2 && ids;
   }, 'the read is under way');
+  assert.equal(isSettled, false);
   await open.at(-1)!.close();
+  assert.deepEqual([signal!.aborted, isSettled], [true, true], 'called off by the service, and waited for');
   await untilEnded(both, 'the program and the one it started');
 
   const { recent, reads, list } = listOn(t);
@@ -228,11 +238,11 @@ test('GRIM-863: an Antigravity chat goes by the first line told of it, for 24 ho
 // --- what a page gets ---
 
 /** A service with both apps there, whose Codex is the stand-in, and a page of it in a browser. */
-async function serve(t: TestContext, chats: object[]) {
+async function serve(t: TestContext, chats: object[], codex: ReadCodexChats = readCodexChats(at.folder, [process.execPath, FAKE])) {
   fake(t, { FAKE_CODEX: 'ok', FAKE_CHATS: JSON.stringify(chats) });
   const { web, signIn } = browser();
   const harness = standIn();
-  const recentApps = { codex: () => readCodexChats(at.folder, [process.execPath, FAKE]), hasAntigravity: () => true };
+  const recentApps = { codex: () => codex, hasAntigravity: () => true };
   const service = (await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), web, recentApps }))!;
   open.push(service);
   await service.web.open('');

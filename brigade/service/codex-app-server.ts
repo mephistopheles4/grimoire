@@ -19,7 +19,7 @@ export type CodexRequest = (method: string, params: object) => Promise<Message>
 /**
  * What `ask` comes to once Codex has answered the handshake, or undefined when the program can't be started, refuses, ends,
  * writes over `maxBytes`, takes over 15 seconds or `signal` comes. It settles once the program and all it started are ended.
- * On Windows what a program started outlives one that ended by itself: nothing there names it any more.
+ * On Windows, when the program ends by itself, what it started keeps running: the program's id no longer leads to it.
  */
 export function askCodex<T>({ program, folder, maxBytes, signal }: { program: readonly string[]; folder: string; maxBytes: number; signal?: AbortSignal }, ask: (request: CodexRequest) => Promise<T | undefined>): Promise<T | undefined> {
   if (signal?.aborted) return Promise.resolve(undefined)

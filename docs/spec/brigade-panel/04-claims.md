@@ -185,7 +185,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C227.** No row of a recent chat has a button, and **Make lead** for its id is refused. No path or preview of one reaches a page, and of its id only as much as tells two alike rows apart. No title or folder of one is in the log or a file, and no tool of any app answers with them.
 
-**C228.** A read of Codex's chats sends Codex only `initialize`, `initialized` and `thread/list`. It ends its program and all that this started: after its answer, after a failure, after 15 seconds, and before the service ends. On Windows what Codex's program started outlives one that ended by itself during a read.
+**C228.** A read of Codex's chats sends Codex only `initialize`, `initialized` and `thread/list`. It ends its program and all that this started: after its answer, after a failure, after 15 seconds, and before the service ends. On Windows, when Codex's program ends by itself during a read, what it started keeps running.
 
 **C195.** Chrome and Edge find nothing that keeps Brigade from being installed as an app of its own, beside Incantation's. With the service down, the app's address shows a page that says so, and the real page once the service answers.
 

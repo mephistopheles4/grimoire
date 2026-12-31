@@ -1623,15 +1623,14 @@ test('GRIM-863: recent Codex and Antigravity chats stand under the open ones wit
 test('GRIM-863: with no lead and no open chat the recent ones are listed still, and a lead that comes then opens', async () => {
   const nothingOpen: Partial<Snapshot> = { leads: [], otherChats: [], recentChats: [{ app: 'codex', title: 'Sort the soups' }], recentFrom: { codex: 'read' } };
   const none = snapshotOf({ ...nothingOpen, fallbackMode: true, activeLead: null });
-  const start = () => openInBrowser(nothingOpen, path => (path === '/sign-in' ? { body: { token: 'the-token', lead: '' } } : undefined), { tools: { panel_snapshot: () => ({ ...none, pullRequests: null, decisions: null, autonomy: null }) } });
-  const opened = await start();
+  const opened = await openInBrowser(nothingOpen, path => (path === '/sign-in' ? { body: { token: 'the-token', lead: '' } } : undefined), { tools: { panel_snapshot: () => ({ ...none, pullRequests: null, decisions: null, autonomy: null }) } });
   await opened.passed(6000);
   assert.match(opened.seen(), /^No lead is open.*Recent in Codex and Antigravity.*Sort the soupsCodex.*Start a new head chef/);
 
-  const early = await start();
-  early.snapshot.leads = [LIVE[0]!];
-  await early.passed(2500);
-  assert.match(early.seen(), /^Tide tables/);
+  // Long after the list came, when one with open chats would stay.
+  opened.snapshot.leads = [LIVE[0]!];
+  await opened.passed(2500);
+  assert.match(opened.seen(), /^Tide tables/);
 });
 
 // Holds brigade-panel C203, brigade-panel C204, brigade-panel C206.

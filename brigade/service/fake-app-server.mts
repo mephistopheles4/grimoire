@@ -7,8 +7,8 @@
 // It ends when the arguments are not the fixed ones, or when the read comes before `initialized`.
 //
 // For the recent chats (GRIM-863) it answers `thread/list` with the rows in FAKE_CHATS. `old` knows no such call, `nonsense`
-// answers with no list, `flood` writes one line of 1,100 KiB first, and `silent` never answers. `tree` starts a second program that
-// stays, then answers and stays itself; `silent` starts one too. Both ids are then in FAKE_PID. Each line it gets is added to FAKE_LOG when that is set.
+// answers with no list, and `flood` writes one line of 1,100 KiB first. `tree` starts a second program that stays, then answers
+// and stays itself. `silent` never answers, and starts a second program too when FAKE_PID is set. Both ids are then in FAKE_PID. Each line it gets is added to FAKE_LOG when that is set.
 import { spawn } from 'node:child_process';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
