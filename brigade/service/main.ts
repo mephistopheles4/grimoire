@@ -11,6 +11,7 @@ import { runEdited } from './edited.ts'
 import { ownPlace, readSettings, VERSION } from './names.ts'
 import { openFiles } from './files.ts'
 import { logEnds, startService } from './service.ts'
+import { appsHere } from './recent-chats.ts'
 import { ownOptions, runShim } from './shim.ts'
 import { leaveOutStarter } from './service-env.ts'
 import { startApart } from './start-apart.ts'
@@ -34,7 +35,7 @@ if (role === 'launch') {
   // Installed before the start, so a crash or a signal during it writes its line too; a signal before the service exists ends the process.
   let service: Awaited<ReturnType<typeof startService>> | undefined
   logEnds(process, openFiles(folder).error, () => (service ? service.close() : process.exit(0)))
-  service = await startService({ place: { folder, address }, version: VERSION, settings, harnesses, readAgy: readAgyUsage(folder), readCodex: readCodexUsage(folder) })
+  service = await startService({ place: { folder, address }, version: VERSION, settings, harnesses, readAgy: readAgyUsage(folder), readCodex: readCodexUsage(folder), recentApps: appsHere(folder) })
   // Its own copy changed on disk at the same version, so no newer shim starts the next one: it starts from that copy (GRIM-273).
   // So too when a lead restarts this same copy, or whoever would have started the next one has gone (GRIM-741).
   if ((await service?.done) === 'copy') await startServiceProcess()

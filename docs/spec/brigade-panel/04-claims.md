@@ -121,7 +121,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C30.** A client that cannot show the panel, a member and a stranger get no panel, and a lead sees and steers its own members alone.
 
-**C31.** A browser page lists the live leads, each Claude Code chat that leads included (C194), and then the other open Claude Code chats (C201). It shows each by its session title, with its app, its folder and when it was last active (brigade-service C202). It refuses a call for any chat that is not a live lead, but for **Make lead** (C203), and a press there is done as the owner for the chosen lead's members alone. It writes to a member as an app's panel does, and the record, the log and the lead's copy name the browser (GRIM-566). The page in the Browser pane and the one popped out of it do so side by side.
+**C31.** A browser page lists the live leads, each Claude Code chat that leads included (C194), then the other open Claude Code chats (C201), and then the recent Codex and Antigravity ones (C222). It shows each by its session title, with its app, its folder and when it was last active (brigade-service C202). It refuses a call for any chat that is not a live lead, but for **Make lead** (C203), and a press there is done as the owner for the chosen lead's members alone. It writes to a member as an app's panel does, and the record, the log and the lead's copy name the browser (GRIM-566). The page in the Browser pane and the one popped out of it do so side by side.
 
 **C106.** Each chat has its own page in a browser beside the others', with its own lead and its own token. Those in the default browser are on one kept port, no more than 4 at once beside the page of a kept sign-in, so a press there still gets a connection. A page past those, and each in the Browser pane, is on a free port of its own. A page opens, signs in and is answered while every connection to another port is held; pages on one port share its 32. A chat that opens again ends its own pages alone. Signing out ends one page, and on the kept port also the sign-in that its browser keeps, with the page of that sign-in. A page whose window closed counts as open for 30 seconds more, and goes on when it comes back. The seats and the ports go with the last.
 
@@ -135,11 +135,11 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C194.** A Claude Code chat that leads and never typed `/brigade` is on the list of every page and joined phone (GRIM-859). It leaves the list when its mod's reads stop. Opened there, its mod takes a seat by itself, and the chat then goes by the rules of any lead with a seat. Once no page has asked for that lead for 30 seconds, no seat is asked for. Until it has a seat, a press for the mod is refused and changes nothing.
 
-**C201.** The page of a browser and of a joined phone lists each open Claude Code chat that does not lead, by its title, folder and activity, under the leads, whose rows also say how many sessions each has (GRIM-859). A member, the oracle and a chat whose mod can't take the press are not on it. The home folder reads "home", and no path is there. The foot says when Codex and Antigravity chats show.
+**C201.** The page of a browser and of a joined phone lists each open Claude Code chat that does not lead, by its title, folder and activity, under the leads, whose rows also say how many sessions each has (GRIM-859). A member, the oracle and a chat whose mod can't take the press are not on it. The home folder reads "home", and no path is there. Codex and Antigravity chats that never used Brigade stand in a part of their own (C222).
 
 **C230.** How many things wait on the owner stands beside **Sessions**, in one column and in two, beside the arrow that goes back from a narrow page's chat, and in the title of the browser's tab, as in `(3) Brigade`. With none waiting there is no number.
 
-**C202.** With no lead and another open chat the page shows the list. With one lead it opens that lead, but for a page that a kept sign-in opened (C192). **Change** is always there and leads to the list. A chat that comes to lead while the list is read opens nothing by itself.
+**C202.** With no lead and another open chat the page shows the list. With recent chats alone (C222) it says that no lead is open, with those chats under it. With one lead it opens that lead, but for a page that a kept sign-in opened (C192). **Change** is always there and leads to the list. A chat that comes to lead while the list is read opens nothing by itself.
 
 **C203.** One press on **Make lead** runs `/head-chef` in that chat once, and in no other, however many presses and pages there were, and also while voice is on. A chat at work runs it once it is idle, and the row says so until then. The chat then moves up to the leads.
 
@@ -178,6 +178,20 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 **C220.** A project's tool server that the person has not approved stays off in the new window, also one that the project's own settings approve, and one that came between the press and a command pasted later. A `.mcp.json` that can't be read opens no window.
 
 **C221.** Before the press the form says, on a phone too, that a window opens on the computer, that closing it ends the head chef, that the conversation goes to claude.ai, and that any device signed in to the account can read it and type to it.
+
+**C222.** With no lead chosen, the page of a browser and of a joined phone lists the Codex and Antigravity chats used in the last 24 hours, by title, app, folder's name and last activity, the newest first and at most 10 of each app (GRIM-863). Codex's are of the 50 it names first, and Antigravity's are those that the hook told the running service of (brigade-service C203). None needs to have called Brigade. The part says that it shows recent chats, not open ones, how to lead from one, and when an Antigravity chat shows.
+
+**C223.** A chat that leads, a member's, live or ended, a helper agent's, the oracle's, and one not used for 24 hours are not among the recent ones. One that comes to lead moves to the leads. A Codex lead whose app shows no panel, as in a terminal, is not among the page's leads and so stays among the recent ones. A Codex chat that Codex names no more leaves at the next read.
+
+**C224.** A recent Antigravity chat goes by the first line that the service heard of it, and a later one does not change that. A line that starts with `[brigade]` is never its title.
+
+**C225.** A read of Codex's chats starts only when a page with no lead chosen asks, at most once a minute, and one at a time however many pages and phones ask. After one that failed the next waits 5 minutes. No answer to a page waits for a read. Codex's rows go 2 minutes after the last page asked.
+
+**C226.** A Codex that is missing, too old, slow or answers nonsense takes no Antigravity row away. When it is not installed the page says nothing of it. When a read failed the page says so with the next step, and has none of its rows until a read succeeds.
+
+**C227.** No row of a recent chat has a button, and **Make lead** for its id is refused. No path or preview of one reaches a page, and of its id only as much as tells two alike rows apart. No title or folder of one is in the log or a file, and no tool of any app answers with them.
+
+**C228.** A read of Codex's chats sends Codex only `initialize`, `initialized` and `thread/list`. It ends its program and all that this started: after its answer, after a failure, after 15 seconds, and before the service ends. On Windows, when Codex's program ends by itself during a read, what it started keeps running.
 
 **C195.** Chrome and Edge find nothing that keeps Brigade from being installed as an app of its own, beside Incantation's. With the service down, the app's address shows a page that says so, and the real page once the service answers.
 

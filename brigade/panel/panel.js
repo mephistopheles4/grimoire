@@ -2374,6 +2374,19 @@
       form ? startForm() : button('Start a new head chef', openForm, { key: 'open-form', id: 'start-open', look: 'button wide' }));
   }
 
+  /** The Codex and Antigravity chats used in the last 24 hours (brigade-panel C222). Nothing in Brigade can act on one, so no row has a button. */
+  function recentPart() {
+    const { recentChats: chats = [], recentFrom: { codex, antigravity } = {} } = snap;
+    return (chats.length > 0 || codex || antigravity) && [
+      h('h3', { key: 'recent' }, 'Recent in Codex and Antigravity'),
+      h('p', { key: 'recent-how', class: 'small soft any' }, 'These apps don\'t tell Brigade which chats are open, so this shows the last 24 hours, up to 10 each. To lead from one, ask for head-chef in that chat. That needs grimoire in the app.'),
+      antigravity && h('p', { key: 'recent-seen', class: 'small soft any' }, 'With grimoire in Antigravity, a chat there shows once a message is sent in it while Brigade runs. It goes by the first line that Brigade saw.'),
+      codex === 'looking' && h('p', { key: 'recent-looking', class: 'small soft' }, 'Looking for Codex chats.'),
+      codex === 'failed' && h('p', { key: 'recent-failed', class: 'note small any warn' }, 'Brigade could not read Codex\'s chats. Open Codex, and check that it is signed in and up to date. Its chats show here within 5 minutes.'),
+      chats.length > 0 && h('ul', { key: 'recent-chats', class: 'rows' }, chats.map((one, n) =>
+        h('li', { key: n }, h('div', { class: 'other' }, twoLines(chatLines(one, [one.app === 'codex' ? 'Codex' : 'Antigravity']))))))];
+  }
+
   /** The leads to pick from. In a browser and on a phone the open chats that lead nothing are beside them (brigade-panel C201). */
   function picker() {
     const { leads, otherChats: others } = snap;
@@ -2388,8 +2401,8 @@
           h('p', { key: 'how', class: 'small soft' }, 'Make lead types /head-chef in that chat for you.'),
           h('ul', { key: 'chats', class: 'rows' }, others.map(otherRow))],
         goneChats(),
-        startPart(),
-        h('p', { key: 'foot', class: 'foot small soft' }, 'Codex and Antigravity chats show here once they use Brigade themselves.')],
+        recentPart(),
+        startPart()],
       phoneRoom(),
       appPart());
   }
@@ -2463,7 +2476,7 @@
     if (!snap.activeLead && !snap.leads?.length && !snap.otherChats?.length) {
       // After a start of the service each lead takes a moment to come.
       const isLooking = host.signedInAt !== undefined && isAhead(host.signedInAt() + LOOKS_FOR);
-      return whole(roomLines(), popOutLine(), isLooking ? h('p', { class: 'soft' }, 'Looking for open leads.') : [passage(host.words.none), snap.otherChats && startPart()], goneChats(), phoneRoom(), appPart());
+      return whole(roomLines(), popOutLine(), isLooking ? h('p', { class: 'soft' }, 'Looking for open leads.') : [passage(host.words.none), snap.otherChats && [recentPart(), startPart()]], goneChats(), phoneRoom(), appPart());
     }
     if (!snap.activeLead) return [...roomLines(), ...picker()];
     const talking = chatCard();
