@@ -12,7 +12,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LEFT, RIGHT, W, pen, schemes, type Pen, type Scheme } from './lib/vellum-sheet.mts';
+import { LEFT, RIGHT, pen, schemes, type Pen, type Scheme } from './lib/vellum-sheet.mts';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { ROOM_VOICES } from '../skills/incantation/scripts/lib.mjs';
 import { TurnHold } from '../skills/incantation/scripts/turn.mjs';
@@ -28,40 +28,49 @@ const sound = ({ path }: Pen, x: number, y: number) => path([12, 30, 46, 22, 36]
 /** Words: lines of writing. */
 const words = ({ path }: Pen, x: number, y: number) => path([44, 30, 38].map((w, i) => `M${x} ${y - 14 + i * 14}h${w}`).join(''), blue);
 
+/* A copy of the picture the owner picked, at its own 1152 by 864: every place and size
+ * below is measured from it. It is a redraw, not a design to tidy. */
 function turnPicture(scheme: Scheme) {
   const p = pen(scheme);
-  const { path, box } = p;
-  const mid = { anchor: 'middle' } as const;
-  const H = 118;
-  const MODEL = { x: 520, w: RIGHT - 520 };
-  const AGENT = { x: 196, w: 226 };
-  /** You, at the left of the row whose boxes start at y. */
-  const you = (y: number) => p.disc(84, y + 15, 13, { fill: 'none', width: 4 }) + path(`M60 ${y + 63}v-14l12 -12h24l12 12v14`) + p.heading(84, y + 100, 'You', 'middle');
-  const party = (y: number, { x, w }: { x: number; w: number }, name: string, about: string[], fill: 'paper' | 'surface' = 'paper') =>
-    box(x, y, w, H) + (fill === 'surface' ? box(x, y, w, H, { fill }) : '') + p.heading(x + w / 2, y + (about.length > 1 ? 38 : 54), name, 'middle') + p.text(x + w / 2, y + (about.length > 1 ? 71 : 88), about, mid);
-  /** A line with an arrowhead at each end: what is said goes there, and the answer comes back. */
-  const both = (y: number, from: number, to: number, color: 'ink' | 'structure', width: number, dash?: string) =>
-    path(`M${from} ${y}H${to}`, { color, width, dash }) + path(`M${from + 10} ${y - 10}l-10 10l10 10M${to - 10} ${y - 10}l10 10l-10 10`, { color, width });
-  const [between, direct] = [218, 404];
+  const { path, shape } = p;
+  const title = 'Talk to the model doing the work';
+  const bold = (x: number, y: number, words: string, size = 29.2) => p.text(x, y, words, { size, color: 'ink', bold: true });
+  const plain = (x: number, y: number, words: string, size = 20.8) => p.text(x, y, words, { size, color: 'ink', face: 'Archivo' });
+  const line = (d: string) => path(d, { color: 'frame', width: 1.7 });
+  const party = (x: number, y: number) => p.box(x, y, 288, 127, { fill: 'none', width: 2.3 });
 
-  return p.picture(606, 'Talk to the model doing the work', [
-    p.text(W / 2, 62, 'Talk to the model doing the work', { size: 42, color: 'ink', bold: true, ...mid }),
-    p.text(W / 2, 106, ['No voice agent in between.', 'Slower to answer, never second-hand.'], mid),
+  // Each part of a row, for the row whose boxes start at y.
+  const you = (y: number) =>
+    party(72.5, y) + bold(224, y + 74.5, 'You') +
+    `<g stroke-linecap="round" stroke-linejoin="round">${p.disc(175.6, y + 55.8, 9, { fill: 'none', width: 2.8 })}${path(
+      `M159.4 ${y + 83.6}v-2.4c0 -7 5.5 -11 12.5 -11h7.6c7 0 12.5 4 12.5 11v2.4` +
+      `M192.1 ${y + 51.6}q4.2 4.9 0 9.8M197 ${y + 47}q7 9.2 0 18.4M201.9 ${y + 42.6}q10.2 13.4 0 26.8`, { width: 2.8 })}</g>`;
+  const model = (y: number, about: string) =>
+    party(791.5, y) + bold(880, y + 61, 'Main model') + plain(880, y + 89, about) +
+    `<g stroke-linejoin="round">${path(`M822.2 ${y + 46.7}h32.6v32.6h-32.6zM829.4 ${y + 54.6}h17.4v17.2h-17.4z`, { width: 2.8 })}</g>` +
+    path([829.5, 838.5, 847.5].map(x => `M${x} ${y + 38.9}v7M${x} ${y + 80}v8`).join('') + [54.5, 63, 72].map(at => `M814 ${y + at}h7M856 ${y + at}h7`).join(''), { width: 2.5 });
+  const heads = (from: number, to: number, y: number, long: number, half: number) => `M${from} ${y}l${long} ${-half}v${2 * half}zM${to} ${y}l${-long} ${-half}v${2 * half}z`;
 
-    p.heading(LEFT, between - 16, 'With a voice agent in between'),
-    you(between),
-    both(between + H / 2, 126, AGENT.x - 10, 'ink', 4),
-    party(between, AGENT, 'Voice agent', ['Answers fast,', 'may guess']),
-    both(between + H / 2, AGENT.x + AGENT.w + 10, MODEL.x - 10, 'ink', 4, '10 8'),
-    party(between, MODEL, 'Main model', ['Does the work']),
+  return p.plate(1152, 864, title, [
+    // The ruled sheet, its lines crossing at the corners.
+    line('M19 37H1134M19 827.5H1134M37 18V846M1115.5 18V846M37 200.5H1115.5M37 472H1115.5M37 740H1115.5'),
+    bold(71, 117, title, 49.6),
+    plain(72, 161, 'No voice agent in between. Slower to answer, never second-hand.', 29.9),
 
-    p.heading(LEFT, direct - 16, 'With Incantation'),
-    you(direct),
-    both(direct + H / 2, 126, MODEL.x - 10, 'structure', 7),
-    party(direct, MODEL, 'Main model', ['Works and', 'answers'], 'surface'),
+    bold(72, 270, 'With a voice agent in between', 31.6),
+    you(305.5),
+    path('M374 369H419', { width: 3 }) + shape(heads(361.5, 431.5, 369, 14, 7.8), 'ink'),
+    party(432, 305.5), bold(494, 366.5, 'Voice agent'), plain(462, 394.5, 'Answers fast, may guess'),
+    path('M735.5 369h3.5M745 369h8M758.5 369h8M772 369h4.5', { color: 'ink-55', width: 3 }) + shape(heads(721, 791, 369, 14, 7.8), 'ink-55'),
+    model(305.5, 'Does the work'),
 
-    path(`M${LEFT} 540H${RIGHT}`, { color: 'ink-30', width: 2 }),
-    p.text(W / 2, 580, 'Your voice becomes text on your own computer.', mid),
+    shape('M37 509H51.5V550.5H37z', 'structure'),
+    bold(72, 542, 'With Incantation', 31.6),
+    you(577.5),
+    shape('M361 641L397 618V631.5H755V618L791 641L755 664V650.5H397V664z', 'structure'),
+    model(577.5, 'Works and answers'),
+
+    plain(72, 794.5, 'Your voice becomes text on your own computer.', 29.9),
   ].join(''));
 }
 

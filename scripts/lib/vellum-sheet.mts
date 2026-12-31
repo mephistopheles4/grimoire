@@ -23,9 +23,9 @@ const SCHEMES = { light: 'sheet', dark: 'dark' } as const;
 export type Scheme = keyof typeof SCHEMES;
 export const schemes = Object.keys(SCHEMES) as Scheme[];
 
-const COLORS = ['paper', 'ground', 'surface', 'ink', 'ink-80', 'ink-30', 'frame', 'divider', 'structure', 'caution', 'normal', 'grid-major'] as const;
+const COLORS = ['paper', 'ground', 'surface', 'ink', 'ink-80', 'ink-55', 'ink-30', 'frame', 'divider', 'structure', 'caution', 'normal', 'grid-major'] as const;
 type Color = (typeof COLORS)[number];
-type Words = { size?: number; color?: Color; anchor?: 'start' | 'middle' | 'end'; bold?: boolean };
+type Words = { size?: number; color?: Color; anchor?: 'start' | 'middle' | 'end'; bold?: boolean; face?: 'Archivo' };
 type Line = { color?: Color; width?: number; dash?: string };
 type Box = { fill?: Color | 'none'; stroke?: Color; width?: number };
 
@@ -75,11 +75,13 @@ function token(scheme: Scheme, name: Color) {
 export function pen(scheme: Scheme) {
   const ink = Object.fromEntries(COLORS.map(name => [name, token(scheme, name)])) as Record<Color, string>;
 
-  const text = (x: number, y: number, lines: string | string[], { size = SMALL, color = 'ink-80', anchor = 'start', bold = false }: Words = {}) =>
-    [lines].flat().map((line, i) => `<text x="${x}" y="${y + i * STEP}" font-size="${size}" fill="${ink[color]}" text-anchor="${anchor}"${bold ? ' class="h"' : ''}>${escape(line)}</text>`).join('');
+  const text = (x: number, y: number, lines: string | string[], { size = SMALL, color = 'ink-80', anchor = 'start', bold = false, face }: Words = {}) =>
+    [lines].flat().map((line, i) => `<text x="${x}" y="${y + i * STEP}" font-size="${size}" fill="${ink[color]}" text-anchor="${anchor}"${bold ? ' class="h"' : ''}${face ? ` style="font-family:${face}"` : ''}>${escape(line)}</text>`).join('');
   const heading = (x: number, y: number, words: string, anchor: Words['anchor'] = 'start') => text(x, y, words, { size: HEAD, color: 'ink', anchor, bold: true });
   const path = (d: string, { color = 'ink', width = 4, dash }: Line = {}) =>
     `<path d="${d}" fill="none" stroke="${ink[color]}" stroke-width="${width}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+  /** A filled shape with no outline. */
+  const shape = (d: string, color: Color) => `<path d="${d}" fill="${ink[color]}"/>`;
   const box = (x: number, y: number, w: number, h: number, { fill = 'paper', stroke = 'frame', width = 4 }: Box = {}) =>
     `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill === 'none' ? 'none' : ink[fill]}" stroke="${ink[stroke]}" stroke-width="${width}"/>`;
   const disc = (x: number, y: number, r: number, { fill = 'ink', stroke = 'ink', width = 0 }: Box = {}) =>
@@ -110,11 +112,15 @@ export function pen(scheme: Scheme) {
     box(LEFT, y, 42, 42, { width: 3 }) + text(LEFT + 21, y + 31, letter, { size: 28, color: 'ink', anchor: 'middle', bold: true }) +
     heading(LEFT + 58, y + 32, name) + text(LEFT, y + 80, about);
 
-  /** A framed picture, its label read aloud in place of it. */
-  const picture = (height: number, label: string, body: string) =>
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${height}" viewBox="0 0 ${W} ${height}" role="img" aria-label="${escape(label)}"><title>${escape(label)}</title>` +
+  const svg = (width: number, height: number, label: string, body: string) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(label)}"><title>${escape(label)}</title>` +
     `<style>${FACES}text{font-family:'Public Sans',system-ui,sans-serif}.h{font-family:'Archivo',system-ui,sans-serif;font-weight:700}</style>` +
-    `${box(2, 2, W - 4, height - 4, { fill: 'ground' })}${body}</svg>\n`;
+    `${body}</svg>\n`;
+  /** A framed picture, its label read aloud in place of it. */
+  const picture = (height: number, label: string, body: string) => svg(W, height, label, box(2, 2, W - 4, height - 4, { fill: 'ground' }) + body);
+  /** A picture of any size on plain paper, which draws its own frame. */
+  const plate = (width: number, height: number, label: string, body: string) =>
+    svg(width, height, label, `<rect x="0" y="0" width="${width}" height="${height}" fill="${ink[scheme === 'light' ? 'paper' : 'ground']}"/>${body}`);
 
   /** A spec sheet: a picture on survey crosses, with a title over the body and a title block under it. */
   const sheet = (height: number, { title, about, name, number }: { title: string; about: string; name: string; number: string }, body: string) => {
@@ -128,6 +134,6 @@ export function pen(scheme: Scheme) {
       heading(LEFT, block + 40, name) + text(RIGHT, block + 40, `Sheet ${number}`, { anchor: 'end' }));
   };
 
-  return { text, heading, path, box, disc, callout, partsList, view, picture, sheet };
+  return { text, heading, path, shape, box, disc, callout, partsList, view, picture, plate, sheet };
 }
 export type Pen = ReturnType<typeof pen>;
