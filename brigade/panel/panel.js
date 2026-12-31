@@ -925,7 +925,7 @@
   /** A group: its heading with a count, a fold when it has one, and what is in it. */
   function group(id, title, count, { folds = false, isYours = false, beside, working, failed }, ...body) {
     const isShut = folds && ui.folded.has(id);
-    // Working and idle also says how many of its rows work, when some do and some don't (GRIM-530).
+    // Working and idle also says how many of its rows work, when some do and some don't (GRIM-530), and how many failed.
     const some = (working > 0 && working < count ? ` · ${many(working)} working` : '') + (failed > 0 ? ` · ${many(failed)} failed` : '');
     const number = h('span', { class: isYours && count > 0 ? 'count yours' : 'count' }, `${count}${some}`);
     const turnOver = () => {
@@ -2052,7 +2052,7 @@
   // Open, the part takes half a phone's screen, so there it starts closed, and the phone keeps its own choice (A9).
   const isFolded = () => (host.isPhone ? localStorage.getItem('autonomy') !== 'open' : turned?.isShut ?? snap.isAutonomyShut === true);
 
-  /** Closes or opens the Autonomy part here at once. The service keeps the choice after that, and no answer of it turns the part. */
+  /** Closes or opens the Autonomy part here at once. The service keeps the choice after that, or the phone its own, and no answer of the service turns the part. */
   async function turnAutonomy(isShut) {
     if (host.isPhone) {
       localStorage.setItem('autonomy', isShut ? 'shut' : 'open');

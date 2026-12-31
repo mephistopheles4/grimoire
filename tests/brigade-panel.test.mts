@@ -1057,7 +1057,9 @@ test('GRIM-866: on a phone the Autonomy part starts closed whatever the computer
   const phone = await open();
   assert.equal(isOpen(phone), 'false');
   await phone.press('autonomy');
-  assert.equal(isOpen(phone), 'true');
+  phone.snapshot.isAutonomyShut = true;
+  await phone.passed(2500);
+  assert.equal(isOpen(phone), 'true', 'also when the computer closes its own');
   assert.equal(isOpen(await open()), 'true', 'and loaded again');
   await phone.press('autonomy');
   assert.equal(isOpen(await open()), 'false');
@@ -3357,7 +3359,7 @@ async function openOnPhone({ kept = new Map(), hash = '', answers }: { kept?: Ma
     for (const act of stored) act({ key: 'key' });
     await settle();
   };
-  return { ...opened, posts, kept, form, join, joinElsewhere, loads };
+  return { ...opened, snapshot, posts, kept, form, join, joinElsewhere, loads };
 }
 const OUT = /^This phone is out of the room\./;
 const STALE = /The service does not answer\. The panel keeps trying\./;
