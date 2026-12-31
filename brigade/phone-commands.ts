@@ -97,28 +97,28 @@ function offSays({ phones }: PhoneStatus): string {
   const { length } = phones.filter(({ isUnsaved }) => !isUnsaved)
   if (length === 0) return PHONE_COMMAND_SAYS.off
   const [stay, them] = length === 1 ? ['phone stays', 'it'] : ['phones stay', 'them']
-  return `Multiplayer is off. ${length} ${stay} paired, and can come back once it is on again. Type /incantation phones to see ${them}, and /incantation phone disconnect <number> to end that.`
+  return `Remote is off. ${length} ${stay} paired, and can come back once it is on again. Type /incantation phones to see ${them}, and /incantation phone disconnect <number> to end that.`
 }
 
 export const PHONE_COMMAND_SAYS = {
-  elsewhere: 'Multiplayer is switched only by what you type, at this computer or over Remote Control. Nothing was changed.',
+  elsewhere: "Remote is switched only by what you type, at this computer or over Claude's Remote Control. Nothing was changed.",
   awayFirst: 'Be on your home network or its VPN before you open this.',
   away: `Be on your home network or its VPN before you open this.\n${CERTIFICATE_SAYS.usual} ${CERTIFICATE_SAYS.goPast} ${CERTIFICATE_SAYS.compare}`,
   awayOneNetwork: `Be on your home network or its VPN before you open this.\n${CERTIFICATE_SAYS.oneNetwork} ${CERTIFICATE_SAYS.goPast} ${CERTIFICATE_SAYS.compare}`,
   mic: "This computer's mic is on: people near it are heard on the phones.",
-  noLink: 'Multiplayer is off, so there is no link. Type /incantation phone on first.',
-  noPage: 'The phone room is off, so there is no link to the page.\nNEXT: Type /incantation phone on, then /brigade again.',
+  noLink: 'Remote is off, so there is no link. Type /incantation phone on first.',
+  noPage: 'Remote is off, so there is no link to the page.\nNEXT: Type /incantation phone on, then /brigade again.',
   failed: '/incantation phone failed. It may or may not have worked: type /incantation phones to see.',
   number: 'No phone has that number. Type /incantation phones to see the list.',
-  off: 'Multiplayer is off. Nothing listens on the network, and every phone was disconnected.',
-  erased: "Multiplayer is erased: the joined phones, your display name, the certificate and the switch are gone from this computer. Names already in messages, logs and chats stay. Clear this site's data in each phone's browser.",
+  off: 'Remote is off. Nothing listens on the network, and every phone was disconnected.',
+  erased: "Remote is erased: the joined phones, your display name, the certificate and the switch are gone from this computer. Names already in messages, logs and chats stay. Clear this site's data in each phone's browser.",
   erasedName: " Your own name's certificate files and its phoneName entry in Brigade's settings stay: they are yours to delete.",
   erasedAway: ' Tailscale keeps its certificate for this computer, and the name in its links stays public.',
   tailscaleOn: 'Anywhere, over Tailscale: turn Tailscale on on the phone, then open this:',
   tailscaleWarning: 'It never shows a certificate warning. If one comes, close it and turn Tailscale on.',
   tailscaleUnseen: "Tailscale took this link, but it doesn't open from this computer. Try it on the phone. If it doesn't open there either, update Tailscale and restart it.",
   tailscaleStarting: 'The Tailscale link is not ready yet. Type /incantation phone link again in a minute.',
-  tailscaleDown: 'The Tailscale link is not up. The Phone room popup says what to do.',
+  tailscaleDown: 'The Tailscale link is not up. The Remote popup says what to do.',
   atHome: "At home, on this Wi-Fi or your home network's VPN, open this:",
   oneNetworkAtHome: 'Use the link at home only on a network you trust. It closes when this computer leaves this network or Grimoire restarts. Type /incantation phone off if this is not your network.',
   none: 'No phone has joined.',
@@ -145,7 +145,7 @@ const awayDown = ({ away }: PhoneStatus): string => (away ? `\n\n${away.state ==
 /** Whether the answer holds a link that joins, at home or over Tailscale. */
 const hasJoinLink = (status: PhoneStatus): boolean => joinLink(status) !== undefined || (isAwayOpen(status) && Boolean(status.away?.link && status.away.code))
 
-const linkLine = (link: string): string => `Open this on each phone that should join, on this Wi-Fi or your home network's VPN: ${link}\n${PHONE_COMMAND_SAYS.everyone} The link works until multiplayer is off or you disconnect a phone.`
+const linkLine = (link: string): string => `Open this on each phone that should join, on this Wi-Fi or your home network's VPN: ${link}\n${PHONE_COMMAND_SAYS.everyone} The link works until Remote is off or you disconnect a phone.`
 
 /** What is wrong with the owner's own name or a certificate, each with its next step. */
 const noticesSay = ({ notices = [] }: PhoneStatus): string => notices.map(({ text, next }) => `\n\n${text}\nNEXT: ${next}`).join('')
@@ -161,7 +161,7 @@ function bothSay(status: PhoneStatus, path: RoomPath = 'voice', atHome = ''): st
   const overTailscale = awayLink && `${PHONE_COMMAND_SAYS.tailscaleOn} ${awayLink}\n${PHONE_COMMAND_SAYS.tailscaleWarning}${away?.state === 'unseen' ? `\n${PHONE_COMMAND_SAYS.tailscaleUnseen}` : ''}`
   const why = status.isHomeWaiting ? 'waiting' : status.why ?? (status.link ? undefined : 'unread')
   const home = why ? HOME_WHY_SAYS[why] : homeLink && `${PHONE_COMMAND_SAYS.atHome} ${homeLink}${atHome}`
-  const joins = awayLink || homeLink ? `${PHONE_COMMAND_SAYS.everyone} A link works until multiplayer is off or you disconnect a phone.` : PHONE_COMMAND_SAYS.linkAt
+  const joins = awayLink || homeLink ? `${PHONE_COMMAND_SAYS.everyone} A link works until Remote is off or you disconnect a phone.` : PHONE_COMMAND_SAYS.linkAt
   const links = away?.state === 'up' ? [overTailscale, home] : [home, overTailscale]
   return [...links, joins].filter(Boolean).join('\n\n')
 }
@@ -169,10 +169,10 @@ function bothSay(status: PhoneStatus, path: RoomPath = 'voice', atHome = ''): st
 /** That multiplayer is on, with the link where the answer has it (S4.6), or why nothing listens. */
 export function onSays(status: PhoneStatus, now: number, atHome = ''): string {
   if (!status.isOn) return `${offSays(status)}${noticesSay(status)}`
-  if (isAwayOpen(status)) return `Multiplayer is on. ${bothSay(status, 'voice', atHome)}\n\nType /incantation phone off to stop it.${status.link ? endsSays(status, now) : ''}${noticesSay(status)}`
-  if (status.why || !status.link) return `Multiplayer is on. ${status.isHomeWaiting ? HOME_WHY_SAYS.waiting : PHONE_WHY_SAYS[status.why ?? 'unread']}${noticesSay(status)}${awayDown(status)}`
+  if (isAwayOpen(status)) return `Remote is on. ${bothSay(status, 'voice', atHome)}\n\nType /incantation phone off to stop it.${status.link ? endsSays(status, now) : ''}${noticesSay(status)}`
+  if (status.why || !status.link) return `Remote is on. ${status.isHomeWaiting ? HOME_WHY_SAYS.waiting : PHONE_WHY_SAYS[status.why ?? 'unread']}${noticesSay(status)}${awayDown(status)}`
   const link = joinLink(status)
-  return `Multiplayer is on. ${link ? linkLine(link) : PHONE_COMMAND_SAYS.linkAt} Type /incantation phone off to stop it.${endsSays(status, now)}${noticesSay(status)}${atHome}${awayDown(status)}`
+  return `Remote is on. ${link ? linkLine(link) : PHONE_COMMAND_SAYS.linkAt} Type /incantation phone off to stop it.${endsSays(status, now)}${noticesSay(status)}${atHome}${awayDown(status)}`
 }
 
 const shaSays = (status: PhoneStatus): string => (status.sha256 ? `\n\nCertificate SHA-256: ${status.sha256.toUpperCase().match(/.{2}/g)?.join(':')}` : '')

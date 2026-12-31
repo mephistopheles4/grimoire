@@ -894,7 +894,7 @@ function connectHost() {
     canSend: () => false,
     /** What the page says while no view comes: a title, and what goes on. */
     noView: () => (isRoomOff
-      ? { title: 'The room is off', says: 'The room is off. Once it is on again at the computer or over Remote Control, this page goes on.' }
+      ? { title: 'The room is off', says: "The room is off. Once it is on again at the computer or over Claude's Remote Control, this page goes on." }
       : { title: 'The computer does not answer', says: 'The computer does not answer. The page keeps trying.' }),
     /** The page draws the door beside its Stop (revision 16): this phone's mic and sound leave the room, and voice goes on. It is never off: a person whose line is lost can leave too. */
     hasDoor: true,

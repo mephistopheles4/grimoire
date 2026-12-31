@@ -92,17 +92,18 @@ _Avoid_: PR alert, Auto-fix event
 
 **Autonomy level**:
 How far the lead may decide on its own in one lead session: Manual, Auto
-or Turbo. Only the owner sets it, or whoever joined the phone room: by a
+or Turbo. Only the owner sets it, or whoever joined over Remote: by a
 press on the Brigade page, or with the `/brigade manual`, `/brigade auto` or `/brigade turbo` command.
 _Avoid_: auto mode, autonomy switch
 
-**Phone room**:
+**Remote**:
 The one place on this computer that phones join, for voice, the Brigade page or both. It has two ways in: at home, over the home network or its VPN, and away from home, over Tailscale once somebody chose that.
 Joining is its only gate: whoever joined can do everything the owner can.
-_Avoid_: multiplayer session, lobby
+People read **Remote**. Code, the fixed lines to a lead, the specs' own text, the ADRs and the security documents may say the phone room. Where people read it, Claude Code's own feature is **Claude's Remote Control**.
+_Avoid_: Multiplayer voice, multiplayer session, lobby; Remote Control alone
 
 **Join link**:
-The address of one of the phone room's two pages, `/voice` or `/brigade`, with the room's join code after `#join=`, as text and as a QR code. Opening it and pressing Join lets a phone in. Each way in has a link and a code of its own.
+The address of one of Remote's two pages, `/voice` or `/brigade`, with the room's join code after `#join=`, as text and as a QR code. Opening it and pressing Join lets a phone in. Each way in has a link and a code of its own.
 _Avoid_: one-time link, invite
 
 **Decision log**:

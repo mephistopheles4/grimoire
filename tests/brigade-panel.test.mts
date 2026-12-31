@@ -1051,6 +1051,39 @@ test('C132: a press on its top line closes the Autonomy part to one line that na
 });
 
 // Holds brigade-panel C132.
+test('GRIM-866: on a phone the Autonomy part starts closed whatever the computer has, and the phone keeps what was pressed there', async () => {
+  const kept = new Map([['key', 'the-key']]);
+  const asked: string[] = [];
+  const open = () => openOnPhone({ kept, answers: (_, { tool }) => void asked.push(tool) });
+  const isOpen = (phone: Awaited<ReturnType<typeof open>>) => phone.find('autonomy').getAttribute('aria-expanded');
+  const phone = await open();
+  assert.equal(isOpen(phone), 'false');
+  await phone.press('autonomy');
+  phone.snapshot.isAutonomyShut = true;
+  await phone.passed(2500);
+  assert.equal(isOpen(phone), 'true', 'also when the computer closes its own');
+  assert.equal(isOpen(await open()), 'true', 'and loaded again');
+  await phone.press('autonomy');
+  assert.equal(isOpen(await open()), 'false');
+  assert.ok(!asked.includes('panel_open_plan'), 'the computer keeps its own');
+});
+
+// Holds brigade-panel C232.
+test('GRIM-866: below 900 px the plans are not drawn while the goal box is open', async () => {
+  const opened = await openPage({ usage: [plan()] });
+  levels(opened, 2);
+  const isDrawn = () => opened.root.querySelector('.usage') !== null;
+  assert.equal(isDrawn(), true);
+  await opened.press('level-3');
+  assert.equal(isDrawn(), false);
+  await opened.resize(1000);
+  assert.equal(isDrawn(), true);
+  await opened.resize(800);
+  await opened.press('Cancel');
+  assert.equal(isDrawn(), true);
+});
+
+// Holds brigade-panel C132.
 test('C132: a warning stands under the closed line, and an open goal box keeps the part open', async () => {
   const opened = await openPage();
   levels(opened, 2);
@@ -1175,14 +1208,14 @@ test('C182: what stops the app on the phone stands at the top of the page with t
   const [text, next] = ['The certificate for the phone room\'s own name ends on 2027-01-02 and was not renewed.', 'Run your certificate tool.'];
   const lines = ({ root }: { root: any }) => root.querySelectorAll('.notice').map((node: any) => node.textContent);
   const opened = await openPage({ roomNotices: [{ text, next }] });
-  assert.deepEqual(lines(opened), [`${text}NEXT: ${next}`]);
+  assert.deepEqual(lines(opened), [`${text}${next}`]);
   opened.snapshot.roomNotices = undefined;
   await opened.passed(2500);
   assert.deepEqual(lines(opened), [], 'it goes with its cause');
   const none = { activeLead: null, pullRequests: null, decisions: null, autonomy: null, roomNotices: [{ text, next }] } as unknown as Partial<Snapshot>;
-  assert.deepEqual(lines(await openPage({ fallbackMode: true, leads: [], ...none })), [`${text}NEXT: ${next}`]);
+  assert.deepEqual(lines(await openPage({ fallbackMode: true, leads: [], ...none })), [`${text}${next}`]);
   const two = [LEAD, `77d0be41${LEAD.slice(8)}`].map(lead => ({ lead, title: 'Tide tables', updatedAt: 0 }));
-  assert.deepEqual(lines(await openPage({ fallbackMode: true, leads: two, ...none })), [`${text}NEXT: ${next}`]);
+  assert.deepEqual(lines(await openPage({ fallbackMode: true, leads: two, ...none })), [`${text}${next}`]);
 });
 
 // --- whose panel it is ---
@@ -1228,6 +1261,41 @@ test('C5: a card shows what its member does, and a failed one is never folded aw
   // GRIM-182: a restart of the app loses a Claude Code lead's members too.
   await press('e');
   assert.match(seen(), /This session lost its lead when the app or the service restarted\./);
+});
+
+// Holds brigade-panel C231.
+test('GRIM-866: a session that waits for a permission has the hourglass, says so, and is not counted as working; the heading counts the failed', async () => {
+  const cards = [
+    card('asks', { word: 'working', member: member('asks', { state: 'waiting' }) }), card('busy', { word: 'working', member: member('busy', { state: 'working' }) }),
+    card('broke', { word: 'working', member: member('broke', { state: 'failed', isLive: false }) }), card('rests'),
+  ];
+  const { root, seen } = await openPage({ cards });
+  assert.match(seen(), /Working and idle4 · 1 working · 1 failed/);
+  assert.ok(seen().indexOf('busy') < seen().indexOf('asks'), 'the one at work is drawn first');
+  assert.match(seen(), /waits for a permission/);
+  assert.doesNotMatch(seen(), /working, waits/);
+  const signOf = (title: string) => root.querySelectorAll('.card').find((node: any) => node.textContent.includes(title)).querySelector('.dial').querySelectorAll('path').at(-1).getAttribute('d');
+  const waits = await openPage({ cards: [card('checks', { waitsOn: 'CI' })] });
+  assert.equal(signOf('asks'), waits.root.querySelector('.dial').querySelectorAll('path').at(-1).getAttribute('d'), 'the sign of one that waits on CI');
+  assert.notEqual(signOf('busy'), signOf('asks'));
+});
+
+// Holds brigade-panel C230.
+test('GRIM-866: the number that waits on you stands beside a narrow chat\'s way back, in the two-column line and in the title of the tab', async () => {
+  const { tools, kept } = writer(wrote('One.'));
+  const todos = ['Look', 'Say which'].map((text, n) => ({ id: `t${n}`, text, isDone: false }));
+  const narrow = await openPage({ cards: [writes('tide-tables', kept)], todos }, { tools });
+  assert.equal(narrow.page.title, '(2) Brigade');
+  await chatWith(narrow, 'tide-tables');
+  assert.equal(narrow.find('chat-back').textContent, '2');
+  assert.equal(narrow.find('chat-back').getAttribute('aria-label'), 'All sessions, 2 waiting on you');
+  narrow.snapshot.todos = [];
+  await narrow.passed(2500);
+  assert.equal(narrow.page.title, 'Brigade');
+  assert.deepEqual([narrow.find('chat-back').textContent, narrow.find('chat-back').getAttribute('aria-label')], ['', 'All sessions']);
+  const two = await openPage({ todos });
+  await two.resize(1000);
+  assert.equal(two.root.querySelector('.tab-line').querySelector('.strong').textContent, 'Sessions2');
 });
 
 test('C5: Working and idle draws its working cards first and says how many work (GRIM-530)', async () => {
@@ -1613,7 +1681,7 @@ test('GRIM-863: recent Codex and Antigravity chats stand under the open ones wit
   assert.doesNotMatch(seen(), /With grimoire in Antigravity/);
   snapshot.recentFrom = { codex: 'failed' };
   await passed(2500);
-  assert.match(seen(), /Brigade could not read Codex's chats\. NEXT: Open Codex/);
+  assert.match(seen(), /Brigade could not read Codex's chats\. Open Codex/);
   snapshot.recentFrom = {};
   await passed(2500);
   assert.doesNotMatch(seen(), /Recent in Codex/);
@@ -1653,9 +1721,9 @@ test('GRIM-859: a row says how its press stands, and gives the button back where
   const [row] = snapshot.otherChats!;
   for (const [ask, says, hasButton] of [
     ['taken', 'It leads once its current work is done. If that chat waits for an answer from you, give it there.', false],
-    ['silent', 'That chat did not answer, so nothing changed. NEXT: Press again, or type /head-chef in that chat.', true],
-    ['failed', 'That chat could not load head-chef. NEXT: Type /head-chef in that chat.', true],
-    ['unseen', "That chat loaded head-chef, but Brigade can't show it yet. NEXT: Type /brigade in that chat.", true],
+    ['silent', 'That chat did not answer, so nothing changed. Press again, or type /head-chef in that chat.', true],
+    ['failed', 'That chat could not load head-chef. Type /head-chef in that chat.', true],
+    ['unseen', "That chat loaded head-chef, but Brigade can't show it yet. Type /brigade in that chat.", true],
   ] as const) {
     row!.ask = ask;
     await passed(2500);
@@ -1676,7 +1744,7 @@ test('GRIM-859: a row says how its press stands, and gives the button back where
   };
   await press('Make untitled chat in recipes a lead');
   await passed(1000);
-  assert.match(seen(), /That chat has closed\.\s*NEXT: Pick another one, or open it again\./);
+  assert.match(seen(), /That chat has closed\. Pick another one, or open it again\./);
   await passed(12_000);
   assert.doesNotMatch(seen(), /That chat has closed/, 'no row is left that it could be about');
   // Another page made this one a lead before the press here arrived.
@@ -1725,7 +1793,7 @@ test('GRIM-859: with no lead the open chats are listed, one lead that is there f
   assert.match(read.seen(), /^Which lead\?Leading nowTide tables/);
 });
 
-const STARTS = 'It opens in a terminal window on the computer that runs Brigade. Closing that window ends it. Remote Control is on: its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.';
+const STARTS = "It opens in a terminal window on the computer that runs Brigade. Closing that window ends it. Claude's Remote Control is on: its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.";
 /** The list with the form of a new head chef open. */
 async function openStart(tools: object = {}) {
   const opened = await openInBrowser({ leads: [LIVE[0]!, LIVE[1]!], otherChats: [] });
@@ -1769,7 +1837,7 @@ test('GRIM-859: the form of a new head chef says where it opens and who can read
 // Holds brigade-panel C212, brigade-panel C218.
 test('GRIM-859: with no folder, or no Claude Code that can start, the form says so and has no Start', async () => {
   for (const [answer, says] of [
-    [{ folders: [] }, 'No folder yet. NEXT: Open Claude Code in the folder once, and it shows here.'],
+    [{ folders: [] }, 'No folder yet. Open Claude Code in the folder once, and it shows here.'],
     [NEW_LEAD_REFUSALS.claudeOld, NEW_LEAD_REFUSALS.claudeOld],
   ] as const) {
     const { seen, root } = await openStart({ panel_lead_folders: () => answer });
@@ -1840,11 +1908,11 @@ test('GRIM-859: the command stays while an older window is told of, also with a 
 test('GRIM-859: every page says how the window stands, and one that saw it open says when the service started again', async () => {
   const { snapshot, seen, passed, press, page } = await openInBrowser({ leads: [LIVE[0]!, LIVE[1]!], otherChats: [] });
   await press('Change');
-  const lost = 'Brigade started again, so that window does not lead. NEXT: Press Make lead beside it in the list, then tell it what to lead.';
+  const lost = 'Brigade started again, so that window does not lead. Press Make lead beside it in the list, then tell it what to lead.';
   const states = [
     ['open', 'The window is open. It leads once head-chef has loaded.'],
-    ['late', 'The window is open, but it does not lead yet. NEXT: In that window, answer what it asks, then type /head-chef and what it should lead.'],
-    ['closed', 'The window has closed, so no head chef started. NEXT: Start it again.'],
+    ['late', 'The window is open, but it does not lead yet. In that window, answer what it asks, then type /head-chef and what it should lead.'],
+    ['closed', 'The window has closed, so no head chef started. Start it again.'],
   ] as const;
   for (const [state, says] of states) {
     snapshot.startingLead = { state };
@@ -1869,7 +1937,7 @@ test('GRIM-859: every page says how the window stands, and one that saw it open 
   assert.ok(!seen().startsWith('Which lead?'));
 });
 
-// Holds brigade-panel C120.
+// Holds brigade-panel C120, brigade-panel C234.
 test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off while the call runs, and keeps its text when a send is refused', async () => {
   const { kept, tools } = writer(wrote('Ready.'));
   const opened = await openPage({ cards: [writes('tide-tables', kept)] }, { tools: { ...tools, panel_send_member: () => ({ said: 'delivered' }) } });
@@ -1911,7 +1979,10 @@ test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off whil
   await opened.passed(2500);
   await press('chat-send');
   assert.equal(box().value, 'Second', 'a refused text stays');
-  assert.match(seen(), /Refused: ended: tide-tables has ended\./);
+  assert.match(seen(), /Refused: ended: tide-tables has ended\. start another/, 'the next step reads as a sentence');
+  assert.doesNotMatch(seen(), /NEXT/);
+  await opened.passed(100);
+  assert.match(page.getElementById('live').textContent, /tide-tables has ended\. start another/, 'and is said as one');
   assert.equal(isOff('chat-send'), false);
 });
 
@@ -2135,19 +2206,27 @@ const plan = (more: Partial<ViewPlan> = {}): ViewPlan => {
   return { harness: 'claude', name: 'Claude', isOpen: false, readAt: now, hours: { percent: 18, resetsAt: now + 3.75 * HOUR }, week: { percent: 32.4, resetsAt: now + 100 * HOUR }, ...more };
 };
 
-test('GRIM-240: the browser opens each Antigravity quota group separately', async () => {
+// Holds brigade-panel C235.
+test('GRIM-866 U1: Antigravity\'s quota groups share one button with the fullest limit of both, and one press opens and closes the two', async () => {
   const usage = [
     plan({ key: 'antigravity-gemini', harness: 'antigravity', name: 'Gemini' }),
-    plan({ key: 'antigravity-claude-gpt', harness: 'antigravity', name: 'Claude and GPT', hours: { percent: 0 } }),
+    plan({ key: 'antigravity-claude-gpt', harness: 'antigravity', name: 'Claude and GPT', week: { percent: 61, resetsAt: Date.parse('2026-12-03T14:20:00Z') + 100 * HOUR }, hours: { percent: 0 } }),
+    plan(),
   ];
-  const { root, press, passed } = await openPage({ usage }, { answers: () => undefined });
-  await press('Claude and GPTweek 32%');
+  const { root, page, press, passed } = await openPage({ usage }, { answers: () => undefined });
+  const closed = () => root.querySelectorAll('.plan').map((node: any) => node.textContent);
+  assert.deepEqual(closed(), ['Antigravityweek 61%', 'Claudeweek 32%'], 'the group that is used the most speaks for both');
+  await press('Antigravityweek 61%');
   await passed(2500);
-  assert.deepEqual(root.querySelectorAll('.plan-open').map((node: any) => node.querySelector('button').getAttribute('id')), ['plan-antigravity-claude-gpt']);
-  assert.deepEqual(root.querySelectorAll('.plan').map((node: any) => node.getAttribute('id')), ['plan-antigravity-gemini'], 'an opened one leaves the line of buttons');
-  assert.match(root.querySelector('.plan-open').textContent, /Weekon pace for 80%32%resets in 4d5 hours0%starts on use$/);
-  assert.equal(root.querySelectorAll('.ahead').length, 1);
-  assert.equal(root.querySelectorAll('.mark').length, 1, 'a window that starts on use has no time mark');
+  assert.deepEqual(closed(), ['Claudeweek 32%'], 'an opened one leaves the line of buttons');
+  const opened = root.querySelectorAll('.plan-open');
+  assert.deepEqual(opened.map((node: any) => node.querySelector('button').textContent), ['Antigravity: Gemini', 'Antigravity: Claude and GPT']);
+  assert.match(opened[1].textContent, /Week.*61%resets in 4d5 hours0%starts on use$/);
+  assert.equal(opened[1].querySelectorAll('.mark').length, 1, 'a window that starts on use has no time mark');
+  assert.equal(page.activeElement.textContent, 'Antigravity: Gemini', 'the focus is on a button that closes them');
+  await press('Antigravity: Claude and GPT');
+  assert.deepEqual(closed(), ['Antigravityweek 61%', 'Claudeweek 32%'], 'either name closes both');
+  assert.equal(page.activeElement.textContent, 'Antigravityweek 61%');
 });
 
 // Holds brigade-panel C180.
@@ -2400,7 +2479,51 @@ test('C185: an answered question in History shows its answer also when that answ
   const { press, seen } = await openPage({ ...full(), decisions: { ...full().decisions!, history: [asked] } });
   await press('tab-decisions');
   await press('History1');
-  assert.match(seen(), /Asked you: Only theirs/);
+  assert.match(seen(), /Which tide table\? \(unread\).*Answered: Only theirsThe lead asked you/);
+  await press('history-k1');
+  assert.match(seen(), /Answered: Only theirs/, 'opened too');
+});
+
+// Holds brigade-panel C233.
+test('GRIM-866: a row of History has the question as its title and the pick under it, and says each thing once when it is opened', async () => {
+  const level = { ...LOGGED, key: 'k2', id: '2', source: 'owner', question: '', options: [], pick: 'Auto', why: '' };
+  const { press, root, find } = await openPage({ ...full(), decisions: { ...full().decisions!, flagged: [], history: [LOGGED, level] } });
+  await press('tab-decisions');
+  await press('History1');
+  const rows = () => root.querySelectorAll('.entry').map((node: any) => node.textContent);
+  assert.match(rows()[0], /^Which tide table\? \(unread\).*aThe lead's own pickHAR-33$/);
+  assert.match(rows()[1], /^Auto.*The level, set by you/);
+  await press('history-k1');
+  assert.deepEqual(['Which tide table?', "The lead's own pick", 'HAR-33'].map(text => rows()[0].split(text).length - 1), [1, 1, 1]);
+  assert.match(rows()[0], /a \(picked\)/);
+  assert.equal(find('Unflag'), undefined);
+  await press('history-k2');
+  assert.equal(root.querySelectorAll('.entry').at(-1).querySelectorAll('button').length, 1, 'a level that was set has no Flag');
+});
+
+// Holds brigade-panel C233.
+test('GRIM-866: an opened row of History can be flagged, also once it was read, and then taken back', async () => {
+  const read = { ...LOGGED, mark: 'read' as const };
+  const { app, root, press, passed, snapshot, callsOf, page } = await openPage({ ...full(), decisions: { ...full().decisions!, toReview: null, flagged: [], history: [read] } });
+  app.tools.panel_mark_decision = ({ action }: { action: string }) => {
+    snapshot.decisions = { ...snapshot.decisions!, history: [{ ...LOGGED, mark: action === 'flag' ? 'flagged' : 'unflagged' }] };
+    return { isMarked: true };
+  };
+  await press('tab-decisions');
+  await press('History1');
+  await press('history-k1');
+  const mark = app.tools.panel_mark_decision;
+  app.tools.panel_mark_decision = () => 'The marks file is full.';
+  await press('Flag');
+  assert.match(root.querySelector('.entry').textContent, /Flag.*The marks file is full\./, 'a refusal stands in the row, beside the button');
+  app.tools.panel_mark_decision = mark;
+  await passed(2500);
+  await press('Flag');
+  await passed(1000);
+  assert.equal(page.getElementById('live').textContent, 'Flagged.');
+  await press('Unflag');
+  await passed(1000);
+  assert.deepEqual(callsOf('panel_mark_decision').map(({ action, ids }: { action: string; ids: string[] }) => [action, ids]), [['flag', ['k1']], ['flag', ['k1']], ['unflag', ['k1']]]);
 });
 
 test('claim 16: in Codex every control of the panel can be pressed from the first moment', async () => {
@@ -2622,7 +2745,7 @@ test("GRIM-767: a page in Claude's chat that no service answers says how to get 
 test("GRIM-767: beside Claude's chat the page is whole, asks at most every 5 seconds, tells the chat nothing and has no phone room", async () => {
   const { app, seen, find, passed, asked, callsOf } = await inClaude('fullscreen');
   assert.match(seen(), /tide-tables asks for permission/);
-  assert.equal(find('Phone room'), undefined);
+  assert.equal(find('Remote'), undefined);
   assert.equal(asked(), 1);
   await passed(4900);
   assert.equal(asked(), 1);
@@ -2987,7 +3110,7 @@ test('Open in browser: the app\'s page has the button where the service can open
 test('S4.1 and S4.2: in a browser the page signs in, starts on the lead that asked, and lists the leads with their apps', async () => {
   const { app, root, seen, find, press } = await openInBrowser();
   assert.deepEqual(app.posts.slice(0, 2).map(({ path, token, body }: any) => [path, token, body.code ?? body.inputs.lead]), [['/sign-in', undefined, 'the-code'], ['/call', 'Bearer the-token', LEAD]]);
-  assert.match(seen(), /^Tide tablesAntigravity · harbourChangePhone room/);
+  assert.match(seen(), /^Tide tablesAntigravity · harbourChangeRemote/);
   assert.equal(find('Sign out'), undefined);
   await press('Change');
   assert.match(seen(), /^Which lead\?/);
@@ -3210,9 +3333,9 @@ const linkIn = (pop: any) => pop.querySelectorAll('.address')[0].kids[0].value;
 test('GRIM-680: the room is switched from the page in the browser through a call of its own, and nothing of it is asked before the popup opens', async () => {
   const { app, page, press } = await openInBrowser({}, undefined, { tools: { panel_room: ({ isOn = false }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }) } });
   assert.ok(!app.calls.some(({ tool }: any) => tool === 'panel_room'));
-  await press('Phone room');
+  await press('Remote');
   const pop = page.getElementById('multiplayer');
-  assert.match(pop.textContent, /^Phone roomAnyone with the link can join and do everything you can, commands on the computer included\./);
+  assert.match(pop.textContent, /^RemoteAnyone with the link can join and do everything you can, commands on the computer included\./);
   assert.doesNotMatch(pop.textContent, /Group rooms|Open Voice/);
   pop.querySelectorAll('.switch')[0].onclick({});
   await settle();
@@ -3228,8 +3351,8 @@ test('GRIM-680: the room is switched from the page in the browser through a call
 test('GRIM-789: in an app the popup says where to renew a certificate that has ended', async () => {
   const { app, page, press } = await openPage();
   app.tools.panel_room = () => ({ isOn: true, why: 'expired', steers: true, joined: [] });
-  await press('Phone room');
-  assert.match(page.getElementById('multiplayer').textContent, /^Phone roomNobody can join\. The certificate has ended\.Open this page in your browser to renew it\./);
+  await press('Remote');
+  assert.match(page.getElementById('multiplayer').textContent, /^RemoteNobody can join\. The certificate has ended\.Open this page in your browser to renew it\./);
 });
 
 // Holds incantation C193, brigade-panel C200.
@@ -3237,13 +3360,13 @@ test('GRIM-856, GRIM-505: the Brigade page\'s popup shows that its switch works,
   const answer = Promise.withResolvers<object>();
   const { app, page, press } = await openPage();
   app.tools.panel_room = ({ isOn }: { isOn?: boolean }) => (isOn ? answer.promise : { isOn: false, steers: true, joined: [] });
-  await press('Phone room');
+  await press('Remote');
   const pop = page.getElementById('multiplayer');
   const toggle = pop.all().find((node: any) => node.getAttribute('role') === 'switch');
   toggle.onclick({});
   await settle();
   assert.equal(toggle.getAttribute('aria-busy'), 'true');
-  assert.match(pop.textContent, /^Phone roomTurning on/);
+  assert.match(pop.textContent, /^RemoteTurning on/);
   answer.resolve({ isOn: true, steers: true, joined: [] });
   await settle();
   assert.equal(toggle.getAttribute('aria-busy'), null);
@@ -3258,7 +3381,7 @@ test('GRIM-856, GRIM-505: the Brigade page\'s popup shows that its switch works,
 // Holds brigade-panel C172.
 test('GRIM-712: a page in the Browser pane switches the room as one in the browser does', async () => {
   const { page, press, callsOf } = await openInBrowser({ inPane: true }, undefined, { tools: { panel_room: ({ isOn = false }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }) } });
-  await press('Phone room');
+  await press('Remote');
   const pop = page.getElementById('multiplayer');
   pop.querySelectorAll('.switch')[0].onclick({});
   await settle();
@@ -3273,7 +3396,7 @@ test("GRIM-712, GRIM-724: the app's page switches the room, and shows the QR cod
       panel_room: ({ isOn = false }: { isOn?: boolean }) => ({ isOn, steers: true, joined: [], ...(isOn ? { link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' } : {}) }),
     } });
     assert.equal(callsOf('panel_room').length, 0, 'nothing is asked before the popup opens');
-    await press('Phone room');
+    await press('Remote');
     const pop = page.getElementById('multiplayer');
     pop.querySelectorAll('.switch')[0].onclick({});
     await settle();
@@ -3288,7 +3411,7 @@ test("GRIM-712, GRIM-724: the app's page switches the room, and shows the QR cod
 test('GRIM-724: Copy puts the link that joins on the Brigade page in the clipboard', async () => {
   const copied: string[] = [];
   const { page, press } = await openInBrowser({}, undefined, { copied, tools: { panel_room: () => ({ isOn: true, steers: true, joined: [], link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH' }) } });
-  await press('Phone room');
+  await press('Remote');
   page.getElementById('multiplayer').querySelectorAll('button').find((node: any) => node.textContent === 'Copy').onclick({});
   await settle();
   assert.deepEqual(copied, ['https://192.168.1.23:47613/brigade#join=ABCD-EFGH']);
@@ -3333,7 +3456,7 @@ async function openOnPhone({ kept = new Map(), hash = '', answers }: { kept?: Ma
     for (const act of stored) act({ key: 'key' });
     await settle();
   };
-  return { ...opened, posts, kept, form, join, joinElsewhere, loads };
+  return { ...opened, snapshot, posts, kept, form, join, joinElsewhere, loads };
 }
 const OUT = /^This phone is out of the room\./;
 const STALE = /The service does not answer\. The panel keeps trying\./;
@@ -3352,7 +3475,7 @@ test('GRIM-680: a phone joins before anything is asked, keeps its key, and sends
   assert.equal(phone.kept.get('key'), 'the-key');
   assert.equal(phone.form(), undefined);
   assert.match(phone.seen(), /Tide tables/);
-  assert.match(phone.seen(), /Phone room/);
+  assert.match(phone.seen(), /Remote/);
   assert.doesNotMatch(phone.seen(), /Sign out/);
 });
 
@@ -3471,9 +3594,9 @@ test('GRIM-712: a phone whose computer is silent or out of reach says so, keeps 
 test('GRIM-724: a phone\'s Brigade page has the computer\'s popup, whose off ends this phone\'s page too', async () => {
   const room = { isOn: true, steers: true, controls: true, link: `${ORIGIN}/`, code: 'WXYZ-2345', joined: [{ person: 'Maya', phone: 'Pixel', ref: '0123456789abcdef', mark: 'a1b2' }] };
   const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: (_, { tool, inputs }) => (tool !== 'panel_room' ? undefined : { body: { data: inputs.isOn === false ? { isOn: false, steers: true, controls: true, joined: [] } : room } }) });
-  await phone.press('Phone room');
+  await phone.press('Remote');
   const pop = phone.page.getElementById('multiplayer');
-  assert.match(pop.textContent, /^Phone roomTurning it off disconnects this phone too\.Open VoiceJoined1/);
+  assert.match(pop.textContent, /^RemoteTurning it off disconnects this phone too\.Open VoiceJoined1/);
   const [way] = pop.querySelectorAll('.way');
   assert.deepEqual([way.textContent, way.getAttribute('href')], ['Open Voice', '/voice']);
   for (const part of ['share', 'about']) phone.page.getElementById(`multiplayer-${part}`).onclick({});
@@ -3491,10 +3614,10 @@ test('GRIM-680: the page names the guest who set the level, under Autonomy and i
   const guest = '"Maya" on "Pixel" (phone 3f2a)';
   const entry = { ...LOGGED, source: 'owner', guest };
   const { seen, press } = await openPage({ ...full(), decisions: { ...full().decisions!, flagged: [], history: [entry] }, autonomy: { level: 2, setAt: 1, guest } });
-  assert.ok(seen().includes(`Set by someone who joined the phone room, ${guest}.`));
+  assert.ok(seen().includes(`Set by someone who joined over Remote, ${guest}.`));
   await press('tab-decisions');
   await press('History1');
-  assert.ok(seen().includes(`The level, set by someone who joined the phone room, ${guest}`));
+  assert.ok(seen().includes(`The level, set by someone who joined over Remote, ${guest}`));
   assert.ok(!seen().includes('The level, set by you'));
   assert.doesNotMatch((await openPage()).seen(), /Set by someone who joined/);
 });
@@ -3890,19 +4013,19 @@ async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: numbe
   }
 }
 
-test('F7: in Chrome nothing scrolls sideways from 300 px up with four plans, two of them opened, with and without warnings', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
+test('F7: in Chrome nothing scrolls sideways from 300 px up with three apps, two of them opened, with and without warnings', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [300, 320, 339, 340, 360, 380, 400, 420, 900, 1440];
   const one = (key: string, harness: string, name: string, percent: number): ViewPlan => ({ key, harness, name, isOpen: false, readAt: Date.now(), week: { percent, resetsAt: Date.now() + 4 * 24 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } });
   for (const high of [32, 93]) {
     const usage = [one('claude', 'claude', 'Claude', high), one('gemini', 'antigravity', 'Gemini', 41), one('other', 'antigravity', 'Claude and GPT', high), one('codex', 'codex', 'Codex', 12)];
     const measured = await measure(t, snapshotOf({ usage }), widths, '.plan', () => {
-      for (const key of ['other', 'codex']) document.getElementById(`plan-${key}`)!.click();
+      for (const key of ['antigravity', 'codex']) document.getElementById(`plan-${key}`)!.click();
       const { scrollWidth, clientWidth } = document.scrollingElement!;
       const ends = [...document.querySelectorAll('.plan, .plan-open')].map(plan => plan.getBoundingClientRect().right);
       return { plans: ends.length, opened: document.querySelectorAll('.plan-open').length, over: Math.max(scrollWidth, ...ends) > clientWidth };
     });
-    assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { plans: 4, opened: 2, over: false }])), `the fullest limit at ${high}%`);
+    assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { plans: 4, opened: 3, over: false }])), `the fullest limit at ${high}%`);
   }
 });
 
@@ -3918,7 +4041,7 @@ test('GRIM-685 F7: in Chrome the opened plans never scroll sideways and cut no f
     one('codex', 'codex', 'Codex', { percent: 93, resetsAt: now + 95.5 * HOUR }, { percent: 24, resetsAt: now + 2.4 * HOUR }),
   ];
   const measured = await measure(t, snapshotOf({ usage }), widths, '.plan', () => {
-    for (const plan of ['claude', 'other', 'codex']) document.getElementById(`plan-${plan}`)!.click();
+    for (const plan of ['claude', 'antigravity', 'codex']) document.getElementById(`plan-${plan}`)!.click();
     const plans = document.querySelector('.plans');
     const boxOf = (node: Element) => node.getBoundingClientRect();
     const rows = [...document.querySelectorAll('.limit')];
@@ -4204,6 +4327,31 @@ test('GRIM-790: in Chrome with touch a card\'s title and work stand beside its d
   assert.deepEqual(measured, sameAt(widths, { isPair: true, isEven: true, heights: 44, isPillFree: true }));
 });
 
+// Holds brigade-panel C236.
+test('GRIM-866 X8: in Chrome with touch a press reaches 44 px around a box, a link and a pull request, and with a mouse they stay as they were', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [320, 360, 1440];
+  const pulls = [{ repo: 'acme/harbour', number: '7', state: 'open' }];
+  // A card's pull request has its address from its row here.
+  const pullRequests = { open: [{ ...pulls[0], title: 'Tide 7', cardTitle: 'crane-hours', url: 'https://github.com/acme/harbour/pull/7' }], draft: [], merged: [], closed: [] };
+  const todos = [{ id: 't1', text: 'Look', session: 'berth-planner', label: 'HAR-1', url: 'https://linear.app/acme/issue/HAR-1', isDone: false }];
+  const snapshot = { ...movable({ todos }), pullRequests, cards: [...movable().cards.map(card => ({ ...card, pulls })), card('broke', { word: 'working', member: member('broke', { state: 'failed', isLive: false }) })] } as Snapshot;
+  const probe = () => {
+    const reach = (selector: string) => {
+      const node = document.querySelector(selector)!;
+      node.scrollIntoView({ block: 'center' });
+      const { left, top, width, height } = node.getBoundingClientRect();
+      const hits = (across: number, down: number) => Array.from({ length: 80 }, (_, i) => document.elementFromPoint(left + width / 2 + across * (i - 40), top + height / 2 + down * (i - 40))).filter(hit => hit !== null && node.contains(hit)).length;
+      return Math.min(hits(1, 0), hits(0, 1)) >= 44;
+    };
+    return Object.fromEntries(['.todo .box', '.todo a', '.card .pill a', '.quit'].map(selector => [selector, reach(selector)]));
+  };
+  for (const touch of [true, false]) {
+    const measured = await measure(t, snapshot, widths, `${touch ? '.touch' : 'body:not(.touch)'} .card .pill a`, probe, [], { deviceCapabilities: { touch } });
+    assert.deepEqual(measured, sameAt(widths, { '.todo .box': touch, '.todo a': touch, '.card .pill a': touch, '.quit': touch }));
+  }
+});
+
 // Holds brigade-panel C188.
 test('GRIM-846: in Chrome on a phone on its side the message box stands over Autonomy from the start, alone at the foot while someone writes, and over Autonomy again after', NEEDS_CHROME, async () => {
   assert.ok(chrome, 'the runner has a Chrome');
@@ -4216,10 +4364,13 @@ test('GRIM-846: in Chrome on a phone on its side the message box stands over Aut
       await until(() => document.querySelector('form.join'));
       press('Join');
       await until(() => document.querySelector('.name'));
+      document.getElementById('autonomy')!.click();
       document.querySelector<HTMLElement>('.name')!.click();
       await until(() => document.getElementById('chat-box') ?? document.querySelector('[id^=chat-open-]'));
       if (!document.getElementById('chat-box')) document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
       await until(() => document.getElementById('chat-box'));
+      // The part slides open for a moment.
+      await until(() => document.querySelector('footer')!.getAnimations({ subtree: true }).length === 0);
       const box = () => document.getElementById('chat-box') as HTMLTextAreaElement;
       const at = () => {
         const foot = document.querySelector('footer')!;
@@ -4256,7 +4407,7 @@ test('GRIM-846: in Chrome on a phone the phone room\'s popup on the Brigade page
     press('Join');
     await until(() => document.querySelector('.name'));
     await until(() => document.getElementById('multiplayer-button'));
-    press('Phone room');
+    press('Remote');
     const pop = document.getElementById('multiplayer')!;
     await until(() => pop.textContent!.includes('Share this room'));
     press('Share this room');
@@ -4281,12 +4432,13 @@ test('GRIM-845: in Chrome every text field of the Brigade page on a phone has te
     press('Join');
     await until(() => document.querySelector('.name'));
     await until(() => document.getElementById('multiplayer-button'));
-    press('Phone room');
+    press('Remote');
     await until(() => document.getElementById('multiplayer')!.textContent!.includes('Share this room'));
     press('Share this room');
     await until(() => document.querySelector('#multiplayer .find'));
     const atRoom = fields();
     document.getElementById('multiplayer')!.hidePopover();
+    document.getElementById('autonomy')!.click();
     press('Add a goal');
     await until(() => document.getElementById('goal'));
     const atGoal = fields();

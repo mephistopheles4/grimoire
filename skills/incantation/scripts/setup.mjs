@@ -32,7 +32,7 @@ import { DEFAULT_NAME, SETTINGS_DEFAULTS, SETTINGS_KEYS, hearingOf, cleanCueText
 
 // A refusal says what failed, then on a NEXT line what to do instead (AGENTS.md, "Refusals").
 export const LINES = {
-  phoneOff: 'setup: multiplayer is off, or nothing listens.\nNEXT: Type /incantation phone on.',
+  phoneOff: 'setup: Remote is off, or nothing listens.\nNEXT: Type /incantation phone on.',
   phoneAway: 'The room is open over Tailscale. Type /incantation phone link to see its link.',
   usage: `usage: setup.mjs devices | profiles | choose <index> <stamp> <profile id> [parakeet | cohere] | runtime plan | install | verify [parakeet | cohere] | runtime plan | add | remove <${ADDABLE.map(language => language.id).join(' | ')}> | name [<8 hex>] | settings --stdin | preview --stdin | wizard <act> | phone-link\nNEXT: Run it again as the usage line above shows.`,
   recorder: 'setup: ffmpeg was not found on an absolute PATH entry outside this folder.\nNEXT: See README step 1.',

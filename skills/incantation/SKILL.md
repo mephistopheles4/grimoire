@@ -137,7 +137,7 @@ steps for each line:
    only. Speak only through the listener: nothing else touches this computer's speaker
    or mic, and the listener speaks only the lines it is handed. When the
    chat's page in a browser holds the mic, it plays the line the listener hands it.
-   While multiplayer is on, each phone in the room with **Sound** on plays your lines
+   While Remote is on, each phone in the room with **Sound** on plays your lines
    and the voices of everyone else there, the person at this computer included while an
    echo canceller runs on their mic. The listener hears the phones' mics too. While a line
    plays it turns other programs' sound down a little, then puts it back.
@@ -252,7 +252,7 @@ listener needed. Show its line; it holds from the next line.
 In Claude Code, asked for the address to open on a phone, give the room's plain address in chat: from
 the last reply that holds it, or from `node <skill base>/scripts/setup.mjs phone-link`, which only
 reads. Say that typing `/incantation phone link` gives the link that joins. Never ask for or repeat that link or its
-code. With multiplayer off, show the line it prints.
+code. With Remote off, show the line it prints.
 
 ## Stop
 

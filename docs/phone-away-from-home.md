@@ -29,7 +29,7 @@ At home nothing changes. The link for your home network, or for your own VPN int
 
 ## Before you start
 
-- **Whoever joins the room can do everything you can,** commands on your computer included. The code in the popup is what lets a phone join, so
+- **Whoever joins can do everything you can,** commands on your computer included. **Remote** opens a room on your computer, and the code in its popup is what lets a phone join, so
   show it only to people you trust that far.
 - **Your computer's name in Tailscale becomes public for good,** and your network's name with it. Tailscale writes both into
   [a public list of certificates](https://tailscale.com/kb/1153/enabling-https), and nobody can take them out. The names let nobody in.
@@ -43,7 +43,7 @@ You do this once.
    same account on both. On a Mac, Tailscale [recommends](https://tailscale.com/docs/install/mac) the app from its own site over the one from the App Store.
 2. **Look at your computer's name** under **Machines** on [Tailscale's site](https://login.tailscale.com/admin/machines). Step 4 makes it public. If it
    says something you want to keep private, [rename the computer](https://tailscale.com/kb/1098/machine-names) first.
-3. **On the computer, open the [Brigade page](brigade-page.md#the-brigade-page) in your browser.** In Claude Code, type `/brigade browser`. Press **Phone room**
+3. **On the computer, open the [Brigade page](brigade-page.md#the-brigade-page) in your browser.** In Claude Code, type `/brigade browser`. Press **Remote**
    and turn the room on. The voice page has the same popup, behind its QR button.
 4. **Press Use away from home.** The popup shows the name. Press **Use this name** if you agree.
 5. **If Tailscale asks for an OK,** the popup shows a link to Tailscale's own page. Press **Enable** there and come back.
@@ -56,7 +56,7 @@ The phone stays joined until you press **Remove** in its row, or until it goes u
 once more over Tailscale, because its browser sees a new address. It then has two rows in the popup,
 such as "Pixel 8, over Tailscale" and "Pixel 8, at home". While every phone came over Tailscale, the rows don't say so.
 
-You can also [put Brigade on the phone's home screen](../skills/incantation/README.md#multiplayer-voice). With this link the phone should
+You can also [put Brigade on the phone's home screen](../skills/incantation/README.md#remote). With this link the phone should
 offer to install it as an app.
 
 ## Each time you use it
@@ -66,7 +66,7 @@ offer to install it as an app.
 - **Leave the computer awake,** with the room on and a chat open. Brigade ends ten minutes after the last chat closes.
 - **Never go past a certificate warning on this link.** It should never show one. If one comes, close the page and turn Tailscale on.
 
-You can also ask for the link from anywhere in a Claude Code chat that you have open on your phone through Remote Control, Claude Code's own way to
+You can also ask for the link from anywhere in a Claude Code chat that you have open on your phone through Claude's Remote Control, Claude Code's own way to
 follow a chat from another device. Type `/incantation phone link` for the voice page, or `/brigade` for the Brigade page. The link is then in the chat, so your model's
 provider and claude.ai get it.
 
@@ -174,7 +174,7 @@ A lost, unlocked phone that joined can reach Brigade from anywhere until you rem
 
 - **On a Brigade or voice page,** press **Remove** in each of its rows in the popup. A phone that joined at home and over Tailscale has two. Remove any row
   you don't know too.
-- **From any browser,** in a Claude Code chat through Remote Control: type `/incantation phones`, then
+- **From any browser,** in a Claude Code chat through Claude's Remote Control: type `/incantation phones`, then
   `/incantation phone disconnect <number>` for each of its rows. Type `/incantation phones` again in between, since the numbers change.
 
 [Removing the phone on Tailscale's site](https://tailscale.com/docs/features/access-control/device-management/how-to/remove) is worth doing
@@ -182,7 +182,7 @@ too, but it isn't enough: somebody who signs in to Tailscale again on that phone
 
 ## Rename the computer
 
-1. Turn the phone room off.
+1. Turn the room off.
 2. [Rename the computer](https://tailscale.com/kb/1098/machine-names) on Tailscale's site.
 3. Turn the room on and open the popup. It asks about the new name, because that becomes public too.
 4. Press **Remove** on each phone that came over Tailscale, then join again on it. On Windows a row that says "at home" stays good.
