@@ -285,6 +285,7 @@ header > .text-button { margin-left: calc(var(--side) - 6px); }
 .chat-head :is(h2, h3) { font-size: 14px; }
 .chat-head .icon-button:hover { background: var(--said); }
 .chat-head .icon-button:first-child { margin: 0 -4px 0 -8px; }
+#chat-back:has(.badge) { grid-auto-flow: column; width: auto; margin-right: 0; padding-left: 8px; }
 .chat-head .icon-button:last-child { margin-right: -6px; }
 .chat-head .halt { min-height: var(--tall); padding-inline: 8px; color: var(--bad); }
 .chat-head .halt:hover { background: var(--bad-bg); }
@@ -477,7 +478,7 @@ header > .text-button { margin-left: calc(var(--side) - 6px); }
   .rows > .card.picked:first-child { padding-top: 8px; }
   /* The list's title stands on the tabs' line, over its own column. */
   .tab-line { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0 32px; align-items: center; padding: 0 var(--side); }
-  .tab-line > .strong { font-size: 14px; }
+  .tab-line > .strong { display: flex; align-items: center; gap: 6px; font-size: 14px; }
   .tab-line .tabs { padding: 0; }
   .views .notice { margin-inline: 0; border-radius: var(--r); padding-inline: 12px; }
   .mic .word { flex: none; }

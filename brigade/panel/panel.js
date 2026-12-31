@@ -789,6 +789,8 @@
     for (const [place, { until }] of ui.notes) if (until !== Infinity && !isAhead(until)) ui.notes.delete(place);
     ui.left = ui.left.filter(({ until }) => isAhead(until));
     fill(root, page());
+    const waits = !hasEnded && snap?.activeLead ? waitingOnYou() : 0;
+    document.title = waits > 0 ? `(${waits}) Brigade` : 'Brigade';
   }
 
   function render() {
@@ -921,10 +923,10 @@
   const counted = (number, one) => `${many(number)} ${one}${number === 1 ? '' : 's'}`;
 
   /** A group: its heading with a count, a fold when it has one, and what is in it. */
-  function group(id, title, count, { folds = false, isYours = false, beside, working }, ...body) {
+  function group(id, title, count, { folds = false, isYours = false, beside, working, failed }, ...body) {
     const isShut = folds && ui.folded.has(id);
     // Working and idle also says how many of its rows work, when some do and some don't (GRIM-530).
-    const some = working > 0 && working < count ? ` · ${many(working)} working` : '';
+    const some = (working > 0 && working < count ? ` · ${many(working)} working` : '') + (failed > 0 ? ` · ${many(failed)} failed` : '');
     const number = h('span', { class: isYours && count > 0 ? 'count yours' : 'count' }, `${count}${some}`);
     const turnOver = () => {
       if (!ui.folded.delete(id)) ui.folded.add(id);
@@ -1099,6 +1101,8 @@
   }
 
   const isBad = word => word === 'failed' || word === 'not answering';
+  /** Its member waits for a permission, so it doesn't work until someone answers. */
+  const isHeld = ({ member }) => member?.state === 'waiting';
 
   // --- a session's dial and figures (C13 to C16) ---
 
@@ -1135,7 +1139,8 @@
   /** The disc behind the sign is the part of an hour that the cache stays warm. It is neutral, shades to a light amber
    *  over its last minutes, and once the cache is cold an idle sign is red (GRIM-531). */
   function dial(one) {
-    const { graph, look, waitsOn } = one;
+    const { graph, look } = one;
+    const waitsOn = one.waitsOn || isHeld(one);
     const percent = hasContext(graph) && percentOf(graph);
     const isCached = graph?.warmUntil !== undefined;
     const isCold = isCached && look.word === 'idle' && warmFor(one) === 0;
@@ -1143,7 +1148,7 @@
     return h('svg', { class: 'dial', viewBox: '0 0 36 36', 'aria-hidden': 'true', '--late-by': isCached && !isCold && look.word !== 'working' ? `${lateness(one)}%` : undefined },
       isCached && arc(5.75, warmFor(one) / 0.6, 'warm'),
       h('path', { class: 'track', d: round(16) }), hasContext(graph) && arc(16, percent, percent >= NEARLY ? 'arc low' : 'arc'),
-      look.word === 'working'
+      look.word === 'working' && !waitsOn
         ? beat('sign', 'translate(10.5 10.5) scale(0.94)')
         : h('path', { class: isBad(look.word) ? 'sign bad' : look.word === 'idle' ? idleSign : 'sign', d: ICONS[isBad(look.word) ? 'lost' : waitsOn ? 'hours' : look.word], transform: 'translate(10.5 10.5) scale(0.94)' }));
   }
@@ -1185,9 +1190,9 @@
     ];
   }
 
-  function stateWords({ look, member, waitsOn, waitsOnLead }) {
-    const extra = { waiting: 'waits for a permission', starting: 'starting' }[member?.state];
-    return [look.word === IN_TERMINAL ? 'in your terminal' : waitsOn ? `waiting on ${waitsOn}` : look.word, extra, waitsOnLead && 'waits on the lead'].filter(Boolean).join(', ');
+  function stateWords(one) {
+    const { look, member, waitsOn, waitsOnLead } = one;
+    return [look.word === IN_TERMINAL ? 'in your terminal' : waitsOn ? `waiting on ${waitsOn}` : isHeld(one) ? 'waits for a permission' : look.word, member?.state === 'starting' && 'starting', waitsOnLead && 'waits on the lead'].filter(Boolean).join(', ');
   }
   /** The state of a pull request for a screen reader, which sees no icon. */
   const said = state => h('span', { class: 'unseen' }, `${state} pull request `);
@@ -1519,6 +1524,7 @@
     reading.push(member);
     readBy = Date.now() + 100;
     const place = `chat ${member.id}`;
+    const yours = waitingOnYou();
     const { messages = [], isCut, isRead, isLost } = ui.written.get(member.id) ?? {};
     const visible = messages.flatMap(entry => {
       const text = trimBlank(entry.text);
@@ -1557,7 +1563,7 @@
     return h('section', { key: `chat ${member.id}`, class: 'chat', 'aria-labelledby': 'chat-title' },
       h('div', { class: 'chat-head' },
         h('div', { class: 'row' },
-          !medium.matches && button(icon('left'), closeChat, { key: 'back', id: 'chat-back', look: 'icon-button', 'aria-label': 'All sessions', title: 'All sessions' }),
+          !medium.matches && button([icon('left'), badge(yours)], closeChat, { key: 'back', id: 'chat-back', look: 'icon-button', 'aria-label': yours > 0 ? `All sessions, ${yours} waiting on you` : 'All sessions', title: 'All sessions' }),
           h(medium.matches ? 'h3' : 'h2', { id: 'chat-title', class: 'any strong', tabindex: '-1' }, title),
           h('span', { class: 'grow small soft' }, stateWords(one)),
           canStop && !ui.chatStop && button('Stop', () => {
@@ -1635,6 +1641,7 @@
   const rejoins = () => snap.rejoins ?? []; // a service from before GRIM-252 sends none
   const askedCount = () => snap.requests.length + entries().length + rejoins().length;
   const waitingOnYou = () => sessionsView({ rows: [], todos: todoMarks(), requests: askedCount() }).groups[0].count;
+  const badge = count => count > 0 && h('span', { class: 'badge' }, String(count));
 
   const openBrowser = () => press('browser', undefined, 'panel_open_browser', {}, ({ isOpen, said: text }) => note('browser', text, isOpen ? {} : { stays: true, tone: 'warn' })); // B1
 
@@ -1648,7 +1655,7 @@
     const cards = snap.cards.filter(({ uid }) => !ui.dismissed.has(uid));
     // The groups, their counts and hints (brigade-panel C41).
     const view = sessionsView({
-      rows: cards.map(card => ({ item: card, word: card.look.word, group: card.look.group })),
+      rows: cards.map(card => ({ item: card, word: isHeld(card) ? undefined : card.look.word, group: card.look.group })),
       todos: todoMarks(),
       requests: askedCount(),
       hidden: snap.cards.length - cards.length,
@@ -1682,7 +1689,7 @@
         asked,
         todos.length > 0 && h('ul', { key: 'todos', class: 'rows' }, todos.map(todo)),
         !asked && todos.length === 0 && h('p', { class: 'empty' }, isDamaged ? 'No permission waits.' : hintOf('waiting'))),
-      group('working', view.groups[1].title, view.groups[1].count, { beside: pickingWorking.beside, working: view.groups[1].working },
+      group('working', view.groups[1].title, view.groups[1].count, { beside: pickingWorking.beside, working: view.groups[1].working, failed: failed.length },
         pickingWorking.bar,
         workingList, (!workingList || (undo && working.length === 0)) && h('p', { class: 'empty' }, snap.cards.length > 0 ? hintOf('working') : 'No session yet. Ask the lead in its chat to start one.')),
       finished.length > 0 && group('finished', view.groups[2].title, view.groups[2].count, { folds: true, beside: choosing.beside },
@@ -2042,8 +2049,15 @@
     show('level-3');
   }
 
+  // Open, the part takes half a phone's screen, so there it starts closed, and the phone keeps its own choice (A9).
+  const isFolded = () => (host.isPhone ? localStorage.getItem('autonomy') !== 'open' : turned?.isShut ?? snap.isAutonomyShut === true);
+
   /** Closes or opens the Autonomy part here at once. The service keeps the choice after that, and no answer of it turns the part. */
   async function turnAutonomy(isShut) {
+    if (host.isPhone) {
+      localStorage.setItem('autonomy', isShut ? 'shut' : 'open');
+      return render();
+    }
     const isSaving = turned?.isSaving === true;
     turned = { isShut, isSaving: true, after: Infinity };
     render();
@@ -2079,7 +2093,7 @@
       render();
     };
     // An open goal box keeps the part open, so its words are never out of sight (A9).
-    const isShut = (turned?.isShut ?? snap.isAutonomyShut === true) && ui.goal === undefined;
+    const isShut = isFolded() && ui.goal === undefined;
     // The second click of a double click would undo the first.
     const turnOver = event => !(event.detail > 1) && turnAutonomy(!isShut);
     const since = setAt > 0 && h('span', { class: level === 3 ? 'small warn' : 'small soft' }, `since ${when(setAt)}`);
@@ -2136,9 +2150,9 @@
     const counts = { sessions: waitingOnYou(), decisions: snap.decisions?.counts.toReviewInAll ?? 0 };
     const row = h('div', { key: 'tabs', class: 'tabs', role: 'tablist', 'aria-label': 'Views', onkeydown: arrows }, ORDER.filter(id => !medium.matches || id !== 'sessions').map(id =>
       h('button', { key: id, id: `tab-${id}`, type: 'button', role: 'tab', 'aria-selected': String(isShown(id)), 'aria-controls': `view-${id}`, tabindex: isShown(id) ? '0' : '-1', onclick: () => go(id) },
-        VIEWS[id][0], counts[id] > 0 && h('span', { class: 'badge' }, String(counts[id])))));
+        VIEWS[id][0], badge(counts[id]))));
     // In two columns the list's title stands on the tabs' line, so both start on one line (W1). Its real heading is in the view.
-    return medium.matches ? h('div', { key: 'tab-line', class: 'tab-line' }, h('span', { class: 'strong', 'aria-hidden': 'true' }, VIEWS.sessions[0]), row) : row;
+    return medium.matches ? h('div', { key: 'tab-line', class: 'tab-line' }, h('span', { class: 'strong', 'aria-hidden': 'true' }, VIEWS.sessions[0], badge(counts.sessions)), row) : row;
   }
 
   const shortOf = id => id.slice(0, 8);
@@ -2456,7 +2470,7 @@
           return h('div', { key: id, id: `view-${id}`, class: `view ${id}`, hidden: !isShown(id), role: isPanel ? 'tabpanel' : undefined, 'aria-labelledby': isPanel ? `tab-${id}` : undefined },
             isShown(id) && [h('h2', { class: 'view-title', tabindex: '-1' }, VIEWS[id][0]), VIEWS[id][1]()]);
         }), talking && h('div', { key: 'chat', class: 'view chat-view' }, chat(talking))),
-      h('footer', { key: 'footer' }, mic && micLine(), snap.header.errors.usage !== undefined && damaged(`Plan usage can't be shown: ${snap.header.errors.usage}.`), snap.usage.length > 0 && planUsage(), autonomy()),
+      h('footer', { key: 'footer' }, mic && micLine(), snap.header.errors.usage !== undefined && damaged(`Plan usage can't be shown: ${snap.header.errors.usage}.`), snap.usage.length > 0 && (medium.matches || ui.goal === undefined) && planUsage(), autonomy()),
     ];
   }
 

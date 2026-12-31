@@ -300,7 +300,7 @@ anywhere: see [Brigade on your phone, away from home](phone-away-from-home.md).
 - **Away from the computer:** type `/brigade` in a Claude Code lead over Remote Control. While the room is on, the answer
   is the same link. When the Tailscale link is up, it comes first. While the room is off, type `/incantation phone on` first. The link is in the chat, so
   claude.ai and your model's provider get it.
-- **On the phone:** press **Join**. The names are optional.
+- **On the phone:** press **Join**. The names are optional. **Autonomy** starts closed there: press its line to open it, and the phone remembers how you left it.
 
 **Whoever joins can do everything you can**, under their own name: allow, make an open chat a lead, set the level, write to a lead or a member, and
 use the phone room's popup to let others in, remove a phone or turn the room off. The link lets in anyone who has it and

@@ -1049,6 +1049,37 @@ test('C132: a press on its top line closes the Autonomy part to one line that na
 });
 
 // Holds brigade-panel C132.
+test('GRIM-866: on a phone the Autonomy part starts closed whatever the computer has, and the phone keeps what was pressed there', async () => {
+  const kept = new Map([['key', 'the-key']]);
+  const asked: string[] = [];
+  const open = () => openOnPhone({ kept, answers: (_, { tool }) => void asked.push(tool) });
+  const isOpen = (phone: Awaited<ReturnType<typeof open>>) => phone.find('autonomy').getAttribute('aria-expanded');
+  const phone = await open();
+  assert.equal(isOpen(phone), 'false');
+  await phone.press('autonomy');
+  assert.equal(isOpen(phone), 'true');
+  assert.equal(isOpen(await open()), 'true', 'and loaded again');
+  await phone.press('autonomy');
+  assert.equal(isOpen(await open()), 'false');
+  assert.ok(!asked.includes('panel_open_plan'), 'the computer keeps its own');
+});
+
+// Holds brigade-panel C232.
+test('GRIM-866: below 900 px the plans are not drawn while the goal box is open', async () => {
+  const opened = await openPage({ usage: [plan()] });
+  levels(opened, 2);
+  const isDrawn = () => opened.root.querySelector('.usage') !== null;
+  assert.equal(isDrawn(), true);
+  await opened.press('level-3');
+  assert.equal(isDrawn(), false);
+  await opened.resize(1000);
+  assert.equal(isDrawn(), true);
+  await opened.resize(800);
+  await opened.press('Cancel');
+  assert.equal(isDrawn(), true);
+});
+
+// Holds brigade-panel C132.
 test('C132: a warning stands under the closed line, and an open goal box keeps the part open', async () => {
   const opened = await openPage();
   levels(opened, 2);
@@ -1226,6 +1257,41 @@ test('C5: a card shows what its member does, and a failed one is never folded aw
   // GRIM-182: a restart of the app loses a Claude Code lead's members too.
   await press('e');
   assert.match(seen(), /This session lost its lead when the app or the service restarted\./);
+});
+
+// Holds brigade-panel C231.
+test('GRIM-866: a session that waits for a permission has the hourglass, says so, and is not counted as working; the heading counts the failed', async () => {
+  const cards = [
+    card('asks', { word: 'working', member: member('asks', { state: 'waiting' }) }), card('busy', { word: 'working', member: member('busy', { state: 'working' }) }),
+    card('broke', { word: 'failed', member: member('broke', { state: 'failed', isLive: false }) }), card('rests'),
+  ];
+  const { root, seen } = await openPage({ cards });
+  assert.match(seen(), /Working and idle4 · 1 working · 1 failed/);
+  assert.ok(seen().indexOf('busy') < seen().indexOf('asks'), 'the one at work is drawn first');
+  assert.match(seen(), /waits for a permission/);
+  assert.doesNotMatch(seen(), /working, waits/);
+  const signOf = (title: string) => root.querySelectorAll('.card').find((node: any) => node.textContent.includes(title)).querySelector('.dial').querySelectorAll('path').at(-1).getAttribute('d');
+  const waits = await openPage({ cards: [card('checks', { waitsOn: 'CI' })] });
+  assert.equal(signOf('asks'), waits.root.querySelector('.dial').querySelectorAll('path').at(-1).getAttribute('d'), 'the sign of one that waits on CI');
+  assert.notEqual(signOf('busy'), signOf('asks'));
+});
+
+// Holds brigade-panel C230.
+test('GRIM-866: the number that waits on you stands beside a narrow chat\'s way back, in the two-column line and in the title of the tab', async () => {
+  const { tools, kept } = writer(wrote('One.'));
+  const todos = ['Look', 'Say which'].map((text, n) => ({ id: `t${n}`, text, isDone: false }));
+  const narrow = await openPage({ cards: [writes('tide-tables', kept)], todos }, { tools });
+  assert.equal(narrow.page.title, '(2) Brigade');
+  await chatWith(narrow, 'tide-tables');
+  assert.equal(narrow.find('chat-back').textContent, '2');
+  assert.equal(narrow.find('chat-back').getAttribute('aria-label'), 'All sessions, 2 waiting on you');
+  narrow.snapshot.todos = [];
+  await narrow.passed(2500);
+  assert.equal(narrow.page.title, 'Brigade');
+  assert.deepEqual([narrow.find('chat-back').textContent, narrow.find('chat-back').getAttribute('aria-label')], ['', 'All sessions']);
+  const two = await openPage({ todos });
+  await two.resize(1000);
+  assert.equal(two.root.querySelector('.tab-line').querySelector('.strong').textContent, 'Sessions2');
 });
 
 test('C5: Working and idle draws its working cards first and says how many work (GRIM-530)', async () => {
@@ -4174,6 +4240,7 @@ test('GRIM-846: in Chrome on a phone on its side the message box stands over Aut
       await until(() => document.querySelector('form.join'));
       press('Join');
       await until(() => document.querySelector('.name'));
+      document.getElementById('autonomy')!.click();
       document.querySelector<HTMLElement>('.name')!.click();
       await until(() => document.getElementById('chat-box') ?? document.querySelector('[id^=chat-open-]'));
       if (!document.getElementById('chat-box')) document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
@@ -4245,6 +4312,7 @@ test('GRIM-845: in Chrome every text field of the Brigade page on a phone has te
     await until(() => document.querySelector('#multiplayer .find'));
     const atRoom = fields();
     document.getElementById('multiplayer')!.hidePopover();
+    document.getElementById('autonomy')!.click();
     press('Add a goal');
     await until(() => document.getElementById('goal'));
     const atGoal = fields();
