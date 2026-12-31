@@ -67,7 +67,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C185.** A clear hides no question without an answer and no unread or flagged decision, and changes nothing in To review or Flagged. A decision that waited at the clear stays in History once it is read, until the next clear. One that is flagged after a clear shows in History again.
 
-**C233.** A row of History or Flagged has the question as its title and the pick under it. Opened, it says the question, the pick, who decided and the work once each, and has **Flag**, or **Unflag** once it is flagged, also for a decision that was read. A change of the level has neither (GRIM-866).
+**C233.** A row of History or Flagged has the question as its title and the pick under it. Opened, it says the question, the pick, who decided and the work once each, and has **Flag**, or **Unflag** once it is flagged, also for a decision that was read. A refusal stands in that row. A change of the level has neither.
 
 **C186.** An idle card says `waiting on its run` while its member's own background work runs (brigade-service C199), else `waiting on CI` while an open pull request that it carries has a check that has not ended. An hourglass then stands in place of the moon, and the lead's `view` has the same in `waitsOn`. The checks are those the page has read already, on any harness, and the word goes with the next read that finds them ended. With no read in the last two minutes, or for a card at work or ended, there is no such word.
 

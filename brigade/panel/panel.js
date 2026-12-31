@@ -1860,7 +1860,7 @@
         !isOpen && [picked && picked !== title && h('p', { class: 'any clip' }, picked), facts(waiting ? 'The lead asked you' : whoOf(entry), work)],
         isOpen && h('div', { key: 'open', class: 'inner' }, decision(entry, undefined, undefined, true),
           waiting && picked && h('p', { class: 'any' }, picked),
-          !isLevel && h('div', { class: 'row' }, button(isFlagged ? 'Unflag' : 'Flag', () => setFlag(!isFlagged, [key]), { key: 'flag', firm: true, off: isWaiting(list) })))));
+          !isLevel && h('div', { class: 'row' }, button(isFlagged ? 'Unflag' : 'Flag', () => setFlag(!isFlagged, [key], undefined, id), { key: 'flag', firm: true, off: isWaiting(id) })), noteAt(id))));
   }
 
   /** Whether the box or the answer on the page has a search. A cleared one stands until the next answer (D10). */
@@ -1891,7 +1891,8 @@
     if (counts.history === 0 && !isSearching && !older && cleared === 0) return [h('p', { class: 'empty alone' }, 'No decisions yet. The lead logs each one it takes, and you review them here.')];
     const none = h('p', { class: 'empty' }, isSearching ? 'Nothing matches.' : 'None.');
     const noHistory = cleared > 0 && !isSearching ? h('p', { class: 'empty' }, 'History is cleared. New decisions show here.') : none;
-    const setFlagIn = place => (isFlagged, ids, close) => press(place, undefined, 'panel_mark_decision', { action: isFlagged ? 'flag' : 'unflag', ids }, () => {
+    // A row gives itself as the place, so a refusal stands beside its button.
+    const setFlagIn = list => (isFlagged, ids, close, place = list) => press(place, undefined, 'panel_mark_decision', { action: isFlagged ? 'flag' : 'unflag', ids }, () => {
       speak(isFlagged ? 'Flagged.' : 'Unflagged.');
       close?.();
     });
