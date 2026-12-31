@@ -113,7 +113,7 @@ F3. The tabs are **Sessions**, **Decisions**, **Pull requests**, and the panel o
 
 A decision that the lead flagged is in no number, because it holds nothing up: the lead acts on its pick. It stands under `Flagged to revisit`, whose heading shows the count.
 
-F4. The foot holds the [mic line](#the-mic-line) and the [plan usage](#the-plan-usage), when there is one, and the [Autonomy control](#the-autonomy-control), always, open or closed to one line (A9). When the pane is under 420 px high, the foot drops the explanation of the level that is set, but never the control, the goal at Turbo while the control is open, the words in the goal box or a warning.
+F4. The foot holds the [mic line](#the-mic-line) and the [plan usage](#the-plan-usage), when there is one, and the [Autonomy control](#the-autonomy-control), always, open or closed to one line (A9). Below 900 px the plan usage gives its place to an open goal box. When the pane is under 420 px high, the foot drops the explanation of the level that is set, but never the control, the goal at Turbo while the control is open, the words in the goal box or a warning.
 
 F5. Spacing is in steps of 4 px. The sides are 12 px. A group's heading has 20 px over it and 4 px under it. A row has 8 px above and below, and 12 px from 900 px. Text buttons, folds and the plans line up with the text around them. A to-do's ring stands in the middle of the dial's column, so all text in Sessions starts at one place. A thin line separates rows, and a row has no box, but for the selected card (C8a). Only a permission request is a card.
 
@@ -133,7 +133,7 @@ F8. When something opens inside a row (a question, details, a confirmation), the
 
 The owner wants to open this panel in a browser after this stack. Nothing for that is built now. The same parts and the same order in the page serve both, and only the style sheet differs. A wide side pane gets these layouts too.
 
-W1. **From 900 px:** two columns. Sessions is always at the left. Decisions or Pull requests is at the right, chosen by the tabs. The sides are 24 px and the columns are 32 px apart. The title of Sessions stands on the tabs' line, so both columns start on one line. If the owner was on Sessions when the page grew, the right column shows Decisions.
+W1. **From 900 px:** two columns. Sessions is always at the left. Decisions or Pull requests is at the right, chosen by the tabs. The sides are 24 px and the columns are 32 px apart. The title of Sessions stands on the tabs' line, with the number that waits on the owner, so both columns start on one line. If the owner was on Sessions when the page grew, the right column shows Decisions.
 
 W1a. **A member's chat from 900 px:** Sessions stays at the left, and the chat takes the rest of the page at the right, in place of Decisions and Pull requests: 5 to 6 below 1300 px, 5 to 10 from there. Its column runs from the tabs' line to the foot, with a hairline at its left edge, and it scrolls on its own. Its line, its messages and its box share one left edge, 16 px from the hairline, and one right edge, 24 px from the page's. They are at most 720 px wide, in the middle of a wider column. A tab press or Close ends the chat.
 
@@ -161,7 +161,7 @@ Every box a person chooses or ticks with is one shape, a round box (GRIM-417): a
 
 ### Sessions
 
-C1. Three groups: **Waiting on you**, **Working and idle**, and **Done and stopped**. The second's title says its count holds idle sessions beside working ones (GRIM-292). Its working sessions come first, then the idle, failed and not answering ones, each part in the roster's order. When it holds both kinds, its count adds how many work: `5 · 3 working` (GRIM-530). The last is folded at first, and the fold shows its count.
+C1. Three groups: **Waiting on you**, **Working and idle**, and **Done and stopped**. The second's title says its count holds idle sessions beside working ones (GRIM-292). Its working sessions come first, then the idle, failed and not answering ones, each part in the roster's order. When it holds both kinds, its count adds how many work: `5 · 3 working` (GRIM-530). One that waits for a permission doesn't count as working. Failed ones are counted too: `7 · 2 working · 1 failed`. The last is folded at first, and the fold shows its count.
 
 C2. **Waiting on you** always shows. Requests come first, the oldest at the top, then to-dos in the lead's order. A new request goes under the requests already there. A session that asks to rejoin stands after the requests and the owner's list, in the request's look: its facts, what is unverified about them, and **Admit** and **Refuse**. Empty: `Nothing. Permissions and to-dos show here.`
 
@@ -178,7 +178,7 @@ C5. A **session row** has, from left to right: its [dial](#the-dial-and-the-figu
 | `word` idle, with `waitsOn` | an hourglass, in the colours of the moon | `waiting on its run` or `waiting on CI`, in place of the `word` |
 | `word` done | a tick, green outside a dial | `done` |
 | `word` stopped | a square | `stopped` |
-| `member.state` waiting | as its `word` | adds `waits for a permission` |
+| `member.state` waiting | an hourglass | `waits for a permission`, in place of the `word` |
 | `member.state` starting | as its `word` | adds `starting` |
 | `word` working or idle, `member.state` failed or not answering | a `!`, red; for a failed one it is the **Dismiss** button of C10a | `failed` or `not answering`, in place of the `word` |
 | `word` working or idle, `member.state` done or stopped | that of the state | the state, in place of the `word` |
@@ -352,7 +352,7 @@ G4. Empty: `No pull requests yet. One shows here when the lead puts it on a sess
 
 ### The Autonomy control
 
-A1. Always in the foot, and open at first: three choices side by side, `Manual`, `Auto`, `Turbo`. The chosen one is solid. Under them is one explanation:
+A1. Always in the foot, and open at first, but on a joined phone, where it starts closed to one line (A9): three choices side by side, `Manual`, `Auto`, `Turbo`. The chosen one is solid. Under them is one explanation:
 
 | Level | Explanation |
 | --- | --- |
@@ -374,7 +374,7 @@ A7. Raising the level or changing the goal sends nothing. The lead sees it when 
 
 A8. The level lasts through restarts of the app and of the service. It falls to Manual by itself only when a start can't confirm the level that was kept. The service logs that as a decision with `source` `pane`, unless the log can't be read or already ends at Manual. When the level is Manual and `levelSource`, the source of the newest `owner` or `pane` entry, is `pane`, the explanation starts with `Set back to Manual: the level kept here could not be confirmed.`
 
-A9. **A press on its top line closes the control to one line**, and opens it again (GRIM-573). The line is a button with the arrow of the page's groups, 36 px high at least. Closed, it reads `Autonomy: Turbo`, `since 14:14`, and at Turbo with no goal `No goal set`; after a fall as in A8 it ends with `Set back: the level kept here could not be confirmed`. It keeps its amber at Turbo. The level cannot change there. A refusal or a note about the level stands under the line. While the goal box is open there is no button, so the words in the box are never out of sight. The part turns at the press, and a save that is late or fails does not turn it back (GRIM-800). The service remembers the choice, for every page and every lead. The change moves as X6 says.
+A9. **A press on its top line closes the control to one line**, and opens it again (GRIM-573). The line is a button with the arrow of the page's groups, 36 px high at least. Closed, it reads `Autonomy: Turbo`, `since 14:14`, and at Turbo with no goal `No goal set`; after a fall as in A8 it ends with `Set back: the level kept here could not be confirmed`. It keeps its amber at Turbo. The level cannot change there. A refusal or a note about the level stands under the line. While the goal box is open there is no button, so the words in the box are never out of sight. The part turns at the press, and a save that is late or fails does not turn it back (GRIM-800). The service remembers the choice, for every page on the computer and every lead. A joined phone keeps its own: closed at first, and as it was left from then on, since the open part takes half of its screen. The change moves as X6 says.
 
 ### The mic line
 
@@ -508,7 +508,7 @@ C17b. **They stand on one row from 340 px up.** The most that show at once is si
 
 The owner approved mock-up v8 (GRIM-538, boards "C refined"), and its look as it is here on 2026-12-21 (GRIM-568, version A with the round 2 chat). The chat is where the owner reads a member's whole conversation and writes to it.
 
-M1. **One line at the top** stays in sight, on `picked` with a hairline under it: the member's name in 14 px, its state words small, and **Stop** in red with no border, whose question opens under it on the same fill. When a live member has written a `▸ Stage:` line, a quiet second row inside the same sticky header shows `Stage` in `soft` and the stage text in 12 px, wrapping up to two lines, separated by a 1 px `line` hairline; it stays visible while the live member is idle or waiting, and is hidden when there is no stage line or the member has ended (GRIM-585). **Below 900 px the chat takes the pane** in place of the tabs and the list. A back arrow named `All sessions` then stands before the name and goes back to the list, and so does Esc.
+M1. **One line at the top** stays in sight, on `picked` with a hairline under it: the member's name in 14 px, its state words small, and **Stop** in red with no border, whose question opens under it on the same fill. When a live member has written a `▸ Stage:` line, a quiet second row inside the same sticky header shows `Stage` in `soft` and the stage text in 12 px, wrapping up to two lines, separated by a 1 px `line` hairline; it stays visible while the live member is idle or waiting, and is hidden when there is no stage line or the member has ended (GRIM-585). **Below 900 px the chat takes the pane** in place of the tabs and the list. A back arrow named `All sessions` then stands before the name, with the number that waits on the owner, and goes back to the list, and so does Esc.
 
 M2. **From 900 px** it is the right-hand column (W1a), and a close icon named `Close the chat with <name>` ends its line. The card whose chat is open is the selected one (C8a). A press on another row switches the chat to it. Esc puts the focus back on the row.
 

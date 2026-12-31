@@ -69,6 +69,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C186.** An idle card says `waiting on its run` while its member's own background work runs (brigade-service C199), else `waiting on CI` while an open pull request that it carries has a check that has not ended. An hourglass then stands in place of the moon, and the lead's `view` has the same in `waitsOn`. The checks are those the page has read already, on any harness, and the word goes with the next read that finds them ended. With no read in the last two minutes, or for a card at work or ended, there is no such word.
 
+**C231.** A session whose member waits for a permission has the hourglass in its dial, says `waits for a permission` and is not counted as working. The heading of Working and idle also counts the failed ones, as in `7 · 2 working · 1 failed`.
+
 ## Notes to the lead
 
 **C13.** A working member whose session vanishes, or whose run ends done or failed, with no report is noted to the lead once, after the grace period, in fixed text, and one that only goes idle is not (GRIM-645); a report or a new send re-arms or stops the note.
@@ -132,6 +134,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 **C194.** A Claude Code chat that leads and never typed `/brigade` is on the list of every page and joined phone (GRIM-859). It leaves the list when its mod's reads stop. Opened there, its mod takes a seat by itself, and the chat then goes by the rules of any lead with a seat. Once no page has asked for that lead for 30 seconds, no seat is asked for. Until it has a seat, a press for the mod is refused and changes nothing.
 
 **C201.** The page of a browser and of a joined phone lists each open Claude Code chat that does not lead, by its title, folder and activity, under the leads, whose rows also say how many sessions each has (GRIM-859). A member, the oracle and a chat whose mod can't take the press are not on it. The home folder reads "home", and no path is there. The foot says when Codex and Antigravity chats show.
+
+**C230.** How many things wait on the owner stands beside **Sessions**, in one column and in two, beside the arrow that goes back from a narrow page's chat, and in the title of the browser's tab, as in `(3) Brigade`. With none waiting there is no number.
 
 **C202.** With no lead and another open chat the page shows the list. With one lead it opens that lead, but for a page that a kept sign-in opened (C192). **Change** is always there and leads to the list. A chat that comes to lead while the list is read opens nothing by itself.
 
@@ -297,7 +301,9 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C131.** The chat on the panel, in an app and in a browser, draws a message's Markdown, the member's and the owner's: paragraphs, headings, lists, quotes, code, tables and links. A message brings no HTML, script, image or style of its own: HTML stays the letters that were typed, and an image becomes a link. A link opens only an `https` address with a named host, no user and no port, and its site stands after it unless its words are that very address; any other address is text. A wide code block or table scrolls inside itself. A message over 20,000 characters, one that takes too long to read, or one it cannot read, is drawn as it was typed. One drawing of a chat reads for a tenth of a second, and the next one reads on.
 
-**C132.** On the panel, in an app and in a browser, a press on the top line of the Autonomy part closes it to one line, and opens it again. The line names the level and since when, and at Turbo says when no goal is set. The level cannot change while it is closed, and the second click of a double click sets none. A warning about the level still shows, and an open goal box keeps the part open. The focus stays on the line and the page stays scrolled as it was, also when the next press comes while the part still moves. The part turns at the press, before the service has answered, and an answer that is late or fails does not turn it back (GRIM-800). The service keeps the choice, for every page and every lead, and also when it starts again.
+**C132.** On the panel, in an app and in a browser, a press on the top line of the Autonomy part closes it to one line, and opens it again. The line names the level and since when, and at Turbo says when no goal is set. The level cannot change while it is closed, and the second click of a double click sets none. A warning about the level still shows, and an open goal box keeps the part open. The focus stays on the line and the page where it was scrolled, also at a press while the part still moves. The part turns at the press, and a late or failed answer does not turn it back (GRIM-800). The service keeps the choice, for every page on the computer and every lead, and also when it starts again. On a joined phone the part starts closed, and the phone keeps its own choice.
+
+**C232.** Below 900 px the plan usage is not drawn while the goal box is open, so the box and its buttons fit.
 
 ## Motion and the scroll bar (GRIM-586)
 
