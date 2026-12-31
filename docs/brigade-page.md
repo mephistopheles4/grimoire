@@ -127,7 +127,7 @@ to Flagged to revisit and never to To review. Only you unflag it, and the flag h
 pick. **Mark all as read** marks everything under To review, whatever is typed in the search, up to 500 entries a press. It
 marks nothing if the set changed since the page last drew it, or if your marks file is so full that the write would push out
 marks of entries you read. A mark from it records the press, not a reading of each entry. **History** holds every decision,
-newest first, 50 at a time, and the search filters all three by every word you type. **Clear history** empties it on every
+newest first, 50 at a time. Open a row there to read it whole, and press **Flag** in it to put it in Flagged to revisit, even if you have already read it. The search filters all three by every word you type. **Clear history** empties it on every
 page of this lead, for you and for whoever joined the phone room. What still waits stays: a question without an answer, and
 an unread or flagged decision. **Show 17 cleared**, under the list, brings the rest back, and a search finds them meanwhile.
 No press removes a decision from a log, and the lead still reads all of it.

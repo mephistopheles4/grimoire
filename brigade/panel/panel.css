@@ -377,7 +377,8 @@ header > .text-button { margin-left: calc(var(--side) - 6px); }
 .acts { position: sticky; bottom: var(--foot, 0px); margin-top: 12px; padding: 12px 0; border-top: 1px solid var(--line); background: var(--ground); }
 .entry .name { font-weight: 400; }
 .entry.unread .name { font-weight: 600; }
-.entry .inner { padding: 10px 0 4px; }
+.entry .inner { padding: 4px 0; }
+.entry .decision ul { margin-top: 6px; }
 .entry .inner > .row { margin-top: 9px; }
 
 /* The foot */
