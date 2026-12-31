@@ -22,6 +22,7 @@ function createInstall(given) {
   /** Asks for the key that signs this browser in, once at a time. */
   function keep() {
     keeping ??= (async () => {
+      await undefined; // So `keeping` is set before the first drawing, which then shows the button off.
       failed = undefined;
       render();
       if (!host.hasKey()) {
