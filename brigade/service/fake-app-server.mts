@@ -5,7 +5,12 @@
 // then stays, whatever happens to its input, until it is killed; `flood` writes 300 KiB of
 // whole lines before it answers. It writes its process id to FAKE_PID when that is set.
 // It ends when the arguments are not the fixed ones, or when the read comes before `initialized`.
-import { writeFileSync } from 'node:fs';
+//
+// For the recent chats (GRIM-863) it answers `thread/list` with the rows in FAKE_CHATS. `old` knows no such call, `nonsense`
+// answers with no list, `silent` never answers, and `tree` starts a program that stays, answers and stays too, with both ids
+// in FAKE_PID. Each line it gets is added to FAKE_LOG when that is set.
+import { spawn } from 'node:child_process';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { stayOpen } from './wait.mts';
 
@@ -13,7 +18,11 @@ const mode = process.env.FAKE_CODEX ?? 'ok';
 if (process.argv.slice(2).join(' ') !== '-s read-only -a never app-server' || mode === 'exit') process.exit(3);
 
 if (process.env.FAKE_PID) writeFileSync(process.env.FAKE_PID, String(process.pid));
-if (mode === 'hang') stayOpen();
+if (mode === 'hang' || mode === 'silent' || mode === 'tree') stayOpen();
+if (mode === 'tree') {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  writeFileSync(process.env.FAKE_PID!, `${process.pid} ${child.pid}`);
+}
 const write = (message: object) => process.stdout.write(`${JSON.stringify(message)}\n`);
 const window = (usedPercent: number, windowDurationMins: number, resetsAt: number) => ({ usedPercent, windowDurationMins, resetsAt });
 const resets = Number(process.env.FAKE_RESETS);
@@ -21,9 +30,16 @@ const limits = { limitId: 'codex', primary: window(70, 300, resets), secondary: 
 let initialized = false;
 let reads = 0;
 createInterface({ input: process.stdin }).on('line', line => {
+  if (process.env.FAKE_LOG) appendFileSync(process.env.FAKE_LOG, `${line}\n`);
   const { id, method, params } = JSON.parse(line);
   if (method === 'initialize') return write(mode === 'refuse' ? { id, error: { code: -1, message: 'no' } } : { id, result: { userAgent: 'fake', codexHome: 'x' } });
   if (method === 'initialized') return void (initialized = true);
+  if (method === 'thread/list' && initialized) {
+    if (mode === 'silent') return;
+    if (mode === 'flood') write({ method: 'noise', params: { text: 'y'.repeat(1100 * 1024) } });
+    if (mode === 'old') return write({ id, error: { code: -32601, message: 'no such method' } });
+    return write({ id, result: { data: mode === 'nonsense' ? 'none' : JSON.parse(process.env.FAKE_CHATS ?? '[]'), nextCursor: null } });
+  }
   if (method !== 'account/rateLimits/read' || !initialized || params?.excludeResetCreditDetails !== true) process.exit(4);
   write({ method: 'account/updated', params: {} });
   if (mode === 'flood') for (let i = 0; i < 300; i++) write({ method: 'noise', params: { text: 'y'.repeat(1000) } });

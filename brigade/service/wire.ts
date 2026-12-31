@@ -18,7 +18,10 @@
 //   shim     checked  { ok }                           the shim's answer to a check
 //   hook     burn_path { conversationId?, rootConversationId?, transcriptPath }
 //                                                    Antigravity hook hands a transcript path to the service (GRIM-578)
-//   service  ok       {}                               acknowledges a burn_path frame
+//   hook     chat_seen { conversation, folder?, line? }
+//                                                    the same hook, in a chat that is no member's: the chat was used, with the first line of
+//                                                    its last message (GRIM-863). Its hello gives the version alone
+//   service  ok       {}                               acknowledges a burn_path or a chat_seen frame
 //
 // The hello also says `paneKey: 1` (this copy's mod asks for the pane's key), `again`
 // (a service served this session before), `renews: 1` (the shim takes `renew` and
@@ -37,7 +40,7 @@ import type { JsonRpcMessage, Transport, TransportSendOptions } from './mcp-type
 export type Host = PageApp
 
 export type Control = {
-  brigade: 'hello' | 'welcome' | 'client' | 'restart' | 'waits' | 'bye' | 'renew' | 'check' | 'checked' | 'burn_path' | 'ok'
+  brigade: 'hello' | 'welcome' | 'client' | 'restart' | 'waits' | 'bye' | 'renew' | 'check' | 'checked' | 'burn_path' | 'chat_seen' | 'ok'
   version?: string
   folder?: string
   member?: string
@@ -62,6 +65,8 @@ export type Control = {
   conversationId?: string
   rootConversationId?: string
   transcriptPath?: string
+  conversation?: string
+  line?: string
 }
 
 /** Any JSON object that came over the wire, or undefined for a line that is none. */

@@ -108,6 +108,10 @@ size a fixed table gives the model's family.
 While a page shows its list of leads or of chats, the service also reads each open chat's title, folder and times from those
 session files, and Codex's titles from `session_index.jsonl` in its folder, and keeps them in memory alone. Everyone who joined the
 phone room sees them.
+While the Brigade page shows its list of leads, the service also asks Codex's own program, at most once a minute, for the titles,
+folders and times of its recent chats, and Antigravity's hook tells it the folder and first line of the last message in each
+Antigravity chat, page or no page. Both stay in memory alone, for at most 24 hours after a chat's last use, and everyone who
+joined the phone room sees the titles, folders' names and times of the last 24 hours.
 Since 0.127.0 the cards' reads also take the one whole number `autoCompactWindow` from
 `settings.json` in the config folder (a file of at most 1 MiB; nothing else of it
 is kept or shown) to place the context view's compaction tick.

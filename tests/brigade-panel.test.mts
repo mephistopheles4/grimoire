@@ -24,6 +24,7 @@ import type { MemberAct, View, ViewCard, ViewDecisions, ViewGraph, ViewHeader, V
 import { cardLook } from '../brigade/view-model.mjs';
 import type { AskState } from '../brigade/service/lead-asks.ts';
 import type { ChatFacts } from '../brigade/service/chat-names.ts';
+import type { RecentChat, RecentFrom } from '../brigade/service/recent-chats.ts';
 import { comes, untilEnded } from '../brigade/service/wait.mts';
 import { TOOLS_FOR } from '../brigade/service/panel-tools.ts';
 import { MIC_REFUSALS, NEW_LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
@@ -40,9 +41,10 @@ const browserScript = scriptOf(browserPanelPages(deps.dir).page.html);
 /** One of the leads that a browser's page picks from. */
 type Lead = { lead: string; updatedAt: number; harness?: string; sessions?: number } & ChatFacts;
 type OtherChat = { chat: string; ask?: AskState } & ChatFacts;
+type RecentRow = { app: RecentChat['app']; activeAt?: number } & ChatFacts;
 /** What the service answers a page: the view, and what it says beside it. */
 type Snapshot = View & {
-  fallbackMode: boolean; activeLead: string | null; linearSlug: string | null; leads?: Lead[]; otherChats?: OtherChat[]; startingLead?: { state: string; lead?: string; window?: number }; mic?: Mic | null;
+  fallbackMode: boolean; activeLead: string | null; linearSlug: string | null; leads?: Lead[]; otherChats?: OtherChat[]; recentChats?: RecentRow[]; recentFrom?: RecentFrom; startingLead?: { state: string; lead?: string; window?: number }; mic?: Mic | null;
   isAutonomyShut?: boolean; inPane?: boolean; sentence?: string; linePrefix?: string; canOpenBrowser?: boolean; canWake?: boolean; roomNotices?: { text: string; next: string }[]; messages?: Message[]; isCut?: boolean; dismissed?: Named[];
 };
 /** What the page asks a snapshot with: what it has drawn of the last one. */
@@ -1579,7 +1581,7 @@ test('C119: from 900 px the list and the chat sit side by side, a row press swit
 });
 
 // Holds brigade-panel C201.
-test('GRIM-859: the list has the leads and then the other open chats, each by its two lines, and says how the rest come', async () => {
+test('GRIM-859: the list has the leads and then the other open chats, each by its two lines', async () => {
   const minutesAgo = (n: number) => Date.parse('2026-12-03T14:20:00Z') - n * 60_000;
   const { seen, root, press } = await openInBrowser({
     leads: [{ ...LIVE[0]!, sessions: 3 }, { ...LIVE[1]!, title: 'Berth plan', sessions: 0 }, { lead: THIRD, updatedAt: 0, title: 'Night watch', harness: 'Claude Code', sessions: 1 }],
@@ -1587,8 +1589,42 @@ test('GRIM-859: the list has the leads and then the other open chats, each by it
   });
   await press('Change');
   assert.deepEqual(root.querySelectorAll('.pick').map((node: any) => node.textContent), ['Tide tablesAntigravity · harbour · 3 sessions · 20 min agoOpen', 'Berth planCodex · no sessions yetOpen', 'Night watchClaude Code · 1 sessionOpen']);
-  assert.match(seen(), /^Which lead\?Leading now.*Other open chatsMake lead types \/head-chef in that chat for you\.Fix the slow searchstorefront · 12 min agoMake leadStart a new head chefCodex and Antigravity chats show here once they use Brigade themselves\./);
+  assert.match(seen(), /^Which lead\?Leading now.*Other open chatsMake lead types \/head-chef in that chat for you\.Fix the slow searchstorefront · 12 min agoMake leadStart a new head chef/);
+  assert.doesNotMatch(seen(), /Recent in Codex/, 'nothing of an app that is not there');
   assert.ok(!seen().includes('/brigade'));
+});
+
+// Holds brigade-panel C222, brigade-panel C226, brigade-panel C227.
+test('GRIM-863: recent Codex and Antigravity chats stand under the open ones with no button, and the page says how each app is heard', async () => {
+  const minutesAgo = (n: number) => Date.parse('2026-12-03T14:20:00Z') - n * 60_000;
+  const opened = await openInBrowser({
+    leads: [LIVE[0]!, LIVE[1]!], otherChats: [{ chat: FOURTH, title: 'Fix the slow search' }], recentFrom: { codex: 'read', antigravity: true },
+    recentChats: [{ app: 'codex', title: 'Sort the soups', folder: 'recipes', activeAt: minutesAgo(12) }, { app: 'antigravity', folder: 'storefront', activeAt: minutesAgo(40) }],
+  });
+  const { root, press, passed, snapshot, seen } = opened;
+  await press('Change');
+  assert.match(seen(), /Fix the slow search.*Recent in Codex and Antigravity.*used in the last 24 hours\..*once a message is sent in it while Brigade runs\..*Sort the soupsCodex · recipes · 12 min ago.*Antigravity · storefront · 40 min agoStart a new head chef/);
+  const rows = root.querySelectorAll('.other').slice(1);
+  assert.deepEqual([rows.length, rows.flatMap((row: any) => row.querySelectorAll('button, a')).length], [2, 0]);
+
+  Object.assign(snapshot, { recentChats: [], recentFrom: { codex: 'looking' } });
+  await passed(2500);
+  assert.match(seen(), /Looking for Codex chats\./);
+  assert.doesNotMatch(seen(), /With grimoire in Antigravity/);
+  snapshot.recentFrom = { codex: 'failed' };
+  await passed(2500);
+  assert.match(seen(), /Brigade could not read Codex's chats\. NEXT: Open Codex/);
+  snapshot.recentFrom = {};
+  await passed(2500);
+  assert.doesNotMatch(seen(), /Recent in Codex/);
+});
+
+// Holds brigade-panel C222.
+test('GRIM-863: with no lead and no open chat the recent ones are listed still', async () => {
+  const none = snapshotOf({ fallbackMode: true, leads: [], otherChats: [], recentChats: [{ app: 'codex', title: 'Sort the soups' }], recentFrom: { codex: 'read' }, activeLead: null });
+  const opened = await openInBrowser({ leads: [] }, path => (path === '/sign-in' ? { body: { token: 'the-token', lead: '' } } : undefined), { tools: { panel_snapshot: () => ({ ...none, pullRequests: null, decisions: null, autonomy: null }) } });
+  await opened.passed(6000);
+  assert.match(opened.seen(), /Recent in Codex and Antigravity.*Sort the soupsCodex.*Start a new head chef/);
 });
 
 // Holds brigade-panel C203, brigade-panel C204, brigade-panel C206.

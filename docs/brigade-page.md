@@ -260,7 +260,12 @@ is about it. A Claude Code session's own permission prompt is not there: answer 
 Under the leads stand your other open Claude Code chats. **Make lead** types `/head-chef` in that chat for you, and the chat moves
 up to the leads once it has loaded. A chat at work does it when that work is done; until then Stop in that chat takes it back.
 When nothing came of a press, the row says why and what to do. A chat that was open before you updated grimoire shows once you
-open it again. Codex and Antigravity chats can't be made a lead from here: ask for the head-chef skill in the chat itself.
+open it again.
+
+**Recent in Codex and Antigravity** has the chats of those two apps that were used in the last 24 hours, up to 10 for each. The apps
+don't tell Brigade which chats are open, so a chat you closed can stand there too. They can't be made a lead from here: ask for the
+head-chef skill in the chat itself, which needs grimoire in that app. An archived Codex chat leaves within about a minute. An
+Antigravity chat shows once a message is sent in it while Brigade runs, goes by the first line that Brigade saw, and leaves 24 hours after its last use.
 
 **Start a new head chef** opens a new Claude Code session in a terminal window on the computer that runs Brigade, and makes it a
 lead. Pick the folder, and write what it should lead if you like. The folders are those that Claude Code trusts and that an open

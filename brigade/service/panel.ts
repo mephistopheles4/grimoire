@@ -47,6 +47,7 @@ import type { ChatAt, ChatNames } from './chat-names.ts'
 import type { LeadAsks } from './lead-asks.ts'
 import type { NewLeads } from './new-lead.ts'
 import type { OpenChat, OpenChats } from './open-chats.ts'
+import type { RecentChats } from './recent-chats.ts'
 import { listed } from './reports.ts'
 import type { Reports } from './reports.ts'
 import type { SeatLead, Seats } from './seats.ts'
@@ -184,12 +185,12 @@ export type Asker = {
   isUnseated?: true
 }
 
-type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; /** What the pages call each lead's chat. */ names: Pick<ChatNames, 'of'>; openChats: Pick<OpenChats, 'all'>; leadAsks: Pick<LeadAsks, 'press' | 'stateOf'>; newLeads: Pick<NewLeads, 'folders' | 'start' | 'standing' | 'windows' | 'hidden'>; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; /** What to say of the port beside a page that opened. */ portSays?(): string | undefined; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'has' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled' | 'newest'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }>; /** What a page says of the phone room with its popup closed: that the app on the phone stops soon, or has. */ roomNotices?(): Notice[] }
+type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; /** What the pages call each lead's chat. */ names: Pick<ChatNames, 'of'>; openChats: Pick<OpenChats, 'all'>; recentChats: Pick<RecentChats, 'list'>; leadAsks: Pick<LeadAsks, 'press' | 'stateOf'>; newLeads: Pick<NewLeads, 'folders' | 'start' | 'standing' | 'windows' | 'hidden'>; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; /** What to say of the port beside a page that opened. */ portSays?(): string | undefined; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'has' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled' | 'newest'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }>; /** What a page says of the phone room with its popup closed: that the app on the phone stops soon, or has. */ roomNotices?(): Notice[] }
 
 /** The act as the mod gets it: a guest's under their name. */
 const byGuest = (act: PressAct, guest: string | undefined): PressAct | GuestAct => (guest === undefined ? act : { act: 'guest', guest, press: act })
 
-export function openPanel({ folder, depsDir, markdown, leads, names, openChats, leadAsks, newLeads, members, pullRequests, usage, web, opener, seats, reports, wakes, room, roomNotices = () => [], portSays = () => undefined }: Parts): Panel {
+export function openPanel({ folder, depsDir, markdown, leads, names, openChats, recentChats, leadAsks, newLeads, members, pullRequests, usage, web, opener, seats, reports, wakes, room, roomNotices = () => [], portSays = () => undefined }: Parts): Panel {
   /** Made at the first reading: it carries the App class's build from the deps folder. */
   let page: string | undefined
   const files = openFiles(folder)
@@ -489,11 +490,16 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
     return [...new Map(free.map(one => [one.chat, one])).values()]
   }
 
-  /** What a page that shows no lead picks from. Both lists are named in one call, so rows that read the same are told apart across them. */
+  /** What a page that shows no lead picks from. The three lists are named in one call, so rows that read the same are told apart across them. */
   function toPickFrom() {
     const rows = allLeads()
     const others = otherChats(rows)
-    const facts = names.of([...rows.map(chatOf), ...others.map(({ chat, who }) => ({ session: chat, ...(who.folder !== undefined && { folder: who.folder }) }))])
+    const recent = recentChats.list(new Set([...members.takenChats(), ...rows.map(({ lead }) => lead.toLowerCase())]))
+    const facts = names.of([
+      ...rows.map(chatOf),
+      ...others.map(({ chat, who }) => ({ session: chat, ...(who.folder !== undefined && { folder: who.folder }) })),
+      ...recent.chats.map(({ id, app, title, folder }) => ({ session: id, app, ...(folder !== undefined && { folder }), ...(title !== undefined && { name: title }) })),
+    ])
     const sessionsOf = (lead: string) => {
       const asker = browserAsker(lead, new Map(), 'owner')
       return asker && { sessions: asker.sources.members.of(asker.who.connection, lead).filter(isLive).length }
@@ -506,6 +512,9 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
         const ask = leadAsks.stateOf(chat)
         return { chat, ...facts[rows.length + n], ...(ask && { ask }) }
       }),
+      // No id of theirs goes to a page: nothing there can act on one.
+      recentChats: recent.chats.map(({ app, activeAt }, n) => ({ app, ...facts[rows.length + others.length + n], ...(activeAt !== undefined && { activeAt }) })),
+      recentFrom: recent.from,
     }
   }
 

@@ -121,7 +121,6 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .whole h3 { margin-top: 18px; font-size: 13px; }
 .whole h3 + p { margin-top: 2px; }
 .whole :is(h3, h3 + p) + ul { margin-top: 6px; }
-.whole .foot { margin: 14px 0; }
 .two { display: grid; gap: 1px; }
 .pick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--tall); padding: 10px 4px; border: 0; background: none; text-align: left; }
 .pick .go { flex: none; font-weight: 500; }

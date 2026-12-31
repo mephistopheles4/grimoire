@@ -1,9 +1,10 @@
 // Tests for the Antigravity hooks.json shape and minimal hook-burn.ts entrypoint (GRIM-578 C4).
 
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
 import { DEFAULTS, ownPlace, VERSION } from './names.ts';
@@ -54,6 +55,73 @@ test('C4: hook-burn.ts exits with {} when GRIMOIRE_BRIGADE_MEMBER is unset', asy
   delete env.GRIMOIRE_BRIGADE_MEMBER;
   const { stdout } = await runHook(env, JSON.stringify({ transcriptPath: '/tmp/ignored.jsonl' }));
   assert.equal(stdout.trim(), '{}');
+});
+
+/** A service of the test's own, on the place that a hook with this home folder finds. Each line it gets is kept, and `answers` says what it answers. */
+async function listenAt(t: TestContext, home: string, answers: (brigade: unknown) => Message | undefined) {
+  const place = ownPlace(ROOT, home);
+  mkdirSync(place.folder, { recursive: true });
+  const received: (Message | undefined)[] = [];
+  const sockets = new Set<net.Socket>();
+  const server = net.createServer(socket => {
+    sockets.add(socket);
+    socket.on('error', () => {});
+    onLines(socket, line => {
+      const message = parse(line);
+      received.push(message);
+      const answer = answers(message?.brigade);
+      if (answer) send(socket, answer);
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(place.address, resolve);
+  });
+  t.after(() => new Promise(resolve => (server.close(resolve), sockets.forEach(socket => socket.destroy()))));
+  return received;
+}
+const asService = (brigade: unknown) => ({ hello: { brigade: 'welcome', version: VERSION, hosts: ['codex'] }, chat_seen: { brigade: 'ok' } })[brigade as string];
+/** A home folder, and the environment of a hook in a chat that is no member's. */
+function ownHome(t: TestContext) {
+  const home = realpathSync.native(mkdtempSync(join(shortTmp(), 'gj-')));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  delete (env as NodeJS.ProcessEnv).GRIMOIRE_BRIGADE_MEMBER;
+  return { home, env };
+}
+
+const CHAT = '11111111-1111-4111-8111-111111111111';
+const FOLDER = 'c:\\code\\storefront';
+const SAID = { hookEventName: 'SessionStart', conversationId: CHAT, rootConversationId: CHAT, cwd: 'c:\\code', workspacePaths: [FOLDER, 'c:\\code\\recipes'], transcriptPath: '/tmp/t.jsonl', model: 'a-model', lastUserInput: '\n  Fix the slow search  \r\nIt takes 9 seconds.' };
+
+// Holds brigade-service C204.
+test('GRIM-863: in a chat that is no member\'s the hook tells its id, its folder and one line, and nothing of a helper agent', async t => {
+  const { home, env } = ownHome(t);
+  const received = await listenAt(t, home, asService);
+  const told = async (input: object) => {
+    received.length = 0;
+    assert.equal((await runHook(env, JSON.stringify(input))).stdout.trim(), '{}');
+    return received;
+  };
+  assert.deepEqual(await told(SAID), [{ brigade: 'hello', version: VERSION }, { brigade: 'chat_seen', conversation: CHAT, folder: FOLDER, line: 'Fix the slow search' }]);
+  assert.deepEqual((await told({ conversationId: CHAT, cwd: FOLDER }))[1], { brigade: 'chat_seen', conversation: CHAT, folder: FOLDER });
+  assert.deepEqual((await told({ conversationId: CHAT, lastUserInput: '[brigade] a wake note\nmore' }))[1], { brigade: 'chat_seen', conversation: CHAT });
+  assert.equal((await told({ ...SAID, lastUserInput: 'y'.repeat(299) + '\u{1F600} and more' }))[1]!.line, 'y'.repeat(299), 'at most 300, and no half of a character');
+  for (const nothing of [{ ...SAID, rootConversationId: '22222222-2222-4222-8222-222222222222' }, { ...SAID, conversationId: undefined }, { ...SAID, conversationId: 7 }, null]) assert.deepEqual(await told(nothing as object), []);
+});
+
+// Holds brigade-service C205.
+test('GRIM-863: with no service, an older one or one that hangs, the hook prints {} and ends well, and starts none', async t => {
+  const { home, env } = ownHome(t);
+  // runHook fails on any exit code but 0.
+  assert.equal((await runHook(env, JSON.stringify(SAID))).stdout.trim(), '{}');
+  assert.deepEqual(readdirSync(home), [], 'no service has made its folder');
+  let isOld = true;
+  const received = await listenAt(t, home, brigade => (isOld && brigade === 'hello' ? asService('hello') : undefined));
+  assert.equal((await runHook(env, JSON.stringify(SAID))).stdout.trim(), '{}');
+  assert.deepEqual(received.map(one => one?.brigade), ['hello', 'chat_seen'], 'an older one answers the second line with nothing');
+  isOld = false;
+  assert.equal((await runHook(env, JSON.stringify(SAID))).stdout.trim(), '{}');
 });
 
 test('C4: hook-burn.ts fails open with {} on missing transcriptPath or when no service listens', async t => {
