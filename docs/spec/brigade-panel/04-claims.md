@@ -139,7 +139,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C230.** How many things wait on the owner stands beside **Sessions**, in one column and in two, beside the arrow that goes back from a narrow page's chat, and in the title of the browser's tab, as in `(3) Brigade`. With none waiting there is no number.
 
-**C202.** With no lead and another open chat the page shows the list. With recent chats alone (C222) it says that no lead is open, with those chats under it. With one lead it opens that lead, but for a page that a kept sign-in opened (C192). **Change** is always there and leads to the list. A chat that comes to lead while the list is read opens nothing by itself.
+**C202.** With no lead and another open chat the page shows the list. With recent chats alone (C222) it says that no lead is open, with those chats behind their closed line (C237). With one lead it opens that lead, but for a page that a kept sign-in opened (C192). **Change** is always there and leads to the list. A chat that comes to lead while the list is read opens nothing by itself.
 
 **C203.** One press on **Make lead** runs `/head-chef` in that chat once, and in no other, however many presses and pages there were, and also while voice is on. A chat at work runs it once it is idle, and the row says so until then. The chat then moves up to the leads.
 
@@ -180,6 +180,14 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 **C221.** Before the press the form says, on a phone too, that a window opens on the computer, that closing it ends the head chef, that the conversation goes to claude.ai, and that any device signed in to the account can read it and type to it.
 
 **C222.** With no lead chosen, the page of a browser and of a joined phone lists the Codex and Antigravity chats used in the last 24 hours, by title, app, folder's name and last activity, the newest first and at most 10 of each app (GRIM-863). Codex's are of the 50 it names first, and Antigravity's are those that the hook told the running service of (brigade-service C203). None needs to have called Brigade. The part says that it shows recent chats, not open ones, how to lead from one, and when an Antigravity chat shows.
+
+**C237.** On the list of leads, **Start a new head chef** stands right under the leads, and before the other open chats. The recent chats (C222) are one closed line with how many there are, and what is said about them is behind it too. That Codex's chats could not be read stands under the line, closed or open.
+
+**C238.** The list of leads, and every page that stands in place of a lead, fills a screen up to 640 px wide and is 640 px wide in the middle of a wider one. Its sentences keep at most 60 characters or so a line. Its foot has **Remote**, **Install Brigade** and **Sign out** under a line, and they start where the text starts.
+
+**C239.** With no lead the page says what a lead is. In a browser and on a joined phone **Start a new head chef** is the solid button under it, and why a chat may be missing is behind the closed line `A chat of yours is missing here?`. In an app the page says how that chat comes to lead.
+
+**C240.** A lead with no session yet has an example of what to write in its chat. **Waiting on you** is not drawn while nothing waits there and there is no session.
 
 **C223.** A chat that leads, a member's, live or ended, a helper agent's, the oracle's, and one not used for 24 hours are not among the recent ones. One that comes to lead moves to the leads. A Codex lead whose app shows no panel, as in a terminal, is not among the page's leads and so stays among the recent ones. A Codex chat that Codex names no more leaves at the next read.
 

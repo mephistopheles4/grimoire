@@ -32,7 +32,7 @@
 
   // What the owner opened, chose and typed. It belongs to one lead, and a change of lead drops it, but for what `kept` holds (L4).
   const fresh = () => ({
-    view: 'sessions', scroll: {}, folded: new Set(['finished', 'merged', 'closed', 'flagged', 'history', 'leftovers']),
+    view: 'sessions', scroll: {}, folded: new Set(['finished', 'merged', 'closed', 'flagged', 'history', 'leftovers', 'recent', 'missing']),
     openCards: new Set(), openEntries: new Set(), dismissed: new Set(), dismissing: { calls: 0, after: 0 }, chosen: {},
     question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
     loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [], written: new Map(), bodies: new Map(),
@@ -926,12 +926,12 @@
   const many = number => number.toLocaleString('en');
   const counted = (number, one) => `${many(number)} ${one}${number === 1 ? '' : 's'}`;
 
-  /** A group: its heading with a count, a fold when it has one, and what is in it. */
+  /** A group: its heading with a count when it has one, a fold when it has one, and what is in it. */
   function group(id, title, count, { folds = false, isYours = false, beside, working, failed }, ...body) {
     const isShut = folds && ui.folded.has(id);
     // Working and idle also says how many of its rows work, when some do and some don't (GRIM-530), and how many failed.
     const some = (working > 0 && working < count ? ` · ${many(working)} working` : '') + (failed > 0 ? ` · ${many(failed)} failed` : '');
-    const number = h('span', { class: isYours && count > 0 ? 'count yours' : 'count' }, `${count}${some}`);
+    const number = count !== undefined && h('span', { class: isYours && count > 0 ? 'count yours' : 'count' }, `${count}${some}`);
     const turnOver = () => {
       if (!ui.folded.delete(id)) ui.folded.add(id);
       render();
@@ -1689,13 +1689,13 @@
     };
     return [
       errors.sessions !== undefined && damaged(isUnread ? `Part of this tab can't be shown: ${errors.sessions}.` : isDamaged ? `To-dos and cards can't be shown: ${errors.sessions}. Sessions that the service runs are still listed.` : `Ticks can't be read, so done to-dos may show again: ${errors.sessions}.`),
-      group('you', view.groups[0].title, view.groups[0].count, { isYours: true },
+      (snap.cards.length > 0 || view.groups[0].count > 0 || isDamaged) && group('you', view.groups[0].title, view.groups[0].count, { isYours: true },
         asked,
         todos.length > 0 && h('ul', { key: 'todos', class: 'rows' }, todos.map(todo)),
         !asked && todos.length === 0 && h('p', { class: 'empty' }, isDamaged ? 'No permission waits.' : hintOf('waiting'))),
       group('working', view.groups[1].title, view.groups[1].count, { beside: pickingWorking.beside, working: view.groups[1].working, failed: failed.length },
         pickingWorking.bar,
-        workingList, (!workingList || (undo && working.length === 0)) && h('p', { class: 'empty' }, snap.cards.length > 0 ? hintOf('working') : 'No session yet. Ask the lead in its chat to start one.')),
+        workingList, (!workingList || (undo && working.length === 0)) && h('p', { class: 'empty' }, snap.cards.length > 0 ? hintOf('working') : ['No session yet. In the lead’s chat, write for example: ', h('span', { class: 'strong' }, 'Start a session for HAR-31.')])),
       finished.length > 0 && group('finished', view.groups[2].title, view.groups[2].count, { folds: true, beside: choosing.beside },
         choosing.bar, listed('finished', finished.map((one, index) => card(one, index, choosing.box)), uidsOf(finished))),
       undoLine('finished', 'p'),
@@ -2241,8 +2241,8 @@
       offer?.failed && h('p', { class: 'note small any warn', role: 'status' }, offer.failed),
       noteAt('leave'));
   }
-  /** Both buttons and their lines, where no lead is shown. */
-  const appPart = () => [installButton(), signOut(), appLines()];
+  /** What is about the page and not about a lead, at the foot of a page with no lead. */
+  const foot = () => [h('div', { key: 'foot', class: 'foot' }, phoneRoom(), installButton(), signOut()), appLines()];
   /** A page from a lead's chat opens on the lead, and the signed-out app sends people to this button there. */
   const appTrouble = () => install?.now()?.isSignedOut && [installButton(), appLines()];
 
@@ -2260,7 +2260,8 @@
     failed: 'That chat could not load head-chef. Type /head-chef in that chat.',
     unseen: 'That chat loaded head-chef, but Brigade can\'t show it yet. Type /brigade in that chat.',
   };
-  let staysOnList = false; // someone pressed Make lead here, or opened the form of a new one, so the page stays on the list
+  // Someone pressed Make lead here, or opened the form of a new one, so the page stays on the list.
+  let staysOnList = false;
   function otherRow(one) {
     const { chat, title, folder, ask } = one;
     const place = `lead ${chat}`;
@@ -2288,9 +2289,12 @@
     closed: 'The window has closed, so no head chef started. Start it again.',
     leads: 'The new head chef leads now.',
   };
-  let form; // the open form: { folders, folder, line }, with no folders until the service has answered
-  const START_SHOWN_MS = 10 * MINUTE; // as long as the service tells of a start (`shownMs` in ../service/new-lead.ts)
-  let startByHand; // { command, until, after }: what opens it by hand when no window came, and the window that stood before it. It holds a one-time ticket, so it lives here alone.
+  // The open form: { folders, folder, line }, with no folders until the service has answered.
+  let form;
+  // As long as the service tells of a start (`shownMs` in ../service/new-lead.ts).
+  const START_SHOWN_MS = 10 * MINUTE;
+  // { command, until, after }: what opens it by hand when no window came, and the window that stood before it. It holds a one-time ticket, so it lives here alone.
+  let startByHand;
 
   /** Asks what a new head chef can start in. Each answer has new keys, so the old ones go, and the picked folder stays by its name. */
   async function lookForFolders() {
@@ -2358,7 +2362,7 @@
         button('Not now', closeForm, { key: 'close', off: isOpening })));
   }
   /** The button or its form, and over them how the last start stands. */
-  function startPart() {
+  function startPart(look = 'button wide') {
     if (startByHand && !isAhead(startByHand.until)) startByHand = undefined;
     const { state, lead: started } = snap.startingLead ?? {};
     return h('div', { key: 'start', class: 'starts' },
@@ -2371,20 +2375,29 @@
         h('p', { id: 'line-start', class: 'line any' }, startByHand.command),
         h('div', { class: 'row' }, copyButton('start')),
         noteAt('copy start')),
-      form ? startForm() : button('Start a new head chef', openForm, { key: 'open-form', id: 'start-open', look: 'button wide' }));
+      form ? startForm() : button('Start a new head chef', openForm, { key: 'open-form', id: 'start-open', look }));
   }
 
   /** The Codex and Antigravity chats used in the last 24 hours (brigade-panel C222). Nothing in Brigade can act on one, so no row has a button. */
   function recentPart() {
     const { recentChats: chats = [], recentFrom: { codex, antigravity } = {} } = snap;
     return (chats.length > 0 || codex || antigravity) && [
-      h('h3', { key: 'recent' }, 'Recent in Codex and Antigravity'),
-      h('p', { key: 'recent-how', class: 'small soft any' }, 'These apps don\'t tell Brigade which chats are open, so this shows the last 24 hours, up to 10 each. To lead from one, ask for head-chef in that chat. That needs grimoire in the app.'),
-      antigravity && h('p', { key: 'recent-seen', class: 'small soft any' }, 'With grimoire in Antigravity, a chat there shows once a message is sent in it while Brigade runs. It goes by the first line that Brigade saw.'),
-      codex === 'looking' && h('p', { key: 'recent-looking', class: 'small soft' }, 'Looking for Codex chats.'),
-      codex === 'failed' && h('p', { key: 'recent-failed', class: 'note small any warn' }, 'Brigade could not read Codex\'s chats. Open Codex, and check that it is signed in and up to date. Its chats show here within 5 minutes.'),
-      chats.length > 0 && h('ul', { key: 'recent-chats', class: 'rows' }, chats.map((one, n) =>
-        h('li', { key: n }, h('div', { class: 'other' }, twoLines(chatLines(one, [one.app === 'codex' ? 'Codex' : 'Antigravity']))))))];
+      group('recent', 'Recent in Codex and Antigravity', codex === 'looking' && chats.length === 0 ? undefined : chats.length, { folds: true },
+        small('These apps don\'t tell Brigade which chats are open, so this shows the last 24 hours, up to 10 each. To lead from one, ask for head-chef in that chat. That needs grimoire in the app.'),
+        antigravity && small('With grimoire in Antigravity, a chat there shows once a message is sent in it while Brigade runs. It goes by the first line that Brigade saw.'),
+        codex === 'looking' && small('Looking for Codex chats.'),
+        chats.length > 0 && h('ul', { class: 'rows' }, chats.map((one, n) =>
+          h('li', { key: n }, h('div', { class: 'other' }, twoLines(chatLines(one, [one.app === 'codex' ? 'Codex' : 'Antigravity']))))))),
+      codex === 'failed' && h('p', { key: 'recent-failed', class: 'note small any warn' }, 'Brigade could not read Codex\'s chats. Open Codex, and check that it is signed in and up to date. Its chats show here within 5 minutes.')];
+  }
+
+  /** With no lead: what one is and, where the page can start one, the button and then why a chat may be missing. In an app, how its chat comes to lead. */
+  function noLead() {
+    const { title, says } = host.words.none;
+    const lead = 'A lead is a chat that starts other sessions for you, briefs them, and brings what needs you here.';
+    return snap.otherChats
+      ? [passage({ title, says: [lead] }), startPart('button main wide'), recentPart(), group('missing', 'A chat of yours is missing here?', undefined, { folds: true }, says.map(text => h('p', { class: 'soft' }, text)))]
+      : passage({ title, says: [lead, ...says] });
   }
 
   /** The leads to pick from. In a browser and on a phone the open chats that lead nothing are beside them (brigade-panel C201). */
@@ -2396,15 +2409,14 @@
       passage(host.words.pick),
       others === undefined ? rows : [
         leads.length > 0 && [h('h3', { key: 'leading' }, 'Leading now'), rows],
+        startPart(),
         others.length > 0 && [
           h('h3', { key: 'others' }, 'Other open chats'),
           h('p', { key: 'how', class: 'small soft' }, 'Make lead types /head-chef in that chat for you.'),
           h('ul', { key: 'chats', class: 'rows' }, others.map(otherRow))],
         goneChats(),
-        recentPart(),
-        startPart()],
-      phoneRoom(),
-      appPart());
+        recentPart()],
+      foot());
   }
 
   function notTold() {
@@ -2476,7 +2488,7 @@
     if (!snap.activeLead && !snap.leads?.length && !snap.otherChats?.length) {
       // After a start of the service each lead takes a moment to come.
       const isLooking = host.signedInAt !== undefined && isAhead(host.signedInAt() + LOOKS_FOR);
-      return whole(roomLines(), popOutLine(), isLooking ? h('p', { class: 'soft' }, 'Looking for open leads.') : [passage(host.words.none), snap.otherChats && [recentPart(), startPart()]], goneChats(), phoneRoom(), appPart());
+      return whole(roomLines(), popOutLine(), isLooking ? h('p', { class: 'soft' }, 'Looking for open leads.') : noLead(), goneChats(), foot());
     }
     if (!snap.activeLead) return [...roomLines(), ...picker()];
     const talking = chatCard();
