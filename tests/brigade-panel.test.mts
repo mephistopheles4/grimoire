@@ -1265,7 +1265,7 @@ test('C5: a card shows what its member does, and a failed one is never folded aw
 test('GRIM-866: a session that waits for a permission has the hourglass, says so, and is not counted as working; the heading counts the failed', async () => {
   const cards = [
     card('asks', { word: 'working', member: member('asks', { state: 'waiting' }) }), card('busy', { word: 'working', member: member('busy', { state: 'working' }) }),
-    card('broke', { word: 'failed', member: member('broke', { state: 'failed', isLive: false }) }), card('rests'),
+    card('broke', { word: 'working', member: member('broke', { state: 'failed', isLive: false }) }), card('rests'),
   ];
   const { root, seen } = await openPage({ cards });
   assert.match(seen(), /Working and idle4 · 1 working · 1 failed/);
@@ -4247,6 +4247,8 @@ test('GRIM-846: in Chrome on a phone on its side the message box stands over Aut
       await until(() => document.getElementById('chat-box') ?? document.querySelector('[id^=chat-open-]'));
       if (!document.getElementById('chat-box')) document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
       await until(() => document.getElementById('chat-box'));
+      // The part slides open for a moment.
+      await until(() => document.querySelector('footer')!.getAnimations({ subtree: true }).length === 0);
       const box = () => document.getElementById('chat-box') as HTMLTextAreaElement;
       const at = () => {
         const foot = document.querySelector('footer')!;
