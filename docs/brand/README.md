@@ -196,7 +196,7 @@ The incantation README shows three pictures, each as a `-light` and a `-dark` SV
 
 | File | What it shows |
 | --- | --- |
-| `incantation-turn-*.svg` | One spoken turn at a glance: the model gets words, never your voice. The help site shows it too. |
+| `incantation-turn-*.svg` | Who you talk to: the main model itself, next to the same talk with a voice agent in between. The help site shows it too. |
 | `incantation-sheet-1-*.svg` | The room, with a numbered callout on each part a turn goes through and the parts list. |
 | `incantation-sheet-2-*.svg` | What happens when: the turn in time, and talking over a reply. |
 
@@ -211,8 +211,12 @@ them after a change to a script, those constants or that copy:
 node scripts/incantation-sheets.mts docs/brand
 ```
 
-No text is smaller than 27 units on the 800-unit width, which is 12 px where a phone
-shows the README. A change to the words also changes the `alt` text in the README.
+No text on the two sheets is smaller than 27 units on the 800-unit width, which is 12 px where
+a phone shows the README. `incantation-turn-*.svg` alone is an exception: it copies a picture
+the owner picked, at 1152 by 864, and its text is smaller than that on a phone. The three
+small lines inside its boxes are about 7 px there, so its `alt` text carries every word.
+
+A change to a picture's words also changes the `alt` text in the README.
 
 ## BrowserStack's logo
 

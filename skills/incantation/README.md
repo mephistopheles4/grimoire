@@ -1,12 +1,16 @@
 <p align="center">
-  <img src="../../docs/brand/incantation-card.svg" width="100%" alt="incantation — a familiar at your shoulder; think out loud together">
+  <img src="../../docs/brand/incantation-card.svg" width="100%" alt="Incantation: talk to the model doing the work. No voice agent in between. Slower to answer, never second-hand.">
 </p>
 
 # incantation
 
-**A familiar at your shoulder. Think out loud together.**
+**Talk to the model doing the work.**
 
-A voice pair-programming partner for Claude Code,
+What you say goes to the main model of your chat, the one that does the work, and its own answer is read back to you.
+No voice agent sits in between, which could answer faster but may guess at what the main model thinks. The price is
+speed: you wait while the main model works.
+
+Incantation is a voice pair-programming partner for Claude Code,
 [the Antigravity app](#in-the-antigravity-app) and
 [the Codex app](#in-the-codex-app). `/incantation` turns a session
 into one you talk with: it greets you, speaks short plain turns (one fact at a
@@ -30,7 +34,7 @@ https://github.com/user-attachments/assets/9febe41a-2016-447b-ba3d-5f03ae58da06
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/incantation-turn-dark.svg">
-    <img src="../../docs/brand/incantation-turn-light.svg" width="100%" alt="One spoken turn. You talk, here or by phone. Once you pause for 1.2 seconds, your computer writes down what you said, and only the words go to the model of your chat in Claude Code, Codex or Antigravity, and of up to 3 more chats. The answer comes back as words, and your computer says it until you talk over it. You hear it, here and by phone.">
+    <img src="../../docs/brand/incantation-turn-light.svg" width="100%" alt="Talk to the model doing the work. No voice agent in between. Slower to answer, never second-hand. With a voice agent in between: you talk with the voice agent, which answers fast and may guess, and a dashed line joins it to the main model, which does the work. With Incantation: one solid line joins you and the main model, which works and answers. Your voice becomes text on your own computer.">
   </picture>
 </p>
 

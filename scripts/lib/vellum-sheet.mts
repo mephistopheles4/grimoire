@@ -3,7 +3,7 @@
 // and a title block. It knows nothing of what a picture shows. This repository's tooling, not a skill's.
 //
 // Draw for the shown size: a README on a phone shows the sheet 358 px wide, so SMALL
-// is 12 px there, Vellum's floor, and no text is set below it. A picture whose words
+// is 12 px there, Vellum's floor, and no text on a sheet is set below it. A picture whose words
 // come from a file breaks them to a width with wrap; the others write each line out.
 
 import { readFileSync } from 'node:fs';
