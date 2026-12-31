@@ -2426,7 +2426,45 @@ test('C185: an answered question in History shows its answer also when that answ
   const { press, seen } = await openPage({ ...full(), decisions: { ...full().decisions!, history: [asked] } });
   await press('tab-decisions');
   await press('History1');
-  assert.match(seen(), /Asked you: Only theirs/);
+  assert.match(seen(), /Which tide table\?Answered: Only theirsThe lead asked you/);
+  await press('history-k1');
+  assert.match(seen(), /Answered: Only theirs/, 'opened too');
+});
+
+// Holds brigade-panel C233.
+test('GRIM-866: a row of History has the question as its title and the pick under it, and says each thing once when it is opened', async () => {
+  const level = { ...LOGGED, key: 'k2', id: '2', source: 'owner', question: '', options: [], pick: 'Auto', why: '' };
+  const { press, root, find } = await openPage({ ...full(), decisions: { ...full().decisions!, flagged: [], history: [LOGGED, level] } });
+  await press('tab-decisions');
+  await press('History1');
+  const rows = () => root.querySelectorAll('.entry').map((node: any) => node.textContent);
+  assert.match(rows()[0], /^Which tide table\? \(unread\).*aThe lead's own pickHAR-33$/);
+  assert.match(rows()[1], /^Auto.*The level, set by you/);
+  await press('history-k1');
+  assert.deepEqual(['Which tide table?', "The lead's own pick", 'HAR-33'].map(text => rows()[0].split(text).length - 1), [1, 1, 1]);
+  assert.match(rows()[0], /a \(picked\)/);
+  assert.equal(find('Unflag'), undefined);
+  await press('history-k2');
+  assert.equal(root.querySelectorAll('.entry').at(-1).querySelectorAll('button').length, 1, 'a level that was set has no Flag');
+});
+
+// Holds brigade-panel C233.
+test('GRIM-866: an opened row of History can be flagged, also once it was read, and then taken back', async () => {
+  const read = { ...LOGGED, mark: 'read' as const };
+  const { app, press, passed, snapshot, callsOf, page } = await openPage({ ...full(), decisions: { ...full().decisions!, toReview: null, flagged: [], history: [read] } });
+  app.tools.panel_mark_decision = ({ action }: { action: string }) => {
+    snapshot.decisions = { ...snapshot.decisions!, history: [{ ...LOGGED, mark: action === 'flag' ? 'flagged' : 'unflagged' }] };
+    return { isMarked: true };
+  };
+  await press('tab-decisions');
+  await press('History1');
+  await press('history-k1');
+  await press('Flag');
+  await passed(1000);
+  assert.equal(page.getElementById('live').textContent, 'Flagged.');
+  await press('Unflag');
+  await passed(1000);
+  assert.deepEqual(callsOf('panel_mark_decision').map(({ action, ids }: { action: string; ids: string[] }) => [action, ids]), [['flag', ['k1']], ['unflag', ['k1']]]);
 });
 
 test('claim 16: in Codex every control of the panel can be pressed from the first moment', async () => {

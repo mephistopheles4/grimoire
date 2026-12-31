@@ -1783,15 +1783,15 @@
 
   const whoOf = ({ source, guest }) => (guest === undefined ? WHO[source] : `The level, set by someone who joined the phone room, ${guest}`);
 
-  /** One decision, or a question with the entry that answers it. */
-  function decision(entry, answer, place) {
+  /** One decision, or a question with the entry that answers it. In a row, whose title is the question, it doesn't stand again. */
+  function decision(entry, answer, place, isInRow = false) {
     const own = answer ?? entry;
     const option = (text, isPicked) => h('li', { class: isPicked ? 'option picked' : 'option' }, icon(isPicked ? 'picked' : 'option'),
       h('span', { class: 'any' }, text, isPicked && h('span', { class: 'small' }, own.source === 'relayed' ? ' (your answer)' : ' (picked)')));
     const reasons = [['Why', own.why], ['To undo', own.undo], ['Come back to it', own.revisit]].filter(([, text]) => text);
     return h('article', { key: entry.key, class: 'decision' },
       facts(place, entry.waiting && !answer ? 'The lead asked you' : whoOf(own), `${when(own.at)} at ${own.levelName}`, entry.work),
-      entry.question && h('h4', { class: 'asked any' }, entry.question),
+      entry.question && !isInRow && h('h4', { class: 'asked any' }, entry.question),
       [entry.flag, answer?.flag].filter(Boolean).map(flag => h('p', { class: 'flag' }, icon('flag'), h('span', { class: 'any' }, flag))),
       h('ul', {}, own.pick && !entry.options.includes(own.pick) && option(own.pick, true), entry.options.map(text => option(text, text === own.pick))),
       h('dl', { class: 'reasons' }, reasons.map(([name, text]) => [h('dt', { class: 'small soft' }, name), h('dd', { class: 'any' }, text)])),
@@ -1836,13 +1836,16 @@
         : h('p', { class: 'empty' }, !isSearching ? 'You have read them all.' : `No unread decision matches.${counts.toReviewInAll > 0 ? ` Without the search, ${counts.toReviewInAll} ${counts.toReviewInAll === 1 ? 'is' : 'are'} unread.` : ''}`));
   }
 
-  function entryRow(list, entry, boxFor, unflag) {
-    const { key, source, waiting, pick, work, mark, at } = entry;
+  function entryRow(list, entry, setFlag, boxFor) {
+    const { key, source, waiting, question, pick, work, mark, at } = entry;
     const id = `${list}-${key}`;
     const isOpen = ui.openEntries.has(id);
-    const isUnread = mark === undefined && source !== 'owner' && source !== 'pane';
+    const isLevel = source === 'owner' || source === 'pane'; // A change of the level, which nobody reviews.
+    const isUnread = mark === undefined && !isLevel;
+    const isFlagged = list === 'flagged' || mark === 'flagged';
     const answer = entry.answeredBy; // The answer itself may be on a later page of History, or cleared.
-    const title = !waiting ? pick : answer ? `Asked you: ${answer.pick}` : 'Asked you';
+    const picked = waiting ? answer && `Answered: ${answer.pick}` : pick;
+    const title = question || picked || 'Asked you';
     const open = () => {
       if (!ui.openEntries.delete(id)) ui.openEntries.add(id);
       show(id);
@@ -1853,8 +1856,11 @@
         h('div', { class: 'row top' },
           h('button', { type: 'button', id, class: 'name grow any', 'aria-expanded': String(isOpen), onclick: open }, h('span', { class: isOpen ? undefined : 'clip' }, title), isUnread && h('span', { class: 'unseen' }, ' (unread)')),
           h('span', { class: 'small soft' }, when(at))),
-        facts(waiting ? 'The lead asked you' : whoOf(entry), work),
-        isOpen && h('div', { key: 'open', class: 'inner' }, decision(entry), unflag && h('div', { class: 'row' }, button('Unflag', () => unflag([key]), { off: isWaiting('flagged') })))));
+        // Opened, the decision itself says the pick, who decided and the work.
+        !isOpen && [picked && picked !== title && h('p', { class: 'any clip' }, picked), facts(waiting ? 'The lead asked you' : whoOf(entry), work)],
+        isOpen && h('div', { key: 'open', class: 'inner' }, decision(entry, undefined, undefined, true),
+          waiting && picked && h('p', { class: 'any' }, picked),
+          !isLevel && h('div', { class: 'row' }, button(isFlagged ? 'Unflag' : 'Flag', () => setFlag(!isFlagged, [key]), { key: 'flag', firm: true, off: isWaiting(list) })))));
   }
 
   /** Whether the box or the answer on the page has a search. A cleared one stands until the next answer (D10). */
@@ -1885,11 +1891,11 @@
     if (counts.history === 0 && !isSearching && !older && cleared === 0) return [h('p', { class: 'empty alone' }, 'No decisions yet. The lead logs each one it takes, and you review them here.')];
     const none = h('p', { class: 'empty' }, isSearching ? 'Nothing matches.' : 'None.');
     const noHistory = cleared > 0 && !isSearching ? h('p', { class: 'empty' }, 'History is cleared. New decisions show here.') : none;
-    const unflag = (ids, close) => press('flagged', undefined, 'panel_mark_decision', { action: 'unflag', ids }, () => {
-      speak('Unflagged.');
+    const setFlagIn = place => (isFlagged, ids, close) => press(place, undefined, 'panel_mark_decision', { action: isFlagged ? 'flag' : 'unflag', ids }, () => {
+      speak(isFlagged ? 'Flagged.' : 'Unflagged.');
       close?.();
     });
-    const choosing = chooser('flagged', flagged.map(({ key }) => key), 'Unflag', unflag);
+    const choosing = chooser('flagged', flagged.map(({ key }) => key), 'Unflag', (ids, close) => setFlagIn('flagged')(false, ids, close));
     const clear = () => {
       search('');
       show('search');
@@ -1914,11 +1920,11 @@
       review(snap.decisions),
       group('flagged', 'Flagged to revisit', counts.flagged ?? flagged.length, { folds: true, beside: choosing.beside },
         choosing.bar, noteAt('flagged'),
-        flagged.length > 0 ? h('ul', { class: 'rows' }, flagged.map(entry => entryRow('flagged', entry, choosing.box, unflag))) : !isCut('decisions.flagged') && none,
+        flagged.length > 0 ? h('ul', { class: 'rows' }, flagged.map(entry => entryRow('flagged', entry, setFlagIn('flagged'), choosing.box))) : !isCut('decisions.flagged') && none,
         isCut('decisions.flagged') && h('p', { class: 'empty' }, 'Older flagged decisions are left out until you unflag some.')),
       group('history', 'History', counts.history, { folds: true, beside: clearing },
         noteAt('history'),
-        history.length > 0 ? h('ul', { class: 'rows' }, history.map(entry => entryRow('history', entry))) : noHistory,
+        history.length > 0 ? h('ul', { class: 'rows' }, history.map(entry => entryRow('history', entry, setFlagIn('history')))) : noHistory,
         // Older rows that were cut for room come with no press: asking for more pages gives the same.
         isCut('decisions.history') ? h('p', { class: 'empty' }, 'Older decisions are left out. Search to find them.') : hasMoreHistory && button('Show 50 more', showMore, { off: isWaiting('history') }),
         !isSearching && cleared > 0 && button(doing === 'show' ? 'Showing' : `Show ${cleared} cleared`, setCleared(false), { key: 'cleared', id: 'show-cleared', firm: true, off: isWaiting('history'), look: 'text-button' })),
