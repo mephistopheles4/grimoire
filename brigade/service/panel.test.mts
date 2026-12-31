@@ -200,12 +200,13 @@ test('claim 2: the page is one document whose policy names its own script and st
   delete process.env.BRIGADE_PANEL_HTML;
 });
 
-test('GRIM-390: the page leaves out the comments of its files and their indentation, and no code goes with them', () => {
+test('GRIM-390 and GRIM-866: the page leaves out the comments of its files, their indentation and the space around its rules, and no code goes with them', () => {
   const code = '  a();\n  // a note\n/** a block\n * of two lines */\nb(); // stays, as code stands before it\n/* ends */ c();\nconst d = `//x`;\n';
   assert.equal(slim(code, 'script'), 'a();\nb(); // stays, as code stands before it\n/* ends */ c();\nconst d = `//x`;\n');
-  assert.equal(slim('/* a */\np { color: red; } /* b */\n', 'style'), 'p { color: red; } \n');
+  assert.equal(slim("/* a's */\np > a :hover { margin: 0 calc(-1 * var(--b)); } /* b */\n@media print {\n  p { content: ' - '; }\n}\n", 'style'), "p > a :hover{margin: 0 calc(-1 * var(--b));}@media print{p{content: ' - ';}}");
   assert.throws(() => slim('const t = `one\n// two`;\n', 'script'), /template runs over lines/);
   assert.throws(() => slim("p::after { content: '/*'; }\n", 'style'), /quoted value/);
+  assert.throws(() => slim("p::after { content: 'a ; b'; }\n", 'style'), /quoted value/);
   for (const page of [assemblePage(), browserPanelPages(deps.dir).page.html.replace(markdownLibrary(deps.dir), '').replace(qrPackage(deps.dir), ''), phonePanelPage(deps.dir).html.replace(markdownLibrary(deps.dir), '').replace(qrPackage(deps.dir), '')]) {
     const [style, script] = ['style', 'script'].map(element => new RegExp(`<${element}>([\\s\\S]*?)</${element}>`).exec(page)![1]);
     assert.doesNotMatch(style, /\/\*/);

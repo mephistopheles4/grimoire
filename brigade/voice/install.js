@@ -63,7 +63,7 @@ function createInstall(given) {
     /** What the page has to offer now, and what it says of it. */
     now() {
       if (isNoPlace) return undefined;
-      if (offer) return { label: `Install ${name}`, act: install, says: 'It opens without a link from then on, until you press Sign out in it. With your browser’s sync on, its name and address go to that browser account.', failed };
+      if (offer) return { label: `Install ${name}`, act: install, says: 'The app opens without a link, until you press Sign out in it. With your browser’s sync on, its name and address go to that browser account.', failed };
       if (!host.hasKey() && (isApp() || localStorage.getItem(INSTALLED) !== null)) {
         return { label: 'Keep the app signed in', act: keep, isBusy: keeping !== undefined, says: 'The installed app then opens without a link again. Sign out in the app ends that.', failed };
       }

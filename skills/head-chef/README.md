@@ -64,9 +64,10 @@ session to build ticket 4 of issue 312, Sonnet medium."* Or type
 page in your browser. Loading the skill opens nothing.
 
 In Chrome or Edge that page can be installed as an app, with **Install Brigade**
-beside **Sign out**. If your default browser is another one, make Chrome or Edge
-the default for the install. Whoever installed Brigade from the phone room's
-page on this computer then has two apps named Brigade, and may remove that one.
+beside **Sign out**, under the list of leads that **Change** goes to. If your
+default browser is another one, make Chrome or Edge the default for the install.
+Whoever installed Brigade from the phone room's page on this computer then has
+two apps named Brigade, and may remove that one.
 Before you remove the app, press **Sign out** in it: removing it does not end
 its sign-in.
 

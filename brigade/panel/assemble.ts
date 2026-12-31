@@ -57,15 +57,18 @@ export const sharedStyle = () => read('panel.css')
 export const sharedScript = () => appsScript() + read('bridge.js') + read('draw.js')
 
 /**
- * The panel's code without its indentation and the comments that stand on lines of their own, and its look without any:
- * they are for the people who read the files, and the page has a size target (docs/spec/brigade-panel/03-modules.md). A
- * block comment goes only when nothing but space follows its end on that line, so no code goes with it.
+ * The panel's code without its indentation and the comments that stand on lines of their own, and its look without any
+ * comment or space around its braces and semicolons: those are for the people who read the files, and the page has a size
+ * target (docs/spec/brigade-panel/03-modules.md). A block comment goes only when nothing but space follows its end on
+ * that line, so no code goes with it.
  */
 export function slim(text: string, kind: 'script' | 'style'): string {
   if (kind === 'style') {
     // A comment's mark inside a quoted value would be cut as a comment.
     if (/(['"])[^'"\n]*\/\*/.test(text)) throw new Error('A quoted value in the style holds /*, so its comments are not cut.')
-    return text.replace(/\/\*(?:(?!\*\/)[\s\S])*\*\//g, '').replace(/^[ \t]*\n/gm, '')
+    const rules = text.replace(/\/\*(?:(?!\*\/)[\s\S])*\*\//g, '')
+    if ((rules.match(/'[^'\n]*'|"[^"\n]*"/g) ?? []).some(value => /[{};]/.test(value))) throw new Error('A quoted value in the style holds a brace or a semicolon, so the space around those is not cut.')
+    return rules.replace(/\s*([{};])\s*/g, '$1')
   }
   const cut = text.replace(/^[ \t]*\/\*(?:(?!\*\/)[\s\S])*\*\/[ \t]*\n/gm, '').replace(/^[ \t]*\/\/.*\n/gm, '')
   // Strings and regexes end on their line, so only a template can hold a line that looks like a comment.

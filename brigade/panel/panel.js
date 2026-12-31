@@ -2153,7 +2153,7 @@
       button('Change', () => {
         change();
         mark('new');
-      }, { look: 'text-button change' }), phoneRoom(), installButton(), signOut(), popOut());
+      }, { look: 'text-button change' }), phoneRoom(), popOut());
   }
 
   /**
@@ -2175,7 +2175,7 @@
     : undefined;
   const phoneRoom = () => host.hasRoom !== false && room?.button();
 
-  /** Where the page has signed in, it can sign out (B5). */
+  /** Where the page has signed in, it can sign out, from the list of leads (B5). */
   const signOut = () => {
     const leave = async () => {
       if (!host.hasKey?.()) {
@@ -2212,8 +2212,10 @@
       offer?.failed && h('p', { class: 'note small any warn', role: 'status' }, offer.failed),
       noteAt('leave'));
   }
-  /** Both, where no lead bar is. */
+  /** All of it, where no lead is shown. */
   const appPart = () => [installButton(), signOut(), appLines()];
+  /** The browser's own menu can install the page while a lead shows, so a sign-in that was not kept says so there too. */
+  const appTrouble = () => install?.now()?.failed && [installButton(), appLines()];
 
   const whole = (...kids) => [h('main', { key: 'whole', class: 'whole' }, kids)];
 
@@ -2439,7 +2441,7 @@
     return [
       h('header', { key: 'header' },
         snap.fallbackMode && leadBar(),
-        snap.fallbackMode && appLines(),
+        snap.fallbackMode && appTrouble(),
         noteAt('popout'),
         isStale() && h('div', { key: 'stale', class: 'notice warn' }, icon('warning'), h('p', {}, staleWords())),
         roomLines(),
