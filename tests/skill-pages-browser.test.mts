@@ -3737,8 +3737,17 @@ test('while the app asks the person about a send, the pane counts as there and t
   await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the page is live');
   const SILENT = `${SKILL_PAGE_REFUSALS.chatSilent} NEXT: ${SKILL_PAGE_REFUSAL_NEXTS.chatSilent}`;
   for (const time of ['first', 'second']) {
-    assert.equal(await tab.js('window.pageLink.send("same")'), false);
-    assert.equal(await noticeOf(tab), SILENT, `the ${time} press`);
+    const sentAt = Date.now();
+    const wasSent = await tab.js('window.pageLink.send("same")');
+    const said = await noticeOf(tab);
+    if (time === 'first') {
+      const rel = host.trail.map(line => `${Number(line.slice(0, 13)) - sentAt}${line.slice(13)}`);
+      const claim = rel.find(line => line.includes('> claim'));
+      console.log(`DIAG ${said === SILENT ? 'good' : 'BAD'} claim=${claim ? claim.split(' ')[0] : 'none'} total=${Date.now() - sentAt} hidden=${await pane.js('document.visibilityState')}`);
+      if (said !== SILENT) console.log(`DIAG trail ${JSON.stringify(rel)}`);
+    }
+    assert.equal(wasSent, false);
+    assert.equal(said, SILENT, `the ${time} press`);
   }
   assert.equal(await pane.js(`window.__uiMessages.filter(m => m.method === 'ui/message').length`), 1);
   const polls = () => host.hostCalls.filter(c => c.arguments?.op === 'poll').length;

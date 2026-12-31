@@ -135,12 +135,12 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
     if (op === 'submit' && !host.personActed) problems.push('a send while the page was only loading');
     const { view, take } = call.arguments ?? {};
     const named = `${op}${take ? ' take' : ''} ${String(view ?? 'no view').slice(0, 4)}`;
-    host.trail.push(`> ${named}`);
+    host.trail.push(`${Date.now()} > ${named}`);
     await host.holds(call.arguments ?? {});
     if (host.answers[op]) return { result: host.answers[op] };
     const { structuredContent, ...text } = await ask('tools/call', { name: call.name, arguments: call.arguments, ...(callMeta ? { _meta: callMeta } : {}) });
     const { ok, elsewhere, view: given } = structuredContent ?? {};
-    host.trail.push(`< ${named} ${JSON.stringify({ ok, elsewhere, given: given?.slice(0, 4) })}`);
+    host.trail.push(`${Date.now()} < ${named} ${JSON.stringify({ ok, elsewhere, given: given?.slice(0, 4) })}`);
     return { result: await host.passes(call.arguments ?? {}, strip || !structuredContent ? text : { ...text, structuredContent }) };
   };
 
