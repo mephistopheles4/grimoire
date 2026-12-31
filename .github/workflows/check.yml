@@ -11,7 +11,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        load: [0, 12]
+        load: [3, 5, 8]
+        hold: [0]
+        include:
+          - { load: 0, hold: 1500 }
     defaults:
       run:
         shell: bash
@@ -44,14 +47,18 @@ jobs:
       - name: The one test, many times
         env:
           LOAD: ${{ matrix.load }}
+          HOLD_CLAIM_MS: ${{ matrix.hold }}
         run: |
-          sysctl -n hw.ncpu
+          set +e
           for ((i = 0; i < LOAD; i++)); do (while :; do :; done) & done
-          end=$((SECONDS + 420)); runs=0; bad=0
+          limit=240; [ "$HOLD_CLAIM_MS" -gt 0 ] && limit=30
+          end=$((SECONDS + limit)); runs=0; bad=0
           while [ $SECONDS -lt $end ]; do
             runs=$((runs + 1))
-            node --test --test-timeout=120000 --test-name-pattern='^while the app asks the person about a send' tests/skill-pages-browser.test.mts > out.txt 2>&1 || { bad=$((bad + 1)); grep -A4 AssertionError out.txt | head -8; }
-            grep -o 'DIAG.*' out.txt || true
+            if ! node --test --test-timeout=60000 --test-name-pattern='^while the app asks the person about a send' tests/skill-pages-browser.test.mts > out.txt 2>&1; then
+              bad=$((bad + 1)); echo "FAILED RUN $runs"; grep -v '^ *at ' out.txt | head -40
+            else grep -o 'DIAG.*' out.txt; fi
           done
-          echo "TOTAL load=$LOAD runs=$runs bad=$bad"
-          kill $(jobs -p) 2>/dev/null || true
+          echo "TOTAL load=$LOAD hold=$HOLD_CLAIM_MS runs=$runs bad=$bad"
+          kill $(jobs -p) 2>/dev/null
+          exit 0
