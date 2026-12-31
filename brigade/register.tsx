@@ -42,7 +42,7 @@ import { registerWakeRow } from './mod/wake-row.tsx'
 // @ts-ignore TS5097: Node needs the extension.
 import { levelNoteTurn, onLeadNoteTurn, registerLevelTool } from './mod/level-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { sessionCompacted, sessionStarted, sessionStartedAnew } from './mod/start-of-session.ts'
+import { sessionStarted, sessionStartedAnew } from './mod/start-of-session.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { registerStartTool } from './mod/start-tool.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -108,8 +108,6 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => sessionStarted($, e, next))
 
   on('classic.SessionStart', async ($, e, next) => sessionStartedAnew($, e, next))
-
-  on('session.compact', async ($, e, next) => sessionCompacted($, e, next)).catch(($, e, next) => next(e))
 
   on('command.run', { command: 'brigade' }, async ($, e, next) => brigadeTyped($, e, next)).catch(($, e, next) => brigadeFailed($, e, next))
 
