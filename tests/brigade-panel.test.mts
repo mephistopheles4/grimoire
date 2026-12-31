@@ -1648,7 +1648,7 @@ test('C119: from 900 px the list and the chat sit side by side, a row press swit
   assert.deepEqual(picked(), ['tide-tables', 'crane-hours'], 'with no chat open each opened card has it');
 });
 
-// Holds brigade-panel C201.
+// Holds brigade-panel C201, brigade-panel C237.
 test('GRIM-859: the list has the leads and then the other open chats, each by its two lines', async () => {
   const minutesAgo = (n: number) => Date.parse('2026-12-03T14:20:00Z') - n * 60_000;
   const { seen, root, press } = await openInBrowser({
@@ -1662,7 +1662,7 @@ test('GRIM-859: the list has the leads and then the other open chats, each by it
   assert.ok(!seen().includes('/brigade'));
 });
 
-// Holds brigade-panel C222, brigade-panel C226, brigade-panel C227.
+// Holds brigade-panel C222, brigade-panel C226, brigade-panel C227, brigade-panel C237.
 test('GRIM-863: recent Codex and Antigravity chats stand under the open ones with no button, and the page says how each app is heard', async () => {
   const minutesAgo = (n: number) => Date.parse('2026-12-03T14:20:00Z') - n * 60_000;
   const opened = await openInBrowser({
@@ -1685,8 +1685,8 @@ test('GRIM-863: recent Codex and Antigravity chats stand under the open ones wit
   snapshot.recentFrom = { codex: 'failed' };
   await passed(2500);
   assert.match(seen(), /Brigade could not read Codex's chats\. Open Codex/);
-  await press('Recent in Codex and Antigravity0');
-  assert.match(seen(), /Recent in Codex and Antigravity0Brigade could not read Codex's chats\. Open Codex/, 'also while the line is closed');
+  await press('Recent in Codex and Antigravity');
+  assert.match(seen(), /Recent in Codex and AntigravityBrigade could not read Codex's chats\. Open Codex/, 'also while the line is closed');
   snapshot.recentFrom = {};
   await passed(2500);
   assert.doesNotMatch(seen(), /Recent in Codex/);
@@ -1732,6 +1732,9 @@ test('GRIM-866 X7: a lead with no session has an example of what to write and no
   opened.snapshot.todos = [{ id: 't1', text: 'Read the harbour rules', session: '', isDone: false }] as unknown as Snapshot['todos'];
   await opened.passed(2500);
   assert.match(opened.seen(), /Waiting on you1.*Read the harbour rules/);
+  opened.snapshot.todos = [{ ...opened.snapshot.todos![0]!, tickedAt: Date.parse('2026-12-03T14:20:00Z') }];
+  await opened.passed(2500);
+  assert.match(opened.seen(), /Waiting on you0.*Read the harbour rules/, 'a ticked one stays as long as its tick can be taken back');
   assert.match((await openPage({ cards: [card('tide-tables', { word: 'working' })] })).seen(), /Waiting on you0/);
 });
 
@@ -2977,7 +2980,7 @@ test('GRIM-850: a press on the app counts from half a second after it loads, sho
 
 // Holds brigade-panel C193.
 test('GRIM-850: with no lead the app says that it looks for 5 seconds, and then how one comes; a lead shows by itself', async () => {
-  const opened = await openApp({ leads: [] });
+  const opened = await openApp({ leads: [], otherChats: [] });
   assert.match(opened.seen(), /^Looking for open leads\./);
   await opened.passed(5500);
   assert.match(opened.seen(), /^No lead is open/);
@@ -4389,7 +4392,7 @@ test('GRIM-866 X8: in Chrome with touch a press reaches 44 px around a box, a li
 });
 
 // Holds brigade-panel C238.
-test('GRIM-866 X4: in Chrome the pages with no lead fill a screen up to 640 px and stand 640 px wide in the middle of a wider one, and the buttons at the foot start where the text does', NEEDS_CHROME, async t => {
+test('GRIM-866 X4: in Chrome the pages that show no lead fill a screen up to 640 px and stand 640 px wide in the middle of a wider one, and the buttons at the foot start where the text does', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [360, 440, 530, 640, 900, 1366];
   const nobody = { fallbackMode: true, activeLead: null, pullRequests: null, decisions: null, autonomy: null } as unknown as Partial<Snapshot>;
@@ -4397,7 +4400,8 @@ test('GRIM-866 X4: in Chrome the pages with no lead fill a screen up to 640 px a
     [{ ...nobody, leads: LIVE, otherChats: [{ chat: FOURTH, title: 'Fix the slow search' }] }, '.whole .pick'],
     [{ ...nobody, leads: [], otherChats: [] }, '.whole .starts'],
   ];
-  const probe = () => {
+  // Async, so that a missing part comes back as an error and not as no answer.
+  const probe = async () => {
     const boxOf = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
     const { left, width } = boxOf('.whole');
     const page = document.documentElement.clientWidth;
@@ -4407,12 +4411,14 @@ test('GRIM-866 X4: in Chrome the pages with no lead fill a screen up to 640 px a
       isWide: Math.abs(width - Math.min(640, page)) < 1, isMiddle: Math.abs(left - (page - width) / 2) < 1,
       isButtonWide: Math.abs(boxOf('.starts button').width - (width - 32)) < 1,
       isFootInLine: Math.abs(text.getBoundingClientRect().left - boxOf('.whole h2').left) < 1,
+      isSentenceShort: [...document.querySelectorAll('.whole p')].every(one => one.getBoundingClientRect().width < 480),
+      hasLine: Number.parseFloat(getComputedStyle(document.querySelector('.foot')!).borderTopWidth) > 0,
       isOver: document.documentElement.scrollWidth > page,
     };
   };
   for (const [changes, ready] of pages) {
     const measured = await measure(t, snapshotOf(changes), widths, ready, probe);
-    assert.deepEqual(measured, sameAt(widths, { isWide: true, isMiddle: true, isButtonWide: true, isFootInLine: true, isOver: false }));
+    assert.deepEqual(measured, sameAt(widths, { isWide: true, isMiddle: true, isButtonWide: true, isFootInLine: true, isSentenceShort: true, hasLine: true, isOver: false }));
   }
 });
 

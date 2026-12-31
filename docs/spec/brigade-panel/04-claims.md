@@ -181,13 +181,13 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C222.** With no lead chosen, the page of a browser and of a joined phone lists the Codex and Antigravity chats used in the last 24 hours, by title, app, folder's name and last activity, the newest first and at most 10 of each app (GRIM-863). Codex's are of the 50 it names first, and Antigravity's are those that the hook told the running service of (brigade-service C203). None needs to have called Brigade. The part says that it shows recent chats, not open ones, how to lead from one, and when an Antigravity chat shows.
 
-**C237.** On the list of leads, **Start a new head chef** stands right under the leads, and before the other open chats. The recent chats (C222) are one closed line with how many there are, and what is said about them is behind it too. That Codex's chats could not be read stands under the line, closed or open.
+**C237.** On the list of leads, **Start a new head chef** stands right under the leads, and before the other open chats. The recent chats (C222) are one closed line with how many there are, and what is said about them is behind it too. When Codex's chats could not be read, a message under the line says so, whether the line is closed or open.
 
-**C238.** The list of leads, and every page that stands in place of a lead, fills a screen up to 640 px wide and is 640 px wide in the middle of a wider one. Its sentences keep at most 60 characters or so a line. Its foot has **Remote**, **Install Brigade** and **Sign out** under a line, and they start where the text starts.
+**C238.** The list of leads, and every page that stands in place of a lead, fills a screen up to 640 px wide and is 640 px wide in the middle of a wider one. Its sentences are at most `60ch` wide. Its foot has **Remote**, **Install Brigade** and **Sign out** under a line, and they start where the text starts.
 
-**C239.** With no lead the page says what a lead is. In a browser and on a joined phone **Start a new head chef** is the solid button under it, and why a chat may be missing is behind the closed line `A chat of yours is missing here?`. In an app the page says how that chat comes to lead.
+**C239.** With no lead and no other open chat the page says what a lead is. In a browser and on a joined phone **Start a new head chef** is the solid button under it, and why a chat may be missing is behind the closed line `A chat of yours is missing here?`. In an app the page says how that chat comes to lead.
 
-**C240.** A lead with no session yet has an example of what to write in its chat. **Waiting on you** is not drawn while nothing waits there and there is no session.
+**C240.** A lead with no session yet has an example of what to write in its chat. While it has none, **Waiting on you** is drawn only when something is in it, a ticked to-do and what came of a request included, or when the roster is damaged.
 
 **C223.** A chat that leads, a member's, live or ended, a helper agent's, the oracle's, and one not used for 24 hours are not among the recent ones. One that comes to lead moves to the leads. A Codex lead whose app shows no panel, as in a terminal, is not among the page's leads and so stays among the recent ones. A Codex chat that Codex names no more leaves at the next read.
 

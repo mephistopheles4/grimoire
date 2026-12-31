@@ -1689,7 +1689,7 @@
     };
     return [
       errors.sessions !== undefined && damaged(isUnread ? `Part of this tab can't be shown: ${errors.sessions}.` : isDamaged ? `To-dos and cards can't be shown: ${errors.sessions}. Sessions that the service runs are still listed.` : `Ticks can't be read, so done to-dos may show again: ${errors.sessions}.`),
-      (snap.cards.length > 0 || view.groups[0].count > 0 || isDamaged) && group('you', view.groups[0].title, view.groups[0].count, { isYours: true },
+      (snap.cards.length > 0 || asked || todos.length > 0 || isDamaged) && group('you', view.groups[0].title, view.groups[0].count, { isYours: true },
         asked,
         todos.length > 0 && h('ul', { key: 'todos', class: 'rows' }, todos.map(todo)),
         !asked && todos.length === 0 && h('p', { class: 'empty' }, isDamaged ? 'No permission waits.' : hintOf('waiting'))),
@@ -2241,7 +2241,7 @@
       offer?.failed && h('p', { class: 'note small any warn', role: 'status' }, offer.failed),
       noteAt('leave'));
   }
-  /** What is about the page and not about a lead, at the foot of a page with no lead. */
+  /** What is about the page and not about a lead, at the foot of a page that shows no lead. */
   const foot = () => [h('div', { key: 'foot', class: 'foot' }, phoneRoom(), installButton(), signOut()), appLines()];
   /** A page from a lead's chat opens on the lead, and the signed-out app sends people to this button there. */
   const appTrouble = () => install?.now()?.isSignedOut && [installButton(), appLines()];
@@ -2382,7 +2382,7 @@
   function recentPart() {
     const { recentChats: chats = [], recentFrom: { codex, antigravity } = {} } = snap;
     return (chats.length > 0 || codex || antigravity) && [
-      group('recent', 'Recent in Codex and Antigravity', codex === 'looking' && chats.length === 0 ? undefined : chats.length, { folds: true },
+      group('recent', 'Recent in Codex and Antigravity', chats.length || (codex === 'looking' || codex === 'failed' ? undefined : 0), { folds: true },
         small('These apps don\'t tell Brigade which chats are open, so this shows the last 24 hours, up to 10 each. To lead from one, ask for head-chef in that chat. That needs grimoire in the app.'),
         antigravity && small('With grimoire in Antigravity, a chat there shows once a message is sent in it while Brigade runs. It goes by the first line that Brigade saw.'),
         codex === 'looking' && small('Looking for Codex chats.'),
