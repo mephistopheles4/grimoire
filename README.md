@@ -76,6 +76,8 @@ A package is added or updated only to a version at least 7 days old. Dependabot 
 
 `css-what` is held at 8.1.0 there too. Drop the override when `svgo` and `css-select` both ask for 8.1.0 or later.
 
+`ws` is held at 8.23.4 there too: `cf` brings in an older one, through `miniflare`. Drop the override when `cf` asks for 8.23.4 or later.
+
 ## Deploying
 
 The site is served at `grimoire.aymandiab.com` by Cloudflare Workers, as static files, with no code running on a request. It has no workers.dev address of its own. Cloudflare's own git connection, Workers Builds, does the deploying with Cloudflare's `cf` tool. `cloudflare.config.ts` holds the settings. Connect the Worker only after `cloudflare.config.ts` is on `site`; before it, `cf` would set the Worker up itself.
