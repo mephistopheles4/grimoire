@@ -243,7 +243,7 @@ test('GRIM-863: a member\'s chat, live or ended, and the oracle\'s are not liste
   assert.deepEqual(await titles(), ['Chat 1', 'Chat 2', 'Chat 3', 'Chat 4', 'Line 5', 'Line 6']);
 
   const codex = await connect(at, { folder });
-  await codex.ask('initialize', { capabilities: {}, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } });
+  await codex.ask('initialize', { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }, clientInfo: { name: 'codex-mcp-client', version: '0.173.0' } });
   for (const [name, session] of [['worker', idOf(2)], ['helper', idOf(6)]] as const) {
     await codex.call('start', request({ folder, name }), ofChat(idOf(1)));
     harness.members.get(name)!.events.session!(session);

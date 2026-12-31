@@ -1621,8 +1621,9 @@ test('GRIM-863: recent Codex and Antigravity chats stand under the open ones wit
 
 // Holds brigade-panel C222.
 test('GRIM-863: with no lead and no open chat the recent ones are listed still', async () => {
-  const none = snapshotOf({ fallbackMode: true, leads: [], otherChats: [], recentChats: [{ app: 'codex', title: 'Sort the soups' }], recentFrom: { codex: 'read' }, activeLead: null });
-  const opened = await openInBrowser({ leads: [] }, path => (path === '/sign-in' ? { body: { token: 'the-token', lead: '' } } : undefined), { tools: { panel_snapshot: () => ({ ...none, pullRequests: null, decisions: null, autonomy: null }) } });
+  const nothingOpen: Partial<Snapshot> = { leads: [], otherChats: [], recentChats: [{ app: 'codex', title: 'Sort the soups' }], recentFrom: { codex: 'read' } };
+  const none = snapshotOf({ ...nothingOpen, fallbackMode: true, activeLead: null });
+  const opened = await openInBrowser(nothingOpen, path => (path === '/sign-in' ? { body: { token: 'the-token', lead: '' } } : undefined), { tools: { panel_snapshot: () => ({ ...none, pullRequests: null, decisions: null, autonomy: null }) } });
   await opened.passed(6000);
   assert.match(opened.seen(), /Recent in Codex and Antigravity.*Sort the soupsCodex.*Start a new head chef/);
 });
