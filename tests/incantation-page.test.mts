@@ -1461,7 +1461,7 @@ const pressIn = async (node: any, label: string) => {
 
 // Holds incantation C194.
 test('GRIM-866: the popup takes the keyboard when it opens and gives it back to its button when it closes, and a refusal in it reads as sentences', async () => {
-  const { page, press, find, app } = await openInBrowser(listening());
+  const { server, page, press, find, app } = await openInBrowser(listening());
   await press('Multiplayer voice');
   const pop = popOf(page);
   assert.equal(page.activeElement, pop);
@@ -1477,6 +1477,11 @@ test('GRIM-866: the popup takes the keyboard when it opens and gives it back to 
   elsewhere.focus();
   pop.hidePopover();
   assert.equal(page.activeElement, elsewhere, 'a press elsewhere keeps the focus it took');
+  server.multi = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [] };
+  delete app.tools.voice_multiplayer;
+  await press('Multiplayer voice');
+  assert.match(pop.textContent, /ABCD-EFGH/);
+  assert.equal(page.activeElement, pop, 'with the room on too, the title and the switch come before the code');
 });
 
 // Holds incantation C49, incantation C85, incantation C100.
@@ -1686,7 +1691,6 @@ test("C143: with the owner's own name the popup draws each notice with its next 
   assert.equal(pop.textContent.split(CERTIFICATE_SAYS.byName).length, 3, 'and in About this room');
   assert.doesNotMatch(pop.textContent, /SHA-256|Go past/);
   assert.match(pop.textContent, /Pixel 8, by name.*Old, by address/);
-  assert.doesNotMatch(pop.textContent, /NEXT:/);
   await pressIn(pop, 'Renew certificate');
   assert.doesNotMatch(pop.textContent, /Each phone goes past/, 'by name no phone goes past a warning');
   await pressIn(pop, 'Erase phones, names and certificate');

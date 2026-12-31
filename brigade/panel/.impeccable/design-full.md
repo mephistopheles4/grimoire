@@ -388,7 +388,7 @@ M4. **Mute** and **Unmute** change only when a new state says so. If the service
 
 ### The plan usage
 
-U1. It shows what is used of each plan or quota group, between the mic line and the Autonomy control. Claude has one entry. Antigravity has one entry for its two quota groups, Gemini and Claude and GPT. Codex has one entry, from its app server. Each entry appears only when figures are available. When a read of Antigravity or Codex fails, the entry keeps its last figures until each limit resets. A quota window that has yet to start shows `starts on use` when opened and has no pace.
+U1. It shows what is used of each plan or quota group, between the mic line and the Autonomy control. Claude has one entry. Antigravity has one entry for its two quota groups, `Gemini` and `Claude and GPT`. Codex has one entry, from its app server. Each entry appears only when figures are available. When a read of Antigravity or Codex fails, the entry keeps its last figures until each limit resets. A quota window that has yet to start shows `starts on use` when opened and has no pace.
 
 U2. **Closed**, an app is one button: two rings, its name, and the limit that is used the most, such as `week 32%` or `5h 93%`. The outer ring is the week and the inner one the 5 hours. An app with one limit has one arc and an empty ring. Antigravity's button shows the group with the limit that is used the most.
 
@@ -496,7 +496,7 @@ Nothing moves by itself, with one exception: the pulse line of a working session
 
 X7. After any press that calls the service or the app, the pressed button and those beside it are off until the answer comes or the call runs out of time. So a double press does one thing. Where the control is on again before a second click can come, it ignores the second click of a double click. When a call to the service ran out of time, the words beside the control are `No answer came. It may have worked, so look before you press again.`
 
-X8. **With touch, a press reaches 44 px around a small target**: the box of a to-do, a to-do's link and a pull request's number. They look the same as with a mouse, and the area around them is part of them.
+X8. **With touch, a press reaches 44 px around a small target**: the box of a to-do, a to-do's link, a pull request's number and a failed session's **Dismiss**. They look the same as with a mouse, and the area around them is part of them.
 
 X9. **A next step reads as a sentence.** A refusal of the service marks it with `NEXT:`, for a model and a terminal. No text on the page, and nothing its live region says, shows that mark.
 

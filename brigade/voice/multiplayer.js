@@ -160,7 +160,8 @@ function createMultiplayer(given) {
     // An answer older than a press would undo, on the page, what the press did.
     if (before !== presses || !take(data)) return;
     if (done === NOT_RENEWED && state.notices.length === 0) done = '';
-    const isInside = pop.contains(document.activeElement);
+    // Not when the popup itself has the keyboard, as it does from its opening.
+    const isInside = document.activeElement !== pop && pop.contains(document.activeElement);
     redraw();
     if (isInside) toStep();
   }

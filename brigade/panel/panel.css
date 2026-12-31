@@ -78,8 +78,8 @@ a:hover { text-decoration-color: currentColor; }
 .touch .box { --sign: 24px; outline-offset: 8px; }
 /* A finger's press reaches 44 px around a small target, which looks as it did (X8). */
 .touch :is(.box, .todo a, .pill, .pull-chip) { position: relative; }
-.touch .box::before, .touch :is(.todo a, .pill a, .pull-chip)::after { content: ''; position: absolute; inset: -13px; }
-.touch .card > .box::before { inset: -8px; }
+.touch :is(.box, .quit)::before, .touch :is(.todo a, .pill a, .pull-chip)::after { content: ''; position: absolute; inset: -14px; }
+.touch .card > :is(.box, .quit)::before { inset: -8px; }
 textarea, .find { border: 1px solid var(--edge); border-radius: var(--r); background: var(--ground); }
 textarea { width: 100%; min-height: 62px; margin: 6px 0 4px; padding: 7px 9px; resize: vertical; }
 

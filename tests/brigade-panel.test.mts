@@ -1939,7 +1939,8 @@ test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off whil
   assert.equal(box().value, 'Second', 'a refused text stays');
   assert.match(seen(), /Refused: ended: tide-tables has ended\. start another/, 'the next step reads as a sentence');
   assert.doesNotMatch(seen(), /NEXT/);
-  assert.doesNotMatch(page.getElementById('live').textContent, /NEXT/, 'nor is the mark said');
+  await opened.passed(100);
+  assert.match(page.getElementById('live').textContent, /tide-tables has ended\. start another/, 'and is said as one');
   assert.equal(isOff('chat-send'), false);
 });
 
@@ -4288,22 +4289,22 @@ test('GRIM-790: in Chrome with touch a card\'s title and work stand beside its d
 test('GRIM-866 X8: in Chrome with touch a press reaches 44 px around a box, a link and a pull request, and with a mouse they stay as they were', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
   const widths = [360, 1440];
-  const pulls = [{ repo: 'acme/harbour', number: '7', state: 'open' }];
+  const pulls = [{ repo: 'acme/harbour', number: '7', state: 'open', url: 'https://github.com/acme/harbour/pull/7' }];
   const todos = [{ id: 't1', text: 'Look', session: 'berth-planner', label: 'HAR-1', url: 'https://linear.app/acme/issue/HAR-1', isDone: false }];
-  const snapshot = { ...movable({ todos }), cards: movable().cards.map(card => ({ ...card, pulls })) } as Snapshot;
+  const snapshot = { ...movable({ todos }), cards: [...movable().cards.map(card => ({ ...card, pulls })), card('broke', { word: 'failed', member: member('broke', { state: 'failed', isLive: false }) })] } as Snapshot;
   const probe = () => {
     const reach = (selector: string) => {
       const node = document.querySelector(selector)!;
       node.scrollIntoView({ block: 'center' });
       const { left, top, width, height } = node.getBoundingClientRect();
-      const hits = Array.from({ length: 80 }, (_, i) => document.elementFromPoint(left + width / 2, top + height / 2 - 40 + i)).filter(hit => hit !== null && node.contains(hit)).length;
-      return hits >= 44;
+      const hits = (across: number, down: number) => Array.from({ length: 80 }, (_, i) => document.elementFromPoint(left + width / 2 + across * (i - 40), top + height / 2 + down * (i - 40))).filter(hit => hit !== null && node.contains(hit)).length;
+      return Math.min(hits(1, 0), hits(0, 1)) >= 44;
     };
-    return Object.fromEntries(['.todo .box', '.todo a', '.card .pill a'].map(selector => [selector, reach(selector)]));
+    return Object.fromEntries(['.todo .box', '.todo a', '.card .pill a', '.quit'].map(selector => [selector, reach(selector)]));
   };
   for (const touch of [true, false]) {
     const measured = await measure(t, snapshot, widths, `${touch ? '.touch' : 'body:not(.touch)'} .card .pill a`, probe, [], { deviceCapabilities: { touch } });
-    assert.deepEqual(measured, sameAt(widths, { '.todo .box': touch, '.todo a': touch, '.card .pill a': touch }));
+    assert.deepEqual(measured, sameAt(widths, { '.todo .box': touch, '.todo a': touch, '.card .pill a': touch, '.quit': touch }));
   }
 });
 

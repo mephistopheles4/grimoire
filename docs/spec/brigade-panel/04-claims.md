@@ -309,7 +309,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C234.** No text on the page, and nothing its live region says, has the mark `NEXT:` of a refusal: the next step reads as a sentence after what failed.
 
-**C236.** With touch, a press reaches at least 44 px around a to-do's box, a link in a to-do and a pull request's number on a card. With a mouse the areas are as large as they look.
+**C236.** With touch, a press reaches at least 44 px around a to-do's box, a link in a to-do, a pull request's number on a card and the sign that dismisses a failed session. With a mouse the areas are as large as they look.
 
 ## Motion and the scroll bar (GRIM-586)
 
@@ -323,7 +323,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C180.** On the panel, in an app and in a browser, every plan's usage is closed when the page loads, also where an older version kept some open (GRIM-785). One that a press opens stays open until a press closes it or the page loads again. The service keeps none of it.
 
-**C235.** Antigravity's quota groups share one button, which shows the limit that is used the most of all of them. A press opens every group, and a press on any of them closes all.
+**C235.** Antigravity's quota groups share one button, which shows the most used limit of any group. A press opens every group, and a press on any of them closes all.
 
 **C174.** Under 900 px, the opened plans have 12 px on both sides and one width, whether they scroll or not, and also where a scroll bar takes no room (GRIM-720).
 
