@@ -595,15 +595,22 @@ test("#433: a new 3 at a dismissed 3's clock answer shows its band line", async 
   expect(await bandTexts(b)).toEqual([BAND_3(at)])
 })
 
-test('claim 22: Dismiss hides the level-3 line until a new press of 3, a compaction or a reload, and shows it again after each', async ($, on) => {
+// Holds brigade-panel C229.
+test('GRIM-865: a dismissed Turbo line stays hidden through a compaction, and a new press of Turbo shows it again', async ($, on) => {
   const w = await decisionsPane(on, $)
   const b = await band($)
   await w.clock.advance(1000)
   const first = await pageLevel($, 3)
   await b.press({ key: `l3dismiss-${first}` })
   expect(await bandTexts(b)).toEqual([])
-  await w.clock.advance(15000)
-  expect(await bandTexts(b)).toEqual([])
+  // Both signals of a compaction, twice over.
+  for (let i = 0; i < 2; i++) {
+    await compactNow($)
+    await compactStart($)
+    await w.clock.advance(15000)
+    expect(await bandTexts(b)).toEqual([])
+  }
+  expect((await readLevel($)).text).toBe(PRESSED_3(first))
   // A press of 3 while that 3 is in force shows it again, with the same press time.
   await pageLevel($, 3)
   expect(await bandTexts(b)).toEqual([BAND_3(first)])
@@ -612,17 +619,33 @@ test('claim 22: Dismiss hides the level-3 line until a new press of 3, a compact
   await pageLevel($, 2)
   await w.clock.advance(1000)
   const second = await pageLevel($, 3)
-  expect(await b.find({ type: 'Text', text: BAND_3(second) })).toBeDefined()
-  // A compaction keeps the level and shows its line again.
-  await b.press({ key: `l3dismiss-${second}` })
-  await compactNow($)
-  expect(await b.find({ type: 'Text', text: BAND_3(second) })).toBeDefined()
-  // A reload keeps the 3 (brigade-panel C4) and shows its line again, at its own press time.
-  await b.press({ key: `l3dismiss-${second}` })
-  expect(await bandTexts(b)).toEqual([])
-  await ($ as any).session.start({ cwd: 'C:\\work', surface: null, isInteractive: false })
-  await w.clock.settle()
   expect(await bandTexts(b)).toEqual([BAND_3(second)])
+})
+
+// Holds brigade-panel C229.
+test('GRIM-865: a dismissed Turbo line stays hidden through reloads, until Turbo is set again', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  const b = await band($)
+  await w.clock.advance(1000)
+  const first = await pageLevel($, 3)
+  // A line that nobody dismissed is still there after a reload.
+  await reloadMod($, w)
+  expect(await bandTexts(b)).toEqual([BAND_3(first)])
+  await b.press({ key: `l3dismiss-${first}` })
+  for (let i = 0; i < 2; i++) {
+    await reloadMod($, w)
+    expect(await bandTexts(b)).toEqual([])
+  }
+  expect((await readLevel($)).text).toBe(PRESSED_3(first))
+  // Pressing the 3 in force brings the line back, and a reload keeps it back.
+  await pageLevel($, 3)
+  await reloadMod($, w)
+  expect(await bandTexts(b)).toEqual([BAND_3(first)])
+  await b.press({ key: `l3dismiss-${first}` })
+  // So does a commanded Turbo.
+  const at = await command3($, w)
+  await reloadMod($, w)
+  expect(await bandTexts(b)).toEqual([BAND_CMD(at)])
 })
 
 test('claim 22: a Dismiss pressed under another session id hides nothing', async ($, on) => {
@@ -1230,7 +1253,7 @@ test('C10: a level command of 1 or 2 below the level in force lowers at once, lo
   expect(ownEntries(w)).toEqual([COMMANDED('3 Turbo', 1), COMMANDED('2 Auto', 2), COMMANDED('1 Manual', 1)])
 })
 
-test('C12: a dismissed band line shows again when a command 3 lands and after a compaction that keeps it, in the command words', async ($, on) => {
+test('C12: a dismissed band line shows again when a command 3 lands, in the command words, and stays dismissed through a compaction', async ($, on) => {
   const w = await decisionsPane(on, $)
   const b = await band($)
   await w.clock.advance(1000)
@@ -1246,7 +1269,7 @@ test('C12: a dismissed band line shows again when a command 3 lands and after a 
   await b.press({ key: `l3dismiss-${at}` })
   expect(await bandTexts(b)).toEqual([])
   await compactNow($)
-  expect(await bandTexts(b)).toEqual([BAND_CMD(at)])
+  expect(await bandTexts(b)).toEqual([])
 })
 
 test("C13: read_autonomy's description names both ways a 3 is set and the owner's file", async ($, on) => {

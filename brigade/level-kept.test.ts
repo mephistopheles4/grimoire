@@ -3,7 +3,7 @@
 
 import { expect } from 'claude-code/testing'
 import {
-  band, bandTexts, browserPress, browserService, command3, decide, decisionsPane, GOAL, hhmm, kept, LEVEL_1, LEVEL_2, LOG, logText, NEW_SID, ownEntries, pageLevel, parsed, PRESSED_3, readLevel, reloadMod, reopen, rewrite, seed, SID, switchTo, typedBrowser, typedLevel,
+  band, BAND_3, bandTexts, browserPress, browserService, command3, decide, decisionsPane, GOAL, hhmm, kept, LEVEL_1, LEVEL_2, LOG, logText, NEW_SID, ownEntries, pageLevel, parsed, PRESSED_3, readLevel, reloadMod, reopen, rewrite, seed, SID, switchTo, typedBrowser, typedLevel,
 } from './set-roster-kit.ts'
 import type { World } from './set-roster-kit.ts'
 import { test } from './test-kit.ts'
@@ -457,5 +457,34 @@ test("the band's line names the day once it is another one", async ($, on) => {
     rewrite(w, 3, { by: 'press', at: before })
     await reloadMod($, w)
     expect((await bandTexts(await band($)))[0]).toContain(`pressed at ${new Date(before).toISOString().slice(0, 10)} ${hhmm(before)} UTC`)
+  }
+})
+
+// Holds brigade-panel C229.
+test('GRIM-865: a dismissed Turbo line stays hidden when the chat is opened again, and a clear drops the Dismiss', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  const at = await pressed($, w)
+  const b = await band($)
+  await b.press({ key: `l3dismiss-${at}` })
+  await reopen($, w)
+  expect(await text($)).toBe(PRESSED_3(at))
+  expect(await bandTexts(b)).toEqual([])
+  // The next Turbo is at the same time of the clock, so only a dropped Dismiss lets its line show.
+  await switchTo($, w, SID, 'clear')
+  expect(await text($)).toBe(LEVEL_1)
+  expect(await pageLevel($, 3)).toBe(at)
+  expect(await bandTexts(b)).toEqual([BAND_3(at)])
+})
+
+// Holds brigade-panel C229.
+test('GRIM-865: a kept Dismiss of another shape counts as none, and the level still comes back', async ($, on) => {
+  const w = await decisionsPane(on, $)
+  const at = await pressed($, w)
+  const b = await band($)
+  for (const isDismissed of ['yes', 1, null, {}]) {
+    rewrite(w, 3, { by: 'press', at, isDismissed })
+    await reloadMod($, w)
+    expect(await text($)).toBe(PRESSED_3(at))
+    expect(await bandTexts(b)).toEqual([BAND_3(at)])
   }
 })
