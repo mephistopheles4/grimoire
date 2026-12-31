@@ -307,7 +307,7 @@ export const VOICE_ROOM_SAYS = {
 /** What a phone's Brigade page is refused. */
 export const PHONE_BRIGADE_SAYS = {
   call: 'The Brigade page has no such call on a phone.\nNEXT: Load the page again.',
-  room: 'The phone room takes one change at a time, and this was none it knows.\nNEXT: Load the page again, and press Phone room there.',
+  room: 'Remote takes one change at a time, and this was none it knows.\nNEXT: Load the page again, and press Remote there.',
   here: 'That opens a window on the computer, which a phone has no use for.\nNEXT: Go on here: this page can do the rest.',
   voiceOnly: 'This room is for voice alone, because an app on the computer opened it. To see Brigade here, turn the room off there and open it from the Brigade page on the computer.',
   noWindow: 'No terminal window opened on the computer, and the member works on.\nNEXT: Press it on the page at the computer, which shows a command to paste.',
@@ -482,7 +482,7 @@ export const VOICE_PAGE_SAYS = {
   failed: 'The browser could not be opened on this machine.',
   unsupported: 'The Incantation page cannot be opened on this system yet. The mic band in the chat has the same switches.',
   notSetUp: 'Incantation is not set up on this computer yet. Type /incantation install in the chat.',
-  noChat: 'The computer does not know which chat to start voice in.\nNEXT: Pick one on the list, or type /incantation in that chat, at the computer or over Remote Control.',
+  noChat: "The computer does not know which chat to start voice in.\nNEXT: Pick one on the list, or type /incantation in that chat, at the computer or over Claude's Remote Control.",
   /** On a page whose list had it a moment ago. */
   notListed: 'That chat is not open any more.\nNEXT: Pick one that is on the list.',
   unmuted: 'That could not be passed on. Use the mic band in the chat.',
@@ -526,9 +526,9 @@ export const PHONE_SAYS = {
 /** Why a phone command is refused while another process hosts the phone room (docs/spec/incantation/03-modules.md). */
 export const PHONE_HOST_SAYS = {
   /** The service's, while the voice server of Codex or Antigravity hosts it. */
-  voice: 'Phones are hosted by voice in another app now.\nNEXT: Stop voice there, or turn multiplayer off on its page.',
+  voice: 'Phones are hosted by voice in another app now.\nNEXT: Stop voice there, or turn Remote off on its page.',
   /** The voice server's, while the Brigade service or another app's voice hosts it. */
-  service: 'Phones are hosted elsewhere on this computer now: by a Claude Code chat, or by voice in another app.\nNEXT: Turn multiplayer off there, or stop voice there.',
+  service: 'Phones are hosted elsewhere on this computer now: by a Claude Code chat, or by voice in another app.\nNEXT: Turn Remote off there, or stop voice there.',
 } as const
 
 /** What is wrong with the certificate of the owner's own name, in the words of the notices below. */
@@ -795,7 +795,7 @@ const hadIt = (guest?: string): string => (guest === undefined ? 'The owner' : j
 export const TERMINAL_SAYS = {
   waits: (name: string): string => `Waiting for ${name} to end in Brigade, so that only one program has its session. This can take 20 seconds.`,
   /** The owner is told before they write there (docs/security/brigade.md, "Claude Code members"). */
-  remote: 'After you close this window, Brigade turns Remote Control on again for this session: the whole conversation, with what you write here, then goes to claude.ai and to your signed-in devices.',
+  remote: "After you close this window, Brigade turns Claude's Remote Control on again for this session: the whole conversation, with what you write here, then goes to claude.ai and to your signed-in devices.",
   noService: `The Brigade service is gone, so nothing was opened.${NEXT_LINE}Open it again from the Brigade page, or press Take back on the member's card if it shows as in a terminal.`,
   /** `isMember` is false in a new head chef's window (./new-lead.ts): nothing takes that one back. */
   notStarted: (isMember: boolean): string => (isMember ? 'The program of this member did not start. Brigade takes the member back.' : 'Claude Code did not start, so there is no head chef. Start it again from the Brigade page.'),
@@ -1040,7 +1040,7 @@ export const PANEL_REFUSAL_NEXTS = {
   unkept: 'Make the choice again, and tell the owner when it fails again.',
   notInBrowser: 'Use the Brigade panel in the app for it.',
   noChat: "Read the member's messages on the Brigade page instead.",
-  noLink: 'Turn on Remote Control in that session, and its card gets an Open.',
+  noLink: "Turn on Claude's Remote Control in that session, and its card gets an Open.",
   unopenedLink: 'Open the app by hand, then press again.',
   unopened: 'Open the Codex app by hand, then press again.',
   notInApp: 'Leave this to the Brigade panel in Antigravity or Codex.',

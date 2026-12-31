@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.42.1
+Version: 0.42.2
 Kind: skill
 Level: Thorough
 
@@ -146,8 +146,8 @@ frontmatter line `argument-hint`. It also has `browser`, `browser default`, `bro
 
 **Browser and phone in the page apps** (*Proposed*, GRIM-511): the typed
 browser command opens this chat's existing local browser page. Start listening
-in the app pane. The typed phone commands point to the page's Multiplayer
-voice controls, which the person uses directly. The browser sign-in link
+in the app pane. The typed phone commands point to the page's **Remote**
+controls, which the person uses directly. The browser sign-in link
 goes only to the opener. See `references/apps.md` (incantation C82).
 
 **Trigger** (**Decided**): the person's typed slash command. It is kept in
@@ -189,7 +189,7 @@ Antigravity, `references/apps.md` goes on pointing at the page.
   speaker or mic. **Decided**. In a Claude Code chat whose Incantation page is open in a
   browser, that page may hold the mic and play the lines; the listener still
   does all the hearing, and the page plays only what the listener hands it, so
-  this holds (*Proposed*, incantation C28). While multiplayer is on, each
+  this holds (*Proposed*, incantation C28). While Remote is on, each
   phone in the room with **Sound** on plays the lines and the voices of everyone else
   there (**Decided**). The person at this computer is among them while an echo
   canceller runs on their mic. The phones' mics are heard. The listener does that

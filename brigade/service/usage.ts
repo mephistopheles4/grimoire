@@ -5,18 +5,15 @@
 // and Codex limits from its app server, for the owner's panel alone. Whether the owner closed
 // the panel's Autonomy part is kept here too.
 
-import { spawn } from 'node:child_process'
-import type { ChildProcess } from 'node:child_process'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { APPS } from '../apps.mjs'
 import { checkPlan, INSTALL_NAME, isoTime, MAX_PLAN_BYTES } from '../view.ts'
 import type { PlanLimit } from '../view.ts'
+import { askCodex } from './codex-app-server.ts'
 import { openFiles } from './files.ts'
-import { VERSION } from './names.ts'
-import { agentPath, ownConfig, PLATFORM, programPath } from './ports.ts'
-import { killTree, run } from './processes.ts'
-import { onLines, parse } from './wire.ts'
+import { agentPath, ownConfig, programPath } from './ports.ts'
+import { run } from './processes.ts'
 
 /** A session's numbers as the page draws them. Tokens, and times in milliseconds. */
 export type Graph = {
@@ -100,9 +97,6 @@ function agyPlans(raw: string, readAt: number): AgyPlan[] | undefined {
 // --- Codex (GRIM-250) ---
 
 const CODEX_WINDOWS: Readonly<Record<number, 'hours' | 'week'>> = { 300: 'hours', 10080: 'week' }
-/** The app server's fixed arguments: a read-only sandbox that asks for nothing. It starts no thread. */
-const CODEX_ARGS = ['-s', 'read-only', '-a', 'never', 'app-server']
-const CODEX_TIMEOUT_MS = 15000
 const CODEX_MAX_BYTES = 256 * 1024
 /** A first read can come back empty; the second one waits this long. */
 const CODEX_AGAIN_MS = 500
@@ -137,46 +131,12 @@ export function readCodexUsage(folder: string, command?: readonly string[]): Rea
     const found = agentPath('codex', folder)
     const program = command ?? ('why' in found ? undefined : [found.value])
     if (!program) return Promise.resolve(undefined)
-    return new Promise(resolve => {
-      const [file, ...first] = program as [string, ...string[]]
-      let child: ChildProcess
-      try {
-        child = spawn(file, [...first, ...CODEX_ARGS], { cwd: folder, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, detached: PLATFORM === 'posix' })
-      } catch {
-        return resolve(undefined)
-      }
-      let isDone = false
-      let tries = 0
-      const finish = (reading?: CodexReading) => {
-        if (isDone) return
-        isDone = true
-        clearTimeout(timer)
-        resolve(reading)
-        child.stdin?.destroy()
-        if (child.pid !== undefined && child.exitCode === null) killTree(child.pid).catch(() => undefined)
-      }
-      const timer = setTimeout(finish, CODEX_TIMEOUT_MS)
-      const send = (message: object) => !isDone && child.stdin?.write(`${JSON.stringify(message)}\n`)
-      const ask = () => send({ id: 2 + tries, method: 'account/rateLimits/read', params: { excludeResetCreditDetails: true } })
-      child.on('error', () => finish())
-      child.on('exit', () => finish())
-      child.stdin?.on('error', () => finish())
-      let bytes = 0
-      child.stdout!.on('data', (chunk: string) => (bytes += Buffer.byteLength(chunk)) > CODEX_MAX_BYTES && finish())
-      onLines(child.stdout!, line => {
-        const message = parse(line)
-        if (message?.id === 1) {
-          if (!message.result) return finish()
-          send({ method: 'initialized' })
-          return ask()
-        }
-        if (message === undefined || message.id !== 2 + tries) return
-        const reading = codexFigures(message.result, Date.now())
-        if (reading || tries > 0) return finish(reading)
-        tries++
-        setTimeout(ask, CODEX_AGAIN_MS)
-      })
-      send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'brigade', version: VERSION } } })
+    return askCodex({ program, folder, maxBytes: CODEX_MAX_BYTES }, async request => {
+      const ask = async () => codexFigures((await request('account/rateLimits/read', { excludeResetCreditDetails: true })).result, Date.now())
+      const first = await ask()
+      if (first) return first
+      await new Promise(done => setTimeout(done, CODEX_AGAIN_MS))
+      return ask()
     })
   }
 }

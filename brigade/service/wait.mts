@@ -250,6 +250,11 @@ export function hurry() {
   (globalThis as { setTimeout: unknown }).setTimeout = (then: (...given: any[]) => void, ms: number, ...given: any[]) => realSetTimeout(then, ms / 100, ...given);
 }
 
+/** Runs each timer of this program a hundred times later. For a program a test starts, whose own deadline would else race a busy machine. */
+export function linger() {
+  (globalThis as { setTimeout: unknown }).setTimeout = (then: (...given: any[]) => void, ms: number, ...given: any[]) => realSetTimeout(then, ms * 100, ...given);
+}
+
 /** Keeps this program running until something ends it: for a stand-in that must not end by itself. */
 export const stayOpen = () => void setInterval(() => {}, HANG_MS);
 

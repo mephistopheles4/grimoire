@@ -41,6 +41,7 @@ it across every non-test code file.
 | Opens a member's conversation in a terminal window with `agy --conversation <id> --no-server`, on the owner's press | [`brigade/service/acp.ts`](../../brigade/service/acp.ts), [`brigade/service/terminal.ts`](../../brigade/service/terminal.ts) | Taken as allowed — the unmodified program with a person at the keyboard. Section 6 gives examples of supported interfaces, and neither names nor excludes this one (read on 2026-12-23). |
 | Delivers lead wakes and panel updates through Brigade's MCP tools | [`mcp_config.json`](../../mcp_config.json), [`brigade/service/wakes.ts`](../../brigade/service/wakes.ts), [`brigade/service/panel.ts`](../../brigade/service/panel.ts) | Allowed — supported MCP server interface. |
 | Runs edit-error checks and the pact's guard through Antigravity hooks | [`hooks.json`](../../hooks.json), [`brigade/service/edited.ts`](../../brigade/service/edited.ts) | Allowed — supported hooks interface. |
+| Tells the Brigade service on the same computer of a member's transcript path, and of any other chat its id, folder and the first line of its last message, for the page's recent chats (GRIM-863) | [`hooks.json`](../../hooks.json), [`brigade/service/hook-burn.ts`](../../brigade/service/hook-burn.ts) | Allowed — supported hooks interface, whose input holds these fields. |
 | Reads plan usage by running `agy usage --json` | [`brigade/service/usage.ts`](../../brigade/service/usage.ts) | Allowed — the unmodified CLI handles its own auth and grimoire touches no token; the JSON output format is undocumented and may break. |
 | Reads Antigravity settings files for trusted folders and checks the plugin install path | [`brigade/service/trust.ts`](../../brigade/service/trust.ts), [`brigade/service/names.ts`](../../brigade/service/names.ts) | Allowed — not covered by Section 6's credential or runtime restrictions; returns local folder paths alone and never reads sign-in data. |
 | Adds Brigade's own rules to Antigravity's two permission lists, or takes them out, when a person runs `brigade/allow.mts` and types `yes` (GRIM-818) | [`brigade/allow-rules.ts`](../../brigade/allow-rules.ts) | Taken as allowed — not covered by Section 6's credential or runtime restrictions. One list is documented; the app's own is not, so it is never made, only added to. |
@@ -70,3 +71,5 @@ it across every non-test code file.
   It is the same unmodified `agy`, typed into there.
 - **2026-12-27.** GRIM-818: a command that a person runs may write Brigade's own rules into
   Antigravity's two permission lists, so that it stops asking before each call of a Brigade tool.
+- **2026-12-31.** GRIM-863: the hook also tells the service on this computer of chats that are no
+  member's, for the page's list of recent chats.

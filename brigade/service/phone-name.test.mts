@@ -622,7 +622,7 @@ test('C145: a list that does not read is told of when it held a phone by name, u
 // Holds brigade-panel C182.
 test('C182: the page says only what stops the app on the phone, and nothing while another host holds the room', () => {
   const notices = [OWN_NAME_SAYS.ended, OWN_NAME_SAYS.elsewhere, OWN_NAME_SAYS.address];
-  assert.deepEqual(pageNotices({ notices }), [{ text: "The certificate for the phone room's own name has ended, so the app on the phone does not open.", next: OWN_NAME_SAYS.ended.next }]);
+  assert.deepEqual(pageNotices({ notices }), [{ text: "The certificate for your own name for Remote has ended, so the app on the phone does not open.", next: OWN_NAME_SAYS.ended.next }]);
   assert.deepEqual(pageNotices({ notices, why: 'host' }), []);
   // GRIM-833: a renewal that failed stands there too.
   const next = 'Press Renew certificate again, or type /incantation phone renew.';
@@ -698,8 +698,8 @@ test("C144: the service's page and its typed on and link name the owner's name; 
     const ends = (name: string) => `The certificate for ${name} ends on ${new Date(old.endsAt).toISOString().slice(0, 10)} and was not renewed.`;
     assert.equal(on.notices[0].text, ends(NAME));
     const listed = await mod({ status: {} });
-    assert.equal(listed.ownName, "the phone room's own name");
-    assert.equal(listed.notices[0].text, ends("the phone room's own name"));
+    assert.equal(listed.ownName, 'your own name for Remote');
+    assert.equal(listed.notices[0].text, ends('your own name for Remote'));
 
     const lead = '0b8f2c1e-0000-4000-8000-000000000003';
     await chat.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
@@ -712,7 +712,7 @@ test("C144: the service's page and its typed on and link name the owner's name; 
     // The Brigade page says it with the popup closed, in a browser and in the app.
     for (const page of [await pc.snapshot(), await inChat('panel_snapshot', false)]) {
       const drawn = JSON.stringify(page);
-      assert.ok(drawn.includes(`"roomNotices":${JSON.stringify([{ text: ends("the phone room's own name"), next: data.notices[0].next }])}`));
+      assert.ok(drawn.includes(`"roomNotices":${JSON.stringify([{ text: ends('your own name for Remote'), next: data.notices[0].next }])}`));
       assert.equal(drawn.split(NAME).length, 1, 'the page leaves the name out');
     }
     const seen = JSON.stringify([...(await Promise.all(['panel_room', 'panel_snapshot', 'view', 'status', 'read_autonomy'].map(name => inChat(name, true))))]);

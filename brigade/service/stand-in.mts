@@ -289,6 +289,14 @@ export async function connect({ address }: Pick<Place, 'address'> & Partial<Plac
   };
 }
 
+/** Tells the service of an Antigravity chat, as the hook in that chat does (./hook-burn.ts). */
+export async function seenByHook(at: Pick<Place, 'address'>, chat: { [Name in 'conversation' | 'folder' | 'line']?: unknown }) {
+  const hook = await connect(at);
+  hook.client({ brigade: 'chat_seen', ...chat });
+  await until(() => hook.told.includes('ok'), 'the service answers the hook');
+  await hook.close();
+}
+
 /** The calls of a session's mod for phone access: it asks for the pane's key once, and signs each act that needs its proof. */
 export async function modOf(who: Awaited<ReturnType<typeof connect>>, config: string) {
   const pane = async (given: object) => JSON.parse(await who.call('status', { engine: { config, pane: given } }));

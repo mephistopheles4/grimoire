@@ -126,6 +126,12 @@ These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../..
 
 **C202.** A page calls a chat by the title its app shows: Claude Code's from its session files, and Codex's from its thread index. A changed title is read again within about 5 seconds while a page asks, with no restart. Beside it stand the folder's name, never a path and only "home" for the home folder, and when the chat was last active or started. The start of its id stands there only when another row of the list reads the same: the same folder, and a title that starts the same. A chat with no title, or with a file that is missing or broken, goes by the name Brigade has for it, or reads **Untitled chat**. A model that looks at the leads there are gets no title, no name and no time.
 
+**C203.** The service keeps in memory alone, for each Antigravity chat that the hook told it of, the id, the folder, the first line heard and the time, for 24 hours after the last word of it and for at most 50 chats, the one told of longest ago leaving first (GRIM-863). A line of a wrong shape is dropped.
+
+**C204.** In an Antigravity chat that is no member's, the hook sends the service the chat's id, its folder and at most 300 characters of the first line of its last message, and nothing else of its input. A member whose worktree is that folder is not touched by it. For a helper agent it sends nothing. In a member's chat it sends the transcript's path as before.
+
+**C205.** The hook never starts a service. With none there, an older one, or one that hangs, it ends within its deadline with `{}` and code 0, so no chat's start or turn fails for it.
+
 **C94.** When a member's turn has held a message for 15 minutes, the monitor's next look tells its lead, once in that turn, how many wait and when the turn began. One that waited before the turn counts from the turn's start, and one that a pause or the cap on wakes alone holds is not told. Where the lead was gone, the one that takes the member over is told.
 
 **C105.** The monitor looks at each live member once a minute. A working member whose harness is surely idle goes idle and takes what was held, and an idle one whose harness works is working, with a pause kept. A member that waits on a request stays so. Where Claude Code has said for two minutes that its session is idle inside an open prompt, with no sign of work since, the state stays and the lead is told once in that turn. One look ends before the next begins. The monitor never stops, interrupts, pauses or resumes a member.

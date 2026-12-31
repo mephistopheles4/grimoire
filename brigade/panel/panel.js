@@ -83,8 +83,12 @@
     if (unsaid.push(text) === 1) setTimeout(() => (live.textContent = unsaid.splice(0).join(', ')), 50);
   }
 
+  /** A refusal marks its next step with NEXT:, for a model and a terminal. A person reads the two as sentences (X9). */
+  const unmarked = text => text.replace(/\s*NEXT: /g, ' ');
+
   /** Puts words beside a control. A refusal `stays` until the next press there (E5). */
-  const note = (place, text, { stays = false, tone = 'soft', notes = ui.notes } = {}) => {
+  const note = (place, said, { stays = false, tone = 'soft', notes = ui.notes } = {}) => {
+    const text = unmarked(said);
     notes.set(place, { text, tone, at: Date.now(), until: stays ? Infinity : Date.now() + SHOWN_FOR });
     if (notes === ui.notes) speak(text);
   };
@@ -297,7 +301,7 @@
       ui = fresh();
     }
     const lost = snap?.startingLead?.state === 'open' && !data.activeLead && !data.startingLead && Date.now() - snapAt < START_SHOWN_MS;
-    if (lost) note('starting', 'Brigade started again, so that window does not lead. NEXT: Press Make lead beside it in the list, then tell it what to lead.', { stays: true, tone: 'warn' });
+    if (lost) note('starting', 'Brigade started again, so that window does not lead. Press Make lead beside it in the list, then tell it what to lead.', { stays: true, tone: 'warn' });
     else if (data.startingLead) {
       ui.notes.delete('starting');
       // A window came after the press that gave the command. One that was open before says nothing of it.
@@ -789,6 +793,8 @@
     for (const [place, { until }] of ui.notes) if (until !== Infinity && !isAhead(until)) ui.notes.delete(place);
     ui.left = ui.left.filter(({ until }) => isAhead(until));
     fill(root, page());
+    const waits = !hasEnded && snap?.activeLead ? waitingOnYou() : 0;
+    document.title = waits > 0 ? `(${waits}) Brigade` : 'Brigade';
   }
 
   function render() {
@@ -921,10 +927,10 @@
   const counted = (number, one) => `${many(number)} ${one}${number === 1 ? '' : 's'}`;
 
   /** A group: its heading with a count, a fold when it has one, and what is in it. */
-  function group(id, title, count, { folds = false, isYours = false, beside, working }, ...body) {
+  function group(id, title, count, { folds = false, isYours = false, beside, working, failed }, ...body) {
     const isShut = folds && ui.folded.has(id);
-    // Working and idle also says how many of its rows work, when some do and some don't (GRIM-530).
-    const some = working > 0 && working < count ? ` · ${many(working)} working` : '';
+    // Working and idle also says how many of its rows work, when some do and some don't (GRIM-530), and how many failed.
+    const some = (working > 0 && working < count ? ` · ${many(working)} working` : '') + (failed > 0 ? ` · ${many(failed)} failed` : '');
     const number = h('span', { class: isYours && count > 0 ? 'count yours' : 'count' }, `${count}${some}`);
     const turnOver = () => {
       if (!ui.folded.delete(id)) ui.folded.add(id);
@@ -1099,6 +1105,8 @@
   }
 
   const isBad = word => word === 'failed' || word === 'not answering';
+  /** Its member waits for a permission, so it doesn't work until someone answers. */
+  const isHeld = ({ member }) => member?.state === 'waiting';
 
   // --- a session's dial and figures (C13 to C16) ---
 
@@ -1135,7 +1143,8 @@
   /** The disc behind the sign is the part of an hour that the cache stays warm. It is neutral, shades to a light amber
    *  over its last minutes, and once the cache is cold an idle sign is red (GRIM-531). */
   function dial(one) {
-    const { graph, look, waitsOn } = one;
+    const { graph, look } = one;
+    const waitsOn = one.waitsOn || isHeld(one);
     const percent = hasContext(graph) && percentOf(graph);
     const isCached = graph?.warmUntil !== undefined;
     const isCold = isCached && look.word === 'idle' && warmFor(one) === 0;
@@ -1143,7 +1152,7 @@
     return h('svg', { class: 'dial', viewBox: '0 0 36 36', 'aria-hidden': 'true', '--late-by': isCached && !isCold && look.word !== 'working' ? `${lateness(one)}%` : undefined },
       isCached && arc(5.75, warmFor(one) / 0.6, 'warm'),
       h('path', { class: 'track', d: round(16) }), hasContext(graph) && arc(16, percent, percent >= NEARLY ? 'arc low' : 'arc'),
-      look.word === 'working'
+      look.word === 'working' && !waitsOn
         ? beat('sign', 'translate(10.5 10.5) scale(0.94)')
         : h('path', { class: isBad(look.word) ? 'sign bad' : look.word === 'idle' ? idleSign : 'sign', d: ICONS[isBad(look.word) ? 'lost' : waitsOn ? 'hours' : look.word], transform: 'translate(10.5 10.5) scale(0.94)' }));
   }
@@ -1185,9 +1194,9 @@
     ];
   }
 
-  function stateWords({ look, member, waitsOn, waitsOnLead }) {
-    const extra = { waiting: 'waits for a permission', starting: 'starting' }[member?.state];
-    return [look.word === IN_TERMINAL ? 'in your terminal' : waitsOn ? `waiting on ${waitsOn}` : look.word, extra, waitsOnLead && 'waits on the lead'].filter(Boolean).join(', ');
+  function stateWords(one) {
+    const { look, member, waitsOn, waitsOnLead } = one;
+    return [look.word === IN_TERMINAL ? 'in your terminal' : waitsOn ? `waiting on ${waitsOn}` : isHeld(one) ? 'waits for a permission' : look.word, member?.state === 'starting' && 'starting', waitsOnLead && 'waits on the lead'].filter(Boolean).join(', ');
   }
   /** The state of a pull request for a screen reader, which sees no icon. */
   const said = state => h('span', { class: 'unseen' }, `${state} pull request `);
@@ -1519,6 +1528,7 @@
     reading.push(member);
     readBy = Date.now() + 100;
     const place = `chat ${member.id}`;
+    const yours = waitingOnYou();
     const { messages = [], isCut, isRead, isLost } = ui.written.get(member.id) ?? {};
     const visible = messages.flatMap(entry => {
       const text = trimBlank(entry.text);
@@ -1557,7 +1567,7 @@
     return h('section', { key: `chat ${member.id}`, class: 'chat', 'aria-labelledby': 'chat-title' },
       h('div', { class: 'chat-head' },
         h('div', { class: 'row' },
-          !medium.matches && button(icon('left'), closeChat, { key: 'back', id: 'chat-back', look: 'icon-button', 'aria-label': 'All sessions', title: 'All sessions' }),
+          !medium.matches && button([icon('left'), badge(yours)], closeChat, { key: 'back', id: 'chat-back', look: 'icon-button', 'aria-label': yours > 0 ? `All sessions, ${yours} waiting on you` : 'All sessions', title: 'All sessions' }),
           h(medium.matches ? 'h3' : 'h2', { id: 'chat-title', class: 'any strong', tabindex: '-1' }, title),
           h('span', { class: 'grow small soft' }, stateWords(one)),
           canStop && !ui.chatStop && button('Stop', () => {
@@ -1635,6 +1645,7 @@
   const rejoins = () => snap.rejoins ?? []; // a service from before GRIM-252 sends none
   const askedCount = () => snap.requests.length + entries().length + rejoins().length;
   const waitingOnYou = () => sessionsView({ rows: [], todos: todoMarks(), requests: askedCount() }).groups[0].count;
+  const badge = count => count > 0 && h('span', { class: 'badge' }, String(count));
 
   const openBrowser = () => press('browser', undefined, 'panel_open_browser', {}, ({ isOpen, said: text }) => note('browser', text, isOpen ? {} : { stays: true, tone: 'warn' })); // B1
 
@@ -1648,7 +1659,7 @@
     const cards = snap.cards.filter(({ uid }) => !ui.dismissed.has(uid));
     // The groups, their counts and hints (brigade-panel C41).
     const view = sessionsView({
-      rows: cards.map(card => ({ item: card, word: card.look.word, group: card.look.group })),
+      rows: cards.map(card => ({ item: card, word: isHeld(card) ? undefined : card.look.word, group: card.look.group })),
       todos: todoMarks(),
       requests: askedCount(),
       hidden: snap.cards.length - cards.length,
@@ -1682,7 +1693,7 @@
         asked,
         todos.length > 0 && h('ul', { key: 'todos', class: 'rows' }, todos.map(todo)),
         !asked && todos.length === 0 && h('p', { class: 'empty' }, isDamaged ? 'No permission waits.' : hintOf('waiting'))),
-      group('working', view.groups[1].title, view.groups[1].count, { beside: pickingWorking.beside, working: view.groups[1].working },
+      group('working', view.groups[1].title, view.groups[1].count, { beside: pickingWorking.beside, working: view.groups[1].working, failed: failed.length },
         pickingWorking.bar,
         workingList, (!workingList || (undo && working.length === 0)) && h('p', { class: 'empty' }, snap.cards.length > 0 ? hintOf('working') : 'No session yet. Ask the lead in its chat to start one.')),
       finished.length > 0 && group('finished', view.groups[2].title, view.groups[2].count, { folds: true, beside: choosing.beside },
@@ -1774,17 +1785,17 @@
 
   const WHO = { lead: "The lead's own pick", relayed: 'Your answer, as the lead relayed it', owner: 'The level, set by you', pane: 'The level, reset', alarm: 'Not from a press' };
 
-  const whoOf = ({ source, guest }) => (guest === undefined ? WHO[source] : `The level, set by someone who joined the phone room, ${guest}`);
+  const whoOf = ({ source, guest }) => (guest === undefined ? WHO[source] : `The level, set by someone who joined over Remote, ${guest}`);
 
-  /** One decision, or a question with the entry that answers it. */
-  function decision(entry, answer, place) {
+  /** One decision, or a question with the entry that answers it. In a row, whose title is the question, it doesn't stand again. */
+  function decision(entry, answer, place, isInRow = false) {
     const own = answer ?? entry;
     const option = (text, isPicked) => h('li', { class: isPicked ? 'option picked' : 'option' }, icon(isPicked ? 'picked' : 'option'),
       h('span', { class: 'any' }, text, isPicked && h('span', { class: 'small' }, own.source === 'relayed' ? ' (your answer)' : ' (picked)')));
     const reasons = [['Why', own.why], ['To undo', own.undo], ['Come back to it', own.revisit]].filter(([, text]) => text);
     return h('article', { key: entry.key, class: 'decision' },
       facts(place, entry.waiting && !answer ? 'The lead asked you' : whoOf(own), `${when(own.at)} at ${own.levelName}`, entry.work),
-      entry.question && h('h4', { class: 'asked any' }, entry.question),
+      entry.question && !isInRow && h('h4', { class: 'asked any' }, entry.question),
       [entry.flag, answer?.flag].filter(Boolean).map(flag => h('p', { class: 'flag' }, icon('flag'), h('span', { class: 'any' }, flag))),
       h('ul', {}, own.pick && !entry.options.includes(own.pick) && option(own.pick, true), entry.options.map(text => option(text, text === own.pick))),
       h('dl', { class: 'reasons' }, reasons.map(([name, text]) => [h('dt', { class: 'small soft' }, name), h('dd', { class: 'any' }, text)])),
@@ -1829,13 +1840,16 @@
         : h('p', { class: 'empty' }, !isSearching ? 'You have read them all.' : `No unread decision matches.${counts.toReviewInAll > 0 ? ` Without the search, ${counts.toReviewInAll} ${counts.toReviewInAll === 1 ? 'is' : 'are'} unread.` : ''}`));
   }
 
-  function entryRow(list, entry, boxFor, unflag) {
-    const { key, source, waiting, pick, work, mark, at } = entry;
+  function entryRow(list, entry, setFlag, boxFor) {
+    const { key, source, waiting, question, pick, work, mark, at } = entry;
     const id = `${list}-${key}`;
     const isOpen = ui.openEntries.has(id);
-    const isUnread = mark === undefined && source !== 'owner' && source !== 'pane';
+    const isLevel = source === 'owner' || source === 'pane'; // A change of the level, which nobody reviews.
+    const isUnread = mark === undefined && !isLevel;
+    const isFlagged = list === 'flagged' || mark === 'flagged';
     const answer = entry.answeredBy; // The answer itself may be on a later page of History, or cleared.
-    const title = !waiting ? pick : answer ? `Asked you: ${answer.pick}` : 'Asked you';
+    const picked = waiting ? answer && `Answered: ${answer.pick}` : pick;
+    const title = question || picked || 'Asked you';
     const open = () => {
       if (!ui.openEntries.delete(id)) ui.openEntries.add(id);
       show(id);
@@ -1846,8 +1860,11 @@
         h('div', { class: 'row top' },
           h('button', { type: 'button', id, class: 'name grow any', 'aria-expanded': String(isOpen), onclick: open }, h('span', { class: isOpen ? undefined : 'clip' }, title), isUnread && h('span', { class: 'unseen' }, ' (unread)')),
           h('span', { class: 'small soft' }, when(at))),
-        facts(waiting ? 'The lead asked you' : whoOf(entry), work),
-        isOpen && h('div', { key: 'open', class: 'inner' }, decision(entry), unflag && h('div', { class: 'row' }, button('Unflag', () => unflag([key]), { off: isWaiting('flagged') })))));
+        // Opened, the decision itself says the pick, who decided and the work.
+        !isOpen && [picked && picked !== title && h('p', { class: 'any clip' }, picked), facts(waiting ? 'The lead asked you' : whoOf(entry), work)],
+        isOpen && h('div', { key: 'open', class: 'inner' }, decision(entry, undefined, undefined, true),
+          waiting && picked && h('p', { class: 'any' }, picked),
+          !isLevel && h('div', { class: 'row' }, button(isFlagged ? 'Unflag' : 'Flag', () => setFlag(!isFlagged, [key], undefined, id), { key: 'flag', firm: true, off: isWaiting(id) }))), noteAt(id)));
   }
 
   /** Whether the box or the answer on the page has a search. A cleared one stands until the next answer (D10). */
@@ -1878,11 +1895,12 @@
     if (counts.history === 0 && !isSearching && !older && cleared === 0) return [h('p', { class: 'empty alone' }, 'No decisions yet. The lead logs each one it takes, and you review them here.')];
     const none = h('p', { class: 'empty' }, isSearching ? 'Nothing matches.' : 'None.');
     const noHistory = cleared > 0 && !isSearching ? h('p', { class: 'empty' }, 'History is cleared. New decisions show here.') : none;
-    const unflag = (ids, close) => press('flagged', undefined, 'panel_mark_decision', { action: 'unflag', ids }, () => {
-      speak('Unflagged.');
+    // A row gives itself as the place, so a refusal stands beside its button.
+    const setFlagIn = list => (isFlagged, ids, close, place = list) => press(place, undefined, 'panel_mark_decision', { action: isFlagged ? 'flag' : 'unflag', ids }, () => {
+      speak(isFlagged ? 'Flagged.' : 'Unflagged.');
       close?.();
     });
-    const choosing = chooser('flagged', flagged.map(({ key }) => key), 'Unflag', unflag);
+    const choosing = chooser('flagged', flagged.map(({ key }) => key), 'Unflag', (ids, close) => setFlagIn('flagged')(false, ids, close));
     const clear = () => {
       search('');
       show('search');
@@ -1907,11 +1925,11 @@
       review(snap.decisions),
       group('flagged', 'Flagged to revisit', counts.flagged ?? flagged.length, { folds: true, beside: choosing.beside },
         choosing.bar, noteAt('flagged'),
-        flagged.length > 0 ? h('ul', { class: 'rows' }, flagged.map(entry => entryRow('flagged', entry, choosing.box, unflag))) : !isCut('decisions.flagged') && none,
+        flagged.length > 0 ? h('ul', { class: 'rows' }, flagged.map(entry => entryRow('flagged', entry, setFlagIn('flagged'), choosing.box))) : !isCut('decisions.flagged') && none,
         isCut('decisions.flagged') && h('p', { class: 'empty' }, 'Older flagged decisions are left out until you unflag some.')),
       group('history', 'History', counts.history, { folds: true, beside: clearing },
         noteAt('history'),
-        history.length > 0 ? h('ul', { class: 'rows' }, history.map(entry => entryRow('history', entry))) : noHistory,
+        history.length > 0 ? h('ul', { class: 'rows' }, history.map(entry => entryRow('history', entry, setFlagIn('history')))) : noHistory,
         // Older rows that were cut for room come with no press: asking for more pages gives the same.
         isCut('decisions.history') ? h('p', { class: 'empty' }, 'Older decisions are left out. Search to find them.') : hasMoreHistory && button('Show 50 more', showMore, { off: isWaiting('history') }),
         !isSearching && cleared > 0 && button(doing === 'show' ? 'Showing' : `Show ${cleared} cleared`, setCleared(false), { key: 'cleared', id: 'show-cleared', firm: true, off: isWaiting('history'), look: 'text-button' })),
@@ -1977,22 +1995,26 @@
     limits.map(({ id, r, percent, isLow }) => arc(r, percent, isLow ? 'arc low' : `arc ${id}`)),
     isLarge && limits.filter(limit => limit.resetsAt !== undefined).map(timeMark));
 
+  const ANTIGRAVITY = 'antigravity';
+
   function planUsage() {
-    const plans = snap.usage.map(plan => ({
+    const apps = new Map();
+    for (const plan of snap.usage.map(plan => ({
       ...plan,
-      key: plan.key ?? plan.harness,
-      isOpen: openPlans.has(plan.key ?? plan.harness),
       limits: LIMITS.filter(({ id }) => plan[id]).map(limit => {
         const exact = plan[limit.id].percent;
         const percent = Math.round(exact);
         const one = { ...limit, ...plan[limit.id], exact, percent, isLow: percent >= NEARLY };
         return { ...one, pace: paceOf(one) };
       }),
-    }));
-    const turnOver = ({ key, isOpen }) => event => {
+    }))) {
+      // Antigravity's quota groups are of one app, so they share a button (U1).
+      const key = plan.harness === ANTIGRAVITY ? ANTIGRAVITY : plan.key ?? plan.harness;
+      apps.set(key, [...(apps.get(key) ?? []), plan]);
+    }
+    const turnOver = key => event => {
       if (event.detail > 1) return; // The second click of a double click would undo the first.
-      if (isOpen) openPlans.delete(key);
-      else openPlans.add(key);
+      if (!openPlans.delete(key)) openPlans.add(key);
       wanted = `plan-${key}`; // The button that takes the pressed one's place.
       render();
     };
@@ -2001,27 +2023,27 @@
       h('span', { class: pace?.earlyMs === undefined ? 'pace soft' : 'pace warn' }, pace && (pace.earlyMs === undefined ? `on pace for ${Math.round(pace.percent)}%` : `runs out about ${roughly(pace.earlyMs)} early`)),
       h('span', { class: 'strong' }, `${percent}%`), h('span', { class: 'resets' }, resetsAt === undefined ? 'starts on use' : resetsIn(resetsAt, now)));
     // The whole part closes on a press, and its name is the button for the keyboard.
-    const opened = plan => h('div', { key: plan.key, class: `plan-open of-${plan.harness}`, onclick: turnOver(plan) },
+    const opened = key => (plan, index) => h('div', { key: `${key} ${index}`, class: `plan-open of-${plan.harness}`, onclick: turnOver(key) },
       rings(plan.limits, true),
       h('div', { class: 'grow' },
         h('p', { class: 'plan-name' },
-          h('button', { id: `plan-${plan.key}`, type: 'button', 'aria-expanded': 'true', onclick: event => {
+          h('button', { id: index === 0 ? `plan-${key}` : undefined, type: 'button', 'aria-expanded': 'true', onclick: event => {
             event.stopPropagation?.();
-            turnOver(plan)(event);
-          } }, plan.name),
+            turnOver(key)(event);
+          } }, key === ANTIGRAVITY ? `Antigravity: ${plan.name}` : plan.name),
           now - plan.readAt > OLD && h('span', { class: 'small soft' }, `read ${ageText(plan.readAt, now) ?? 'now'} ago`)),
         plan.limits.map(row)));
-    const closed = plan => {
-      const fullest = plan.limits.reduce((a, b) => (b.percent > a.percent ? b : a));
-      return h('button', { key: plan.key, id: `plan-${plan.key}`, type: 'button', class: `plan of-${plan.harness}`, 'aria-expanded': 'false', onclick: turnOver(plan) },
-        rings(plan.limits),
+    const closed = ([key, plans]) => {
+      const fullest = plans.flatMap(plan => plan.limits.map(limit => ({ ...limit, plan }))).reduce((a, b) => (b.percent > a.percent ? b : a));
+      return h('button', { key, id: `plan-${key}`, type: 'button', class: `plan of-${fullest.plan.harness}`, 'aria-expanded': 'false', onclick: turnOver(key) },
+        rings(fullest.plan.limits),
         h('span', {},
-          h('span', { class: 'plan-name' }, fullest.isLow && icon('warning', 'warn'), plan.name),
+          h('span', { class: 'plan-name' }, fullest.isLow && icon('warning', 'warn'), key === ANTIGRAVITY ? 'Antigravity' : fullest.plan.name),
           h('span', { class: fullest.isLow ? 'plan-says small warn' : 'plan-says small soft' }, `${fullest.short} ${fullest.percent}%`)));
     };
     return h('section', { key: 'usage', class: 'usage', 'aria-label': 'Plan usage' },
       // An opened plan takes the place of its button, so no figure shows twice (U3).
-      h('div', { key: 'plans', class: 'plans' }, plans.filter(({ isOpen }) => isOpen).map(opened), plans.filter(({ isOpen }) => !isOpen).map(closed)));
+      h('div', { key: 'plans', class: 'plans' }, [...apps].map(([key, plans]) => openPlans.has(key) && plans.map(opened(key))), [...apps].filter(([key]) => !openPlans.has(key)).map(closed)));
   }
 
   /** Moves the focus along a row of buttons. Only a press then chooses (X1). */
@@ -2042,8 +2064,15 @@
     show('level-3');
   }
 
-  /** Closes or opens the Autonomy part here at once. The service keeps the choice after that, and no answer of it turns the part. */
+  // Open, the part takes half a phone's screen, so there it starts closed, and the phone keeps its own choice (A9).
+  const isFolded = () => (host.isPhone ? localStorage.getItem('autonomy') !== 'open' : turned?.isShut ?? snap.isAutonomyShut === true);
+
+  /** Closes or opens the Autonomy part here at once. The service keeps the choice after that, or the phone its own, and no answer of the service turns the part. */
   async function turnAutonomy(isShut) {
+    if (host.isPhone) {
+      localStorage.setItem('autonomy', isShut ? 'shut' : 'open');
+      return render();
+    }
     const isSaving = turned?.isSaving === true;
     turned = { isShut, isSaving: true, after: Infinity };
     render();
@@ -2079,7 +2108,7 @@
       render();
     };
     // An open goal box keeps the part open, so its words are never out of sight (A9).
-    const isShut = (turned?.isShut ?? snap.isAutonomyShut === true) && ui.goal === undefined;
+    const isShut = isFolded() && ui.goal === undefined;
     // The second click of a double click would undo the first.
     const turnOver = event => !(event.detail > 1) && turnAutonomy(!isShut);
     const since = setAt > 0 && h('span', { class: level === 3 ? 'small warn' : 'small soft' }, `since ${when(setAt)}`);
@@ -2100,7 +2129,7 @@
       ui.goal === undefined
         ? h('div', { key: 'says', class: 'says small' },
           h('p', { class: 'explains' }, wasReset && 'Set back to Manual: the level kept here could not be confirmed. ', LEVEL_LINES[level]),
-          guest !== undefined && h('p', { class: 'any' }, `Set by someone who joined the phone room, ${guest}.`),
+          guest !== undefined && h('p', { class: 'any' }, `Set by someone who joined over Remote, ${guest}.`),
           (level === 3 || goal) && h('p', { class: 'goal any' }, goal ? `Goal: ${goal}` : 'No goal set here, so the lead asks you for one in its chat.', ' ',
             level === 3 && button(goal ? 'Change goal' : 'Add a goal', openGoal, { key: 'change', off, look: 'text-button inline' })))
         : h('div', { key: 'goal', class: 'goal-box' },
@@ -2136,9 +2165,9 @@
     const counts = { sessions: waitingOnYou(), decisions: snap.decisions?.counts.toReviewInAll ?? 0 };
     const row = h('div', { key: 'tabs', class: 'tabs', role: 'tablist', 'aria-label': 'Views', onkeydown: arrows }, ORDER.filter(id => !medium.matches || id !== 'sessions').map(id =>
       h('button', { key: id, id: `tab-${id}`, type: 'button', role: 'tab', 'aria-selected': String(isShown(id)), 'aria-controls': `view-${id}`, tabindex: isShown(id) ? '0' : '-1', onclick: () => go(id) },
-        VIEWS[id][0], counts[id] > 0 && h('span', { class: 'badge' }, String(counts[id])))));
+        VIEWS[id][0], badge(counts[id]))));
     // In two columns the list's title stands on the tabs' line, so both start on one line (W1). Its real heading is in the view.
-    return medium.matches ? h('div', { key: 'tab-line', class: 'tab-line' }, h('span', { class: 'strong', 'aria-hidden': 'true' }, VIEWS.sessions[0]), row) : row;
+    return medium.matches ? h('div', { key: 'tab-line', class: 'tab-line' }, h('span', { class: 'strong', 'aria-hidden': 'true' }, VIEWS.sessions[0], badge(counts.sessions)), row) : row;
   }
 
   const shortOf = id => id.slice(0, 8);
@@ -2153,7 +2182,7 @@
       button('Change', () => {
         change();
         mark('new');
-      }, { look: 'text-button change' }), phoneRoom(), installButton(), signOut(), popOut());
+      }, { look: 'text-button change' }), phoneRoom(), popOut());
   }
 
   /**
@@ -2171,11 +2200,11 @@
 
   /** The phone room, on every page (GRIM-712, GRIM-724). */
   const room = typeof createMultiplayer === 'function'
-    ? createMultiplayer({ h, fill, call: host.call, render: () => {}, inFrame: host.app !== undefined, isPhone: host.isPhone === true, room: { tool: 'panel_room', title: 'Phone room', path: 'brigade' } })
+    ? createMultiplayer({ h, fill, call: host.call, render: () => {}, inFrame: host.app !== undefined, isPhone: host.isPhone === true, room: { tool: 'panel_room', path: 'brigade' } })
     : undefined;
   const phoneRoom = () => host.hasRoom !== false && room?.button();
 
-  /** Where the page has signed in, it can sign out (B5). */
+  /** Where the page has signed in, it can sign out, from the list of leads (B5). */
   const signOut = () => {
     const leave = async () => {
       if (!host.hasKey?.()) {
@@ -2204,7 +2233,7 @@
     const offer = install?.now();
     return offer && button(offer.label, offer.act, { key: 'install', look: 'text-button', off: offer.isBusy });
   }
-  /** What stands under those two. */
+  /** What stands under the install button and Sign out, or under the first alone on a lead. */
   function appLines() {
     const offer = install?.now();
     return (offer || ui.notes.has('leave')) && h('div', { key: 'app-lines', class: 'app-lines' },
@@ -2212,8 +2241,10 @@
       offer?.failed && h('p', { class: 'note small any warn', role: 'status' }, offer.failed),
       noteAt('leave'));
   }
-  /** Both, where no lead bar is. */
+  /** Both buttons and their lines, where no lead is shown. */
   const appPart = () => [installButton(), signOut(), appLines()];
+  /** A page from a lead's chat opens on the lead, and the signed-out app sends people to this button there. */
+  const appTrouble = () => install?.now()?.isSignedOut && [installButton(), appLines()];
 
   const whole = (...kids) => [h('main', { key: 'whole', class: 'whole' }, kids)];
 
@@ -2225,9 +2256,9 @@
   /** What a row says once its chat was asked to lead. While it is asked, the button alone says so. */
   const ASK_SAYS = {
     taken: 'It leads once its current work is done. If that chat waits for an answer from you, give it there.',
-    silent: 'That chat did not answer, so nothing changed. NEXT: Press again, or type /head-chef in that chat.',
-    failed: 'That chat could not load head-chef. NEXT: Type /head-chef in that chat.',
-    unseen: 'That chat loaded head-chef, but Brigade can\'t show it yet. NEXT: Type /brigade in that chat.',
+    silent: 'That chat did not answer, so nothing changed. Press again, or type /head-chef in that chat.',
+    failed: 'That chat could not load head-chef. Type /head-chef in that chat.',
+    unseen: 'That chat loaded head-chef, but Brigade can\'t show it yet. Type /brigade in that chat.',
   };
   let staysOnList = false; // someone pressed Make lead here, or opened the form of a new one, so the page stays on the list
   function otherRow(one) {
@@ -2253,8 +2284,8 @@
   /** How the last window stands, on every page (../service/new-lead.ts). */
   const START_SAYS = {
     open: 'The window is open. It leads once head-chef has loaded.',
-    late: 'The window is open, but it does not lead yet. NEXT: In that window, answer what it asks, then type /head-chef and what it should lead.',
-    closed: 'The window has closed, so no head chef started. NEXT: Start it again.',
+    late: 'The window is open, but it does not lead yet. In that window, answer what it asks, then type /head-chef and what it should lead.',
+    closed: 'The window has closed, so no head chef started. Start it again.',
     leads: 'The new head chef leads now.',
   };
   let form; // the open form: { folders, folder, line }, with no folders until the service has answered
@@ -2301,7 +2332,7 @@
     if (!data && form === mine && ui.notes.get('start')?.text.includes('That folder is not on the list')) void lookForFolders();
   }
 
-  const START_PLACE = 'It opens in a terminal window on the computer that runs Brigade. Closing that window ends it. Remote Control is on: its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.';
+  const START_PLACE = "It opens in a terminal window on the computer that runs Brigade. Closing that window ends it. Claude's Remote Control is on: its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.";
   function startForm() {
     const { folders, line } = form;
     const isOpening = isBusy('start');
@@ -2317,7 +2348,7 @@
           oninput: ({ target }) => (form.line = target.value), onkeydown: ({ key, isComposing }) => key === 'Enter' && !isComposing && startLead(),
         }),
         h('p', { id: 'start-place', class: 'small soft any' }, START_PLACE)],
-      folders?.length === 0 && h('p', { class: 'any' }, 'No folder yet. NEXT: Open Claude Code in the folder once, and it shows here.'),
+      folders?.length === 0 && h('p', { class: 'any' }, 'No folder yet. Open Claude Code in the folder once, and it shows here.'),
       !folders && isBusy('folders') && small('Looking for Claude Code and your folders.'),
       noteAt('folders'),
       isOpening && small('Opening a window on the computer that runs Brigade.'),
@@ -2343,6 +2374,19 @@
       form ? startForm() : button('Start a new head chef', openForm, { key: 'open-form', id: 'start-open', look: 'button wide' }));
   }
 
+  /** The Codex and Antigravity chats used in the last 24 hours (brigade-panel C222). Nothing in Brigade can act on one, so no row has a button. */
+  function recentPart() {
+    const { recentChats: chats = [], recentFrom: { codex, antigravity } = {} } = snap;
+    return (chats.length > 0 || codex || antigravity) && [
+      h('h3', { key: 'recent' }, 'Recent in Codex and Antigravity'),
+      h('p', { key: 'recent-how', class: 'small soft any' }, 'These apps don\'t tell Brigade which chats are open, so this shows the last 24 hours, up to 10 each. To lead from one, ask for head-chef in that chat. That needs grimoire in the app.'),
+      antigravity && h('p', { key: 'recent-seen', class: 'small soft any' }, 'With grimoire in Antigravity, a chat there shows once a message is sent in it while Brigade runs. It goes by the first line that Brigade saw.'),
+      codex === 'looking' && h('p', { key: 'recent-looking', class: 'small soft' }, 'Looking for Codex chats.'),
+      codex === 'failed' && h('p', { key: 'recent-failed', class: 'note small any warn' }, 'Brigade could not read Codex\'s chats. Open Codex, and check that it is signed in and up to date. Its chats show here within 5 minutes.'),
+      chats.length > 0 && h('ul', { key: 'recent-chats', class: 'rows' }, chats.map((one, n) =>
+        h('li', { key: n }, h('div', { class: 'other' }, twoLines(chatLines(one, [one.app === 'codex' ? 'Codex' : 'Antigravity']))))))];
+  }
+
   /** The leads to pick from. In a browser and on a phone the open chats that lead nothing are beside them (brigade-panel C201). */
   function picker() {
     const { leads, otherChats: others } = snap;
@@ -2357,8 +2401,8 @@
           h('p', { key: 'how', class: 'small soft' }, 'Make lead types /head-chef in that chat for you.'),
           h('ul', { key: 'chats', class: 'rows' }, others.map(otherRow))],
         goneChats(),
-        startPart(),
-        h('p', { key: 'foot', class: 'foot small soft' }, 'Codex and Antigravity chats show here once they use Brigade themselves.')],
+        recentPart(),
+        startPart()],
       phoneRoom(),
       appPart());
   }
@@ -2378,7 +2422,7 @@
 
   /** That the app on the phone stops soon, or has, with what to do: here too, since nobody opens the phone room's popup to learn it. */
   const roomLines = () => (Array.isArray(snap.roomNotices) ? snap.roomNotices : []).map(({ text, next }) =>
-    h('section', { key: text, class: 'notice warn' }, icon('warning'), h('div', { class: 'grow any' }, h('p', {}, text), h('p', {}, `NEXT: ${next}`))));
+    h('section', { key: text, class: 'notice warn' }, icon('warning'), h('div', { class: 'grow any' }, h('p', {}, text), h('p', {}, next))));
 
   /** The owner's sentence (brigade-panel C42 to C45). */
   function vouch() {
@@ -2432,14 +2476,14 @@
     if (!snap.activeLead && !snap.leads?.length && !snap.otherChats?.length) {
       // After a start of the service each lead takes a moment to come.
       const isLooking = host.signedInAt !== undefined && isAhead(host.signedInAt() + LOOKS_FOR);
-      return whole(roomLines(), popOutLine(), isLooking ? h('p', { class: 'soft' }, 'Looking for open leads.') : [passage(host.words.none), snap.otherChats && startPart()], goneChats(), phoneRoom(), appPart());
+      return whole(roomLines(), popOutLine(), isLooking ? h('p', { class: 'soft' }, 'Looking for open leads.') : [passage(host.words.none), snap.otherChats && [recentPart(), startPart()]], goneChats(), phoneRoom(), appPart());
     }
     if (!snap.activeLead) return [...roomLines(), ...picker()];
     const talking = chatCard();
     return [
       h('header', { key: 'header' },
         snap.fallbackMode && leadBar(),
-        snap.fallbackMode && appLines(),
+        snap.fallbackMode && appTrouble(),
         noteAt('popout'),
         isStale() && h('div', { key: 'stale', class: 'notice warn' }, icon('warning'), h('p', {}, staleWords())),
         roomLines(),
@@ -2454,7 +2498,7 @@
           return h('div', { key: id, id: `view-${id}`, class: `view ${id}`, hidden: !isShown(id), role: isPanel ? 'tabpanel' : undefined, 'aria-labelledby': isPanel ? `tab-${id}` : undefined },
             isShown(id) && [h('h2', { class: 'view-title', tabindex: '-1' }, VIEWS[id][0]), VIEWS[id][1]()]);
         }), talking && h('div', { key: 'chat', class: 'view chat-view' }, chat(talking))),
-      h('footer', { key: 'footer' }, mic && micLine(), snap.header.errors.usage !== undefined && damaged(`Plan usage can't be shown: ${snap.header.errors.usage}.`), snap.usage.length > 0 && planUsage(), autonomy()),
+      h('footer', { key: 'footer' }, mic && micLine(), snap.header.errors.usage !== undefined && damaged(`Plan usage can't be shown: ${snap.header.errors.usage}.`), snap.usage.length > 0 && (medium.matches || ui.goal === undefined) && planUsage(), autonomy()),
     ];
   }
 

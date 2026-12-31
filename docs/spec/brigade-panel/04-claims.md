@@ -67,7 +67,11 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C185.** A clear hides no question without an answer and no unread or flagged decision, and changes nothing in To review or Flagged. A decision that waited at the clear stays in History once it is read, until the next clear. One that is flagged after a clear shows in History again.
 
+**C233.** A row of History or Flagged has the question as its title and the pick under it. Opened, it says the question, the pick, who decided and the work once each, and has **Flag**, or **Unflag** once it is flagged, also for a decision that was read. A refusal stands in that row. A change of the level has neither.
+
 **C186.** An idle card says `waiting on its run` while its member's own background work runs (brigade-service C199), else `waiting on CI` while an open pull request that it carries has a check that has not ended. An hourglass then stands in place of the moon, and the lead's `view` has the same in `waitsOn`. The checks are those the page has read already, on any harness, and the word goes with the next read that finds them ended. With no read in the last two minutes, or for a card at work or ended, there is no such word.
+
+**C231.** A session whose member waits for a permission has the hourglass in its dial, says `waits for a permission` and is not counted as working. The heading of Working and idle also counts the failed ones, as in `7 · 2 working · 1 failed`.
 
 ## Notes to the lead
 
@@ -117,7 +121,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C30.** A client that cannot show the panel, a member and a stranger get no panel, and a lead sees and steers its own members alone.
 
-**C31.** A browser page lists the live leads, each Claude Code chat that leads included (C194), and then the other open Claude Code chats (C201). It shows each by its session title, with its app, its folder and when it was last active (brigade-service C202). It refuses a call for any chat that is not a live lead, but for **Make lead** (C203), and a press there is done as the owner for the chosen lead's members alone. It writes to a member as an app's panel does, and the record, the log and the lead's copy name the browser (GRIM-566). The page in the Browser pane and the one popped out of it do so side by side.
+**C31.** A browser page lists the live leads, each Claude Code chat that leads included (C194), then the other open Claude Code chats (C201), and then the recent Codex and Antigravity ones (C222). It shows each by its session title, with its app, its folder and when it was last active (brigade-service C202). It refuses a call for any chat that is not a live lead, but for **Make lead** (C203), and a press there is done as the owner for the chosen lead's members alone. It writes to a member as an app's panel does, and the record, the log and the lead's copy name the browser (GRIM-566). The page in the Browser pane and the one popped out of it do so side by side.
 
 **C106.** Each chat has its own page in a browser beside the others', with its own lead and its own token. Those in the default browser are on one kept port, no more than 4 at once beside the page of a kept sign-in, so a press there still gets a connection. A page past those, and each in the Browser pane, is on a free port of its own. A page opens, signs in and is answered while every connection to another port is held; pages on one port share its 32. A chat that opens again ends its own pages alone. Signing out ends one page, and on the kept port also the sign-in that its browser keeps, with the page of that sign-in. A page whose window closed counts as open for 30 seconds more, and goes on when it comes back. The seats and the ports go with the last.
 
@@ -127,13 +131,15 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C192.** The page that a kept sign-in opened shows the list of leads and other open chats (C201) and asks nothing of a lead until one is picked there, also when there is only one and when it is loaded again before the pick. A made-up code in the address shows no lead. A press, Enter included, counts from half a second after such a page loads, shows or gets the focus, also with a made-up code in its address, and at once when the press itself brings the focus, unless it is a double click's second.
 
-**C193.** On the kept port, once the browser says that it can install the page, **Install Brigade** stands beside **Sign out**, on the page and on the list of leads. The installed app then keeps its sign-in, or shows **Keep the app signed in**. The app says when it looks for leads, how a lead comes, that it is open in another window, that the service does not answer and that it is signed out, each with what to do. When the service answers again it goes on by itself. When the service did not confirm a **Sign out**, the page says so and keeps the sign-in, and a page of a link goes on saying so once it has ended.
+**C193.** On the kept port, once the browser says that it can install the page, **Install Brigade** stands beside **Sign out** on the list of leads. A page on a lead has neither. The installed app then keeps its sign-in, or shows **Keep the app signed in** there and on a lead, with why when a sign-in could not be kept. The app says when it looks for leads, how a lead comes, that it is open in another window, that the service does not answer and that it is signed out, each with what to do. When the service answers again it goes on by itself. When the service did not confirm a **Sign out**, the page says so and keeps the sign-in, and a page of a link goes on saying so once it has ended.
 
 **C194.** A Claude Code chat that leads and never typed `/brigade` is on the list of every page and joined phone (GRIM-859). It leaves the list when its mod's reads stop. Opened there, its mod takes a seat by itself, and the chat then goes by the rules of any lead with a seat. Once no page has asked for that lead for 30 seconds, no seat is asked for. Until it has a seat, a press for the mod is refused and changes nothing.
 
-**C201.** The page of a browser and of a joined phone lists each open Claude Code chat that does not lead, by its title, folder and activity, under the leads, whose rows also say how many sessions each has (GRIM-859). A member, the oracle and a chat whose mod can't take the press are not on it. The home folder reads "home", and no path is there. The foot says when Codex and Antigravity chats show.
+**C201.** The page of a browser and of a joined phone lists each open Claude Code chat that does not lead, by its title, folder and activity, under the leads, whose rows also say how many sessions each has (GRIM-859). A member, the oracle and a chat whose mod can't take the press are not on it. The home folder reads "home", and no path is there. Codex and Antigravity chats that never used Brigade stand in a part of their own (C222).
 
-**C202.** With no lead and another open chat the page shows the list. With one lead it opens that lead, but for a page that a kept sign-in opened (C192). **Change** is always there and leads to the list. A chat that comes to lead while the list is read opens nothing by itself.
+**C230.** How many things wait on the owner stands beside **Sessions**, in one column and in two, beside the arrow that goes back from a narrow page's chat, and in the title of the browser's tab, as in `(3) Brigade`. With none waiting there is no number.
+
+**C202.** With no lead and another open chat the page shows the list. With recent chats alone (C222) it says that no lead is open, with those chats under it. With one lead it opens that lead, but for a page that a kept sign-in opened (C192). **Change** is always there and leads to the list. A chat that comes to lead while the list is read opens nothing by itself.
 
 **C203.** One press on **Make lead** runs `/head-chef` in that chat once, and in no other, however many presses and pages there were, and also while voice is on. A chat at work runs it once it is idle, and the row says so until then. The chat then moves up to the leads.
 
@@ -173,11 +179,25 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C221.** Before the press the form says, on a phone too, that a window opens on the computer, that closing it ends the head chef, that the conversation goes to claude.ai, and that any device signed in to the account can read it and type to it.
 
+**C222.** With no lead chosen, the page of a browser and of a joined phone lists the Codex and Antigravity chats used in the last 24 hours, by title, app, folder's name and last activity, the newest first and at most 10 of each app (GRIM-863). Codex's are of the 50 it names first, and Antigravity's are those that the hook told the running service of (brigade-service C203). None needs to have called Brigade. The part says that it shows recent chats, not open ones, how to lead from one, and when an Antigravity chat shows.
+
+**C223.** A chat that leads, a member's, live or ended, a helper agent's, the oracle's, and one not used for 24 hours are not among the recent ones. One that comes to lead moves to the leads. A Codex lead whose app shows no panel, as in a terminal, is not among the page's leads and so stays among the recent ones. A Codex chat that Codex names no more leaves at the next read.
+
+**C224.** A recent Antigravity chat goes by the first line that the service heard of it, and a later one does not change that. A line that starts with `[brigade]` is never its title.
+
+**C225.** A read of Codex's chats starts only when a page with no lead chosen asks, at most once a minute, and one at a time however many pages and phones ask. After one that failed the next waits 5 minutes. No answer to a page waits for a read. Codex's rows go 2 minutes after the last page asked.
+
+**C226.** A Codex that is missing, too old, slow or answers nonsense takes no Antigravity row away. When it is not installed the page says nothing of it. When a read failed the page says so with the next step, and has none of its rows until a read succeeds.
+
+**C227.** No row of a recent chat has a button, and **Make lead** for its id is refused. No path or preview of one reaches a page, and of its id only as much as tells two alike rows apart. No title or folder of one is in the log or a file, and no tool of any app answers with them.
+
+**C228.** A read of Codex's chats sends Codex only `initialize`, `initialized` and `thread/list`. It ends its program and all that this started: after its answer, after a failure, after 15 seconds, and before the service ends. On Windows, when Codex's program ends by itself during a read, what it started keeps running.
+
 **C195.** Chrome and Edge find nothing that keeps Brigade from being installed as an app of its own, beside Incantation's. With the service down, the app's address shows a page that says so, and the real page once the service answers.
 
-**C196.** A page on a free port, the Browser pane's included, has no manifest and no worker, and can keep no sign-in: it is told what to do instead. `/brigade browser sign-out`, which needs no seat and also works over Remote Control, ends every kept sign-in and every page on the kept port, and no other page.
+**C196.** A page on a free port, the Browser pane's included, has no manifest and no worker, and can keep no sign-in: it is told what to do instead. `/brigade browser sign-out`, which needs no seat and also works over Claude's Remote Control, ends every kept sign-in and every page on the kept port, and no other page.
 
-**C200.** The Phone room popup shows each state of the way in over Tailscale in its own words, with its next step, a state it doesn't know included, and an open one goes on by itself when the state changes. Once that way is chosen, the home link is behind one line, **Someone here without Tailscale?**, and while the Tailscale link is open **Stop using Tailscale** is under **About this room**.
+**C200.** The **Remote** popup shows each state of the way in over Tailscale in its own words, with its next step, a state it doesn't know included, and an open one goes on by itself when the state changes. Once that way is chosen, the home link is behind one line, **Someone here without Tailscale?**, and while the Tailscale link is open **Stop using Tailscale** is under **About this room**.
 
 **C108.** At most 8 pages and waiting links are open. A ninth is never refused: it ends the signed-in page used longest ago, and a link that waits only when no signed-in page is left.
 
@@ -297,7 +317,13 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C131.** The chat on the panel, in an app and in a browser, draws a message's Markdown, the member's and the owner's: paragraphs, headings, lists, quotes, code, tables and links. A message brings no HTML, script, image or style of its own: HTML stays the letters that were typed, and an image becomes a link. A link opens only an `https` address with a named host, no user and no port, and its site stands after it unless its words are that very address; any other address is text. A wide code block or table scrolls inside itself. A message over 20,000 characters, one that takes too long to read, or one it cannot read, is drawn as it was typed. One drawing of a chat reads for a tenth of a second, and the next one reads on.
 
-**C132.** On the panel, in an app and in a browser, a press on the top line of the Autonomy part closes it to one line, and opens it again. The line names the level and since when, and at Turbo says when no goal is set. The level cannot change while it is closed, and the second click of a double click sets none. A warning about the level still shows, and an open goal box keeps the part open. The focus stays on the line and the page stays scrolled as it was, also when the next press comes while the part still moves. The part turns at the press, before the service has answered, and an answer that is late or fails does not turn it back (GRIM-800). The service keeps the choice, for every page and every lead, and also when it starts again.
+**C132.** On the panel, in an app and in a browser, a press on the top line of the Autonomy part closes it to one line, and opens it again. The line names the level and since when, and at Turbo says when no goal is set. The level cannot change while it is closed, and the second click of a double click sets none. A warning about the level still shows, and an open goal box keeps the part open. The focus stays on the line and the page where it was scrolled, also at a press while the part still moves. The part turns at the press, and a late or failed answer does not turn it back (GRIM-800). The service keeps the choice, for every page on the computer and every lead, and also when it starts again. On a joined phone the part starts closed, and the phone keeps its own choice.
+
+**C232.** Below 900 px the plan usage is not drawn while the goal box is open, so the box and its buttons fit.
+
+**C234.** No text on the page, and nothing its live region says, has the mark `NEXT:` of a refusal: the next step reads as a sentence after what failed.
+
+**C236.** With touch, a press reaches at least 44 px around a to-do's box, a link in a to-do, a pull request's number on a card and the sign that dismisses a failed session. With a mouse the areas are as large as they look.
 
 ## Motion and the scroll bar (GRIM-586)
 
@@ -310,6 +336,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 **C147.** The words, the focus and the caret in the message box stay as a message comes. When cards change places, the focus stays on a card's button, and the page stays where it was scrolled (GRIM-832). A row on its way out takes no focus and no press, and a focus in it goes to its group's heading.
 
 **C180.** On the panel, in an app and in a browser, every plan's usage is closed when the page loads, also where an older version kept some open (GRIM-785). One that a press opens stays open until a press closes it or the page loads again. The service keeps none of it.
+
+**C235.** Antigravity's quota groups share one button, which shows the most used limit of any group. A press opens every group, and a press on any of them closes all.
 
 **C174.** Under 900 px, the opened plans have 12 px on both sides and one width, whether they scroll or not, and also where a scroll bar takes no room (GRIM-720).
 
@@ -371,7 +399,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C170.** The service keeps which cards of a lead are dismissed, in memory. Every page of that lead hides the same ones, also after a reload of the page, and **Undo** and **Show N dismissed** act on every page. A finished card that worked and ended again while no page looked shows again, and so does one whose dismissal got no answer. A restart of the service shows them all again. The lead's own `view` doesn't say which cards are dismissed. A dismissed card's pull request gives the lead no note, until the card shows again, and a note that already waits for the lead when the card is dismissed never goes out.
 
-**C172.** **Phone room** on every page, on the computer, in an app and on a joined phone, opens the room's one popup. While someone can join, and at the computer before the room is turned on, it says that anyone with the link can join and do everything you can, commands on the computer included. It holds the switch, the QR code, the link that joins, with **Copy** but for an app's frame, and who joined with **Remove**. On a phone the QR code and the link are under **Share this room**, and the popup opens the voice page with **Open Voice**. Under **About this room**, on every page, are the rest of what there is to know, on a phone also where one's words go, and the presses that few need. Nothing of the room is asked before that.
+**C172.** **Remote** on every page, on the computer, in an app and on a joined phone, opens the room's one popup. While someone can join, and at the computer before the room is turned on, it says that anyone with the link can join and do everything you can, commands on the computer included. It holds the switch, the QR code, the link that joins, with **Copy** but for an app's frame, and who joined with **Remove**. On a phone the QR code and the link are under **Share this room**, and the popup opens the voice page with **Open Voice**. Under **About this room**, on every page, are the rest of what there is to know, on a phone also where one's words go, and the presses that few need. Nothing of the room is asked before that.
 
 **C187.** Every text field of the Brigade page on a phone has text of 16 px or more, so Safari does not zoom in when one is pressed, and every line keeps its size when the phone is on its side. Nothing stops a zoom with two fingers (GRIM-845).
 
