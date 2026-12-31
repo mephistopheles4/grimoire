@@ -632,7 +632,7 @@ async function openInBrowser(view: any, options: Partial<Parameters<typeof openD
       if (typeof remove === 'string') return new Promise(done => (server.removing = () => done({ data: (server.multi = { ...server.multi, joined: server.multi.joined.filter((one: any) => one.ref !== remove) }) })));
       // The owner's display name (S6.8.1): this stand-in refuses Maya, as a joined guest's name.
       if (typeof owner === 'string') {
-        if (owner === 'Maya') return { refused: 'Someone who joined goes by that name. Pick another one, or turn Multiplayer off, save, and turn it on again.' };
+        if (owner === 'Maya') return { refused: 'Someone who joined goes by that name. Pick another one, or turn Remote off, save, and turn it on again.' };
         server.multi = { ...server.multi, owner: owner || undefined };
         return { data: server.multi };
       }

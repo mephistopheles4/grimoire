@@ -143,7 +143,7 @@ who can read such a page:
 
 - **Your agent can read all of it, before you press Send,** what you typed and
   did not send too. What it reads goes to its model's provider, as your chat
-  does, and to your other devices if Remote Control is on.
+  does, and to your other devices if Claude's Remote Control is on.
 - **In a browser, an extension that may read every site can read it and press
   the button,** and so can a model that drives your browser. For a static `--out`
   file opened from disk, Chrome keeps extensions out until you allow it.

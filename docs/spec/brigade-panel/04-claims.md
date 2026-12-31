@@ -181,7 +181,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C195.** Chrome and Edge find nothing that keeps Brigade from being installed as an app of its own, beside Incantation's. With the service down, the app's address shows a page that says so, and the real page once the service answers.
 
-**C196.** A page on a free port, the Browser pane's included, has no manifest and no worker, and can keep no sign-in: it is told what to do instead. `/brigade browser sign-out`, which needs no seat and also works over Remote Control, ends every kept sign-in and every page on the kept port, and no other page.
+**C196.** A page on a free port, the Browser pane's included, has no manifest and no worker, and can keep no sign-in: it is told what to do instead. `/brigade browser sign-out`, which needs no seat and also works over Claude's Remote Control, ends every kept sign-in and every page on the kept port, and no other page.
 
 **C200.** The **Remote** popup shows each state of the way in over Tailscale in its own words, with its next step, a state it doesn't know included, and an open one goes on by itself when the state changes. Once that way is chosen, the home link is behind one line, **Someone here without Tailscale?**, and while the Tailscale link is open **Stop using Tailscale** is under **About this room**.
 

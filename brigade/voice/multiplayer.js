@@ -7,11 +7,11 @@
 //   popOut    in that frame, opens the page in the browser, which alone renews and erases (GRIM-514).
 //   isPhone   it is on a phone of the room, so off, renew and erase end this page's own line too.
 //   chatList  on the voice page: makes the popup's second list, of the chats in the voice room (chat-list.js).
-//   room      the Brigade page's words for it, and its own call.
+//   room      the Brigade page's own call and path.
 function createMultiplayer(given) {
   'use strict';
   const { h, fill, render, onOpen, wisp, onWisp, popOut, isLive, inFrame = false, isPhone = false, room } = given;
-  // On the Brigade page (`room`, GRIM-680) it is the same room under the page's own words: another call, and no group rules.
+  // On the Brigade page (`room`, GRIM-680) it is the same room, with another call and no group rules.
   const call = async (tool, inputs, isPoll) => {
     if (!isPoll) presses++;
     const answer = await given.call(room && tool === 'voice_multiplayer' ? room.tool : tool, inputs, isPoll);
@@ -533,7 +533,7 @@ function createMultiplayer(given) {
     return h('section', { key: 'group-rules', class: 'group-rules', 'aria-labelledby': 'group-rules-title' },
       h('h3', { id: 'group-rules-title' }, 'Group rooms (2+ people)'),
       h('div', { class: 'group-row' },
-        h('span', { id: 'group-name-gated-label', class: 'small' }, 'Name-gated cues in multiplayer'),
+        h('span', { id: 'group-name-gated-label', class: 'small' }, 'Name-gated cues in group rooms'),
         h('button', {
           key: 'name-gated', type: 'button', class: 'switch', role: 'switch',
           'aria-checked': String(nameGated), 'aria-labelledby': 'group-name-gated-label',

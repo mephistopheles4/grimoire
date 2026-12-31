@@ -17,7 +17,7 @@ time and it stops.
 Hearing and speaking run locally on your CPU inside the listener's own
 processes (`Parakeet` or `Cohere Transcribe` hears, `Phonon` speaks). No audio leaves your machine and
 nothing opens a port to the network, unless you turn on
-[Remote](#remote). What is heard reaches your model's
+[Remote](#remote), which lets phones join. What is heard reaches your model's
 provider as text. Incantation is a skill of the `grimoire` plugin (`grimoire@mephistopheles4`), whose mod carries each heard turn into
 chat, nudges you at permission prompts, and draws the mic band. The
 skill is told to start the mic only when you ask with `/incantation`, anywhere
@@ -338,7 +338,7 @@ A chat that you don't speak to costs nothing until you name it. Then it reads wh
   in to your Google account can read an Antigravity chat. Nobody has checked what the Codex and
   Antigravity apps themselves keep or send of it.
 - **What a joined chat says goes further than the room.** It goes to the providers of the chat that runs voice
-  and of the other joined chats, and to claude.ai and your signed-in devices when one is a Claude Code chat with Remote Control
+  and of the other joined chats, and to claude.ai and your signed-in devices when one is a Claude Code chat with Claude's Remote Control
   on. Every joined phone, people near your speakers and the far side of a call hear it. With
   a Claude Code chat running voice, it shows in the band of every open Claude Code session, on a phone
   too. A member's written replies can quote the room, and its lead can read them.
@@ -893,7 +893,7 @@ settings or eval set without prompting you. Never add an allow rule for
 - **Always-open mic & transcript storage.** Everything spoken near the open mic
   reaches the model provider as a user-role prompt (or tool-result context while
   working), so every prompt hook, Desktop transcript store, phone sync, and
-  Remote Control client sees it as if typed, and a clear yes after a say-back
+  client of Claude's Remote Control sees it as if typed, and a clear yes after a say-back
   confirms acts as yours. `listen.mjs` writes no heard audio, and no heard text
   unless Debug mode is on: then the turn trace on this computer keeps the words
   heard, but for those its own mic hears while it is muted. The mod writes no heard text anywhere; Claude Code keeps heard lines

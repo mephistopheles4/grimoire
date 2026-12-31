@@ -29,7 +29,7 @@ At home nothing changes. The link for your home network, or for your own VPN int
 
 ## Before you start
 
-- **Whoever joins the room can do everything you can,** commands on your computer included. The code in the popup is what lets a phone join, so
+- **Whoever joins can do everything you can,** commands on your computer included. **Remote** opens a room on your computer, and the code in its popup is what lets a phone join, so
   show it only to people you trust that far.
 - **Your computer's name in Tailscale becomes public for good,** and your network's name with it. Tailscale writes both into
   [a public list of certificates](https://tailscale.com/kb/1153/enabling-https), and nobody can take them out. The names let nobody in.
@@ -182,7 +182,7 @@ too, but it isn't enough: somebody who signs in to Tailscale again on that phone
 
 ## Rename the computer
 
-1. Turn Remote off.
+1. Turn the room off.
 2. [Rename the computer](https://tailscale.com/kb/1098/machine-names) on Tailscale's site.
 3. Turn the room on and open the popup. It asks about the new name, because that becomes public too.
 4. Press **Remove** on each phone that came over Tailscale, then join again on it. On Windows a row that says "at home" stays good.

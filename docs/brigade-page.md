@@ -69,8 +69,8 @@ that fit. Each is an icon with a short word under it:
 - **Ask** asks the lead what an idle session needs from you, on one press. **Merge**, on a done row whose pull request
   `gh` says is open, and **Clean up**, on an ended row with no open pull request, show the line they send, and send it to the
   lead's chat on a second press.
-- **Open** opens the session of a Claude Code lead's card in the Claude app, where the card or the session's Remote
-  Control names one. On a Codex member it opens the chat in the Codex app. While the member lives you can read along there.
+- **Open** opens the session of a Claude Code lead's card in the Claude app, where the card or the session's
+  link for Claude's Remote Control names one. On a Codex member it opens the chat in the Codex app. While the member lives you can read along there.
 - **Terminal** opens the member's session in a terminal window on the computer that runs Brigade. A member at work is
   asked about first, because this cuts its turn off. Close the window, or press **Take back**, and the member goes on.
   Meanwhile your lead leaves it alone, and what is sent to it waits. If no window opens, the row shows a command to paste into
@@ -128,7 +128,7 @@ pick. **Mark all as read** marks everything under To review, whatever is typed i
 marks nothing if the set changed since the page last drew it, or if your marks file is so full that the write would push out
 marks of entries you read. A mark from it records the press, not a reading of each entry. **History** holds every decision,
 newest first, 50 at a time. Open a row there to read it whole, and press **Flag** in it to put it in Flagged to revisit, even if you have already read it. The search filters all three by every word you type. **Clear history** empties it on every
-page of this lead, for you and for whoever joined over Remote. What still waits stays: a question without an answer, and
+page of this lead, for you and for whoever joined over [Remote](#on-a-phone). What still waits stays: a question without an answer, and
 an unread or flagged decision. **Show 17 cleared**, under the list, brings the rest back, and a search finds them meanwhile.
 No press removes a decision from a log, and the lead still reads all of it.
 
@@ -295,7 +295,7 @@ can, a level with a goal included. What the page can reach:
 A phone on your home network, or on its VPN, can have the page too. With Tailscale on both devices, so can a phone
 anywhere: see [Brigade on your phone, away from home](phone-away-from-home.md).
 
-- **From the computer:** press **Remote** on the page and turn it on. Scan the QR code, or press **Copy** and send
+- **From the computer:** press **Remote** on the page and turn it on. That opens a room on your computer that phones join. Scan the QR code, or press **Copy** and send
   the link under it. With Tailscale in use, that is the Tailscale link, and the home link is behind **Someone here without Tailscale?** The Codex and the Antigravity app show both too.
 - **Away from the computer:** type `/brigade` in a Claude Code lead over Claude's Remote Control. While the room is on, the answer
   is the same link. When the Tailscale link is up, it comes first. While the room is off, type `/incantation phone on` first. The link is in the chat, so

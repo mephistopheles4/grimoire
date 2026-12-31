@@ -99,7 +99,7 @@ _Avoid_: auto mode, autonomy switch
 **Remote**:
 The one place on this computer that phones join, for voice, the Brigade page or both. It has two ways in: at home, over the home network or its VPN, and away from home, over Tailscale once somebody chose that.
 Joining is its only gate: whoever joined can do everything the owner can.
-Code, commands, the fixed lines to a lead and the security documents call it the phone room. Claude Code's own feature is always **Claude's Remote Control**.
+People read **Remote**. Code, the fixed lines to a lead, the specs' own text, the ADRs and the security documents may say the phone room. Where people read it, Claude Code's own feature is **Claude's Remote Control**.
 _Avoid_: Multiplayer voice, multiplayer session, lobby; Remote Control alone
 
 **Join link**:

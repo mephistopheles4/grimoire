@@ -405,7 +405,7 @@ describe('phone access at the PC', () => {
     const w = world(on)
     await chat($, w)
     const everyone = 'Anyone who joins can do everything you can, here and on the Brigade page.'
-    const open = `Open this on each phone that should join, on this Wi-Fi or your home network's VPN: ${JOIN}\n${everyone} The link works until multiplayer is off or you disconnect a phone.`
+    const open = `Open this on each phone that should join, on this Wi-Fi or your home network's VPN: ${JOIN}\n${everyone} The link works until Remote is off or you disconnect a phone.`
     const remote = "\n\nBe on your home network or its VPN before you open this.\nThe phone's browser shows a certificate warning the first time, and again about once a week. Go past it only on your home network or its VPN. To be sure, compare its SHA-256 with the one /incantation phones gives in a Claude Code chat."
     const mic = "\nThis computer's mic is on: people near it are heard on the phones."
     const sha = `\n\nCertificate SHA-256: ${'AB:'.repeat(31)}AB`
