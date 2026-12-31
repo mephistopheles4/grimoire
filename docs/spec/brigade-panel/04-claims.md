@@ -307,6 +307,10 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C232.** Below 900 px the plan usage is not drawn while the goal box is open, so the box and its buttons fit.
 
+**C234.** No text on the page, and nothing its live region says, has the mark `NEXT:` of a refusal: the next step reads as a sentence after what failed.
+
+**C236.** With touch, a press reaches at least 44 px around a to-do's box, a link in a to-do and a pull request's number on a card. With a mouse the areas are as large as they look.
+
 ## Motion and the scroll bar (GRIM-586)
 
 **C142.** On the panel, in an app and in a browser, each change moves for its time (DESIGN.md, X6), and nothing that left is still in the page after it, also when changes follow each other fast. A redraw with no change starts no motion. A card's row of buttons is never seen cut while the card opens or closes (GRIM-787). Where the system asks for less motion, nothing travels and nothing is cut: what enters fades in.
@@ -318,6 +322,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 **C147.** The words, the focus and the caret in the message box stay as a message comes. When cards change places, the focus stays on a card's button, and the page stays where it was scrolled (GRIM-832). A row on its way out takes no focus and no press, and a focus in it goes to its group's heading.
 
 **C180.** On the panel, in an app and in a browser, every plan's usage is closed when the page loads, also where an older version kept some open (GRIM-785). One that a press opens stays open until a press closes it or the page loads again. The service keeps none of it.
+
+**C235.** Antigravity's quota groups share one button, which shows the limit that is used the most of all of them. A press opens every group, and a press on any of them closes all.
 
 **C174.** Under 900 px, the opened plans have 12 px on both sides and one width, whether they scroll or not, and also where a scroll bar takes no room (GRIM-720).
 
