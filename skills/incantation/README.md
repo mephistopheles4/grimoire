@@ -1,16 +1,12 @@
 <p align="center">
-  <img src="../../docs/brand/incantation-card.svg" width="100%" alt="Incantation: talk to the model doing the work. No voice agent in between. Slower to answer, never second-hand.">
+  <img src="../../docs/brand/incantation-card.svg" width="100%" alt="incantation — a familiar at your shoulder; think out loud together">
 </p>
 
 # incantation
 
-**Talk to the model doing the work.**
+**A familiar at your shoulder. Think out loud together.**
 
-What you say goes to the main model of your chat, the one that does the work, and its own answer is read back to you.
-No voice agent sits in between, which could answer faster but may guess at what the main model thinks. The price is
-speed: you wait while the main model works.
-
-Incantation is a voice pair-programming partner for Claude Code,
+A voice pair-programming partner for Claude Code,
 [the Antigravity app](#in-the-antigravity-app) and
 [the Codex app](#in-the-codex-app). `/incantation` turns a session
 into one you talk with: it greets you, speaks short plain turns (one fact at a
