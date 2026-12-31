@@ -105,7 +105,7 @@ export const SKILLS = [
   {
     slug: 'incantation',
     say: 'A familiar at your shoulder. Think out loud together.',
-    plate: { src: 'plates/incantation-turn.svg', w: 800, h: 606, kind: 'drawing', alt: 'One spoken turn. You talk, here or by phone. Your computer writes down what you said, and only the words go to your chat’s model. The answer comes back as words, and your computer says it.' },
+    plate: { src: 'plates/incantation-turn.svg', w: 1152, h: 864, kind: 'drawing', alt: 'Talk to the model doing the work. No voice agent in between. Slower to answer, never second-hand. With a voice agent in between: you talk with the voice agent, which answers fast and may guess, and a dashed line joins it to the main model, which does the work. With Incantation: one solid line joins you and the main model, which works and answers. Your voice becomes text on your own computer.' },
     plateText: 'You talk with your session. It says a change back first, and waits for your yes unless the act is easy to undo.',
   },
   {
