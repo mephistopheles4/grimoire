@@ -66,7 +66,7 @@ page in your browser. Loading the skill opens nothing.
 In Chrome or Edge that page can be installed as an app, with **Install Brigade**
 beside **Sign out**, under the list of leads that **Change** goes to. If your
 default browser is another one, make Chrome or Edge the default for the install.
-Whoever installed Brigade from the phone room's page on this computer then has
+Whoever installed Brigade from Remote's page on this computer then has
 two apps named Brigade, and may remove that one.
 Before you remove the app, press **Sign out** in it: removing it does not end
 its sign-in.
@@ -74,7 +74,7 @@ its sign-in.
 ## What it does
 
 - **Starts each session as a member.** A member comes
-  with Remote Control when it runs on Claude Code and not yet on another harness.
+  with Claude's Remote Control when it runs on Claude Code and not yet on another harness.
   It is started with the Brigade start tool, with its name, model and effort as
   fields, so there is no approval card to accept. The Brigade service runs it,
   as it runs a Codex or Antigravity member. The model and effort
@@ -87,7 +87,7 @@ its sign-in.
   session", and the head chef uses Desktop's start tool and setters, as it did
   before head-chef 1.20.0. When that start is refused, or the Brigade start
   tool refuses, the head chef says so in one line and offers the other route.
-  It retries neither on its own. Over Remote Control from the phone, Desktop's
+  It retries neither on its own. Over Claude's Remote Control from the phone, Desktop's
   start tool refuses a start, so the Desktop route waits until you are at the
   desk.
 - **Starts a fresh session when the model changes** (since 1.22.0). It never
@@ -230,7 +230,7 @@ A rename of the lead's session changes nothing its sessions use.
 
 A session also follows comments on its issue made as you, and every session
 you start posts as you, so a comment from one session can steer another.
-Every member it starts on Claude Code asks for Remote Control, so any
+Every member it starts on Claude Code asks for Claude's Remote Control, so any
 device signed in to your Claude account can read and drive it. The permission warning says all of this before the
 first launch in each lead, until you tick "Don't show again". It shows again
 when its wording changes.

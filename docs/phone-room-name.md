@@ -1,6 +1,6 @@
-# A daily job for the phone room's certificate
+# A daily job for Remote's certificate
 
-The phone room can have [a name of your own](../skills/incantation/README.md#a-name-of-your-own), whose certificate your own tool
+Remote can have [a name of your own](../skills/incantation/README.md#a-name-of-your-own), whose certificate your own tool
 gets and renews. This page has the commands for one such tool, [lego](https://go-acme.github.io/lego/) 5, on each
 system. `lego run` gets the certificate the first time, and later renews it when it is due. So run the script once by
 hand, then let the job run it.
@@ -21,7 +21,7 @@ lego calls a small script, which adds and removes the proof in your DNS with
 `cf auth login`. Everything runs as you, since the sign-in is yours, and stands in a folder `lego` in your home folder.
 
 What you trade: this sign-in reaches your whole Cloudflare account, and any program you run can use it. A token can be
-kept to one zone. If the sign-in ends, the renewal fails, and the phone room popup warns you before the certificate ends:
+kept to one zone. If the sign-in ends, the renewal fails, and Remote's popup warns you before the certificate ends:
 run `cf auth login` again. `cf auth logout` ends it.
 
 Put lego's program in that folder, and beside it this as `acme-cf.mjs`, with your own domain and name at its top:

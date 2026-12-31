@@ -35,7 +35,7 @@ import type { Pair, Report, Roster } from './types'
 export const BROWSER_SAYS = {
   inChat: 'The lead shows the Brigade page in this chat next. /brigade browser opens it in a browser.',
   inChatAlready: 'The lead was asked for the Brigade page less than a minute ago, so it was not asked again.\nNEXT: Look for the page in this chat, or type /brigade browser to open it in a browser.',
-  elsewhere: 'Only what a person types opens the page.\nNEXT: Type it on the computer, where it opens a browser, or over Remote Control, where it answers with a link.',
+  elsewhere: "Only what a person types opens the page.\nNEXT: Type it on the computer, where it opens a browser, or over Claude's Remote Control, where it answers with a link.",
   unseated: 'That page cannot show this chat yet.\nNEXT: Type /brigade again.',
   noFolder: "No browser was opened: this session's Claude config folder was not found.",
   updating: 'The Brigade service is being updated. Try again when no member is running.',

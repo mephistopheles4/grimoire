@@ -261,10 +261,10 @@ const STATES: State[] = [
   [{ state: 'guard', guard: GUARD }, typed => `Voice can’t start yet${GUARD}Do the install in a terminal, not in this chat. Incantation’s README has the commands. Then type ${typed} here again.`],
   [{ state: 'guard', guard: 'guard: the check took too long. See README step 1.' }, typed => `Voice can’t start yetguard: the check took too long. See README step 1.See Incantation’s README, step 1. Then type ${typed} here again.`],
   [{ state: 'elsewhere' }, () => 'Voice is on in another chat or app. Stop it there first.Say “that’s all” to it, or press Stop voice if it has a page like this one. If its mic is muted, unmute it there before you speak.Check again'],
-  [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.Multiplayer voiceWisp settingsStop voice'],
-  ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map((word): State => [on({ mic: mic(word) }), () => `${word[0].toUpperCase()}${word.slice(1)}The mic is openMute the micMute the voiceOpen in your browserMultiplayer voiceWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`]),
-  [on({ mic: mic('muted', 'muted') }), () => `MutedThe mic is muted. The voice is mutedUnmute the micUnmute the voiceOpen in your browserMultiplayer voiceWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`],
-  [on({ heard: '', said: [] }), () => `ListeningThe mic is openMute the micMute the voiceOpen in your browserMultiplayer voiceWisp settingsStop voiceLast heardNothing yet.`],
+  [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.RemoteWisp settingsStop voice'],
+  ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map((word): State => [on({ mic: mic(word) }), () => `${word[0].toUpperCase()}${word.slice(1)}The mic is openMute the micMute the voiceOpen in your browserRemoteWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`]),
+  [on({ mic: mic('muted', 'muted') }), () => `MutedThe mic is muted. The voice is mutedUnmute the micUnmute the voiceOpen in your browserRemoteWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`],
+  [on({ heard: '', said: [] }), () => `ListeningThe mic is openMute the micMute the voiceOpen in your browserRemoteWisp settingsStop voiceLast heardNothing yet.`],
   [{ state: 'closing', why: 'phrase' }, () => 'StoppingThe mic is offThe last words are on their way to the chat.'],
   [over('sleep'), () => 'Voice is offThe computer slept, so the mic was closed.Start listeningWisp settings'],
   [over('engine'), typed => `Voice is offThe setup has a problem. Type ${typed} to check it.Start listeningWisp settings`],
@@ -480,7 +480,7 @@ test('claim 16: in Codex the page inside the chat has no button and no words, an
 test('I7 and I21: the mutes send what their words say, and a refused press shows the server\'s words', async () => {
   const { app, server, press, passed, isOff, seen, callsOf, page } = await openPage(on());
   const names = () => page.getElementById('page').querySelectorAll('.icon-button').map((node: any) => node.getAttribute('aria-label'));
-  assert.deepEqual(names(), ['Mute the mic', 'Mute the voice', 'Open in your browser', 'Multiplayer voice', 'Wisp settings', 'Stop voice']);
+  assert.deepEqual(names(), ['Mute the mic', 'Mute the voice', 'Open in your browser', 'Remote', 'Wisp settings', 'Stop voice']);
   app.holds.add('voice_mute');
   await press('Mute the mic');
   assert.deepEqual(['Mute the mic', 'Mute the voice', 'Stop voice'].map(isOff), [true, true, false]);
@@ -492,7 +492,7 @@ test('I7 and I21: the mutes send what their words say, and a refused press shows
   assert.equal(page.getElementById('live').textContent, 'The mic is muted');
   server.view = on({ mic: mic('muted', 'muted') });
   await passed(500);
-  assert.deepEqual(names(), ['Unmute the mic', 'Unmute the voice', 'Open in your browser', 'Multiplayer voice', 'Wisp settings', 'Stop voice']);
+  assert.deepEqual(names(), ['Unmute the mic', 'Unmute the voice', 'Open in your browser', 'Remote', 'Wisp settings', 'Stop voice']);
   await press('Unmute the mic', { detail: 2 });
   await press('Unmute the mic');
   await press('Unmute the voice');
@@ -626,13 +626,13 @@ async function openInBrowser(view: any, options: Partial<Parameters<typeof openD
     voice_start: () => ({ data: {} }),
     // No list, as with voice in another app, unless a test gives one.
     voice_chats: () => server.chats ?? { refused: 'Voice runs in another app.' },
-    // Multiplayer voice (docs/spec/incantation/03-modules.md): what the service says of phone access, and what a press makes it.
+    // Remote (docs/spec/incantation/03-modules.md): what the service says of phone access, and what a press makes it.
     voice_multiplayer: ({ isOn, owner, remove }) => {
       // Remove (S4.6, revision 16): the phone with that handle goes, and the answer comes when the test says.
       if (typeof remove === 'string') return new Promise(done => (server.removing = () => done({ data: (server.multi = { ...server.multi, joined: server.multi.joined.filter((one: any) => one.ref !== remove) }) })));
       // The owner's display name (S6.8.1): this stand-in refuses Maya, as a joined guest's name.
       if (typeof owner === 'string') {
-        if (owner === 'Maya') return { refused: 'Someone who joined goes by that name. Pick another one, or turn Multiplayer off, save, and turn it on again.' };
+        if (owner === 'Maya') return { refused: 'Someone who joined goes by that name. Pick another one, or turn Remote off, save, and turn it on again.' };
         server.multi = { ...server.multi, owner: owner || undefined };
         return { data: server.multi };
       }
@@ -808,7 +808,7 @@ test('incantation C175: with no chat known, Start listening on a joined phone op
   await press('Start listening');
   assert.deepEqual(sentOf(sent), []);
   assert.match(seen(), /Start voice in a chatVoice starts on the computer, for everyone in the room\. Its mic stays open until someone stops voice\. What it hears goes into the chat you pick.*harbour · working nowStart listeningUntitled chattidesStart listening.*Codex and Antigravity chats start voice in their own page\.Wisp settings/);
-  assert.ok(find('Multiplayer voice'));
+  assert.ok(find('Remote'));
   await passed(1000);
   await press('Start listening');
   assert.deepEqual(sentOf(sent), [{ chat: HARBOUR.chat }]);
@@ -976,10 +976,10 @@ test('incantation C173: the Browser pane and a page on a free port show no Insta
 test('claim 1: in a browser the page shows the state, the loudness and what the chat said, and no place for a heard word', async () => {
   const { server, seen, passed, find } = await openInBrowser(listening());
   assert.match(browserVoicePage(DEPS).html, /<canvas id="creature"/, 'brigade/voice/DESIGN.md: the creature has its canvas here too');
-  assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceMultiplayer voiceWisp settingsStop voiceWhat the chat saidHi. I am listening.');
+  assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceRemoteWisp settingsStop voiceWhat the chat saidHi. I am listening.');
   server.view = listening({ mic: mic('hearing', 'muted'), said: ['Hi. I am listening.', 'Two tests failed.'] });
   await passed(500);
-  assert.equal(seen(), 'HearingThe mic is open. The voice is mutedMute the micUnmute the voiceMultiplayer voiceWisp settingsStop voiceWhat the chat saidHi. I am listening.Two tests failed.');
+  assert.equal(seen(), 'HearingThe mic is open. The voice is mutedMute the micUnmute the voiceRemoteWisp settingsStop voiceWhat the chat saidHi. I am listening.Two tests failed.');
   assert.ok(find('Stop voice'));
 });
 
@@ -999,7 +999,7 @@ const TALK = [
 
 test('in a browser one list says who said each line and where, the newest last', async () => {
   const { seen, root } = await openInBrowser(listening({ lines: TALK }));
-  assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceMultiplayer voiceWisp settingsStop voiceWhat was said'
+  assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceRemoteWisp settingsStop voiceWhat was said'
     + 'Chat:Hi. I am listening.YouPC mic:Look at the tide table.Samphone:Fix it where the page reads it.Linaphone:Check the berth planner too.YouPC mic:Open a pull request.Chat:It is open.');
   assert.deepEqual(root.querySelectorAll('.lines').map((node: any) => node.getAttribute('aria-label')), ['What was said']);
   assert.deepEqual(root.querySelectorAll('path').filter((node: any) => node.closest('.who')).map((node: any) => node.getAttribute('d').slice(0, 6)), ['M2.4 3', 'M8 1.8', 'M5.2 1', 'M5.2 1', 'M8 1.8', 'M2.4 3']);
@@ -1026,7 +1026,7 @@ test('a new heard line is followed like a spoken one, also when the list is full
 
 test('a view with no list draws what it drew before', async () => {
   const { seen } = await openInBrowser(listening({ said: ['Hi. I am listening.'] }));
-  assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceMultiplayer voiceWisp settingsStop voiceWhat the chat saidHi. I am listening.');
+  assert.equal(seen(), 'ListeningThe mic is openMute the micMute the voiceRemoteWisp settingsStop voiceWhat the chat saidHi. I am listening.');
 });
 
 test('MCP App hides Last heard whenever server supports lines, keeps starting clean, preserves talk() on closing/over, and ignores begin() empty lines on legacy fixtures', async () => {
@@ -1356,7 +1356,7 @@ test('GRIM-845: in Chrome every text field of the voice page on a phone has text
     press('Wisp settings');
     await until(() => document.getElementById('wisp-name'));
     document.getElementById('wisp-settings')!.hidePopover();
-    press('Multiplayer voice');
+    press('Remote');
     await until(() => document.getElementById('multiplayer')!.textContent!.includes('Share this room'));
     press('Share this room');
     await until(() => document.querySelector('#multiplayer .find'));
@@ -1382,7 +1382,7 @@ test('GRIM-846: in Chrome a phone that cannot open its mic says so, and the mic\
 });
 
 // Holds incantation C169.
-test('GRIM-846: in Chrome on a phone Multiplayer voice always shows Close, and does not scroll sideways at 320 px', NEEDS_CHROME, async () => {
+test('GRIM-846: in Chrome on a phone Remote always shows Close, and does not scroll sideways at 320 px', NEEDS_CHROME, async () => {
   assert.ok(chrome, 'the runner has a Chrome');
   const browser: string = chrome;
   for (const size of [[320, 454], UPRIGHT, ON_ITS_SIDE] as const) {
@@ -1392,7 +1392,7 @@ test('GRIM-846: in Chrome on a phone Multiplayer voice always shows Close, and d
       press('Join');
       await until(() => document.querySelector('#page.on') && document.getElementById('phone-pop')?.matches(':popover-open'));
       document.getElementById('phone-pop')!.hidePopover();
-      press('Multiplayer voice');
+      press('Remote');
       const pop = document.getElementById('multiplayer')!;
       await until(() => pop.textContent!.includes('Share this room'));
       press('Share this room');
@@ -1462,7 +1462,7 @@ const pressIn = async (node: any, label: string) => {
 // Holds incantation C194.
 test('GRIM-866: the popup takes the keyboard when it opens and gives it back to its button when it closes, and a refusal in it reads as sentences', async () => {
   const { server, page, press, find, app } = await openInBrowser(listening());
-  await press('Multiplayer voice');
+  await press('Remote');
   const pop = popOf(page);
   assert.equal(page.activeElement, pop);
   app.tools.voice_multiplayer = ({ isOn }: any) => (isOn ? { refused: 'Refused: the port is taken.\nNEXT: Close the other program.' } : { data: { isOn: false, joined: [] } });
@@ -1471,7 +1471,7 @@ test('GRIM-866: the popup takes the keyboard when it opens and gives it back to 
   assert.doesNotMatch(pop.textContent, /NEXT/);
   pop.focus();
   pop.hidePopover();
-  assert.equal(page.activeElement, find('Multiplayer voice'), 'the keyboard is back on the button');
+  assert.equal(page.activeElement, find('Remote'), 'the keyboard is back on the button');
   pop.showPopover();
   const elsewhere = find('Stop voice');
   elsewhere.focus();
@@ -1479,7 +1479,7 @@ test('GRIM-866: the popup takes the keyboard when it opens and gives it back to 
   assert.equal(page.activeElement, elsewhere, 'a press elsewhere keeps the focus it took');
   server.multi = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [] };
   delete app.tools.voice_multiplayer;
-  await press('Multiplayer voice');
+  await press('Remote');
   assert.match(pop.textContent, /ABCD-EFGH/);
   assert.equal(page.activeElement, pop, 'with the room on too, the title and the switch come before the code');
 });
@@ -1487,12 +1487,12 @@ test('GRIM-866: the popup takes the keyboard when it opens and gives it back to 
 // Holds incantation C49, incantation C85, incantation C100.
 test('S4.1: the QR button opens the popup with the warning and the switch off, and one press turns multiplayer on and shows the code, the address and who has joined', async () => {
   const { server, page, press, find, seen, callsOf } = await openInBrowser(listening());
-  assert.ok(find('Multiplayer voice'));
-  await press('Multiplayer voice');
+  assert.ok(find('Remote'));
+  await press('Remote');
   const pop = popOf(page);
   assert.equal(pop.isOpen, true);
-  assert.equal(find('Multiplayer voice').getAttribute('aria-expanded'), 'true');
-  assert.match(pop.textContent, /^Multiplayer voiceAnyone with the link can join and do everything you can, commands on the computer included\.Join from/);
+  assert.equal(find('Remote').getAttribute('aria-expanded'), 'true');
+  assert.match(pop.textContent, /^RemoteAnyone with the link can join and do everything you can, commands on the computer included\.Join from/);
   const toggle = pop.all().find((node: any) => node.getAttribute('role') === 'switch');
   assert.equal(toggle.getAttribute('aria-checked'), 'false');
   assert.ok(!pop.all().some((node: any) => node.tag === 'svg'), 'no code while it is off');
@@ -1513,15 +1513,15 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   assert.ok(pop.textContent.includes(`${says}Phones stay paired`), 'no word of the SHA-256 where no command gives it');
   assert.match(pop.textContent, /People who join see your name until you clear it\./);
   server.multi = { ...server.multi, steers: true };
-  await press('Multiplayer voice');
-  await press('Multiplayer voice');
+  await press('Remote');
+  await press('Remote');
   assert.doesNotMatch(pop.textContent, /Phones stay paired/, 'opened again, it is closed');
   await pressIn(pop, 'About this room');
   assert.ok(pop.textContent.includes(`${says} ${CERTIFICATE_SAYS.compare}`), 'the Brigade service has the command');
   const firewall = /If Windows asks about Node, allow Private networks only\./;
   assert.match(pop.textContent, firewall, 'GRIM-283: before anyone joins, the popup says what to allow');
-  assert.doesNotMatch(seen(), /Multiplayer is on/, 'revision 16: the lit button says so, and the page has no notice of its own');
-  assert.match(find('Multiplayer voice').getAttribute('class'), /\blive\b/);
+  assert.doesNotMatch(seen(), /Remote is on/, 'revision 16: the lit button says so, and the page has no notice of its own');
+  assert.match(find('Remote').getAttribute('class'), /\blive\b/);
   server.multi = { ...server.multi, joined: [{ person: 'Maya', phone: 'Pixel 8', ref: '0123456789abcdef' }, { person: '\u202eevil', phone: 'x', ref: 'fedcba9876543210' }] };
   pop.hidePopover();
   pop.showPopover();
@@ -1542,14 +1542,14 @@ test('S4.1: the QR button opens the popup with the warning and the switch off, a
   assert.match(pop.textContent, /They can join again with the new link./, 'Remove makes a new code, and the popup says so');
   await pressIn(pop, 'switch');
   assert.deepEqual(callsOf('voice_multiplayer').at(-1), { tool: 'voice_multiplayer', isOn: false });
-  assert.doesNotMatch(seen(), /Multiplayer is on/);
+  assert.doesNotMatch(seen(), /Remote is on/);
 });
 
 // Holds incantation C178.
 test('GRIM-853: a removal that could not be saved keeps its row, which says so and what to do, and Remove tries again', async () => {
   const { app, server, page, press, callsOf } = await openInBrowser(listening());
   server.multi = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [{ person: 'Maya', phone: 'Pixel 8', ref: '0123456789abcdef', isUnsaved: true }, { person: 'Bo', phone: 'Slate', ref: 'fedcba9876543210' }] };
-  await press('Multiplayer voice');
+  await press('Remote');
   const pop = popOf(page);
   assert.match(pop.textContent, /Joined1MayaPixel 8Removed, but the list of phones could not be saved\. Press Remove again, or this phone can come back\.RemoveBoSlateRemove/);
   const remove = async () => {
@@ -1571,7 +1571,7 @@ test('GRIM-853: a removal that could not be saved keeps its row, which says so a
 
 test('GRIM-724: when the clipboard takes nothing, Copy does not say Copied, and the link stands there to select', async () => {
   const { server, page, press } = await openInBrowser(listening());
-  await press('Multiplayer voice');
+  await press('Remote');
   const pop = popOf(page);
   await pressIn(pop, 'switch');
   server.isClipboardShut = true;
@@ -1591,7 +1591,7 @@ test('GRIM-724: when the clipboard takes nothing, Copy does not say Copied, and 
 test("the popup's Your name opens with the saved name, saves the name alone, and says why one was not saved", async () => {
   const { server, page, press, callsOf } = await openInBrowser(listening());
   server.multi = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', owner: 'Ali', joined: [{ person: 'Ali', phone: 'Pixel 8', ref: '0123456789abcdef' }] };
-  await press('Multiplayer voice');
+  await press('Remote');
   const pop = popOf(page);
   const field = page.getElementById('owner-name');
   assert.equal(field.value, 'Ali', 'the field opens with the saved name');
@@ -1618,7 +1618,7 @@ test('GRIM-514: with the server\'s controls the popup renews, and erases only at
   let renews = false;
   const room = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [{ person: 'Maya', phone: 'Pixel 8', ref }] };
   server.multi = room;
-  await press('Multiplayer voice');
+  await press('Remote');
   const pop = popOf(page);
   await pressIn(pop, 'About this room');
   assert.doesNotMatch(pop.textContent, /Renew certificate|Erase/, 'an app\'s frame has neither');
@@ -1630,16 +1630,16 @@ test('GRIM-514: with the server\'s controls the popup renews, and erases only at
   };
   server.multi = { ...room, controls: true };
   pop.hidePopover();
-  await press('Multiplayer voice');
+  await press('Remote');
   assert.doesNotMatch(pop.textContent, /This is me|Not me|Renew certificate|Erase/, 'both wait behind About this room');
   // With the room off a phone stays paired, and is still there to remove.
   server.multi = { ...server.multi, isOn: false };
   pop.hidePopover();
-  await press('Multiplayer voice');
+  await press('Remote');
   assert.match(pop.textContent, /Pixel 8Remove/);
   server.multi = { ...server.multi, isOn: true, isListLost: true };
   pop.hidePopover();
-  await press('Multiplayer voice');
+  await press('Remote');
   assert.match(pop.textContent, /The list of phones could not be read\. Join again on each phone, with the link\./);
   await pressIn(pop, 'About this room');
   await pressIn(pop, 'Renew certificate');
@@ -1665,7 +1665,7 @@ test('GRIM-514: with the server\'s controls the popup renews, and erases only at
   assert.match(pop.textContent, /Erased\./);
   server.multi = { isOn: true, why: 'expired', controls: true, joined: [] };
   pop.hidePopover();
-  await press('Multiplayer voice');
+  await press('Remote');
   assert.match(pop.textContent, /Nobody can join\. The certificate has ended\.Renew certificate/, 'the press stands beside the reason');
   assert.doesNotMatch(pop.textContent, /Anyone with the link can join/);
   await pressIn(pop, 'Renew certificate');
@@ -1680,9 +1680,9 @@ test("C143: with the owner's own name the popup draws each notice with its next 
   const { server, page, press } = await openInBrowser(listening());
   const pop = popOf(page);
   const reopen = async (multi: object) => {
-    if (pop.isOpen) await press('Multiplayer voice');
+    if (pop.isOpen) await press('Remote');
     server.multi = multi;
-    await press('Multiplayer voice');
+    await press('Remote');
     await pressIn(pop, 'About this room');
   };
   const base = { isOn: true, steers: true, controls: true, hasName: true, code: 'ABCD-EFGH', joined: [{ person: 'Maya', phone: 'Pixel 8', ref: '0123456789abcdef', way: 'name' }, { person: 'Ali', phone: 'Old', ref: 'fedcba9876543210', way: 'address' }] };
@@ -1708,7 +1708,7 @@ test("C143: with the owner's own name the popup draws each notice with its next 
 test('S4.4: on a network that is not Private the popup says why nothing listens, and shows no code', async () => {
   const { server, page, press } = await openInBrowser(listening());
   server.multi = { isOn: true, why: 'public', joined: [] };
-  await press('Multiplayer voice');
+  await press('Remote');
   const pop = popOf(page);
   assert.match(pop.textContent, /Nobody can join\. Mark this network Private in Windows settings, or use another network\./);
   assert.ok(!pop.all().some((node: any) => node.tag === 'svg'));
@@ -1721,9 +1721,9 @@ test('M9: where the room holds to one network the popup warns before the press, 
   const toggle = () => pop.all().find((node: any) => node.getAttribute('role') === 'switch');
   const warning = /Turn it on only on a network you trust, such as your home Wi-Fi\./;
   const reopen = async (multi: object) => {
-    if (pop.isOpen) await press('Multiplayer voice');
+    if (pop.isOpen) await press('Remote');
     server.multi = multi;
-    await press('Multiplayer voice');
+    await press('Remote');
   };
   await reopen({ isOn: false, joined: [] });
   assert.doesNotMatch(pop.textContent, warning);
@@ -1773,7 +1773,7 @@ async function openAway(multi: object, then?: (inputs: any) => object) {
     }
     return { data: server.multi };
   };
-  await press('Multiplayer voice');
+  await press('Remote');
   return { ...opened, pop: popOf(page), asked };
 }
 
@@ -2060,7 +2060,7 @@ async function openAwayInFrame(more: object) {
   const { controls, ...frame } = AT_HOME;
   opened.server.view = { ...opened.server.view, multiplayer: true };
   opened.server.multi = { ...frame, ...more };
-  opened.find('Multiplayer voice').onclick({ detail: 1 });
+  opened.find('Remote').onclick({ detail: 1 });
   await settle();
   return { ...opened, pop: popOf(opened.page) };
 }
@@ -2153,7 +2153,7 @@ test('GRIM-856: from the press until the answer the switch shows and says that i
 test('S4.1: the app\'s page has no multiplayer at all while the voice server hosts no room', async () => {
   assert.doesNotMatch(scriptOf(voicePage(false, DEPS)), /function createMultiplayer|voice_multiplayer/);
   const { find } = await openPage(on(), { script: scriptOf(voicePage(false, DEPS)) });
-  assert.equal(find('Multiplayer voice'), undefined);
+  assert.equal(find('Remote'), undefined);
 });
 
 // --- the app's page of Codex and Antigravity (docs/spec/incantation/03-modules.md) ---
@@ -2170,7 +2170,7 @@ for (const app of APPS) {
   test(`in ${app} an icon button right after the mic and the voice, with no line of explanation, asks the voice server for the page in the browser`, async () => {
     const { server, seen, find, callsOf } = await started({ app });
     assert.ok(!seen().includes(FRAME_MIC), seen());
-    assert.match(seen(), /Mute the voiceOpen in your browserMultiplayer voice/, 'mic, voice, then the pop-out (GRIM-342)');
+    assert.match(seen(), /Mute the voiceOpen in your browserRemote/, 'mic, voice, then the pop-out (GRIM-342)');
     assert.equal(callsOf('voice_sound').length, 0);
     find('Open in your browser').onclick({ detail: 1 });
     await settle();
@@ -2183,13 +2183,13 @@ for (const app of APPS) {
     const { server, page, find, callsOf, passed } = await started({ app });
     await passed(5000);
     assert.equal(callsOf('voice_multiplayer').length, 0, 'C6: a closed popup in a frame asks nothing through the app');
-    assert.doesNotMatch(find('Multiplayer voice').getAttribute('class'), /\blive\b/);
+    assert.doesNotMatch(find('Remote').getAttribute('class'), /\blive\b/);
     server.view = { ...server.view, multiplayer: true };
     await passed(600);
-    assert.match(find('Multiplayer voice').getAttribute('class'), /\blive\b/, 'C6: lit from the page\'s own view');
+    assert.match(find('Remote').getAttribute('class'), /\blive\b/, 'C6: lit from the page\'s own view');
     assert.equal(callsOf('voice_multiplayer').length, 0);
     server.multi = { isOn: true, link: 'https://192.168.1.23:47613/', code: 'ABCD-EFGH', joined: [] };
-    find('Multiplayer voice').onclick({ detail: 1 });
+    find('Remote').onclick({ detail: 1 });
     await settle();
     const pop = popOf(page);
     assert.equal(pop.isOpen, true);
@@ -2203,7 +2203,7 @@ for (const app of APPS) {
     assert.equal(callsOf('voice_popout').length, 1);
     server.multi = { isOn: true, why: 'expired', joined: [] };
     pop.hidePopover();
-    find('Multiplayer voice').onclick({ detail: 1 });
+    find('Remote').onclick({ detail: 1 });
     await settle();
     await pressIn(pop, 'Renew in your browser');
     assert.equal(callsOf('voice_popout').length, 2, 'the way stands beside the reason');
@@ -2316,7 +2316,7 @@ test('GRIM-724: a phone\'s page has the computer\'s popup: the QR code and the l
   assert.match(pop.textContent, /each phone joins again, this one too\./);
   Object.assign(room, { isOn: false, link: undefined, code: undefined, joined: [] });
   await pressIn(pop, 'switch');
-  assert.match(pop.textContent, /The room is off\. Turn it on at the computer or over Remote Control\./);
+  assert.match(pop.textContent, /The room is off\. Turn it on at the computer or over Claude's Remote Control\./);
   assert.equal(described(), null);
   await pressIn(pop, 'switch');
   asked.push(...sent.filter(one => one.body?.tool === 'voice_multiplayer').map(one => one.body.inputs).filter(inputs => Object.keys(inputs).length > 0));
@@ -3352,13 +3352,13 @@ test('Wisp settings popover edits name/presets/custom cues (sibling buttons), pr
   assert.doesNotMatch(shorter.seen(), /newer line/);
 
   // Compact Your name (.owner) sits inside .pop-body directly above .code in Multiplayer popover (and stays visible when off).
-  await press('Multiplayer voice');
+  await press('Remote');
   assert.equal(pop.matches(':popover-open'), false, 'opening Multiplayer closes Wisp settings');
   const multiPop = page.getElementById('multiplayer');
   assert.ok(multiPop.querySelector('.owner'), '.owner visible even when Multiplayer is off');
   server.multi = { isOn: true, link: 'https://192.168.1.5:23456', code: 'ABCD-1234', owner: 'Ayman', joined: [] };
-  await press('Multiplayer voice');
-  await press('Multiplayer voice');
+  await press('Remote');
+  await press('Remote');
   const bodyKids = multiPop.querySelector('.pop-body').kids;
   const ownerIdx = bodyKids.findIndex((el: any) => el.getAttribute('class')?.includes('owner'));
   const codeIdx = bodyKids.findIndex((el: any) => el.getAttribute('class')?.includes('code'));
@@ -3374,7 +3374,7 @@ test('Multiplayer popover reads live view.wisp, toggles group switches via voice
     wispState = { ...wispState, ...inputs };
     return { data: { wisp: wispState } };
   };
-  await press('Multiplayer voice');
+  await press('Remote');
   const pop = popOf(page);
 
   const switches = pop.all().filter((n: any) => n.getAttribute('role') === 'switch');
@@ -3744,7 +3744,7 @@ test('GRIM-386: a page opened by /incantation install shows no Voice is ready wh
 
 test('GRIM-326: the QR, Wisp settings and phone buttons each close their popover on a second press', async () => {
   const pc = await openInBrowser(listening());
-  for (const [label, id] of [['Multiplayer voice', 'multiplayer'], ['Wisp settings', 'wisp-settings']]) {
+  for (const [label, id] of [['Remote', 'multiplayer'], ['Wisp settings', 'wisp-settings']]) {
     await pc.press(label);
     const pop = pc.page.getElementById(id);
     assert.equal(pop.matches(':popover-open'), true, `${label} opens`);
@@ -3841,7 +3841,7 @@ test('GRIM-724: a phone opens the Wisp settings, previews a cue and switches Deb
   switchOf(pop, 'wisp-debug-label').onclick();
   await settle();
   assert.deepEqual({ ...page.calls('voice_settings').at(-1).body.inputs }, { debugTrace: true });
-  await page.press('Multiplayer voice');
+  await page.press('Remote');
   await settle();
   switchOf(popOf(page.page), 'group-proactive-label').onclick();
   await settle();
@@ -3910,7 +3910,7 @@ test('GRIM-749 claims 12 and 17: the popup lists who is in and who can join, as 
   server.chats = { data: { chats: [WISPY, CHEF, { name: 'Pippa', app: 'claude-code', is: 'gone' }], canJoin: [WORKER] } };
   await passed(11_000);
   assert.equal(callsOf('voice_chats').length, 0);
-  await press('Multiplayer voice');
+  await press('Remote');
   await settle();
   const seen = `Chats3Harbour siteWispy · this chat · Claude Code · harbour<b>docs</b>Chef · Codex · busy · harbourRemovePippaClaude Code · can’t be reached${HEARS}Can joinbuild-12AntigravityAdd`;
   assert.equal(chatsOf(page).textContent, seen);
@@ -3933,7 +3933,7 @@ test('GRIM-749 claims 12 and 17: the popup lists who is in and who can join, as 
 test('GRIM-749: Add and Remove send the id and the name, one press at a time, their answer is the new list, and a look from before the press changes nothing', async () => {
   const { server, page, press, passed, callsOf, app } = await openInBrowser(listening(), { hasIntervals: true });
   server.chats = { data: { chats: [WISPY], canJoin: [WORKER] } };
-  await press('Multiplayer voice');
+  await press('Remote');
   await settle();
   const held: { inputs: any; done: (answer: unknown) => void }[] = [];
   app.tools.voice_chats = (inputs: any) => new Promise(done => held.push({ inputs, done }));
@@ -3966,7 +3966,7 @@ test('GRIM-749: with three chats in, or no service that can add one, the list sa
   const { server, page, press, passed, callsOf } = await openInBrowser(listening(), { hasIntervals: true });
   const three = ['Chef', 'Pippa', 'Trevor'].map(name => ({ name, app: 'codex', title: name.toLowerCase() }));
   server.chats = { data: { chats: [WISPY, ...three], canJoin: [WORKER] } };
-  await press('Multiplayer voice');
+  await press('Remote');
   await settle();
   // One name twice, as a listener could report it: each look draws each chat once.
   const others = server.chats;
@@ -4014,7 +4014,7 @@ test('GRIM-749 claims 12 and 13: a phone and the page in an app have the same li
   frame.server.chats = list;
   await frame.passed(5000);
   assert.equal(frame.callsOf('voice_chats').length, 0);
-  frame.find('Multiplayer voice').onclick({ detail: 1 });
+  frame.find('Remote').onclick({ detail: 1 });
   await settle();
   assert.match(chatsOf(frame.page).textContent, /^Chats2Harbour siteWispy.*build-12AntigravityAdd$/);
   buttonIn(frame.page, 'Add build-12, Antigravity, to the voice room').onclick({ detail: 1 });

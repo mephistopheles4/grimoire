@@ -33,7 +33,7 @@ const since = (at: number, now: number) => {
 }
 const bandThree = (at: number, now: number, command: boolean, guest?: string) =>
   guest !== undefined
-    ? `${LEVEL_NAMES[3]} since ${since(at, now)} UTC, set by someone who joined the phone room, ${guest}: the lead decides toward ${command ? 'their goal' : 'the goal in its chat'} on its own, as your user-level instructions file allows`
+    ? `${LEVEL_NAMES[3]} since ${since(at, now)} UTC, set by someone who joined over Remote, ${guest}: the lead decides toward ${command ? 'their goal' : 'the goal in its chat'} on its own, as your user-level instructions file allows`
     : command
     ? `${LEVEL_NAMES[3]} since ${since(at, now)} UTC, set by your command: the lead decides toward your goal on its own, as your user-level instructions file allows`
     : `${LEVEL_NAMES[3]} pressed at ${since(at, now)} UTC: the lead decides toward the goal you name in its chat, as your user-level instructions file allows`
