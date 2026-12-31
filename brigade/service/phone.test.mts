@@ -1021,7 +1021,7 @@ test("GRIM-680: a joined phone's presses reach the lead under its person's name,
   let renewals = 0;
   const inBrowser = browser();
   const service = await startService({
-    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web,
+    place, version: '0.0.1', settings: { ...DEFAULTS, phonePort: port }, home: folder, web: inBrowser.web, asksWait: { silentMs: 60_000 },
     phone: {
       oneNetwork: false,
       readNetwork: async () => ({ address: ADDRESS, name: NAME }),
@@ -1032,6 +1032,8 @@ test("GRIM-680: a joined phone's presses reach the lead under its person's name,
   });
   const who = await connect(place, { folder: work, paneKey: 1 });
   const chat = await connect(place, { folder: work });
+  const other = await connect(place, { folder: work });
+  const third = await connect(place, { folder: work });
   try {
     const mod = await modOf(who, work);
     const lead = '0b8f2c1e-0000-4000-8000-000000000002';
@@ -1095,8 +1097,26 @@ test("GRIM-680: a joined phone's presses reach the lead under its person's name,
     assert.equal((await brigade(phone, 'panel_set_autonomy', { lead, level: 3 })).json.data.level, 3);
     assert.match(await level(), /set by someone who joined the phone room, /);
 
+    // Holds brigade-panel C207, brigade-panel C208: a guest's Make lead shows in the chat as the guest's, and one that no mod has taken ends with the phone.
+    const [own, second] = ['0a1b2c3d-0000-4000-8000-00000000000a', '4e5f6a7b-0000-4000-8000-00000000000b'];
+    const isHere = async (one: typeof who, session: string, more = {}) => JSON.parse(await one.call('status', { engine: { config: work, voice: { here: { session, canLead: true, ...more } } } }));
+    await isHere(who, own);
+    await isHere(other, second);
+    const both = '9c8d7e6f-0000-4000-8000-00000000000c';
+    await isHere(third, both);
+    for (const chat of [own, second, both]) assert.deepEqual((await brigade(phone, 'panel_make_lead', { chat })).json, { data: { ask: 'asking' } });
+    assert.deepEqual(await isHere(who, own, { asks: true }), { lead: true, args: `${guestPressed(guest)}make this chat a lead` });
+    const asksNow = async () => Object.fromEntries((await pc.snapshot()).otherChats.map(({ chat, ask }: { chat: string; ask?: string }) => [chat, ask]));
+    assert.deepEqual(await asksNow(), { [own]: 'taken', [second]: 'asking', [both]: 'asking' });
+    const noted = readFileSync(join(folder, 'service.log'), 'utf8').split('\n').filter(line => line.includes('panel_make_lead')).map(line => JSON.parse(line));
+    assert.deepEqual(noted.map(({ at, ...line }) => line), Array(3).fill({ what: 'panel_make_lead', by: 'guest' }), 'and nothing else');
+    // The owner presses for the third one too.
+    assert.deepEqual((await pc.call('panel_make_lead', { chat: both })).data, { ask: 'asking' });
+
     await mod({ disconnect: { id } });
     assert.equal((await brigade(phone, 'panel_snapshot')).status, 401, 'one that was sent away');
+    assert.deepEqual(await asksNow(), { [own]: 'taken', [second]: undefined, [both]: 'asking' });
+    assert.deepEqual(await isHere(other, second, { asks: true }), {});
 
     // Off from a phone: its answer comes whole, and then the room closes.
     // What ends the phone's own line runs once its answer is out.
@@ -1115,6 +1135,8 @@ test("GRIM-680: a joined phone's presses reach the lead under its person's name,
   } finally {
     who.close?.();
     chat.close?.();
+    other.close?.();
+    third.close?.();
     await service!.close();
     if (config === undefined) delete process.env.CLAUDE_CONFIG_DIR;
     else process.env.CLAUDE_CONFIG_DIR = config;

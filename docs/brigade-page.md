@@ -240,8 +240,7 @@ your default browser and press **Install Brigade**, beside **Sign out**. When th
 Claude Desktop's Browser pane, whose arrow opens the one that can, or a fifth page, or another program holds the page's port.
 If your default browser is neither Chrome nor Edge, make one of them the default for the install.
 
-The app shows the list of leads and waits for you to pick one. Each Claude Code chat on this computer that leads is on it, with no
-`/brigade` typed. Picking one does what typing `/brigade` in that chat does: it joins your other open pages and the joined phones too.
+The app shows the list of leads and waits for you to pick one, also when there is only one.
 A second window of the same browser offers **Use it here**. While Brigade is not running the app says so, and it goes on by itself
 once your next chat starts it.
 
@@ -254,9 +253,16 @@ If you installed Brigade from the phone room's page on this computer, you have t
 
 #### The list of leads
 
-An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code lead joins when you type `/brigade` in it or open its panel beside Claude's chat, and is there as long as that panel or a page is open or the phone room is on. The lead's Brigade tools work
+An Antigravity conversation or a Codex chat is in the list while it is open. A Claude Code chat that leads is there by itself, with no `/brigade` typed. The lead's Brigade tools work
 with no page open; the page only shows what they keep, up to 15 seconds later. The other sessions there are the lead's own, and one that another lead left behind when a card
 is about it. A Claude Code session's own permission prompt is not there: answer it in that session.
+
+Under the leads stand your other open Claude Code chats. **Make lead** types `/head-chef` in that chat for you, and the chat moves
+up to the leads once it has loaded. A chat at work does it when that work is done; until then Stop in that chat takes it back.
+When nothing came of a press, the row says why and what to do. A chat that was open before you updated grimoire shows once you
+open it again. Codex and Antigravity chats can't be made a lead from here: ask for the head-chef skill in the chat itself.
+
+With one lead the page opens it by itself, but for the installed app, which waits for your pick, and **Change** goes to the list.
 
 You can do there what you do in the Antigravity app's panel, for each of these leads, with these differences:
 
@@ -288,7 +294,7 @@ anywhere: see [Brigade on your phone, away from home](phone-away-from-home.md).
   claude.ai and your model's provider get it.
 - **On the phone:** press **Join**. The names are optional.
 
-**Whoever joins can do everything you can**, under their own name: allow, set the level, write to a lead or a member, and
+**Whoever joins can do everything you can**, under their own name: allow, make an open chat a lead, set the level, write to a lead or a member, and
 use the phone room's popup to let others in, remove a phone or turn the room off. The link lets in anyone who has it and
 can reach your computer while the room is on. **Remove**, and turning the room on, make a new one. When the phone loses the network the page says that nothing
 answers, and goes on by itself once it is back.

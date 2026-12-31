@@ -240,7 +240,7 @@ describe('the Incantation page', () => {
   })
 
   // Holds incantation C173.
-  test('a chat that can take a start says so to the service every 30 seconds, at once for a new session, and not while voice is on', async ($, on) => {
+  test('a chat says that it is open every 30 seconds, also while voice is on, and at once for a new session', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)
     await pass(w, 2250)
@@ -252,7 +252,7 @@ describe('the Incantation page', () => {
     await startVoice($, w)
     const before = w.here.length
     await goOn(w, 40_000)
-    expect(w.here.length).toBe(before)
+    expect(w.here.length).toBeGreaterThan(before)
     await stopVoice(w)
     w.sid = '0b8f2c1e-0000-4000-8000-666666666666'
     await pass(w, 2250)

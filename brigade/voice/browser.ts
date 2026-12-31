@@ -22,6 +22,9 @@ import type { After, PhoneStatus } from '../service/room-door.ts'
 import type { ShownTurn } from '../service/room.ts'
 import { askStart, previewMic, readJoined, readMic, readMicFrom, readSpeakers, readSpoken, readStarting, reloadMic, removeJoined, stopMic, writeMicCommand } from '../service/mic.ts'
 import type { Mic } from '../service/mic.ts'
+import { openOpenChats } from '../service/open-chats.ts'
+import type { OpenChats } from '../service/open-chats.ts'
+import type { LeadAsks } from '../service/lead-asks.ts'
 import type { Opener } from '../service/opener.ts'
 import { knowsPage, versionsDiffer } from '../service/phone-sound.ts'
 import type { SharedSound } from '../service/phone-sound.ts'
@@ -86,6 +89,10 @@ export type VoiceBrowserOptions = {
   nameOf?(who: Caller): string | undefined
   /** What the pages call each chat (../service/chat-names.ts). */
   names?: Pick<ChatNames, 'of' | 'fresh'>
+  /** The open chats, which the Brigade page lists too. */
+  here?: OpenChats
+  /** What a mod's `here` is answered beside nothing: whether to make its chat a lead (../service/lead-asks.ts). */
+  answerHere?: LeadAsks['here']
   /** The owner's display name, or undefined for none (docs/spec/incantation/03-modules.md). */
   ownerName?(): string | undefined
   /** How many phones are joined: who is heard goes to the pages only while one is (incantation C55). With none, never. */
@@ -272,7 +279,7 @@ export function speakersOf(tags: readonly string[], owner: string | undefined, m
   })
 }
 
-export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, chats, nameOf, names, ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
+export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, applySettings = applyWispPatch, previewOffVoice = runOffVoicePreview, multiplayer, chats, nameOf, names, here = openOpenChats(), answerHere = () => ({}), ownerName = () => undefined, joined = () => 0, folder, sound, counted, setupRun, setupStart }: VoiceBrowserOptions): VoiceBrowser {
   /** Where the page's press starts voice: the chat that opened it, or the one that has started voice since. */
   let pageChat: Chat | undefined
   /** Where a phone's press does: that chat, or the one that sent a phone here since. */
@@ -287,8 +294,6 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   let takeLink: ((link: string) => void) | undefined
   /** The chat that holds voice: the connection and chat of the mod's last `started` (incantation C48). */
   let holder: Chat | undefined
-  /** Each open chat, by its connection: any voice call of its mod puts it here, and it can then take a press on Start listening (incantation C173). */
-  const here = new Map<string, { chat: string; who: Caller }>()
   /** Of the newest link, whose page may not have signed in yet, and of each page that has. */
   let linked: PageFacts | undefined
   const facts = new WeakMap<object, PageFacts>()
@@ -416,26 +421,19 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     lines = lines.filter(line => !lost.includes(line))
   }
 
-  /** The chats in `here`, as the pages list them. One with no title goes by the name Brigade has for it, if any. */
+  /** The open chats, each of which can take a press on Start listening (incantation C173), as the pages list them. One with no title goes by the name Brigade has for it, if any. */
   function chatsHere(): ({ chat: string } & ChatFacts)[] {
-    const chats = [...new Map([...here.values()].map(({ chat, who }) => [chat, who]))]
+    const chats = [...new Map(here.all().map(({ chat, who }) => [chat, who]))]
     const facts = names?.of(chats.map(([session, who]) => ({ session, name: nameOf?.(who), folder: who.folder })))
     return chats.map(([chat], n) => ({ chat, ...facts?.[n] }))
   }
 
   /** The list changed, so each page that waits and may show it hears at once. */
-  const listChanged = () => [...waiting, ...phonesWaiting].forEach(end => end())
-
-  /** Puts the chat on the list. */
-  function noteHere({ connection, chat }: Chat, who: Caller): void {
-    if (here.get(connection)?.chat === chat) return
-    here.set(connection, { chat, who })
-    listChanged()
-  }
+  here.onChange(() => [...waiting, ...phonesWaiting].forEach(end => end()))
 
   /** Where that chat is open now. Its id counts first, as its window may hold another chat by now and a second window this one. */
   function hereNow(one: Chat): Chat | undefined {
-    const open = [...here].map(([connection, { chat }]): Chat => ({ connection, chat }))
+    const open = here.all().map(({ who, chat }): Chat => ({ connection: who.connection, chat }))
     return open.find(now => isSame(now, one)) ?? open.find(({ chat }) => chat === one.chat) ?? open.find(({ connection }) => connection === one.connection)
   }
 
@@ -721,8 +719,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     const session = (wanted ?? started ?? isThere ?? heard ?? signOut ?? isHere)?.session
     if (typeof session !== 'string' || !SESSION_ID.test(session)) return { refused: SEAT_REFUSALS.session }
     const asker = { connection: who.connection, chat: session }
-    noteHere(asker, who)
-    if (isHere) return {}
+    here.note(who, session, isHere?.canLead === true)
+    if (isHere) return answerHere(who, session, isHere)
     if (heard) return hear(asker, heard)
     if (signOut) {
       return { said: web.endKept() ? VOICE_PAGE_SAYS.signedOut : VOICE_PAGE_SAYS.signOutUnsaved }
@@ -750,7 +748,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   }
 
   return {
-    chatOn: connection => here.get(connection)?.chat,
+    chatOn: connection => here.on(connection)?.chat,
     async call(who, engine, meta) {
       try {
         return { text: JSON.stringify(await answerMod(who, engine, meta)) }
@@ -769,7 +767,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     },
     left(connection) {
       if (holder?.connection === connection) hasLeft = true
-      if (here.delete(connection)) listChanged()
+      here.left(connection)
     },
     heardCount: () => lines.length,
     heardForJoined,

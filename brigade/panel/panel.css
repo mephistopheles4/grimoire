@@ -118,7 +118,18 @@ header > .note { margin: 0; padding: 6px var(--side); }
 .whole h2 { margin-bottom: 6px; font-size: 15px; font-weight: 600; }
 .whole p + p { margin-top: 10px; }
 .whole ul { margin-top: 12px; }
-.pick { display: grid; gap: 1px; width: 100%; min-height: var(--tall); padding: 10px 4px; border: 0; background: none; text-align: left; }
+.whole h3 { margin-top: 18px; font-size: 13px; }
+.whole h3 + p { margin-top: 2px; }
+.whole :is(h3, h3 + p) + ul { margin-top: 6px; }
+.whole .foot { margin: 14px 0; }
+.two { display: grid; gap: 1px; }
+.pick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--tall); padding: 10px 4px; border: 0; background: none; text-align: left; }
+.pick .go { flex: none; font-weight: 500; }
+.other { display: flex; align-items: center; gap: 12px; }
+.other > .two { padding: 2px 4px; }
+.whole .rows .note { padding-inline: 4px; }
+.whole .rows > li:has(> .pick) { padding-block: 0; }
+.whole .rows > li:first-child:has(> .other) { padding-top: 8px; }
 .pick:hover { background: var(--raised); }
 
 /* The page while it stands in the chat. There it is as high as what is in it. */
@@ -452,6 +463,7 @@ header > .note { margin: 0; padding: 6px var(--side); }
   body { --side: 24px; }
   .views { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0 32px; align-items: start; padding-bottom: 24px; }
   .rows > li { padding: 12px 0; }
+  .whole .rows > li:first-child:has(> .other) { padding-top: 12px; }
   .rows > .card.picked { padding: 12px 8px; }
   .rows > .card.picked:first-child { padding-top: 8px; }
   /* The list's title stands on the tabs' line, over its own column. */

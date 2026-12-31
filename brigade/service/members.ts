@@ -556,6 +556,8 @@ export type Members = {
   queue(caller: Caller, lead: string | undefined, engine: Args, signal: AbortSignal): Promise<Answer>
   /** Who the registered oracle is to this caller: the caller itself, another lead, or undefined with none (brigade-service C115). */
   oracleTo(caller: Caller, lead: string | undefined): 'self' | 'other' | undefined
+  /** Whether the registered oracle is the chat on this connection, for a caller that names no conversation. It makes no lead of it. */
+  isOracleOn(connection: string): boolean
   /** Enqueues a non-member notice (such as a skill-page submission) into a lead's inbox and wakes its queue. */
   enqueueLeadNotice(leadId: string, notice: { firstLine: string; text: string; folder?: string }): LeadNotice
   /** Attaches the Antigravity wake tracker after service startup. */
@@ -4080,6 +4082,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     setWakes(nextWakes) {
       wakes = nextWakes
     },
+    isOracleOn: connection => oracle !== undefined && leadIds.byId(oracle.id)?.keys.includes(leadKeyOf(connection, undefined)) === true,
     oracleTo: (caller, lead) => (oracle === undefined ? undefined : isOracle(actingLead(caller, lead)) ? 'self' : 'other'),
     enqueueLeadNotice: (id, notice) => {
       const line = inboxes.put(id, notice)

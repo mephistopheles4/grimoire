@@ -43,7 +43,7 @@ export async function pollWaits($: EngineInterface, live: () => boolean) {
     // The service dropped what it had of this lead, so the next tick reports it again.
     if (list.hasKey && shared.reported?.digest !== undefined && list.reported !== shared.reported.digest) shared.reported = undefined
     // The next poll of the records goes by this lead's members alone (GRIM-292).
-    // The person picked this lead in the installed app, which needs a seat for its presses.
+    // The person picked this lead on a page, which needs a seat for its presses.
     if (list.wantsSeat) void seatForPanel($)
     if (list.own !== undefined) shared.ownMembers = new Set(list.own)
   } catch {

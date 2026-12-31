@@ -2,9 +2,10 @@
 // whose calls they take, and what a page there is answered. The page's own side is in tests/brigade-panel.test.mts.
 
 import { after, beforeEach, test } from 'node:test';
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
@@ -23,10 +24,11 @@ import type { Report } from './reports.ts';
 import { openSeats } from './seats.ts';
 import type { Service } from './service.ts';
 import { browser as linkCatcher, checkout, connect, request, standIn, whyOf } from './stand-in.mts';
-import { APP_WORDS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
+import { APP_WORDS, PANEL_REFUSAL_NEXTS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const LEAD = '0a1b2c3d-0000-4000-8000-00000000000a';
 const OTHER = '0a1b2c3d-0000-4000-8000-00000000000b';
+const THIRD = '4e5f6a7b-0000-4000-8000-00000000000c';
 const PAGE = 'ui://brigade/panel.html';
 const READS = ['panel_snapshot', 'panel_request_detail', 'panel_member_messages'];
 const PRESSES = [
@@ -323,16 +325,20 @@ test('GRIM-818: each tool that a model is offered in an app has a line on what i
   assert.deepEqual(Object.keys(LEAD_ENDS).filter(name => name !== 'restart' && !name.startsWith('skill_page_')).sort(), [...LEAD_ONLY].sort());
 });
 
-// Holds brigade-panel C194 and brigade-service C202.
-test("GRIM-850: a Claude Code lead that typed nothing is on the installed app's list alone, and takes a seat once it is picked there", async t => {
-  // The service reads the titles here, and not in the folder of whoever runs this.
-  const config = join(work, 'titled');
+/** The sessions folder that the service reads the titles in, and not the one of whoever runs this. */
+function titlesFolder(t: TestContext): string {
+  const config = join(work, `titled-${count}`);
   const sessions = join(config, 'sessions');
   mkdirSync(sessions, { recursive: true });
-  writeFileSync(join(sessions, '1.json'), JSON.stringify({ sessionId: LEAD, cwd: folder, name: 'Tide tables', status: 'busy', statusUpdatedAt: 1, startedAt: 1 }));
   const before = process.env.CLAUDE_CONFIG_DIR;
   process.env.CLAUDE_CONFIG_DIR = config;
   t.after(() => (before === undefined ? delete process.env.CLAUDE_CONFIG_DIR : (process.env.CLAUDE_CONFIG_DIR = before)));
+  return sessions;
+}
+
+// Holds brigade-panel C194 and brigade-service C202.
+test('GRIM-859: a Claude Code lead that typed nothing is on every page\'s list, and takes a seat once it is picked there', async t => {
+  writeFileSync(join(titlesFolder(t), '1.json'), JSON.stringify({ sessionId: LEAD, cwd: folder, name: 'Tide tables', status: 'busy', statusUpdatedAt: 1, startedAt: 1 }));
   const { web, links, signIn } = linkCatcher();
   await serve({ web });
   const lead = await chat();
@@ -344,7 +350,7 @@ test("GRIM-850: a Claude Code lead that typed nothing is on the installed app's 
   await service.web.open('');
   const app = await signIn();
   assert.equal(links[0]!.port, links[1]!.port);
-  assert.deepEqual((await app.snapshot()).leads, [], 'a page of a link has the leads with a seat');
+  assert.deepEqual((await linked.snapshot()).leads.map((one: { lead: string }) => one.lead), [LEAD], 'also on a page of a link');
   const { data } = await app.call('panel_keep');
   assert.match(data.key, /^[A-Za-z0-9_-]{43}$/);
   assert.deepEqual((await app.snapshot()).leads.map((one: { lead: string; folder: string; harness: string }) => [one.lead, one.folder, one.harness]), [[LEAD, basename(folder), 'Claude Code']]);
@@ -354,9 +360,8 @@ test("GRIM-850: a Claude Code lead that typed nothing is on the installed app's 
     return leads[0].title === 'Tide tables' && leads;
   }, 'the title is read');
   const { updatedAt, ...shown0 } = titled;
-  assert.deepEqual(shown0, { lead: LEAD, harness: 'Claude Code', folder: basename(folder), title: 'Tide tables', activeAt: 1, startedAt: 1, isWorking: true });
+  assert.deepEqual(shown0, { lead: LEAD, harness: 'Claude Code', folder: basename(folder), title: 'Tide tables', activeAt: 1, startedAt: 1, isWorking: true, sessions: 0 });
   assert.equal(await waits(), undefined, 'the list asks for nothing');
-  assert.equal((await linked.call('panel_snapshot', { lead: LEAD })).refused, `Refused: ${PANEL_REFUSALS.lead}.`);
 
   // The pick shows it, and asks its mod for the seat.
   const shown = await app.snapshot({ lead: LEAD });
@@ -366,11 +371,21 @@ test("GRIM-850: a Claude Code lead that typed nothing is on the installed app's 
     assert.equal((await app.call(tool, { lead: LEAD, ...inputs })).refused, `Refused: ${PANEL_REFUSALS.noSeat}.`, tool);
   }
   assert.equal(existsSync(join(at.folder, 'leads', LEAD)), false, 'a refused press writes nothing');
-  assert.deepEqual((await linked.snapshot()).leads, [], 'and it is on no other page yet');
-  await app.closes();
-  assert.equal(await waits(), undefined, 'an app that closed asks for no seat');
+  // Not every kind of page says when it closes, so a page's last look counts for 30 seconds.
+  const before = Date.now();
   await app.snapshot({ lead: LEAD });
-  assert.equal(await waits(), true, 'and one that comes back does');
+  const after = Date.now();
+  await app.closes();
+  t.mock.timers.enable({ apis: ['Date'], now: before + 29_999 });
+  assert.equal(await waits(), true);
+  t.mock.timers.setTime(after + 30_000);
+  assert.equal(await waits(), undefined, 'a page that is gone asks for no seat');
+  t.mock.timers.reset();
+  await linked.snapshot({ lead: LEAD });
+  assert.equal(await waits(), true, 'a page of a link asks for it too');
+  await linked.snapshot();
+  assert.equal(await waits(), undefined, 'and no more once it is back on the list');
+  await app.snapshot({ lead: LEAD });
   // A connection of the same session that reports later is the one, on one row.
   const twin = await chat();
   await twin.report();
@@ -384,8 +399,11 @@ test("GRIM-850: a Claude Code lead that typed nothing is on the installed app's 
 
   const { seat } = await lead.browser({ sit: { session: LEAD } });
   assert.equal(await waits(), undefined);
+  // Also when the other window of the chat reports after the one that has the seat.
+  await twin.report();
   assert.deepEqual((await linked.snapshot()).leads.map((one: { lead: string }) => one.lead), [LEAD]);
   assert.equal((await app.snapshot()).leads.length, 1, 'once, not twice');
+  await ofTwin({ stopped: true });
   const heard = lead.browser({ seat, listen: { results: [] } });
   const pressed = app.call('panel_set_autonomy', { lead: LEAD, level: 2 });
   const [{ id, ...act }] = (await heard).presses;
@@ -393,6 +411,96 @@ test("GRIM-850: a Claude Code lead that typed nothing is on the installed app's 
   const next = lead.browser({ seat, listen: { results: [{ id, result: 'done' }] } });
   assert.equal((await pressed).data.level, 2);
   void next.catch(() => {});
+});
+
+/** What a chat's mod says every 30 seconds, whether or not it leads. */
+const isHere = (one: Awaited<ReturnType<typeof chat>>, session: string, more: object = { canLead: true }) => one.call('status', { engine: { config: ownConfig(), voice: { here: { session, ...more } } } }, by('toolu_plugin_1'));
+
+// Holds brigade-panel C201.
+test('GRIM-859: a page that shows no lead lists the open Claude Code chats that can become one, and one that shows a lead does not', async t => {
+  const sessions = titlesFolder(t);
+  const { web, signIn } = linkCatcher();
+  await serve({ web });
+  const [lead, plain, old] = [await chat(), await chat(), await chat()];
+  await lead.report();
+  await isHere(lead, LEAD);
+  await isHere(plain, THIRD);
+  await isHere(old, OTHER, {});
+  await open.at(-1)!.web.open('');
+  const page = await signIn();
+  const others = async () => (await page.snapshot()).otherChats;
+  assert.deepEqual(await others(), [{ chat: THIRD, folder: basename(folder) }], 'neither the lead nor a chat whose mod is too old to lead from here');
+
+  // Titles come for both lists in one read, so a lead and a chat that read the same are told apart.
+  for (const [n, sessionId] of [LEAD, THIRD].entries()) {
+    writeFileSync(join(sessions, `${n + 1}.json`), JSON.stringify({ sessionId, cwd: folder, name: 'Tide tables', status: 'idle', statusUpdatedAt: 1, startedAt: 1 }));
+  }
+  const both = await until(async () => {
+    const { leads, otherChats } = await page.snapshot();
+    return otherChats[0].title && [leads[0], otherChats[0]];
+  }, 'the titles are read');
+  assert.deepEqual(both.map(({ title, shortId }: { title: string; shortId: string }) => [title, shortId]), [['Tide tables', LEAD.slice(0, 8)], ['Tide tables', THIRD.slice(0, 8)]]);
+  assert.equal(both[0].sessions, 0);
+
+  assert.equal('otherChats' in (await page.snapshot({ lead: LEAD })), false);
+  await plain.report({ session: THIRD });
+  assert.deepEqual(await others(), [], 'it leads now');
+  await isHere(old, OTHER);
+  assert.deepEqual((await others()).map((one: { chat: string }) => one.chat), [OTHER]);
+  await old.close();
+  await until(async () => (await others()).length === 0, 'a chat that closed is off the list');
+});
+
+// Holds brigade-panel C201.
+test('GRIM-859: no member and no oracle is among the other chats', async () => {
+  const { web, signIn } = linkCatcher();
+  await serve({ web });
+  const [lead, seer] = [await chat(), await chat()];
+  await lead.call('start', request({ folder, name: 'worker' }));
+  const id = readdirSync(join(at.folder, 'records')).map(file => JSON.parse(readFileSync(join(at.folder, 'records', file), 'utf8')))[0].id;
+  const member = await connect(at, { folder, member: id });
+  await member.ask('initialize', DRAWS);
+  assert.equal(await isHere(member as unknown as typeof seer, THIRD), '{}');
+  await isHere(seer, OTHER);
+  await open.at(-1)!.web.open('');
+  const page = await signIn();
+  const others = async () => (await page.snapshot()).otherChats.map(({ chat }: { chat: string }) => chat);
+  assert.deepEqual(await others(), [OTHER]);
+  await seer.call('join_as_lead', { name: 'owl', oracle: 'on' });
+  assert.deepEqual(await others(), []);
+});
+
+// Holds brigade-panel C203, brigade-panel C205.
+test('GRIM-859: Make lead tells that one chat to lead, and a press on any other id is refused with a next step', async () => {
+  const { web, signIn } = linkCatcher();
+  await serve({ web, asksWait: { silentMs: 60_000 } });
+  const [lead, plain] = [await chat(), await chat()];
+  await lead.report();
+  await isHere(lead, LEAD);
+  await isHere(plain, OTHER);
+  await open.at(-1)!.web.open('');
+  const [page, bell] = [await signIn(), join(at.folder, 'lead-asks')];
+  for (const id of [LEAD, THIRD, undefined, 7]) assert.equal((await page.call('panel_make_lead', { chat: id })).refused, `${PANEL_REFUSALS.chatClosed}\nNEXT: Pick another one, or open it again.`);
+  assert.equal((await page.call('panel_make_lead', { chat: OTHER, args: 'mine' })).refused, `Refused: ${PANEL_REFUSALS.input}.`);
+  assert.equal(existsSync(bell), false, 'a refused press writes nothing');
+  // No app has it as a tool, so no model can call it.
+  assert.ok(!(await lead.ask('tools/list')).tools.some(({ name }: { name: string }) => name === 'panel_make_lead'));
+  assert.match((await lead.ask('tools/call', { ...by('toolu_mcp_call_1'), name: 'panel_make_lead', arguments: { chat: OTHER } })).error?.message, /has no such tool/);
+  mkdirSync(`${bell}.tmp`);
+  assert.equal((await page.call('panel_make_lead', { chat: OTHER })).refused, `${PANEL_REFUSALS.notAsked}\nNEXT: ${PANEL_REFUSAL_NEXTS.notAsked}`);
+  rmdirSync(`${bell}.tmp`);
+  const noted = () => readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(line => line.includes('panel_make_lead')).map(line => JSON.parse(line)).map(({ at, ...line }) => line);
+  const before = noted();
+  assert.deepEqual(await page.call('panel_make_lead', { chat: OTHER }), { data: { ask: 'asking' } });
+  assert.equal(readFileSync(bell, 'utf8'), `${OTHER}\n`);
+  assert.deepEqual([before, noted()], [[], [{ what: 'panel_make_lead' }]], 'the log has a press that asked, and nothing else of it');
+  assert.equal((await page.snapshot()).otherChats[0].ask, 'asking');
+  assert.equal(await isHere(plain, OTHER, { canLead: true, asks: true }), '{"lead":true}', 'the owner\'s own press adds no words');
+  assert.equal((await page.snapshot()).otherChats[0].ask, 'taken');
+  await isHere(plain, OTHER, { canLead: true, asked: 'done' });
+  await plain.report({ session: OTHER });
+  const { leads, otherChats } = await page.snapshot();
+  assert.deepEqual([leads.map((one: { lead: string }) => one.lead).sort(), otherChats], [[LEAD, OTHER].sort(), []]);
 });
 
 // Holds brigade-panel C196.

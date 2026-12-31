@@ -9,7 +9,7 @@ import { matchRows, sepOf } from '../roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { SessionRow } from '../roster.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { readMembers, recordsFolder, scopedMembers } from '../dispatch.ts'
+import { folderFrom, readMembers, scopedMembers } from '../dispatch.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import type { Member, RecordMemory } from '../dispatch.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -63,6 +63,15 @@ export const watch = newWatch()
 const sitting = newSitting()
 export let quietRows: ReadonlyMap<string, readonly SessionRow[]> = new Map()
 
+/** The folder of the Brigade service that this copy of the plugin uses. A test copy has a service of its own (brigade-service C2). */
+export async function ownFolder($: EngineInterface, config: string): Promise<string | undefined> {
+  const root = $.plugin.root
+  const stat = (path: string) => $.fs.stat(path, { resolve: true })
+  const isTest = await stat(`${root}${sepOf(root)}.git`).then(() => true, () => false)
+  const testRoot = isTest ? ((await stat(root).catch(() => undefined))?.realPath ?? root) : undefined
+  return folderFrom(config, { profile: await $.env.get('USERPROFILE').catch(() => undefined), home: await $.env.get('HOME').catch(() => undefined) }, testRoot)
+}
+
 async function pollLive($: EngineInterface, open: () => boolean) {
   // One poll at a time: the transcript reads can take a while, so a tick
   // that finds the last poll still running does nothing.
@@ -98,11 +107,8 @@ async function pollLive($: EngineInterface, open: () => boolean) {
     const cards = shared.loadedCards
     const now = await Promise.resolve($.clock.now()).catch(() => Number.NaN)
     const matched = matchRows(cards, rows, now)
-    // A test copy of the plugin has a service of its own (brigade-service C2), so its watch goes by that one's members.
-    const root = $.plugin.root
-    const isTest = await io.stat(`${root}${sepOf(root)}.git`).then(() => true, () => false)
-    const testRoot = isTest ? ((await io.stat(root).catch(() => undefined))?.realPath ?? root) : undefined
-    const folder = recordsFolder(at.config, { profile: await $.env.get('USERPROFILE').catch(() => undefined), home: await $.env.get('HOME').catch(() => undefined) }, testRoot)
+    const own = await ownFolder($, at.config)
+    const folder = own === undefined ? undefined : `${own}${sepOf(own)}records`
     const records = folder === undefined ? { members: [], complete: false } : await readMembers(folder, io, recordMemory)
     if (!open()) return
     // The members of this lead: its own, and one left behind that a card is about (GRIM-292).

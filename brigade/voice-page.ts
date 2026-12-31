@@ -73,14 +73,14 @@ export function voicePageCommand(args: unknown): PageCommand | undefined {
 
 type Place = { id: string; config: string }
 
-async function place($: EngineInterface): Promise<Place | undefined> {
+export async function place($: EngineInterface): Promise<Place | undefined> {
   const id = await $.session.id()
   const { config } = dataPlace($.plugin.root, $.plugin.name, await read($, started))
   if (config === undefined || !SESSION_ID.test(id)) return undefined
   return { id, config }
 }
 
-async function ask($: EngineInterface, { id, config }: Place, voice: VoiceInput) {
+export async function ask($: EngineInterface, { id, config }: Place, voice: VoiceInput) {
   const answer = await askPage($, { config, voice })
   if (answer !== undefined && 'pageKey' in answer && answer.pageKey !== undefined) await keepPageKey($, id, answer.pageKey)
   return answer
@@ -149,25 +149,6 @@ export async function isPageThere($: EngineInterface): Promise<boolean | undefin
   const at = await place($)
   const answer = at && (await ask($, at, { isThere: { session: at.id } }))
   return answer !== undefined && 'isThere' in answer ? answer.isThere : undefined
-}
-
-/** How often the chat tells the service that it can take a start: a service that started again knows of no chat. */
-const HERE_MS = 30_000
-let toldAt = -Infinity
-let toldId = ''
-
-/**
- * Tells the service that this chat can take a press on Start listening, so that the installed app lists it (incantation C173). The
- * band's beat calls it, and `takeStart` with it: a chat that takes no start is told of nowhere.
- */
-export async function tellHere($: EngineInterface, now: number): Promise<void> {
-  const id = await $.session.id()
-  if (id === toldId && Math.abs(now - toldAt) < HERE_MS) return
-  ;[toldId, toldAt] = [id, now]
-  const at = await place($)
-  const answer = at && (await ask($, at, { here: { session: at.id } }))
-  // The service did not take it, so the next beat says it again.
-  if (answer === undefined || 'refused' in answer) toldAt = -Infinity
 }
 
 /** The time of the last request that was taken. */

@@ -208,7 +208,7 @@ test('GRIM-712: /brigade over Remote Control answers with the link that joins on
 })
 
 // Holds brigade-panel C194.
-test('GRIM-850: once the service says that the installed app shows this lead, the mod takes one seat with nothing typed, and a press there reaches it', async ($, on) => {
+test('GRIM-850: once the service says that a page shows this lead, the mod takes one seat with nothing typed, and a press there reaches it', async ($, on) => {
   const w = world(on)
   const s = browserService(w, $)
   await start($)

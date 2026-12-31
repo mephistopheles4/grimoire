@@ -287,7 +287,7 @@
       return render();
     }
     const data = { ...answer, ...view, failed, isSearched };
-    if (data.fallbackMode && lead === undefined && !mustPick && data.leads.length === 1) {
+    if (data.fallbackMode && lead === undefined && !mustPick && !isReading() && data.leads.length === 1) {
       lead = data.leads[0].lead;
       refresh();
       return;
@@ -296,10 +296,20 @@
       stopWakes();
       ui = fresh();
     }
+    listedAt = data.activeLead || !data.otherChats?.length ? undefined : (listedAt ?? Date.now());
     if (mine <= micEndedAt) data.mic = undefined; // It was asked before the mic was closed.
     mic = data.mic ?? undefined;
 
     const before = snap?.activeLead === data.activeLead ? snap : undefined;
+    for (const { chat, ask } of data.otherChats ?? []) if (ASK_SAYS[ask] && before?.otherChats?.some(one => one.chat === chat && one.ask !== ask)) speak(ASK_SAYS[ask]);
+    for (const one of data.leads ?? []) if (before?.otherChats?.some(({ chat, ask }) => ask && chat === one.lead)) speak(`${chatLines(one).title} leads now`);
+    // A chat that left the list: what came of a press there goes at once when it leads now, and else after its time.
+    for (const [place, one] of data.otherChats ? ui.notes : []) {
+      const chat = place.startsWith('lead ') && place.slice(5);
+      if (!chat || data.otherChats.some(other => other.chat === chat)) continue;
+      if (data.leads.some(({ lead }) => lead === chat)) ui.notes.delete(place);
+      else one.until = Math.min(one.until, one.at + SHOWN_FOR);
+    }
     // A pull request with no session (an empty card title) is drawn until it has ended; its row stays for the lead's view.
     const drawn = rows => rows.filter(({ cardTitle }) => cardTitle !== '');
     const pullRequests = data.pullRequests && { ...data.pullRequests, merged: drawn(data.pullRequests.merged), closed: drawn(data.pullRequests.closed) };
@@ -347,6 +357,11 @@
     if (!canWake()) stopWakes();
     else if (!wakeLoopOn) void runWakes();
   }
+
+  // A list that has stood for a while is being read, so a chat that starts to lead opens nothing by itself there. After a start
+  // of the service the chats can come before the leads, hence the while.
+  let listedAt; // since when the list of leads and other chats is up
+  const isReading = () => hasMadeLead || (listedAt !== undefined && Date.now() - listedAt >= LOOKS_FOR);
 
   function end() {
     hasEnded = true;
@@ -2196,16 +2211,53 @@
 
   const passage = ({ title, says }) => [h('h2', { tabindex: '-1' }, title), says.map(text => h('p', { class: 'soft' }, text))];
 
-  const picker = () => whole(
-    popOutLine(),
-    passage(host.words.pick),
-    h('ul', { class: 'rows' }, snap.leads.map(one => {
-      const { title, says } = chatLines(one, [one.harness]);
-      return h('li', { key: one.lead }, h('button', { type: 'button', class: 'pick', onclick: () => choose(one.lead) },
-        h('span', { class: 'strong any clip' }, showHidden(title).kids), h('span', { class: 'small soft any' }, showHidden(says).kids)));
-    })),
-    phoneRoom(),
-    appPart());
+  const twoLines = ({ title, says }) => h('span', { class: 'grow two' }, h('span', { class: 'strong any clip' }, showHidden(title).kids), h('span', { class: 'small soft any' }, showHidden(says).kids));
+  const leadRow = one => h('li', { key: one.lead }, h('button', { type: 'button', class: 'pick', onclick: () => choose(one.lead) },
+    twoLines(chatLines(one, [one.harness])), h('span', { class: 'go small soft' }, 'Open')));
+  /** What a row says once its chat was asked to lead. While it is asked, the button alone says so. */
+  const ASK_SAYS = {
+    taken: 'It leads once its current work is done. If that chat waits for an answer from you, give it there.',
+    silent: 'That chat did not answer, so nothing changed. NEXT: Press again, or type /head-chef in that chat.',
+    failed: 'That chat could not load head-chef. NEXT: Type /head-chef in that chat.',
+    unseen: 'That chat loaded head-chef, but Brigade can\'t show it yet. NEXT: Type /brigade in that chat.',
+  };
+  let hasMadeLead = false; // someone pressed Make lead here, so the page stays on the list
+  function otherRow(one) {
+    const { chat, title, folder, ask } = one;
+    const place = `lead ${chat}`;
+    const isAsking = ask === 'asking' || isBusy(place);
+    const make = () => {
+      hasMadeLead = true;
+      return press(place, 'Asking', 'panel_make_lead', { chat }, () => {});
+    };
+    const name = title || `untitled chat${folder ? ` in ${folder}` : ''}`;
+    return h('li', { key: chat },
+      h('div', { class: 'other' }, twoLines(chatLines(one)),
+        ask !== 'taken' && button(isAsking ? 'Asking' : 'Make lead', make, { key: 'make', firm: true, off: isAsking, 'aria-label': isAsking ? `Asking ${name}` : `Make ${name} a lead` })),
+      !isAsking && ASK_SAYS[ask] && h('p', { key: 'ask', class: `note small any ${ask === 'taken' ? 'soft' : 'warn'}` }, ASK_SAYS[ask]),
+      noteAt(place));
+  }
+  /** What came of a press for a chat that has left the list. */
+  const goneChats = () => [...ui.notes.keys()].filter(place => place.startsWith('lead ') && !snap.otherChats?.some(({ chat }) => place === `lead ${chat}`)).map(noteAt);
+
+  /** The leads to pick from. In a browser and on a phone the open chats that lead nothing are beside them (brigade-panel C201). */
+  function picker() {
+    const { leads, otherChats: others } = snap;
+    const rows = h('ul', { key: 'leads', class: 'rows' }, leads.map(leadRow));
+    return whole(
+      popOutLine(),
+      passage(host.words.pick),
+      others === undefined ? rows : [
+        leads.length > 0 && [h('h3', { key: 'leading' }, 'Leading now'), rows],
+        others.length > 0 && [
+          h('h3', { key: 'others' }, 'Other open chats'),
+          h('p', { key: 'how', class: 'small soft' }, 'Make lead types /head-chef in that chat for you.'),
+          h('ul', { key: 'chats', class: 'rows' }, others.map(otherRow))],
+        goneChats(),
+        h('p', { key: 'foot', class: 'foot small soft' }, 'Codex and Antigravity chats show here once they use Brigade themselves.')],
+      phoneRoom(),
+      appPart());
+  }
 
   function notTold() {
     const { level } = snap.autonomy;
@@ -2273,10 +2325,10 @@
       if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'), (wayOut() ?? host.words.lost) && h('p', { class: 'soft any' }, wayOut() ?? host.words.lost));
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
-    if (!snap.activeLead && !snap.leads?.length) {
+    if (!snap.activeLead && !snap.leads?.length && !snap.otherChats?.length) {
       // After a start of the service each lead takes a moment to come.
       const isLooking = host.signedInAt !== undefined && isAhead(host.signedInAt() + LOOKS_FOR);
-      return whole(roomLines(), popOutLine(), isLooking ? h('p', { class: 'soft' }, 'Looking for open leads.') : passage(host.words.none), phoneRoom(), appPart());
+      return whole(roomLines(), popOutLine(), isLooking ? h('p', { class: 'soft' }, 'Looking for open leads.') : passage(host.words.none), goneChats(), phoneRoom(), appPart());
     }
     if (!snap.activeLead) return [...roomLines(), ...picker()];
     const talking = chatCard();

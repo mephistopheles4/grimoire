@@ -169,7 +169,8 @@ const isOurHeadChef = (e: { skill: string; source: string; pluginName?: string }
 // hook, where it runs, clears it for any load of a head-chef name, ours or
 // not, and handles the load itself. A mark still set after a load that ran
 // means the hook was skipped. Then, as the owner settled on #380 (q6), only a
-// typed load core answered makes the session a lead, and only when the session's local
+// typed load core answered, or the command of a press on Make lead (./lead-ask.ts),
+// makes the session a lead, and only when the session's local
 // skill listing shows the loaded copy is ours; a model's load stores one note
 // asking for /brigade. The note follows the load's own answer.
 const isHeadChefName = (name: unknown) => name === 'head-chef' || name === 'grimoire:head-chef'
@@ -177,7 +178,16 @@ const isHeadChefName = (name: unknown) => name === 'head-chef' || name === 'grim
 const CONFIRM_FAILED_NOTE = 'Brigade started nothing for this head-chef load: it could not confirm which copy of the skill loaded. Ask the owner to type /brigade.'
 const MODEL_LOAD_NOTE = 'Brigade started nothing for this head-chef load: in this session only a load that the owner typed starts it. Ask the owner to type /brigade.'
 
-export async function seatedLoad($: EngineInterface, name: string) {
+/** The load that is being seated, or the last one. */
+let seated: Promise<void> = Promise.resolve()
+/** Settles once no load is being seated. */
+export const seating = () => seated.catch(() => undefined)
+
+export function seatedLoad($: EngineInterface, name: string): Promise<void> {
+  return (seated = seatLoad($, name))
+}
+
+async function seatLoad($: EngineInterface, name: string) {
   let ours = false
   try {
     const usage = await $.session.usage(LOCAL_BREAKDOWN)
@@ -280,7 +290,10 @@ export function brigadeFailed($: EngineInterface, e: Args<'command.run'>, next: 
 // line to the skill's text (#380). Every other load passes on untouched, with
 // no engine call.
 export async function headChefPrompt($: EngineInterface, e: Args<'skill.prompt'>, next: Next<'skill.prompt'>) {
-  if (isHeadChefName(e.skill)) shared.loadPending = false
+  if (isHeadChefName(e.skill)) {
+    shared.loadPending = false
+    shared.headChefLoads++
+  }
   if (!isOurHeadChef(e)) return next(e)
   const answered = await next(e)
   return { text: `${answered.text}\n\n${await headChefLoad($)}` }

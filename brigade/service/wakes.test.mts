@@ -803,7 +803,7 @@ test('GRIM-320 deterministic unit checks: removed PR card mid-retry, PR silent/m
     usage: { isAutonomyShut: () => false },
     web: { canOpen: () => false },
     opener: {},
-    seats: { live: () => [], of: () => {} },
+    seats: { live: () => [], of: () => {}, has: () => false },
   };
   const panel = openPanel(parts as unknown as Parameters<typeof openPanel>[0]);
   for (const toolName of ['panel_next_wake', 'panel_wake_sent']) {

@@ -22,6 +22,7 @@ import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { OTHER_VERSION, VIEW_SCHEMA } from '../brigade/view-shape.mjs';
 import type { MemberAct, View, ViewCard, ViewDecisions, ViewGraph, ViewHeader, ViewMember, ViewOwnerEntry, ViewPlan, ViewRejoin, ViewRequest, ViewRow } from '../brigade/view-shape.mjs';
 import { cardLook } from '../brigade/view-model.mjs';
+import type { AskState } from '../brigade/service/lead-asks.ts';
 import type { ChatFacts } from '../brigade/service/chat-names.ts';
 import { comes, untilEnded } from '../brigade/service/wait.mts';
 import { TOOLS_FOR } from '../brigade/service/panel-tools.ts';
@@ -37,10 +38,11 @@ const script = scriptOf(panelPage(deps.dir));
 const browserScript = scriptOf(browserPanelPages(deps.dir).page.html);
 
 /** One of the leads that a browser's page picks from. */
-type Lead = { lead: string; updatedAt: number; harness?: string } & ChatFacts;
+type Lead = { lead: string; updatedAt: number; harness?: string; sessions?: number } & ChatFacts;
+type OtherChat = { chat: string; ask?: AskState } & ChatFacts;
 /** What the service answers a page: the view, and what it says beside it. */
 type Snapshot = View & {
-  fallbackMode: boolean; activeLead: string | null; linearSlug: string | null; leads?: Lead[]; mic?: Mic | null;
+  fallbackMode: boolean; activeLead: string | null; linearSlug: string | null; leads?: Lead[]; otherChats?: OtherChat[]; mic?: Mic | null;
   isAutonomyShut?: boolean; inPane?: boolean; sentence?: string; linePrefix?: string; canOpenBrowser?: boolean; canWake?: boolean; roomNotices?: { text: string; next: string }[]; messages?: Message[]; isCut?: boolean; dismissed?: Named[];
 };
 /** What the page asks a snapshot with: what it has drawn of the last one. */
@@ -1576,6 +1578,111 @@ test('C119: from 900 px the list and the chat sit side by side, a row press swit
   assert.deepEqual(picked(), ['tide-tables', 'crane-hours'], 'with no chat open each opened card has it');
 });
 
+// Holds brigade-panel C201.
+test('GRIM-859: the list has the leads and then the other open chats, each by its two lines, and says how the rest come', async () => {
+  const minutesAgo = (n: number) => Date.parse('2026-12-03T14:20:00Z') - n * 60_000;
+  const { seen, root, press } = await openInBrowser({
+    leads: [{ ...LIVE[0]!, sessions: 3 }, { ...LIVE[1]!, title: 'Berth plan', sessions: 0 }, { lead: THIRD, updatedAt: 0, title: 'Night watch', harness: 'Claude Code', sessions: 1 }],
+    otherChats: [{ chat: FOURTH, title: 'Fix the slow search', folder: 'storefront', activeAt: minutesAgo(12) }],
+  });
+  await press('Change');
+  assert.deepEqual(root.querySelectorAll('.pick').map((node: any) => node.textContent), ['Tide tablesAntigravity · harbour · 3 sessions · 20 min agoOpen', 'Berth planCodex · no sessions yetOpen', 'Night watchClaude Code · 1 sessionOpen']);
+  assert.match(seen(), /^Which lead\?Leading now.*Other open chatsMake lead types \/head-chef in that chat for you\.Fix the slow searchstorefront · 12 min agoMake leadCodex and Antigravity chats show here once they use Brigade themselves\./);
+  assert.ok(!seen().includes('/brigade'));
+});
+
+// Holds brigade-panel C203, brigade-panel C204, brigade-panel C206.
+test('GRIM-859: a row says how its press stands, and gives the button back where a press can help', async () => {
+  const opened = await openInBrowser({ leads: [LIVE[0]!, LIVE[1]!], otherChats: [{ chat: FOURTH, title: 'Fix the slow search' }, { chat: THIRD, folder: 'recipes' }] });
+  const { app, root, press, passed, snapshot, seen } = opened;
+  const spoken = () => opened.page.getElementById('live').textContent;
+  await press('Change');
+  const labels = () => root.querySelectorAll('.other').map((row: any) => row.querySelectorAll('button').map((node: any) => [node.textContent, node.getAttribute('aria-label')])[0]);
+  assert.deepEqual(labels(), [['Make lead', 'Make Fix the slow search a lead'], ['Make lead', 'Make untitled chat in recipes a lead']]);
+  app.tools.panel_make_lead = ({ chat }: { chat: string }) => {
+    snapshot.otherChats!.find(one => one.chat === chat)!.ask = 'asking';
+    return { ask: 'asking' };
+  };
+  await press('Make Fix the slow search a lead');
+  await settle();
+  assert.deepEqual(app.calls.filter(({ tool }: { tool: string }) => tool === 'panel_make_lead').map(({ chat }: { chat: string }) => chat), [FOURTH]);
+  assert.deepEqual(labels()[0], ['Asking', 'Asking Fix the slow search']);
+  assert.equal(root.querySelectorAll('.other')[0].querySelectorAll('button')[0].getAttribute('aria-disabled'), 'true');
+  const [row] = snapshot.otherChats!;
+  for (const [ask, says, hasButton] of [
+    ['taken', 'It leads once its current work is done. If that chat waits for an answer from you, give it there.', false],
+    ['silent', 'That chat did not answer, so nothing changed. NEXT: Press again, or type /head-chef in that chat.', true],
+    ['failed', 'That chat could not load head-chef. NEXT: Type /head-chef in that chat.', true],
+    ['unseen', "That chat loaded head-chef, but Brigade can't show it yet. NEXT: Type /brigade in that chat.", true],
+  ] as const) {
+    row!.ask = ask;
+    await passed(2500);
+    assert.ok(seen().includes(says), says);
+    assert.ok(spoken().includes(says), 'and is said');
+    assert.equal(labels()[0]?.[0], hasButton ? 'Make lead' : undefined, ask);
+  }
+  // It leads now: its row moves up, and the page stays where it is, also with one lead alone.
+  snapshot.leads = [{ lead: FOURTH, title: 'Fix the slow search', updatedAt: 0, harness: 'Claude Code', sessions: 0 }];
+  snapshot.otherChats = [snapshot.otherChats![1]!];
+  await passed(2500);
+  assert.match(seen(), /^Which lead\?Leading nowFix the slow searchClaude Code · no sessions yetOpenOther open chats/);
+  assert.match(spoken(), /Fix the slow search leads now/);
+  // The next one closes before its press arrives.
+  app.tools.panel_make_lead = () => {
+    snapshot.otherChats = [];
+    return `${PANEL_REFUSALS.chatClosed}\nNEXT: Pick another one, or open it again.`;
+  };
+  await press('Make untitled chat in recipes a lead');
+  await passed(1000);
+  assert.match(seen(), /That chat has closed\.\s*NEXT: Pick another one, or open it again\./);
+  await passed(12_000);
+  assert.doesNotMatch(seen(), /That chat has closed/, 'no row is left that it could be about');
+  // Another page made this one a lead before the press here arrived.
+  snapshot.otherChats = [{ chat: THIRD, folder: 'recipes' }];
+  await passed(2500);
+  app.tools.panel_make_lead = () => {
+    snapshot.otherChats = [];
+    snapshot.leads!.push({ lead: THIRD, title: 'Soups', updatedAt: 0, harness: 'Claude Code', sessions: 0 });
+    return `${PANEL_REFUSALS.chatClosed}\nNEXT: Pick another one, or open it again.`;
+  };
+  await press('Make untitled chat in recipes a lead');
+  await passed(1000);
+  assert.match(seen(), /Soups/);
+  assert.doesNotMatch(seen(), /That chat has closed/);
+});
+
+// Holds brigade-panel C202.
+test('GRIM-859: with no lead the open chats are listed, one lead that is there from the start opens by itself, and one that comes to a list being read does not', async () => {
+  const otherChats = [{ chat: FOURTH, title: 'Fix the slow search' }];
+  // Of a link that names no lead.
+  const start = async () => {
+    const none = snapshotOf({ fallbackMode: true, leads: [], otherChats, activeLead: null });
+    return openInBrowser({ leads: [], otherChats }, path => (path === '/sign-in' ? { body: { token: 'the-token', lead: '' } } : undefined), { tools: { panel_snapshot: () => ({ ...none, pullRequests: null, decisions: null, autonomy: null }) } });
+  };
+  const opened = await start();
+  assert.match(opened.seen(), /^Which lead\?Other open chats/);
+  opened.snapshot.leads = [LIVE[0]!];
+  await opened.passed(2500);
+  assert.match(opened.seen(), /^Tide tables/, 'a service that just started brings the chats first');
+  await opened.press('Change');
+  assert.match(opened.seen(), /^Which lead\?Leading now/, 'also with one lead');
+
+  // A press at once, before the list counts as read.
+  const pressed = await start();
+  pressed.app.tools.panel_make_lead = () => ({ ask: 'asking' });
+  await pressed.press('Make Fix the slow search a lead');
+  pressed.snapshot.leads = [{ lead: FOURTH, title: 'Fix the slow search', updatedAt: 0, harness: 'Claude Code', sessions: 0 }];
+  pressed.snapshot.otherChats = [];
+  await pressed.passed(2500);
+  assert.match(pressed.seen(), /^Which lead\?Leading nowFix the slow search/, 'the page of the press stays on the list');
+
+  const read = await start();
+  await read.passed(6000);
+  read.snapshot.leads = [LIVE[0]!];
+  await read.passed(2500);
+  assert.match(read.seen(), /^Which lead\?Leading nowTide tables/);
+});
+
 // Holds brigade-panel C120.
 test('C120: the box sends on Enter, makes a new line on Shift+Enter, is off while the call runs, and keeps its text when a send is refused', async () => {
   const { kept, tools } = writer(wrote('Ready.'));
@@ -2397,6 +2504,8 @@ const LIVE = [
   { lead: LEAD, title: 'Tide tables', folder: 'harbour', updatedAt: 0, activeAt: Date.parse('2026-12-03T14:00:00Z'), harness: 'Antigravity' },
   { lead: OTHER, updatedAt: 0, harness: 'Codex' },
 ];
+const THIRD = `5b0c77d2${LEAD.slice(8)}`;
+const FOURTH = `91aa3e60${LEAD.slice(8)}`;
 const ENDED = /^This page has ended\.To go on, open the panel again from your lead\.$/;
 
 /** The page for a browser on its first lead. `answers` may answer a request in the server's place. */
@@ -2528,7 +2637,7 @@ test('GRIM-850: with no lead the app says that it looks for 5 seconds, and then 
   const opened = await openApp({ leads: [] });
   assert.match(opened.seen(), /^Looking for open leads\./);
   await opened.passed(5500);
-  assert.match(opened.seen(), /^No lead is open.*A Claude Code chat shows here once it leads\. Typing \/brigade in it does that\./);
+  assert.match(opened.seen(), /^No lead is open.*An open Claude Code chat shows here by itself\. One that was open before you updated grimoire shows once you open it again\./);
   opened.snapshot.leads = [LIVE[0]!];
   await opened.passed(3000);
   assert.match(opened.seen(), /^Which lead\?/);
@@ -2663,8 +2772,8 @@ test('S4.1 and S4.2: in a browser the page signs in, starts on the lead that ask
   assert.deepEqual(app.posts.slice(0, 2).map(({ path, token, body }: any) => [path, token, body.code ?? body.inputs.lead]), [['/sign-in', undefined, 'the-code'], ['/call', 'Bearer the-token', LEAD]]);
   assert.match(seen(), /^Tide tablesAntigravity · harbourChangePhone roomSign out/);
   await press('Change');
-  assert.match(seen(), /^Which lead\?These are open now/);
-  assert.deepEqual(root.querySelectorAll('.pick').map((node: any) => node.textContent), ['Tide tablesAntigravity · harbour · 20 min ago', 'Untitled chatCodex']);
+  assert.match(seen(), /^Which lead\?/);
+  assert.deepEqual(root.querySelectorAll('.pick').map((node: any) => node.textContent), ['Tide tablesAntigravity · harbour · 20 min agoOpen', 'Untitled chatCodexOpen']);
   root.querySelectorAll('.pick')[1].onclick({ detail: 1 });
   await settle();
   assert.equal(app.calls.at(-1).lead, OTHER);
@@ -3149,7 +3258,7 @@ test('GRIM-724: a phone\'s Brigade page has the computer\'s popup, whose off end
   const [way] = pop.querySelectorAll('.way');
   assert.deepEqual([way.textContent, way.getAttribute('href')], ['Open Voice', '/voice']);
   for (const part of ['share', 'about']) phone.page.getElementById(`multiplayer-${part}`).onclick({});
-  assert.match(pop.textContent, /What you write and press here goes to the lead, its members and their AI providers, with your name and this phone's\./);
+  assert.match(pop.textContent, /What you write and press here goes to that lead or chat, its members and their AI providers, with your name and this phone's\./);
   const qr = new Function(`${qrLibrary(deps.dir)}; return { qrModules, qrPath };`)();
   assert.equal(pop.querySelectorAll('.code')[0].kids[0].kids[0].getAttribute('d'), qr.qrPath(qr.qrModules(`${ORIGIN}/brigade#join=WXYZ-2345`)));
   assert.match(pop.textContent, /MayaPixel \(phone a1b2\)Remove.*Renew certificate.*Erase phones, names and certificate/);

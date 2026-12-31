@@ -130,7 +130,7 @@ export function reportLead($: EngineInterface): Promise<unknown> {
   return reporting
 }
 
-/** Takes back what was reported, when the reads stop: nothing would keep it true, and a pick in the installed app gets no seat here. */
+/** Takes back what was reported, when the reads stop: nothing would keep it true, and a pick on a page gets no seat here. */
 export function stopReporting($: EngineInterface): void {
   reporting = reporting.then(async () => {
     if (seatHolds()) return
@@ -334,7 +334,7 @@ export async function panelAsked($: EngineInterface, e: { tool_use_id?: unknown;
 }
 const needsSeat = () => shared.browserSeat === undefined && browserOpening === 0
 
-/** Takes a seat with nothing typed: for the panel in this chat, or for the installed app (./waits.ts). */
+/** Takes a seat with nothing typed: for the panel in this chat, or for a page that shows it (./waits.ts). */
 export async function seatForPanel($: EngineInterface): Promise<void> {
   if (!needsSeat()) return
   browserOpening++

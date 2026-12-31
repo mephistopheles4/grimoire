@@ -65,6 +65,8 @@ export const shared = {
   lastLevelWake: undefined as number | undefined,
   // Whether a load of the head-chef skill waits for its answer.
   loadPending: false,
+  /** How many head-chef loads the skill's hook has heard, whoever's copy it was. A press on Make lead looks whether its own was among them (./lead-ask.ts). */
+  headChefLoads: 0,
   // When a level 3 was set, by session id. A copy beside the stored level puts it back after a reload or a reopening of the chat.
   pressedAt: new Map<string, number>(),
   // The reset entries waiting to be logged, by session id.

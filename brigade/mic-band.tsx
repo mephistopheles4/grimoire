@@ -11,9 +11,11 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 import {
-  VOICE_SAYS, isPageThere, openVoicePage, opensInDefault, showVoicePage, takeStart, tellHere,
+  VOICE_SAYS, isPageThere, openVoicePage, opensInDefault, showVoicePage, takeStart,
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-page.ts'
+// @ts-ignore TS5097: Node needs the extension.
+import { leadBeat } from './mod/lead-ask.ts'
 import {
   orbSvg,
 // @ts-ignore TS5097: Node needs the extension.
@@ -166,6 +168,8 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
   }
   const path = levelsFile(dir)
   const now = await $.clock.now()
+  // Also while a listener runs: a chat can be made a lead then too. The beat does not wait for the service.
+  void leadBeat($, now).catch(() => undefined)
   // A file that is not there is no listener: null at once. Any other read
   // failure (a rename mid-write on Windows) is no new reading.
   let next: MicFrame | null | undefined
@@ -223,8 +227,6 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
   if (!live()) return
   if (next === null && was === null) {
     if (wasBound) return
-    // The beat does not wait for the service.
-    void tellHere($, now).catch(() => undefined)
     return takeStart($, dir, now)
   }
   if (next !== null && isHidden) void lookForPage($, dir, now).catch(() => undefined)

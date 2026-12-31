@@ -31,11 +31,10 @@ function connectPage(door) {
       return false;
     }
   };
-  const JOINS = 'A Claude Code lead joins when you type /brigade in its chat.';
   const words = {
     end: door.end,
-    pick: { title: 'Which lead?', says: ['These are open now. The page shows one at a time.', JOINS] },
-    none: { title: 'No lead is open', says: ['A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.', JOINS] },
+    pick: { title: 'Which lead?', says: [] },
+    none: { title: 'No lead is open', says: ['A conversation in the Antigravity or the Codex app shows here once its agent has used Brigade or its Brigade panel is open.', 'An open Claude Code chat shows here by itself. One that was open before you updated grimoire shows once you open it again.'] },
   };
 
   const queue = [];
