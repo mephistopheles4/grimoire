@@ -71,7 +71,7 @@ export function registerWarning(on: On) {
   }).catch(() => ({ deny: `${TOOL} refused: the tool failed.\nNEXT: Say the warning to the owner in chat instead.` }))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey || !(await read($, shown)) || (await read($, hidden)) !== '') return next(e)
+    if (e.props.hasSurvey || !(await read($, shown)) || (await read($, hidden))) return next(e)
     const kept = await read($, ack)
     if (isAcknowledged(kept, VERSION)) return next(e)
 
