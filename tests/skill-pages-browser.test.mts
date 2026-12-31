@@ -3721,8 +3721,12 @@ test('in an app pane, a closed page says so and pauses, and closing the pane det
 });
 
 // Holds page-link C14.
-test('while the app asks the person about a send, the pane counts as there and the same answers sent again make no second copy', IN_CHROME, async () => {
-  const { client, openedUrls } = await openServiceAndClient({ holdMs: 1_000, ackTimeoutMs: 1_000 });
+test('while the app asks the person about a send, the pane counts as there and the same answers sent again make no second copy', IN_CHROME, async t => {
+  // The service's clock moves only when the test moves it: a busy macOS runner can keep the hidden pane from claiming for over a second (GRIM-867).
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const ACK_MS = 5_000;
+  const HOLD_MS = 25_000;
+  const { client, openedUrls } = await openServiceAndClient({ holdMs: HOLD_MS, ackTimeoutMs: ACK_MS });
   const opened = await openOwn(client);
   const { pageId } = opened.structuredContent;
   const host = await openPaneHost(client, [opened]);
@@ -3736,14 +3740,23 @@ test('while the app asks the person about a send, the pane counts as there and t
   cleanups.push(() => tab.close());
   await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the page is live');
   const SILENT = `${SKILL_PAGE_REFUSALS.chatSilent} NEXT: ${SKILL_PAGE_REFUSAL_NEXTS.chatSilent}`;
-  for (const time of ['first', 'second']) {
-    assert.equal(await tab.js('window.pageLink.send("same")'), false);
-    assert.equal(await noticeOf(tab), SILENT, `the ${time} press`);
-  }
-  assert.equal(await pane.js(`window.__uiMessages.filter(m => m.method === 'ui/message').length`), 1);
+  const messages = () => pane.js(`window.__uiMessages.filter(m => m.method === 'ui/message').length`);
   const polls = () => host.hostCalls.filter(c => c.arguments?.op === 'poll').length;
   const before = polls();
-  await waitFor(() => polls() > before, 'the pane goes on calling');
+  const first = tab.js('window.pageLink.send("same")');
+  await waitFor(async () => (await messages()) === 1, 'the pane claims the send and gives it to the app');
+  await waitFor(() => polls() > before, 'the pane goes on calling while the app asks');
+  // The service answers the calls of one connection in their order, so after this it holds that poll.
+  await client.ask('tools/list', {});
+  t.mock.timers.tick(ACK_MS);
+  assert.equal(await first, false);
+  assert.equal(await noticeOf(tab), SILENT, 'the first press');
+  assert.equal(await tab.js('window.pageLink.send("same")'), false);
+  assert.equal(await noticeOf(tab), SILENT, 'the second press');
+  assert.equal(await messages(), 1);
+  const held = polls();
+  t.mock.timers.tick(HOLD_MS);
+  await waitFor(() => polls() > held, 'the pane goes on calling');
 });
 
 // Holds page-link C14.
