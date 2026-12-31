@@ -1860,7 +1860,7 @@
         !isOpen && [picked && picked !== title && h('p', { class: 'any clip' }, picked), facts(waiting ? 'The lead asked you' : whoOf(entry), work)],
         isOpen && h('div', { key: 'open', class: 'inner' }, decision(entry, undefined, undefined, true),
           waiting && picked && h('p', { class: 'any' }, picked),
-          !isLevel && h('div', { class: 'row' }, button(isFlagged ? 'Unflag' : 'Flag', () => setFlag(!isFlagged, [key], undefined, id), { key: 'flag', firm: true, off: isWaiting(id) })), noteAt(id))));
+          !isLevel && h('div', { class: 'row' }, button(isFlagged ? 'Unflag' : 'Flag', () => setFlag(!isFlagged, [key], undefined, id), { key: 'flag', firm: true, off: isWaiting(id) }))), noteAt(id)));
   }
 
   /** Whether the box or the answer on the page has a search. A cleared one stands until the next answer (D10). */
