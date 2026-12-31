@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/9febe41a-2016-447b-ba3d-5f03ae58da06
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../docs/brand/incantation-turn-dark.svg">
-    <img src="../../docs/brand/incantation-turn-light.svg" width="100%" alt="One spoken turn. You talk, here or by phone. Once you pause for 1.2 seconds, your computer writes down what you said, and only the words go to the model of your chat in Claude Code, Codex or Antigravity, and of up to 3 more chats. The answer comes back as words, and your computer says it until you talk over it. You hear it, here and by phone.">
+    <img src="../../docs/brand/incantation-turn-light.svg" width="100%" alt="Talk to the model doing the work. No voice agent in between. Slower to answer, never second-hand. With a voice agent in between: you talk with the voice agent, which answers fast and may guess, and a dashed line joins it to the main model, which does the work. With Incantation: one solid line joins you and the main model, which works and answers. Your voice becomes text on your own computer.">
   </picture>
 </p>
 

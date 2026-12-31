@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Incantation's pictures: one spoken turn at a glance, for its README and the help
-// site, and the README's two spec sheets, the parts a turn goes through and what
+// Incantation's pictures: who you talk to, with a voice agent in between and without,
+// for its README and the help site, and the README's two spec sheets, the parts a turn goes through and what
 // happens when. Each is drawn for a light page and for a dark one. This repository's
 // tool, not the skill's: it ships to no install.
 //
@@ -12,7 +12,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LEFT, RIGHT, TITLE, W, pen, schemes, type Pen, type Scheme } from './lib/vellum-sheet.mts';
+import { LEFT, RIGHT, pen, schemes, type Pen, type Scheme } from './lib/vellum-sheet.mts';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { ROOM_VOICES } from '../skills/incantation/scripts/lib.mjs';
 import { TurnHold } from '../skills/incantation/scripts/turn.mjs';
@@ -28,42 +28,49 @@ const sound = ({ path }: Pen, x: number, y: number) => path([12, 30, 46, 22, 36]
 /** Words: lines of writing. */
 const words = ({ path }: Pen, x: number, y: number) => path([44, 30, 38].map((w, i) => `M${x} ${y - 14 + i * 14}h${w}`).join(''), blue);
 
+/* A copy of the picture the owner picked, at its own 1152 by 864: every place and size
+ * below is measured from it. It is a redraw, not a design to tidy. */
 function turnPicture(scheme: Scheme) {
   const p = pen(scheme);
-  const { path, box } = p;
-  const mid = { anchor: 'middle' } as const;
-  const bars = (x: number, y: number) => path([14, 34, 54, 26, 44, 18].map((h, i) => `M${x + i * 11} ${y - h / 2}v${h}`).join(''), blue);
-  const lines = (x: number, y: number) => path([56, 40, 50].map((w, i) => `M${x} ${y - 16 + i * 16}h${w}`).join(''), blue);
-  const right = (x: number, to: number) => path(`M${x} 384H${to}M${to - 9} 375l9 9l-9 9`, { color: 'structure' });
-  const person = (x: number) => p.disc(x, 362, 13, { fill: 'none', width: 4 }) + path(`M${x - 24} 410v-14l12 -12h24l12 12v14`);
-  const phone = (x: number) => box(x - 14, 358, 28, 52, { fill: 'none', stroke: 'ink' }) + path(`M${x - 4} 400h8`);
-  const step = (x: number, name: string, about: string[]) => p.heading(x, 452, name, 'middle') + p.text(x, 492, about, mid);
+  const { path, shape } = p;
+  const title = 'Talk to the model doing the work';
+  const bold = (x: number, y: number, words: string, size = 29.2) => p.text(x, y, words, { size, color: 'ink', bold: true });
+  const plain = (x: number, y: number, words: string, size = 20.8) => p.text(x, y, words, { size, color: 'ink', face: 'Archivo' });
+  const line = (d: string) => path(d, { color: 'frame', width: 1.7 });
+  const party = (x: number, y: number) => p.box(x, y, 288, 127, { fill: 'none', width: 2.3 });
 
-  return p.picture(606, 'One spoken turn with Incantation', [
-    p.text(W / 2, 58, 'The model gets words, never your voice', { size: TITLE, color: 'ink', bold: true, ...mid }),
+  // Each part of a row, for the row whose boxes start at y.
+  const you = (y: number) =>
+    party(72.5, y) + bold(224, y + 74.5, 'You') +
+    `<g stroke-linecap="round" stroke-linejoin="round">${p.disc(175.6, y + 55.8, 9, { fill: 'none', width: 2.8 })}${path(
+      `M159.4 ${y + 83.6}v-2.4c0 -7 5.5 -11 12.5 -11h7.6c7 0 12.5 4 12.5 11v2.4` +
+      `M192.1 ${y + 51.6}q4.2 4.9 0 9.8M197 ${y + 47}q7 9.2 0 18.4M201.9 ${y + 42.6}q10.2 13.4 0 26.8`, { width: 2.8 })}</g>`;
+  const model = (y: number, about: string) =>
+    party(791.5, y) + bold(880, y + 61, 'Main model') + plain(880, y + 89, about) +
+    `<g stroke-linejoin="round">${path(`M822.2 ${y + 46.7}h32.6v32.6h-32.6zM829.4 ${y + 54.6}h17.4v17.2h-17.4z`, { width: 2.8 })}</g>` +
+    path([829.5, 838.5, 847.5].map(x => `M${x} ${y + 38.9}v7M${x} ${y + 80}v8`).join('') + [54.5, 63, 72].map(at => `M814 ${y + at}h7M856 ${y + at}h7`).join(''), { width: 2.5 });
+  const heads = (from: number, to: number, y: number, long: number, half: number) => `M${from} ${y}l${long} ${-half}v${2 * half}zM${to} ${y}l${-long} ${-half}v${2 * half}z`;
 
-    // The model, with the other chats fanned behind it.
-    box(252, 90, 340, 124, { width: 2 }),
-    box(241, 101, 340, 124, { width: 2 }),
-    box(230, 112, 340, 124), // under the see-through surface, so the sheets behind stay hidden
-    box(230, 112, 340, 124, { fill: 'surface' }),
-    p.heading(400, 153, 'Your chat’s model', 'middle'),
-    p.text(400, 187, ['in Claude Code,', 'Codex or Antigravity'], mid),
-    p.text(612, 146, [`and up to ${JOINED}`, 'more chats']),
+  return p.plate(1152, 864, title, [
+    // The ruled sheet, its lines crossing at the corners.
+    line('M19 37H1134M19 827.5H1134M37 18V846M1115.5 18V846M37 200.5H1115.5M37 472H1115.5M37 740H1115.5'),
+    bold(71, 117, title, 49.6),
+    plain(72, 161, 'No voice agent in between. Slower to answer, never second-hand.', 29.9),
 
-    // This computer.
-    box(168, 338, 464, 238, { fill: 'surface' }),
-    path('M400 340V540M170 540H630', { color: 'ink-30', width: 2 }),
-    p.text(400, 567, 'On your computer', { color: 'ink', ...mid }),
+    bold(72, 270, 'With a voice agent in between', 31.6),
+    you(305.5),
+    path('M374 369H419', { width: 3 }) + shape(heads(361.5, 431.5, 369, 14, 7.8), 'ink'),
+    party(432, 305.5), bold(494, 366.5, 'Voice agent'), plain(462, 394.5, 'Answers fast, may guess'),
+    path('M735.5 369h3.5M745 369h8M758.5 369h8M772 369h4.5', { color: 'ink-55', width: 3 }) + shape(heads(721, 791, 369, 14, 7.8), 'ink-55'),
+    model(305.5, 'Does the work'),
 
-    // Out as words, and back as words.
-    path('M284 334V240M275 249l9 -9l9 9M516 240V334M507 325l9 9l9 -9', { color: 'structure' }),
-    lines(208, 288), lines(538, 288),
+    shape('M37 509H51.5V550.5H37z', 'structure'),
+    bold(72, 542, 'With Incantation', 31.6),
+    you(577.5),
+    shape('M361 641L397 618V631.5H755V618L791 641L755 664V650.5H397V664z', 'structure'),
+    model(577.5, 'Works and answers'),
 
-    person(54), phone(108), right(128, 162), step(84, 'You talk', ['here or', 'by phone']),
-    bars(200, 384), right(266, 296), lines(308, 384), step(284, 'Writes it down', ['once you pause', `for ${seconds(KNOBS.finishedWaitMs)}`]),
-    lines(434, 384), right(500, 530), bars(542, 384), step(516, 'Says the reply', ['until you', 'talk over it']),
-    right(636, 668), person(698), phone(752), step(716, 'You hear', ['here and', 'by phone']),
+    plain(72, 794.5, 'Your voice becomes text on your own computer.', 29.9),
   ].join(''));
 }
 
