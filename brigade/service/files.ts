@@ -95,7 +95,8 @@ export const isLive = (record: DispatchRecord): boolean => !ENDED.includes(recor
 export const JOB = /^[0-9a-f]{8}$/
 export const MAX_INPUT = 100000
 const MAX_RECORD_BYTES = 2 * 1024 * 1024
-const KEPT_MS = 30 * 24 * 60 * 60 * 1000
+/** How long a member that has ended stays on file. */
+export const KEPT_MS = 30 * 24 * 60 * 60 * 1000
 
 type Rule = (value: unknown) => boolean
 const text: Rule = v => typeof v === 'string'

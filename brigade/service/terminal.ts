@@ -4,7 +4,8 @@
 // Two halves lie here. `readTerminals` and `writeTerminals` keep, in terminals.json in the service's folder, which members the owner has in a
 // terminal: the dispatch record on disk says `stopped` meanwhile, since an older copy would drop a record of another shape.
 // `runHolder` is the small program that runs in the window: it claims its one-time ticket over the service's pipe, and
-// only then does the service end the member's own program and tell it what to run.
+// only then does the service end the member's own program and tell it what to run. The window of a new head chef
+// (./new-lead.ts) has the same holder, with no member to end or to take back.
 
 import { spawn } from 'node:child_process'
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -79,7 +80,8 @@ export type ToHolder =
   /** The ticket was taken, and the member's program is being ended. `isRemote`: its way back starts Remote Control. */
   | { brigade: 'waits'; name: string; isRemote?: boolean }
   | { brigade: 'refused'; message: string }
-  | ({ brigade: 'run'; name: string } & TerminalRun)
+  /** `isMember`: the service takes the session back when this ends. */
+  | ({ brigade: 'run'; name: string; isMember: boolean } & TerminalRun)
   /** The harness's process is kept, so the holder may leave it to run. */
   | { brigade: 'kept' }
   /** The owner takes the member back. */
@@ -134,15 +136,15 @@ export async function runHolder(ticket: string, place: Place): Promise<void> {
       shown = why
       resolve()
     }
-    const run = ({ program, args, cwd, env }: TerminalRun) => {
+    const run = ({ program, args, cwd, env, isMember }: TerminalRun & { isMember: boolean }) => {
       const began = Date.now()
       const started = spawn(program, args, { cwd, env: terminalEnv(env, process.env), stdio: 'inherit' })
       child = started
       started.on('spawn', () => write({ brigade: 'started', pid: started.pid }))
-      started.on('error', () => started.pid === undefined && (write({ brigade: 'ended' }), over(TERMINAL_SAYS.notStarted)))
+      started.on('error', () => started.pid === undefined && (write({ brigade: 'ended' }), over(TERMINAL_SAYS.notStarted(isMember))))
       started.on('exit', (code, signal) => {
         write({ brigade: 'ended' })
-        over(code !== 0 && signal === null && Date.now() - began < EARLY_MS ? TERMINAL_SAYS.early(code) : undefined)
+        over(code !== 0 && signal === null && Date.now() - began < EARLY_MS ? TERMINAL_SAYS.early(code, isMember) : undefined)
       })
     }
     const onLine = (line: string) => {

@@ -32,6 +32,7 @@ class Element {
     this.classList = { toggle, add: name => toggle(name, true), remove: name => toggle(name, false), contains: name => names().includes(name) };
   }
   get tagName() { return this.tag.toUpperCase(); }
+  get id() { return this.getAttribute('id') ?? ''; }
   get firstChild() { return this.kids[0] ?? null; }
   get nextSibling() { return this.parent!.kids[this.parent!.kids.indexOf(this) + 1] ?? null; }
   get isConnected(): boolean { return this === this.page.body || (this.parent?.isConnected ?? false); }

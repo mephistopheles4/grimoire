@@ -18,6 +18,8 @@ type Ask = {
   args?: string
   /** The connection whose mod took it. */
   by?: string
+  /** Its window opens now, so no mod tells of it yet (./new-lead.ts). */
+  isComing?: true
   /** That mod said that the command is over and the chat leads. Its report has yet to come. */
   isDone?: true
   timer?: NodeJS.Timeout
@@ -27,10 +29,11 @@ type Ask = {
 
 export type LeadAsks = {
   /** Asks the chat to lead, unless it is asked already, and answers how that stands. Undefined when it can't be asked. */
-  press(chat: string, from?: { args?: string; signal?: AbortSignal }): AskState | undefined
+  press(chat: string, from?: { args?: string; signal?: AbortSignal; isComing?: true; silentMs?: number }): AskState | undefined
   /** What a mod's `here` is answered. `lead` comes once for an ask, and only while it stands. */
   here(who: Caller, chat: string, given: NonNullable<VoiceInput['here']>): { lead?: true; args?: string }
   stateOf(chat: string): AskState | undefined
+  withdraw(chat: string): void
   close(): void
 }
 
@@ -93,6 +96,7 @@ export function openLeadAsks({ folder, chats, isLeading, failed, silentMs = 10_0
   chats.onChange(() => {
     const open = chats.all()
     for (const [chat, ask] of asks) {
+      if (ask.isComing && ask.state === 'asking') continue
       if (!open.some(one => one.chat === chat && (ask.state !== 'taken' || one.who.connection === ask.by))) drop(chat, ask)
     }
   })
@@ -101,7 +105,7 @@ export function openLeadAsks({ folder, chats, isLeading, failed, silentMs = 10_0
   ring()
 
   return {
-    press(chat, { args, signal } = {}) {
+    press(chat, { args, signal, isComing, silentMs: patience = silentMs } = {}) {
       const was = asks.get(chat)
       if (was?.state === 'asking' || was?.state === 'taken') {
         // Pressed at the computer too, so it no longer ends with the phone.
@@ -109,13 +113,13 @@ export function openLeadAsks({ folder, chats, isLeading, failed, silentMs = 10_0
         return was.state
       }
       if (signal?.aborted) return undefined
-      const ask: Ask = { state: 'asking', ...(args !== undefined && { args }) }
+      const ask: Ask = { state: 'asking', ...(args !== undefined && { args }), ...(isComing && { isComing }) }
       asks.set(chat, ask)
       if (!ring()) {
         asks.delete(chat)
         return undefined
       }
-      later(ask, silentMs, () => move(ask, 'silent'))
+      later(ask, patience, () => move(ask, 'silent'))
       if (signal) {
         const withdraw = () => drop(chat, ask)
         signal.addEventListener('abort', withdraw, { once: true })
@@ -146,6 +150,10 @@ export function openLeadAsks({ folder, chats, isLeading, failed, silentMs = 10_0
       return {}
     },
     stateOf: chat => asks.get(chat)?.state,
+    withdraw(chat) {
+      const ask = asks.get(chat)
+      if (ask) drop(chat, ask)
+    },
     close() {
       for (const [chat, ask] of asks) drop(chat, ask)
       ring()

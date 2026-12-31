@@ -1338,7 +1338,11 @@ test('C106: neither a sleep of the computer nor what an earlier run of the servi
   mkdirSync(join(data, 'records'), { recursive: true });
   const { pid, startedAt, program } = await runningAs(process.pid) as Exclude<Awaited<ReturnType<typeof runningAs>>, string>;
   writeFileSync(join(data, 'records', `${record.id}.json`), JSON.stringify({ ...record, child: { pid, startedAt, program }, heartbeat: Date.now(), stateAt: Date.now() - HOUR }));
+  // One that ended 31 days ago, whose folder is no longer in use (brigade-panel C212).
+  const oldId = 'f'.repeat(record.id.length);
+  writeFileSync(join(data, 'records', `${oldId}.json`), JSON.stringify({ ...record, id: oldId, name: 'older', state: 'stopped', stateAt: Date.now() - 31 * 24 * HOUR }));
   const next = openMembers({ folder: data, settings: DEFAULTS, harnesses, home, changed: () => {}, processes: alive } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  assert.deepEqual(next.usedFolders(), [{ folder, at: Date.now() - HOUR }]);
   t.after(() => next.close());
   const lead = next.caller({ folder });
   await next.call('take_over', lead, { member: 'worker' });

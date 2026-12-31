@@ -296,6 +296,14 @@
       stopWakes();
       ui = fresh();
     }
+    const lost = snap?.startingLead?.state === 'open' && !data.activeLead && !data.startingLead && Date.now() - snapAt < START_SHOWN_MS;
+    if (lost) note('starting', 'Brigade started again, so that window does not lead. NEXT: Press Make lead beside it in the list, then tell it what to lead.', { stays: true, tone: 'warn' });
+    else if (data.startingLead) {
+      ui.notes.delete('starting');
+      // A window came after the press that gave the command. One that was open before says nothing of it.
+      if (data.startingLead.window !== startByHand?.after) startByHand = undefined;
+      if (data.startingLead.state !== snap?.startingLead?.state) speak(START_SAYS[data.startingLead.state]);
+    }
     listedAt = data.activeLead || !data.otherChats?.length ? undefined : (listedAt ?? Date.now());
     if (mine <= micEndedAt) data.mic = undefined; // It was asked before the mic was closed.
     mic = data.mic ?? undefined;
@@ -361,7 +369,7 @@
   // A list that has stood for a while is being read, so a chat that starts to lead opens nothing by itself there. After a start
   // of the service the chats can come before the leads, hence the while.
   let listedAt; // since when the list of leads and other chats is up
-  const isReading = () => hasMadeLead || (listedAt !== undefined && Date.now() - listedAt >= LOOKS_FOR);
+  const isReading = () => staysOnList || (listedAt !== undefined && Date.now() - listedAt >= LOOKS_FOR);
 
   function end() {
     hasEnded = true;
@@ -2221,13 +2229,13 @@
     failed: 'That chat could not load head-chef. NEXT: Type /head-chef in that chat.',
     unseen: 'That chat loaded head-chef, but Brigade can\'t show it yet. NEXT: Type /brigade in that chat.',
   };
-  let hasMadeLead = false; // someone pressed Make lead here, so the page stays on the list
+  let staysOnList = false; // someone pressed Make lead here, or opened the form of a new one, so the page stays on the list
   function otherRow(one) {
     const { chat, title, folder, ask } = one;
     const place = `lead ${chat}`;
     const isAsking = ask === 'asking' || isBusy(place);
     const make = () => {
-      hasMadeLead = true;
+      staysOnList = true;
       return press(place, 'Asking', 'panel_make_lead', { chat }, () => {});
     };
     const name = title || `untitled chat${folder ? ` in ${folder}` : ''}`;
@@ -2239,6 +2247,101 @@
   }
   /** What came of a press for a chat that has left the list. */
   const goneChats = () => [...ui.notes.keys()].filter(place => place.startsWith('lead ') && !snap.otherChats?.some(({ chat }) => place === `lead ${chat}`)).map(noteAt);
+
+  // --- a new head chef (brigade-panel C210 to C221) ---
+
+  /** How the last window stands, on every page (../service/new-lead.ts). */
+  const START_SAYS = {
+    open: 'The window is open. It leads once head-chef has loaded.',
+    late: 'The window is open, but it does not lead yet. NEXT: In that window, answer what it asks, then type /head-chef and what it should lead.',
+    closed: 'The window has closed, so no head chef started. NEXT: Start it again.',
+    leads: 'The new head chef leads now.',
+  };
+  let form; // the open form: { folders, folder, line }, with no folders until the service has answered
+  const START_SHOWN_MS = 10 * MINUTE; // as long as the service tells of a start (`shownMs` in ../service/new-lead.ts)
+  let startByHand; // { command, until, after }: what opens it by hand when no window came, and the window that stood before it. It holds a one-time ticket, so it lives here alone.
+
+  /** Asks what a new head chef can start in. Each answer has new keys, so the old ones go, and the picked folder stays by its name. */
+  async function lookForFolders() {
+    const mine = form;
+    const picked = mine.folders?.find(({ key }) => key === mine.folder)?.name;
+    delete mine.folders;
+    await press('folders', 'Looking', 'panel_lead_folders', {}, ({ folders }) => {
+      if (form !== mine) return;
+      Object.assign(mine, { folders, folder: (folders.find(({ name }) => name === picked) ?? folders[0])?.key });
+      if (document.activeElement?.id === 'start-form') wanted = folders.length > 0 ? 'start-folder' : 'start-form';
+    });
+  }
+  function openForm() {
+    staysOnList = true;
+    form = { line: '' };
+    startByHand = undefined;
+    for (const place of ['folders', 'start', 'starting']) ui.notes.delete(place);
+    wanted = 'start-form';
+    void lookForFolders();
+  }
+  function closeForm() {
+    form = undefined;
+    show('start-open');
+  }
+  async function startLead() {
+    const mine = form;
+    if (!mine?.folder || isWaiting('start')) return;
+    const line = mine.line.trim();
+    // Read now: a page that shows a lead when the answer comes is told of no window.
+    const after = snap?.startingLead?.window;
+    const { data } = await press('start', 'Opening', 'panel_start_lead', { folder: mine.folder, ...(line && { line }) });
+    // Also when the page shows a lead by now: nobody else has the command.
+    if (data) {
+      startByHand = data.command && { command: data.command, until: Date.now() + TICKET_MS, after };
+      if (form === mine) closeForm();
+      render();
+    }
+    // The service knows its key no more, so the list is an old one.
+    if (!data && form === mine && ui.notes.get('start')?.text.includes('That folder is not on the list')) void lookForFolders();
+  }
+
+  const START_PLACE = 'It opens in a terminal window on the computer that runs Brigade. Closing that window ends it. Remote Control is on: its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.';
+  function startForm() {
+    const { folders, line } = form;
+    const isOpening = isBusy('start');
+    return h('div', { key: 'start-form', id: 'start-form', class: 'start', role: 'group', 'aria-labelledby': 'start-title', tabindex: '-1' },
+      h('h3', { id: 'start-title' }, 'Start a new head chef'),
+      folders?.length > 0 && [
+        h('label', { for: 'start-folder', class: 'strong' }, 'Folder'),
+        h('select', { key: folders[0].key, id: 'start-folder', 'aria-describedby': 'start-place', onchange: ({ target }) => (form.folder = target.value) },
+          folders.map(({ key, name }) => h('option', { key, value: key, selected: key === form.folder }, showHidden(name).kids.map(kid => kid.kids?.[0] ?? kid).join('')))),
+        h('label', { for: 'start-line', class: 'strong' }, 'What it should lead', h('span', { class: 'soft' }, ' (optional)')),
+        h('input', {
+          id: 'start-line', type: 'text', maxlength: '500', autocomplete: 'off', placeholder: 'Get the open pull requests ready', value: line,
+          oninput: ({ target }) => (form.line = target.value), onkeydown: ({ key, isComposing }) => key === 'Enter' && !isComposing && startLead(),
+        }),
+        h('p', { id: 'start-place', class: 'small soft any' }, START_PLACE)],
+      folders?.length === 0 && h('p', { class: 'any' }, 'No folder yet. NEXT: Open Claude Code in the folder once, and it shows here.'),
+      !folders && isBusy('folders') && small('Looking for Claude Code and your folders.'),
+      noteAt('folders'),
+      isOpening && small('Opening a window on the computer that runs Brigade.'),
+      noteAt('start'),
+      h('div', { class: 'row' },
+        folders?.length > 0 && button(isOpening ? 'Opening' : 'Start', startLead, { key: 'start', off: isWaiting('start') || isBusy('folders'), firm: true, look: 'button main' }),
+        button('Not now', closeForm, { key: 'close', off: isOpening })));
+  }
+  /** The button or its form, and over them how the last start stands. */
+  function startPart() {
+    if (startByHand && !isAhead(startByHand.until)) startByHand = undefined;
+    const { state, lead: started } = snap.startingLead ?? {};
+    return h('div', { key: 'start', class: 'starts' },
+      state && !startByHand && h('div', { key: 'state', class: 'row' },
+        h('p', { class: `small any grow ${state === 'late' || state === 'closed' ? 'warn' : 'soft'}` }, START_SAYS[state]),
+        state === 'leads' && button('Open', () => choose(started), { key: 'open', 'aria-label': 'Open the new head chef' })),
+      noteAt('starting'),
+      startByHand && h('div', { key: 'by-hand', class: 'question' },
+        h('p', { class: 'small any' }, 'No terminal window opened. To start the head chef, paste this command into a terminal on this computer within 10 minutes.'),
+        h('p', { id: 'line-start', class: 'line any' }, startByHand.command),
+        h('div', { class: 'row' }, copyButton('start')),
+        noteAt('copy start')),
+      form ? startForm() : button('Start a new head chef', openForm, { key: 'open-form', id: 'start-open', look: 'button wide' }));
+  }
 
   /** The leads to pick from. In a browser and on a phone the open chats that lead nothing are beside them (brigade-panel C201). */
   function picker() {
@@ -2254,6 +2357,7 @@
           h('p', { key: 'how', class: 'small soft' }, 'Make lead types /head-chef in that chat for you.'),
           h('ul', { key: 'chats', class: 'rows' }, others.map(otherRow))],
         goneChats(),
+        startPart(),
         h('p', { key: 'foot', class: 'foot small soft' }, 'Codex and Antigravity chats show here once they use Brigade themselves.')],
       phoneRoom(),
       appPart());
@@ -2328,7 +2432,7 @@
     if (!snap.activeLead && !snap.leads?.length && !snap.otherChats?.length) {
       // After a start of the service each lead takes a moment to come.
       const isLooking = host.signedInAt !== undefined && isAhead(host.signedInAt() + LOOKS_FOR);
-      return whole(roomLines(), popOutLine(), isLooking ? h('p', { class: 'soft' }, 'Looking for open leads.') : passage(host.words.none), goneChats(), phoneRoom(), appPart());
+      return whole(roomLines(), popOutLine(), isLooking ? h('p', { class: 'soft' }, 'Looking for open leads.') : [passage(host.words.none), snap.otherChats && startPart()], goneChats(), phoneRoom(), appPart());
     }
     if (!snap.activeLead) return [...roomLines(), ...picker()];
     const talking = chatCard();
@@ -2410,7 +2514,7 @@
     else if (Object.values(ui.chosen).some(Boolean)) {
       ui.chosen = {}; // Escape ends choosing, as Cancel does (C11).
       render();
-    }
+    } else if (form && !snap?.activeLead && !isBusy('start')) closeForm();
   });
   window.addEventListener('resize', render);
   render();

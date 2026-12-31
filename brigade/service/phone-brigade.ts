@@ -6,7 +6,7 @@ import { PHONE_APPS } from '../panel/phone-app.ts'
 import { presserOf } from './phone-store.ts'
 import type { Presser } from './phone-store.ts'
 import type { After, DoorRoom, DoorSide, RoomPhone } from './room-door.ts'
-import { PHONE_BRIGADE_SAYS } from './words.ts'
+import { NEW_LEAD_REFUSAL_NEXTS, NEW_LEAD_REFUSALS, NEXT_LINE, PHONE_BRIGADE_SAYS } from './words.ts'
 
 type Given = { data?: object } | { refused: string }
 
@@ -24,7 +24,7 @@ export const KEEP_TOOL = 'panel_keep'
 /** All that a phone may call: a new call of the page reaches no phone until it is named here, or in `NOT_ON_A_PHONE`. */
 export const PHONE_TOOLS: readonly string[] = [
   'panel_snapshot', 'panel_request_detail', 'panel_member_messages', 'panel_set_autonomy', 'panel_mark_decision', 'panel_toggle_todo', 'panel_answer_request', 'panel_answer_entry', 'panel_answer_rejoin',
-  'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_clear_history', 'panel_send_line', 'panel_make_lead', ROOM_TOOL,
+  'panel_stop_member', 'panel_take_over', 'panel_open_member', 'panel_send_member', 'panel_open_terminal', 'panel_take_back', 'panel_open_plan', 'panel_dismiss', 'panel_clear_history', 'panel_send_line', 'panel_make_lead', 'panel_lead_folders', 'panel_start_lead', ROOM_TOOL,
 ]
 /** What the page has on this computer alone: two that open something there that a phone opens by itself, or has no use for. */
 export const NOT_ON_A_PHONE: readonly string[] = ['panel_popout', 'panel_open_link']
@@ -48,7 +48,7 @@ export function openBrigadeRoom({ page, answer }: BrigadeRoomOptions, { failed }
     const work = answer(body, own.caller, { presser: presserOf(phone), signal: own.cut.signal, after, id: phone.id })
     running.set(work, phone.id)
     try {
-      return withoutCommand(await work)
+      return withoutCommand(await work, tool)
     } catch (problem) {
       failed('phone page call', problem)
       // As the page on this computer has it: nobody can tell what the call did.
@@ -85,7 +85,7 @@ export function openNoBrigadeRoom(): DoorRoom {
 }
 
 /** With no window opened, the page on this computer shows a command that holds a one-time ticket and paths of this computer. A phone never gets it. */
-function withoutCommand(given: Given): Given {
+function withoutCommand(given: Given, tool: unknown): Given {
   if ('refused' in given || !given.data || !('command' in given.data)) return given
-  return { refused: PHONE_BRIGADE_SAYS.noWindow }
+  return { refused: tool === 'panel_start_lead' ? `${NEW_LEAD_REFUSALS.noWindow}${NEXT_LINE}${NEW_LEAD_REFUSAL_NEXTS.noWindow}` : PHONE_BRIGADE_SAYS.noWindow }
 }

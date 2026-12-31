@@ -26,7 +26,7 @@ import { codexDiscovery, createCodexState, parseCodexLine } from './codex-burn.t
 import { checkoutRefusal, holdingWorktree, isInside } from './checkout.ts'
 import { isPrint, memberCopyIsOld, olderCopy } from './copies.ts'
 import type { OlderCopy } from './copies.ts'
-import { isLive, isSession, JOB, MAX_INPUT, openFiles } from './files.ts'
+import { KEPT_MS, isLive, isSession, JOB, MAX_INPUT, openFiles } from './files.ts'
 import type { Answered, Choices, DispatchRecord, Request, State } from './files.ts'
 import { leadOfCall } from './hosts.ts'
 import type { ChatAt, ChatFacts } from './chat-names.ts'
@@ -517,6 +517,8 @@ export type Members = {
   untold(caller: Caller): DispatchRecord[]
   /** How many members are in a terminal. No restart ends one, and none toward an older copy may go meanwhile. */
   terminals(): number
+  /** The folder that each member of the last 30 days was started for, and when its state last changed. */
+  usedFolders(): { folder: string; at: number }[]
   /** A window's holder gives its ticket, and its process id. Answers what the rest of its connection reports, or undefined when the ticket is not good. */
   claimTerminal(ticket: unknown, pid: unknown, link: HolderLink): HolderEnd | undefined
   /** Whether this member is in the voice room. */
@@ -3681,7 +3683,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     tellLead(member, TERMINAL_SAYS.toLead(record.name, terminal.guest), true)
     // The window closed meanwhile, so no harness ever ran in it.
     if (!link.isOpen()) return back(member, terminal)
-    link.tell({ brigade: 'run', name: record.name, ...run })
+    link.tell({ brigade: 'run', name: record.name, isMember: true, ...run })
   }
 
   async function startedInTerminal(member: Member, terminal: Terminal, pid: unknown): Promise<void> {
@@ -4108,6 +4110,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     written: inboxes.written,
     held: () => begun + new Set([...holds(), ...inTerminals()]).size,
     terminals: () => inTerminals().length,
+    usedFolders: () => [...members.values()].filter(({ record }) => Date.now() - record.stateAt < KEPT_MS).map(({ record }) => ({ folder: folderOf(record), at: record.stateAt })),
     claimTerminal,
     holding: () => holds().map(member => ({ name: member.record.name, hasUnread: member.unread !== '', resumes: member.resuming === true || (member.running !== undefined && canResume(member)), isMidTurn: isMidTurn(member) })),
     afterTurns,

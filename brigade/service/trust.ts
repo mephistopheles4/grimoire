@@ -131,7 +131,7 @@ export function mainOf(checkout: string): { folder: string; entry: string } | un
 }
 
 /** Whether a main checkout's entry of a worktree names that worktree too. An unpacked archive can bring a `.git` file, and can't write there. */
-function ownsWorktree(entry: string, checkout: string): boolean {
+export function ownsWorktree(entry: string, checkout: string): boolean {
   try {
     const named = readFileSync(join(entry, 'gitdir'), 'utf8').replace(/\r?\n$/, '')
     return samePath(resolve(entry, named), join(checkout, '.git'), PLATFORM)

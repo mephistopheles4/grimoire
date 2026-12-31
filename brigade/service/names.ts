@@ -73,6 +73,12 @@ function listedByClaudeCode(config: string, home: string): string[] {
   }
 }
 
+/** This copy's root when it is a test copy, which no app has installed. */
+export const testRoot = (home = homedir()): string | undefined => (isTestCopy(ROOT, home) ? ROOT : undefined)
+
+/** Whether a new Claude Code session has grimoire: it is installed there, or this is a test copy, which is then given to it. */
+export const isInClaudeCode = (home = homedir(), root = ROOT): boolean => isTestCopy(root, home) || listedByClaudeCode(process.env.CLAUDE_CONFIG_DIR || join(home, '.claude'), home).some(one => versionAt(one) !== undefined)
+
 /** The roots that Claude Code and the Claude desktop app load their copies from. It reads the disk alone. */
 export function claudeRoots(home = homedir()): string[] {
   const desktop = [['AppData', 'Roaming'], ['Library', 'Application Support'], ['.config']].map(path => join(home, ...path, 'Claude', 'rpm'))

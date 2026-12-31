@@ -6,6 +6,7 @@ import '../brigade/service/pact-models.test.mts';
 import '../brigade/service/leadership.test.mts';
 import '../brigade/service/leads.test.mts';
 import '../brigade/service/lead-asks.test.mts';
+import '../brigade/service/new-lead.test.mts';
 import '../brigade/service/sessions.test.mts';
 import '../brigade/service/chat-names.test.mts';
 import '../brigade/service/holds.test.mts';
