@@ -1711,7 +1711,7 @@ test('GRIM-881: a phone hears that the voice which is on is the one its press as
   const other = await chatIn(place, join(work, 'harbour'));
   await mod({ here: { session: CHAT } });
   await other.mod({ here: { session: OTHER } });
-  const byPhone = (phone: string, tool: string, inputs: object = {}) => service!.voice.page({ tool, inputs }, phone) as Promise<any>;
+  const byPhone = (phone: string, tool: string, inputs: object = {}) => service!.voice.page({ tool, inputs }, '[voice from Ali on "Pixel"]', undefined, phone) as Promise<any>;
   const isAsked = async (phone: string) => (await byPhone(phone, 'voice_view')).data.isAsked;
   const starts = async (by: typeof mod, session: string) => { on(); await by({ started: { session } }); };
   const ends = async (by: typeof mod, session: string) => { await by({ heard: { session, ended: true } }); off(); };
@@ -1736,6 +1736,14 @@ test('GRIM-881: a phone hears that the voice which is on is the one its press as
   await ends(other.mod, OTHER);
   await starts(mod, CHAT);
   assert.equal(await isAsked('maya'), undefined, 'and the press is over');
+  await ends(mod, CHAT);
+
+  // The chat closes with no word that its voice ended, and another voice comes on.
+  await byPhone('maya', 'voice_start', { chat: OTHER });
+  await starts(other.mod, OTHER);
+  assert.equal(await isAsked('maya'), true);
+  await other.end();
+  await waitFor(async () => (await isAsked('maya')) === undefined, 'its connection has closed');
 });
 
 test('incantation C175: a page opened by a link gets the list once the chats it knows have closed, and a pick is never swapped for another chat', async () => {

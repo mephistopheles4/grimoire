@@ -227,10 +227,10 @@ function connectHost() {
   /** What the line at the top says for each reason that the mic is off, short enough for a phone of 320 px; the settings say it whole. */
   const WHY_OFF = new Map([
     [SAYS.lost, 'Mic off: the line was lost'],
-    [SAYS.dropped, 'Mic off: the computer lost its sound'],
-    [SAYS.soundLost, 'Mic off: the phone stopped its sound'],
+    [SAYS.dropped, 'Mic off: its sound got lost'],
+    [SAYS.soundLost, 'Mic off: the sound stopped'],
     [SAYS.talking, 'Mic off: six phones are talking'],
-    [SAYS.mic, 'Mic off: the phone did not open it'],
+    [SAYS.mic, 'Mic off: it did not open'],
   ]);
 
   /** How many such seconds, one after another, before a page that is away counts its mic as gone. With the window open the phone leaves
@@ -728,7 +728,7 @@ function connectHost() {
       // A phone that was listening goes on listening; one that was not lets go of what it opened.
       if (isListening && (sound.socket?.readyState === WebSocket.OPEN || sound.down)) {
         if (sound.down) later(sound.down);
-        stream?.getTracks().forEach(track => track.stop());
+        parts.close({ stream, socket });
         if (!isAuto) note = stream ? SAYS.lost : SAYS.mic;
         return changed();
       }
@@ -749,6 +749,7 @@ function connectHost() {
     note = '';
     // The next mic with no press takes a new load, or a page that comes back in front.
     mayReturn = false;
+    dropStart();
     changed();
   }
 
@@ -878,6 +879,8 @@ function connectHost() {
     if (sound.isOn) localStorage.removeItem('sound');
     else {
       localStorage.setItem('sound', 'off');
+      // With no mic open too: the speaker muted mutes the mic, so none comes back by itself.
+      forgetMic();
       for (const line of [...sound.plays.keys()]) parts.stopLine(sound.plays, line);
     }
     changed();

@@ -1429,7 +1429,7 @@ test('GRIM-846: in Chrome a phone that cannot open its mic opens its page with n
     const at = pop.getBoundingClientRect();
     return { line, before, after: opened(), says: pop.textContent!.includes('could not open its mic. Allow the mic for this page'), isInside: at.left >= 0 && at.right <= innerWidth && at.top >= 0 && at.bottom <= innerHeight };
   });
-  assert.deepEqual(seen, { line: "ListeningMic off: the phone did not open it", before: [], after: ['phone-pop'], says: true, isInside: true });
+  assert.deepEqual(seen, { line: "ListeningMic off: it did not open", before: [], after: ['phone-pop'], says: true, isInside: true });
 });
 
 // Holds incantation C169.
@@ -2940,7 +2940,7 @@ test('GRIM-327: a context the audio device dropped is made again with the mic, a
   page.audio.contexts[2].fail();
   for (let i = 0; i < 6; i++) await settle();
   assert.equal(page.audio.contexts.length, 3);
-  assert.match(page.seen(), /Mic off: the phone stopped its sound/);
+  assert.match(page.seen(), /Mic off: the sound stopped/);
   assert.equal(page.popup(), undefined, 'no popup comes by itself');
   assert.match((await page.settings()).textContent, /This phone's sound stopped\./);
   await page.click("Use this phone's mic");
@@ -3150,7 +3150,7 @@ test('docs/spec/incantation/03-modules.md, S8.3, S8.7.4: a seventh mic refused, 
   await dropped.click("Use this phone's mic");
   dropped.sockets[0].onmessage({ data: JSON.stringify({ dropped: true }) });
   for (let i = 0; i < 4; i++) await settle();
-  assert.match(dropped.seen(), /Mic off: the computer lost its sound/);
+  assert.match(dropped.seen(), /Mic off: its sound got lost/);
   assert.match((await dropped.settings()).textContent, /The computer stopped hearing this phone for 5 seconds\./);
   assert.equal(dropped.sockets[1].url, 'wss://192.168.1.23:47613/listen');
   assert.equal(dropped.audio.closed, 0);
@@ -3393,6 +3393,18 @@ test('GRIM-881: the press on Start listening opens no mic when the start was ref
   assert.deepEqual([blocked.page.mic.asked.length, blocked.page.calls('phone_take').length], [1, 0], 'blocked, and not asked again');
 });
 
+// Holds incantation C197, C198.
+test('GRIM-881: a mic opened by hand ends the press on Start listening, so once it stops it waits for a press', async () => {
+  const { page, shows } = await startedOnPhone({ data: {} }, false, { allowed: true });
+  await shows(voiceOn());
+  await page.click("Use this phone's mic");
+  await shows(voiceAsked());
+  assert.equal(page.mic.open.size, 1);
+  page.sockets[0].onmessage({ data: JSON.stringify({ dropped: true }) });
+  await page.passed(8000);
+  assert.deepEqual([page.mic.asked.length, page.mic.open.size], [1, 0]);
+});
+
 // Holds incantation C197.
 test('GRIM-881: while the phone still asks about its mic, voice that comes on asks no second time', async () => {
   const answered = Promise.withResolvers<void>();
@@ -3459,12 +3471,21 @@ test('GRIM-881: a mic that stopped while its page stayed in front waits for a pr
     page.sockets[0].onmessage({ data: JSON.stringify({ dropped: true }) });
     await page.passed(8000);
     assert.deepEqual([page.mic.asked.length, page.mic.open.size], [1, 0]);
-    assert.match(page.seen(), /Mic off: the computer lost its sound/);
+    assert.match(page.seen(), /Mic off: its sound got lost/);
     await page.turnTo(true);
     await page.turnTo(false);
     await page.passed(3000);
     assert.deepEqual([page.mic.asked.length, page.mic.open.size, page.calls('phone_take').length], [2, 1, 2]);
   }
+  const muted = await openWithMic({ allowed: true });
+  await muted.click("Use this phone's mic");
+  muted.sockets[0].onmessage({ data: JSON.stringify({ dropped: true }) });
+  for (let i = 0; i < 4; i++) await settle();
+  await muted.click('Mute the voice');
+  await muted.turnTo(true);
+  await muted.turnTo(false);
+  await muted.passed(3000);
+  assert.equal(muted.mic.asked.length, 1, 'a mute ends the return, also with no mic open');
   const lost = await openWithMic({ allowed: true });
   await lost.click("Use this phone's mic");
   lost.server.isDown = true;
@@ -5035,7 +5056,7 @@ test('GRIM-805: back in front a phone that went silent opens its mic again with 
     for (let i = 0; i < 4; i++) await settle();
     assert.equal(page.mic.asked.length, 2, 'the mic is opened again');
     if (isRefused) {
-      assert.match(page.seen(), /Mic off: the phone did not open it/);
+      assert.match(page.seen(), /Mic off: it did not open/);
       assert.equal(page.popup(), undefined);
       assert.ok(page.micButton());
       continue;
