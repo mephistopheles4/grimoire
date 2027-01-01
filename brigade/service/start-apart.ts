@@ -6,12 +6,13 @@
 import { spawn } from 'node:child_process'
 import net from 'node:net'
 import { join } from 'node:path'
-import { setTimeout as sleep } from 'node:timers/promises'
+import { CLOCK } from './clock.ts'
+import type { Clock } from './clock.ts'
 import { openFiles } from './files.ts'
 
 export type Target = { main: string; folder: string; address: string }
-/** Here for the tests. The defaults are the real ones. */
-export type ApartOptions = { limitMs?: number; shell?: string; args?: readonly string[]; env?: NodeJS.ProcessEnv }
+/** Here for the tests. The defaults are the real ones. `run` starts a program. */
+export type ApartOptions = { limitMs?: number; shell?: string; args?: readonly string[]; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; clock?: Clock; run?: typeof spawn }
 /** `why` is there when Windows was asked and the service started as a plain child: PowerShell's exit code, or a word. */
 export type Started = { isApart: boolean; why?: string }
 
@@ -53,9 +54,9 @@ const quoted = (part: string) => `"${part.replace(/\\+$/, '$&$&')}"`
 
 const commandOf = ({ main, folder, address }: Target) => [process.execPath, main, 'service', folder, address]
 
-function startAsChild(target: Target, env: NodeJS.ProcessEnv): void {
+function startAsChild(target: Target, env: NodeJS.ProcessEnv, run: typeof spawn): void {
   const [program, ...args] = commandOf(target)
-  const child = spawn(program, args, { cwd: target.folder, env, detached: true, stdio: 'ignore', windowsHide: true })
+  const child = run(program, args, { cwd: target.folder, env, detached: true, stdio: 'ignore', windowsHide: true })
   child.on('error', () => {})
   child.unref()
 }
@@ -73,9 +74,9 @@ const answers = (address: string) =>
   })
 
 /** Asks Windows to start the service. Undefined once its address answers, and otherwise why it did not start. */
-async function askWindows(target: Target, { limitMs, shell, args, env }: Required<ApartOptions>): Promise<string | undefined> {
-  const deadline = Date.now() + limitMs
-  const child = spawn(shell, args, { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] })
+async function askWindows(target: Target, { limitMs, shell, args, env, clock, run }: Required<Omit<ApartOptions, 'platform'>>): Promise<string | undefined> {
+  const deadline = clock.now() + limitMs
+  const child = run(shell, args, { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] })
   const exit = new Promise<string>(resolve => {
     child.on('error', () => resolve('error'))
     child.on('exit', code => resolve(code === null ? 'error' : String(code)))
@@ -85,22 +86,22 @@ async function askWindows(target: Target, { limitMs, shell, args, env }: Require
   const variables = Object.entries(env).flatMap(([name, value]) => (value === undefined ? [] : [`${name}=${value}`]))
   child.stdin.end([commandOf(target).map(quoted).join(' '), target.folder, ...variables, 'end'].join('\0'))
 
-  const code = await Promise.race([exit, sleep(limitMs, 'timeout', { ref: false })])
+  const code = await Promise.race([exit, clock.sleep(limitMs, 'timeout', { ref: false })])
   if (code === 'timeout') child.kill()
   if (code !== '0') return code
-  for (; Date.now() < deadline; await sleep(RETRY_MS)) if (await answers(target.address)) return undefined
+  for (; clock.now() < deadline; await clock.sleep(RETRY_MS)) if (await answers(target.address)) return undefined
   return 'no answer'
 }
 
 /** Starts `node <main> service <folder> <address>`, and settles once that is done. It never throws. */
-export async function startApart(target: Target, { limitMs = LIMIT_MS, shell = POWERSHELL, args = ARGS, env = process.env }: ApartOptions = {}): Promise<Started> {
+export async function startApart(target: Target, { limitMs = LIMIT_MS, shell = POWERSHELL, args = ARGS, env = process.env, platform = process.platform, clock = CLOCK, run = spawn }: ApartOptions = {}): Promise<Started> {
   let why: string | undefined
-  if (process.platform === 'win32') {
-    why = await askWindows(target, { limitMs, shell, args, env }).catch(() => 'error')
+  if (platform === 'win32') {
+    why = await askWindows(target, { limitMs, shell, args, env, clock, run }).catch(() => 'error')
     if (why === undefined) return { isApart: true }
   }
   try {
-    startAsChild(target, env)
+    startAsChild(target, env, run)
     if (why !== undefined) openFiles(target.folder).error(FELL_BACK, new Error(why))
   } catch {
     // Nothing is left to try. The shim says that no service started.

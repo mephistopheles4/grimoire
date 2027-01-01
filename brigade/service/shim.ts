@@ -8,9 +8,10 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import net from 'node:net'
 import { join } from 'node:path'
-import { setTimeout as sleep } from 'node:timers/promises'
 import { nextRenewSecret, renewMessage } from '../pane-key.ts'
 import { NO_SERVICE } from '../start-run.ts'
+import { CLOCK } from './clock.ts'
+import type { Clock } from './clock.ts'
 import { copyPrint, isNewer, newerCopy } from './copies.ts'
 import { isTestCopy, MEMBER_VARIABLE, ownPlace, VERSION, versionAt } from './names.ts'
 import type { Place } from './names.ts'
@@ -34,6 +35,7 @@ export type ShimOptions = {
   greetingMs?: number
   startAgainMs?: number
   prepareMs?: number
+  clock?: Clock
   launch?: (place: Place, main: string) => void
   onPreparing?: () => void
 }
@@ -113,6 +115,7 @@ export function runShim({
   greetingMs = GREETING_MS,
   startAgainMs = START_AGAIN_MS,
   prepareMs = PREPARE_MS,
+  clock = CLOCK,
   launch: launchFn = launch,
   onPreparing,
 }: ShimOptions): Promise<void> {
@@ -190,7 +193,7 @@ export function runShim({
   async function reach(): Promise<net.Socket | undefined> {
     let started = 0
     let isFirstStart = true
-    for (let deadline = Date.now() + patienceMs; !closed && Date.now() < deadline; await sleep(RETRY_MS)) {
+    for (let deadline = clock.now() + patienceMs; !closed && clock.now() < deadline; await clock.sleep(RETRY_MS)) {
       let preparing = false
       const socket = await greet(() => {
         preparing = true
@@ -199,12 +202,12 @@ export function runShim({
       if (socket) return socket
       if (closed) return undefined
       if (preparing) {
-        deadline = Math.max(deadline, Date.now() + patienceMs)
+        deadline = Math.max(deadline, clock.now() + patienceMs)
         started = 0
         continue
       }
-      if (Date.now() - started > startAgainMs) {
-        started = Date.now()
+      if (clock.now() - started > startAgainMs) {
+        started = clock.now()
         launchFn(place, (isFirstStart && !isTest && newerCopy(versionAt())?.main) || MAIN)
         isFirstStart = false
       }
