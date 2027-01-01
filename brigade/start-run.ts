@@ -116,11 +116,16 @@ export type PressAct =
   | { act: 'mark_all'; digest: string }
   | { act: 'tick'; todo: string; isTicked: boolean }
   | { act: 'say'; line: string }
+  /** A message for the lead, of one line or more. Unlike `say` it is answered within a second, so that a second one is fetched while the first waits for a step to end (GRIM-869). */
+  | { act: 'write'; text: string }
 
 /** The same, from someone who joined the phone room, by name. It is an act of its own, so a mod from before guests refuses it and never takes it for the owner's. */
 export type GuestAct = { act: 'guest'; guest: string; press: PressAct }
 
 export type Press = (PressAct | GuestAct) & { id: string }
+
+/** Whether a message may go into a lead's chat as someone's words: it says something, and holds no control character and no line break but the plain one. */
+export const isWritten = (v: unknown): v is string => typeof v === 'string' && /\S/.test(v) && !/[^\P{Cc}\n]|[\p{Zl}\p{Zp}]/u.test(v)
 
 /** What came of a press. Something changed only when it is `done`, `unsaved`: a level that is set but could not be saved, or `waiting`: a line for the chat that goes in once the step that runs has ended. */
 export type PressResult = { id: string; result: 'done' | 'waiting' | 'changed' | 'no room' | 'unwritten' | 'unsaved' | 'refused' }

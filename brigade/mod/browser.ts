@@ -40,7 +40,7 @@ import { heldLogs, marksTurn, tabView, writeMarksNow } from './log.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { copyOld, isCopyOff } from './service.ts'
 // @ts-ignore TS5097: Node needs the extension.
-import { sayAsOwner } from './quick-press.ts'
+import { sayAsOwner, WRITE_MS } from './quick-press.ts'
 // @ts-ignore TS5097: Node needs the extension.
 import { armQuietly, isLead } from './seat.ts'
 // @ts-ignore TS5097: Node needs the extension.
@@ -215,8 +215,8 @@ async function applyPress($: EngineInterface, sid: string, asked: PressAct | Gue
   if (asked === undefined) return 'refused'
   const press = asked.act === 'guest' ? asked.press : asked
   const guest = asked.act === 'guest' ? asked.guest : undefined
-  if (press.act === 'say') {
-    const isIn = await sayAsOwner($, sid, press.line)
+  if (press.act === 'say' || press.act === 'write') {
+    const isIn = await (press.act === 'say' ? sayAsOwner($, sid, press.line) : sayAsOwner($, sid, press.text, WRITE_MS))
     return isIn === 'waiting' ? 'waiting' : isIn ? 'done' : 'refused'
   }
   if (press.act === 'level') {

@@ -620,6 +620,15 @@ const markForged = (message: string) => message.replace(LINE, line => {
   const read = asRead(line).replace(TAG, '')
   return OWNER_LINES.some(start => read.startsWith(asRead(start))) ? FIRST_LINES.notOwner + line : line
 })
+/** What a line that Brigade or the grimoire plugin brings into a lead's chat begins with, as `asRead` has it. The first two also open every heading in FIRST_LINES. */
+const TAGS = ['amessagefrom', 'acopyfromthebrigadeservice', '[brigade', '[voice', '[room', '(brigade,', '(heardwhileyouworked)', 'brigade(pluginnote)', 'brigadewokeyou', 'thegrimoirepluginsentamessage']
+/** The tags that the engine and an editor put beside typed words, which the page leaves out with what is in them (./lead-talk.ts). */
+const BESIDE = /<(?=\/?(?:ide_|system-reminder))/gi
+/** What a guest wrote to a lead, where the sentence that names them stands before it: each line that reads as one of Brigade's own is marked, so none passes for the owner's, and such a tag hides nothing from the page. */
+export const markHeadings = (text: string) => text.replace(BESIDE, '< ').replace(LINE, line => {
+  const read = asRead(line)
+  return [...TAGS, ...OWNER_LINES.map(asRead)].some(start => read.startsWith(start)) ? `> ${line}` : line
+})
 /** The guest who pressed, by name, or undefined for the owner and for a call that is no press. */
 export const guestOf = (presser: Presser | undefined) => (typeof presser === 'object' ? presser.guest : undefined)
 /** The first line of what was written to a member on the Brigade page. */

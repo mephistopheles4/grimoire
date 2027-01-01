@@ -163,6 +163,12 @@ function byOrigin(content: unknown, given: unknown, isTyped: boolean): Sorted {
   return { said: [OTHER], isKnown: false }
 }
 
+/** How a message that goes in from the Brigade page will read in the conversation, so that the page knows it there. */
+export function shownAs(text: string): string | undefined {
+  const [first] = byOrigin(text, { kind: 'plugin', name: 'grimoire', asUser: true }, false).said
+  return first && cut(first.text).text
+}
+
 /** What one row adds to the conversation. Anything that no line here names stays out. */
 function letIn(row: Fields): Sorted {
   const { type, isSidechain, isCompactSummary, isMeta } = row

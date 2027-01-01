@@ -47,6 +47,8 @@
     commands: new Map(),
     // What the page holds of the lead's own chat (GRIM-869), the oldest first.
     talk: { messages: [], hasOlder: false },
+    // What was sent there and the conversation does not show yet, the oldest first.
+    sent: [],
   });
 
   let ui = fresh();
@@ -108,9 +110,9 @@
   const unmarked = text => text.replace(/\s*NEXT: /g, ' ');
 
   /** Puts words beside a control. A refusal `stays` until the next press there (E5). */
-  const note = (place, said, { stays = false, tone = 'soft', notes = ui.notes } = {}) => {
+  const note = (place, said, { stays = false, tone = 'soft', notes = ui.notes, isForChat = false } = {}) => {
     const text = unmarked(said);
-    notes.set(place, { text, tone, at: Date.now(), until: stays ? Infinity : Date.now() + SHOWN_FOR });
+    notes.set(place, { text, tone, isForChat, at: Date.now(), until: stays ? Infinity : Date.now() + SHOWN_FOR });
     if (notes === ui.notes) speak(text);
   };
   /** Puts words where a row was. They show while the row itself is not in that list. */
@@ -197,7 +199,12 @@
     if (of !== ui || hasEnded) return undefined;
     if (isOver) return void end();
     refusal = refused;
-    if (refused?.split('\n')[0] === LEAD_GONE && lead !== undefined) return void change();
+    if (refused?.split('\n')[0] === LEAD_GONE && lead !== undefined) {
+      const isUnseen = ui.sent.length > 0 || (ui.drafts.get(LEADS_CHAT) ?? '').trim() !== '';
+      change();
+      if (isUnseen) note('unseen', "What you wrote to that lead may not have reached its chat. Choose a Claude Code lead and press Chat to put it back in the box.", { stays: true, tone: 'warn' });
+      return undefined;
+    }
     if (!data) {
       if (++misses === 2 && snap) speak(staleWords());
       return void render();
@@ -292,12 +299,110 @@
           messages: isNewest ? data.messages : isOlder ? [...data.messages, ...its.messages] : [...its.messages, ...data.messages],
           ...((isNewest || isOlder) && !isUnread && { hasOlder: data.hasOlder }),
         });
+        findSent(data);
       } else its.isLost = true;
       if (isOlder && !isMore) speak(data && !(data.isLost && data.messages.length === 0) ? counted(data.messages.length, 'older message') : LEAD_UNREAD);
       render();
       if (isMore || its.wantsOlder) followLead();
       else leadTimer = setTimeout(followLead, AGAIN);
     });
+  }
+
+  /** How long a message may be away from the conversation: after the lead came to rest, or in all where no state is known. */
+  const SEEN_IN = 60_000;
+  const SEEN_IN_ALL = 600_000;
+  /** Lets go of each sent message that the conversation has now, and says of one that should be there by now that it is not. */
+  function findSent({ state }) {
+    const { sent, talk, drafts, notes } = ui;
+    talk.claimed ??= new Set();
+    for (const one of [...sent]) {
+      const found = talk.messages.find(({ mark, at, from, text }) => from !== 'lead' && text === one.shown && !(at < one.at) && !talk.claimed.has(mark));
+      if (found) {
+        talk.claimed.add(found.mark);
+        sent.splice(sent.indexOf(one), 1);
+        if (one.isUnsure) {
+          notes.delete(LEAD_PLACE);
+          if (drafts.get(LEADS_CHAT) === one.draft) drafts.delete(LEADS_CHAT);
+        }
+        continue;
+      }
+      if (state !== 'idle') one.restedAt = undefined;
+      else one.restedAt ??= Date.now();
+      const isLate = state === undefined ? Date.now() - one.sentAt >= SEEN_IN_ALL : Date.now() - one.restedAt >= SEEN_IN;
+      if (!isLate || one.isUnsure || one.isLate) continue;
+      one.isLate = true;
+      speak(NOT_SEEN);
+    }
+  }
+
+  const LEAD_PLACE = `chat ${LEADS_CHAT}`;
+  const NOT_SEEN = "Not seen in the lead's chat";
+  /** Why a message stayed in the box, by what the service answered. */
+  const UNSENT = {
+    unheard: 'Not sent. The lead did not answer. Open its chat in Claude Code, then press Send again. Your text stays in the box.',
+    silent: 'The app did not answer. Look above before you send this again.',
+    refused: 'Not sent. The app did not take the message. Your text stays in the box. Press Send again, or write it in Claude Code.',
+    long: 'Not sent. The message is too long. Shorten it, or send it in parts. Your text stays in the box.',
+    // Claude Code takes a text that starts so for a command, and a mod may start none.
+    slash: 'Not sent. The app takes no message from here that starts with a slash. Put a word before it. Your text stays in the box.',
+    unready: "Not sent. The lead is not ready. Press Send again in a moment. Your text stays in the box.",
+    old: "Not sent. The lead's chat in Claude Code runs an older grimoire. Update grimoire, then open that chat again. Your text stays in the box.",
+  };
+  /** As the service takes it: with no control character but the line break. */
+  const sendable = text => text.replace(/\r\n?|[\u2028\u2029]/g, '\n').replaceAll('\t', '    ').replace(/[^\P{Cc}\n]/gu, '');
+
+  async function sendToLead() {
+    const { drafts, sent, busy, notes, talk } = ui;
+    const draft = drafts.get(LEADS_CHAT) ?? '';
+    const text = sendable(draft);
+    if (text.trim() === '' || isWaiting(LEAD_PLACE)) return;
+    const of = ui;
+    notes.delete(LEAD_PLACE);
+    // A tab grew to four spaces, so the box's own limit does not hold this one.
+    if (text.length > MAX_TEXT) {
+      note(LEAD_PLACE, UNSENT.long, { stays: true, tone: 'warn', notes });
+      return void render();
+    }
+    // A message with no answer may have gone out. Only the newest such one is kept, since this send repeats or replaces it.
+    for (const one of sent.filter(({ isUnsure }) => isUnsure)) sent.splice(sent.indexOf(one), 1);
+    busy.set(LEAD_PLACE, { word: 'Sending', after: Infinity });
+    render();
+    const { data, refused, hasEnded: isOver } = await host.call('panel_write_lead', { lead: snap.activeLead, text });
+    busy.delete(LEAD_PLACE);
+    if (isOver) end();
+    const answered = data?.how ?? (refused === undefined ? 'silent' : undefined);
+    const how = (answered === 'refused' || answered === 'old') && !host.isPhone && text.trimStart().startsWith('/') ? 'slash' : answered;
+    if (how === 'taken' || how === 'silent') {
+      // With no answer there is no send time, so only a message newer than the last one shown can be it.
+      const { shown = text.trim(), at = (talk.messages.at(-1)?.at ?? 0) + 1 } = data ?? {};
+      sent.push({ n: ++uids, text, draft, shown, at, sentAt: Date.now(), isUnsure: how === 'silent' });
+    }
+    if (how === 'taken') {
+      // Words typed since then stay.
+      if (drafts.get(LEADS_CHAT) === draft) drafts.delete(LEADS_CHAT);
+    } else note(LEAD_PLACE, UNSENT[how] ?? refused, { stays: true, tone: 'warn', notes });
+    if (of !== ui || hasEnded) return;
+    if (how === 'taken') {
+      speak('Sent to the lead');
+      chatEnd = true;
+    }
+    wanted = 'chat-box';
+    render();
+    followLead();
+  }
+
+  /** Puts words in the box of the lead's chat, before what is typed there. */
+  function putInBox(text) {
+    const typed = ui.drafts.get(LEADS_CHAT) ?? '';
+    ui.drafts.set(LEADS_CHAT, typed.trim() === '' ? text : `${text}\n\n${typed}`);
+    wanted = 'chat-box';
+    render();
+  }
+  /** Opens the lead's chat with a line in the box that did not go out. */
+  function writeInChat(line) {
+    ui.question = undefined;
+    openChatOf(LEADS_CHAT);
+    putInBox(line);
   }
 
   let keptPlace;
@@ -499,8 +604,8 @@
 
   /** Keeps for the lead on the page what waits for it alone. `known` gives its cards the ids that the rest names. */
   function keep() {
-    const { drafts, goal, known, busy, notes } = ui;
-    if (lead !== undefined) kept.set(lead, { drafts, goal, known, busy, notes });
+    const { drafts, goal, known, busy, notes, sent } = ui;
+    if (lead !== undefined) kept.set(lead, { drafts, goal, known, busy, notes, sent, title: titleOf(lead) ?? kept.get(lead)?.title ?? `chat ${shortOf(lead)}` });
   }
 
   // --- the places in a browser's history: a lead, a tab and an open chat (B8) ---
@@ -654,6 +759,14 @@
     silent: "The app did not answer. Look in the lead's chat before you send this again.",
     unheard: "Nothing beside the lead's chat took this, so it was not sent. Copy the line and send it there.",
   };
+  // The same where the lead's chat is on the page.
+  const CANNOT_SEND_HERE = {
+    ...CANNOT_SEND,
+    refused: 'The app did not take the message. Press Chat to put it in the box there, then press Send.',
+    silent: 'The app did not answer. Press Chat and look there before you send this again.',
+    unheard: "The lead's chat did not answer, so this was not sent. Press Chat to put it in the box there, then press Send.",
+  };
+  const whyUnsent = how => (snap.canReadLead ? CANNOT_SEND_HERE : CANNOT_SEND)[how];
   // The lead's queue comes in here; with a sentence, once the owner sent it.
   const codeOf = sentence => /\[brigade ([a-z0-9]+)\]/.exec(sentence ?? '')?.[1];
   const isVouched = () => vouched !== undefined && vouched === codeOf(snap?.sentence);
@@ -761,13 +874,13 @@
     if (of !== ui) return;
     if (sent === 'taken') {
       ui.question = undefined;
-      note(`card ${asked.uid}`, 'Sent to the lead.');
+      note(`card ${asked.uid}`, 'Sent to the lead.', { isForChat: true });
     } else if (sent === 'waiting') {
       ui.question = undefined;
-      note(`card ${asked.uid}`, 'The lead is in the middle of a step. This goes into its chat when the step ends, so do not send it again.');
+      note(`card ${asked.uid}`, 'The lead is in the middle of a step. This goes into its chat when the step ends, so do not send it again.', { isForChat: true });
     } else {
       asked.failed = sent;
-      speak(CANNOT_SEND[sent]);
+      speak(whyUnsent(sent));
       closeOldQuestion();
     }
     render();
@@ -786,7 +899,7 @@
       ui.goal = undefined;
       snap.autonomy = { level: set.level, setAt: set.setAt, goal: set.goal };
       if (level === 3) wanted = 'level-3';
-      if (set.level > set.previousLevel || (set.level === set.previousLevel && set.goal !== was.goal)) note('raised', 'The lead sees this at its next step. If it is idle, write to it in its chat.');
+      if (set.level > set.previousLevel || (set.level === set.previousLevel && set.goal !== was.goal)) note('raised', `The lead sees this at its next step. If it is idle, ${snap.canReadLead ? 'press Chat and write to it' : 'write to it in its chat'}.`);
     });
     if (hasEnded) return;
     // The owner may have left this lead meanwhile, and be back. A goal typed since then stays.
@@ -995,7 +1108,7 @@
       { key, 'aria-label': doing ?? words, title: underIcon(words) === words ? undefined : words, ...props, look: `${look} act` });
   const noteAt = place => {
     const one = ui.notes.get(place);
-    return one && h('p', { key: `note ${place}`, class: `note small any ${one.tone}` }, one.text);
+    return one && h('p', { key: `note ${place}`, class: `note small any ${one.tone}` }, one.text, one.isForChat && snap?.canReadLead && !isLeadOpen() && [' ', button('Chat', () => openChatOf(LEADS_CHAT), { look: 'text-button inline', 'aria-label': 'Chat with the lead, where the answer shows' })]);
   };
   const small = (...kids) => h('p', { class: 'small soft any' }, kids);
   const facts = (...kids) => h('p', { class: 'facts small soft' }, kids.filter(Boolean).map(kid => (kid.tag ? kid : h('span', { class: 'any' }, kid))));
@@ -1650,6 +1763,32 @@
       h('p', { class: 'small soft' }, when(at), went ? ` · ${went}` : '', lead));
   }
 
+  /** The box of a chat and its Send. `of` names what is typed in it. */
+  function writer(of, name, hint, off, send) {
+    const draft = ui.drafts.get(of) ?? '';
+    const keys = event => {
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+      // Shift+Enter makes a new line, as in the box itself.
+      event.preventDefault();
+      // A key held down may come from the window before.
+      if (!event.repeat) send();
+    };
+    const typed = ({ target }) => {
+      ui.drafts.set(of, target.value);
+      render();
+    };
+    return h('div', { key: 'writer', class: 'writer' },
+      h('textarea', {
+        id: 'chat-box', rows: '1', maxlength: String(MAX_TEXT), value: draft, placeholder: `Write to ${name}`, 'aria-label': `Write to ${name}`, 'aria-describedby': 'chat-hint',
+        'aria-disabled': off ? 'true' : undefined, readonly: off ? true : undefined,
+        spellcheck: 'false', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', writingsuggestions: 'false',
+        oninput: typed, onkeydown: keys,
+      }),
+      h('div', { class: 'under' },
+        h('p', { id: 'chat-hint', class: 'grow small soft' }, `${hint}Enter sends`, h('span', { class: 'roomy' }, ', Shift+Enter makes a new line'), '.'),
+        button(icon('up'), send, { key: 'send', id: 'chat-send', off: off || draft.trim() === '', look: 'send', 'aria-label': 'Send', title: 'Send' })));
+  }
+
   /** The chat with one member: its line, the conversation oldest first, what it waits on, and the box (S2). */
   function chat(one) {
     const { title, member } = one;
@@ -1673,7 +1812,6 @@
     const elapsed = liveNow ? elapsedText(liveNow.since, now) : undefined;
     if (liveNow && !document.hidden) isAhead(now + 1000);
 
-    const draft = ui.drafts.get(member.id) ?? '';
     const doing = ui.busy.get(place)?.word;
     const off = isWaiting(place);
     const canStop = member.acts.includes('stop');
@@ -1682,18 +1820,6 @@
       note(place, `Stopped ${title}.`);
     });
     const waits = snap.requests.filter(request => request.member === member.id);
-    const keys = event => {
-      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
-      // Shift+Enter makes a new line, as in the box itself.
-      event.preventDefault();
-      // A key held down may come from the window before.
-      if (!event.repeat) sendTo(member, title);
-    };
-    const typed = ({ target }) => {
-      ui.drafts.set(member.id, target.value);
-      render();
-    };
-
     return h('section', { key: `chat ${member.id}`, class: 'chat', 'aria-labelledby': 'chat-title' },
       h('div', { class: 'chat-head' },
         h('div', { class: 'row' },
@@ -1729,16 +1855,7 @@
       waits.length > 0 && h('ul', { key: 'waits', class: 'rows' }, waits.map((request_, index) => request(request_, index, false, 'chat-'))),
       h('div', { key: 'box', class: 'chat-box' },
         member.isLive
-          ? h('div', { key: 'writer', class: 'writer' },
-            h('textarea', {
-              id: 'chat-box', rows: '1', maxlength: String(MAX_TEXT), value: draft, placeholder: `Write to ${title}`, 'aria-label': `Write to ${title}`, 'aria-describedby': 'chat-hint',
-              'aria-disabled': off ? 'true' : undefined, readonly: off ? true : undefined,
-              spellcheck: 'false', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', writingsuggestions: 'false',
-              oninput: typed, onkeydown: keys,
-            }),
-            h('div', { class: 'under' },
-              h('p', { id: 'chat-hint', class: 'grow small soft' }, 'Your lead sees it too. Enter sends', h('span', { class: 'roomy' }, ', Shift+Enter makes a new line'), '.'),
-              button(icon('up'), () => sendTo(member, title), { key: 'send', id: 'chat-send', off: off || draft.trim() === '', look: 'send', 'aria-label': 'Send', title: 'Send' })))
+          ? writer(member.id, title, 'Your lead sees it too. ', off, () => sendTo(member, title))
           : h('div', { key: 'over', class: 'writer over' }, h('p', { class: 'soft any' }, `${title} has ended, so it takes no message.`)),
         noteAt(place)));
   }
@@ -1758,13 +1875,47 @@
       h('p', { class: 'small soft' }, time));
   }
 
-  /** The lead's own chat. It is read here and written to in its own chat. */
+  const ON_ITS_WAY = { working: 'goes in when its step ends', waiting: 'goes in after the lead has its answer' };
+  /** Words that the conversation does not show. `why` is why they can be put back in the box, `drop` lets go of them, and with neither they are on their way. */
+  function unseenMessage({ key, text, why, drop }, state) {
+    return h('li', { key, class: 'mine' },
+      h('div', { class: 'bubble' }, h('span', { class: 'unseen' }, 'You: '), body(undefined, key, text)),
+      why
+        ? h('p', { class: 'small warn any' }, why, ' · ',
+          button('Put it back in the box', () => (drop(), putInBox(text)), { look: 'text-button inline' }), ' · ',
+          button('Forget it', () => (drop(), (wanted = 'chat-box'), render()), { look: 'text-button inline' }))
+        : h('p', { class: 'small soft' }, ON_ITS_WAY[state] ?? 'on its way'));
+  }
+  /**
+   * What was written to a lead that is listed no more: sent, or left in the box. It changes nothing of what is kept,
+   * as a lead can come back to the list, and then has its box and its messages as they were.
+   */
+  const writtenToGone = () => [...kept].filter(([id]) => id !== snap.activeLead && !(snap.leads ?? []).some(one => one.lead === id)).flatMap(([id, { sent, drafts, busy, title }]) => {
+    const draft = drafts.get(LEADS_CHAT) ?? '';
+    const was = `It was for ${title}, whose chat is gone`;
+    const all = sent.map(one => ({ key: `sent ${one.n}`, text: one.text, why: `It may not have arrived. ${was}`, drop: () => {
+      sent.splice(sent.indexOf(one), 1);
+      // One that no answer came for is in the box too, unless the owner changed it there.
+      if (one.isUnsure && drafts.get(LEADS_CHAT) === one.draft) drafts.delete(LEADS_CHAT);
+    } }));
+    // Words that are still going out are in the box until the answer says which they are.
+    const isListed = busy.has(LEAD_PLACE) || sent.some(({ isUnsure, draft: its }) => isUnsure && its === draft);
+    if (draft.trim() !== '' && !isListed) all.push({ key: `draft ${id}`, text: draft, why: `Not sent. ${was}`, drop: () => drafts.delete(LEADS_CHAT) });
+    return all;
+  });
+
+  /** The lead's own chat, and the box to write in it. */
   function leadChat() {
     readBy = Date.now() + 100;
     const { messages, hasOlder, isRead, isLost, state, since, wantsOlder } = ui.talk;
     const yours = waitingOnYou();
     const isWorking = state === 'working' && !isLost;
     if (isWorking && since !== undefined && !document.hidden) isAhead(now + 1000);
+    const { sent } = ui;
+    const unseen = [
+      ...sent.filter(({ isUnsure }) => !isUnsure).map(one => ({ key: `sent ${one.n}`, text: one.text, why: one.isLate && NOT_SEEN, drop: () => sent.splice(sent.indexOf(one), 1) })),
+      ...writtenToGone(),
+    ].map(one => unseenMessage(one, state));
     const none = hasOlder ? 'Looking further back.' : 'Nothing is written there yet.';
     const older = () => {
       ui.talk.wantsOlder = true;
@@ -1780,23 +1931,24 @@
           medium.matches && button(icon('cross'), closeChat, { key: 'close', id: 'chat-close', look: 'icon-button', 'aria-label': 'Close the chat with the lead', title: 'Close' }))),
       h('div', { key: 'talk', class: 'conversation' },
         messages.length > 0 && hasOlder && h('p', { key: 'older', class: 'older' }, button(wantsOlder ? 'Loading' : 'Show older', older, { key: 'older', off: wantsOlder === true, look: 'text-button' })),
-        messages.length > 0 ? h('ul', { key: 'said' }, messages.map(leadMessage)) : !isLost && small(isRead ? none : 'Reading the conversation.'),
+        messages.length + unseen.length > 0 ? h('ul', { key: 'said' }, messages.map(leadMessage), unseen) : !isLost && small(isRead ? none : 'Reading the conversation.'),
         isLost && h('p', { key: 'lost', class: 'small warn any' }, LEAD_UNREAD),
         isWorking && h('div', { key: 'now', class: 'chat-now small' },
           h('svg', { class: 'icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' }, beat('now-beat', undefined)),
           h('span', { class: 'chat-now-label' }, 'Working'),
           since !== undefined && h('span', { class: 'chat-now-time' }, `· ${elapsedText(since, now)}`))),
       h('div', { key: 'box', class: 'chat-box' },
-        h('div', { key: 'over', class: 'writer over' }, h('p', { class: 'soft any' }, state === 'waiting' ? "The lead waits for an answer or a permission. Give it in Claude Code." : 'To write to the lead, use its chat in Claude Code.')),
-        noteAt(`chat ${LEADS_CHAT}`)));
+        state === 'waiting' && h('p', { key: 'waits', class: 'small warn any' }, 'The lead waits for an answer or a permission. Give it in Claude Code. What you send here goes in after that.'),
+        writer(LEADS_CHAT, 'the lead', '', isWaiting(LEAD_PLACE), sendToLead),
+        noteAt(LEAD_PLACE)));
   }
 
   function quickQuestion({ uid, line, failed = canSend() ? undefined : 'never', isSending = false }) {
     return h('div', { key: 'quick', id: `question-${uid}`, class: 'question', tabindex: '-1' },
-      h('p', { class: 'small' }, failed ? CANNOT_SEND[failed] : 'This goes to the lead as your words:'),
+      h('p', { class: 'small' }, failed ? whyUnsent(failed) : 'This goes to the lead as your words:'),
       h('p', { id: 'line-quick', class: 'line any' }, line),
       h('div', { class: 'row' }, failed
-        ? [copyButton('quick'), button('Close', closeQuestion)]
+        ? [snap.canReadLead ? button('Chat', () => (failed === 'silent' ? openChatOf(LEADS_CHAT) : writeInChat(line)), { key: 'chat', id: 'chat-line', look: 'button main' }) : copyButton('quick'), button('Close', closeQuestion)]
         : [button(isSending ? 'Sending' : 'Send it', sendLine, { key: 'send', off: isSending || isStale(), firm: true, look: 'button main' }), button('Cancel', closeQuestion, { off: isSending })]),
       noteAt('copy quick'));
   }
@@ -1882,7 +2034,7 @@
       undoLine('finished', 'p'),
       noteAt('dismiss'),
       (leftovers.length > 0 || someLeft) && group('leftovers', 'Worktrees left behind', someLeft?.total ?? leftovers.length, { folds: true },
-        small('These sessions ended in the last 30 days and their folders are still on this computer. To clean one up, ask the lead in its chat.'),
+        small('These sessions ended in the last 30 days and their folders are still on this computer. To clean one up, ', snap.canReadLead ? 'press Chat and ask the lead.' : 'ask the lead in its chat.'),
         h('ul', { class: 'rows' }, leftovers.map(({ member, name, repository, branch, state, endedAt }) => h('li', { key: member }, h('div', { class: 'grow' },
           h('p', { class: 'any' }, name),
           small(`${repository} · ${branch} · ${state} ${when(endedAt)}`))))),
@@ -2367,6 +2519,12 @@
   /** The lead shown. One that is on the list no more has its id alone. */
   const shownLead = () => snap.leads.find(one => one.lead === snap.activeLead) ?? { shortId: shortOf(snap.activeLead) };
 
+  /** A listed lead's title, and without one the start of its id. */
+  const titleOf = id => {
+    const one = (snap?.leads ?? []).find(({ lead: its }) => its === id);
+    return one && (one.title || `chat ${shortOf(id)}`);
+  };
+
   function leadBar() {
     const { harness, title: own, folder, shortId } = shownLead();
     const { title, says } = chatLines({ title: own, folder, shortId }, [harness]);
@@ -2610,7 +2768,7 @@
     const { title, says } = host.words.none;
     const lead = 'A lead is a chat that starts other sessions for you, briefs them, and brings what needs you here.';
     return snap.otherChats
-      ? [passage({ title, says: [lead] }), startPart('button main wide'), recentPart(), group('missing', 'A chat of yours is missing here?', undefined, { folds: true }, says.map(text => h('p', { class: 'soft' }, text)))]
+      ? [passage({ title, says: [lead] }), noteAt('unseen'), startPart('button main wide'), recentPart(), group('missing', 'A chat of yours is missing here?', undefined, { folds: true }, says.map(text => h('p', { class: 'soft' }, text)))]
       : passage({ title, says: [lead, ...says] });
   }
 
@@ -2621,6 +2779,7 @@
     return whole(
       popOutLine(),
       passage(host.words.pick),
+      noteAt('unseen'),
       others === undefined ? rows : [
         leads.length > 0 && [h('h3', { key: 'leading' }, 'Leading now'), rows],
         startPart(),
@@ -2642,7 +2801,7 @@
     return h('section', { key: 'not told', class: 'notice warn' }, icon('warning'), h('div', { class: 'grow' },
       h('p', {}, `The level is ${LEVEL_NAMES[level]}, but the lead was not told. Send this in its chat:`),
       h('p', { id: 'line-level', class: 'line any' }, levelLine(level)),
-      h('div', { class: 'row' }, copyButton('level'), button('I told it', told)),
+      h('div', { class: 'row' }, snap.canReadLead ? button('Write it in Chat', () => writeInChat(levelLine(level)), { key: 'chat' }) : copyButton('level'), button('I told it', told)),
       noteAt('copy level')));
   }
 

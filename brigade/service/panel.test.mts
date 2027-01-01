@@ -197,7 +197,8 @@ test('claim 2: the page is one document whose policy names its own script and st
   // 224 KiB since the popup has the way in over Tailscale, with the words of its 16 states (GRIM-505).
   // 232 KiB since the list of leads has the other open chats and Make lead (GRIM-859); it had under 3 left.
   // 240 KiB since the page shows the lead's own chat (GRIM-869); it had under 5 left.
-  assert.ok(own.length < 240 * 1024, `the page's own part is ${own.length} characters`);
+  // 248 KiB since a message to the lead can be written there, with each reason it was not taken (GRIM-869).
+  assert.ok(own.length < 248 * 1024, `the page's own part is ${own.length} characters`);
   // No translation service of the app reads the page or what the owner types in it (GRIM-540, DESIGN.md M5).
   assert.match(page.text, /<html[^>]*\btranslate="no"/);
   delete process.env.BRIGADE_PANEL_HTML;

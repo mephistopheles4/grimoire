@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { HEARD_WHILE_WORKING, joinPending, relayText } from '../voice-relay.ts';
 import { SAID_WHILE_WORKING, SPOKEN_WHILE_WORKING, WAKE_HEAD } from '../lead-relay.ts';
 import { projectFolder } from '../roster.ts';
-import { openLeadTalk } from './lead-talk.ts';
+import { openLeadTalk, shownAs } from './lead-talk.ts';
 import type { Talk } from './lead-talk.ts';
 import { deliveryText } from './room.ts';
 import { FIRST_LINES, guestPressed, INBOX_SAYS } from './words.ts';
@@ -126,6 +126,16 @@ test('GRIM-869: the page gets what people and the lead wrote, and nothing else o
   assert.equal(given.messages[0]!.at, Date.parse('2027-01-01T05:00:00.000Z'));
   assert.deepEqual([given.hasOlder, given.state, given.isLost], [false, 'idle', undefined]);
   assert.ok(!JSON.stringify([given, noted]).includes(SECRET));
+});
+
+// Holds brigade-service C211.
+test('GRIM-869: how a sent message will read is how the conversation then has it', async t => {
+  const long = `${'x'.repeat(20_000)}y`;
+  const sent = ['Plan\n\n  the tides. ', `${guestPressed('"Ana" on "Kitchen"')}Merge it.`, 'See <system-reminder>this</system-reminder> tag.', '/tide now', long];
+  write(...sent.map(text => user(text, AS_USER)), ...sent.map(text => queued(text, AS_USER)));
+  const got = (await read(open(t))).messages.map(({ text }) => text);
+  assert.deepEqual(got, [...sent, ...sent].map(shownAs));
+  assert.deepEqual([got[0], got[1], got[4]!.length], ['Plan\n\n  the tides.', 'Merge it.', 20_000]);
 });
 
 // Holds brigade-service C207.

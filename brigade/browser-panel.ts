@@ -25,7 +25,7 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 } from './owner-waits.ts'
 import {
-  browserAnswer,
+  browserAnswer, isWritten,
 // @ts-ignore TS5097: Node needs the extension.
 } from './start-run.ts'
 import type { BrowserAnswer, BrowserInput, LeadState, Press, VoiceInput } from './start-run.ts'
@@ -137,13 +137,14 @@ export function checkPress(v: unknown): Press | undefined {
 }
 
 function isAct(v: unknown): boolean {
-  const { act, level, goal, state, entries, digest, todo, isTicked, line } = (v ?? {}) as Record<string, unknown>
+  const { act, level, goal, state, entries, digest, todo, isTicked, line, text } = (v ?? {}) as Record<string, unknown>
   return (
     (act === 'level' && [1, 2, 3].includes(level as number) && (goal === undefined || typeof goal === 'string')) ||
     (act === 'mark' && ['read', 'flagged', 'unflagged'].includes(state as string) && Array.isArray(entries) && entries.length > 0 && entries.every(isEntry)) ||
     (act === 'mark_all' && typeof digest === 'string') ||
     (act === 'tick' && typeof todo === 'string' && typeof isTicked === 'boolean') ||
-    (act === 'say' && typeof line === 'string' && /\S/.test(line) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(line))
+    (act === 'say' && typeof line === 'string' && /\S/.test(line) && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(line)) ||
+    (act === 'write' && isWritten(text))
   )
 }
 

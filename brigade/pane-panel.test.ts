@@ -568,6 +568,26 @@ test("GRIM-566: a line pressed on the page goes into the chat as the owner's wor
   expect(seen.at(-1).text).toBe('Held.')
 })
 
+// Holds brigade-panel C259.
+test("GRIM-869: a message of several lines goes in as the owner's words, and a second one is answered while the first waits for a step", async ($, on) => {
+  let letIn = () => {}
+  const held = new Promise<void>(done => (letIn = done))
+  const seen = submits(on, e => (e.text === 'No.' ? { drop: 'no' } : e.text.startsWith('Held.') ? held.then(() => ({ text: e.text })) : { text: e.text }))
+  const w = await decisionsPane(on, $)
+  const s = browserService(w, $)
+  await typedBrowser($)
+  const before = seen.length
+  const write = (n: number, text: string) => ({ id: `${n}`.repeat(31) + 'd', act: 'write', text })
+  const long = 'x'.repeat(20_500)
+  expect(await browserPress(w, s, write(1, 'One.\n\nTwo.'), write(2, 'No.'), { id: 'e'.repeat(32), act: 'guest', guest: '"Maya" on "Pixel 8"', press: { act: 'write', text: long } })).toEqual(['done', 'refused', 'done'])
+  expect(seen.slice(before).map((e: any) => [e.text, e.origin?.asUser, e.wait])).toEqual([['One.\n\nTwo.', true, false], ['No.', true, false], [long, true, false]])
+  expect(await browserPress(w, s, write(3, 'Held.'), write(4, 'After it.'))).toEqual(['waiting', 'waiting'])
+  expect(seen.at(-1).text).toBe('Held.')
+  letIn()
+  await w.clock.settle()
+  expect(seen.slice(-2).map((e: any) => e.text)).toEqual(['Held.', 'After it.'])
+})
+
 // Holds brigade-panel C129.
 test('GRIM-566: a line pressed for the session before a clear does not go into the one after', async ($, on) => {
   const seen = submits(on)
@@ -592,9 +612,10 @@ test('an act that the mod does not know is refused', async ($, on) => {
   const before = w.text(LOG)
   const others = [
     { act: 'level', level: 4 }, { act: 'level', level: 3, goal: 1 }, { act: 'send', text: 'SECRET' }, { act: 'stop', todo: 'one' }, { act: 'say' }, { act: 'say', line: 'a\nb' },
+    { act: 'write' }, { act: 'write', text: ' \n' }, { act: 'write', text: 'a\u2028b' }, { act: 'write', text: 'a\rb' },
     { act: 'mark', state: 'dropped', entries: [{ id: '1', at: 1 }] }, { act: 'mark', state: 'read', entries: [] }, { act: 'tick', todo: 'one', isTicked: 'yes' },
   ]
-  expect(await browserPress(w, s, ...others.map((one, n) => ({ id: `${n}`.repeat(31) + 'a', ...one })))).toEqual(others.map(() => 'refused'))
+  expect(await browserPress(w, s, ...others.map((one, n) => ({ id: n.toString(16).repeat(31) + 'a', ...one })))).toEqual(others.map(() => 'refused'))
   expect(w.text(LOG)).toBe(before)
   expect((await readLevel($)).text).toBe(LEVEL_1)
 })

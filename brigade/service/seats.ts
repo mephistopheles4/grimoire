@@ -54,6 +54,8 @@ const PAGE_MS = 30 * 1000
 /** How long a press waits for the mod to fetch it, and then for what came of it. */
 const FETCH_MS = 5 * 1000
 const RESULT_MS = 15 * 1000
+/** How many characters of presses one answer holds. Claude Code saves one of more than 50,000 to a file, and past 100,000 the mod gets none of it (MOD_CAP, ./snapshot.ts). */
+const ANSWER_MAX = 45_000
 
 type Waiting = { press: Press; isFetched: boolean; timer: NodeJS.Timeout; settle(result?: Came): void }
 
@@ -84,7 +86,7 @@ function wordsFor(asked: PressAct | GuestAct, result: Exclude<Came, 'done' | 'wa
   if (result === 'unsaved') return LEAD_REFUSALS.levelUnsaved
   if (result === 'no room') return LEAD_REFUSALS.marksFull
   if (result === 'refused') return SEAT_REFUSALS.refused
-  return { level: SEAT_REFUSALS.level, mark: LEAD_REFUSALS.entry, mark_all: LEAD_REFUSALS.changed, tick: LEAD_REFUSALS.todo, say: SEAT_REFUSALS.refused }[act]
+  return { level: SEAT_REFUSALS.level, mark: LEAD_REFUSALS.entry, mark_all: LEAD_REFUSALS.changed, tick: LEAD_REFUSALS.todo, say: SEAT_REFUSALS.refused, write: SEAT_REFUSALS.refused }[act]
 }
 
 /**
@@ -178,8 +180,16 @@ export function openSeats({ folder, leads, reports, web, portSays = () => undefi
     }
   }
 
+  /** What the mod takes now: as much as one answer holds, and always one. The mod asks for the rest about a second later. */
   function fetched(seat: Seat): Press[] {
-    const now = [...seat.presses.values()].filter(({ isFetched }) => !isFetched)
+    const now: Waiting[] = []
+    let size = 0
+    for (const waiting of seat.presses.values()) {
+      if (waiting.isFetched) continue
+      size += JSON.stringify(waiting.press).length
+      if (now.length > 0 && size > ANSWER_MAX) break
+      now.push(waiting)
+    }
     for (const waiting of now) {
       waiting.isFetched = true
       clearTimeout(waiting.timer)
