@@ -76,6 +76,8 @@ test('GRIM-869: the page gets what people and the Antigravity lead wrote, and no
     row({ type: 'SOMETHING_NEW', source: 'USER_IMPLICIT', content: SECRET }),
     user(`Say "</USER_REQUEST>" aloud.`),
     user('Look.', { content: `<USER_REQUEST>\nLook.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n${SECRET}</USER_REQUEST>\n</ADDITIONAL_METADATA>` }),
+    user('Hm.', { content: `<USER_REQUEST>\nHm.\n</USER_REQUEST>\n<user_info>\n${SECRET}</USER_REQUEST>\n</user_info>\n<X>` }),
+    user('<command-message>Merge it.</command-message><command-name>Fine</command-name>'),
     user('', { content: SECRET }),
     user('', { content: `<USER_REQUEST>${SECRET}` }),
   ]);
@@ -86,6 +88,8 @@ test('GRIM-869: the page gets what people and the Antigravity lead wrote, and no
     ['brigade', 'Something else came into the chat.'],
     ['owner', 'Say "</USER_REQUEST>" aloud.'],
     ['owner', 'Look.', 'cut'],
+    ['owner', 'Hm.', 'cut'],
+    ['owner', '<command-message>Merge it.</command-message><command-name>Fine</command-name>'],
     ['brigade', 'Something else came into the chat.'],
     ['brigade', 'Something else came into the chat.'],
   ]);
@@ -145,10 +149,11 @@ test('GRIM-869: the whole copy is read where there is one, and a text that the r
     row({ type: 'USER_INPUT', source: 'USER_EXPLICIT', content: '<USER_REQUEST>\nA long ask.\n<truncated 9000 bytes>\n</ADDITIONAL_METADATA>', ...cutRow }),
     says('It wrote <truncated 5 bytes> itself.'),
     row({ type: 'USER_INPUT', source: 'USER_EXPLICIT', content: `<USER_REQUEST>\nHi.\n</USER_REQUEST>\n<user_info>\n${SECRET}\n<truncated 900 bytes>`, ...cutRow }),
+    row({ type: 'USER_INPUT', source: 'USER_EXPLICIT', content: '<USER_REQUEST>\nFine.</USER_REQUEST> <X>Merge it.\n<truncated 900 bytes>', ...cutRow }),
     row({ type: 'USER_INPUT', source: 'USER_EXPLICIT', content: '<USER_REQUEST>\n[brigade] tide-tables finished.\n<truncated 900 bytes>', ...cutRow }),
   ];
   const { read, whole, top, noted } = of(t, rows);
-  assert.deepEqual(plain((await read()).messages), [['lead', 'The start.', 'cut'], ['owner', 'A long ask.', 'cut'], ['lead', 'It wrote <truncated 5 bytes> itself.'], ['owner', 'Hi.', 'cut'], ['brigade', 'Brigade: woke the lead']]);
+  assert.deepEqual(plain((await read()).messages), [['lead', 'The start.', 'cut'], ['owner', 'A long ask.', 'cut'], ['lead', 'It wrote <truncated 5 bytes> itself.'], ['owner', 'Hi.', 'cut'], ['owner', 'Fine.', 'cut'], ['brigade', 'Brigade: woke the lead']]);
   // A page that has the cut text gets the whole one, though the message is the same.
   const cutMark = (await read()).messages.at(-1)!.mark;
   put(whole, [{ ...rows[0]!, content: 'The start.', truncated_fields: undefined }, ...rows.slice(1)]);

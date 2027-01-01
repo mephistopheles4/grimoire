@@ -49,7 +49,7 @@ const isRecordOf = (path: string, id: string, name: string) => path.replaceAll('
 const OPENS = '<USER_REQUEST>'
 const CLOSES = '</USER_REQUEST>'
 /** The end of a request: what follows is nothing, or the app's own next part. The words of the request and that part can both hold the tag too. */
-const ENDS = /<\/USER_REQUEST>(?=\s*(?:$|<[A-Z_]+>))/
+const ENDS = /<\/USER_REQUEST>(?=\s*(?:$|<[A-Z_]+>)|\n<)/
 
 /** How each line begins or ends that Brigade itself brings (an entry of the inbox, what a skill's page sent, a wake), and how a voice line ends, the room's or Incantation's. */
 const BRIGADES_OWN = /^\[brigade\] (?:Brigade inbox, message \d+\.|Skill page submission: )| · note \d+-[\w-]+$/
@@ -64,6 +64,8 @@ function ofPerson(content: string, isCut?: boolean): Said[] {
   const text = content.trim()
   const isVoice = text.startsWith('[voice') || text.startsWith(FIRST_LINES.voice)
   if (isVoice) return isCut || VOICES_OWN.test(text) ? delivery(text)! : [OTHER]
+  // Claude Code's own form of a command, of which `person` shows a part. Here somebody wrote it.
+  if (text.startsWith('<command-')) return [{ from: 'owner', text }]
   if (!/^\[(?:brigade|room)/.test(text)) return person(text)
   const said = sortLine(text, true)
   return said[0]?.from === 'brigade' && !isCut && !BRIGADES_OWN.test(text) ? [OTHER] : said
@@ -75,8 +77,8 @@ function ofRequest(request: string, isCut?: boolean): Said[] | undefined {
   // In a cut text the app's next part may not be whole, so there any end tag ends the request.
   const to = end < 0 && isCut ? request.indexOf(CLOSES) : end
   if (to < 0 && !isCut) return undefined
-  // With a second end tag the first can be the person's own, and then there was more.
-  const isShort = end < 0 || request.includes(CLOSES, to + CLOSES.length)
+  // With a second end tag, or a cut that may have taken it, the first can be the person's own, and then there was more.
+  const isShort = isCut || request.includes(CLOSES, to + CLOSES.length)
   return ofPerson(to < 0 ? request : request.slice(0, to), end < 0).map(one => (isShort && one.from !== 'brigade' ? { ...one, isCut: true } : one))
 }
 
