@@ -133,8 +133,8 @@ have read (see the last bullet): athanor runs
 the check in a fresh Linux container, and caps how many runs go at once on the machine, so several
 sessions can check without breaking each other through files, ports or
 temporary folders. When athanor cannot run, start Docker if it is down, or leave the check to CI on a
-draft pull request. An agent never runs the whole check on the host; a person may, with
-`node scripts/check.mjs`. That runs neither `validate` nor any of the mod's tests.
+draft pull request. An agent never runs the check or a test on the host, a single file included; a person may run
+the check there with `node scripts/check.mjs`. That runs neither `validate` nor any of the mod's tests.
 
 athanor's configuration lives in the root `athanor.json`, saved as UTF-8 with
 no byte-order mark. The root `package.json` holds scripts only (`private: true`,
@@ -157,8 +157,8 @@ that counts. When that passes, it also runs `validate` and one short file of the
 tests, about 8 seconds in all, so a pass means that the mod loads (GRIM-544). It leaves out
 the rest of the mod's tests, which take minutes, and its last line says so. `fast` runs every test file except `tests/check-*`, in
 about a third of the time of `check`, and skips the check's rules, so a pass
-there is not a contract pass. Its saving comes from the subset: the same files
-run on the host with `node --test`. `validate` runs `claude plugin validate
+there is not a contract pass. Its saving comes from the subset, not from the container. A person may run the
+same files on the host with `node --test`. `validate` runs `claude plugin validate
 --strict` on the same three targets as CI, in a copy without `tests/`, at the same pinned Claude Code,
 which the image fetches when athanor builds it. `plugin-test` runs the mod's
 tests, `claude plugin test .`, with the same Claude Code. On Linux the case
@@ -204,9 +204,8 @@ such a package without asking when no one is at a terminal.
   free slot and building the image do not count. An athanor older than 0.2.0 refuses every command
   here, with "must be an array of strings" or with an unknown key
   `commands.check.base`, exit 125: install 0.6.0 or later, and leave the check to CI until you have. With Docker
-  down, start it and run again. If that fails, leave the check to CI. An agent may run one test file
-  on the host meanwhile, and says so in its report, with the reason in its own
-  words (no path, token or pasted error text).
+  down, start it and run again. If that fails, wait for Docker or leave the run to CI, for one test
+  file too.
   A hash mismatch in the image build, Claude Code's sha512, npm's or pip's, also exits
   125; it is not a Docker fault, so stop and tell the owner.
 - The cap on concurrent runs is athanor's machine setting `maxRuns`, 2 unless
@@ -570,11 +569,10 @@ pull request that touches `brigade/`, run it on Windows and say so in the pull
 request. Off Windows, say that the recording gate could not run there:
 
 ```bash
-claude plugin test .
 node scripts/record-brigade-stats.mts
 ```
 
-The first runs every `brigade/*.test.ts` and `brigade/*.test.tsx`
+The first, `claude plugin test .`, runs every `brigade/*.test.ts` and `brigade/*.test.tsx`
 under the engine's own plugin test runner, which drives each tool the way the
 model calls it. A test file that does not load fails it, as a failing test
 does. That runner gives a

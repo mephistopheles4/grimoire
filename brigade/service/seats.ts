@@ -213,7 +213,7 @@ export function openSeats({ folder, leads, reports, web, portSays = () => undefi
       }
       const nothing = () => answer({ presses: [] })
       const timer = setTimeout(nothing, LISTEN_MS)
-      // It keeps no process open: the service runs for as long as it listens, held call or not.
+      // This timer keeps no process open. The address that the service listens on does that, held call or not.
       timer.unref()
       signal.addEventListener('abort', nothing)
       seat.answerHeld = answer
