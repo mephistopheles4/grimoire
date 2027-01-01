@@ -7,11 +7,14 @@ Read [Run the check in a container](CONTRIBUTING.md#run-the-check-in-a-container
 first, for how to install athanor and when it is safe to run, then run the
 check with `athanor run check` by default.
 
-Avoid the host check, `node scripts/check.mjs`, and a host `node --test`. When you
-cannot run them in athanor (on Codex, ask to escalate the athanor call first), run
-them on the host and say so in your report, with the reason in your own words (no path,
-token or pasted error text). A hash mismatch in the image build, Claude Code's sha512,
-npm's or pip's, is not a reason to: stop and tell the owner.
+Never run the whole check, `node scripts/check.mjs`, or a whole test suite on the host.
+When athanor cannot run (on Codex, ask to escalate the athanor call first), start Docker if
+it is down and run again. If that fails, tell your lead or the owner, and leave the check to
+CI on a draft pull request. Two kinds of run may go on the host: one test file, and a run this
+repository asks for on Windows itself, such as the mod's tests (see
+[Tests](CONTRIBUTING.md#tests)). Say so in your report, with the reason in your own words (no
+path, token or pasted error text). A hash mismatch in the image build, Claude Code's sha512,
+npm's or pip's, is no reason for a host run: stop and tell the owner.
 
 A hook refuses `gh pr merge` from you: see
 [The agent guard](CONTRIBUTING.md#the-agent-guard).
