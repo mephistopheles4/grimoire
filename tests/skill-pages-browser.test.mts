@@ -585,6 +585,10 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   assert.equal(typeof state.tourAt, 'number');
   assert.equal(typeof state.tourLength, 'number');
 
+  // A card that takes the page back shows where the other one left it, though it stood elsewhere itself.
+  const moveAfter = await tab.js(`(() => { const host = window.__skillPageHost; host.onHydrateState({ ...host.getState(), move: 0 }, 'back'); return host.getState().move; })()`);
+  assert.equal(moveAfter, 0);
+
   // Hot reload updates title while keeping connection alive
   const fp = JSON.parse(readFileSync(EXAMPLE_FLIGHTPATH, 'utf8'));
   fp.title = `${fp.title} (Reloaded)`;
@@ -850,69 +854,6 @@ const countStatus = (tab: Tab) =>
   tab.js(`(() => { window.__changes = []; const dot = document.querySelector('.sp-hosted-status');
     new MutationObserver(() => window.__changes.push(dot.textContent)).observe(dot, { childList: true, characterData: true, subtree: true }); })()`);
 const answersIn = (tab: Tab) => tab.js(`JSON.stringify(window.__skillPageHost.getState().answers ?? [])`);
-
-test('a page open in two copies: the older one pauses and stays quiet, and Use it here takes the page back with what changed', IN_CHROME, async () => {
-  const { client, openedUrls } = await openServiceAndClient();
-  for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]]) {
-    await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
-    const url = openedUrls.at(-1)!;
-    const openTab = await getBrowser();
-    const first = await openTab(url, { apart: true });
-    cleanups.push(() => first.close());
-    await waitFor(async () => (await statusOf(first)) === 'Live');
-
-    const second = await openTab(url, { apart: true });
-    cleanups.push(() => second.close());
-    await waitFor(async () => (await statusOf(second)) === 'Live');
-    await waitFor(async () => (await statusOf(first)) === 'Open elsewhere', `${skill}: the older copy did not pause`);
-    assert.equal(await first.js(`[...document.body.children].filter(n => n.id !== 'sp-hosted-dock' && n.tagName !== 'SCRIPT').every(n => n.inert)`), true, `${skill}: the paused copy takes input`);
-
-    await countStatus(first);
-    await countStatus(second);
-    await staysQuiet([first, second], skill);
-
-    assert.equal(await pressByText(first, 'Use it here'), true);
-    await waitFor(async () => (await statusOf(first)) === 'Live');
-    await waitFor(async () => (await statusOf(second)) === 'Open elsewhere');
-    assert.equal(await first.js(`[...document.body.children].some(n => n.inert)`), false, `${skill}: the copy that came back still takes no input`);
-    assert.deepEqual([first.exceptions, second.exceptions], [[], []]);
-  }
-});
-
-test('contract answers follow the page from copy to copy, and a Reset in one holds in the other', IN_CHROME, async () => {
-  const { client, openedUrls } = await openServiceAndClient();
-  await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'browser' } });
-  const url = openedUrls.at(-1)!;
-  const openTab = await getBrowser();
-  const first = await openTab(url, { apart: true });
-  cleanups.push(() => first.close());
-  await waitFor(async () => (await statusOf(first)) === 'Live');
-  assert.equal(await pressByText(first, 'Agree'), true);
-  await waitFor(async () => (await answersIn(first)) !== '[]');
-  const ids = async (tab: Tab) => JSON.parse(await answersIn(tab)).map(([id]: [string]) => id).sort();
-  const given = await ids(first);
-
-  const second = await openTab(url, { apart: true });
-  cleanups.push(() => second.close());
-  await waitFor(async () => (await ids(second)).length > 0, 'the new copy has no answers');
-  assert.deepEqual(await ids(second), given);
-
-  // The answer is changed there, and then back.
-  await waitFor(async () => (await statusOf(first)) === 'Open elsewhere');
-  await second.js(`(() => { const field = [...document.querySelectorAll('input, textarea')].find(n => n.value === 'release-notes');
-    field.value = 'notes-changed-there'; field.dispatchEvent(new Event('input', { bubbles: true })); field.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await waitFor(async () => (await answersIn(second)).includes('notes-changed-there'), 'the changed answer was not taken');
-  await pressByText(first, 'Use it here');
-  await waitFor(async () => (await statusOf(first)) === 'Live');
-  await waitFor(async () => (await answersIn(first)).includes('notes-changed-there'), 'the copy that came back shows its old answer');
-
-  await waitFor(async () => (await statusOf(second)) === 'Open elsewhere');
-  await first.js(`document.querySelector('.reset').click()`);
-  await waitFor(async () => (await answersIn(first)) === '[]');
-  await pressByText(second, 'Use it here');
-  await waitFor(async () => (await statusOf(second)) === 'Live');
-  assert.equal(await answersIn(second), '[]', 'a Reset in one copy left the answers in the other');
-});
 
 test('Open in your browser: the icon moves the page and its answers to the default browser, and the copy it left goes quiet', IN_CHROME, async () => {
   const openTab = await getBrowser();
@@ -2616,8 +2557,6 @@ const isNow = (pane: Tab, status: string, what: string) => {
     throw new Error(`the card said ${said}: ${error.message}`, { cause: error });
   });
 };
-const elsewhereIn = (pane: Tab): Promise<string> => pane.iframeJs("document.querySelector('#sp-elsewhere-banner').textContent");
-const NOT_KEPT = 'Your last change here came too late and was not kept. NEXT: ';
 /** From here on the page keeps each of its saves, and `SAVED` settles when the service has answered them all. */
 const WATCH_SAVES = `(() => {
   const { saveState } = window.pageLink;
@@ -2737,261 +2676,71 @@ test('a press delayed past the reload acknowledgement keeps the destination pick
   assert.equal(await reopened.iframeJs(shows), picks);
 });
 
-/** Two cards of one page, of which the second has it. */
-async function twoCards(skill: keyof typeof CHANGES, path: string, holds?: AppHost['holds']) {
-  const { client } = await openServiceAndClient();
-  const openTab = await getBrowser();
-  const openAs = (card: string, more = {}) => client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app', ...more }, _meta: { 'claudecode/toolUseId': card } });
-  const opened = await openAs('card-1');
-  const { pageId } = opened.structuredContent;
-  const host = await openPaneHost(client, [opened]);
-  const cardOf = async (card: string) => {
-    const pane = await openTab(host.urlOf(0, { card }));
-    cleanups.push(() => pane.close());
-    return pane;
-  };
-  const first = await cardOf('card-1');
-  await waitFor(() => opsOf(host).includes('poll'), 'the first card asks for its commands');
-  if (holds) host.holds = holds;
-  await openAs('card-2', { pageId });
-  if (holds) await waitFor(() => opsOf(host).includes('ack'), 'the first card answers a command');
-  const second = await cardOf('card-2');
-  await isNow(second, 'Live', 'the second card is live');
-  if (!holds) await isNow(first, 'Open elsewhere', 'the first card pauses');
-  return { first, second, host, pageId };
-}
-
-// Holds page-link C43.
-test('in the app a change that was not saved is told until a later save holds it, also when the page is in the browser by then', IN_CHROME, async () => {
-  const [change, shows] = CHANGES.groundtrack;
-  const NOT_SAVED = 'Your last change here was not saved. NEXT: ';
-  const said = (pane: Tab) => pane.iframeJs(NOTICE);
-  const held = async (ops: string[]) => {
-    const cards = await twoCards('groundtrack', GROUNDTRACK_PATH);
-    const holds = Object.fromEntries(ops.map(op => [op, Promise.withResolvers<void>()]));
-    cards.host.holds = args => holds[args.op]?.promise;
-    await cards.second.iframeJs(change);
-    await waitFor(() => opsOf(cards.host).includes('state'), 'the save is on its way');
-    return { ...cards, holds };
-  };
-  const press = (pane: Tab, words: string) => pane.iframeJs(`[...document.querySelectorAll('button')].find(one => one.textContent.trim() === '${words}' && one.checkVisibility()).click()`);
-
-  // The live card.
-  const { second: live, host } = await twoCards('groundtrack', GROUNDTRACK_PATH);
-  for (const [answer, words] of [
-    [BLOCKED, NOT_SAVED],
-    [{ structuredContent: { ok: false, error: 'Too large.', next: 'Shorten it.' } }, 'Too large. NEXT: Shorten it.'],
-  ] as const) {
-    host.answers.state = answer;
-    await live.iframeJs(change);
-    await waitInCard(async () => (await said(live)).startsWith(words), 'the live card says that its change was not saved');
-    host.answers.state = undefined;
-    await live.iframeJs(change);
-    await waitInCard(async () => (await said(live)) === '', 'the words go once a save holds the change');
-  }
-
-  // A paused card with two saves to go, of which the first fails and the second, which holds both changes, is kept.
-  const late = await twoCards('groundtrack', GROUNDTRACK_PATH);
-  const saves = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  let asked = 0;
-  late.host.holds = args => (args.op === 'state' ? saves[asked++]?.promise : undefined);
-  await late.second.iframeJs(WATCH_SAVES);
-  for (const count of [1, 2]) {
-    await late.second.iframeJs(change);
-    await waitFor(async () => (await late.second.iframeJs('window.__saves.length')) === count, `change ${count} is with the app`);
-  }
-  await press(late.first, 'Use it here');
-  await isNow(late.first, 'Live', 'the first card has the page');
-  late.host.answers.state = BLOCKED;
-  saves[0].resolve();
-  assert.equal(await late.second.iframeJs('window.__saves[0]'), false);
-  assert.ok((await elsewhereIn(late.second)).includes(`${NOT_SAVED}Press Use it here`), 'the paused card says that its change was not saved');
-  late.host.answers.state = undefined;
-  saves[1].resolve();
-  assert.equal(await late.second.iframeJs('window.__saves[1]'), true);
-  assert.ok(!(await elsewhereIn(late.second)).includes(NOT_SAVED), 'the kept save holds both changes');
-
-  // A card that took the page back says it in its bar.
-  const back = await held(['state']);
-  await press(back.first, 'Use it here');
-  await isNow(back.second, 'Open elsewhere', 'the second card pauses');
-  await press(back.second, 'Use it here');
-  await isNow(back.second, 'Live', 'the second card has the page again');
-  back.holds.state.resolve();
-  await waitInCard(async () => (await said(back.second)).startsWith(NOT_KEPT), 'the card says that its change was not kept');
-  await back.second.iframeJs(change);
-  await waitInCard(async () => (await said(back.second)) === '', 'the words go once a save holds the change');
-
-  // The live card pops the page out while the change is on its way: the browser copy starts without it.
-  const out = await held(['state', 'popout']);
-  await press(out.first, 'Use it here');
-  await isNow(out.first, 'Live', 'the first card has the page');
-  const before = await out.first.iframeJs(shows);
-  await press(out.first, 'Open in browser');
-  await waitFor(() => opsOf(out.host).includes('popout'), 'the call is on its way');
-  out.holds.state.resolve();
-  await waitInCard(async () => (await elsewhereIn(out.second)).includes(NOT_KEPT), 'the change is not called kept');
-  assert.equal(await out.first.iframeJs(shows), before);
-  out.holds.popout.resolve();
-  await waitInCard(() => out.first.iframeJs("Boolean(document.getElementById('sp-popout-card')?.checkVisibility())"), 'the page is in the browser');
-
-  const gone = await held(['state']);
-  await press(gone.first, 'Use it here');
-  await isNow(gone.first, 'Live', 'the first card has the page');
-  await press(gone.first, 'Open in browser');
-  await waitInCard(() => gone.first.iframeJs("Boolean(document.getElementById('sp-popout-card')?.checkVisibility())"), 'the page is in the browser');
-  gone.holds.state.resolve();
-  await waitInCard(async () => (await elsewhereIn(gone.second)).includes(`${NOT_KEPT}Make the change again in the copy of this page in your browser.`), 'the paused card names the browser');
-});
-
 // Holds page-link C33.
-test('in the app a card that takes the page back stays live when the answer to an earlier call of it comes late', IN_CHROME, async () => {
-  const [ack, poll, init] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  let isAsked = false;
-  const { first, host } = await twoCards('groundtrack', GROUNDTRACK_PATH, args => {
-    if (args.op === 'ack') return ack.promise;
-    // The card heard that it is paused, and asks for its commands once more, now with no place of its own.
-    if (args.op === 'poll' && !args.view) return (isAsked = true, poll.promise);
-    return args.take ? init.promise : undefined;
-  });
-  ack.resolve();
-  await isNow(first, 'Open elsewhere', 'the first card pauses');
-  await waitFor(() => isAsked, 'the paused card asks once more');
-  await first.iframeJs(pressing('Use it here'));
-  await waitFor(() => host.hostCalls.some(call => call.arguments?.take), 'the press asks for the page');
-  await first.iframeJs(`void addEventListener('message', ({ data }) => { if (data?.result?.structuredContent?.elsewhere) window.__hasLateAnswer = true; })`);
-  poll.resolve();
-  await waitFor(() => first.iframeJs('window.__hasLateAnswer'), 'the late answer is in the card');
-  init.resolve();
-  await isNow(first, 'Live', 'the first card is live again');
-});
+// The real page on the real service. skill-page-bridge.test.mts holds the card's own half, with a made-up page.
+test('in the app one card of a page is live, a command runs in it alone, and Use it here moves the page with its answers', IN_CHROME, async () => {
+  const openTab = await getBrowser();
+  const [change, shows] = CHANGES['eagle-eye'];
+  for (const cards of [['card-1', 'card-2'], [undefined, undefined]]) {
+    const { client } = await openServiceAndClient();
+    const what = cards[0] ? 'with card ids' : 'without';
+    const openAs = (card: string | undefined, more = {}) => client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app', ...more }, ...(card ? { _meta: { 'claudecode/toolUseId': card } } : {}) });
+    const opened = await openAs(cards[0]);
+    const { pageId } = opened.structuredContent;
+    const host = await openPaneHost(client, [opened]);
+    const cardOf = async (card: string | undefined) => {
+      const pane = await openTab(host.urlOf(0, { card }));
+      cleanups.push(() => pane.close());
+      return pane;
+    };
+    const first = await cardOf(cards[0]);
+    await isNow(first, 'Live', `${what}: the first card is live`);
+    await waitFor(() => opsOf(host).includes('poll'), `${what}: the first card asks for its commands`);
+    if (cards[1]) await openAs(cards[1], { pageId });
+    const second = await cardOf(cards[1]);
+    await isNow(second, 'Live', `${what}: the second card is live`);
+    await isNow(first, 'Open elsewhere', `${what}: the first card pauses`);
+    assert.match(await first.iframeJs("document.querySelector('#sp-elsewhere-banner').textContent"), /open in another card of this chat/);
+    assert.equal(await first.iframeJs("[...document.body.children].filter(n => n.id !== 'sp-hosted-dock' && n.tagName !== 'SCRIPT').every(n => n.inert)"), true, `${what}: the paused card takes input`);
 
-for (const isOnItsWay of [false, true]) {
-  // Holds page-link C43.
-  test(`in the app a change that comes after a newer one in the other card${isOnItsWay ? ', itself still on its way,' : ''} is not kept, and its card says so`, IN_CHROME, async () => {
-    const [change, shows] = CHANGES.groundtrack;
-    const { first, second, host } = await twoCards('groundtrack', GROUNDTRACK_PATH);
-    const [late, newer] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-    const saves = () => host.hostCalls.filter(call => call.arguments?.op === 'state').map(call => call.arguments.view);
-    host.holds = args => (args.op !== 'state' ? undefined : args.view === saves()[0] ? late.promise : isOnItsWay ? newer.promise : undefined);
+    const act = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId, op: 'scroll', direction: 'bottom' } });
+    assert.equal(act.isError, undefined, JSON.stringify(act));
+
+    const data = { ...JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8')), title: 'A newer draft' };
+    await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', data, pageId, surface: 'mcp-app' } });
+    await waitFor(async () => (await second.iframeJs(TITLE)) === data.title, `${what}: the live card shows the newer draft`);
+    assert.notEqual(await first.iframeJs(TITLE), data.title);
+    const before = await second.iframeJs(shows);
     await second.iframeJs(change);
-    await waitFor(() => saves().length > 0, 'the late save is on its way');
-    await first.iframeJs(pressing('Use it here'));
-    await isNow(first, 'Live', 'the first card has the page');
-    await first.iframeJs(change);
-    await first.iframeJs(change);
-    const newest = await first.iframeJs(shows);
-    assert.notEqual(newest, await second.iframeJs(shows));
-    await waitFor(() => saves().some(view => view !== saves()[0]), 'the newer change is saved');
-    if (!isOnItsWay) await waitFor(() => host.trail.some(line => line.startsWith('< state') && line.includes('"ok":true')), 'the service has the newer change');
-    late.resolve();
-    await waitInCard(async () => (await elsewhereIn(second)).includes(NOT_KEPT), 'the paused card says that its change was not kept');
-    newer.resolve();
-    assert.equal(await first.iframeJs(shows), newest);
-    assert.equal(await statusIn(first), 'Live');
+    await waitFor(async () => (await second.iframeJs(shows)) !== before, `${what}: the change shows`);
+    const changed = await second.iframeJs(shows);
+    assert.equal(await first.iframeJs(pressing('Use it here')), true);
+    await isNow(first, 'Live', `${what}: the first card is live again`);
+    await isNow(second, 'Open elsewhere', `${what}: the second card pauses`);
+    // The save may still be on its way when the page moves, and then comes after it.
+    await waitFor(async () => (await first.iframeJs(shows)) === changed, `${what}: the page comes with its answers`);
+    assert.equal(await first.iframeJs('[...document.body.children].some(node => node.inert)'), false);
+    assert.equal(await first.iframeJs(TITLE), 'A newer draft', `${what}: the page came without its newer draft`);
+    const actAgain = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId, op: 'scroll', direction: 'top' } });
+    assert.equal(actAgain.isError, undefined, `${what}: the card that took the page back runs no command: ${JSON.stringify(actAgain)}`);
 
-    await second.iframeJs(pressing('Use it here'));
-    await isNow(second, 'Live', 'the second card has the page again');
-    await first.iframeJs(pressing('Use it here'));
-    await isNow(second, 'Open elsewhere', 'the second card pauses again');
-    assert.ok(!(await elsewhereIn(second)).includes(NOT_KEPT), 'the words are about the last time');
-  });
-}
+    if (cards[0]) {
+      const newest = await cardOf(cards[1]);
+      await isNow(newest, 'Live', 'the newest card that loads again takes the page');
+      const older = await cardOf(cards[0]);
+      await isNow(older, 'Open elsewhere', 'an older card that loads again does not');
+      assert.equal(await older.iframeJs(shows), changed, 'and shows the page as it is');
+      assert.equal(await statusIn(newest), 'Live');
+    }
+    assert.deepEqual([first.exceptions, second.exceptions], [[], []]);
+    const ran = ranOf(host);
+    assert.ok(ran.length >= 2, `${what}: the cards ran the commands`);
+    assert.deepEqual(ran, [...new Set(ran)], `${what}: one card alone ran each command`);
+    await client.ask('tools/call', { name: 'skill_page_close', arguments: { pageId } });
+  }
+});
 
 for (const [skill, path] of SKILL_PAGES) {
-  // Holds page-link C33.
-  test(`in the app one card of a page is live, a command runs in it alone, and Use it here moves the page with its answers: ${skill}`, IN_CHROME, async () => {
-    const openTab = await getBrowser();
-    const [change, shows] = CHANGES[skill];
-    for (const cards of [['card-1', 'card-2'], [undefined, undefined]]) {
-      const { client } = await openServiceAndClient();
-      const what = cards[0] ? 'with card ids' : 'without';
-      const openAs = (card: string | undefined, more = {}) => client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app', ...more }, ...(card ? { _meta: { 'claudecode/toolUseId': card } } : {}) });
-      const opened = await openAs(cards[0]);
-      const { pageId } = opened.structuredContent;
-      const host = await openPaneHost(client, [opened]);
-      const cardOf = async (card: string | undefined) => {
-        const pane = await openTab(host.urlOf(0, { card }));
-        cleanups.push(() => pane.close());
-        return pane;
-      };
-      const first = await cardOf(cards[0]);
-      await isNow(first, 'Live', `${what}: the first card is live`);
-      await waitFor(() => opsOf(host).includes('poll'), `${what}: the first card asks for its commands`);
-      if (cards[1]) await openAs(cards[1], { pageId });
-      const second = await cardOf(cards[1]);
-      await isNow(second, 'Live', `${what}: the second card is live`);
-      await isNow(first, 'Open elsewhere', `${what}: the first card pauses`);
-      assert.match(await first.iframeJs("document.querySelector('#sp-elsewhere-banner').textContent"), /open in another card of this chat/);
-      assert.equal(await first.iframeJs("[...document.body.children].filter(n => n.id !== 'sp-hosted-dock' && n.tagName !== 'SCRIPT').every(n => n.inert)"), true, `${what}: the paused card takes input`);
-
-      const act = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId, op: 'scroll', direction: 'bottom' } });
-      assert.equal(act.isError, undefined, JSON.stringify(act));
-
-      if (skill === 'eagle-eye') {
-        const data = { ...JSON.parse(readFileSync(path, 'utf8')), title: 'A newer draft' };
-        await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, data, pageId, surface: 'mcp-app' } });
-        await waitFor(async () => (await second.iframeJs(TITLE)) === data.title, `${what}: the live card shows the newer draft`);
-        assert.notEqual(await first.iframeJs(TITLE), data.title);
-      }
-      const before = await second.iframeJs(shows);
-      await second.iframeJs(change);
-      await waitFor(async () => (await second.iframeJs(shows)) !== before, `${what}: the change shows`);
-      const changed = await second.iframeJs(shows);
-      assert.equal(await first.iframeJs(pressing('Use it here')), true);
-      await isNow(first, 'Live', `${what}: the first card is live again`);
-      await isNow(second, 'Open elsewhere', `${what}: the second card pauses`);
-      // The save may still be on its way when the page moves, and then comes after it.
-      await waitFor(async () => (await first.iframeJs(shows)) === changed, `${what}: the page comes with its answers`);
-      assert.equal(await first.iframeJs('[...document.body.children].some(node => node.inert)'), false);
-      if (skill === 'eagle-eye') assert.equal(await first.iframeJs(TITLE), 'A newer draft', `${what}: the page came without its newer draft`);
-      const actAgain = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId, op: 'scroll', direction: 'top' } });
-      assert.equal(actAgain.isError, undefined, `${what}: the card that took the page back runs no command: ${JSON.stringify(actAgain)}`);
-
-      if (cards[0]) {
-        const newest = await cardOf(cards[1]);
-        await isNow(newest, 'Live', 'the newest card that loads again takes the page');
-        const older = await cardOf(cards[0]);
-        await isNow(older, 'Open elsewhere', 'an older card that loads again does not');
-        assert.equal(await older.iframeJs(shows), changed, 'and shows the page as it is');
-        assert.equal(await statusIn(newest), 'Live');
-      }
-      assert.deepEqual([first.exceptions, second.exceptions], [[], []]);
-      const ran = ranOf(host);
-      assert.ok(ran.length >= 2, `${what}: the cards ran the commands`);
-      assert.deepEqual(ran, [...new Set(ran)], `${what}: one card alone ran each command`);
-      await client.ask('tools/call', { name: 'skill_page_close', arguments: { pageId } });
-    }
-  });
-
-  // Holds page-link C43.
-  test(`in the app an answer whose save is still on its way when the page moves to another card comes with it: ${skill}`, IN_CHROME, async () => {
-    const [change, shows] = CHANGES[skill];
-    const { first, second, host } = await twoCards(skill, path);
-    // Back again too: the card that takes the page then has saved before. How a card counts its saves is the same for every skill.
-    for (const [from, to] of skill === 'groundtrack' ? [[second, first], [first, second]] : [[second, first]]) {
-      const before = await to.iframeJs(shows);
-      const save = Promise.withResolvers<void>();
-      const asked = host.hostCalls.length;
-      host.holds = args => (args.op === 'state' ? save.promise : undefined);
-      await from.iframeJs(WATCH_SAVES);
-      await from.iframeJs(change);
-      await waitFor(() => opsOf(host).slice(asked).includes('state'), 'the save is on its way');
-      const changed = await from.iframeJs(shows);
-      assert.notEqual(changed, before);
-      await to.iframeJs(pressing('Use it here'));
-      await isNow(to, 'Live', 'the other card has the page');
-      assert.equal(await to.iframeJs(shows), before, 'the page moved before the save');
-      save.resolve();
-      await waitInCard(async () => (await to.iframeJs(shows)) === changed, 'the answer comes with the page');
-      const saved: boolean[] = await from.iframeJs(SAVED);
-      assert.ok(saved.length > 0 && saved.every(Boolean), `the card hears that its change is kept: ${saved}`);
-      await isNow(from, 'Open elsewhere', 'the card that had the page pauses');
-      assert.equal(await statusIn(to), 'Live');
-      assert.ok(!(await elsewhereIn(from)).includes(NOT_KEPT));
-    }
-  });
-
   // Holds page-link C34.
   test(`in the app a page that loads again sends and changes nothing, and says Sent to chat only for the answers that were sent: ${skill}`, IN_CHROME, async () => {
     const { client } = await openServiceAndClient();

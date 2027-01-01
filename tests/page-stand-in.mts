@@ -33,6 +33,7 @@ class Element {
   }
   get tagName() { return this.tag.toUpperCase(); }
   get id() { return this.getAttribute('id') ?? ''; }
+  set id(id: string) { this.setAttribute('id', id); }
   get firstChild() { return this.kids[0] ?? null; }
   get nextSibling() { return this.parent!.kids[this.parent!.kids.indexOf(this) + 1] ?? null; }
   get isConnected(): boolean { return this === this.page.body || (this.parent?.isConnected ?? false); }
@@ -43,6 +44,13 @@ class Element {
   setAttribute(name: string, value: unknown) { this.attributes.set(name, String(value)); }
   getAttribute(name: string) { return this.attributes.get(name) ?? null; }
   removeAttribute(name: string) { this.attributes.delete(name); }
+  hasAttribute(name: string) { return this.attributes.has(name); }
+  get className() { return this.getAttribute('class') ?? ''; }
+  set className(names: string) { this.setAttribute('class', names); }
+  get children() { return this.kids.filter(kid => kid.tag); }
+  appendChild(node: Element | Text) { this.insertBefore(node, null); return node; }
+  /** A press, as the element's own listeners hear it. */
+  click() { const event = { target: this, preventDefault() {} }; this.onclick?.(event); for (const act of this.listeners?.get('click') ?? []) act(event); }
   insertBefore(node: Element | Text, at?: Element | Text | null) {
     node.remove();
     this.kids.splice(at ? this.kids.indexOf(at) : this.kids.length, 0, node);
@@ -115,9 +123,9 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
   const window: any = {
     parent, addEventListener: listen, document: page, scrollX: 0, scrollY: 0, scrollTo(x: number, y: number) { window.scrollY = y; },
     // A width query reads `innerWidth`, which `resize` sets, and `isInstalled` says that it has a window of its own; any other query is false.
-    matchMedia: (query: string) => ({ get matches() { if (query === '(display-mode: standalone)') return isInstalled; const least = /min-width: (\d+)px/.exec(query); return least !== null && window.innerWidth >= Number(least[1]); } }), getSelection: () => ({ selectAllChildren() {} }), navigator: { platform: 'Win32' },
+    matchMedia: (query: string) => ({ get matches() { if (query === '(display-mode: standalone)') return isInstalled; const least = /min-width: (\d+)px/.exec(query); return least !== null && window.innerWidth >= Number(least[1]); }, addEventListener() {} }), getSelection: () => ({ selectAllChildren() {} }), navigator: { platform: 'Win32' },
     // URL is the browser's own WHATWG parser; the panel's link check reads an address with it (brigade-panel C29).
-    ResizeObserver: class { observe() {} }, innerHeight: 500, innerWidth: 800, TextEncoder, URL, getComputedStyle: () => ({ lineHeight: '19px' }),
+    ResizeObserver: class { observe() {} }, Event, dispatchEvent() {}, innerHeight: 500, innerWidth: 800, TextEncoder, URL, getComputedStyle: () => ({ lineHeight: '19px' }),
     setTimeout: (act: (...given: any[]) => unknown, ms: number, ...given: any[]) => { clock.timers.set(++clock.last, { act: () => act(...given), at: clock.now + ms }); return clock.last; },
     clearTimeout: (id: any) => clock.timers.delete(id),
     // A frame is a timer 16 ms on, on the same clock: the setup wizard's mic meter draws on frames (GRIM-386).
@@ -151,6 +159,7 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
   page.documentElement = new Element('html', page);
   page.body = new Element('body', page);
   page.activeElement = page.body;
+  page.querySelectorAll = (selectors: string) => page.body.querySelectorAll(selectors);
   page.getElementById = (id: any) => page.body.all().find((node: Element) => node.getAttribute('id') === id) ?? null;
   for (const id of [...roots, ...Object.keys(data)]) {
     const node = new Element('div', page);
