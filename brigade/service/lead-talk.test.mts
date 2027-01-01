@@ -46,7 +46,8 @@ function row(fields: object): string {
 }
 const write = (...rows: string[]) => appendFileSync(path, rows.join(''));
 const user = (content: unknown, more: object = HUMAN) => row({ type: 'user', message: { role: 'user', content }, ...more });
-const says = (...content: unknown[]) => row({ type: 'assistant', message: { role: 'assistant', content: content.map(one => (typeof one === 'string' ? { type: 'text', text: one } : one)) } });
+const answers = (content: unknown[], { model, ...more }: { model?: string; isApiErrorMessage?: boolean } = {}) => row({ type: 'assistant', message: { role: 'assistant', model, content: content.map(one => (typeof one === 'string' ? { type: 'text', text: one } : one)) }, ...more });
+const says = (...content: unknown[]) => answers(content);
 const queued = (prompt: unknown, more: object = HUMAN) => row({ type: 'attachment', attachment: { type: 'queued_command', prompt, commandMode: 'prompt', ...more } });
 const rides = (...content: string[]) => row({ type: 'attachment', attachment: { type: 'hook_additional_context', content, hookName: 'tool.call', hookEvent: 'PostToolUse' } });
 
@@ -84,6 +85,15 @@ test('GRIM-869: the page gets what people and the lead wrote, and nothing else o
     queued('And the moon.'),
     user('From print mode.', { promptSource: 'sdk', turnOrigin: 'sdk' }),
     queued('Mid-step in print mode.', { rowSource: 'local' }),
+    // Kinds that no test chat had: what an editor puts beside the typed words, and the engine's own words in someone's place.
+    user([{ type: 'text', text: `<ide_opened_file>${SECRET}</ide_opened_file>` }, { type: 'text', text: 'Is <b>this</b> right?' }, { type: 'text', text: `<system-reminder>\n${SECRET}\n</system-reminder>\n` }]),
+    user(`<bash-stdout>${SECRET}</bash-stdout>`, { promptSource: 'sdk' }),
+    user('<command-name>/tide</command-name>', { promptSource: 'sdk' }),
+    queued(SECRET, { ...HUMAN, commandMode: 'bash' }),
+    user(SECRET, { ...AS_USER, isMeta: true }),
+    user('[voice] mic-muted', { ...AS_USER, isMeta: true }),
+    answers([SECRET], { model: '<synthetic>' }),
+    answers([SECRET], { model: '<synthetic>', isApiErrorMessage: true }),
     user(SECRET, { origin: { kind: 'plugin', name: 'other', asUser: true } }),
     user(SECRET, {}),
     says('Done.'),
@@ -97,6 +107,10 @@ test('GRIM-869: the page gets what people and the lead wrote, and nothing else o
     ['owner', 'And the moon.'],
     ['owner', 'From print mode.'],
     ['owner', 'Mid-step in print mode.'],
+    ['owner', 'Is <b>this</b> right?'],
+    ['owner', '/tide'],
+    ['brigade', 'Voice: the microphone was muted.'],
+    ['brigade', "The lead's provider answered with an error."],
     ['brigade', 'Something else came into the chat.'],
     ['brigade', 'Something else came into the chat.'],
     ['lead', 'Done.'],
@@ -154,7 +168,7 @@ test("GRIM-869: what someone joined by phone pressed stands under their name, wi
 test('GRIM-869: a branch that was rewound is gone, the one over a compaction is not, and context on a parallel call stays', async t => {
   write(user('One.'), says('First answer.'));
   const fork = last;
-  write(user('Rewound.'), says('Rewound answer.'));
+  write(user('Rewound.'), says('Rewound answer.'), rides(relayText('Heard: "Rewound too."')));
   last = fork;
   write(user('Two.'));
   const before = last;
@@ -203,6 +217,11 @@ test('GRIM-869: thirty at a time, then what is new, and the newest again for a m
     const again = await read(talk, ask);
     assert.deepEqual([texts(again), again.isWhole], [[30, 'm41', 'instead'], true]);
   }
+  // More than one page of new ones comes as the newest alone.
+  const seen = (await read(talk)).messages.at(-1)!.mark;
+  for (let n = 1; n <= 31; n++) write(says(`n${n}`));
+  const many = await read(talk, { after: seen });
+  assert.deepEqual([texts(many), many.isWhole], [[30, 'n2', 'n31'], true]);
   // Another service, or this one after a while, knows the same marks.
   assert.deepEqual(texts(await read(open(t), { before: second.messages[0]!.mark })), [10, 'm1', 'm10']);
 });
@@ -279,7 +298,7 @@ test('GRIM-869: a 200 MB record answers within the caps, and older asks go on fr
 
 // Holds brigade-service C208, brigade-service C209.
 test('GRIM-869: a row longer than one ask may read is let go, and the older ones come in the order of the file', async t => {
-  write(says('Before.'), user([{ type: 'tool_result', content: '#'.repeat(40 * 1024 * 1024) }], {}), says('After.'));
+  write(says('Before.'), user('#'.repeat(40 * 1024 * 1024)), says('After.'));
   const talk = open(t);
   const first = await read(talk);
   assert.deepEqual([plain(first.messages), first.hasOlder], [[['lead', 'After.']], true]);
@@ -295,4 +314,31 @@ test('GRIM-869: pages that ask together share one read', async t => {
   t.after(() => talk.close());
   await Promise.all([read(talk), read(talk), read(talk)]);
   assert.equal(bytes, statSync(path).size);
+});
+
+// Holds brigade-service C209.
+test('GRIM-869: a first ask reads no further up than its thirty messages need', async t => {
+  const MB = 1024 * 1024;
+  for (let n = 0; n < 3; n++) write(user([{ type: 'tool_result', content: '#'.repeat(MB) }], {}));
+  for (let n = 0; n < 30; n++) write(says(`m${n}`));
+  let bytes = 0;
+  const talk = openLeadTalk({ config, noted: what => void noted.push(what), statusMs: 0, onRead: size => void (bytes += size) });
+  t.after(() => talk.close());
+  assert.equal((await read(talk)).messages.length, 30);
+  assert.equal(bytes, MB);
+});
+
+// Holds brigade-service C209.
+test('GRIM-869: what was read leaves memory 5 minutes after the last ask', async t => {
+  write(says('One.'));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const talk = open(t);
+  const { mark } = (await read(talk)).messages[0]!;
+  const minutes = (n: number) => t.mock.timers.tick(n * 60_000);
+  minutes(4);
+  await read(talk);
+  minutes(4);
+  assert.equal(talk.textOf(LEAD, mark), 'One.', 'the second ask began the time again');
+  minutes(1);
+  assert.equal(talk.textOf(LEAD, mark), undefined);
 });

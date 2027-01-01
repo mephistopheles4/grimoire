@@ -587,7 +587,9 @@ test('GRIM-566: a line pressed in a browser goes into a Codex chat under the cod
   await other.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
   await other.ask('tools/call', { name: 'panel_open_browser', arguments: {}, _meta: { 'antigravity.google/conversation_id': B } });
   const page = await signIn();
-  assert.equal((await page.snapshot({ lead: A })).linePrefix, undefined, 'the service adds it for a page in a browser');
+  const ofCodex = await page.snapshot({ lead: A });
+  assert.equal(ofCodex.linePrefix, undefined, 'the service adds it for a page in a browser');
+  assert.ok(!('canReadLead' in ofCodex), 'only a Claude Code lead has a chat that the page can open');
   assert.equal((await page.call('panel_lead_messages', { lead: A })).refused, `Refused: ${PANEL_REFUSALS.unreadLead}.`);
   const pressed = page.call('panel_send_line', { lead: A, line: 'Merge PR #7 in o/r.' });
   const { wake } = (await lead.press('panel_next_wake')).structuredContent;

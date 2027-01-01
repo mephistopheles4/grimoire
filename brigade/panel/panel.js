@@ -40,7 +40,7 @@
     openCards: new Set(), openEntries: new Set(), dismissed: new Set(), dismissing: { calls: 0, after: 0 }, chosen: {},
     question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
     loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [], written: new Map(), bodies: new Map(),
-    // The member whose chat is open, what the owner has typed to each, and the highest message drawn of each (DESIGN.md M3, M5).
+    // The member whose chat is open, or `LEADS_CHAT`, what the owner has typed to each, and the highest message drawn of each (DESIGN.md M3, M5).
     // No lead tool reads them. They live in this page's memory alone, but for the open chat, whose member's id a browser's history has too (B8).
     chat: undefined, drafts: new Map(), drawnUpTo: new Map(),
     // The command that opens a member's terminal by hand, when no window opened, by the member's id. It holds a one-time ticket, so it lives here alone.
@@ -274,7 +274,7 @@
     const of = ui;
     const isOlder = its.wantsOlder === true;
     const mark = isOlder ? { before: its.messages[0]?.mark } : its.messages.length > 0 ? { after: its.messages.at(-1).mark } : {};
-    its.isAsking = true;
+    its.isAsking = its.isAsked = true;
     host.call('panel_lead_messages', { lead: snap.activeLead, ...mark }, true).then(({ data, hasEnded: isOver }) => {
       its.isAsking = false;
       if (of !== ui || hasEnded) return;
@@ -285,13 +285,15 @@
       if (isOlder && data && !data.isWhole) keepPlace();
       if (data) {
         const isNewest = data.isWhole || its.messages.length === 0;
+        // A record that could not be read says nothing of what is further up.
+        const isUnread = data.isLost && data.messages.length === 0;
         Object.assign(its, {
           isRead: true, isLost: data.isLost, state: data.state, since: data.since,
           messages: isNewest ? data.messages : isOlder ? [...data.messages, ...its.messages] : [...its.messages, ...data.messages],
-          ...((isNewest || isOlder) && { hasOlder: data.hasOlder }),
+          ...((isNewest || isOlder) && !isUnread && { hasOlder: data.hasOlder }),
         });
       } else its.isLost = true;
-      if (isOlder && !isMore) speak(data ? `${data.messages.length} older messages` : LEAD_UNREAD);
+      if (isOlder && !isMore) speak(data && !data.isLost ? `${data.messages.length} older messages` : LEAD_UNREAD);
       render();
       if (isMore || its.wantsOlder) followLead();
       else leadTimer = setTimeout(followLead, AGAIN);
@@ -453,7 +455,7 @@
       mark('over');
     }
     readWritten();
-    if (!ui.talk.isRead) followLead();
+    if (!ui.talk.isAsked) followLead();
     if (!canWake()) stopWakes();
     else if (!wakeLoopOn) void runWakes();
   }
@@ -1553,7 +1555,7 @@
 
   const UNSURE = 'may not have been read: its turn broke off';
 
-  /** Opens a member's chat. The messages drawn before mark where the new ones begin (M3). */
+  /** Opens a member's chat, or the lead's. The messages drawn before mark where the new ones begin (M3). */
   function openChatOf(id, isFocused = true) {
     ui.chat = id;
     ui.chatFrom = ui.drawnUpTo.get(id);
@@ -1602,7 +1604,7 @@
     });
   }
 
-  /** A message's text as its Markdown says (M3). One that cannot be read is drawn as it was typed. It is read once, as the page draws at each key in the box. */
+  /** A message's text as its Markdown says (M3). With no member it is the lead's chat's, and `n` its mark. One that cannot be read is drawn as it was typed. It is read once, as the page draws at each key in the box. */
   function body(member, n, text) {
     const id = `${member} ${n}`;
     const known = ui.bodies.get(id);
@@ -1741,14 +1743,14 @@
         noteAt(place)));
   }
 
-  const LEAD_UNREAD = "The conversation can't be read now. Look in the lead's chat.";
+  const LEAD_UNREAD = "The conversation can't be read now. Look in Claude Code.";
   const LEAD_STATES = { idle: 'idle', working: 'working', waiting: 'waits for an answer' };
 
   /** One message of the lead's chat: its own in plain type, a person's on a fill at the right, and Brigade's as one dim line in the middle. */
   function leadMessage({ mark, at, from, name, text, isCut }) {
     const time = at === undefined ? '' : when(at);
     if (from === 'brigade') return h('li', { key: mark, class: 'came small soft any' }, text, time && ` · ${time}`);
-    const said = [body(undefined, mark, text), isCut && h('p', { class: 'small soft' }, "Cut here. The rest is in the lead's chat.")];
+    const said = [body(undefined, mark, text), isCut && h('p', { class: 'small soft' }, "Cut here. The rest is in Claude Code.")];
     if (from === 'lead') return h('li', { key: mark }, h('p', { class: 'by' }, h('span', { class: 'strong' }, 'Lead'), h('span', { class: 'small soft' }, time)), said);
     return h('li', { key: mark, class: 'mine' },
       from === 'guest' && h('p', { class: 'by' }, h('span', { class: 'strong any' }, name)),
@@ -1785,7 +1787,7 @@
           h('span', { class: 'chat-now-label' }, 'Working'),
           since !== undefined && h('span', { class: 'chat-now-time' }, `· ${elapsedText(since, now)}`))),
       h('div', { key: 'box', class: 'chat-box' },
-        h('div', { key: 'over', class: 'writer over' }, h('p', { class: 'soft any' }, state === 'waiting' ? "The lead waits for an answer or a permission. Give it in the lead's chat." : 'To write to the lead, use its own chat.')),
+        h('div', { key: 'over', class: 'writer over' }, h('p', { class: 'soft any' }, state === 'waiting' ? "The lead waits for an answer or a permission. Give it in Claude Code." : 'To write to the lead, use its chat in Claude Code.')),
         noteAt(`chat ${LEADS_CHAT}`)));
   }
 
@@ -2336,7 +2338,7 @@
 
   const VIEWS = { sessions: ['Sessions', sessions], decisions: ['Decisions', decisions], pulls: ['Pull requests', pulls] };
   const ORDER = Object.keys(VIEWS);
-  // With a member's chat open, a page from 900 px shows Sessions beside it, and a narrower one shows the chat alone (W1a, M1).
+  // With a chat open, a member's or the lead's, a page from 900 px shows Sessions beside it, and a narrower one shows the chat alone (W1a, M1).
   const isShown = id => (isTalking() && medium.matches ? id === 'sessions' : wide.matches || ui.view === id || (medium.matches && (id === 'sessions' || (ui.view === 'sessions' && id === 'decisions'))));
 
   function go(view) {

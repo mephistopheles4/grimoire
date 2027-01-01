@@ -2984,8 +2984,8 @@ test("GRIM-869: Chat in the lead's bar opens its own chat, with each message und
   assert.deepEqual(asked(), [], 'a chat that is not open is not read');
   await press('Chat with the lead');
   assert.deepEqual(asked(), [{}]);
-  assert.match(seen(), new RegExp(`Leadidle.*You: Plan the tide tables\\.${AT_CLOCK}Lead${AT_CLOCK}Two sessions\\."Maya" on "Pixel 8".*Merge it\\.${AT_CLOCK}Brigade: tide-tables wrote · ${AT_CLOCK}Lead${AT_CLOCK}Long\\.Cut here\\. The rest is in the lead's chat\\.`));
-  assert.match(seen(), /To write to the lead, use its own chat\./);
+  assert.match(seen(), new RegExp(`Leadidle.*You: Plan the tide tables\\.${AT_CLOCK}Lead${AT_CLOCK}Two sessions\\."Maya" on "Pixel 8".*Merge it\\.${AT_CLOCK}Brigade: tide-tables wrote · ${AT_CLOCK}Lead${AT_CLOCK}Long\\.Cut here\\. The rest is in Claude Code\\.`));
+  assert.match(seen(), /To write to the lead, use its chat in Claude Code\./);
   assert.equal(root.querySelectorAll('textarea').length, 0);
   assert.equal(root.querySelectorAll('strong').length, 1, 'its Markdown is read');
   assert.equal(page.activeElement.id, 'chat-title');
@@ -3005,7 +3005,7 @@ test('GRIM-869: the page asks for what is new every 2.5 seconds, only while the 
   next = { messages: [told('b', 'Two.')], hasOlder: false, state: 'waiting' };
   await passed(2500);
   assert.deepEqual([asked(), shownOf(root)()], [[{}, { after: 'a' }], ['One.', 'Two.']]);
-  assert.match(seen(), /waits for an answer.*The lead waits for an answer or a permission\. Give it in the lead's chat\./);
+  assert.match(seen(), /waits for an answer.*The lead waits for an answer or a permission\. Give it in Claude Code\./);
   // What the owner rewound is gone.
   next = { messages: [told('a', 'One.'), told('c', 'Instead.')], hasOlder: false, isWhole: true, state: 'idle' };
   await passed(2500);
@@ -3043,12 +3043,51 @@ test('GRIM-869: a conversation that cannot be read says where to look, and keeps
   for (const one of [{ messages: [], hasOlder: false, isLost: true }, 'this call is not known']) {
     next = one;
     await passed(2500);
-    assert.match(seen(), /The conversation can't be read now\. Look in the lead's chat\./);
+    assert.match(seen(), /The conversation can't be read now\. Look in Claude Code\./);
     assert.deepEqual(shownOf(root)(), ['One.']);
     next = { messages: [], hasOlder: false };
     await passed(2500);
     assert.doesNotMatch(seen(), /can't be read/);
   }
+});
+
+// Holds brigade-panel C255.
+test('GRIM-869: when older messages cannot be read, Show older stays and the page says why', async () => {
+  let isBroken = true;
+  const { root, press, passed, seen, find, page } = await withLeadChat(({ before, after }) => (
+    before === undefined ? { messages: after === undefined ? [told('b', 'Two.')] : [], hasOlder: true }
+    : isBroken ? { messages: [], hasOlder: false, isLost: true } : { messages: [told('a', 'One.')], hasOlder: false }));
+  await press('Chat with the lead');
+  await press('Show older');
+  await passed(50);
+  assert.match(page.getElementById('live').textContent, /The conversation can't be read now\. Look in Claude Code\./);
+  isBroken = false;
+  await passed(2500);
+  assert.doesNotMatch(seen(), /can't be read/);
+  await press('Show older');
+  assert.deepEqual([shownOf(root)(), find('Show older')], [['One.', 'Two.'], undefined]);
+});
+
+// Holds brigade-panel C253.
+test('GRIM-869: a refused first read is asked for again every 2.5 seconds, and no faster', async () => {
+  const { press, passed, asked } = await withLeadChat(() => 'this call is not known');
+  await press('Chat with the lead');
+  await passed(10_000);
+  assert.ok(asked().length >= 4 && asked().length <= 5, `${asked().length} asks`);
+});
+
+// Holds brigade-panel C250, brigade-panel C256.
+test("GRIM-869: Back and Forward close and open the lead's chat on a narrow page, and Esc closes it on a wide one", async () => {
+  const { root, resize, press, keyDown, trail, page } = await withLeadChat(() => ({ messages: [told('a', 'From the lead.')], hasOlder: false }));
+  const isOpen = () => root.querySelectorAll('.chat').length === 1;
+  await press('Chat with the lead');
+  await trail.go(-1);
+  assert.equal(isOpen(), false);
+  await trail.go(1);
+  assert.equal(isOpen(), true);
+  await resize(1200);
+  await keyDown('Escape');
+  assert.deepEqual([isOpen(), page.activeElement.id], [false, 'lead-chat-open']);
 });
 
 // Holds brigade-panel C256.
@@ -4205,7 +4244,7 @@ async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: numbe
     const measured: Record<number, unknown> = {};
     const given = widths.map(() => snapshot);
     // As the service does, it gives the messages from the one asked for on.
-    const answerOf = (snapshot: Snapshot, { from = 0, before }: { from?: number; before?: string } = {}) => (before !== undefined ? { messages: snapshot.older } : snapshot.messages ? { ...snapshot, messages: snapshot.messages.filter(({ n }) => n >= from) } : snapshot);
+    const answerOf = (snapshot: Snapshot, { from = 0, before, after }: { from?: number; before?: string; after?: string } = {}) => (before !== undefined ? { messages: snapshot.older } : after !== undefined ? { messages: [] } : snapshot.messages ? { ...snapshot, messages: snapshot.messages.filter(({ n }) => n >= from) } : snapshot);
     const frames = widths.map(width => {
       const frame = document.createElement('iframe');
       // One over the other, as Chrome draws no frames for one that is out of sight.
@@ -4445,7 +4484,7 @@ test("GRIM-869: in Chrome the lead's chat opens at its newest message, and Show 
     await until(() => rows().length === 30);
     await rest();
     // At 300 px the button makes the bar's second line fold.
-    const isSameBar = innerWidth < 420 || Math.abs(bar.offsetHeight - height) <= 1;
+    const isSameBar = innerWidth < 420 ? 'folds' : Math.abs(bar.offsetHeight - height) <= 1;
     const box = document.querySelector('.chat-view') ?? document.scrollingElement!;
     const isAtEnd = box.scrollHeight - box.clientHeight - box.scrollTop < 8;
     box.scrollTop = 0;
@@ -4457,7 +4496,7 @@ test("GRIM-869: in Chrome the lead's chat opens at its newest message, and Show 
     await rest();
     return { isSameBar, isAtEnd, isKept: Math.abs(top.getBoundingClientRect().top - before) <= 1, isOver: document.scrollingElement!.scrollWidth > innerWidth };
   });
-  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { isSameBar: true, isAtEnd: true, isKept: true, isOver: false }])));
+  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { isSameBar: width < 420 ? 'folds' : true, isAtEnd: true, isKept: true, isOver: false }])));
 });
 
 // --- the panel's motion and its scroll bar (GRIM-586, X6 and F7a): each needs a real layout ---

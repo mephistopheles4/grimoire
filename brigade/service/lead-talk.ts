@@ -114,13 +114,16 @@ function delivery(given: string): Said[] | undefined {
   return text.startsWith('[brigade] ') || text.startsWith('Brigade (plugin note): ') ? wake(text) : undefined
 }
 
+/** A block that an editor or the engine puts beside what a person typed: the open file's path, the selected lines, a reminder. */
+const BESIDE = /^\s*<(ide_[a-z_]+|system-reminder)>[\s\S]*<\/\1>\s*$/
+
 /** The text of a message's content, with a word for each picture and file. Undefined for a tool's result. */
-function textOf(content: unknown): string | undefined {
+function contentText(content: unknown): string | undefined {
   if (typeof content === 'string') return content
   if (!Array.isArray(content)) return undefined
   const blocks = content.map(fieldsOf)
   if (blocks.some(({ type }) => type === 'tool_result')) return undefined
-  return blocks.flatMap(({ type, text }) => (type === 'text' && typeof text === 'string' ? [text] : type === 'image' ? ['[image]'] : type === 'document' ? ['[file]'] : [])).join('\n')
+  return blocks.flatMap(({ type, text }) => (type === 'text' && typeof text === 'string' ? (BESIDE.test(text) ? [] : [text]) : type === 'image' ? ['[image]'] : type === 'document' ? ['[file]'] : [])).join('\n')
 }
 
 type Sorted = { said: Said[]; isKnown: boolean }
@@ -129,7 +132,7 @@ const known = (said: Said[]): Sorted => ({ said, isKnown: true })
 
 /** What came in the user's place, by where it came from. `isTyped`: with no `origin`, the kind is one that test chats proved to be typed text. */
 function byOrigin(content: unknown, given: unknown, isTyped: boolean): Sorted {
-  const text = textOf(content)
+  const text = contentText(content)
   if (text === undefined) return nothing
   const { kind, name, asUser } = fieldsOf(given)
   const isOurs = kind === 'plugin' && name === 'grimoire'
@@ -138,8 +141,8 @@ function byOrigin(content: unknown, given: unknown, isTyped: boolean): Sorted {
   if (kind === 'human' || (isOurs && asUser === true)) return known(person(text))
   if (isOurs) return known(wake(''))
   if (kind === 'peer' || kind === 'task-notification') return nothing
+  if (given === undefined && ENGINES_OWN.test(text) && !(isTyped && COMMAND.test(text))) return nothing
   if (given === undefined && isTyped) return known(person(text))
-  if (given === undefined && ENGINES_OWN.test(text)) return nothing
   return { said: [OTHER], isKnown: false }
 }
 
@@ -149,11 +152,14 @@ function letIn(row: Fields): Sorted {
   const { content } = fieldsOf(row.message)
   if (isSidechain === true || isCompactSummary === true || type === 'system') return nothing
   if (type === 'assistant') {
+    // The engine writes these in the lead's place. A provider's error can name an account.
+    if (row.isApiErrorMessage === true) return known([{ from: 'brigade', text: "The lead's provider answered with an error." }])
+    if (fieldsOf(row.message).model === '<synthetic>') return nothing
     const blocks = Array.isArray(content) ? content.map(fieldsOf) : []
     return known(blocks.flatMap(({ type: is, text }) => (is === 'text' && typeof text === 'string' && text.trim() !== '' ? [{ from: 'lead' as const, text }] : [])))
   }
   if (type === 'user') {
-    if (isMeta === true && fieldsOf(row.origin).name !== 'grimoire') return nothing
+    if (isMeta === true) return known(fieldsOf(row.origin).name === 'grimoire' ? (delivery(contentText(content) ?? '') ?? []) : [])
     return byOrigin(content, row.origin, row.promptSource === 'sdk')
   }
   if (type !== 'attachment') return { said: [], isKnown: false }
@@ -161,7 +167,7 @@ function letIn(row: Fields): Sorted {
   if (attached.type === 'hook_additional_context' && attached.hookName === 'tool.call' && Array.isArray(attached.content)) {
     return known(attached.content.flatMap(text => (typeof text === 'string' ? (delivery(text) ?? []) : [])))
   }
-  if (attached.type !== 'queued_command' || attached.isMeta === true || (attached.commandMode !== 'prompt' && attached.origin === undefined)) return nothing
+  if (attached.type !== 'queued_command' || attached.isMeta === true || attached.commandMode !== 'prompt') return nothing
   return byOrigin(attached.prompt, attached.origin, attached.rowSource === 'local')
 }
 
@@ -178,7 +184,7 @@ function cut(text: string): Pick<Talk, 'text' | 'isCut'> {
 /** What is known of one record: every row from `start` to `end`, in the order of the file. */
 class Talked {
   path: string
-  file: string
+  inode: number
   rows: Row[] = []
   start: number
   end: number
@@ -188,19 +194,16 @@ class Talked {
   /** Whether that row is longer than one ask may read, so it is let go. */
   private isPartLost = false
   private isEndKnown = false
-  /** Whether a row of a known kind was ever seen, and whether the newest read had rows and none of a known kind. */
+  /** Whether a row of a known kind was ever seen. */
   private hasKnown = false
-  private isOdd = false
-  private chained: { messages: Talk[]; isWhole: boolean } | undefined
+  /** Whether the newest read had rows and none of a known kind. */
+  isOdd = false
+  private chained: { messages: Talk[]; isToStart: boolean } | undefined
 
-  constructor(path: string, file: string, size: number) {
+  constructor(path: string, inode: number, size: number) {
     this.path = path
-    this.file = file
+    this.inode = inode
     this.start = this.end = size
-  }
-
-  get isStrange() {
-    return this.isOdd
   }
 
   private parse(lines: readonly Buffer[]): Row[] {
@@ -294,18 +297,18 @@ class Talked {
     return this.start - this.partSize
   }
 
-  /** The conversation as far as it was read: the newest row's chain. `isWhole`: nothing further up belongs to it. */
-  chain(): { messages: Talk[]; isWhole: boolean } {
+  /** The conversation as far as it was read: the newest row's chain. `isToStart`: nothing further up belongs to it. */
+  chain(): { messages: Talk[]; isToStart: boolean } {
     if (this.chained) return this.chained
     const at = new Map(this.rows.map(({ uuid }, n) => [uuid, n]))
     const on = new Set<number>()
     let n = this.rows.findLastIndex(({ isSide }) => !isSide)
-    let isWhole = this.unread === 0
+    let isToStart = this.unread === 0
     while (n >= 0) {
       on.add(n)
       const { parent } = this.rows[n]!
       if (parent === undefined) {
-        isWhole = true
+        isToStart = true
         break
       }
       const next = at.get(parent)
@@ -329,7 +332,7 @@ class Talked {
     }
     const beside = this.rows.flatMap((row, i) => (row.isAttached && row.messages.length > 0 && !row.isSide && !on.has(i) && ridesOn(row) ? [i] : []))
     for (const i of beside) on.add(i)
-    return (this.chained = { messages: this.rows.flatMap((row, i) => (on.has(i) ? row.messages : [])), isWhole })
+    return (this.chained = { messages: this.rows.flatMap((row, i) => (on.has(i) ? row.messages : [])), isToStart })
   }
 }
 
@@ -377,12 +380,12 @@ export function openLeadTalk({ config = ownConfig(), noted, statusMs = STATUS_MS
       const { size, ino } = await handle.stat()
       let left = MAX_READ
       let talked = one.talked
-      if (talked && (talked.path !== found.path || talked.file !== `${ino}` || size < talked.end || size - talked.end > MAX_READ)) talked = undefined
+      if (talked && (talked.path !== found.path || talked.inode !== ino || size < talked.end || size - talked.end > MAX_READ)) talked = undefined
       if (talked && size > talked.end) {
         left -= size - talked.end
         talked.takeNewer(await bytes(handle, talked.end, size))
       }
-      talked ??= new Talked(found.path, `${ino}`, size)
+      talked ??= new Talked(found.path, ino, size)
       one.talked = talked
       while (talked.unread > 0 && left > 0 && !isEnough(talked)) {
         const from = Math.max(0, talked.unread - Math.min(PIECE, left))
@@ -402,19 +405,19 @@ export function openLeadTalk({ config = ownConfig(), noted, statusMs = STATUS_MS
     try {
       const placeOf = (messages: readonly Talk[]) => messages.findIndex(({ mark }) => mark === (before ?? after))
       const talked = await readOn(one, session, row?.cwd ?? folder, now => {
-        const { messages, isWhole } = now.chain()
-        if (isWhole) return true
+        const { messages, isToStart } = now.chain()
+        if (isToStart) return true
         if (before !== undefined) return placeOf(messages) >= PAGE
         return messages.length >= PAGE || (after !== undefined && placeOf(messages) >= 0)
       })
-      const { messages, isWhole } = talked.chain()
+      const { messages, isToStart } = talked.chain()
       const place = placeOf(messages)
       const isAsked = before !== undefined || after !== undefined
       const isNewest = place < 0 || (before === undefined && messages.length - place - 1 > PAGE)
       const to = !isNewest && before !== undefined ? place : messages.length
       const from = isNewest || before !== undefined ? Math.max(0, to - PAGE) : place + 1
       one.isNoted = false
-      return { messages: messages.slice(from, to), hasOlder: from > 0 || !isWhole, ...its, ...(isNewest && isAsked && { isWhole: true as const }), ...(talked.isStrange && { isLost: true as const }) }
+      return { messages: messages.slice(from, to), hasOlder: from > 0 || !isToStart, ...its, ...(isNewest && isAsked && { isWhole: true as const }), ...(talked.isOdd && { isLost: true as const }) }
     } catch {
       one.talked = undefined
       if (!one.isNoted && isOpen) noted('lead chat unread')

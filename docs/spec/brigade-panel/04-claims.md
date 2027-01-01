@@ -117,7 +117,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C29.** A link opens only on a press, through the app, and only to an `https` address with no userinfo, port or IP host.
 
-**C105.** In Claude Desktop's Browser pane a press on a link has the service open its own copy of it in the default browser, only when the page's newest snapshot of that lead holds it as an `https` link, or the member's message that the page names holds it as a link; every other address is refused, and the page then shows it as text. The page says when it opened one, as Windows keeps the browser behind the app.
+**C105.** In Claude Desktop's Browser pane a press on a link has the service open its own copy of it in the default browser, only when the page's newest snapshot of that lead holds it as an `https` link, or the message that the page names, a member's or one of the lead's own chat, holds it as a link; every other address is refused, and the page then shows it as text. The page says when it opened one, as Windows keeps the browser behind the app.
 
 **C30.** A client that cannot show the panel, a member and a stranger get no panel, and a lead sees and steers its own members alone.
 
@@ -217,7 +217,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C254.** The chat opens with its newest 30 messages, and **Show older** brings 30 more over them. The message that was at the top stays where it was. A stretch of the record with no message in it is read past without another press.
 
-**C255.** When the record can't be read, or its new rows are of no kind that the service knows, the page says `The conversation can't be read now. Look in the lead's chat.` It keeps what it showed, and the line goes with the next good answer.
+**C255.** When the record can't be read, or its new rows are of no kind that the service knows, the page says `The conversation can't be read now. Look in Claude Code.` **Show older** stays. It keeps what it showed, and the line goes with the next good answer.
 
 **C256.** Below 900 px the lead's chat takes the page, and the way back is that of a member's chat. From 900 px it is the right-hand column, and a press on another session's row puts that member's chat in its place. The browser's Back and Forward go through it as through a member's chat.
 
