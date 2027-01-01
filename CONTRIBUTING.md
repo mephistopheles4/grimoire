@@ -311,7 +311,7 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.mjs" "t
 
 **The suite never reaches the network.** eagle-eye's edge audit is the one
 script in the tree that sends anything, apart from Incantation's installer, Brigade's `gh` calls,
-which the mod's tests answer with a fake, the Brigade service's own `gh` call, which its tests answer with a fake too, and the service's npm install (for the pinned Claude Code and Codex adapters and `brigade/deps/` runtime packages), which its tests answer with a registry on `127.0.0.1` or `GRIMOIRE_DEPS_DIR`. `tests/audit.test.mts` runs the audit
+which the mod's tests answer with a fake, the Brigade service's own `gh` call, which its tests answer with a fake too, and the service's npm install (for the pinned Claude Code and Codex adapters and `brigade/deps/` runtime packages), which its tests answer with a stand-in in their own process, a registry on `127.0.0.1` or `GRIMOIRE_DEPS_DIR`. `tests/audit.test.mts` runs the audit
 against a fake service bound to `127.0.0.1` inside the test process. It clears
 any real key from the child's environment first, so a key in your shell is
 never used. CI never calls the provider. A test that did would spend money and
@@ -490,14 +490,15 @@ It also imports `startService`, `ownPlace`, `isNewer`, `ownOptions`,
 against the harness in `brigade/service/stand-in.mts`, and reads the files the
 service keeps. It also calls `openMembers` directly, for the cases that need a fake clock or a look inside the service.
 `brigade/service/lead-inbox.test.mts`, beside it, calls the leads' inboxes directly, on a clock it moves.
-`brigade/service/acp-starts.test.mts`, `brigade/service/acp-turns.test.mts` and `brigade/service/acp-resumes.test.mts` start
-members on `brigade/service/fake-agent.mts`, an agent that speaks ACP, in the test's own process:
+`brigade/service/acp-starts.test.mts`, `brigade/service/acp-turns.test.mts`, `brigade/service/acp-resumes.test.mts` and
+`brigade/service/acp-installs.test.mts` start members on `brigade/service/fake-agent.mts`, an agent that speaks ACP, in the test's own process:
 `brigade/service/fake-machine.mts` stands in for the system's programs and for git, through the interfaces `Processes` and
 `Worktrees` that the service takes. A test of what the service itself decides belongs there: of a start or a stop in the
-first, of a turn in the second, of a resume or a restart of the service in the third.
+first, of a turn in the second, of a resume or a restart of the service in the third, of an install of an adapter in the
+fourth, where `brigade/service/fake-npm.mts` stands in for npm and its registry.
 `brigade/service/acp.test.mts` starts members on the same agent as a program, `brigade/service/fake-agent-program.mts`, in real
-worktrees of a checkout whose origin is a folder: a test of how a program starts or ends, of what it leaves behind or of git
-belongs there. All four share `brigade/service/acp-kit.mts`.
+worktrees of a checkout whose origin is a folder: a test of how a program starts or ends, of what it leaves behind, of git or of
+npm itself belongs there. All five share `brigade/service/acp-kit.mts`.
 They start Claude Code members too, on the same fake agent in place of the adapter, and call the service as the mod does.
 The checkout's checks are `brigade/start-run.ts`, which `brigade/tool-start-stop.test.ts` also runs, as its stand-in
 for the service, over the files and programs of its own world.

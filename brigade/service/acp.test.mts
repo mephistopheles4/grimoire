@@ -11,16 +11,14 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { acpHarnesses, antigravity, gitFolders } from './acp.ts';
+import { antigravity, gitFolders } from './acp.ts';
 import { leaveOutStarter } from './service-env.ts';
-import { DEFAULTS } from './names.ts';
-import { MEMBER_CODE_TOOLS } from '../start.ts';
 import { MARK, openRegistry } from './fake-registry.mts';
 import { adapterInstall } from './adapters.ts';
 import { npmCi } from './npm.ts';
-import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT, FIRST_LINES, INBOX_SAYS, KEPT, REFUSALS, RESTART_SAYS, refusalText, VOICE_ROOM_SAYS } from './words.ts';
+import { FAILED as FAILED_TEXT, REFUSALS as REFUSALS_TEXT, FIRST_LINES, INBOX_SAYS, KEPT, REFUSALS, RESTART_SAYS, refusalText } from './words.ts';
 import { runningAs } from './processes.ts';
-import { connect, endNoted, request, voiceListener, whyOf } from './stand-in.mts';
+import { connect, endNoted, request, whyOf } from './stand-in.mts';
 import { install, oneAtATime, takeBack } from './worktree.ts';
 import { emptyHooks, MEMBER_GIT, setGitHome, worktreeGitDir } from './member-git.ts';
 import { originRepository } from './checkout.ts';
@@ -31,8 +29,8 @@ import type { Args } from './members.ts';
 import type { Inputs } from '../start.ts';
 import type { DispatchRecord } from './files.ts';
 import type { Running } from './processes.ts';
-import { ADAPTER_INFO, AGENT, agy, asksVoice, at, becomes, claudeModes, claudeReady, claudeSetup, claudeTrust, codeToolMeta, CODEX_MODES, codexSetup, codexTrust, command, count, entry, folder, got, harnessesOf, heldByTest, home, INSTALLED_FIRST, keep, leadIdOf, LIMIT, logged, modes, NO_SKIP, offers, open, opened, OPTIONS, pipeAnswers, plan, prompts, readUntil, ready, recordOf, records, refusedAs, RESUMED, resumeOf, RESUMES, run, runClaude, seat, SECRET, seen, serve, setUp, statusOf, stoppedWorker, tempOf, trust, voiceCall, waitFor, WINDOWS, work } from './acp-kit.mts';
-import type { Client, FakeRan, Fields, Mcp, Runs } from './acp-kit.mts';
+import { ADAPTER_PACKAGE, adapterShip, agy, at, becomes, claudeReady, CODEX_MODES, codexSetup, codexTrust, command, entry, folder, FREE, got, harnessesOf, heldByTest, home, installed, INSTALLED_FIRST, installedVersion, keep, leadIdOf, LIMIT, logged, offers, open, OPTIONS, pipeAnswers, plan, prompts, readUntil, ready, recordOf, records, refusedAs, RESUMED, resumeOf, RESUMES, run, runClaude, seat, SECRET, seen, serve, setUp, stoppedWorker, TAKEN, tempOf, told, trust, waitFor, WINDOWS, work } from './acp-kit.mts';
+import type { Fields } from './acp-kit.mts';
 
 const strays: ChildProcess[] = [];
 const git = (where: string, ...args: string[]) => execFileSync('git', ['-C', where, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'maintenance.auto=false', ...args], { timeout: HANG_MS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -212,17 +210,14 @@ test('GRIM-524: git work on one repository runs one at a time, and on another do
   assert.deepEqual(seen, ['first in', 'other repository', 'first out', 'failing in', 'second in']);
 });
 
-// --- GRIM-358: a start that fails before any prompt takes its worktree back (brigade-service C72 to C74) ---
+// --- GRIM-358: a start that fails before any prompt takes its worktree back (brigade-service C72, C73; the rest is in ./acp-starts.test.mts) ---
 
 const OFFERS_FIRST = { offers: { efforts: { first: ['low'] } } };
-/** A start's whole answer, its next step included, which `run` cuts off. */
-const told = async (lead: Client, fields?: Fields): Promise<string> => (await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'fake', name: 'worker', folder, ...fields }) })).content[0].text;
+
 /** The reason the service log gives for what a failed start left. */
 const keptFor = () => readFileSync(join(at.folder, 'service.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(line => line.what === 'worktree kept').map(line => line.message);
 /** Whether the folder and the branch of a member's start are there. */
 const left = (name = 'worker') => [existsSync(join(folder, '.claude', 'worktrees', name)), git(folder, 'branch', '--list', `worktree-${name}`) !== ''];
-const FREE = /\nNEXT: .*Its worktree and branch were removed, so its name is free\.$/;
-const TAKEN = /\nNEXT: .*so give it another name\.$/;
 
 // Holds brigade-service C72.
 test('C72: a start refused for its model leaves no worktree and no branch, its name is free, and its member cannot be resumed, even once the name is used again', LIMIT, async () => {
@@ -249,15 +244,6 @@ test('C72: a start refused for its model leaves no worktree and no branch, its n
   const later = await connect(at, { folder });
   assert.match(await later.call('take_over', { member: id }), /^You are now the lead of worker/);
   assert.equal(await later.call('resume', { member: id }), refusedAs(REFUSALS_TEXT.resumeWorktree), 'after a restart too');
-});
-
-// Holds brigade-service C72.
-test('C72: a start whose agent nobody is signed in to keeps its own next step, and leaves nothing', LIMIT, async () => {
-  const lead = await ready({ errors: { 'session/new': { code: -32000, message: 'Authentication required' } } });
-  const refused = await told(lead);
-  assert.match(refused, /\nNEXT: Ask the owner to sign in to the harness, then start it again\. /);
-  assert.match(refused, FREE);
-  assert.deepEqual(left(), [false, false]);
 });
 
 for (const [what, leaves, why] of [
@@ -290,30 +276,6 @@ test('C73: a refused start keeps its worktree whole while a program still works 
   assert.ok(refused.includes(KEPT.held), refused);
   assert.deepEqual([...left(), git(recordOf().worktree, 'status', '--porcelain')], [true, true, '']);
   assert.deepEqual(readdirSync(join(folder, '.claude', 'worktrees')), ['worker'], 'nothing is left beside it');
-});
-
-// Holds brigade-service C74.
-test('C74: a start that fails once the Remote Control prompt was sent removes nothing', LIMIT, async t => {
-  const { lead } = await claudeReady(t, { remote: { exits: true } });
-  const refused = await told(lead, { harness: 'claude-code' });
-  assert.match(refused, TAKEN);
-  assert.equal(prompts().length, 1);
-  assert.deepEqual(left(), [true, true]);
-});
-
-// Holds brigade-service C74.
-test('C74: a start that a stop or the end of the service cut short removes nothing', LIMIT, async () => {
-  const lead = await ready({ hangs: 'session/new' });
-  const starting = told(lead);
-  await waitFor('it is opening', () => got('session/new').length === 1);
-  assert.match(await lead.call('stop', { member: 'worker' }), /worker is stopped/);
-  assert.match(await starting, TAKEN);
-  assert.deepEqual([...left(), isLocked()], [true, true, false]);
-
-  void run(lead, { name: 'late' }).catch(() => {});
-  await waitFor('the other is opening', () => got('session/new').length === 2);
-  await open.at(-1)!.close();
-  assert.deepEqual([...left('late'), isLocked('late')], [true, true, false]);
 });
 
 // --- GRIM-547: the service's git on a member's worktree names its git folder, with hooks and the monitor off (brigade-service C123) ---
@@ -537,69 +499,6 @@ test('claim 28: an agent\'s error text is in the service log, and in no answer, 
 });
 
 // --- Codex ---
-
-const inDouble = (path: string, level = 'trusted') => `[projects.${JSON.stringify(path)}]\ntrust_level = "${level}"\n`;
-
-// Holds brigade-service C13.
-test('claims 39 and 40: a Codex start passes only in a folder that Codex\'s settings name exactly and trust', LIMIT, async t => {
-  const { command } = codexSetup(t);
-  plan({ modes: CODEX_MODES });
-  await serve(harnessesOf({ codex: command }));
-  const lead = await connect(at, { folder });
-  const answers: string[] = [];
-  const start = async (name: string) => answers[answers.push(await run(lead, { harness: 'codex', name })) - 1];
-  const worktree = join(folder, '.claude', 'worktrees', 'old');
-  const sibling = `${folder}-x`;
-  for (const made of [worktree, sibling]) mkdirSync(made, { recursive: true });
-
-  const unread = /^Refused: folder: Codex's settings file is missing or in a form the service does not read, so no folder passes/;
-  const untrusted = /^Refused: folder: the owner has not trusted this exact folder in Codex/;
-  assert.match(await start('worker'), unread, 'no file');
-  const key = `[mcp_servers.x.env]\nKEY = "${SECRET}"\n`;
-  for (const [text, says] of [
-    // Text that is not TOML names no folder: a string left open, a table or a key given twice.
-    [`${entry(folder)}note = """\n`, unread],
-    [entry(folder) + inDouble(folder, 'untrusted'), unread],
-    [entry(folder, 'untrusted') + inDouble(folder), unread],
-    [`${entry(folder)}trust_level = "trusted"\n`, unread],
-    // A multi-line string that looks like an entry is a string: a literal one, as a Windows path holds backslashes.
-    [`note = '''\n${entry(folder)}'''\n`, untrusted],
-    ['', untrusted],
-    [entry(folder, 'untrusted'), untrusted],
-    [`[projects.'${folder}']\ntrust_level = true\n`, untrusted],
-    // Codex's adapter writes an entry for the worktree a member runs in.
-    [entry(work) + entry(sibling) + entry(worktree), untrusted],
-    [`[projects.'${folder}']\n[other]\ntrust_level = "trusted"\n`, untrusted],
-  ] satisfies [string, RegExp][]) {
-    codexTrust(key + text);
-    assert.match(await start('worker'), says, text);
-  }
-  assert.deepEqual([seen(), records(), existsSync(join(folder, '.claude', 'worktrees', 'worker')), existsSync(join(at.folder, 'tmp'))], [[], [], false, false]);
-  assert.equal(git(folder, 'log', '-1', '--format=%s', 'origin/trunk').trim(), 'old', 'nothing was fetched');
-
-  const given = WINDOWS ? folder.toUpperCase() : folder;
-  codexTrust(`${key}${entry(work)}[projects.'${given}'] # mine\r\ntrust_level = "trusted" # yes\r\n`);
-  assert.match(await start('single'), /^Started single/);
-  codexTrust(key + inDouble(folder));
-  assert.match(await start('double'), /^Started double/);
-  // TOML as Codex reads it: an escape in the name, and a multi-line string beside the entry.
-  codexTrust(`${key}note = '''\n[x]\n'''\n${inDouble(folder).replace(/(.)"\]/, (_, last) => `\\u00${last.charCodeAt(0).toString(16)}"]`)}`);
-  assert.match(await start('escaped'), /^Started escaped/);
-
-  // With another home, Codex reads the list there, and so does the service.
-  process.env.CODEX_HOME = join(work, 'codex-home');
-  t.after(() => delete process.env.CODEX_HOME);
-  mkdirSync(process.env.CODEX_HOME);
-  writeFileSync(join(process.env.CODEX_HOME, 'config.toml'), key + entry(folder, 'untrusted'));
-  assert.match(await start('worker'), untrusted);
-  writeFileSync(join(process.env.CODEX_HOME, 'config.toml'), key + entry(folder));
-  codexTrust('');
-  assert.match(await start('elsewhere'), /^Started elsewhere/);
-  assert.ok(seen().findLast(({ pid }) => pid).variables.includes('CODEX_HOME'));
-  const logs = readdirSync(at.folder).filter(file => file.endsWith('.log')).map(file => readFileSync(join(at.folder, file), 'utf8'));
-  assert.ok(!JSON.stringify([answers, records(), logs]).includes(SECRET));
-});
-
 test('GRIM-285 F6: on Windows a Codex installed with npm, found as codex.cmd, runs the codex.exe of its package for this processor', { ...LIMIT, skip: !WINDOWS && 'Windows only' }, async t => {
   const { command, codex } = codexSetup(t);
   const bin = dirname(codex);
@@ -832,9 +731,6 @@ test('GRIM-406: after a relaunch a member whose program is gone fails at once, a
   assert.deepEqual([recordOf().state, isRunning(stays.pid)], ['idle', true]);
 });
 
-/** The answer to a resume of a Claude Code member whose Remote Control started. */
-const RESUMED_REMOTE = /^Resumed worker: member [0-9a-f]{32}\. It is idle: send it a message to go on\. Remote Control started\.$/;
-
 test('brigade-service C183 (GRIM-741): a restart at the same version waits for the turn under way, and each held message goes out once under the next service', LIMIT, async t => {
   plan({ capabilities: RESUMES });
   // No shim is here, so only the service itself can start the next one.
@@ -1011,35 +907,6 @@ test('brigade-service C24: stop cancels a Claude Code member, ends its program a
   else await endNoted(seen().filter(({ pid }) => pid === helper));
 });
 
-test('an old record with a job id loads as ended with the fixed note, its worktree is unlocked, and no claude run is made for it', LIMIT, async t => {
-  const { lead, setup } = await claudeReady(t);
-  await runClaude(lead);
-  await becomes('idle');
-  await lead.call('stop', { member: 'worker' });
-  await open.at(-1)!.close();
-  // The worker's record as a background session's was kept, live: a job id and no session; and one with neither a session nor a program.
-  const { session, child, ...kept } = recordOf();
-  assert.ok(session && child);
-  const stale = Date.now() - 3 * 60 * 1000;
-  keep({ ...kept, state: 'working', job: 'ab12cd34', heartbeat: stale });
-  keep({ ...kept, id: 'b'.repeat(32), name: 'unnamed', worktree: join(folder, '.claude', 'worktrees', 'unnamed'), state: 'idle', heartbeat: stale });
-  git(folder, 'worktree', 'lock', '--reason', `grimoire-brigade member ${kept.id}`, kept.worktree);
-  assert.ok(isLocked());
-  setup.ran.length = 0;
-
-  await serve(setup.harnesses());
-  const again = await connect(at, { folder });
-  for (const name of ['worker', 'unnamed']) await becomes('failed', name);
-  assert.deepEqual(['worker', 'unnamed'].map(name => [recordOf(name).reason, recordOf(name).job]), [['beforeAcp', 'ab12cd34'], ['beforeAcp', undefined]]);
-  await waitFor('its worktree is unlocked', () => !isLocked());
-  await again.call('take_over', { member: 'worker' });
-  assert.equal((await statusOf(again)).reason, FAILED_TEXT.beforeAcp);
-  assert.equal(await resumeOf(again), refusedAs(REFUSALS_TEXT.resumeHarness));
-  // Nothing follows a service that has ended: its record stays as the load left it, and `claude` was never run.
-  await open.at(-1)!.close();
-  assert.deepEqual([recordOf().state, recordOf().reason, setup.ran], ['failed', 'beforeAcp', []]);
-});
-
 test('no file under brigade/ runs claude --bg or claude agents, only the stop of a member from before the move runs claude stop, and MEMBER_SETTINGS and permission_request are gone', () => {
   const brigade = new URL('../', import.meta.url);
   // The code that ships: tests and their fakes are left out.
@@ -1101,97 +968,14 @@ function upstream(file: string, text: string) {
   commit(folder, file);
 }
 
-test("a project's .mcp.json server that the owner has not approved for the folder is rejected in the session's settings, and no other server is touched", LIMIT, async t => {
-  const { lead } = await claudeReady(t);
-  const project = (entry: Mcp = {}) => writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [folder]: { hasTrustDialogAccepted: true, ...entry } } }));
-  const sessionOf = (name: string) => got('session/new').find(({ params }) => params.cwd.endsWith(name)).params;
-  const keptOff = (name: string) => sessionOf(name)._meta?.claudeCode?.options?.settings?.disabledMcpjsonServers;
-
-  // With no .mcp.json there is nothing to keep off.
-  assert.match(await runClaude(lead, { name: 'none' }), /^Started none/);
-  assert.deepEqual(sessionOf('none')._meta, NO_SKIP);
-
-  upstream('.mcp.json', `﻿${JSON.stringify({ mcpServers: { approved: { command: 'a' }, unapproved: { command: 'u' }, refused: { command: 'r' } } })}`);
-  project({ enabledMcpjsonServers: ['approved', 'refused'], disabledMcpjsonServers: ['refused'] });
-  assert.match(await runClaude(lead, { name: 'named' }), /^Started named/);
-  assert.deepEqual(keptOff('named'), ['unapproved', 'refused']);
-  assert.equal(sessionOf('named')._meta.claudeCode.options.allowDangerouslySkipPermissions, false);
-  assert.deepEqual(sessionOf('named').mcpServers.map(({ name }: any) => name), ['brigade'], "the service's own server, and none of the project's, is passed");
-
-  // All of them, by the owner's user settings, but the one the folder refused.
-  mkdirSync(join(home, '.claude'));
-  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ enableAllProjectMcpServers: true }));
-  assert.match(await runClaude(lead, { name: 'all' }), /^Started all/);
-  assert.deepEqual(keptOff('all'), ['refused']);
-
-  // Another folder's approval counts for nothing here.
-  rmSync(join(home, '.claude', 'settings.json'));
-  writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [folder]: { hasTrustDialogAccepted: true }, [join(work, 'elsewhere')]: { enableAllProjectMcpServers: true, enabledMcpjsonServers: ['approved'] } } }));
-  assert.match(await runClaude(lead, { name: 'other' }), /^Started other/);
-  assert.deepEqual(keptOff('other'), ['approved', 'unapproved', 'refused']);
-
-  // Servers written with no mcpServers around them count too, as Claude Code reads them.
-  upstream('.mcp.json', JSON.stringify({ bare: { command: 'b' } }));
-  assert.match(await runClaude(lead, { name: 'bare' }), /^Started bare/);
-  assert.deepEqual(keptOff('bare'), ['bare']);
-
-  // One that can't be read for its names fails the start: the service can't say which servers to keep off.
-  upstream('.mcp.json', '{ "mcpServers": ');
-  assert.match(await runClaude(lead, { name: 'broken' }), /^Refused: .*\.mcp\.json/);
-  assert.equal(recordOf('broken').state, 'failed');
-});
-
-// Holds brigade-service C151.
-test("a resumed Claude Code member runs the owner's claude again, with the start's settings, and starts Remote Control again", LIMIT, async t => {
-  // It starts in Bypass, and its resumed session is in the owner's default mode.
-  const planned = { capabilities: RESUMES, modes: claudeModes('bypassPermissions'), resumeModes: claudeModes() };
-  const { lead, setup } = await claudeReady(t, planned);
-  upstream('.mcp.json', JSON.stringify({ mcpServers: { unapproved: { command: 'u' } } }));
-  assert.match(await runClaude(lead), /^Started worker/);
-  await becomes('idle');
-  const viewOf = async () => (await lead.call('status')).split('\n').slice(1).map(line => JSON.parse(line)).find(view => view.name === 'worker');
-  const flags = (view: { remoteControl?: unknown; mode?: string }) => [view.remoteControl, view.mode?.startsWith('Bypass')];
-  assert.deepEqual(flags(await viewOf()), ['started', true]);
-  await lead.call('read', { member: 'worker' });
-  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
-  const before = prompts().length;
-
-  assert.match(await resumeOf(lead), RESUMED_REMOTE);
-  // Its session's own mode is the one status names: the first start's is gone.
-  assert.deepEqual(flags(await viewOf()), ['started', undefined]);
-  assert.equal(recordOf().state, 'idle');
-  const [opened] = got('session/resume');
-  assert.deepEqual(opened.params._meta, got('session/new')[0].params._meta);
-  assert.deepEqual(opened.params._meta.claudeCode.options.settings.disabledMcpjsonServers, ['unapproved']);
-  assert.deepEqual(
-    seen()
-      .filter(line => line.pid !== undefined)
-      .map(({ claude }) => claude),
-    [setup.claude, setup.claude],
-  );
-  assert.deepEqual(prompts().slice(before), ['/remote-control worker'], 'asked once, and no other prompt');
-
-  // A resume whose answer names Bypass is in Bypass, one whose answer names no mode keeps what status said before,
-  // and one that names another mode is not in Bypass.
-  for (const [resumeModes, isBypass] of [[claudeModes('bypassPermissions'), true], [null, true], [claudeModes('plan'), undefined]]) {
-    plan({ agentInfo: ADAPTER_INFO, ...planned, resumeModes });
-    assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
-    assert.match(await resumeOf(lead), RESUMED_REMOTE);
-    assert.deepEqual(flags(await viewOf()), ['started', isBypass], JSON.stringify(resumeModes));
-  }
-});
-
 // --- The plugin's own install of the adapter (brigade-service C16) ---
 
-const ADAPTER_PACKAGE = '@agentclientprotocol/claude-agent-acp';
-const CODEX_PACKAGE = '@agentclientprotocol/codex-acp';
-const installed = (harness = 'claude-code') => join(at.folder, 'adapters', harness);
 /**
  * A registry of the test's own that npm asks, with the adapter in it as a package whose dist/index.js runs the fake
- * agent, and an optional package beside it. `ship` writes the plugin's two files for an entry `publish` answered.
+ * agent, and an optional package beside it (`adapterShip` in ./acp-kit.mts).
  * The real npm installs from it; these settings keep it off the machine's npm settings and cache.
  */
-async function adapterRegistry(t: TestContext, harness = 'claude-code', adapterPackage = ADAPTER_PACKAGE) {
+async function adapterRegistry(t: TestContext) {
   const registry = await openRegistry(work);
   // npm fetches a package whose hash is not the lockfile's three times, then all over again, waiting between: about two
   // minutes before it fails. With no retry it fails at once.
@@ -1205,26 +989,11 @@ async function adapterRegistry(t: TestContext, harness = 'claude-code', adapterP
     Object.assign(process.env, before);
     await registry.close();
   });
-  const index = `process.argv.splice(2, 0, ${JSON.stringify(seat)});\nawait import(${JSON.stringify(pathToFileURL(AGENT).href)});\n`;
-  const optional = registry.publishFiles('fake-optional', '1.0.0', { 'index.js': '' });
-  const shipped = join(work, `adapters-${count}`);
-  const ship = (entry: ReturnType<typeof registry.publishFiles>) => {
-    const name = `grimoire-${harness}-adapter`;
-    const dependencies = { [adapterPackage]: entry.version };
-    const packages = {
-      '': { name, dependencies },
-      [`node_modules/${adapterPackage}`]: { ...entry, optionalDependencies: { 'fake-optional': '1.0.0' } },
-      'node_modules/fake-optional': { ...optional, optional: true },
-    };
-    mkdirSync(join(shipped, harness), { recursive: true });
-    writeFileSync(join(shipped, harness, 'adapter-package.json'), JSON.stringify({ name, private: true, dependencies }));
-    writeFileSync(join(shipped, harness, 'adapter-package-lock.json'), JSON.stringify({ name, lockfileVersion: 3, requires: true, packages }, null, 2));
-  };
-  const publish = (version: string, more?: { minimumCodexVersion: string }) => registry.publishFiles(adapterPackage, version, { 'dist/index.js': index }, { type: 'module', optionalDependencies: { 'fake-optional': '1.0.0' }, ...more });
+  const made = adapterShip(registry);
   // Each run of npm, by the folder it ran in.
   const runs: string[] = [];
   const ci = (...args: Parameters<typeof npmCi>) => (runs.push(args[0]), npmCi(...args));
-  return { registry, shipped, ship, publish, runs, ci };
+  return { registry, ...made, runs, ci };
 }
 
 /** The service log's lines of a failed install: how npm ended, and whether a hash did not match. */
@@ -1238,7 +1007,6 @@ const installLines = () =>
 
 /** Whether any install script ran anywhere in the service's data folder. */
 const scriptRan = () => readdirSync(at.folder, { recursive: true }).some(path => (path as string).endsWith(MARK));
-const installedVersion = () => JSON.parse(readFileSync(join(installed(), 'node_modules', ADAPTER_PACKAGE, 'package.json'), 'utf8')).version;
 
 // Holds brigade-service C16.
 test("with no agents[\"claude-code\"], the first start installs the plugin's lockfile with npm ci, runs it and says so; a later start installs nothing; a changed lockfile installs again", LIMIT, async t => {
@@ -1311,71 +1079,6 @@ test('an install that fails, or runs past its time, refuses with claudeInstall, 
   assert.equal(npm.runs.length, 3);
 });
 
-test('a new install goes in beside the old one and takes its place once whole; a failed one leaves the old one to its members', LIMIT, async t => {
-  const npm = await adapterRegistry(t);
-  npm.ship(npm.publish('0.117.1'));
-  const { lead } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci }, null);
-  assert.match(await runClaude(lead), /^Started worker/);
-  await becomes('idle');
-
-  npm.ship({ ...npm.publish('0.117.2'), integrity: `sha512-${Buffer.alloc(64).toString('base64')}` });
-  assert.equal(await runClaude(lead, { name: 'second' }), `Refused: ${REFUSALS.claudeInstall}.`);
-  assert.deepEqual([installedVersion(), existsSync(`${installed()}.new`), existsSync(`${installed()}.old`)], ['0.117.1', false, false]);
-  await lead.call('send', { member: 'worker', message: 'say still here' });
-  await readUntil(lead, 'still here');
-
-  // While the next one installs, the old one stays where it is.
-  npm.ship(npm.publish('0.117.3'));
-  let release!: (value?: unknown) => void;
-  npm.registry.held = new Promise(resolve => (release = resolve));
-  const third = runClaude(lead, { name: 'third' });
-  await waitFor('npm asks for the new package', () => npm.registry.asked.some(path => path!.endsWith('0.117.3.tgz')));
-  assert.equal(installedVersion(), '0.117.1');
-  release();
-  assert.ok((await third).includes(INSTALLED_FIRST));
-  assert.deepEqual([installedVersion(), existsSync(`${installed()}.new`), existsSync(`${installed()}.old`)], ['0.117.3', false, false]);
-});
-
-test('a start refused for its name, for a worktree that is there or for its depth runs no npm, and one that waited on an install is still refused for its name', LIMIT, async t => {
-  const npm = await adapterRegistry(t);
-  npm.ship(npm.publish('0.117.1'));
-  const setup = claudeSetup(t);
-  claudeTrust([folder]);
-  plan({ agentInfo: ADAPTER_INFO, modes: claudeModes() });
-  const harnesses = setup.harnesses(null, { adapters: npm.shipped, ci: npm.ci });
-  const claude = harnesses.get('claude-code')!;
-  const { prepare } = claude;
-  let prepares = 0;
-  claude!.prepare = input => (prepares++, prepare!(input));
-  await serve(harnesses, { ...DEFAULTS, maxDepth: 1 });
-  const lead = await connect(at, { folder });
-  assert.match(await runClaude(lead), /^Started worker/);
-  // A start that passed every check would install this one.
-  npm.ship(npm.publish('0.117.2'));
-  assert.match(await runClaude(lead), /^Refused: name: /);
-  mkdirSync(join(folder, '.claude', 'worktrees', 'there'), { recursive: true });
-  assert.match(await runClaude(lead, { name: 'there' }), /^Refused: name: /);
-  // The harness's own checks pass this one, and the service refuses it.
-  const member = await connect(at, { folder, member: recordOf().id });
-  assert.equal(await runClaude(member, { name: 'deeper' }), refusedAs(REFUSALS_TEXT.depth));
-  assert.equal(npm.runs.length, 1);
-  // This one passed every check, and installed the lockfile shipped since.
-  assert.match(await runClaude(lead, { name: 'second' }), /^Started second/);
-  assert.equal(npm.runs.length, 2);
-
-  // Two starts under one name wait on one install: the name is checked again once it is done.
-  npm.ship(npm.publish('0.117.3'));
-  let release!: (value?: unknown) => void;
-  npm.registry.held = new Promise(resolve => (release = resolve));
-  const both = [runClaude(lead, { name: 'third' }), runClaude(lead, { name: 'THIRD' })];
-  await waitFor('npm asks for the package', () => npm.registry.asked.some(path => path!.endsWith('0.117.3.tgz')));
-  await waitFor('both wait on the install', () => prepares === 4);
-  release();
-  const said = await Promise.all(both);
-  assert.deepEqual(said.map(text => (text.startsWith('Started ') ? 'started' : text)).sort(), [`Refused: ${REFUSALS.name}.`, 'started'].sort(), said.join(' | '));
-  assert.equal(npm.runs.length, 3);
-});
-
 test("the service's end stops an install under way, and leaves no half-made folder", LIMIT, async t => {
   const npm = await adapterRegistry(t);
   npm.ship(npm.publish('0.117.1'));
@@ -1390,201 +1093,6 @@ test("the service's end stops an install under way, and leaves no half-made fold
   await waitFor('npm was stopped', () => ends.length === 1);
   await waitFor('the half-made folder is gone', () => !existsSync(`${installed()}.new`));
   assert.deepEqual([ends, existsSync(installed()), existsSync(`${installed()}.new`)], [['stopped'], false, false]);
-});
-
-test("brigade-service C31: under the plugin's own install of the adapter, a Claude Code member's request for a member code tool of its own brigade server is allowed once at once, and a look-alike is held", LIMIT, async t => {
-  const call = { kind: 'other', title: 'Run it', rawInput: { file: 'a.ts' } };
-  const asked = (request: ReturnType<typeof codeToolMeta> | { name: string }) => ({ call, options: OPTIONS, request });
-  const allowed = MEMBER_CODE_TOOLS.map(tool => asked(codeToolMeta(`mcp__brigade__${tool}`)));
-  const held = [
-    // Another server's tool of the same name, and the same name from a server a repository or the owner configured.
-    asked(codeToolMeta('mcp__other__code_rename', { name: 'other', source: 'dynamic' })),
-    asked(codeToolMeta('mcp__brigade__code_rename', { name: 'brigade', source: 'project' })),
-    asked(codeToolMeta('mcp__brigade__code_rename', { name: 'brigade', source: 'user' })),
-    // The name with no server named, and a server whose name is not the tool name's.
-    asked(codeToolMeta('mcp__brigade__code_rename', null)),
-    asked(codeToolMeta('mcp__brigade__code_rename', { name: 'other', source: 'dynamic' })),
-    // A brigade tool that is not a code tool, and a longer name.
-    asked(codeToolMeta('mcp__brigade__start')),
-    asked(codeToolMeta('mcp__brigade__code_rename_extra')),
-    // The name only where the member's own text shapes it: the title, the input, or Antigravity's field.
-    { call: { ...call, title: 'mcp__brigade__code_rename' }, options: OPTIONS },
-    { call: { ...call, rawInput: { tool: 'mcp__brigade__code_rename' } }, options: OPTIONS },
-    asked({ name: 'mcp_brigade_code_rename' }),
-    // With no allow once to pick.
-    { call, options: OPTIONS.filter(option => option.kind !== 'allow_once'), request: codeToolMeta('mcp__brigade__code_rename') },
-  ];
-  const npm = await adapterRegistry(t);
-  npm.ship(npm.publish('0.117.1'));
-  const { lead } = await claudeReady(t, { asks: [...allowed, ...held] }, { adapters: npm.shipped, ci: npm.ci }, null);
-  const answers = () => seen().filter(message => message.id === 'p1' && message.result).map(message => message.result.outcome.optionId);
-  const ask = async (n: number) => {
-    await becomes('idle');
-    await lead.call('send', { member: 'worker', message: `ask ${n}` });
-  };
-
-  assert.match(await runClaude(lead), /^Started worker/);
-  for (const n of allowed.keys()) {
-    await ask(n);
-    // Nobody answers here, so a request that is held never gets its answer.
-    await waitFor(`ask ${n} is answered`, () => answers().length === n + 1);
-    assert.equal(answers().at(-1), 'yes');
-    assert.deepEqual([recordOf().request, recordOf().answered ?? []], [undefined, []]);
-  }
-  for (const n of held.keys()) {
-    const denied = prompts().filter(text => text.endsWith('Not now.')).length;
-    await ask(allowed.length + n);
-    await becomes('waiting');
-    assert.match(await lead.call('answer', { request: recordOf().request.id, decision: 'deny', reason: 'Not now.' }), /^Denied request/);
-    await waitFor(`held ${n} has its reason`, () => prompts().filter(text => text.endsWith('Not now.')).length === denied + 1);
-  }
-  assert.ok(!answers().slice(allowed.length).includes('yes'));
-});
-
-// Holds brigade-service C168, brigade-service C169.
-test("GRIM-623 claim 17: a Claude Code member in the voice room speaks with no permission request, and any other such call is denied and never held", LIMIT, async t => {
-  const asked = (request: ReturnType<typeof codeToolMeta>) => ({ call: voiceCall, options: OPTIONS, request });
-  const asks = {
-    sure: [asked(codeToolMeta('mcp__brigade__voice_room'))],
-    others: [asked(codeToolMeta('mcp__other__voice_room', { name: 'other', source: 'dynamic' })), asked(codeToolMeta('mcp__brigade__voice_room', { name: 'brigade', source: 'project' })), { call: { ...voiceCall, title: 'mcp__brigade__voice_room' }, options: OPTIONS }],
-  };
-  const npm = await adapterRegistry(t);
-  npm.ship(npm.publish('0.117.1'));
-  const { lead } = await claudeReady(t, { asks: [...asks.sure, ...asks.others] }, { adapters: npm.shipped, ci: npm.ci }, null);
-  await asksVoice(t, lead, 'claude-code', asks, true);
-});
-
-test("brigade-service C16: with no agents.codex, the first start installs the plugin's lockfile, leaves the optional packages out, runs it on the installed Codex and says so; a later start installs nothing", LIMIT, async t => {
-  const { codex } = codexSetup(t);
-  codexTrust(entry(folder));
-  plan({ modes: CODEX_MODES });
-  const npm = await adapterRegistry(t, 'codex', CODEX_PACKAGE);
-  npm.ship(npm.publish('2.17.0'));
-  await serve(acpHarnesses(DEFAULTS, at.folder, home, { adapters: npm.shipped, ci: npm.ci }));
-  const lead = await connect(at, { folder });
-
-  const said = await run(lead, { harness: 'codex' });
-  assert.ok(said.startsWith('Started worker: ') && said.includes(` ${INSTALLED_FIRST} `), said);
-  assert.deepEqual(npm.runs, [`${installed('codex')}.new`]);
-  assert.deepEqual([seen()[0].member, seen()[0].codex], [recordOf().id, codex], "the installed adapter's file ran, with the owner's Codex");
-  assert.ok(!existsSync(join(installed('codex'), 'node_modules', 'fake-optional')));
-  await becomes('idle');
-
-  const again = await run(lead, { harness: 'codex', name: 'second' });
-  assert.ok(again.startsWith('Started second: ') && !again.includes(INSTALLED_FIRST), again);
-  assert.equal(npm.runs.length, 1);
-
-  // A Codex member on the plugin's own adapter can be in the voice room (C169).
-  const listener = await voiceListener(home);
-  t.after(() => (rmSync(join(home, '.grimoire', 'incantation'), { recursive: true, force: true }), listener.close()));
-  assert.equal(await lead.call('voice_room', { do: 'invite', chat: 'worker', name: 'Chef' }), VOICE_ROOM_SAYS.in('Chef'));
-});
-
-type CodexState = { said?: string; exitCode?: number; asked?: string[] };
-/** A runner that answers `codex --version` with `state.said`, or fails with none. */
-const codexSays = (state: CodexState) => async (argv: string[]): Promise<FakeRan> => {
-  state.asked = argv;
-  if (state.said === undefined) throw new Error('spawn failed');
-  return { exitCode: state.exitCode ?? 0, stdout: state.said, isStdoutTruncated: false };
-};
-const TOO_OLD = 'Refused: harness: Codex is 0.165.9, and its adapter needs 0.166.0 or newer.';
-
-// Holds brigade-service C163.
-test('GRIM-616: a Codex older than the minimum in the package.json of the adapter the owner named is refused before anything is made, and any other starts', LIMIT, async t => {
-  const { codex } = codexSetup(t);
-  codexTrust(entry(folder));
-  plan({ modes: CODEX_MODES });
-  const adapter = join(seat, 'own', 'dist', 'index.js');
-  mkdirSync(dirname(adapter), { recursive: true });
-  writeFileSync(adapter, `process.argv.splice(2, 0, ${JSON.stringify(seat)});\nawait import(${JSON.stringify(pathToFileURL(AGENT).href)});\n`);
-  const needs = (minimumCodexVersion: unknown) => writeFileSync(join(seat, 'own', 'package.json'), JSON.stringify({ type: 'module', minimumCodexVersion }));
-  const state: CodexState = {};
-  await serve(acpHarnesses({ ...DEFAULTS, agents: { codex: [process.execPath, adapter] } }, at.folder, home, { runs: codexSays(state) as unknown as Runs }));
-  const lead = await connect(at, { folder });
-
-  needs('0.166.0');
-  state.said = 'codex-cli 0.165.9\n';
-  const { content } = await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'codex', name: 'old', folder }) });
-  assert.equal(content[0].text, `${TOO_OLD}\nNEXT: Ask the owner to update Codex to 0.166.0 or newer, then start it again.`);
-  assert.deepEqual(state.asked, [codex, '--version']);
-  assert.deepEqual([seen(), records(), existsSync(join(folder, '.claude', 'worktrees', 'old'))], [[], [], false]);
-
-  let count = 0;
-  const starts = async (why: string) => {
-    const name = `ok-${++count}`;
-    assert.ok((await run(lead, { harness: 'codex', name })).startsWith(`Started ${name}: `), why);
-    await lead.call('stop', { member: name });
-  };
-  for (const said of ['codex-cli 0.166.0\n', 'codex-cli 0.1000.0\n', 'codex-cli 1.0.0\n']) await starts((state.said = said));
-  // Its version is not known: what it says is in another form, is a source build's, or did not come.
-  for (const said of ['codex next\n', 'codex-cli 0.0.0\n', undefined]) await starts(`unknown: ${(state.said = said)}`);
-  state.said = 'codex-cli 0.165.9\n';
-  state.exitCode = 1;
-  await starts('it failed');
-  state.exitCode = 0;
-  for (const minimum of [undefined, 'latest', 166]) {
-    needs(minimum);
-    await starts(`minimum: ${minimum}`);
-  }
-});
-
-// Holds brigade-service C163.
-test("GRIM-616: the plugin's own adapter gives its minimum once it is installed, and an older Codex is refused with nothing started", LIMIT, async t => {
-  codexSetup(t);
-  codexTrust(entry(folder));
-  plan({ modes: CODEX_MODES });
-  const npm = await adapterRegistry(t, 'codex', CODEX_PACKAGE);
-  npm.ship(npm.publish('2.17.0', { minimumCodexVersion: '0.166.0' }));
-  const state = { said: 'codex-cli 0.165.9\n' };
-  await serve(acpHarnesses(DEFAULTS, at.folder, home, { adapters: npm.shipped, ci: npm.ci, runs: codexSays(state) as unknown as Runs }));
-  const lead = await connect(at, { folder });
-
-  assert.equal(await run(lead, { harness: 'codex' }), TOO_OLD);
-  assert.deepEqual([npm.runs.length, seen(), records()], [1, [], []]);
-  state.said = 'codex-cli 0.166.0\n';
-  assert.match(await run(lead, { harness: 'codex' }), /^Started worker: /);
-  assert.equal(npm.runs.length, 1);
-});
-
-// The attacker is a later change to a lockfile, which crosses the install boundary of "Code that runs".
-for (const [harness, adapterPackage, version] of [['claude-code', ADAPTER_PACKAGE, '0.117.1'], ['codex', CODEX_PACKAGE, '2.17.0']]) test(`brigade-service C16: the plugin's ${harness} lockfile pins every package to the registry by its sha512, with no link, git or file source and no install script`, () => {
-  const shipped = join(import.meta.dirname, '..', 'adapters', harness);
-  const manifest = JSON.parse(readFileSync(join(shipped, 'adapter-package.json'), 'utf8'));
-  const lock = JSON.parse(readFileSync(join(shipped, 'adapter-package-lock.json'), 'utf8'));
-  assert.deepEqual(manifest.dependencies, { [adapterPackage]: version });
-  assert.deepEqual(lock.packages[''].dependencies, manifest.dependencies);
-  const entries = Object.entries<{ integrity?: string; resolved?: string; link?: boolean; hasInstallScript?: boolean; version?: string }>(lock.packages).filter(([path]) => path !== '');
-  assert.ok(entries.length > 0 && entries.every(([path]) => path.startsWith('node_modules/')));
-  for (const [path, entry] of entries) {
-    assert.match(entry.integrity ?? '', /^sha512-[A-Za-z0-9+/]{86}==$/, path);
-    assert.ok(typeof entry.resolved === 'string' && entry.resolved.startsWith('https://registry.npmjs.org/'), path);
-    assert.ok(!entry.link && !entry.hasInstallScript, path);
-    assert.ok(!/^(git|file|link)[+:]/.test(entry.version ?? ''), path);
-  }
-  assert.equal(lock.packages[`node_modules/${adapterPackage}`].version, version);
-  assert.ok(Object.values(lock.packages[`node_modules/${adapterPackage}`].bin).includes('dist/index.js'), 'the file the service runs');
-  if (harness !== 'codex') return;
-  // The install leaves out what is optional: so the programs that Codex's own package brings, one a system, must be.
-  const programs = Object.keys(lock.packages['node_modules/@openai/codex'].optionalDependencies);
-  assert.ok(programs.length > 0);
-  for (const name of programs) assert.equal(lock.packages[`node_modules/${name}`].optional, true, name);
-});
-
-test('two starts at once run one install, and both wait for it', LIMIT, async t => {
-  const npm = await adapterRegistry(t);
-  npm.ship(npm.publish('0.117.1'));
-  let release!: (value?: unknown) => void;
-  npm.registry.held = new Promise(resolve => (release = resolve));
-  const { lead, setup } = await claudeReady(t, {}, { adapters: npm.shipped, ci: npm.ci }, null);
-  const both = Promise.all([runClaude(lead), runClaude(lead, { name: 'second' })]);
-  // Each has run claude --version, the check just before the install, and npm has asked for the package.
-  await waitFor('both starts are at the install', () => setup.ran.length === 2 && npm.registry.asked.some(path => path!.endsWith('.tgz')));
-  release();
-  const [first, second] = await both;
-  assert.ok(first.startsWith('Started worker: ') && second.startsWith('Started second: '), `${first}\n${second}`);
-  // Both waited for the one install, and each says so.
-  assert.ok(first.includes(` ${INSTALLED_FIRST} `) && second.includes(` ${INSTALLED_FIRST} `), `${first}\n${second}`);
-  assert.equal(npm.runs.length, 1);
 });
 
 const lockAsOwn = ({ id, worktree }: { id: string; worktree: string }) => git(folder, 'worktree', 'lock', '--reason', `grimoire-brigade member ${id}`, worktree);
