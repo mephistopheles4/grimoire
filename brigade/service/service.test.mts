@@ -1267,17 +1267,20 @@ test('GRIM-227: an older copy starts the newest installed copy\'s service, its o
   assert.equal(await served(checkout), '0.0.2');
 
   await endService(ownPlace(older, at), 'the shared service has ended');
-  writeFileSync(join(newest, 'brigade', 'service', 'main.ts'), 'process.exit(1)');
+  // It leaves a mark as it ends, so that an end told before then is seen.
+  const mark = join(at, 'ended');
+  writeFileSync(join(newest, 'brigade', 'service', 'main.ts'), `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(mark)}, ''); process.exit(1)`);
   // The same shim, which starts again at its next try and not after five seconds (GRIM-532). Each copy's service starts once:
   // the shim's later tries, while its own comes up, start no second one.
   // It writes the services it started and each launcher's end, in order, for the test to read. Both places come as arguments, not in its code.
   const shimAt = pathToFileURL(join(older, 'brigade', 'service', 'shim.ts')).href;
   const order = join(at, 'started.json');
-  const patient = "import { writeFileSync } from 'node:fs'; const [, shimAt, order] = process.argv; const { launch, runShim } = await import(shimAt); const said = []; const say = text => { said.push(text); writeFileSync(order, JSON.stringify(said)); }; await runShim({ startAgainMs: 0, launch: (place, main) => said.includes(main) || (say(main), launch(place, main).then(() => say('ended'))) }); process.exit(0);";
-  assert.equal(await served(older, ['--input-type=module', '-e', patient, shimAt, order]), '0.0.1');
+  const patient = "import { existsSync, writeFileSync } from 'node:fs'; const [, shimAt, order, mark] = process.argv; const { launch, runShim } = await import(shimAt); const said = []; const say = text => { said.push(text); writeFileSync(order, JSON.stringify(said)); }; await runShim({ startAgainMs: 0, launch: (place, main) => said.includes(main) || (say(main), launch(place, main).then(() => say(existsSync(mark) ? 'ended' : 'told too early'))) }); process.exit(0);";
+  assert.equal(await served(older, ['--input-type=module', '-e', patient, shimAt, order, mark]), '0.0.1');
   const main = (root: string) => realpathSync(join(root, 'brigade', 'service', 'main.ts'));
-  const [first, ended, second] = JSON.parse(readFileSync(order, 'utf8'));
-  assert.deepEqual([realpathSync(first), ended, realpathSync(second)], [main(newest), 'ended', main(older)], 'the newest copy\'s service first, then its own once that launcher has ended');
+  // The second launcher's end may be there too.
+  const said: string[] = JSON.parse(readFileSync(order, 'utf8'));
+  assert.deepEqual(said.slice(0, 3).concat(said.slice(3).filter(line => line !== 'ended')).map(line => (existsSync(line) ? realpathSync(line) : line)), [main(newest), 'ended', main(older)], 'the newest copy\'s service first, then its own once that launcher has ended');
 });
 
 // Holds brigade-service C71.
@@ -1466,14 +1469,14 @@ function standInClock() {
   return { clock, later };
 }
 
-/** Stands in for the service: it greets the shim, answers its one request, and ends when a newer copy asks, as the end of each test does. */
-function standInService(at: Place) {
+/** Stands in for the service: it greets the shim, answers its one request, and ends when a newer copy asks, as the end of each test does. One that is preparing says so and ends. */
+function standInService(at: Place, { isPreparing = false } = {}) {
   const service = net.createServer(socket => {
     socket.on('error', () => {});
     onLines(socket, line => {
       const message = JSON.parse(line);
-      if (message.brigade === 'hello') send(socket, { brigade: 'welcome', version: VERSION });
-      if (message.brigade === 'restart') service.close(), socket.end();
+      if (message.brigade === 'hello') send(socket, isPreparing ? { brigade: 'preparing' } : { brigade: 'welcome', version: VERSION });
+      if (isPreparing || message.brigade === 'restart') service.close(), socket.end();
       if (message.id !== undefined) send(socket, { jsonrpc: '2.0', id: message.id, result: {} });
     });
   });
@@ -1527,20 +1530,20 @@ test('GRIM-460: a shim whose Windows start hangs is answered before it starts a 
 });
 
 // Holds brigade-service C71. Each row has the launchers in turn, the last for all after it: the second in which it ends, and in
-// which its service answers, both from its start. Then the seconds at which the shim starts one.
+// which its service answers, both from its start. Then the seconds at which the shim starts one, and the one in which it gives up.
 const NEVER = Infinity;
-for (const [name, launchers, starts, isAnswered] of [
-  ['a launcher that ends late gives its service 5 seconds from then', [[6, 10]], [0], true],
-  ['a launcher that never ends is given 10 seconds, and the next one has the other 10', [[NEVER, NEVER], [3, 7]], [0, 10], true],
-  ['a launcher that ends at once with no service gets the next one after 5 seconds', [[0, NEVER], [0, 1]], [0, 5], true],
-  ['a launcher that ends after the next one started takes no time from that one', [[12, NEVER], [NEVER, NEVER]], [0, 10], false],
-  ['with no service at all the shim gives up after 20 seconds', [[0, NEVER]], [0, 5, 10, 15], false],
-] as [string, [number, number][], number[], boolean][]) {
+for (const [name, launchers, starts, givesUp, isPreparing] of [
+  ['a launcher that ends late gets the next one 5 seconds after its end', [[6, NEVER], [0, 1]], [0, 11]],
+  ['a launcher that never ends is given 10 seconds, and the next one has the other 10', [[NEVER, NEVER], [3, 7]], [0, 10]],
+  ['a launcher that ends after the next one started takes no time from that one', [[12, NEVER], [NEVER, NEVER]], [0, 10], 20],
+  ['with no service at all the shim gives up after 20 seconds', [[0, NEVER]], [0, 5, 10, 15], 20],
+  ['a service that ends while it is preparing gets a new launcher at once, and the shim 20 more seconds', [[1.05, 1], [0, NEVER]], [0, 1, 6, 11, 16], 21, true],
+] as [string, [number, number][], number[], number?, boolean?][]) {
   test(`GRIM-875: ${name}`, async () => {
     const at = place();
     const { clock, later } = standInClock();
     const from = clock.now();
-    const listen = standInService(at);
+    const listen = standInService(at, { isPreparing });
     const started: number[] = [];
     const launch = () => {
       const [ends, answersIn] = launchers[Math.min(started.length, launchers.length - 1)];
@@ -1550,8 +1553,8 @@ for (const [name, launchers, starts, isAnswered] of [
     };
     const { result, error } = await answerOf({ place: at, launch, clock });
     assert.deepEqual(started, starts);
-    assert.deepEqual([result, error?.message], isAnswered ? [{}, undefined] : [undefined, 'The Brigade service did not start.']);
-    if (!isAnswered) assert.equal(Math.floor((clock.now() - from) / 1000), 20);
+    assert.deepEqual([result, error?.message], givesUp ? [undefined, 'The Brigade service did not start.'] : [{}, undefined]);
+    if (givesUp) assert.equal(Math.floor((clock.now() - from) / 1000), givesUp);
   });
 }
 
