@@ -33,8 +33,9 @@ athanor run check
 ```
 
 That runs the check in a container, and it is the default on your own machine
-(see "Run the check in a container" below). Where `athanor` is not on your PATH,
-or produces no result, run the same check on the host:
+(see "Run the check in a container" below). When athanor cannot run, start Docker
+if it is down, or leave the check to CI on a draft pull request. An agent stops there.
+A person may run the same check on the host:
 
 ```bash
 node scripts/check.mjs
@@ -131,8 +132,9 @@ machine, athanor is the default way to run it, on a branch you wrote or
 have read (see the last bullet): athanor runs
 the check in a fresh Linux container, and caps how many runs go at once on the machine, so several
 sessions can check without breaking each other through files, ports or
-temporary folders. Where `athanor` is not on your PATH, or produces no result, run
-`node scripts/check.mjs` on the host instead. That runs neither `validate` nor any of the mod's tests.
+temporary folders. When athanor cannot run, start Docker if it is down, or leave the check to CI on a
+draft pull request. An agent never runs the whole check on the host; a person may, with
+`node scripts/check.mjs`. That runs neither `validate` nor any of the mod's tests.
 
 athanor's configuration lives in the root `athanor.json`, saved as UTF-8 with
 no byte-order mark. The root `package.json` holds scripts only (`private: true`,
@@ -178,7 +180,7 @@ under a minute. CI's `scan` decides when the two differ: see
 To install athanor, run `npm install -g @mephistopheles4/athanor`. Use 0.6.0 or
 later: this page describes its runs, and an older athanor runs with no network.
 This repository never depends on it. If `athanor` is not on your
-PATH, run `node scripts/check.mjs`. Never run athanor through `npx` or install
+PATH, install it, or leave the check to CI. Never run athanor through `npx` or install
 it without its scope: the npm package called `athanor` is someone else's, and npm runs
 such a package without asking when no one is at a terminal.
 
@@ -201,14 +203,15 @@ such a package without asking when no one is at a terminal.
   minutes in its container (`timeoutMinutes` in `athanor.json`); waiting for a
   free slot and building the image do not count. An athanor older than 0.2.0 refuses every command
   here, with "must be an array of strings" or with an unknown key
-  `commands.check.base`, exit 125: install 0.6.0 or later, and use the host check until you have. Run `node scripts/check.mjs` on the host,
-  and, if you are an agent, say so in your report, with the reason in your own
+  `commands.check.base`, exit 125: install 0.6.0 or later, and leave the check to CI until you have. With Docker
+  down, start it and run again. If that fails, leave the check to CI. An agent may run one test file
+  on the host meanwhile, and says so in its report, with the reason in its own
   words (no path, token or pasted error text).
   A hash mismatch in the image build, Claude Code's sha512, npm's or pip's, also exits
   125; it is not a Docker fault, so stop and tell the owner.
 - The cap on concurrent runs is athanor's machine setting `maxRuns`, 2 unless
   you change it. It caps athanor runs only: a run of `node scripts/check.mjs`
-  on the host, including the one after an athanor run with no result, is outside it.
+  on the host is outside it.
 - A run sends your tracked files, with uncommitted edits, and the history from
   the merge base with `origin/main` onward (commit messages and author names
   and emails too, and files deleted since), to
