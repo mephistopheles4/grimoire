@@ -14,6 +14,7 @@ import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,6 +23,7 @@ import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { recordsFolder } from '../dispatch.ts';
 import { NAME_REASONS, NOT_MAIN } from '../start.ts';
+import type { Clock } from './clock.ts';
 import { copyPrint, isNewer, newerCopy } from './copies.ts';
 import { DEFAULTS, isTestCopy, ownPlace, pipeAddress, readSettings, VERSION } from './names.ts';
 import { nodePorts, ownConfig } from './ports.ts';
@@ -34,6 +36,7 @@ import { createHmac } from 'node:crypto';
 import { keyOf, keyTagOf, nextRenewSecret, renewMessage, renewSecretOf } from '../pane-key.ts';
 import { checkout, connect, request, standIn, whyOf } from './stand-in.mts';
 import { TURNS_MS } from './members.ts';
+import { onLines, send } from './wire.ts';
 import { INBOX_SAYS, nextOf, REFUSALS, RESTART_SAYS } from './words.ts';
 import type { Place } from './names.ts';
 import type { StartFields } from './stand-in.mts';
@@ -1446,19 +1449,64 @@ test('GRIM-460: when Windows does not start the service, it starts as a plain ch
   }
 });
 
-// Holds brigade-service C111.
-test('GRIM-460: a shim whose Windows start hangs is answered before it starts a second launcher', ONLY_WINDOWS, async () => {
+// Holds brigade-service C111. No program runs here, and time moves only when the shim waits, so the limits of the shim and
+// the launcher race each other and never the computer (GRIM-875).
+test('GRIM-460: a shim whose Windows start hangs is answered before it starts a second launcher', async t => {
   const at = place();
   const input = new PassThrough();
   const output = new PassThrough();
-  const starts: ReturnType<typeof startApart>[] = [];
-  const launch = (to: Place, main: string) => starts.push(startApart({ main, ...to }, shellOf(HANGS)));
-  const served = runShim({ place: at, input, output, launch });
+  const events: string[] = [];
+
+  // Stands in for the service: it greets the shim, answers its one request, and ends when a newer copy asks, as the end of each test does.
+  const service = net.createServer(socket => {
+    socket.on('error', () => {});
+    onLines(socket, line => {
+      const message = JSON.parse(line);
+      if (message.brigade === 'hello') send(socket, { brigade: 'welcome', version: VERSION });
+      if (message.brigade === 'restart') service.close(), socket.end();
+      if (message.id !== undefined) send(socket, { jsonrpc: '2.0', id: message.id, result: {} });
+    });
+  });
+  t.after(() => input.end());
+  let now = Date.now();
+  /** What happens later: when, and what it does. All that is due is done before the shim tries again. */
+  const due: { at: number; act: () => unknown }[] = [];
+  const later = (ms: number, act: () => unknown) => due.push({ at: now + ms, act });
+  const shimsClock: Clock = {
+    now: () => now,
+    async sleep(ms, value) {
+      now += ms;
+      for (let next; (next = due.findIndex(({ at }) => at <= now)) >= 0; ) await due.splice(next, 1)[0].act();
+      return value!;
+    },
+  };
+
+  // Stands in for the programs: the shell never ends by itself, and the plain child is the service, which takes a second to start.
+  const run = ((program: string) => {
+    const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), unref() {}, kill: () => events.push('the shell is ended') });
+    if (program === 'shell') events.push('the shell hangs');
+    else {
+      events.push('the service starts as a plain child');
+      later(1000, () => new Promise<void>(done => service.listen(at.address, done)));
+    }
+    return child;
+  }) as unknown as typeof spawn;
+
+  const launchers: ReturnType<typeof startApart>[] = [];
+  const launch = (to: Place, main: string) => {
+    events.push('a launcher starts');
+    const clock: Clock = { now: () => now, sleep: (ms, value) => new Promise(done => later(ms, () => (done(value!), started))) };
+    const started = startApart({ main, ...to }, { platform: 'win32', shell: 'shell', clock, run });
+    launchers.push(started);
+  };
+
+  const served = runShim({ place: at, input, output, launch, clock: shimsClock });
   const answer = new Promise<string>(done => createInterface({ input: output }).once('line', done));
-  input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } } })}\n`);
-  assert.equal(JSON.parse(await answer).result?.serverInfo.version, VERSION);
-  assert.equal(starts.length, 1);
-  assert.deepEqual(await starts[0], { isApart: false, why: 'timeout' });
+  input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })}\n`);
+  assert.deepEqual(JSON.parse(await comes(answer, 'the answer to initialize')), { jsonrpc: '2.0', id: 1, result: {} });
+  assert.deepEqual(events, ['a launcher starts', 'the shell hangs', 'the shell is ended', 'the service starts as a plain child']);
+  assert.deepEqual(await launchers[0], { isApart: false, why: 'timeout' });
+  assert.deepEqual(fellBack(at), ['timeout']);
   input.end();
   await served;
 });
