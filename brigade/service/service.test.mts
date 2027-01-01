@@ -1267,16 +1267,20 @@ test('GRIM-227: an older copy starts the newest installed copy\'s service, its o
   assert.equal(await served(checkout), '0.0.2');
 
   await endService(ownPlace(older, at), 'the shared service has ended');
-  writeFileSync(join(newest, 'brigade', 'service', 'main.ts'), 'process.exit(1)');
+  // It leaves a mark as it ends, so that an end told before then is seen.
+  const mark = join(at, 'ended');
+  writeFileSync(join(newest, 'brigade', 'service', 'main.ts'), `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(mark)}, ''); process.exit(1)`);
   // The same shim, which starts again at its next try and not after five seconds (GRIM-532). Each copy's service starts once:
   // the shim's later tries, while its own comes up, start no second one.
-  // It writes the services it started, in order, for the test to read. Both places come as arguments, not in its code.
+  // It writes the services it started and each launcher's end, in order, for the test to read. Both places come as arguments, not in its code.
   const shimAt = pathToFileURL(join(older, 'brigade', 'service', 'shim.ts')).href;
   const order = join(at, 'started.json');
-  const patient = "import { writeFileSync } from 'node:fs'; const [, shimAt, order] = process.argv; const { launch, runShim } = await import(shimAt); const started = new Set(); await runShim({ startAgainMs: 0, launch: (place, main) => started.has(main) || (started.add(main), writeFileSync(order, JSON.stringify([...started])), launch(place, main)) }); process.exit(0);";
-  assert.equal(await served(older, ['--input-type=module', '-e', patient, shimAt, order]), '0.0.1');
+  const patient = "import { existsSync, writeFileSync } from 'node:fs'; const [, shimAt, order, mark] = process.argv; const { launch, runShim } = await import(shimAt); const said = []; const say = text => { said.push(text); writeFileSync(order, JSON.stringify(said)); }; await runShim({ startAgainMs: 0, launch: (place, main) => said.includes(main) || (say(main), launch(place, main).then(() => say(existsSync(mark) ? 'ended' : 'told too early'))) }); process.exit(0);";
+  assert.equal(await served(older, ['--input-type=module', '-e', patient, shimAt, order, mark]), '0.0.1');
   const main = (root: string) => realpathSync(join(root, 'brigade', 'service', 'main.ts'));
-  assert.deepEqual(JSON.parse(readFileSync(order, 'utf8')).map((started: string) => realpathSync(started)), [main(newest), main(older)], 'the newest copy\'s service first, then its own');
+  // The second launcher's end may be there too.
+  const said: string[] = JSON.parse(readFileSync(order, 'utf8'));
+  assert.deepEqual(said.slice(0, 3).concat(said.slice(3).filter(line => line !== 'ended')).map(line => (existsSync(line) ? realpathSync(line) : line)), [main(newest), 'ended', main(older)], 'the newest copy\'s service first, then its own once that launcher has ended');
 });
 
 // Holds brigade-service C71.
@@ -1449,30 +1453,12 @@ test('GRIM-460: when Windows does not start the service, it starts as a plain ch
   }
 });
 
-// Holds brigade-service C111. No program runs here, and time moves only when the shim waits, so the limits of the shim and
-// the launcher race each other and never the computer (GRIM-875).
-test('GRIM-460: a shim whose Windows start hangs is answered before it starts a second launcher', async t => {
-  const at = place();
-  const input = new PassThrough();
-  const output = new PassThrough();
-  const events: string[] = [];
-
-  // Stands in for the service: it greets the shim, answers its one request, and ends when a newer copy asks, as the end of each test does.
-  const service = net.createServer(socket => {
-    socket.on('error', () => {});
-    onLines(socket, line => {
-      const message = JSON.parse(line);
-      if (message.brigade === 'hello') send(socket, { brigade: 'welcome', version: VERSION });
-      if (message.brigade === 'restart') service.close(), socket.end();
-      if (message.id !== undefined) send(socket, { jsonrpc: '2.0', id: message.id, result: {} });
-    });
-  });
-  t.after(() => input.end());
+/** A clock that moves only when the shim waits. What is due `later` is done before the shim tries again, so its limits race the launcher's and never the computer (GRIM-875). */
+function standInClock() {
   let now = Date.now();
-  /** What happens later: when, and what it does. All that is due is done before the shim tries again. */
   const due: { at: number; act: () => unknown }[] = [];
   const later = (ms: number, act: () => unknown) => due.push({ at: now + ms, act });
-  const shimsClock: Clock = {
+  const clock: Clock = {
     now: () => now,
     async sleep(ms, value) {
       now += ms;
@@ -1480,14 +1466,51 @@ test('GRIM-460: a shim whose Windows start hangs is answered before it starts a 
       return value!;
     },
   };
+  return { clock, later };
+}
 
+/** Stands in for the service: it greets the shim, answers its one request, and ends when a newer copy asks, as the end of each test does. One that is preparing says so and ends. */
+function standInService(at: Place, { isPreparing = false } = {}) {
+  const service = net.createServer(socket => {
+    socket.on('error', () => {});
+    onLines(socket, line => {
+      const message = JSON.parse(line);
+      if (message.brigade === 'hello') send(socket, isPreparing ? { brigade: 'preparing' } : { brigade: 'welcome', version: VERSION });
+      if (isPreparing || message.brigade === 'restart') service.close(), socket.end();
+      if (message.id !== undefined) send(socket, { jsonrpc: '2.0', id: message.id, result: {} });
+    });
+  });
+  return () => new Promise<void>(done => service.listen(at.address, done));
+}
+
+/** Runs a shim in this program and gives its answer to one request. */
+async function answerOf(options: Parameters<typeof runShim>[0]) {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const served = runShim({ ...options, input, output });
+  const answer = new Promise<string>(done => createInterface({ input: output }).once('line', done));
+  input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })}\n`);
+  try {
+    return JSON.parse(await comes(answer, 'the answer to initialize'));
+  } finally {
+    input.end();
+    await served;
+  }
+}
+
+// Holds brigade-service C111. No program runs here.
+test('GRIM-460: a shim whose Windows start hangs is answered before it starts a second launcher', async () => {
+  const at = place();
+  const events: string[] = [];
+  const { clock, later } = standInClock();
+  const listen = standInService(at);
   // Stands in for the programs: the shell never ends by itself, and the plain child is the service, which takes a second to start.
   const run = ((program: string) => {
     const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), unref() {}, kill: () => events.push('the shell is ended') });
     if (program === 'shell') events.push('the shell hangs');
     else {
       events.push('the service starts as a plain child');
-      later(1000, () => new Promise<void>(done => service.listen(at.address, done)));
+      later(1000, listen);
     }
     return child;
   }) as unknown as typeof spawn;
@@ -1495,21 +1518,45 @@ test('GRIM-460: a shim whose Windows start hangs is answered before it starts a 
   const launchers: ReturnType<typeof startApart>[] = [];
   const launch = (to: Place, main: string) => {
     events.push('a launcher starts');
-    const clock: Clock = { now: () => now, sleep: (ms, value) => new Promise(done => later(ms, () => (done(value!), started))) };
-    const started = startApart({ main, ...to }, { platform: 'win32', shell: 'shell', clock, run });
+    const sleep: Clock['sleep'] = (ms, value) => new Promise(done => later(ms, () => (done(value!), started)));
+    const started = startApart({ main, ...to }, { platform: 'win32', shell: 'shell', clock: { ...clock, sleep }, run });
     launchers.push(started);
+    return started;
   };
-
-  const served = runShim({ place: at, input, output, launch, clock: shimsClock });
-  const answer = new Promise<string>(done => createInterface({ input: output }).once('line', done));
-  input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })}\n`);
-  assert.deepEqual(JSON.parse(await comes(answer, 'the answer to initialize')), { jsonrpc: '2.0', id: 1, result: {} });
+  assert.deepEqual(await answerOf({ place: at, launch, clock }), { jsonrpc: '2.0', id: 1, result: {} });
   assert.deepEqual(events, ['a launcher starts', 'the shell hangs', 'the shell is ended', 'the service starts as a plain child']);
   assert.deepEqual(await launchers[0], { isApart: false, why: 'timeout' });
   assert.deepEqual(fellBack(at), ['timeout']);
-  input.end();
-  await served;
 });
+
+// Holds brigade-service C71. Each row has the launchers in turn, the last for all after it: the second in which it ends, and in
+// which its service answers, both from its start. Then the seconds at which the shim starts one, and the one in which it gives up.
+const NEVER = Infinity;
+for (const [name, launchers, starts, givesUp, isPreparing] of [
+  ['a launcher that ends late gets the next one 5 seconds after its end', [[6, NEVER], [0, 1]], [0, 11]],
+  ['a launcher that never ends is given 10 seconds, and the next one has the other 10', [[NEVER, NEVER], [3, 7]], [0, 10]],
+  ['a launcher that ends after the next one started takes no time from that one', [[12, NEVER], [NEVER, NEVER]], [0, 10], 20],
+  ['with no service at all the shim gives up after 20 seconds', [[0, NEVER]], [0, 5, 10, 15], 20],
+  ['a service that ends while it is preparing gets a new launcher at once, and the shim 20 more seconds', [[1.05, 1], [0, NEVER]], [0, 1, 6, 11, 16], 21, true],
+] as [string, [number, number][], number[], number?, boolean?][]) {
+  test(`GRIM-875: ${name}`, async () => {
+    const at = place();
+    const { clock, later } = standInClock();
+    const from = clock.now();
+    const listen = standInService(at, { isPreparing });
+    const started: number[] = [];
+    const launch = () => {
+      const [ends, answersIn] = launchers[Math.min(started.length, launchers.length - 1)];
+      started.push(Math.floor((clock.now() - from) / 1000));
+      later(answersIn * 1000, listen);
+      return new Promise<void>(done => later(ends * 1000, done));
+    };
+    const { result, error } = await answerOf({ place: at, launch, clock });
+    assert.deepEqual(started, starts);
+    assert.deepEqual([result, error?.message], givesUp ? [undefined, 'The Brigade service did not start.'] : [{}, undefined]);
+    if (givesUp) assert.equal(Math.floor((clock.now() - from) / 1000), givesUp);
+  });
+}
 
 // Holds brigade-service C1.
 test('GRIM-460: a service that starts late, while another holds the pipe, exits by itself, changes no file, and the first goes on', LIMIT, async () => {
