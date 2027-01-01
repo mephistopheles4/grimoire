@@ -5,7 +5,7 @@
 # test starts no program". A file in tests/ that only brings in Brigade's tests goes by their lines.
 
 # The program itself is what the test is about.
-brigade/service/acp.test.mts: an agent's start, its end, what it leaves running, and the safety of its worktree in real git
+brigade/service/acp.test.mts: an agent's start, its end, what it leaves running, npm's install for it, and the safety of its worktree in real git
 brigade/service/code-scope.test.mts: real links, pipes and git folders decide which files a chat may ask about, as the service's own process sees them
 brigade/service/codex.test.mts: what the shim that Codex starts says and answers, and git's own folders
 brigade/service/free-port.test.mts: several processes that ask for ports at once
@@ -43,7 +43,7 @@ tests/test-hygiene.test.mts: Oxlint, over every test file
 brigade/service/phone-tailscale.test.mts: Chromium opens the phone's page, and a service of its own answers
 brigade/service/web.test.mts: Chromium opens the page from a service of its own
 brigade/voice/browser.test.mts: Chromium opens the voice page from a service of its own
-tests/brigade-panel.test.mts: Chromium measures the panel
+tests/brigade-panel.test.mts: Chromium runs the panel under its policy, with its motion, focus and presses
 tests/incantation-page.test.mts: Chromium opens the voice page
 tests/skill-pages-browser.test.mts: Chromium opens the skills' pages from a real service
 
