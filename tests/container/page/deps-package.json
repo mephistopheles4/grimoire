@@ -1,0 +1,1 @@
+{"name":"grimoire-page","private":true,"description":"Pinned jsdom, the page without a screen that the tests of our pages run in (GRIM-876). Installed only in athanor's image and in CI, never on a user's machine; see tests/page-in-process.mts.","devDependencies":{"jsdom":"31.3.0"}}

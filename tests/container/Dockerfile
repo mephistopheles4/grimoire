@@ -90,6 +90,16 @@ RUN mkdir -p /opt/grimoire-orders \
  && rm -rf /tmp/grimoire-orders \
  && npm cache clean --force
 ENV GRIMOIRE_ORDERS_DIR=/opt/grimoire-orders
+# The page without a screen (GRIM-876): jsdom, pinned in page/ and installed the same way, for
+# tests/page-in-process.mts. .github/workflows/check.yml installs the same lock.
+COPY page/deps-package.json /tmp/grimoire-page/package.json
+COPY page/deps-package-lock.json /tmp/grimoire-page/package-lock.json
+RUN mkdir -p /opt/grimoire-page \
+ && npm ci --ignore-scripts --no-audit --no-fund --prefix /tmp/grimoire-page \
+ && mv /tmp/grimoire-page/node_modules /opt/grimoire-page/node_modules \
+ && rm -rf /tmp/grimoire-page \
+ && npm cache clean --force
+ENV GRIMOIRE_PAGE_DIR=/opt/grimoire-page
 # The type check (GRIM-740): TypeScript's native compiler and Node's types, pinned in typecheck/ and installed the
 # same way, for the `typecheck` command. .github/workflows/check.yml installs the same lock.
 COPY typecheck/deps-package.json /tmp/grimoire-typecheck/package.json
