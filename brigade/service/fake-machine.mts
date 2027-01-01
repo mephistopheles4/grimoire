@@ -108,7 +108,7 @@ export function fakeMachine(seat: string): FakeMachine {
         }),
       lockWorktree: (_folder, worktree, id) =>
         soon(() => {
-          if (!existsSync(worktree)) return false;
+          if (!existsSync(worktree) || ![undefined, id].includes(locks.get(worktree))) return false;
           locks.set(worktree, id);
           return true;
         }),
