@@ -1365,6 +1365,56 @@ test('GRIM-845: in Chrome every text field of the voice page on a phone has text
   assert.deepEqual(seen, { atJoin: { 'join-person': 16, 'join-phone': 16, 'join-code': 16, weight: '600' }, joined: { 'phone-person': 16, 'wisp-name': 16, 'wisp-custom-cue': 16, 'The link that joins': 16 }, adjust: '100%', touch: 'auto', viewport: 'width=device-width, initial-scale=1' });
 });
 
+// Holds incantation C195.
+test('GRIM-868: in Chrome the rows of chats reach both edges of the column at each width, on the list and on the setup summary, and so does a box, while sentences stay short', NEEDS_CHROME, async () => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const browser: string = chrome;
+  const html = browserVoicePage(DEPS).html.replace('<head>', `<head><script>localStorage.setItem('key', '${APP_KEY}')</script>`);
+  const chats = [HARBOUR, { ...TIDES, title: 'The north pier and its ticket desk, '.repeat(8) }];
+  const setup = doneSetup();
+  const pages = [
+    { view: appReady(chats), rows: 2, boxes: 0 },
+    { view: appReady(chats, { setup: true }), rows: 2, boxes: 0 },
+    { view: { state: 'guard', guard: 'guard: ffmpeg is not where setup found it. '.repeat(4) }, rows: 0, boxes: 1 },
+    { view: { state: 'ready', sentence: SENTENCE }, rows: 0, boxes: 1 },
+  ];
+  await Promise.all([360, 500, 1000].map(async width => {
+    for (const { view, rows, boxes } of pages) {
+      const answer = (path: string, { tool, inputs }: any) =>
+        path === '/sign-in' ? { token: 'the-token', lead: '' } : tool === 'voice_setup' ? setup.tool(inputs) : { data: tool === 'voice_view' ? view : {} };
+      const seen = await inPhone(browser, html, [width, 700], answer, async ({ until }) => {
+        await until(() => document.querySelector('.chat-rows, .guard, .vouch'));
+        const at = (node: Element) => node.getBoundingClientRect();
+        // What holds the block, less its own space at each side, is the column.
+        const reaches = (node: Element) => {
+          const holder = node.closest('.steps > li > div, .start, .wiz-foot')!;
+          const { paddingLeft, paddingRight } = getComputedStyle(holder);
+          return Math.abs(at(node).left - at(holder).left - parseFloat(paddingLeft)) < 1 && Math.abs(at(holder).right - parseFloat(paddingRight) - at(node).right) < 1;
+        };
+        const wordsOf = (node: Element) => {
+          const { paddingLeft, paddingRight } = getComputedStyle(node);
+          return at(node).width - parseFloat(paddingLeft) - parseFloat(paddingRight);
+        };
+        const list = [...document.querySelectorAll('.chat-rows li')];
+        const held = [...document.querySelectorAll('.guard, .vouch')];
+        const title = list.at(-1)?.querySelector('.name');
+        const foot = document.querySelector('.app-part'); // its upper edge is the line above Sign out
+        const rowsAt = document.querySelector('.start .chat-rows');
+        return {
+          rows: list.length, boxes: held.length,
+          isFull: [...document.querySelectorAll('.chat-rows'), ...list, ...held].every(reaches),
+          isButtonAtEdge: list.every(row => Math.abs(at(row.querySelector('button')!).right - at(row).right) < 1),
+          isFootInLine: !rowsAt || (Math.abs(at(foot!).left - at(rowsAt).left) < 1 && Math.abs(at(foot!).right - at(rowsAt).right) < 1),
+          isCut: !title || (title.scrollHeight > title.clientHeight && at(title).height < 60),
+          isShort: [...document.querySelectorAll('.start > p, .wiz-body > p, .steps p')].every(node => wordsOf(node) < 560), // 60ch, as in brigade-panel C238's test
+          isOver: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        };
+      });
+      assert.deepEqual(seen, { rows, boxes, isFull: true, isButtonAtEdge: true, isFootInLine: true, isCut: true, isShort: true, isOver: false }, `${JSON.stringify(view).slice(0, 40)} at ${width} px`);
+    }
+  }));
+});
+
 // Holds incantation C168.
 test('GRIM-846: in Chrome a phone that cannot open its mic says so, and the mic\'s button opens the sheet that says why', NEEDS_CHROME, async () => {
   assert.ok(chrome, 'the runner has a Chrome');
