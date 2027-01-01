@@ -169,7 +169,7 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
   for (const [id, value] of Object.entries(data)) page.getElementById(id).textContent = JSON.stringify(value);
 
   const app: any = {
-    calls: [], messages: [], links: [], replies: [], sent: [], told: [], modes: undefined, holds: new Set(holds), held: [], takes: () => ({}), moves: ({ mode }: any) => ({ mode }), tools,
+    calls: [], messages: [], links: [], replies: [], sent: [], told: [], modes: undefined, holds: new Set(holds), held: [], takes: () => ({}), keeps: () => ({}), moves: ({ mode }: any) => ({ mode }), tools,
     deliver: (data: any, source = parent) => { for (const act of listeners.get('message')!) act({ source, data }); },
     say: (method: string, params: unknown) => app.deliver({ jsonrpc: '2.0', method, params }),
     release: () => { for (const answer of app.held.splice(0)) answer(); },
@@ -189,6 +189,7 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
     if (method === 'ui/initialize') give(method, answer({ protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: abilities, hostContext: context }));
     if (method === 'ui/open-link') { app.links.push(params.url); give(method, answer({})); }
     if (method === 'ui/message') { app.messages.push(params.content[0].text); give(method, async () => answer(await app.takes(params.content[0].text))()); }
+    if (method === 'ui/set-view-state') give(method, () => { const kept = app.keeps(params.state); if (kept.error) app.deliver({ jsonrpc: '2.0', id, error: kept.error }); else answer(kept)(); });
     if (method === 'ui/request-display-mode') give(method, () => {
       const moved = app.moves(params);
       if (moved.error) app.deliver({ jsonrpc: '2.0', id, error: moved.error });

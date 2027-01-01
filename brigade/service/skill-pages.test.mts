@@ -1437,6 +1437,24 @@ test('a Reset in the browser holds for an older card of a page that was in a Cla
   assert.deepEqual((await page({ op: 'init', pageId, key, at, state: { pick: 'mine' } })).structuredContent, { closed: true, isKept: false, isOld: true });
 });
 
+// Holds page-link C44.
+test('in a Claude chat a Reset holds for an older card that shows earlier data of the page, also when the page is gone', async () => {
+  const { call, page } = claudeTools();
+  const open = async (card: string, title: string, pageId?: string) => (await call('skill_page_open', { skill: 'eagle-eye', data: { title }, surface: 'mcp-app', ...(pageId ? { pageId } : {}) }, card)).structuredContent!.pageId as string;
+  const init = async (pageId: string, more: Args = {}) => (await page({ op: 'init', pageId, quiet: true, ...more })).structuredContent!;
+  const pageId = await open('toolu_old', 'Box');
+  const { key: earlier } = await init(pageId);
+  const draft = { key: earlier, at: Date.now() - 60_000, state: { pick: 'mine' } };
+  await open('toolu_new', 'Another box', pageId);
+  const { key } = await init(pageId);
+  assert.notEqual(key, earlier);
+  await page({ op: 'state', reset: true, pageId, key, at: Date.now(), state: null });
+  assert.ok((await init(pageId, draft)).clearedAt > draft.at, 'the older card hears of the Reset');
+  await call('skill_page_close', { pageId }, 'toolu_close');
+  assert.deepEqual(await init(pageId, draft), { closed: true, isKept: false, isOld: true });
+  assert.equal((await init(await open('toolu_next', 'Box'))).savedState, null, 'nothing came back');
+});
+
 // Holds page-link C43.
 test('what a card brings along to the browser counts only when it is newer than what was saved there (GRIM-784)', async () => {
   let time = Date.now();
