@@ -257,23 +257,23 @@ An Antigravity conversation or a Codex chat is in the list while it is open. A C
 with no page open; the page only shows what they keep, up to 15 seconds later. The other sessions there are the lead's own, and one that another lead left behind when a card
 is about it. A Claude Code session's own permission prompt is not there: answer it in that session.
 
-Under the leads stand your other open Claude Code chats. **Make lead** types `/head-chef` in that chat for you, and the chat moves
-up to the leads once it has loaded. A chat at work does it when that work is done; until then Stop in that chat takes it back.
-When nothing came of a press, the row says why and what to do. A chat that was open before you updated grimoire shows once you
-open it again.
-
-**Recent in Codex and Antigravity** has the chats of those two apps that were used in the last 24 hours, up to 10 for each. The apps
-don't tell Brigade which chats are open, so a chat you closed can stand there too. They can't be made a lead from here: ask for the
-head-chef skill in the chat itself, which needs grimoire in that app. An archived Codex chat leaves within about a minute. An
-Antigravity chat shows once a message is sent in it while Brigade runs, goes by the first line that Brigade saw, and leaves 24 hours after its last use.
-
-**Start a new head chef** opens a new Claude Code session in a terminal window on the computer that runs Brigade, and makes it a
+**Start a new head chef**, right under the leads, opens a new Claude Code session in a terminal window on the computer that runs Brigade, and makes it a
 lead. Pick the folder, and write what it should lead if you like. The folders are those that Claude Code trusts and that an open
 chat uses, or a Brigade member used in the last 30 days. When yours is not there, open Claude Code in it once. The session has your
 own permission mode and model, and the account and provider of the chat that started Brigade. Closing its window ends it, and a restart of Brigade doesn't. Claude's Remote Control is on, so you find it in the
 Claude app too, its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.
 If no window opens, the page shows a command to paste into any terminal on that computer; a phone doesn't get it. If the
 session doesn't lead after two minutes, it probably has a question for you: answer it in its window, then type `/head-chef` there.
+
+Under that button stand your other open Claude Code chats. **Make lead** types `/head-chef` in that chat for you, and the chat moves
+up to the leads once it has loaded. A chat at work does it when that work is done; until then Stop in that chat takes it back.
+When nothing came of a press, the row says why and what to do. A chat that was open before you updated grimoire shows once you
+open it again.
+
+**Recent in Codex and Antigravity** is a closed line under the other open chats, with how many it holds. Press it to see the chats of those two apps used in the last 24 hours, up to 10 for each. The apps
+don't tell Brigade which chats are open, so a chat you closed can stand there too. They can't be made a lead from here: ask for the
+head-chef skill in the chat itself, which needs grimoire in that app. An archived Codex chat leaves within about a minute. An
+Antigravity chat shows once a message is sent in it while Brigade runs, goes by the first line that Brigade saw, and leaves 24 hours after its last use.
 
 With one lead the page opens it by itself, but for the installed app, which waits for your pick, and **Change** goes to the list.
 

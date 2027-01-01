@@ -1648,7 +1648,7 @@ test('C119: from 900 px the list and the chat sit side by side, a row press swit
   assert.deepEqual(picked(), ['tide-tables', 'crane-hours'], 'with no chat open each opened card has it');
 });
 
-// Holds brigade-panel C201.
+// Holds brigade-panel C201, brigade-panel C237.
 test('GRIM-859: the list has the leads and then the other open chats, each by its two lines', async () => {
   const minutesAgo = (n: number) => Date.parse('2026-12-03T14:20:00Z') - n * 60_000;
   const { seen, root, press } = await openInBrowser({
@@ -1657,12 +1657,12 @@ test('GRIM-859: the list has the leads and then the other open chats, each by it
   });
   await press('Change');
   assert.deepEqual(root.querySelectorAll('.pick').map((node: any) => node.textContent), ['Tide tablesAntigravity · harbour · 3 sessions · 20 min agoOpen', 'Berth planCodex · no sessions yetOpen', 'Night watchClaude Code · 1 sessionOpen']);
-  assert.match(seen(), /^Which lead\?Leading now.*Other open chatsMake lead types \/head-chef in that chat for you\.Fix the slow searchstorefront · 12 min agoMake leadStart a new head chef/);
+  assert.match(seen(), /^Which lead\?Leading now.*OpenStart a new head chefOther open chatsMake lead types \/head-chef in that chat for you\.Fix the slow searchstorefront · 12 min agoMake lead/);
   assert.doesNotMatch(seen(), /Recent in Codex/, 'nothing of an app that is not there');
   assert.ok(!seen().includes('/brigade'));
 });
 
-// Holds brigade-panel C222, brigade-panel C226, brigade-panel C227.
+// Holds brigade-panel C222, brigade-panel C226, brigade-panel C227, brigade-panel C237.
 test('GRIM-863: recent Codex and Antigravity chats stand under the open ones with no button, and the page says how each app is heard', async () => {
   const minutesAgo = (n: number) => Date.parse('2026-12-03T14:20:00Z') - n * 60_000;
   const opened = await openInBrowser({
@@ -1671,17 +1671,22 @@ test('GRIM-863: recent Codex and Antigravity chats stand under the open ones wit
   });
   const { root, press, passed, snapshot, seen } = opened;
   await press('Change');
-  assert.match(seen(), /Fix the slow search.*Recent in Codex and Antigravity.*don't tell Brigade which chats are open.*last 24 hours.*ask for head-chef in that chat.*once a message is sent in it while Brigade runs\..*Sort the soupsCodex · recipes · 12 min ago.*Antigravity · storefront · 40 min agoStart a new head chef/);
+  assert.match(seen(), /Recent in Codex and Antigravity2/, 'one line with its number');
+  assert.doesNotMatch(seen(), /last 24 hours|Sort the soups/, 'closed at first');
+  await press('Recent in Codex and Antigravity2');
+  assert.match(seen(), /Fix the slow search.*Recent in Codex and Antigravity2.*don't tell Brigade which chats are open.*last 24 hours.*ask for head-chef in that chat.*once a message is sent in it while Brigade runs\..*Sort the soupsCodex · recipes · 12 min ago.*Antigravity · storefront · 40 min ago/);
   const rows = root.querySelectorAll('.other').slice(1);
   assert.deepEqual([rows.length, rows.flatMap((row: any) => row.querySelectorAll('button, a')).length], [2, 0]);
 
   Object.assign(snapshot, { recentChats: [], recentFrom: { codex: 'looking' } });
   await passed(2500);
-  assert.match(seen(), /Looking for Codex chats\./);
+  assert.match(seen(), /Recent in Codex and Antigravity[^0-9].*Looking for Codex chats\./, 'no number before Codex answered');
   assert.doesNotMatch(seen(), /With grimoire in Antigravity/);
   snapshot.recentFrom = { codex: 'failed' };
   await passed(2500);
   assert.match(seen(), /Brigade could not read Codex's chats\. Open Codex/);
+  await press('Recent in Codex and Antigravity');
+  assert.match(seen(), /Recent in Codex and AntigravityBrigade could not read Codex's chats\. Open Codex/, 'also while the line is closed');
   snapshot.recentFrom = {};
   await passed(2500);
   assert.doesNotMatch(seen(), /Recent in Codex/);
@@ -1693,12 +1698,46 @@ test('GRIM-863: with no lead and no open chat the recent ones are listed still, 
   const none = snapshotOf({ ...nothingOpen, fallbackMode: true, activeLead: null });
   const opened = await openInBrowser(nothingOpen, path => (path === '/sign-in' ? { body: { token: 'the-token', lead: '' } } : undefined), { tools: { panel_snapshot: () => ({ ...none, pullRequests: null, decisions: null, autonomy: null }) } });
   await opened.passed(6000);
-  assert.match(opened.seen(), /^No lead is open.*Recent in Codex and Antigravity.*Sort the soupsCodex.*Start a new head chef/);
+  assert.match(opened.seen(), /^No lead is open.*Start a new head chefRecent in Codex and Antigravity1/);
+  await opened.press('Recent in Codex and Antigravity1');
+  assert.match(opened.seen(), /Sort the soupsCodex/);
 
   // Long after the list came, when one with open chats would stay.
   opened.snapshot.leads = [LIVE[0]!];
   await opened.passed(2500);
   assert.match(opened.seen(), /^Tide tables/);
+});
+
+// Holds brigade-panel C239.
+test('GRIM-866 X7: with no lead the page says what a lead is and starts one, with why a chat may be missing behind a closed line; in an app it says how its chat comes to lead', async () => {
+  const LEADS = 'A lead is a chat that starts other sessions for you, briefs them, and brings what needs you here\\.';
+  const { root, seen, press, passed } = await openInBrowser({ leads: [], otherChats: [] });
+  await passed(2500);
+  assert.match(seen(), new RegExp(`^No lead is open${LEADS}Start a new head chefA chat of yours is missing here\\?`));
+  assert.deepEqual(root.querySelectorAll('.main').map((node: any) => node.textContent), ['Start a new head chef'], 'the one solid button');
+  assert.doesNotMatch(seen(), /shows here/);
+  await press('A chat of yours is missing here?');
+  assert.match(seen(), /A conversation in the Antigravity or the Codex app shows here.*An open Claude Code chat shows here by itself/);
+
+  const app = await openPage({ fallbackMode: true, activeLead: null, leads: [], pullRequests: null, decisions: null, autonomy: null } as unknown as Partial<Snapshot>);
+  assert.match(app.seen(), new RegExp(`^No lead yet${LEADS}In an Antigravity conversation, ask the agent to load the head-chef skill\\.`));
+  assert.doesNotMatch(app.seen(), /missing here|Start a new/);
+});
+
+// Holds brigade-panel C240.
+test('GRIM-866 X7: a lead with no session has an example of what to write and no empty Waiting on you, which is back with the first thing that waits', async () => {
+  const opened = await openPage();
+  assert.match(opened.seen(), /Working and idle0No session yet\. In the lead’s chat, write for example: Start a session for HAR-31\./);
+  assert.doesNotMatch(opened.seen(), /Waiting on you/);
+  opened.snapshot.todos = [{ id: 't1', text: 'Read the harbour rules', session: '', isDone: false }] as unknown as Snapshot['todos'];
+  await opened.passed(2500);
+  assert.match(opened.seen(), /Waiting on you1.*Read the harbour rules/);
+  opened.snapshot.todos = [{ ...opened.snapshot.todos![0]!, tickedAt: Date.parse('2026-12-03T14:20:00Z') }];
+  await opened.passed(2500);
+  assert.match(opened.seen(), /Waiting on you0.*Read the harbour rules/, 'a ticked one stays as long as its tick can be taken back');
+  assert.match((await openPage({ cards: [card('tide-tables', { word: 'working' })] })).seen(), /Waiting on you0/);
+  const damaged = await openPage({ header: headerOf({ sessions: 'no roster', pullRequests: 'no roster' }) });
+  assert.match(damaged.seen(), /Waiting on you0No permission waits\./, 'a damaged roster says so in its place');
 });
 
 // Holds brigade-panel C203, brigade-panel C204, brigade-panel C206.
@@ -1735,7 +1774,7 @@ test('GRIM-859: a row says how its press stands, and gives the button back where
   snapshot.leads = [{ lead: FOURTH, title: 'Fix the slow search', updatedAt: 0, harness: 'Claude Code', sessions: 0 }];
   snapshot.otherChats = [snapshot.otherChats![1]!];
   await passed(2500);
-  assert.match(seen(), /^Which lead\?Leading nowFix the slow searchClaude Code · no sessions yetOpenOther open chats/);
+  assert.match(seen(), /^Which lead\?Leading nowFix the slow searchClaude Code · no sessions yetOpenStart a new head chefOther open chats/);
   assert.match(spoken(), /Fix the slow search leads now/);
   // The next one closes before its press arrives.
   app.tools.panel_make_lead = () => {
@@ -1770,7 +1809,7 @@ test('GRIM-859: with no lead the open chats are listed, one lead that is there f
     return openInBrowser({ leads: [], otherChats }, path => (path === '/sign-in' ? { body: { token: 'the-token', lead: '' } } : undefined), { tools: { panel_snapshot: () => ({ ...none, pullRequests: null, decisions: null, autonomy: null }) } });
   };
   const opened = await start();
-  assert.match(opened.seen(), /^Which lead\?Other open chats/);
+  assert.match(opened.seen(), /^Which lead\?Start a new head chefOther open chats/);
   opened.snapshot.leads = [LIVE[0]!];
   await opened.passed(2500);
   assert.match(opened.seen(), /^Tide tables/, 'a service that just started brings the chats first');
@@ -2943,10 +2982,12 @@ test('GRIM-850: a press on the app counts from half a second after it loads, sho
 
 // Holds brigade-panel C193.
 test('GRIM-850: with no lead the app says that it looks for 5 seconds, and then how one comes; a lead shows by itself', async () => {
-  const opened = await openApp({ leads: [] });
+  const opened = await openApp({ leads: [], otherChats: [] });
   assert.match(opened.seen(), /^Looking for open leads\./);
   await opened.passed(5500);
-  assert.match(opened.seen(), /^No lead is open.*An open Claude Code chat shows here by itself\. One that was open before you updated grimoire shows once you open it again\./);
+  assert.match(opened.seen(), /^No lead is open/);
+  await opened.press('A chat of yours is missing here?');
+  assert.match(opened.seen(), /An open Claude Code chat shows here by itself\. One that was open before you updated grimoire shows once you open it again\./);
   opened.snapshot.leads = [LIVE[0]!];
   await opened.passed(3000);
   assert.match(opened.seen(), /^Which lead\?/);
@@ -4349,6 +4390,37 @@ test('GRIM-866 X8: in Chrome with touch a press reaches 44 px around a box, a li
   for (const touch of [true, false]) {
     const measured = await measure(t, snapshot, widths, `${touch ? '.touch' : 'body:not(.touch)'} .card .pill a`, probe, [], { deviceCapabilities: { touch } });
     assert.deepEqual(measured, sameAt(widths, { '.todo .box': touch, '.todo a': touch, '.card .pill a': touch, '.quit': touch }));
+  }
+});
+
+// Holds brigade-panel C238.
+test('GRIM-866 X4: in Chrome the pages that show no lead fill a screen up to 640 px and stand 640 px wide in the middle of a wider one, and the buttons at the foot start where the text does', NEEDS_CHROME, async t => {
+  assert.ok(chrome, 'the runner has a Chrome');
+  const widths = [360, 440, 530, 640, 900, 1366];
+  const nobody = { fallbackMode: true, activeLead: null, pullRequests: null, decisions: null, autonomy: null } as unknown as Partial<Snapshot>;
+  const pages: [Partial<Snapshot>, string][] = [
+    [{ ...nobody, leads: LIVE, otherChats: [{ chat: FOURTH, title: 'Fix the slow search' }] }, '.whole .pick'],
+    [{ ...nobody, leads: [], otherChats: [] }, '.whole .starts'],
+  ];
+  // Async, so that a missing part comes back as an error and not as no answer.
+  const probe = async () => {
+    const boxOf = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const { left, width } = boxOf('.whole');
+    const page = document.documentElement.clientWidth;
+    const text = document.createRange();
+    text.selectNodeContents(document.querySelector('.foot button')!);
+    return {
+      isWide: Math.abs(width - Math.min(640, page)) < 1, isMiddle: Math.abs(left - (page - width) / 2) < 1,
+      isButtonWide: Math.abs(boxOf('.starts button').width - (width - 32)) < 1,
+      isFootInLine: Math.abs(text.getBoundingClientRect().left - boxOf('.whole h2').left) < 1,
+      isSentenceShort: [...document.querySelectorAll('.whole p')].every(one => one.getBoundingClientRect().width < 560), // 60ch is about 420 px in Windows' font and 500 px in Linux's; with no limit it is 608 px
+      hasLine: Number.parseFloat(getComputedStyle(document.querySelector('.foot')!).borderTopWidth) > 0,
+      isOver: document.documentElement.scrollWidth > page,
+    };
+  };
+  for (const [changes, ready] of pages) {
+    const measured = await measure(t, snapshotOf(changes), widths, ready, probe);
+    assert.deepEqual(measured, sameAt(widths, { isWide: true, isMiddle: true, isButtonWide: true, isFootInLine: true, isSentenceShort: true, hasLine: true, isOver: false }));
   }
 });
 
