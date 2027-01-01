@@ -689,6 +689,21 @@ test('while Claude speaks the digits are the line\'s own loudness, and the mic\'
   assert.match(now()[1].slice(-2), /^([67])\1$/);
 });
 
+// Holds incantation C196.
+test('GRIM-878: with this computer\'s mic muted the digits are still the line\'s own loudness, and nothing of the muted mic is in them', async t => {
+  const { r } = await listening(t, { engineOptions: { synth: () => wavOf([8000, 1.5], [0, 1.5], [8000, 3]) } });
+  r.push(1000, 34);
+  assert.equal(await cli(r.home, 'mute'), 'mic-muted\n');
+  assert.equal(await spoken(r, 'All green.'), 'speaking\n');
+  const now = () => LEVELS_LINE.exec(levelsOf(r.home))!.slice(2);
+  r.push(3163, 50); // talk at the muted mic, as loud as the room gets
+  assert.deepEqual([now()[0], now()[1].slice(-4)], ['muted', '8888']);
+  r.push(3163, 50);
+  assert.equal(now()[1].slice(-4), '0000', 'silent in the line, so silent here');
+  r.push(3163, 25);
+  assert.equal(now()[1].slice(-2), '88');
+});
+
 /** A command poll: any length, as the test moves its clock by it. */
 const COMMAND_POLL_MS = 1000;
 /** Waits for `check` while the listener's command polls run on the test's mocked clock, one poll at each look. */

@@ -77,7 +77,7 @@ export async function leadBeat($: EngineInterface, now: number): Promise<void> {
     const at = await place($)
     if (at === undefined) return
     const said = asked
-    const answer = await ask($, at, { here: { session: at.id, canLead: true, ...(isAsking && { asks: true }), ...(said && { asked: said }) } })
+    const answer = await ask($, at, { here: { session: at.id, canLead: true, canTell: true, ...(isAsking && { asks: true }), ...(said && { asked: said }) } })
     // The service did not take it, so the next beat says it again.
     if (answer === undefined || 'refused' in answer) return
     ;[toldId, toldAt, toldAsked] = [at.id, now, said]

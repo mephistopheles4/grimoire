@@ -166,11 +166,11 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
     }
   }
 
-  /** **Use this phone** (S6.7, S8.3): this phone's mic is heard beside the others, and takes nothing from any device; at most 6 phones'. The person may give a name first, by Join's own rules (S6.1). */
+  /** The phone's mic button (S6.7, S8.3): this phone's mic is heard beside the others, and takes nothing from any device; at most 6 phones'. The person may give a name first, by Join's own rules (S6.1). */
   async function take(phone: RoomPhone, person: unknown): Promise<object> {
     if (![...(sockets.get(phone.id) ?? [])].some(socket => micSockets.has(socket))) return { refused: PHONE_SAYS.noSocket }
     let named = phone
-    // A phone at Who's speaking?, or one back from the door. The name alone changes: its id and key stay.
+    // A guest who gives a name in Wisp settings, or one back from the door. The name alone changes: its id and key stay.
     if (person !== undefined && person !== '') {
       const name = nameOf(person)
       const renamed = name === null || name === '' ? undefined : door.rename(phone.id, name)

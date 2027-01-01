@@ -21,7 +21,7 @@ import {
 } from './roster.ts'
 import type { VoiceInput } from './start-run.ts'
 import {
-  keepPageKey, startedInput,
+  keepPageKey, startLoaded, startLost, startTaken, startedInput,
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 
@@ -159,7 +159,12 @@ export async function takeStart($: EngineInterface, home: string, now: number): 
   const asked = parseStart(await $.fs.read(startFile(home)).then(String, () => ''), now)
   if (asked === null || asked.stamp === taken || asked.chat !== (await $.session.id())) return
   taken = asked.stamp
-  await $.command.run({ command: 'grimoire:incantation' })
+  startTaken($, { at: asked.stamp, session: asked.chat })
+  await $.command.run({ command: 'grimoire:incantation' }).catch(problem => {
+    startLost($)
+    throw problem
+  })
+  startLoaded($)
 }
 
 /** Typed at this computer, at the prompt or in an app that hosts the chat. Anywhere else the page would open where nobody is. */

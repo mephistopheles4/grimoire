@@ -1,10 +1,11 @@
 // The worker that reads and checks a skill's page file, and the answers a person sends for a contract. page-files.ts
 // starts it with a memory limit and ends it past a deadline, so whatever a file holds, the service goes on.
 
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { partsOf } from '../pages/page-parts.ts'
+import { OUTSIDE_PAGE } from './outside-page.ts'
 import type { PageReply, PageRequest } from './page-files.ts'
 import type { SkillBuilderModule } from './skill-pages.ts'
 
@@ -14,24 +15,6 @@ const BUILDERS: Record<string, string> = {
   'eagle-eye': join(ROOT, 'skills', 'eagle-eye', 'lib', 'page.mjs'),
   contract: join(ROOT, 'skills', 'contract', 'scripts', 'page.mjs'),
   groundtrack: join(ROOT, 'skills', 'groundtrack', 'scripts', 'page.mjs'),
-}
-
-/** The page file as it is, but for its line ends, which a browser makes one kind before it checks a script's hash. */
-const OUTSIDE_PAGE: SkillBuilderModule = {
-  async loadPageInput({ sourcePath = '', title }) {
-    const bytes = readFileSync(sourcePath)
-    const mark = bytes.subarray(0, 2).toString('hex')
-    const html = new TextDecoder(mark === 'fffe' ? 'utf-16le' : mark === 'feff' ? 'utf-16be' : 'utf-8').decode(bytes)
-    return {
-      ok: true,
-      kind: 'page',
-      title: title?.trim() || 'Page',
-      data: null,
-      summary: 'A self-contained page, open in the browser.',
-      templateHtml: html.replace(/\r\n?/g, '\n'),
-      stateKey: '',
-    }
-  },
 }
 
 /** A list of findings can be long, and a chat reads all of it. It ends at a line's end. */

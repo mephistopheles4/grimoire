@@ -73,6 +73,8 @@ function world(on: On, { hasPane = false } = {}) {
     holds: 'this chat' as 'this chat' | 'nobody' | 'another chat', // who holds voice in the service (incantation C48)
     taking: true, // a `started` makes this chat the holder
     startRefused: false, // the service refuses a `started`
+    steps: [] as Record<string, unknown>[], // the steps of a start that the service was told
+    runsSkill: undefined as undefined | (() => Promise<unknown>), // what the engine does for the skill's command
     order: [] as string[], // heard and started calls, in the order the service got them
     submits: [] as string[],
     room: ROOM as object, // what the service says of the phone room
@@ -150,6 +152,10 @@ function world(on: On, { hasPane = false } = {}) {
       w.here.push(voice.here.session)
       return { value: { content: [{ type: 'text', text: '{}' }], isError: false } } as any
     }
+    if (voice.step) {
+      w.steps.push(voice.step)
+      return { value: { content: [{ type: 'text', text: '{}' }], isError: false } } as any
+    }
     w.asked.push(voice)
     if (w.noAnswer && (voice.isThere || voice.signOut)) throw new Error('the service fell over')
     if (voice.started) {
@@ -160,8 +166,11 @@ function world(on: On, { hasPane = false } = {}) {
     const given = w.isOld ? { members: [] } : (voice.started ?? voice.isThere) ? { isThere: w.isThere } : voice.signOut ? { said: SIGNED_OUT } : { ...(voice.open.isInPane ? { link: LINK, ...(w.beside && { said: w.beside }) } : { said: w.said }), ...(w.pageKey && { pageKey: w.pageKey }) }
     return { value: { content: [{ type: 'text', text: JSON.stringify(given) }], isError: false } } as any
   })
-  on('command.run', { command: 'grimoire:incantation' }, (_$, e: any) => {
+  on('skill.prompt', (_$, e: any) => ({ text: e.text }))
+  on('classic.PermissionRequest', () => ({}) as any)
+  on('command.run', { command: 'grimoire:incantation' }, async (_$, e: any) => {
     w.skills.push({ args: e.args, kind: e.origin?.kind })
+    await w.runsSkill?.()
     return { text: '' }
   })
   on('ui.toast', (_$, e: any) => {
@@ -681,6 +690,131 @@ describe('the Incantation page', () => {
     expect(w.skills.length).toBe(3)
     await finish($, w, band)
   })
+
+  /** A press on the page for this chat, which its next beats take. */
+  async function pressed(w: World) {
+    const at = Number(w.clock.now())
+    w.files.set(START, `${at} ${w.sid}\n`)
+    await pass(w, 2250)
+    return at
+  }
+  /** The engine holds the skill's command until `loads`, as it does behind a busy turn. */
+  function held(w: World) {
+    const runs: (() => void)[] = []
+    w.runsSkill = () => new Promise<void>(run => runs.push(run))
+    return async () => {
+      runs.shift()!()
+      await w.clock.settle()
+    }
+  }
+  const told = (w: World) => w.steps.map(({ is }) => is)
+
+  // Holds incantation C199.
+  test('GRIM-877: the chat tells the service each step of a press, once, and nothing more once the listener hands over words', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    const loads = held(w)
+    await $.turn.start({ turnId: 'before' } as any)
+    expect(w.steps).toEqual([])
+    const at = await pressed(w)
+    expect(w.steps).toEqual([{ session: w.sid, at, is: 'busy' }])
+    // What a subagent asks is not the start's.
+    await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {}, agent_id: 'helper' } as any)
+    await w.clock.settle()
+    expect(told(w)).toEqual(['busy'])
+    await $.turn.complete({ turnId: 'before', answer: 'Done.' } as any)
+    await loads()
+    await $.turn.start({ turnId: 'start' } as any)
+    await $.tool.call({ tool: 'Read', file_path: 'SKILL.md' } as any)
+    await w.clock.settle()
+    expect(told(w)).toEqual(['busy', 'taken'])
+    await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {} } as any)
+    await $.tool.call({ tool: 'Read', file_path: 'beside.md' } as any)
+    await w.clock.settle()
+    expect(told(w)).toEqual(['busy', 'taken', 'asking'])
+    await $.tool.call({ tool: 'Bash', command: LISTEN } as any)
+    await w.clock.settle()
+    expect(told(w)).toEqual(['busy', 'taken', 'asking', 'taken', 'starting'])
+    await $.turn.complete({ turnId: 'start', answer: 'Done.' } as any)
+    await hear(w, 'ready\n')
+    await stopVoice(w)
+    expect(told(w).length).toBe(5)
+    expect(w.steps.every(one => one.session === w.sid && one.at === at)).toBe(true)
+    await finish($, w, band)
+  })
+
+  // Holds incantation C199.
+  test('GRIM-877: a start fails when its turn ends with no listener, when the listener ends first, when the command cannot run and when the chat ends', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    const loads = held(w)
+    const startTurn = async () => {
+      await loads()
+      await $.turn.start({ turnId: 'start' } as any)
+    }
+    await pressed(w)
+    await $.turn.start({ turnId: 'other' } as any)
+    await $.turn.complete({ turnId: 'other', answer: 'Done.' } as any)
+    await w.clock.settle()
+    expect(told(w)).toEqual(['taken', 'busy', 'taken'])
+    await startTurn()
+    await $.turn.complete({ turnId: 'start', answer: 'Done.' } as any)
+    await w.clock.settle()
+    expect(told(w).slice(3)).toEqual(['failed'])
+    w.steps = [{ is: 'taken' }, { is: 'failed' }] as any
+    await pressed(w)
+    await startTurn()
+    await $.tool.call({ tool: 'Bash', command: LISTEN } as any)
+    await hear(w, 'listener error device\n')
+    expect(told(w).slice(2)).toEqual(['taken', 'starting', 'failed'])
+    await $.turn.complete({ turnId: 'start', answer: 'Done.' } as any)
+    w.runsSkill = () => Promise.reject(new Error('the engine fell over'))
+    await pressed(w)
+    expect(told(w).slice(5)).toEqual(['taken', 'failed'])
+    w.runsSkill = undefined
+    await pressed(w)
+    await finish($, w, band)
+    expect(told(w).slice(7)).toEqual(['taken', 'failed'])
+  })
+
+  // Holds incantation C199.
+  test('GRIM-877: a listener that never answers fails the start after its third look, and the next press starts again', async ($, on) => {
+    const w = world(on)
+    const band = await chat($, w)
+    const starts = async () => {
+      await pressed(w)
+      await $.turn.start({ turnId: 'start' } as any)
+      await $.tool.call({ tool: 'Bash', command: LISTEN } as any)
+      await $.turn.complete({ turnId: 'start', answer: 'Done.' } as any)
+      await w.clock.settle()
+    }
+    const misses = async () => {
+      await hear(w, 'listener error ended\n')
+      await pass(w, 2250)
+      await hear(w, 'listener error ended\n')
+      await pass(w, 4250)
+    }
+    await starts()
+    await misses()
+    expect(told(w)).toEqual(['taken', 'starting'])
+    await hear(w, 'listener error ended\n')
+    expect(told(w)).toEqual(['taken', 'starting', 'failed'])
+    await starts()
+    expect(w.skills.length).toBe(2)
+    expect(told(w).slice(3)).toEqual(['taken', 'starting'])
+    await hear(w, 'ready\n')
+    await stopVoice(w)
+    await pass(w, 10_000) // the first listener's waits notice that they are over
+    expect(told(w).length).toBe(5)
+    await starts()
+    await misses()
+    await hear(w, 'listener error ended\n')
+    await pass(w, 10_000)
+    await pressed(w)
+    await finish($, w, band)
+    expect(told(w).slice(5)).toEqual(['taken', 'starting', 'failed', 'taken', 'failed'])
+  })
+
   test('each heard line goes to the service once, in order, when the chat takes the turn, and the end of voice says so', async ($, on) => {
     const w = world(on)
     const band = await chat($, w)

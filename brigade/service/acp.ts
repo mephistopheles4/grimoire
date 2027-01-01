@@ -879,7 +879,8 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
     // The owner's terminal takes the session over, and with it the worktree's lock and the temp folder.
     if (why !== 'terminal') await release()
   }
-  const endsWithin = (ms: number) => Promise.race([ended.then(() => true), sleep(ms, false)])
+  // An agent that still runs keeps this process open, so the limit comes all the same.
+  const endsWithin = (ms: number) => Promise.race([ended.then(() => true), sleep(ms, false, { ref: false })])
   /** Cancels the turn under way, when there is one, and waits a limited time for its end. */
   async function endTurn(sessionId: string): Promise<void> {
     if (!isPrompted && !isOwnTurn) return

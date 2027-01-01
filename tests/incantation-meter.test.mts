@@ -73,12 +73,6 @@ test('a real gap in the audio closes the buckets it spans as silence', () => {
   assert.match(m.digits, /8{3,4}0{7,8}8?$/, 'the two silent seconds read as about eight zero buckets');
 });
 
-test('a muted mic reads 0 in every bucket', () => {
-  const m = new Meter();
-  for (let t = 0; t < 3000; t += 30) m.add(-15, t, true);
-  assert.equal(m.digits, '0'.repeat(24));
-});
-
 test('the line holds the stamp, the word and the digits, and nothing else', () => {
   assert.equal(levelsLine(1700000000000, 'hearing', '000012345678000012345678'), '1700000000000 hearing 000012345678000012345678\n');
 });

@@ -29,6 +29,6 @@ test('C2: brigade/ holds no removal command text, but for the one a failed start
     return REMOVALS.flatMap(([what, count]) => Array(count(text)).fill(`${f.replace(/\\/g, '/')}: ${what}`));
   });
   // ADR 0078: the one removal, of the worktree of a start that failed before any prompt, and of its branch. What it does
-  // is tested in brigade/service/acp.test.mts (C72 to C74).
+  // is tested in brigade/service/acp.test.mts and acp-starts.test.mts (C72 to C74).
   assert.deepEqual(found, ['service/worktree.ts: worktree, remove', 'service/worktree.ts: update-ref, -d']);
 });

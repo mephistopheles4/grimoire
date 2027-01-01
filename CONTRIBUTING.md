@@ -133,8 +133,8 @@ have read (see the last bullet): athanor runs
 the check in a fresh Linux container, and caps how many runs go at once on the machine, so several
 sessions can check without breaking each other through files, ports or
 temporary folders. When athanor cannot run, start Docker if it is down, or leave the check to CI on a
-draft pull request. An agent never runs the whole check on the host; a person may, with
-`node scripts/check.mjs`. That runs neither `validate` nor any of the mod's tests.
+draft pull request. An agent never runs the check or a test on the host, a single file included; a person may run
+the check there with `node scripts/check.mjs`. That runs neither `validate` nor any of the mod's tests.
 
 athanor's configuration lives in the root `athanor.json`, saved as UTF-8 with
 no byte-order mark. The root `package.json` holds scripts only (`private: true`,
@@ -157,8 +157,8 @@ that counts. When that passes, it also runs `validate` and one short file of the
 tests, about 8 seconds in all, so a pass means that the mod loads (GRIM-544). It leaves out
 the rest of the mod's tests, which take minutes, and its last line says so. `fast` runs every test file except `tests/check-*`, in
 about a third of the time of `check`, and skips the check's rules, so a pass
-there is not a contract pass. Its saving comes from the subset: the same files
-run on the host with `node --test`. `validate` runs `claude plugin validate
+there is not a contract pass. Its saving comes from the subset, not from the container. A person may run the
+same files on the host with `node --test`. `validate` runs `claude plugin validate
 --strict` on the same three targets as CI, in a copy without `tests/`, at the same pinned Claude Code,
 which the image fetches when athanor builds it. `plugin-test` runs the mod's
 tests, `claude plugin test .`, with the same Claude Code. On Linux the case
@@ -204,9 +204,8 @@ such a package without asking when no one is at a terminal.
   free slot and building the image do not count. An athanor older than 0.2.0 refuses every command
   here, with "must be an array of strings" or with an unknown key
   `commands.check.base`, exit 125: install 0.6.0 or later, and leave the check to CI until you have. With Docker
-  down, start it and run again. If that fails, leave the check to CI. An agent may run one test file
-  on the host meanwhile, and says so in its report, with the reason in its own
-  words (no path, token or pasted error text).
+  down, start it and run again. If that fails, wait for Docker or leave the run to CI, for one test
+  file too.
   A hash mismatch in the image build, Claude Code's sha512, npm's or pip's, also exits
   125; it is not a Docker fault, so stop and tell the owner.
 - The cap on concurrent runs is athanor's machine setting `maxRuns`, 2 unless
@@ -312,7 +311,7 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import=./scripts/lib/hang-
 
 **The suite never reaches the network.** eagle-eye's edge audit is the one
 script in the tree that sends anything, apart from Incantation's installer, Brigade's `gh` calls,
-which the mod's tests answer with a fake, the Brigade service's own `gh` call, which its tests answer with a fake too, and the service's npm install (for the pinned Claude Code and Codex adapters and `brigade/deps/` runtime packages), which its tests answer with a registry on `127.0.0.1` or `GRIMOIRE_DEPS_DIR`. `tests/audit.test.mts` runs the audit
+which the mod's tests answer with a fake, the Brigade service's own `gh` call, which its tests answer with a fake too, and the service's npm install (for the pinned Claude Code and Codex adapters and `brigade/deps/` runtime packages), which its tests answer with a stand-in in their own process, a registry on `127.0.0.1` or `GRIMOIRE_DEPS_DIR`. `tests/audit.test.mts` runs the audit
 against a fake service bound to `127.0.0.1` inside the test process. It clears
 any real key from the child's environment first, so a key in your shell is
 never used. CI never calls the provider. A test that did would spend money and
@@ -502,14 +501,15 @@ It also imports `startService`, `ownPlace`, `isNewer`, `ownOptions`,
 against the harness in `brigade/service/stand-in.mts`, and reads the files the
 service keeps. It also calls `openMembers` directly, for the cases that need a fake clock or a look inside the service.
 `brigade/service/lead-inbox.test.mts`, beside it, calls the leads' inboxes directly, on a clock it moves.
-`brigade/service/acp-starts.test.mts`, `brigade/service/acp-turns.test.mts` and `brigade/service/acp-resumes.test.mts` start
-members on `brigade/service/fake-agent.mts`, an agent that speaks ACP, in the test's own process:
+`brigade/service/acp-starts.test.mts`, `brigade/service/acp-turns.test.mts`, `brigade/service/acp-resumes.test.mts` and
+`brigade/service/acp-installs.test.mts` start members on `brigade/service/fake-agent.mts`, an agent that speaks ACP, in the test's own process:
 `brigade/service/fake-machine.mts` stands in for the system's programs and for git, through the interfaces `Processes` and
 `Worktrees` that the service takes. A test of what the service itself decides belongs there: of a start or a stop in the
-first, of a turn in the second, of a resume or a restart of the service in the third.
+first, of a turn in the second, of a resume or a restart of the service in the third, of an install of an adapter in the
+fourth, where `brigade/service/fake-npm.mts` stands in for npm and its registry.
 `brigade/service/acp.test.mts` starts members on the same agent as a program, `brigade/service/fake-agent-program.mts`, in real
-worktrees of a checkout whose origin is a folder: a test of how a program starts or ends, of what it leaves behind or of git
-belongs there. All four share `brigade/service/acp-kit.mts`.
+worktrees of a checkout whose origin is a folder: a test of how a program starts or ends, of what it leaves behind, of git or of
+npm itself belongs there. All five share `brigade/service/acp-kit.mts`.
 They start Claude Code members too, on the same fake agent in place of the adapter, and call the service as the mod does.
 The checkout's checks are `brigade/start-run.ts`, which `brigade/tool-start-stop.test.ts` also runs, as its stand-in
 for the service, over the files and programs of its own world.
@@ -550,18 +550,18 @@ into a throwaway data folder, with an npm cache of its own, and call `code_diagn
 `tests/brigade-apps.test.mts` calls `brigade/apps.mjs`, the table of what each app can do, which the mod, the service, the voice server and the pages share.
 `tests/brigade-progress.test.mts` calls `brigade/progress.ts`, the words of a progress line, which the mod and the voice server share.
 `tests/brigade-panel.test.mts` runs the panel's page on a stand-in document with a fake clock, and reads what it draws and
-sends, for the page in the app and the one in a browser. One of its tests runs the page in headless Chrome, to see its policy stop markup from a string and an added script.
-That one is skipped where there is no Chrome, and fails in CI when Chrome is missing. The container has Chromium, so it runs there.
+sends, for the page in the app and the one in a browser. Some of its tests run the page in headless Chrome, to see its policy stop markup from a string and an added script, and which motion each change starts.
+Those are skipped where there is no Chrome, and fail in CI when Chrome is missing. The container has Chromium, so they run there.
 `tests/incantation-page.test.mts` does the same for the voice page, and once on the voice server itself with its made-up listener.
 Its Chrome test has the page in a sandboxed frame, with a stand-in app round it, and lets the processor draw the creature there.
 `tests/incantation-creature.test.mts` runs the creature on a graphics card that only notes what it is given. All three files use the document, the app and the clock in `tests/page-stand-in.mts`.
 `brigade/service/web.test.mts` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. Two of its
-tests run the page in headless Chrome, and are skipped or fail where the one above does.
+tests run the page in headless Chrome, and are skipped or fail where those above do.
 `brigade/service/pane-keys.test.mts` drives the pane key (brigade-service C29) over the pipe: the key's ask, the list, a report and an ask for the snapshot, each signed or not, as the mod and a model would send them. It also drives the renewal after a restart (brigade-service C30) with a stand-in for the lead's shim's check; the shim's own part, and a renewal through a real shim and real services, are tested in `brigade/service/service.test.mts`. What the mod does with it, through `brigade/owner-waits.ts` and `brigade/pane-key.ts`, is tested in `brigade/pane-watches.test.ts`.
 `tests/brigade-service-*.test.mts` import them all, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
 mod's nine modules above, `brigade/browser-panel.ts`, `brigade/service-client.ts`, `brigade/start-run.ts`, `brigade/owner-waits.ts` and `brigade/pane-key.ts`, which the service loads too, and `brigade/progress.ts`, which the voice server loads, to erasable syntax (no enums, namespaces or parameter properties), so
-Node can strip their types. Skill pages' seams are `brigade/service/skill-pages.ts`, `brigade/service/skill-web.ts`, `brigade/service/skill-page-tools.ts`, `brigade/pages/assemble.ts`, `brigade/pages/page-decisions.mjs` (what a page decides, apart from how it shows it), and the pure non-CLI `page.mjs` builders (`skills/eagle-eye/lib/page.mjs`, `skills/contract/scripts/page.mjs`, `skills/groundtrack/scripts/page.mjs`). `brigade/service/skill-pages.test.mts` tests the service, WebSocket, MCP App sync, Codex vouching, and relay integration; `tests/page-decisions.test.mts` and `tests/skill-page-builders.test.mts` ask the decisions and the builders directly, with no browser, and a new rule for what a page decides is tested there; `tests/skill-pages-browser.test.mts` drives headless Chromium over CDP against all three skills in browser and sandboxed MCP App iframe modes (skipped where there is no Chrome; the container has Chromium, so it runs there). When you change how a page is opened, or `brigade/pages/page-bridge.js`, also open a made-up box by hand on Windows in Chrome, Edge and Firefox: no test starts the system's own browser. The
+Node can strip their types. Skill pages' seams are `brigade/service/skill-pages.ts`, `brigade/service/skill-web.ts`, `brigade/service/skill-page-tools.ts`, `brigade/service/outside-page.ts` (reads a self-contained page), `brigade/pages/assemble.ts`, `brigade/pages/page-decisions.mjs` (what a page decides, apart from how it shows it), and the pure non-CLI `page.mjs` builders (`skills/eagle-eye/lib/page.mjs`, `skills/contract/scripts/page.mjs`, `skills/groundtrack/scripts/page.mjs`). `brigade/service/skill-pages.test.mts` tests the service, WebSocket, MCP App sync, Codex vouching, and relay integration; `tests/page-decisions.test.mts` and `tests/skill-page-builders.test.mts` ask the decisions and the builders directly, with no browser, and a new rule for what a page decides is tested there; `tests/skill-pages-browser.test.mts` drives headless Chromium over CDP against all three skills in browser and sandboxed MCP App iframe modes (skipped where there is no Chrome; the container has Chromium, so it runs there). When you change how a page is opened, or `brigade/pages/page-bridge.js`, also open a made-up box by hand on Windows in Chrome, Edge and Firefox: no test starts the system's own browser. The
 contract skill's hiring page has a seam of its own: `tests/contract-page.test.mts`
 renders it through the interview script's `--out`, runs the page's own
 scripts on a small stand-in document, picks its controls by the keys the page
@@ -580,11 +580,10 @@ pull request that touches `brigade/`, run it on Windows and say so in the pull
 request. Off Windows, say that the recording gate could not run there:
 
 ```bash
-claude plugin test .
 node scripts/record-brigade-stats.mts
 ```
 
-The first runs every `brigade/*.test.ts` and `brigade/*.test.tsx`
+The first, `claude plugin test .`, runs every `brigade/*.test.ts` and `brigade/*.test.tsx`
 under the engine's own plugin test runner, which drives each tool the way the
 model calls it. A test file that does not load fails it, as a failing test
 does. That runner gives a

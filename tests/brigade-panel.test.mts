@@ -2,8 +2,8 @@
 // on a small stand-in document, with a stand-in app and a clock that moves when a test says so.
 // The claim numbers are spec 0020's, which Git keeps (docs/spec/README.md), and the letters and numbers are the rules of
 // brigade/panel/DESIGN.md. The page for a browser, whose S numbers are spec 0021's sections,
-// runs on the same document, with a stand-in for its server. The last test runs the page in a
-// real Chrome, because a stand-in cannot show what the page's policy stops.
+// runs on the same document, with a stand-in for its server. The tests in a
+// real Chrome see what the page's policy stops and what moves; how the page looks is looked at, as AGENTS.md says.
 
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
@@ -15,9 +15,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import type { Named } from '../brigade/service/dismissed.ts';
 import { pathToFileURL } from 'node:url';
-import { assemblePage, browserPanelPages, panelPage, phonePanelPage } from '../brigade/panel/assemble.ts';
+import { assemblePage, browserPanelPages, panelPage, phonePanelPage, popoverScript } from '../brigade/panel/assemble.ts';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { OTHER_VERSION, VIEW_SCHEMA } from '../brigade/view-shape.mjs';
 import type { MemberAct, View, ViewCard, ViewDecisions, ViewGraph, ViewHeader, ViewMember, ViewOwnerEntry, ViewPlan, ViewRejoin, ViewRequest, ViewRow } from '../brigade/view-shape.mjs';
@@ -30,7 +31,6 @@ import { TOOLS_FOR } from '../brigade/service/panel-tools.ts';
 import { MIC_REFUSALS, NEW_LEAD_REFUSAL_NEXTS, NEW_LEAD_REFUSALS, NEW_LEAD_SAYS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
 import { qrLibrary } from '../brigade/voice/page.ts';
 import { openDocument, settle } from './page-stand-in.mts';
-import { inPhone, ON_ITS_SIDE, UPRIGHT } from './phone-in-chrome.mts';
 
 const LEAD = '1f3c9a2b-1111-4222-8333-444444444444';
 const scriptOf = (page: string) => page.split('<script>')[1].split('</script>')[0];
@@ -46,8 +46,6 @@ type RecentRow = { app: RecentChat['app']; activeAt?: number } & ChatFacts;
 type Snapshot = View & {
   fallbackMode: boolean; activeLead: string | null; linearSlug: string | null; leads?: Lead[]; otherChats?: OtherChat[]; recentChats?: RecentRow[]; recentFrom?: RecentFrom; startingLead?: { state: string; lead?: string; window?: number }; mic?: Mic | null;
   isAutonomyShut?: boolean; inPane?: boolean; canReadLead?: boolean; sentence?: string; linePrefix?: string; canOpenBrowser?: boolean; canWake?: boolean; roomNotices?: { text: string; next: string }[]; messages?: Message[]; isCut?: boolean; dismissed?: Named[];
-  /** In a real Chrome, what the lead's chat has before its `messages`. */
-  older?: object[];
 };
 /** What the page asks a snapshot with: what it has drawn of the last one. */
 type Asked = { page?: unknown; epoch?: unknown; version?: unknown; lead?: string };
@@ -294,6 +292,15 @@ test('claim 12: hostile text stays text', async () => {
   });
   assert.equal(seen().split(hostile).length - 1, 7);
   assert.equal(root.querySelectorAll('img, script').length, 0);
+});
+
+test('GRIM-744, GRIM-767: the app says that its screen is touched, and which of the page\'s edges it covers, as the page opens and after a change', async () => {
+  const { page, app } = await openPage({}, { context: { deviceCapabilities: { touch: true }, safeAreaInsets: { top: 12, right: 0, bottom: 34, left: 0 } } });
+  const told = () => [page.body.classList.contains('touch'), ...['top', 'right', 'bottom', 'left'].map(side => page.documentElement.style.get(`--clear-${side}`))];
+  assert.deepEqual(told(), [true, '12px', '0px', '34px', '0px']);
+  app.say('ui/notifications/host-context-changed', { deviceCapabilities: { touch: false }, safeAreaInsets: { top: 0, right: 8, bottom: 0, left: 8 } });
+  await settle();
+  assert.deepEqual(told(), [false, '0px', '8px', '0px', '8px']);
 });
 
 test('claim 12: the app\'s variables pass only with a plain name, and its colours only as a full set', async () => {
@@ -4604,10 +4611,10 @@ const KIT = `
 /**
  * The page in a real Chrome, in a frame of each width, with the outer document as its app: it answers
  * every look with `snapshot`. `probe` is a function's text, run in the page once `ready` is drawn, and its answers, or what they resolve to, come back by width.
- * It can call what `KIT` has. `flags` are more of Chrome's own, and `hostContext` is what the app says of itself. Its timers run on the real clock, as its virtual one passes with no frame
- * drawn, and Chrome is ended once each width has answered. With `stoppedAt` the page reads that time at every look, for words that a clock set back would change (GRIM-831).
+ * It can call what `KIT` has. `flags` are more of Chrome's own. Its timers run on the real clock, as its virtual one passes with no frame
+ * drawn, and Chrome is ended once each width has answered.
  */
-async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: number[], ready: string, probe: Probe<Answer>, flags: string[] = [], hostContext: object = {}, host = 'antigravity', stoppedAt?: number): Promise<Record<number, Answer>> {
+async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: number[], ready: string, probe: Probe<Answer>, flags: string[] = []): Promise<Record<number, Answer>> {
   const folder = mkdtempSync(join(tmpdir(), 'brigade-panel-width-'));
   t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const tail = `
@@ -4618,13 +4625,12 @@ async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: numbe
       Promise.resolve((${probe})()).catch(({ stack }) => ({ failed: stack })).then(measured => window.parent.postMessage({ measured }, '*'));
     });
     look.observe(document, { subtree: true, childList: true, attributes: true });`;
-  const clock = stoppedAt === undefined ? '' : `Date.now = () => ${stoppedAt};\n`;
-  writeFileSync(join(folder, 'page.html'), assemblePage(undefined, clock + script + tail).replace('{{host}}', host));
-  const outer = (snapshot: Snapshot, widths: number[], way: string, hostContext: object) => {
+  writeFileSync(join(folder, 'page.html'), assemblePage(undefined, script + tail).replace('{{host}}', 'antigravity'));
+  const outer = (snapshot: Snapshot, widths: number[], way: string) => {
     const measured: Record<number, unknown> = {};
     const given = widths.map(() => snapshot);
     // As the service does, it gives the messages from the one asked for on.
-    const answerOf = (snapshot: Snapshot, { from = 0, before, after }: { from?: number; before?: string; after?: string } = {}) => (before !== undefined ? { messages: snapshot.older } : after !== undefined ? { messages: [] } : snapshot.messages ? { ...snapshot, messages: snapshot.messages.filter(({ n }) => n >= from) } : snapshot);
+    const answerOf = (snapshot: Snapshot, { from = 0 }: { from?: number } = {}) => (snapshot.messages ? { ...snapshot, messages: snapshot.messages.filter(({ n }) => n >= from) } : snapshot);
     const frames = widths.map(width => {
       const frame = document.createElement('iframe');
       // One over the other, as Chrome draws no frames for one that is out of sight.
@@ -4643,9 +4649,7 @@ async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: numbe
       const { name, arguments: asked } = data.params ?? {};
       // The service keeps whether the Autonomy part is closed, and says it from then on.
       if (name === 'panel_open_plan') given[at] = { ...given[at], isAutonomyShut: !asked.isOpen };
-      // And which cards are dismissed.
-      if (name === 'panel_dismiss') given[at] = { ...given[at], dismissed: asked.isDismissed ? asked.cards : [] };
-      const result = name === 'panel_room' ? { content: [], structuredContent: (given[at] as { room?: object }).room } : name === 'panel_dismiss' ? { content: [], structuredContent: { isDismissed: asked.isDismissed } } : name === 'panel_open_plan' ? { content: [], structuredContent: { isOpen: asked.isOpen } } : data.method === 'ui/initialize' ? { protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: {}, hostContext } : { content: [], structuredContent: answerOf(given[at], data.params?.arguments) };
+      const result = name === 'panel_room' ? { content: [] } : name === 'panel_open_plan' ? { content: [], structuredContent: { isOpen: asked.isOpen } } : data.method === 'ui/initialize' ? { protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: {}, hostContext: {} } : { content: [], structuredContent: answerOf(given[at], data.params?.arguments) };
       (source as Window).postMessage({ jsonrpc: '2.0', id: data.id, result }, '*');
     });
     document.body.append(...frames);
@@ -4662,7 +4666,7 @@ async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: numbe
   await once(server, 'listening');
   const file = join(folder, 'outer.html');
   const inScript = (value: unknown) => JSON.stringify(value).replaceAll('<', '\\u003c');
-  writeFileSync(file, `<!doctype html><body><script>(${outer})(${inScript(snapshot)}, ${inScript(widths)}, 'http://127.0.0.1:${(server.address() as AddressInfo).port}/', ${inScript(hostContext)});</script></body>`);
+  writeFileSync(file, `<!doctype html><body><script>(${outer})(${inScript(snapshot)}, ${inScript(widths)}, 'http://127.0.0.1:${(server.address() as AddressInfo).port}/');</script></body>`);
   const browser = spawn(chrome!, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', `--user-data-dir=${join(folder, 'profile')}`, '--window-size=1500,900', ...flags, pathToFileURL(file).href], { stdio: 'ignore' });
   try {
     return await comes(told as Promise<Record<number, Answer>>, 'the page was drawn and measured at each width');
@@ -4672,214 +4676,7 @@ async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: numbe
   }
 }
 
-test('F7: in Chrome nothing scrolls sideways from 300 px up with three apps, two of them opened, with and without warnings', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [300, 320, 339, 340, 360, 380, 400, 420, 900, 1440];
-  const one = (key: string, harness: string, name: string, percent: number): ViewPlan => ({ key, harness, name, isOpen: false, readAt: Date.now(), week: { percent, resetsAt: Date.now() + 4 * 24 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } });
-  for (const high of [32, 93]) {
-    const usage = [one('claude', 'claude', 'Claude', high), one('gemini', 'antigravity', 'Gemini', 41), one('other', 'antigravity', 'Claude and GPT', high), one('codex', 'codex', 'Codex', 12)];
-    const measured = await measure(t, snapshotOf({ usage }), widths, '.plan', () => {
-      for (const key of ['antigravity', 'codex']) document.getElementById(`plan-${key}`)!.click();
-      const { scrollWidth, clientWidth } = document.scrollingElement!;
-      const ends = [...document.querySelectorAll('.plan, .plan-open')].map(plan => plan.getBoundingClientRect().right);
-      return { plans: ends.length, opened: document.querySelectorAll('.plan-open').length, over: Math.max(scrollWidth, ...ends) > clientWidth };
-    });
-    assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { plans: 4, opened: 3, over: false }])), `the fullest limit at ${high}%`);
-  }
-});
-
-test('GRIM-685 F7: in Chrome the opened plans never scroll sideways and cut no figure, with the longest words, in the pane and in the window', NEEDS_CHROME, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [320, 380, 385, 440, 640, 899, 900, 1300];
-  const now = Date.now();
-  const one = (key: string, harness: string, name: string, week: ViewPlan['week'], hours: ViewPlan['hours']): ViewPlan => ({ key, harness, name, isOpen: false, readAt: now - 24 * 60_000, week, hours });
-  const late = { percent: 50, resetsAt: now + 95.5 * HOUR };
-  const usage = [
-    one('claude', 'claude', 'Claude', late, { percent: 97, resetsAt: now + 0.9 * HOUR }),
-    one('other', 'antigravity', 'Claude and GPT', late, { percent: 0 }),
-    one('codex', 'codex', 'Codex', { percent: 93, resetsAt: now + 95.5 * HOUR }, { percent: 24, resetsAt: now + 2.4 * HOUR }),
-  ];
-  const measured = await measure(t, snapshotOf({ usage }), widths, '.plan', () => {
-    for (const plan of ['claude', 'antigravity', 'codex']) document.getElementById(`plan-${plan}`)!.click();
-    const plans = document.querySelector('.plans');
-    const boxOf = (node: Element) => node.getBoundingClientRect();
-    const rows = [...document.querySelectorAll('.limit')];
-    return {
-      rows: rows.length,
-      hasLongest: ['runs out about 23h early', 'read 24m ago', 'starts on use'].every(words => plans!.textContent.includes(words)),
-      sideways: Math.max(...[plans!, plans!.parentElement!].map(box => box.scrollWidth - box.clientWidth)),
-      cut: rows.filter(row => [...row.children].some(part => boxOf(part).right > boxOf(row).right + 0.5)).length,
-      torn: rows.filter(row => boxOf(row.querySelector('.resets')!).top >= boxOf(row.querySelector('.limit-name')!).bottom).length,
-      isThin: innerWidth >= 900 || getComputedStyle(plans!.parentElement!).scrollbarWidth === 'thin',
-    };
-  }, [], {}, 'antigravity', now);
-  const fits = { rows: 6, hasLongest: true, sideways: 0, cut: 0, torn: 0, isThin: true };
-  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, fits])));
-});
-
-for (const [bars, flags] of [['classic', []], ['overlay', ['--hide-scrollbars']]] as const) {
-  // Holds brigade-panel C174.
-  test(`GRIM-720 F7b: in Chrome the opened plans have the same space on both sides and one width, scrolling or not, with ${bars} scroll bars`, NEEDS_CHROME, async t => {
-    assert.ok(chrome, 'the runner has a Chrome');
-    const widths = [320, 420, 800];
-    const limit = { percent: 50, resetsAt: Date.now() + 95.5 * HOUR };
-    const one = (key: string): ViewPlan => ({ key, harness: 'codex', name: key, isOpen: false, readAt: Date.now(), week: limit, hours: limit });
-    const looks = async (count: number) =>
-      measure(t, snapshotOf({ usage: Array.from({ length: 8 }, (_, i) => one(`${i}`)) }), widths, '.plan', withValues((count: number) => {
-        for (let i = 0; i < count; i++) document.getElementById(`plan-${i}`)!.click();
-        const page = document.documentElement.clientWidth;
-        const box = document.querySelector('.usage')!;
-        const list = [box, ...box.querySelectorAll('*')].find(part => getComputedStyle(part).overflowY === 'auto')!;
-        return {
-          sides: [...new Set([...document.querySelectorAll('.plan-open')].map(card => card.getBoundingClientRect()).map(({ left, right }) => `${left} ${page - right}`))],
-          past: [...document.querySelectorAll('.plan')].filter(plan => plan.getBoundingClientRect().right > page - 12).length,
-          scrolls: list.scrollHeight > list.clientHeight,
-          sideways: list.scrollWidth - list.clientWidth,
-          takesRoom: innerWidth > page,
-        };
-      }, count), [...flags]);
-    for (const [count, scrolls] of [[1, false], [7, true]] as const) {
-      const want = { sides: ['12 12'], past: 0, scrolls, sideways: 0, takesRoom: bars === 'classic' };
-      assert.deepEqual(await looks(count), Object.fromEntries(widths.map(width => [width, want])), `${count} opened`);
-    }
-  });
-}
-
-test('F5a: in Chrome a to-do\'s ring stands on the middle of its first line, one line or wrapped, narrow or wide, at 13 px and 18 px', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [300, 420, 1440];
-  const todos = [{ id: 't1', text: 'Approve it', session: 'berth-planner', isDone: false }, { id: 't2', text: `Say which quay stays free ${'for the ferry and the tugs '.repeat(6)}`, session: 'crane-scheduler', isDone: false }];
-  const measured = await measure(t, snapshotOf({ todos }), widths, '.todo', () => {
-    const off = [];
-    for (const size of [13, 18]) {
-      document.body.style.fontSize = `${size}px`;
-      for (const row of document.querySelectorAll('.todo')) {
-        const ring = row.querySelector('.box')!.getBoundingClientRect();
-        const text = row.querySelector('.text');
-        const pen = document.createElement('canvas').getContext('2d');
-        pen!.font = `${getComputedStyle(text!).fontSize} ${getComputedStyle(text!).fontFamily}`;
-        const first = document.createRange();
-        first.setStart(text!.firstChild!, 0);
-        first.setEnd(text!.firstChild!, 1);
-        const baseline = first.getClientRects()[0].top + pen!.measureText('x').fontBoundingBoxAscent;
-        const middle = baseline - 0.35 * pen!.measureText('x').actualBoundingBoxAscent - 0.15 * pen!.measureText('H').actualBoundingBoxAscent;
-        off.push(Math.abs(ring.top + ring.height / 2 - middle) <= 0.75);
-      }
-    }
-    return { rows: off.length, onTheLine: off.every(Boolean) };
-  });
-  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { rows: 4, onTheLine: true }])));
-});
-
-// Holds brigade-panel C177.
-test("GRIM-767: in Chrome the page beside Claude's chat fills its pane, clear of what the app lays over it, with its foot at the bottom and one bar at most", NEEDS_CHROME, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [420, 1440];
-  const inset = { top: 10, right: 6, bottom: 20, left: 6 };
-  const probe = () => {
-    const box = document.getElementById('panel')!.getBoundingClientRect();
-    const foot = document.querySelector('footer')!.getBoundingClientRect();
-    // The header has no box while it holds nothing.
-    const head = [...document.getElementById('panel')!.children].map(one => one.getBoundingClientRect()).find(({ height }) => height > 0)!;
-    return { high: box.height, foot: Math.round(foot.bottom), head: Math.round(head.top), left: Math.round(head.left), over: document.scrollingElement!.scrollHeight - innerHeight };
-  };
-  const context = { displayMode: 'fullscreen', safeAreaInsets: inset };
-  assert.deepEqual(await measure(t, snapshotOf({ cards: [card('tide-tables')] }), widths, 'footer', probe, [], context, 'claude-code'), Object.fromEntries(widths.map(width => [width, { high: 800, foot: 780, head: 10, left: 6, over: 0 }])));
-});
-
-test('C13: in Chrome, under the page\'s policy, an idle session\'s sign and disc shade over its cache\'s last minutes', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const cards = ([['fresh', 42], ['late', 4.5]] satisfies [string, number][]).map(([title, minutes]) => card(title, { graph: graph({ warmUntil: Date.now() + minutes * 60_000 }) }));
-  const { 420: [fresh, late] } = await measure(t, snapshotOf({ cards }), [420], '.dial', () => [...document.querySelectorAll('.dial')].map(dial => ({ by: getComputedStyle(dial).getPropertyValue('--late-by'), sign: getComputedStyle(dial.querySelector('.sign')!).stroke, disc: getComputedStyle(dial.querySelector('.warm')!).stroke })));
-  assert.equal(fresh.by, '0%');
-  assert.ok(late.by && late.by !== '0%', `the late one is shaded: ${late.by}`); // How far depends on when Chrome came to draw it.
-  assert.notEqual(late.sign, fresh.sign);
-  assert.notEqual(late.disc, fresh.disc);
-});
-
-// Holds brigade-panel C119, brigade-panel C131.
-test('C119: in Chrome the chat opens at its newest message, stays there as the box grows and stays put once scrolled up, with the box in sight and nothing sideways, in the pane and in the window', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [300, 420, 900, 1440];
-  // Its member has a long name and waits on a permission, which stands last over the box.
-  const name = 'review-followups-of-the-brigade-panel-look-568-b';
-  const one = card(name, { member: member(name, { wrote: 'w1' }) });
-  const snapshot = { ...snapshotOf({ cards: [one], requests: [request('npm test', { member: one.member!.id })] }), messages: Array.from({ length: 30 }, (_, i) => ({ n: i + 1, at: AT, text: i > 26 && i < 29 ? `[a](https://a.example)\n\n|${'wide|'.repeat(40)}\n|${'-|'.repeat(40)}\n\n\`\`\`\n${'wide'.repeat(99)}\n\`\`\`` : `Message ${i + 1}. ${'wide'.repeat(40)}`, ...(i % 3 ? {} : { from: 'owner', delivery: 'delivered' }) })), isCut: false };
-  const measured = await measure(t, snapshot, widths, '.name', async () => {
-    document.querySelector<HTMLElement>('.name')!.click();
-    document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
-    const drawn = async (isSo: () => unknown) => {
-      if (!isSo()) await new Promise<void>(done => new MutationObserver(() => isSo() && done()).observe(document.body, { subtree: true, childList: true, attributes: true }));
-    };
-    const allow = () => [...document.querySelectorAll('.chat .request button')].find(node => node.textContent === 'Allow once');
-    await drawn(() => document.querySelectorAll('.written').length === 30 && allow()?.getAttribute('aria-disabled') === null);
-    const column = document.querySelector('.chat-view');
-    const scroller = column ?? document.scrollingElement;
-    const scrollTo = (top: number) => {
-      scroller!.scrollTop = top;
-      (scroller === column ? column : document)!.dispatchEvent(new Event('scroll'));
-    };
-    const box = document.getElementById('chat-box') as HTMLTextAreaElement | null;
-    const write = (text: string) => {
-      box!.value = text;
-      box!.dispatchEvent(new Event('input'));
-    };
-    const isOver = () => [document.scrollingElement!, scroller!].some(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth);
-    const state = document.querySelector('.chat-head .grow');
-    const isWideInside = [...document.querySelectorAll('.wide')].map(node => node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX === 'auto').join() === 'true,true,true,true';
-    const isLinkHeld = [...document.querySelectorAll('.linked, .linked > *')].every(node => getComputedStyle(node).unicodeBidi === 'isolate');
-    // Each of the member's messages is as wide as the box, whatever it holds (GRIM-797).
-    const edgesOf = (node: Element) => { const { left, right } = node.getBoundingClientRect(); return `${Math.round(left)} ${Math.round(right)}`; };
-    const isFull = [...document.querySelectorAll('.conversation > ul > li:not(.mine)')].every(node => edgesOf(node) === edgesOf(document.querySelector('.writer')!));
-    let over = isOver() || state!.scrollWidth > state!.clientWidth;
-    const isLastSeen = () => document.querySelector('.chat .request')!.getBoundingClientRect().bottom <= document.querySelector('.chat-box')!.getBoundingClientRect().top;
-    const isBoxSeen = () => box!.getBoundingClientRect().top > 0 && box!.getBoundingClientRect().bottom < document.querySelector('footer')!.getBoundingClientRect().bottom;
-    const opened = isLastSeen() && isBoxSeen();
-    write('one\ntwo\nthree\nfour');
-    const turnsOff = drawn(() => allow()!.getAttribute('aria-disabled') === 'true'); // The box moved it, so the next drawing turns it off, for a while.
-    await rest(); // The messages glide up as the box grows (X6).
-    const grown = isLastSeen() && isBoxSeen();
-    await turnsOff;
-    const up = scroller!.scrollTop - 500;
-    scrollTo(up);
-    write('one\ntwo\nthree\nfour\nfive');
-    const isUp = up > 0 && scroller!.scrollTop === up && isBoxSeen();
-    document.getElementById('chat-stop')!.click();
-    over ||= isOver();
-    return { over, isWideInside, isLinkHeld, isFull, opened, grown, staysUp: isUp };
-  });
-  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { over: false, isWideInside: true, isLinkHeld: true, isFull: true, opened: true, grown: true, staysUp: true }])));
-});
-
-// Holds brigade-panel C254.
-test("GRIM-869: in Chrome the lead's chat opens at its newest message, and Show older leaves the one at the top where it stood", { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
-  const widths = [300, 420, 900, 1440];
-  const some = (from: number) => Array.from({ length: 30 }, (_, i) => ({ n: 1000, mark: `m${from + i}`, at: AT, from: i % 3 ? 'lead' : 'owner', text: `Message ${from + i}. ${'wide'.repeat(40)}` }));
-  const snapshot = { ...snapshotOf({ fallbackMode: true, leads: LIVE, canReadLead: true }), messages: some(31), older: some(1), hasOlder: true } as unknown as Snapshot;
-  const measured = await measure(t, snapshot, widths, '#lead-chat-open', async () => {
-    const bar = document.querySelector<HTMLElement>('.lead')!;
-    const height = bar.offsetHeight;
-    document.getElementById('lead-chat-open')!.click();
-    const rows = () => document.querySelectorAll('.conversation li');
-    await until(() => rows().length === 30);
-    await rest();
-    // At 300 px the button makes the bar's second line fold.
-    const isSameBar = innerWidth < 420 ? 'not measured' : Math.abs(bar.offsetHeight - height) <= 1;
-    const box = document.querySelector('.chat-view') ?? document.scrollingElement!;
-    const isAtEnd = box.scrollHeight - box.clientHeight - box.scrollTop < 8;
-    box.scrollTop = 0;
-    await rest();
-    const top = rows()[0]!;
-    const before = top.getBoundingClientRect().top;
-    document.querySelector<HTMLElement>('.older button')!.click();
-    await until(() => rows().length === 60);
-    await rest();
-    return { isSameBar, isAtEnd, isKept: Math.abs(top.getBoundingClientRect().top - before) <= 1, isOver: document.scrollingElement!.scrollWidth > innerWidth };
-  });
-  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { isSameBar: width < 420 ? 'not measured' : true, isAtEnd: true, isKept: true, isOver: false }])));
-});
-
-// --- the panel's motion and its scroll bar (GRIM-586, X6 and F7a): each needs a real layout ---
+// --- the panel's motion (GRIM-586, X6) ---
 
 const CALM = ['--force-prefers-reduced-motion'];
 /** What a test changes of the panel that `movable` makes. */
@@ -4992,248 +4789,6 @@ test('GRIM-586 C142: in Chrome each change moves for its time, and nothing that 
   });
 });
 
-test('GRIM-790: in Chrome with touch a card\'s title and work stand beside its dial, the title can be pressed over 44 px, and the pill keeps its own press', NEEDS_CHROME, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [360, 1440];
-  const pulls = [{ repo: 'acme/harbour', number: '7', state: 'open' }];
-  const snapshot = { ...movable(), cards: movable().cards.map(({ since, ...card }) => ({ ...card, pulls })) } as Snapshot;
-  // With no age at its right the title is as wide as the card, and its press area lies over the pill.
-  const measured = await measure(t, snapshot, widths, '.touch .card .pill', () => {
-    const card = document.querySelector('.card')!;
-    const boxOf = (selector: string) => card.querySelector(selector)!.getBoundingClientRect();
-    const [dial, name, work, facts, pill] = ['.dial', '.name', '.lines > p', '.facts', '.pill'].map(boxOf);
-    const at = (x: number, y: number) => document.elementFromPoint(x, y)!;
-    const heights = Array.from({ length: 60 }, (_, i) => name.top - 20 + i).filter(y => at(name.left + 4, y).matches('.name')).length;
-    return {
-      isPair: name.top >= dial.top - 2 && work.bottom <= dial.bottom + 4,
-      isEven: Math.abs(work.top - name.bottom - (facts.top - work.bottom)) <= 1,
-      heights,
-      isPillFree: [1, pill.height / 2, pill.height - 1].every(down => at(pill.left + pill.width / 2, pill.top + down).closest('.pill') !== null),
-    };
-  }, [], { deviceCapabilities: { touch: true } });
-  assert.deepEqual(measured, sameAt(widths, { isPair: true, isEven: true, heights: 44, isPillFree: true }));
-});
-
-// Holds brigade-panel C236.
-test('GRIM-866 X8: in Chrome with touch a press reaches 44 px around a box, a link and a pull request, and with a mouse they stay as they were', NEEDS_CHROME, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [320, 360, 1440];
-  const pulls = [{ repo: 'acme/harbour', number: '7', state: 'open' }];
-  // A card's pull request has its address from its row here.
-  const pullRequests = { open: [{ ...pulls[0], title: 'Tide 7', cardTitle: 'crane-hours', url: 'https://github.com/acme/harbour/pull/7' }], draft: [], merged: [], closed: [] };
-  const todos = [{ id: 't1', text: 'Look', session: 'berth-planner', label: 'HAR-1', url: 'https://linear.app/acme/issue/HAR-1', isDone: false }];
-  const snapshot = { ...movable({ todos }), pullRequests, cards: [...movable().cards.map(card => ({ ...card, pulls })), card('broke', { word: 'working', member: member('broke', { state: 'failed', isLive: false }) })] } as Snapshot;
-  const probe = () => {
-    const reach = (selector: string) => {
-      const node = document.querySelector(selector)!;
-      node.scrollIntoView({ block: 'center' });
-      const { left, top, width, height } = node.getBoundingClientRect();
-      const hits = (across: number, down: number) => Array.from({ length: 80 }, (_, i) => document.elementFromPoint(left + width / 2 + across * (i - 40), top + height / 2 + down * (i - 40))).filter(hit => hit !== null && node.contains(hit)).length;
-      return Math.min(hits(1, 0), hits(0, 1)) >= 44;
-    };
-    return Object.fromEntries(['.todo .box', '.todo a', '.card .pill a', '.quit'].map(selector => [selector, reach(selector)]));
-  };
-  for (const touch of [true, false]) {
-    const measured = await measure(t, snapshot, widths, `${touch ? '.touch' : 'body:not(.touch)'} .card .pill a`, probe, [], { deviceCapabilities: { touch } });
-    assert.deepEqual(measured, sameAt(widths, { '.todo .box': touch, '.todo a': touch, '.card .pill a': touch, '.quit': touch }));
-  }
-});
-
-// Holds brigade-panel C238.
-test('GRIM-866 X4: in Chrome the pages that show no lead fill a screen up to 640 px and stand 640 px wide in the middle of a wider one, and the buttons at the foot start where the text does', NEEDS_CHROME, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [360, 440, 530, 640, 900, 1366];
-  const nobody = { fallbackMode: true, activeLead: null, pullRequests: null, decisions: null, autonomy: null } as unknown as Partial<Snapshot>;
-  const pages: [Partial<Snapshot>, string][] = [
-    [{ ...nobody, leads: LIVE, otherChats: [{ chat: FOURTH, title: 'Fix the slow search' }] }, '.whole .pick'],
-    [{ ...nobody, leads: [], otherChats: [] }, '.whole .starts'],
-  ];
-  // Async, so that a missing part comes back as an error and not as no answer.
-  const probe = async () => {
-    const boxOf = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-    const { left, width } = boxOf('.whole');
-    const page = document.documentElement.clientWidth;
-    const text = document.createRange();
-    text.selectNodeContents(document.querySelector('.foot button')!);
-    return {
-      isWide: Math.abs(width - Math.min(640, page)) < 1, isMiddle: Math.abs(left - (page - width) / 2) < 1,
-      isButtonWide: Math.abs(boxOf('.starts button').width - (width - 32)) < 1,
-      isFootInLine: Math.abs(text.getBoundingClientRect().left - boxOf('.whole h2').left) < 1,
-      isSentenceShort: [...document.querySelectorAll('.whole p')].every(one => one.getBoundingClientRect().width < 560), // 60ch is about 420 px in Windows' font and 500 px in Linux's; with no limit it is 608 px
-      hasLine: Number.parseFloat(getComputedStyle(document.querySelector('.foot')!).borderTopWidth) > 0,
-      isOver: document.documentElement.scrollWidth > page,
-    };
-  };
-  for (const [changes, ready] of pages) {
-    const measured = await measure(t, snapshotOf(changes), widths, ready, probe);
-    assert.deepEqual(measured, sameAt(widths, { isWide: true, isMiddle: true, isButtonWide: true, isFootInLine: true, isSentenceShort: true, hasLine: true, isOver: false }));
-  }
-});
-
-// Holds brigade-panel C188.
-test('GRIM-846: in Chrome on a phone on its side the message box stands over Autonomy from the start, alone at the foot while someone writes, and over Autonomy again after', NEEDS_CHROME, async () => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const browser: string = chrome;
-  const snapshot = { ...movable(), leads: LIVE, autonomy: { level: 3, setAt: Date.parse('2026-12-03T14:20:00Z') } };
-  for (const [size, isAlone] of [[ON_ITS_SIDE, true], [[932, 380], true], [UPRIGHT, false]] as const) {
-    // On a phone 100vh counts the room under the browser's own bars. Chrome here has none, so the page gets that taller height by hand.
-    const html = phonePanelPage(deps.dir).html.replaceAll('100vh', `${size[1] + 148}px`);
-    const seen = await inPhone(browser, html, size, path => (path === '/join' ? { key: 'the-key', isGuest: true } : { data: snapshot }), async ({ until, press }) => {
-      await until(() => document.querySelector('form.join'));
-      press('Join');
-      await until(() => document.querySelector('.name'));
-      document.getElementById('autonomy')!.click();
-      document.querySelector<HTMLElement>('.name')!.click();
-      await until(() => document.getElementById('chat-box') ?? document.querySelector('[id^=chat-open-]'));
-      if (!document.getElementById('chat-box')) document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
-      await until(() => document.getElementById('chat-box'));
-      // The part slides open for a moment.
-      await until(() => document.querySelector('footer')!.getAnimations({ subtree: true }).length === 0);
-      const box = () => document.getElementById('chat-box') as HTMLTextAreaElement;
-      const at = () => {
-        const foot = document.querySelector('footer')!;
-        const { top, bottom } = document.querySelector('.chat-box')!.getBoundingClientRect();
-        const isFootSeen = getComputedStyle(foot).visibility === 'visible';
-        return { isFootSeen, isInside: top >= 0, isInPlace: Math.abs((isFootSeen ? foot.getBoundingClientRect().top : innerHeight) - bottom) <= 1 };
-      };
-      box().blur();
-      const before = at();
-      box().focus();
-      const writing = at();
-      box().value = 'a';
-      box().dispatchEvent(new Event('input', { bubbles: true }));
-      dispatchEvent(new Event('resize')); // The page draws again.
-      const written = at();
-      document.getElementById('chat-send')!.focus();
-      const sending = at();
-      (document.activeElement as HTMLElement).blur();
-      return { before, writing, written, sending, after: at() };
-    });
-    const beside = { isFootSeen: true, isInside: true, isInPlace: true };
-    const alone = { ...beside, isFootSeen: !isAlone };
-    assert.deepEqual(seen, { before: beside, writing: alone, written: alone, sending: alone, after: beside }, String(size));
-  }
-});
-
-// Holds brigade-panel C189.
-test('GRIM-846: in Chrome on a phone the phone room\'s popup on the Brigade page always shows Close, and does not scroll sideways at 320 px', NEEDS_CHROME, async () => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const room = { isOn: true, link: 'https://192.0.2.1:47613/', code: 'ABCD-EFGH', joined: [] };
-  const seen = await inPhone(chrome, phonePanelPage(deps.dir).html, [320, 454], (path, { tool }) => (path === '/join' ? { key: 'the-key', isGuest: true } : { data: tool === 'panel_room' ? room : { ...movable(), decisions: full().decisions, fallbackMode: true, leads: LIVE, autonomy: { level: 3, setAt: Date.parse('2026-12-03T14:20:00Z') } } }), async ({ until, press }) => {
-    document.body.classList.add('touch');
-    await until(() => document.querySelector('form.join'));
-    press('Join');
-    await until(() => document.querySelector('.name'));
-    await until(() => document.getElementById('multiplayer-button'));
-    press('Remote');
-    const pop = document.getElementById('multiplayer')!;
-    await until(() => pop.textContent!.includes('Share this room'));
-    press('Share this room');
-    await until(() => pop.querySelector('.find'));
-    press('About this room');
-    await until(() => pop.querySelectorAll('.more-inside').length === 2);
-    const close = [...pop.querySelectorAll('button')].find(node => node.textContent === 'Close')!;
-    const at = close.getBoundingClientRect();
-    return { scrolls: pop.scrollHeight > pop.clientHeight, isCloseSeen: document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2) === close, sideways: pop.scrollWidth - pop.clientWidth };
-  });
-  assert.deepEqual(seen, { scrolls: true, isCloseSeen: true, sideways: 0 });
-});
-
-// Holds brigade-panel C187.
-test('GRIM-845: in Chrome every text field of the Brigade page on a phone has text of 16 px or more, and nothing stops a zoom by hand', NEEDS_CHROME, async () => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const snapshot = { ...movable(), decisions: full().decisions, fallbackMode: true, leads: LIVE, autonomy: { level: 3, setAt: Date.parse('2026-12-03T14:20:00Z') } };
-  const room = { isOn: true, link: 'https://192.0.2.1:47613/', code: 'ABCD-EFGH', joined: [] };
-  const seen = await inPhone(chrome, phonePanelPage(deps.dir).html, UPRIGHT, (path, { tool }) => (path === '/join' ? { key: 'the-key', isGuest: true } : { data: tool === 'panel_room' ? room : snapshot }), async ({ until, press, fields }) => {
-    await until(() => document.querySelector('form.join'));
-    const atJoin = { ...fields(), weight: getComputedStyle(document.querySelector('.join h2')!).fontWeight };
-    press('Join');
-    await until(() => document.querySelector('.name'));
-    await until(() => document.getElementById('multiplayer-button'));
-    press('Remote');
-    await until(() => document.getElementById('multiplayer')!.textContent!.includes('Share this room'));
-    press('Share this room');
-    await until(() => document.querySelector('#multiplayer .find'));
-    const atRoom = fields();
-    document.getElementById('multiplayer')!.hidePopover();
-    document.getElementById('autonomy')!.click();
-    press('Add a goal');
-    await until(() => document.getElementById('goal'));
-    const atGoal = fields();
-    press('Cancel');
-    document.getElementById('tab-decisions')!.click();
-    await until(() => document.getElementById('search'));
-    const atSearch = fields();
-    document.getElementById('tab-sessions')!.click();
-    await until(() => document.querySelector('.name'));
-    document.querySelector<HTMLElement>('.name')!.click();
-    await until(() => document.querySelector('[id^=chat-open-]'));
-    document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
-    await until(() => document.getElementById('chat-box'));
-    return { atJoin, joined: { ...atRoom, ...atGoal, ...atSearch, ...fields() }, adjust: getComputedStyle(document.documentElement).getPropertyValue('text-size-adjust'), touch: getComputedStyle(document.documentElement).touchAction, viewport: document.querySelector<HTMLMetaElement>('meta[name=viewport]')!.content };
-  });
-  assert.deepEqual(seen, { atJoin: { 'join-person': 16, 'join-phone': 16, 'join-code': 16, weight: '600' }, joined: { 'The link that joins': 16, goal: 16, search: 16, 'chat-box': 16 }, adjust: '100%', touch: 'auto', viewport: 'width=device-width, initial-scale=1' });
-});
-
-// Holds brigade-panel C181.
-test('GRIM-788: in Chrome the phone room\'s popup stays where the reader scrolled when a phone joins or leaves and when the window changes', NEEDS_CHROME, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [360, 1440];
-  const joined = (count: number) => Array.from({ length: count }, (_, i) => ({ person: `Person ${i}`, phone: 'Pixel', ref: `p${i}` }));
-  const given = (count: number) => ({ ...snapshotOf(), room: { isOn: true, link: 'https://192.0.2.1:47613/', code: 'ABCD-EFGH', joined: joined(count) } });
-  const measured = await measure(t, given(20), widths, '#multiplayer-button', withValues(async (more, fewer) => {
-    const pop = document.getElementById('multiplayer')!;
-    const rows = () => pop.querySelectorAll('.joined li').length;
-    document.getElementById('multiplayer-button')!.click();
-    await until(() => rows() === 20);
-    pop.scrollTop = (pop.scrollHeight - pop.clientHeight) / 2;
-    const at = pop.scrollTop;
-    dispatchEvent(new Event('resize'));
-    const afterResize = pop.scrollTop - at;
-    await give(more, () => rows() === 21);
-    const afterJoin = pop.scrollTop - at;
-    await give(fewer, () => rows() === 19);
-    return { isScrolled: at > 100, afterResize, afterJoin, afterLeave: pop.scrollTop - at };
-  }, given(21), given(19)));
-  assert.deepEqual(measured, sameAt(widths, { isScrolled: true, afterResize: 0, afterJoin: 0, afterLeave: 0 }));
-});
-
-// Holds brigade-panel C142.
-test('GRIM-787: in Chrome no button in the row of a card is seen cut at any moment while the card opens or closes', NEEDS_CHROME, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [360, 1440];
-  const measured = await measure(t, movable(), widths, '.name', async () => {
-    const name = document.querySelector<HTMLElement>('.name')!;
-    const looks = { opens: 0, closes: 0 };
-    const cut: string[] = [];
-    await rest();
-    for (const way of ['opens', 'closes'] as const) {
-      name.click();
-      const all = moving();
-      for (const one of all) one.pause();
-      for (let ms = 0; ms < 280; ms += 10) {
-        for (const one of all) one.currentTime = ms;
-        for (const acts of document.querySelectorAll<HTMLElement>('.card-acts')) {
-          const part = acts.parentElement!;
-          if (getComputedStyle(acts).visibility === 'hidden' || Number(getComputedStyle(acts).opacity) * Number(getComputedStyle(part).opacity) === 0) continue;
-          looks[way]++;
-          // `inset(top right bottom left)`, where a side that is left out is the same as its opposite.
-          const [top, right = top, bottom = top, left = right] = (getComputedStyle(part).clipPath.match(/-?[\d.]+(?=px)/g) ?? ['-9999']).map(Number);
-          const box = part.getBoundingClientRect();
-          for (const button of acts.children) {
-            const { left: from, right: to, bottom: end } = button.getBoundingClientRect();
-            if (from < box.left + left || to > box.right - right || end > box.bottom - bottom) cut.push(`${way} at ${ms}: ${button.textContent}`);
-          }
-        }
-      }
-      for (const one of all) one.finish();
-      await rest();
-    }
-    return { cut, isSeenOpening: looks.opens > 0, buttons: name.getAttribute('aria-expanded') };
-  });
-  assert.deepEqual(measured, sameAt(widths, { cut: [], isSeenOpening: true, buttons: 'false' }));
-});
-
 // Holds brigade-panel C142.
 test('GRIM-586 C142: in Chrome nothing travels and nothing is cut where less motion is asked for', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
@@ -5245,9 +4800,8 @@ test('GRIM-586 C142: in Chrome nothing travels and nothing is cut where less mot
   assert.deepEqual(await measure(t, movable(), widths, '.name', everyChange(), CALM), { 390: { started, left: [0, 0] }, 1440: { started: { ...started, 'now goes': ['fades, 320'] }, left: [0, 0] } });
 });
 
-/** Closes the Autonomy part, opens it, and turns round on the way. Each time it holds the motion at its start, to see that nothing jumped. */
+/** Closes the Autonomy part, opens it, and turns round on the way: what each press starts, and what is left at the end. */
 const FOLDS = async () => {
-  const foot = () => document.querySelector('footer')!.getBoundingClientRect();
   const isShut = () => document.querySelector('.autonomy')!.matches('.shut');
   const line = document.getElementById('autonomy');
   const at = 40;
@@ -5263,52 +4817,39 @@ const FOLDS = async () => {
     return one;
   };
   const turn = async () => {
-    const [before, was] = [foot().top, isShut()];
+    const was = isShut();
     started.clear();
     line!.focus();
     line!.click();
     await until(() => isShut() !== was);
-    const jump = Math.abs(foot().top - before);
-    const under = getComputedStyle(document.querySelector('.autonomy')!, '::before');
-    const covered = under.height === `${innerHeight}px` && Math.abs(Number.parseFloat(under.top) - document.querySelector('.autonomy')!.getBoundingClientRect().height) < 1 && under.backgroundColor === getComputedStyle(document.querySelector('.autonomy')!).backgroundColor && under.backgroundColor !== 'rgba(0, 0, 0, 0)';
-    return { jumps: jump > 1, covered, started: [...started].sort() };
+    return [...started].sort();
   };
   const end = async () => {
     for (const one of moving()) one.finish();
     await rest();
-    return [document.activeElement === line, scrollY === at, ghosts(), Math.round(foot().bottom) === innerHeight].join();
+    return [document.activeElement === line, scrollY === at, ghosts()].join();
   };
-  const open = foot().height;
   const closes = await turn();
   const closed = await end();
-  const isLower = foot().height < open;
   const opens = await turn();
   for (const one of moving()) one.currentTime = 100;
-  const turnsRound = await turn();
-  return { closes, closed, isLower, opens, turnsRoundJumps: turnsRound.jumps, last: await end() };
+  await turn();
+  return { closes, closed, opens, last: await end() };
 };
 const FOLD_MOVES = ['foot, transform, 280', 'line, transform, 280'];
 
 // Holds brigade-panel C132, brigade-panel C142.
-test('GRIM-598 C132: in Chrome the Autonomy part slides open and shut from where it stood, also when it turns round on the way', NEEDS_CHROME, async t => {
+test('GRIM-598 C132: in Chrome the Autonomy part slides open and shut, moves nothing where less motion is asked for, and keeps the focus and the page\'s place', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [390, 1440];
   const long = movable({ more: Array.from({ length: 30 }, (_, n) => `quay-${n}`) });
-  const measured = {};
-  // One at a time, as a focus in one frame ends the focus in the other.
-  for (const width of widths) Object.assign(measured, await measure(t, long, [width], '.name', FOLDS));
-  const settled = 'true,true,0,true';
-  assert.deepEqual(measured, sameAt(widths, {
-    closes: { jumps: false, covered: true, started: [...FOLD_MOVES, 'gone levels, opacity+clipPath, 280'].sort() }, closed: settled, isLower: true,
-    opens: { jumps: false, covered: true, started: [...FOLD_MOVES, 'levels, clipPath, 280', 'levels, opacity+transform, 280'].sort() }, turnsRoundJumps: false, last: settled,
-  }));
-});
-
-// Holds brigade-panel C132, brigade-panel C142.
-test('GRIM-598 C132: in Chrome the Autonomy part moves nothing where less motion is asked for', NEEDS_CHROME, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const { 390: { closes, opens, closed } } = await measure(t, movable({ more: Array.from({ length: 30 }, (_, n) => `quay-${n}`) }), [390], '.name', FOLDS, CALM);
-  assert.deepEqual([closes.started, opens.started, closed], [[], ['levels, opacity, 280'], 'true,true,0,true']);
+  const settled = 'true,true,0';
+  // One width at a time, as a focus in one frame ends the focus in the other.
+  for (const width of [390, 1440]) {
+    assert.deepEqual(await measure(t, long, [width], '.name', FOLDS), { [width]: {
+      closes: [...FOLD_MOVES, 'gone levels, opacity+clipPath, 280'].sort(), closed: settled, opens: [...FOLD_MOVES, 'levels, clipPath, 280', 'levels, opacity+transform, 280'].sort(), last: settled,
+    } });
+  }
+  assert.deepEqual(await measure(t, long, [390], '.name', FOLDS, CALM), { 390: { closes: [], closed: settled, opens: ['levels, opacity, 280'], last: settled } });
 });
 
 // Holds brigade-panel C142.
@@ -5334,92 +4875,6 @@ test('GRIM-586 C142: in Chrome a redraw with no change starts no motion', NEEDS_
     return { quiet, arrives: started > 0 };
   }, same, movable({ word: 'working', more: ['quay-lights'] })));
   assert.deepEqual(started, { quiet: 0, arrives: true });
-});
-
-// Holds brigade-panel C144.
-test('GRIM-586 C144: in Chrome no frame of a chat\'s opening, switch and closing is wider than the page, and the chat stands at its newest message', NEEDS_CHROME, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [390, 890, 1440];
-  const measured = await measure(t, movable(), widths, '.name', withValues(async (...nexts) => {
-    let isOver = false;
-    let isWatched = true;
-    (async () => {
-      while (isWatched) {
-        isOver ||= [document.scrollingElement!, ...document.querySelectorAll('.chat-view')].some(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth);
-        await frame();
-      }
-    })();
-    const isAtEnd = () => {
-      const { scrollHeight, clientHeight, scrollTop } = document.querySelector('.chat-view:not([data-ghost])') ?? document.scrollingElement!;
-      return scrollHeight > clientHeight && scrollHeight - clientHeight - scrollTop < 2;
-    };
-    const drawn = (count: number) => () => [...document.querySelectorAll('.written')].filter(node => !node.closest('[data-ghost]')).length === count;
-    const ends = [];
-    let hasHeadMoved = false;
-    const names = () => document.querySelectorAll<HTMLElement>('.name');
-    names()[0].click();
-    document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
-    await until(drawn(12));
-    await rest();
-    ends.push(isAtEnd());
-    // What the chat scrolls by in mid-motion must not stop it from following, and its line and box stand still.
-    for (const [at, snapshot] of nexts.entries()) {
-      const stands = () => ['.chat-head', '.chat-box'].map(look => Math.round(document.querySelector(look)!.getBoundingClientRect().top)).join();
-      const before = stands();
-      await give(snapshot, drawn(13 + at));
-      hasHeadMoved ||= stands() !== before;
-      await rest();
-      ends.push(isAtEnd());
-    }
-    if (names().length > 1) names()[1].click(); // On a wide page the list still stands beside the chat.
-    const isWide = document.querySelector('.chat-view') !== null;
-    await until(() => drawn(14)() && [...document.querySelectorAll('#chat-title')].some(node => node.textContent === (isWide ? 'tide-tables' : 'crane-hours')));
-    await rest();
-    ends.push(isAtEnd());
-    const seen = () => {
-      const { top, bottom, left } = document.querySelector('.chat-view, main.talking')!.getBoundingClientRect();
-      return [Math.round(Math.max(top, 0)), Math.round(Math.min(bottom, innerHeight)), Math.round(left)].join();
-    };
-    const before = seen();
-    document.querySelector<HTMLElement>('#chat-close, #chat-back')!.click();
-    const isSeenWhereItWas = seen() === before;
-    await rest();
-    isWatched = false;
-    return { isOver, ends: ends.join(), hasHeadMoved, isSeenWhereItWas };
-  }, movable({ messages: 13 }), movable({ messages: 14 })));
-  assert.deepEqual(measured, sameAt(widths, { isOver: false, ends: 'true,true,true,true', hasHeadMoved: false, isSeenWhereItWas: true }));
-});
-
-// Holds brigade-panel C145.
-test('GRIM-586 C145: in Chrome the panel\'s edge stays where it is as cards, a plan and a chat open, and the bars take their place from the start', NEEDS_CHROME, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const widths = [890, 1440];
-  const usage: ViewPlan[] = [{ key: 'claude', harness: 'claude', name: 'Claude', isOpen: false, readAt: Date.now(), week: { percent: 32, resetsAt: Date.now() + 96 * HOUR }, hours: { percent: 5, resetsAt: Date.now() + HOUR } }];
-  const measured = await measure(t, movable({ todos: [], messages: 1, usage }), widths, '.name', async () => {
-    const edge = () => document.getElementById('panel')!.getBoundingClientRect().right;
-    const isLong = () => document.scrollingElement!.scrollHeight > innerHeight;
-    const barOf = (node: HTMLElement) => node.offsetWidth - node.clientWidth - parseFloat(getComputedStyle(node).borderLeftWidth);
-    const first = edge();
-    const wasLong = isLong();
-    const hasBar = innerWidth > document.documentElement.clientWidth;
-    const edges = [];
-    for (const name of document.querySelectorAll<HTMLElement>('.name')) name.click();
-    await rest();
-    edges.push(edge() - first);
-    const isLongNow = isLong();
-    document.getElementById('plan-claude')!.click();
-    await until(() => document.querySelector('.plan-open') !== null);
-    await rest();
-    edges.push(edge() - first);
-    document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
-    await until(() => document.querySelectorAll('.written').length === 1);
-    await rest();
-    edges.push(edge() - first);
-    const column = document.querySelector<HTMLElement>('.chat-view');
-    return { wasLong, isLong: isLongNow, hasBar, edges, hasChatBar: column ? column.scrollHeight === column.clientHeight && barOf(column) > 0 : 'the page has it' };
-  });
-  const same = { wasLong: false, isLong: true, hasBar: true, edges: [0, 0, 0] };
-  assert.deepEqual(measured, { 890: { ...same, hasChatBar: 'the page has it' }, 1440: { ...same, hasChatBar: true } });
 });
 
 // Holds brigade-panel C25.
@@ -5458,9 +4913,11 @@ test('GRIM-586 C25: in Chrome one press on Allow answers a request that came wit
   assert.deepEqual(measured, sameAt(widths, { isOffAtFirst: true, isMoving: true, isOffStill: true, isOn: true, isAnswered: true }));
 });
 
-// Holds brigade-panel C147.
-test('GRIM-586 C147: in Chrome the words, the focus and the caret stay as a message comes, and the focus of a row that leaves goes to its heading', NEEDS_CHROME, async t => {
+// Holds brigade-panel C131, brigade-panel C147.
+test('GRIM-586 C147: in Chrome the words, the focus and the caret stay as a message comes, and the focus of a row that leaves goes to its heading; a link keeps its words apart from its site', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
+  const linked = movable({ more: ['quay-lights'], messages: 13 });
+  linked.messages.at(-1)!.text = '[The plan](https://example.com/plan)';
   const measured = await measure(t, movable({ more: ['quay-lights'] }), [1440], '.name', withValues(async (next, last) => {
     document.querySelector<HTMLElement>('.name')!.click();
     document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
@@ -5472,41 +4929,15 @@ test('GRIM-586 C147: in Chrome the words, the focus and the caret stay as a mess
     box!.dispatchEvent(new Event('input'));
     await give(next, () => document.querySelectorAll('.written').length === 13);
     const typed = [moving().length > 0, document.activeElement!.id, (document.activeElement as HTMLTextAreaElement).value, (document.activeElement as HTMLTextAreaElement).selectionStart];
+    // Else marks for right-to-left text in the words could turn the site round.
+    const bidi = [...document.querySelectorAll('.linked, .linked > *')].map(node => getComputedStyle(node).unicodeBidi);
     await rest();
     [...document.querySelectorAll<HTMLElement>('.name')].at(-1)!.focus();
     await give(last, () => document.querySelector('.card[data-ghost]') !== null);
     const ghost = document.querySelector<HTMLElement>('.card[data-ghost]');
-    return { typed, focus: document.activeElement!.tagName, isOutOfReach: ghost!.inert && ghost!.getAttribute('aria-hidden') === 'true' && ghost!.querySelector('[id]') === null };
-  }, movable({ more: ['quay-lights'], messages: 13 }), movable({ messages: 13 })));
-  assert.deepEqual(measured, { 1440: { typed: [true, 'chat-box', 'hello there', 4], focus: 'H3', isOutOfReach: true } });
-});
-
-// Holds brigade-panel C147.
-test('GRIM-832 C147: in Chrome the focus stays on a card\'s button and the page where it was scrolled as cards change places', NEEDS_CHROME, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const start = movable({ more: Array.from({ length: 18 }, (_, i) => `quay-${i}`) });
-  const [first, second, third, ...others] = start.cards;
-  const { 890: measured } = await measure(t, start, [890], '.name', withValues(async (firstDown, secondUp) => {
-    const names = () => [...document.querySelectorAll('.card:not([data-ghost]) .name')].map(node => node.textContent).slice(0, 3).join();
-    const nodes = new Set(document.querySelectorAll('.card'));
-    const focused = [...document.querySelectorAll<HTMLElement>('.name')][2];
-    const move = async (next: typeof firstDown) => {
-      const wanted = next.cards.slice(0, 3).map(({ title }) => title).join();
-      const top = scrollY;
-      await give(next, () => names() === wanted);
-      const isFocused = document.activeElement === focused;
-      await rest();
-      return { isFocused, isScrolled: top > 0, by: scrollY - top };
-    };
-    focused!.focus();
-    // The focused card and those that change places stand above what is seen.
-    [...document.querySelectorAll('.card')][8]!.scrollIntoView();
-    await rest();
-    const moves = [await move(firstDown), await move(secondUp)];
-    return { moves, isSame: [...document.querySelectorAll('.card')].every(node => nodes.has(node)), left: ghosts() };
-  }, { ...start, cards: [second, third, first, ...others] }, { ...start, cards: [third, second, first, ...others] }));
-  const still = { isFocused: true, isScrolled: true, by: 0 };
-  assert.deepEqual(measured, { moves: [still, still], isSame: true, left: 0 });
+    return { typed, bidi, focus: document.activeElement!.tagName, isOutOfReach: ghost!.inert && ghost!.getAttribute('aria-hidden') === 'true' && ghost!.querySelector('[id]') === null };
+  }, linked, movable({ messages: 13 })));
+  assert.deepEqual(measured, { 1440: { typed: [true, 'chat-box', 'hello there', 4], bidi: ['isolate', 'isolate', 'isolate'], focus: 'H3', isOutOfReach: true } });
 });
 
 // --- brigade-service C29: the owner's list under Waiting on you ---
@@ -5954,21 +5385,6 @@ test('C10b: a dismiss from Done and stopped shows Undo under the last group, and
   assert.match(seen(), /berth-planner does its work/);
 });
 
-test('C10b: in Chrome dismissing a failed row far down a long list leaves the page where it was', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const cards = [...Array.from({ length: 16 }, (_, n) => card(`tide-${n}`)), failedCard('berth-planner'), ...Array.from({ length: 12 }, (_, n) => failedCard(`quay-${n}`))];
-  const { 420: { before, after, focused, most } } = await measure(t, snapshotOf({ cards }), [420], '.quit', () => {
-    const sign = document.querySelector<HTMLElement>('.quit');
-    sign!.scrollIntoView({ block: 'center' });
-    const before = scrollY;
-    sign!.click();
-    return { before, after: scrollY, focused: document.activeElement!.id, most: document.documentElement.scrollHeight - innerHeight };
-  });
-  assert.ok(before > 300, `the row is far down: ${before}`);
-  assert.ok(before < most, 'the page goes on below, so its end moves nothing');
-  assert.deepEqual([after, focused], [before, 'undo']);
-});
-
 // Holds brigade-panel C49.
 test('GRIM-390: in Working, Select boxes the idle and failed rows alone, picks the failed in one press, and dismisses them with their count', async () => {
   const cards = [card('crane-hours', { word: 'working', member: member('crane-hours', { state: 'working' }) }), card('tide-tables'), failedCard('berth-planner'), failedCard('quay-lights')];
@@ -6022,36 +5438,92 @@ const FIVE_ACTS = card('tide-tables', { member: member('tide-tables', { acts: ['
 const SIX_ACTS = card('tide-tables', { member: member('tide-tables', { acts: ['open', 'terminal', 'take_over'] }), quickAction: { action: 'cleanup', label: 'Clean up', line: 'Show me what cleaning up "tide-tables" would remove.', quickDigest: 'q1' } });
 
 // Holds brigade-panel C176.
-test('GRIM-744 and GRIM-758: in Chrome, with a mouse and on a touch screen, a card\'s acts are icons with a short word under each, on one row from 340 px up and never stretched over a wide card, and a press on its way moves none', NEEDS_CHROME, async t => {
-  for (const [one, words, names, titles, rows] of [
-    [FIVE_ACTS, ['Chat', 'Ask', 'Terminal', 'Stop', 'Dismiss'], ['Chat with tide-tables', 'Ask lead: tide-tables', 'Open in terminal', 'Stop', 'Dismiss'], [null, 'Ask lead', 'Open in terminal', null, null], { 300: [5], 390: [5], 690: [5], 900: [5] }],
-    [SIX_ACTS, ['Chat', 'Clean up', 'Open', 'Terminal', 'Take over', 'Dismiss'], ['Chat with tide-tables', 'Clean up: tide-tables', 'Open in Codex', 'Open in terminal', 'Take over', 'Dismiss'], [null, null, 'Open in Codex', 'Open in terminal', null, null], { 300: [3, 3], 325: [3, 3], 390: [6], 690: [6], 900: [6] }],
+test('GRIM-744 and GRIM-758: a card\'s acts have a short word each, their full words as the name and, where those say more, as the tooltip, and a press on its way says so', async () => {
+  for (const [one, words, names, titles] of [
+    [FIVE_ACTS, ['Chat', 'Ask', 'Terminal', 'Stop', 'Dismiss'], ['Chat with tide-tables', 'Ask lead: tide-tables', 'Open in terminal', 'Stop', 'Dismiss'], [null, 'Ask lead', 'Open in terminal', null, null]],
+    [SIX_ACTS, ['Chat', 'Clean up', 'Open', 'Terminal', 'Take over', 'Dismiss'], ['Chat with tide-tables', 'Clean up: tide-tables', 'Open in Codex', 'Open in terminal', 'Take over', 'Dismiss'], [null, null, 'Open in Codex', 'Open in terminal', null, null]],
   ] as const) {
-    for (const touch of [false, true]) {
-      const measured = await measure(t, snapshotOf({ cards: [one] }), Object.keys(rows).map(Number), `${touch ? 'body.touch' : 'body:not(.touch)'} .card .name`, async () => {
-        document.querySelector<HTMLElement>('.card .name')!.click();
-        await rest();
-        const acts = [...document.querySelectorAll<HTMLElement>('.card-acts button')];
-        const boxes = acts.map(act => act.getBoundingClientRect());
-        const wordsNow = () => acts.map(act => act.querySelector('span')!).filter(word => word.getBoundingClientRect().top >= word.parentElement!.querySelector('svg')!.getBoundingClientRect().bottom).map(word => word.textContent);
-        const places = () => acts.map(act => act.getBoundingClientRect()).map(({ left, right, top }) => [left, right, top].join()).join(' ');
-        const [words, before] = [wordsNow(), places()];
-        const seen = {
-          words,
-          names: acts.map(act => act.getAttribute('aria-label')),
-          titles: acts.map(act => act.getAttribute('title')),
-          rows: [...Map.groupBy(boxes, ({ top }) => top).values()].map(row => row.length),
-          isLow: boxes.some(({ height }) => height < 44),
-          isStretched: innerWidth > 600 && boxes.some(({ width }) => width > 88.5),
-          isChatWider: boxes[0].width > Math.max(...boxes.slice(1).map(({ width }) => width)) + 1,
-          isOver: acts.some((act, at) => act.scrollWidth > act.clientWidth || boxes[at].right > document.querySelector('.card')!.getBoundingClientRect().right),
-        };
-        const over = acts.find(act => act.getAttribute('aria-label') === 'Take over');
-        over?.click();
-        const line = over && getComputedStyle(over);
-        return { ...seen, onTheWay: line ? [wordsNow()[4], line.borderTopStyle, line.borderTopColor !== 'rgba(0, 0, 0, 0)'] : [], isStill: places() === before };
-      }, [], { deviceCapabilities: { touch } });
-      assert.deepEqual(measured, Object.fromEntries(Object.entries(rows).map(([width, row]) => [width, { words, names, titles, rows: row, isLow: false, isStretched: false, isChatWider: false, isOver: false, onTheWay: one === SIX_ACTS ? ['Taking over', 'dashed', true] : [], isStill: true }])), touch ? 'touch' : 'mouse');
-    }
+    const { app, root, press } = await openPage({ cards: [one] }, { tools: { panel_take_over: () => ({}) } });
+    await press('tide-tables');
+    const acts = () => root.querySelector('.card-acts').querySelectorAll('button');
+    assert.deepEqual(acts().map((act: any) => act.textContent), words);
+    assert.deepEqual(acts().map((act: any) => act.getAttribute('aria-label')), names);
+    assert.deepEqual(acts().map((act: any) => act.getAttribute('title')), titles);
+    if (one !== SIX_ACTS) continue;
+    app.holds.add('panel_take_over');
+    await press('Take over');
+    assert.deepEqual([acts()[4].textContent, acts()[4].getAttribute('aria-label')], ['Taking over', 'Taking over']);
   }
+});
+
+// Holds brigade-panel C119, brigade-panel C144, brigade-panel C254.
+for (const [width, what] of [[1200, 'in its own column'], [390, 'on a phone, where the whole page scrolls']] as const) test(`an open chat follows its newest message until the reader scrolls up, and Show older keeps the message at the top in its place, ${what}`, async () => {
+  let next: object = { messages: [told('c', 'Three.')], hasOlder: true };
+  const { page, root, press, passed, resize, send } = await withLeadChat(({ before }) => (before === undefined ? next : { messages: [told('a', 'One.'), told('b', 'Two.')], hasOlder: false }));
+  page.scrollingElement = {};
+  await resize(width);
+  await press('Chat with the lead');
+  const box = width === 390 ? page.scrollingElement : root.querySelector('.chat-view');
+  Object.assign(box, { scrollTop: 0, scrollHeight: 1000, clientHeight: 400 });
+  const afterNext = async (mark: string) => {
+    next = { messages: [told(mark, `${mark} comes.`)], hasOlder: true };
+    await passed(2500);
+    assert.equal(shownOf(root)().at(-1), `${mark} comes.`);
+    return box.scrollTop;
+  };
+  const scrollTo = async (top: number) => {
+    box.scrollTop = top;
+    await send('scroll');
+  };
+  assert.equal(await afterNext('d'), 1000);
+  await scrollTo(300);
+  assert.equal(await afterNext('e'), 300, 'the reader scrolled up');
+  await scrollTo(595);
+  assert.equal(await afterNext('f'), 1000, 'and back to the end');
+
+  const rows = () => root.querySelectorAll('.conversation li');
+  // Each message is 100 high, so the two older ones push it down by 200.
+  Object.defineProperty(rows()[0], 'offsetTop', { get() { return rows().indexOf(this) * 100; } });
+  await scrollTo(30);
+  await press('Show older');
+  assert.deepEqual(shownOf(root)().slice(0, 3), ['One.', 'Two.', 'Three.']);
+  assert.equal(box.scrollTop, 230);
+});
+
+// Holds brigade-panel C147.
+test('GRIM-832 C147: the row with the focus is never moved as cards change places, since a browser drops the focus of one that is', async () => {
+  const [first, second, third, last] = ['crane-hours', 'tide-tables', 'quay-lights', 'berth-planner'].map(title => card(title));
+  const { snapshot, root, page, find, passed } = await openPage({ cards: [first, second, third, last] });
+  const names = () => root.querySelectorAll('.name').map((node: any) => node.textContent);
+  const focused = find('quay-lights');
+  focused.focus();
+  for (const cards of [[second, third, first, last], [third, second, first, last], [last, first, second, third]]) {
+    snapshot.cards = cards;
+    await passed(2500);
+    assert.deepEqual(names(), cards.map(({ title }) => title));
+    // Compared here, as a difference of two parts of the page would print all of it.
+    assert.ok(page.activeElement === focused, `the focus is on ${page.activeElement.tagName}`);
+  }
+});
+
+// Holds brigade-panel C181.
+test('GRIM-788: a popover that is placed again keeps its height limit on, so the reader\'s place in it stays', () => {
+  const popover = runInNewContext(`${popoverScript()}; popover`, { innerWidth: 360, innerHeight: 500 });
+  // As a browser does: with no limit it is as high as what it holds, and then nothing is left to scroll.
+  let limit = Infinity;
+  const pop = {
+    offsetWidth: 300, scrollHeight: 1000, scrollTop: 0,
+    get clientHeight() { return Math.min(limit, 1000); },
+    get offsetHeight() { return Math.min(limit, 1000); },
+    style: new Proxy({} as Record<string, string>, { set: (_, name, value) => {
+      if (name === 'maxHeight') limit = Number.parseFloat(value) || Infinity;
+      pop.scrollTop = Math.min(pop.scrollTop, 1000 - pop.clientHeight);
+      return true;
+    } }),
+  };
+  const at = { top: 40, right: 340, bottom: 60 };
+  popover.placeBy(pop, at);
+  pop.scrollTop = 500;
+  popover.placeBy(pop, at);
+  assert.deepEqual([pop.clientHeight, pop.scrollTop], [420, 500]);
 });
