@@ -26,7 +26,9 @@ opening it in a terminal window, on the press of the owner or of whoever joined 
 phone room, for a person at the computer to type into. The one exception is a link into
 Antigravity's desktop app, `antigravity://open`, for a new head chef: on such a press
 it opens a new chat with a fixed line in the message box, and a person at the computer presses
-Send. No other link into the app is allowed. grimoire never
+Send. No other link into the app is allowed. For the Brigade page, the service also reads the text
+of a lead's own conversation from the record on this computer that a hook names, and from the whole
+copy beside it. It changes neither file. grimoire never
 reads, copies, or sends Antigravity's tokens or credentials, never modifies or
 bypasses the runtime, never uses the harness as a raw model proxy, and never
 calls Google's Antigravity or model servers directly.
@@ -82,3 +84,4 @@ it across every non-test code file.
   and nothing more.
 - **2027-01-01.** GRIM-869: the hook also tells the service the path of the record, for each chat that is not a member's, and
   the service reads a lead's conversation from it. Taken as allowed in the spec that the owner said yes to.
+  The lead had the Decision name this reading, so that the rule and the table say the same.

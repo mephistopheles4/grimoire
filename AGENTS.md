@@ -90,7 +90,9 @@ and `.antigravity-plugin/plugin.json`, `mcp_config.json`, `hooks.json`), and,
 on a press by the owner or by whoever joined the phone room, by opening `agy` in a terminal window for a person to type into
 ([ADR 0094](docs/adr/0094-a-terminal-claims-a-member-before-its-program-ends.md)). The one
 exception is the link into its desktop app in `brigade/service/new-lead.ts`, for a new head chef
-and nothing more: it opens a new chat with a fixed line in the box, and a person presses Send. grimoire
+and nothing more: it opens a new chat with a fixed line in the box, and a person presses Send. For the Brigade
+page, `brigade/service/agy-talk.ts` also reads the text of a lead's own conversation from the record on this
+computer that a hook names, and from the whole copy beside it, and changes neither file. grimoire
 never reads, copies or sends Antigravity's tokens or credentials, never
 modifies or bypasses the runtime, never uses the harness as a raw model proxy,
 and never calls Google's Antigravity or model servers directly

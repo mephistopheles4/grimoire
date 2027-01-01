@@ -305,7 +305,7 @@ You can do there what you do in the Antigravity app's panel, for each of these l
     them away there. The page doesn't show whether the lead works. It can't read some older Codex chats, and then says so.
   - **In Antigravity** a chat has **Chat** under the same condition, and your words also go in by way of the panel beside it. They go in within
     seconds, also while the lead works. The page doesn't show whether the lead works. After Brigade starts again, the conversation shows once the
-    lead has given its next answer.
+    lead has given its next answer. A message that you take back in the app stays on the page until the next one is sent there.
 - There is no line for voice, so the mic is neither shown nor switched there.
 
 The page goes on when you load it again. It ends when you press **Sign out**, open the panel again from the same chat, press the arrow again (for the page it opened before) or

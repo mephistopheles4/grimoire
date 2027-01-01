@@ -213,7 +213,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C252.** The lead's messages stand at the left and have their Markdown read, with the site's name after each link. The owner's stand in the bubble at the right, and a joined person's or a phone speaker's there under their name. What Brigade itself brought is one dim line. The head says `idle`, `working` or `waits for an answer`. There is no **Stop**.
 
-**C253.** The page asks for what is new 2.5 seconds after the last answer, only while the chat is open and the page is in view. What the owner rewound in the chat goes from the page too.
+**C253.** The page asks for what is new 2.5 seconds after the last answer, only while the chat is open and the page is in view. What the owner rewound in the chat goes from the page too, in Antigravity once the next message is sent there (brigade-service C220).
 
 **C254.** The chat opens with its newest 30 messages, and **Show older** brings 30 more over them. The message that was at the top stays where it was. A stretch of the record with no message in it is read past without another press.
 
