@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { after, afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { assembleSkillPageBrowser } from '../brigade/pages/assemble.ts';
@@ -1675,6 +1675,7 @@ for (const [skill, path] of SKILL_PAGES) {
     assert.deepEqual(Object.keys(kept).sort(), ['at', 'key', 'state']);
     assert.match(kept.key, /^[\w.-]+$/);
     assert.doesNotMatch(JSON.stringify(kept), /:\/\/|\.json|[/\\](tmp|home|work|Users)[/\\]/, 'no link and no path of this computer');
+    assert.ok(!JSON.stringify(kept).includes(basename(work)), 'nor one in the temp folder, whatever that is called');
     // The draft of a card that loaded again goes too.
     await pane.close();
     const { pane: again } = await show('toolu_1', await open('toolu_1', { skill, path }), host);
