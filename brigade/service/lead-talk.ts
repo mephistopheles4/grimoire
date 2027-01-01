@@ -15,7 +15,7 @@ import { FIRST_LINES, guestPressed } from './words.ts'
 
 /** One message. `mark` names it in the next ask and means nothing to the page. */
 export type Talk = { mark: string; at?: number; from: 'lead' | 'owner' | 'guest' | 'brigade'; name?: string; text: string; isCut?: true }
-type Said = Pick<Talk, 'from' | 'name' | 'text'>
+export type Said = Pick<Talk, 'from' | 'name' | 'text'>
 export type LeadState = 'idle' | 'working' | 'waiting'
 export type Conversation = {
   /** The oldest first. */
@@ -29,9 +29,11 @@ export type Conversation = {
   /** The record can't be read, or its new rows are of no kind known here. */
   isLost?: true
 }
+/** What a page asks for: what stands `before` or `after` a mark, or with neither the newest. */
+export type Ask = { before?: string; after?: string }
 export type LeadTalk = {
   /** What the chat `session` holds `before` or `after` a mark, or its newest. `folder` is the one that its connection gave. Never rejects. */
-  read(session: string, folder: string | undefined, ask: { before?: string; after?: string }): Promise<Conversation>
+  read(session: string, folder: string | undefined, ask: Ask): Promise<Conversation>
   /** The text of one message that a page was given, while it is in memory: to open a link of it. */
   textOf(session: string, mark: string): string | undefined
   close(): void
@@ -53,17 +55,18 @@ const STATUS_MS = 1000
 type Fields = Record<string, unknown>
 const fieldsOf = (v: unknown): Fields => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Fields) : {})
 
-const OTHER: Said = { from: 'brigade', text: 'Something else came into the chat.' }
+export const OTHER: Said = { from: 'brigade', text: 'Something else came into the chat.' }
 const PLUGIN_SAYS = 'The grimoire plugin sent a message:\n'
 const [GUEST_OPENS, GUEST_ENDS] = guestPressed('\0').split('\0') as [string, string]
 /** What the engine itself writes in the user's place, with no `origin`: a shell line, a command for the engine, what each printed, and an interruption. */
 const ENGINES_OWN = /^(?:<(?:bash-input|bash-stdout|bash-stderr|command-name|command-message|local-command-stdout|local-command-stderr)>|\[Request interrupted by user)/
 const COMMAND = /^(?:<command-message>[^<]*<\/command-message>\s*)?<command-name>(\/?[^<\s]+)<\/command-name>\s*(?:<command-args>([\s\S]*)<\/command-args>)?\s*$/
 // A tag, a `Heard` line's words, or any other quoted words, so that nothing inside quotes is taken for either of the first two.
-const VOICE_PARTS = /\[voice(?: from (?<person>[\p{L}\p{N} -]{1,32}) on "(?<phone>[\p{L}\p{N} -]{1,32})")?\]|Heard(?: \(after reply\))?: "(?<heard>(?:[^"\\]|\\.)*)"|"(?:[^"\\]|\\.)*"/gu
+// A quote that never ends runs to the end: searched again from each quote in it, a long one would hold the service for minutes.
+const VOICE_PARTS = /\[voice(?: from (?<person>[\p{L}\p{N} -]{1,32}) on "(?<phone>[\p{L}\p{N} -]{1,32})")?\]|Heard(?: \(after reply\))?: "(?<heard>(?:[^"\\]|\\.)*)"|"(?:[^"\\]|\\[\s\S]|\\$)*(?:"|$)/gu
 
 /** Someone's own words: the owner's, or a guest's where Brigade's sentence before them says so. */
-function person(text: string): Said[] {
+export function person(text: string): Said[] {
   const command = COMMAND.exec(text)
   const [start, words] = command ? [`${command[1]} `, command[2] ?? ''] : ['', text]
   const end = words.startsWith(GUEST_OPENS) ? words.indexOf(GUEST_ENDS) : -1
@@ -107,7 +110,7 @@ function wake(text: string): Said[] {
 }
 
 /** What Brigade or Incantation itself brought into the chat, by how it begins. Undefined for anything else. */
-function delivery(given: string): Said[] | undefined {
+export function delivery(given: string): Said[] | undefined {
   const text = given.startsWith(PLUGIN_SAYS) ? given.slice(PLUGIN_SAYS.length) : given
   if (text.startsWith('[voice') || text.startsWith(FIRST_LINES.voice)) return voice(text)
   if (text.startsWith(WAKE_HEAD)) return wake(text.slice(WAKE_HEAD.length).trimStart())
@@ -116,7 +119,7 @@ function delivery(given: string): Said[] | undefined {
 
 /** The tags in which an editor or the engine puts something beside what a person typed: the open file's path, the selected lines, a reminder. */
 const BESIDE = /<(\/?)(?:ide_[a-z_]+|system-reminder)>/g
-const LEFT_OUT = '[left out]'
+export const LEFT_OUT = '[left out]'
 
 /**
  * The text without what stands from the first such tag to the last end of one, since what is in them can hold such tags
@@ -199,10 +202,13 @@ function letIn(row: Fields): Sorted {
 type Row = { uuid: string; parent?: string; isSide: boolean; isAttached: boolean; messages: Talk[] }
 
 /** The text as a page gets it. The cut falls between characters. */
-function cut(text: string): Pick<Talk, 'text' | 'isCut'> {
+export function cut(text: string): Pick<Talk, 'text' | 'isCut'> {
   if (text.length <= MAX_TEXT) return { text }
   return { text: text.slice(0, /[\uD800-\uDBFF]/.test(text[MAX_TEXT - 1]!) ? MAX_TEXT - 1 : MAX_TEXT), isCut: true }
 }
+
+/** The mark of the `n`th message that the row or item `id` adds. */
+export const markOf = (id: string, n: number) => createHash('sha256').update(`${id} ${n}`).digest('base64url').slice(0, 16)
 
 /** What is known of one record: every row from `start` to `end`, in the order of the file. */
 class Talked {
@@ -250,10 +256,9 @@ class Talked {
       isKnown ||= sorted.isKnown
       const at = Date.parse(String(row.timestamp))
       const parent = row.parentUuid ?? row.logicalParentUuid
-      const mark = (n: number) => createHash('sha256').update(`${uuid} ${n}`).digest('base64url').slice(0, 16)
       return [{
         uuid, isSide: row.isSidechain === true, isAttached: row.type === 'attachment', ...(typeof parent === 'string' && { parent }),
-        messages: sorted.said.map(({ text, ...who }, n) => ({ mark: mark(n), ...(Number.isFinite(at) && { at }), ...who, ...cut(text) })),
+        messages: sorted.said.map(({ text, ...who }, n) => ({ mark: markOf(uuid, n), ...(Number.isFinite(at) && { at }), ...who, ...cut(text) })),
       }]
     })
     this.hasKnown ||= isKnown
@@ -359,18 +364,61 @@ class Talked {
   }
 }
 
+// --- what a page gets ---
+
+const placeOf = (messages: readonly Talk[], { before, after }: Ask) => messages.findIndex(({ mark }) => mark === (before ?? after))
+
+/** Whether `messages`, the newest of the conversation, hold all that the ask is for. */
+export function isEnough(messages: readonly Talk[], isToStart: boolean, ask: Ask): boolean {
+  if (isToStart) return true
+  const place = placeOf(messages, ask)
+  return ask.before !== undefined ? place >= PAGE : messages.length >= PAGE || (ask.after !== undefined && place >= 0)
+}
+
+/** What of `messages` the ask gets. */
+export function partFor(messages: readonly Talk[], isToStart: boolean, ask: Ask): Pick<Conversation, 'messages' | 'hasOlder' | 'isWhole'> {
+  const { before, after } = ask
+  const place = placeOf(messages, ask)
+  const isNewest = place < 0 || (before === undefined && messages.length - place - 1 > PAGE)
+  const to = !isNewest && before !== undefined ? place : messages.length
+  const from = isNewest || before !== undefined ? Math.max(0, to - PAGE) : place + 1
+  return { messages: messages.slice(from, to), hasOlder: from > 0 || !isToStart, ...(isNewest && (before !== undefined || after !== undefined) && { isWhole: true as const }) }
+}
+
+/** What is known of each chat, until 5 minutes after the last ask for it. */
+export function keepChats<T>(make: () => T) {
+  const kept = new Map<string, { its: T; turn: Promise<unknown>; timer?: NodeJS.Timeout }>()
+  return {
+    /** One after the other, so what one page's ask read is there for the next. */
+    inTurn<R>(session: string, work: (its: T) => Promise<R>): Promise<R> {
+      const one = kept.get(session) ?? { its: make(), turn: Promise.resolve() }
+      kept.set(session, one)
+      clearTimeout(one.timer)
+      one.timer = setTimeout(() => kept.delete(session), KEPT_MS).unref()
+      const given = one.turn.then(() => work(one.its))
+      one.turn = given
+      return given
+    },
+    of: (session: string) => kept.get(session)?.its,
+    close() {
+      for (const { timer } of kept.values()) clearTimeout(timer)
+      kept.clear()
+    },
+  }
+}
+
 // --- the reader ---
 
 const STATES: Record<string, LeadState> = { idle: 'idle', busy: 'working', shell: 'working', waiting: 'waiting' }
 
-type Kept = { talked?: Talked; turn: Promise<unknown>; timer?: NodeJS.Timeout; isNoted?: boolean }
+type Kept = { talked?: Talked; isNoted?: boolean }
 
 /** `config`, `statusMs` and `onRead` are for a test. `noted` takes a fixed word for the log. */
 export function openLeadTalk({ config = ownConfig(), noted, statusMs = STATUS_MS, onRead }: { config?: string; noted(what: string): void; statusMs?: number; onRead?(bytes: number): void }): LeadTalk {
   let isOpen = true
   const files = fileCalls(() => isOpen)
   const finder = newFinder()
-  const kept = new Map<string, Kept>()
+  const kept = keepChats((): Kept => ({}))
   let statuses: { at: number; rows: Promise<readonly SessionRow[]> } | undefined
 
   async function rowOf(session: string): Promise<SessionRow | undefined> {
@@ -421,26 +469,18 @@ export function openLeadTalk({ config = ownConfig(), noted, statusMs = STATUS_MS
     }
   }
 
-  async function answer(one: Kept, session: string, folder: string | undefined, { before, after }: { before?: string; after?: string }): Promise<Conversation> {
+  async function answer(one: Kept, session: string, folder: string | undefined, ask: Ask): Promise<Conversation> {
     const row = await rowOf(session)
     const state = row && STATES[row.status]
     const its = { ...(state && { state }), ...(state && row.updatedAt !== undefined && { since: row.updatedAt }) }
     try {
-      const placeOf = (messages: readonly Talk[]) => messages.findIndex(({ mark }) => mark === (before ?? after))
       const talked = await readOn(one, session, row?.cwd ?? folder, now => {
         const { messages, isToStart } = now.chain()
-        if (isToStart) return true
-        if (before !== undefined) return placeOf(messages) >= PAGE
-        return messages.length >= PAGE || (after !== undefined && placeOf(messages) >= 0)
+        return isEnough(messages, isToStart, ask)
       })
       const { messages, isToStart } = talked.chain()
-      const place = placeOf(messages)
-      const isAsked = before !== undefined || after !== undefined
-      const isNewest = place < 0 || (before === undefined && messages.length - place - 1 > PAGE)
-      const to = !isNewest && before !== undefined ? place : messages.length
-      const from = isNewest || before !== undefined ? Math.max(0, to - PAGE) : place + 1
       one.isNoted = false
-      return { messages: messages.slice(from, to), hasOlder: from > 0 || !isToStart, ...its, ...(isNewest && isAsked && { isWhole: true as const }), ...(talked.isOdd && { isLost: true as const }) }
+      return { ...partFor(messages, isToStart, ask), ...its, ...(talked.isOdd && { isLost: true as const }) }
     } catch {
       one.talked = undefined
       if (!one.isNoted && isOpen) noted('lead chat unread')
@@ -450,21 +490,11 @@ export function openLeadTalk({ config = ownConfig(), noted, statusMs = STATUS_MS
   }
 
   return {
-    read(session, folder, ask) {
-      const one: Kept = kept.get(session) ?? { turn: Promise.resolve() }
-      kept.set(session, one)
-      clearTimeout(one.timer)
-      one.timer = setTimeout(() => kept.delete(session), KEPT_MS).unref()
-      // One after the other, so what one page's ask read is there for the next.
-      const given = one.turn.then(() => answer(one, session, folder, ask))
-      one.turn = given
-      return given
-    },
-    textOf: (session, mark) => kept.get(session)?.talked?.chain().messages.find(one => one.mark === mark)?.text,
+    read: (session, folder, ask) => kept.inTurn(session, one => answer(one, session, folder, ask)),
+    textOf: (session, mark) => kept.of(session)?.talked?.chain().messages.find(one => one.mark === mark)?.text,
     close() {
       isOpen = false
-      for (const { timer } of kept.values()) clearTimeout(timer)
-      kept.clear()
+      kept.close()
     },
   }
 }

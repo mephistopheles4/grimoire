@@ -36,6 +36,9 @@ import { openOpenChats } from './open-chats.ts'
 import type { ChatNames } from './chat-names.ts'
 import { openLeadTalk } from './lead-talk.ts'
 import type { LeadTalk } from './lead-talk.ts'
+import { keepCodex } from './codex-app-server.ts'
+import { openCodexTalk } from './codex-talk.ts'
+import type { CodexTalk } from './codex-talk.ts'
 import { openSessions } from './sessions.ts'
 import type { Sessions } from './sessions.ts'
 import { openWakes } from './wakes.ts'
@@ -110,6 +113,8 @@ export type ServiceOptions = {
   readCodex?: ReadCodexUsage
   /** Where Codex and Antigravity are looked up for the page's recent chats. With none, neither is there. */
   recentApps?: RecentApps
+  /** Codex's program, which lists what a Codex lead's own chat says. With none, no such chat can be read. */
+  codexProgram?(): readonly string[] | undefined
   /** Here for the tests. */
   web?: Partial<WebOptions & OpenerOptions>
   /** The folder that holds the apps' lists of trusted folders and Incantation's files. Here for the tests. */
@@ -175,7 +180,7 @@ const MOST_PAGES = 8
 /** How long a confirmed restart waits for the calls under way (GRIM-559 D7). */
 const DRAIN_MS = 10 * 1000
 
-export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, recentApps, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, asksWait, newLeadWait, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions, leadBackMs }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, recentApps, codexProgram = () => undefined, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, asksWait, newLeadWait, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions, leadBackMs }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   /** Each caller's own socket, for the pane key's control lines to its shim. */
   const callers = new WeakMap<Caller, net.Socket>()
@@ -213,6 +218,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let leads: Leads
   let names: ChatNames
   let leadTalk: LeadTalk
+  let codexTalk: CodexTalk
   let recentChats: RecentChats
   let pullRequests: PullRequests
   let sessions: Sessions
@@ -472,8 +478,8 @@ export async function startService({ place, version, settings, harnesses = new M
     } catch {
       // The next start writes it again.
     }
-    // The pipe is held until the members have ended, so that the next service meets none of them. A read of Codex under way ends too.
-    void Promise.all([members.close(), recentChats.close()]).finally(() => {
+    // The pipe is held until the members have ended, so that the next service meets none of them. The programs that read Codex end too.
+    void Promise.all([members.close(), recentChats.close(), codexTalk.close()]).finally(() => {
       // Whoever would start the next service may have closed since, most of all while turns were waited for. Then this one starts its own
       // copy, so that the members and messages it hands over don't wait until a chat calls (GRIM-741).
       const isLeftAlone = why === 'restart' && restartNow && ![...connections].some(socket => socket === starter || askers.has(socket))
@@ -523,6 +529,7 @@ export async function startService({ place, version, settings, harnesses = new M
   leads = openLeads({ folder: place.folder, prune: members.prune })
   names = openChatNames()
   leadTalk = openLeadTalk({ noted: what => openFiles(place.folder).noted({ what }) })
+  codexTalk = openCodexTalk({ codex: keepCodex({ program: codexProgram, folder: place.folder }), noted: what => openFiles(place.folder).noted({ what }) })
   recentChats = openRecentChats({ apps: recentApps, failed: () => openFiles(place.folder).noted({ what: 'recent Codex chats', end: 'not read' }) })
   const openChats = openOpenChats()
   pullRequests = openPullRequests({ folder: place.folder, leads, members, runs, everyMs: wake?.prPollMs })
@@ -654,7 +661,7 @@ export async function startService({ place, version, settings, harnesses = new M
     }
   }
   phoneCalls = openPhoneCalls(phone, (who, proof, act) => paneKeys.provesPhone(who, proof, act), openFiles(place.folder).error)
-  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, names, openChats, recentChats, leadAsks, leadTalk, newLeads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, portSays, room: inputs => roomCall(inputs, {}), roomNotices: () => pageNotices(phone.status()) })
+  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, names, openChats, recentChats, leadAsks, leadTalk, codexTalk, skillCodeOf: lead => skillPageExt.vouchOf(lead), newLeads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, portSays, room: inputs => roomCall(inputs, {}), roomNotices: () => pageNotices(phone.status()) })
   const skillPort = join(place.folder, 'skill-pages-port.json')
   const outsidePort = join(place.folder, 'outside-pages-port.json')
   // A browser keeps a sign-in for the address of Incantation's page and of Brigade's, so no skill's page is ever served there.

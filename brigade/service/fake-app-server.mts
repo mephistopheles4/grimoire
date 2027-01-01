@@ -9,8 +9,11 @@
 // For the recent chats (GRIM-863) it answers `thread/list` with the rows in FAKE_CHATS. `old` knows no such call, `nonsense`
 // answers with no list, and `flood` writes one line of 1,100 KiB first. `tree` starts a second program that stays, then answers
 // and stays itself. `silent` never answers, and starts a second program too when FAKE_PID is set. Both ids are then in FAKE_PID. Each line it gets is added to FAKE_LOG when that is set.
+//
+// For a lead's own chat (GRIM-869) it answers `thread/items/list` from the file FAKE_ITEMS, which holds the entries, the oldest
+// first, and is read at each ask. `flood` answers with one line of 9 MB.
 import { spawn } from 'node:child_process';
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { stayOpen } from './wait.mts';
 
@@ -39,6 +42,15 @@ createInterface({ input: process.stdin }).on('line', line => {
     if (mode === 'flood') write({ method: 'noise', params: { text: 'y'.repeat(1100 * 1024) } });
     if (mode === 'old') return write({ id, error: { code: -32601, message: 'no such method' } });
     return write({ id, result: { data: mode === 'nonsense' ? 'none' : JSON.parse(process.env.FAKE_CHATS ?? '[]'), nextCursor: null } });
+  }
+  if (method === 'thread/items/list' && initialized) {
+    if (mode === 'silent') return;
+    if (mode === 'flood') return write({ id, result: { data: [], text: 'y'.repeat(9 * 1024 * 1024) } });
+    const all = JSON.parse(readFileSync(process.env.FAKE_ITEMS!, 'utf8'));
+    if (!Array.isArray(all)) return write({ id, error: { code: -32601, message: 'thread/items/list is not supported yet' } });
+    const to = params.cursor === undefined ? all.length : Number(params.cursor);
+    const from = Math.max(0, to - params.limit);
+    return write({ id, result: { data: all.slice(from, to).reverse(), nextCursor: from > 0 ? String(from) : null, backwardsCursor: null } });
   }
   if (method !== 'account/rateLimits/read' || !initialized || params?.excludeResetCreditDetails !== true) process.exit(4);
   write({ method: 'account/updated', params: {} });

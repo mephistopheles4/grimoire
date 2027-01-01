@@ -69,11 +69,16 @@ export const readCodexChats = (folder: string, program: readonly string[]): Read
   askCodex({ program, folder, maxBytes: MAX_BYTES, signal }, async request =>
     codexChats((await request('thread/list', { limit: ASKED_OF_CODEX, sortKey: 'updated_at', archived: false })).result))
 
-/** The programs as the usage reads find them (./usage.ts). */
+/** Codex's program as the usage reads find it (./usage.ts). Undefined when it is not installed. */
+export function codexHere(folder: string): readonly string[] | undefined {
+  const found = agentPath('codex', folder)
+  return 'why' in found ? undefined : [found.value]
+}
+
 export const appsHere = (folder: string): RecentApps => ({
   codex() {
-    const found = agentPath('codex', folder)
-    return 'why' in found ? undefined : readCodexChats(folder, [found.value])
+    const program = codexHere(folder)
+    return program && readCodexChats(folder, program)
   },
   hasAntigravity: () => !('why' in programPath('agy', folder)),
 })
