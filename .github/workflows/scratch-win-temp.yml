@@ -1,0 +1,57 @@
+# A trial for GRIM-870, on a scratch branch only. Not for review, never merged.
+name: scratch-win-temp
+on:
+  pull_request:
+    types: [opened]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trial:
+    timeout-minutes: 45
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        temp: [default, checkout-drive]
+        run: [1, 2, 3, 4, 5]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          check-latest: true
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: brigade-deps-cache
+        with:
+          path: ${{ runner.temp }}/grimoire-deps
+          key: brigade-deps-${{ runner.os }}-${{ hashFiles('brigade/deps/deps-package-lock.json') }}
+      - name: Install Brigade runtime packages
+        if: steps.brigade-deps-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/grimoire-deps"
+          cp brigade/deps/deps-package.json "$RUNNER_TEMP/grimoire-deps/package.json"
+          cp brigade/deps/deps-package-lock.json "$RUNNER_TEMP/grimoire-deps/package-lock.json"
+          npm ci --ignore-scripts --omit=optional --no-audit --no-fund --prefix "$RUNNER_TEMP/grimoire-deps"
+          rm -f "$RUNNER_TEMP/grimoire-deps/package.json" "$RUNNER_TEMP/grimoire-deps/package-lock.json"
+      - name: Set GRIMOIRE_DEPS_DIR
+        run: echo "GRIMOIRE_DEPS_DIR=$RUNNER_TEMP/grimoire-deps" >> "$GITHUB_ENV"
+
+      - run: node scripts/adapter-install.mts
+      - name: The tests, with the temp folder on ${{ matrix.temp }}
+        env:
+          PLACE: ${{ matrix.temp }}
+        run: |
+          if [ "$PLACE" = checkout-drive ]; then
+            mkdir -p "$RUNNER_TEMP/t"
+            TEMP="$(cygpath -w "$RUNNER_TEMP/t")"; TMP="$TEMP"; export TEMP TMP
+          fi
+          node -p '"temp folder: " + require("os").tmpdir() + "; checkout: " + process.cwd()'
+          node --import=./scripts/lib/hang-watch.mts --test --test-timeout=300000 tests/hang-watch.test.mts tests/brigade-allow.test.mts tests/brigade-orders.test.mts brigade/service/service.test.mts brigade/service/deps.test.mts brigade/service/members.test.mts brigade/service/lead-inbox.test.mts brigade/service/lost-messages.test.mts brigade/service/room.test.mts brigade/service/voice-room.test.mts brigade/service/burn-reader.test.mts brigade/service/hook-burn.test.mts brigade/service/codex-burn.test.mts brigade/service/hand-over.test.mts brigade/service/acp.test.mts brigade/service/worktree.test.mts brigade/service/code.test.mts brigade/service/code-change.test.mts brigade/service/code-look.test.mts brigade/service/code-scope.test.mts brigade/service/code-typescript.test.mts brigade/service/edits-check.test.mts brigade/service/local-files.test.mts brigade/service/claude-panel.test.mts brigade/service/codex.test.mts brigade/service/leadership.test.mts brigade/service/leads.test.mts brigade/service/lead-asks.test.mts brigade/service/new-lead.test.mts brigade/service/snapshot.test.mts brigade/service/holds.test.mts brigade/service/mic.test.mts brigade/service/pulls.test.mts brigade/service/cleared.test.mts brigade/service/dismissed.test.mts brigade/service/panel.test.mts brigade/service/web.test.mts brigade/service/phone.test.mts brigade/service/phone-brigade.test.mts brigade/service/phone-place.test.mts brigade/service/phone-name.test.mts brigade/service/tailscale.test.mts brigade/service/phone-tailscale.test.mts brigade/service/x509.test.mts brigade/service/free-port.test.mts brigade/service/skill-pages.test.mts brigade/service/page-files.test.mts brigade/service/terminal.test.mts brigade/service/leftovers.test.mts brigade/service/pact-models.test.mts brigade/service/pane-keys.test.mts brigade/service/phone-voice-host.test.mts brigade/service/policy.test.mts brigade/service/sessions.test.mts brigade/service/chat-names.test.mts brigade/service/recent-chats.test.mts brigade/service/lead-talk.test.mts brigade/service/codex-talk.test.mts brigade/service/agy-talk.test.mts brigade/service/wakes.test.mts brigade/voice/server.test.mts brigade/voice/qr.test.mts brigade/voice/browser.test.mts brigade/voice/page-keys.test.mts brigade/voice/popover-fit.test.mts brigade/voice/room.test.mts brigade/voice/setup.test.mts brigade/voice/wizard.test.mts tests/brigade-apps.test.mts tests/incantation-room-apps.test.mts tests/incantation-recorder.test.mts tests/page-decisions.test.mts tests/skill-page-builders.test.mts tests/skill-pages-browser.test.mts
