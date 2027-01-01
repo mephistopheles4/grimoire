@@ -4,16 +4,21 @@
 // The window comes as a member's does (docs/adr/0094): the holder (./terminal.ts) claims a one-time ticket and is told what
 // to run. The session is no member: no file records it, and it goes on when the service ends. No text from a page is on any
 // command line. The person's line reaches the new chat's mod with the ask.
+//
+// In Codex and Antigravity a press opens a link of the app's own instead (GRIM-864): a new chat with a fixed line in its
+// box, which a person at the computer completes and sends. Nothing is tracked of it, as the app tells nothing.
 
 import { randomBytes, randomUUID } from 'node:crypto'
 import { realpathSync, rmSync } from 'node:fs'
+import { APPS } from '../apps.mjs'
 import { folderNames } from './chat-names.ts'
 import type { LeadAsks } from './lead-asks.ts'
 import { commandFile, pasted } from './opener.ts'
+import type { Opener } from './opener.ts'
 import { TICKET_MS, WINDOW_MS } from './terminal.ts'
 import type { HolderEnd, HolderLink, TerminalRun } from './terminal.ts'
 import { mainOf, ownsWorktree } from './trust.ts'
-import { guestPressed, NEW_LEAD_REFUSALS, NEXT_LINE, nextOf } from './words.ts'
+import { guestPressed, NEW_LEAD_REFUSALS, NEW_LEAD_SAYS, NEXT_LINE, nextOf, PANEL_REFUSALS } from './words.ts'
 
 /** How the last start stands, on every page: its window is open, it does not lead after 2 minutes, it closed first, or it leads. */
 export type StartingLead = { state: 'open' | 'late' | 'closed' } | { state: 'leads'; lead: string }
@@ -30,10 +35,25 @@ export type ClaudeWindow = {
 export type StartFrom = { guest?: string; signal?: AbortSignal }
 type Started = { refused: string } | { state: 'open' } | { command: string }
 
+/** The apps a new head chef can start in, in the form's order. */
+export type LeadApp = keyof typeof NEW_LEAD_SAYS
+type LinkedApp = Exclude<LeadApp, 'claude-code'>
+/** One app as the form shows it. An app with no `saysNoFolder` takes no folder. */
+export type AppOffer = { app: LeadApp; name: string; says: string; saysNoFolder?: string; refused?: string }
+
+/** The link of a new chat in an app with its line typed and not sent. It ends in a space to type on, and no text of a page is in it (docs/adr/0073). */
+const LINKS: { [app in LinkedApp]: (folder?: string) => string } = {
+  codex: folder => `codex://new?${folder === undefined ? '' : `path=${encodeURIComponent(folder)}&`}prompt=${encodeURIComponent('$grimoire:head-chef ')}`,
+  antigravity: () => `antigravity://open?prompt=${encodeURIComponent('/grimoire:head-chef ')}`,
+}
+const NO_GRIMOIRE: { [app in LeadApp]: string } = { 'claude-code': NEW_LEAD_REFUSALS.noGrimoire, codex: NEW_LEAD_REFUSALS.noCodexGrimoire, antigravity: NEW_LEAD_REFUSALS.noAntigravityGrimoire }
+
 export type NewLeads = {
-  /** The folders to start in, for one page: a key that is good on that page alone, and a name. */
-  folders(page: object): Promise<{ refused: string } | { folders: { key: string; name: string }[] }>
+  /** The apps to start in, and the folders, for one page: a key that is good on that page alone, and a name. */
+  folders(page: object): Promise<{ apps: AppOffer[]; folders: { key: string; name: string }[] }>
   start(page: object, given: { folder: unknown; line?: string }, from: StartFrom): Promise<Started>
+  /** Opens a new chat in Codex or Antigravity. All there is to know is that the system's opener has started. */
+  openApp(page: object, given: { app: unknown; folder?: unknown }): Promise<{ refused: string } | { asked: LinkedApp; says: string }>
   /** A holder's ticket. Undefined for one that is not good, or a member's. */
   claim(ticket: unknown, link: HolderLink): HolderEnd | undefined
   standing(): StartingLead | undefined
@@ -49,7 +69,8 @@ export type NewLeadsOptions = {
   folder: string
   home: string
   claude: ClaudeWindow
-  hasGrimoire(): boolean
+  hasGrimoire(app: LeadApp): boolean
+  opener: Pick<Opener, 'canOpen' | 'canOpenApp' | 'open'>
   /** The folders in use, each with when it was last used. */
   used(): { folder: string; at: number }[]
   asks: Pick<LeadAsks, 'press' | 'withdraw'>
@@ -78,7 +99,7 @@ type Start = {
   expiry?: NodeJS.Timeout
 }
 
-export function openNewLeads({ folder: own, home, claude, hasGrimoire, used, asks, isLeading, terminals, failed, windowMs = WINDOW_MS, lateMs = 2 * 60 * 1000, shownMs = 10 * 60 * 1000, lookMs = 1000 }: NewLeadsOptions): NewLeads {
+export function openNewLeads({ folder: own, home, claude, hasGrimoire, opener, used, asks, isLeading, terminals, failed, windowMs = WINDOW_MS, lateMs = 2 * 60 * 1000, shownMs = 10 * 60 * 1000, lookMs = 1000 }: NewLeadsOptions): NewLeads {
   /** By page: what each key stands for. */
   const offered = new WeakMap<object, Map<string, string>>()
   /** The newest start with a window: an older window goes on, and no page tells of it. */
@@ -86,7 +107,7 @@ export function openNewLeads({ folder: own, home, claude, hasGrimoire, used, ask
   /** One that has no window yet. */
   let coming: Start | undefined
   let count = 0
-  const code = (problem: unknown) => Object.assign(new Error('the window'), { code: (problem as NodeJS.ErrnoException).code })
+  const code = (problem: unknown) => Object.assign(new Error('the opener did not start'), { code: (problem as NodeJS.ErrnoException).code })
 
   function dropTicket(start: Start): void {
     clearTimeout(start.expiry)
@@ -137,21 +158,34 @@ export function openNewLeads({ folder: own, home, claude, hasGrimoire, used, ask
     return [...found.values()]
   }
 
+  const whyNot = (app: LeadApp) => (hasGrimoire(app) ? undefined : NO_GRIMOIRE[app])
+  /** Whether this system can have the app. Linux has no Codex app. */
+  const canLink = (app: unknown): app is LinkedApp => (app === 'codex' ? opener.canOpenApp() : app === 'antigravity' && opener.canOpen())
+  /** The folder that a page's key stands for, while Claude Code trusts it still. */
+  const offeredTo = (page: object, key: unknown): string | undefined => {
+    const folder = typeof key === 'string' ? offered.get(page)?.get(key) : undefined
+    return folder !== undefined && claude.trusts(folder) ? folder : undefined
+  }
+
   return {
     async folders(page) {
-      const refused = (await claude.refusal(own)) ?? (hasGrimoire() ? undefined : NEW_LEAD_REFUSALS.noGrimoire)
-      if (refused) return { refused }
+      const claudeWhy = (await claude.refusal(own)) ?? whyNot('claude-code')
+      const apps = (Object.keys(NEW_LEAD_SAYS) as LeadApp[]).filter(app => app === 'claude-code' || canLink(app)).map((app): AppOffer => {
+        const { says, saysNoFolder }: { says: string; saysNoFolder?: string } = NEW_LEAD_SAYS[app]
+        const why = app === 'claude-code' ? claudeWhy : whyNot(app)
+        return { app, name: APPS[app].name, says, ...(saysNoFolder !== undefined && { saysNoFolder }), ...(why !== undefined && { refused: `${why}${NEXT_LINE}${nextOf(why)}` }) }
+      })
       const folders = trusted()
       const keys = new Map(folders.map(folder => [randomBytes(9).toString('hex'), folder]))
       offered.set(page, keys)
       const names = folderNames(folders, home)
-      return { folders: [...keys.keys()].map((key, n) => ({ key, name: names[n]! })) }
+      return { apps, folders: [...keys.keys()].map((key, n) => ({ key, name: names[n]! })) }
     },
 
     async start(page, { folder: key, line }, from) {
       if (coming && coming.phase !== 'failed') return { refused: NEW_LEAD_REFUSALS.opening }
-      const folder = typeof key === 'string' ? offered.get(page)?.get(key) : undefined
-      if (folder === undefined || !claude.trusts(folder)) return { refused: NEW_LEAD_REFUSALS.folder }
+      const folder = offeredTo(page, key)
+      if (folder === undefined) return { refused: NEW_LEAD_REFUSALS.folder }
       if (!terminals) return { refused: NEW_LEAD_REFUSALS.noWindow }
       const { guest, signal } = from
       const args = guest === undefined ? line : `${guestPressed(guest)}${line ?? 'start a head chef'}`
@@ -166,7 +200,7 @@ export function openNewLeads({ folder: own, home, claude, hasGrimoire, used, ask
         return { refused }
       }
       try {
-        const refused = await claude.refusal(folder)
+        const refused = (await claude.refusal(folder)) ?? whyNot('claude-code')
         if (refused) return giveUp(refused)
         const run = claude.run(folder, start.chat)
         if ('refused' in run) return giveUp(run.refused)
@@ -194,6 +228,22 @@ export function openNewLeads({ folder: own, home, claude, hasGrimoire, used, ask
       if (guest !== undefined || signal) return giveUp(NEW_LEAD_REFUSALS.noWindow)
       move(start, 'failed')
       return { command: pasted(command) }
+    },
+
+    async openApp(page, { app, folder: key }) {
+      if (!canLink(app) || (app === 'antigravity' && key !== undefined)) return { refused: PANEL_REFUSALS.input }
+      const why = whyNot(app)
+      if (why) return { refused: why }
+      const folder = offeredTo(page, key)
+      if (key !== undefined && folder === undefined) return { refused: NEW_LEAD_REFUSALS.folder }
+      try {
+        await opener.open(LINKS[app](folder))
+      } catch (problem) {
+        // The problem's own text can hold the link, which no log gets.
+        failed('new lead app', code(problem))
+        return { refused: NEW_LEAD_REFUSALS.appUnopened }
+      }
+      return { asked: app, says: NEW_LEAD_SAYS[app].asked }
     },
 
     claim(ticket, link) {

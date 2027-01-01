@@ -2369,8 +2369,10 @@
     closed: 'The window has closed, so no head chef started. Start it again.',
     leads: 'The new head chef leads now.',
   };
-  // The open form: { folders, folder, line }, with no folders until the service has answered.
+  // The open form: { app, line, apps, folders, folder }, with no apps and folders until the service has answered.
   let form;
+  // What came of asking Codex or Antigravity to open, on this page alone: the service keeps nothing of it.
+  let askedSays;
   // As long as the service tells of a start (`shownMs` in ../service/new-lead.ts).
   const START_SHOWN_MS = 10 * MINUTE;
   // { command, until, after }: what opens it by hand when no window came, and the window that stood before it. It holds a one-time ticket, so it lives here alone.
@@ -2381,16 +2383,16 @@
     const mine = form;
     const picked = mine.folders?.find(({ key }) => key === mine.folder)?.name;
     delete mine.folders;
-    await press('folders', 'Looking', 'panel_lead_folders', {}, ({ folders }) => {
+    await press('folders', 'Looking', 'panel_lead_folders', {}, ({ apps, folders }) => {
       if (form !== mine) return;
-      Object.assign(mine, { folders, folder: (folders.find(({ name }) => name === picked) ?? folders[0])?.key });
-      if (document.activeElement?.id === 'start-form') wanted = folders.length > 0 ? 'start-folder' : 'start-form';
+      Object.assign(mine, { apps, folders, folder: (folders.find(({ name }) => name === picked) ?? folders[0])?.key });
+      if (document.activeElement?.id === 'start-form') wanted = 'start-app';
     });
   }
   function openForm() {
     staysOnList = true;
-    form = { line: '' };
-    startByHand = undefined;
+    form = { app: 'claude-code', line: '' };
+    startByHand = askedSays = undefined;
     for (const place of ['folders', 'start', 'starting']) ui.notes.delete(place);
     wanted = 'start-form';
     void lookForFolders();
@@ -2401,13 +2403,18 @@
   }
   async function startLead() {
     const mine = form;
-    if (!mine?.folder || isWaiting('start')) return;
+    if (!mine || isWaiting('start')) return;
+    const { app, folder } = mine;
     const line = mine.line.trim();
+    const takesLine = app === 'claude-code';
+    if (takesLine && !folder) return;
+    const inputs = takesLine ? { folder, ...(line && { line }) } : { app, ...(app === 'codex' && folder && { folder }) };
     // Read now: a page that shows a lead when the answer comes is told of no window.
     const after = snap?.startingLead?.window;
-    const { data } = await press('start', 'Opening', 'panel_start_lead', { folder: mine.folder, ...(line && { line }) });
+    const { data } = await press('start', 'Opening', 'panel_start_lead', inputs);
     // Also when the page shows a lead by now: nobody else has the command.
     if (data) {
+      if (data.says) speak(askedSays = data.says);
       startByHand = data.command && { command: data.command, until: Date.now() + TICKET_MS, after };
       if (form === mine) closeForm();
       render();
@@ -2416,29 +2423,42 @@
     if (!data && form === mine && ui.notes.get('start')?.text.includes('That folder is not on the list')) void lookForFolders();
   }
 
-  const START_PLACE = "It opens in a terminal window on the computer that runs Brigade. Closing that window ends it. Claude's Remote Control is on: its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.";
   function startForm() {
-    const { folders, line } = form;
+    const { app, apps, folders, line } = form;
     const isOpening = isBusy('start');
+    const { name, says, saysNoFolder, refused } = apps?.find(one => one.app === app) ?? {};
+    const isClaude = app === 'claude-code';
+    const isReady = folders && !refused;
+    // An app with no words for it takes no folder.
+    const hasFolder = isReady && saysNoFolder && folders.length > 0;
+    const canStart = isReady && (hasFolder || !isClaude);
     return h('div', { key: 'start-form', id: 'start-form', class: 'start', role: 'group', 'aria-labelledby': 'start-title', tabindex: '-1' },
       h('h3', { id: 'start-title' }, 'Start a new head chef'),
-      folders?.length > 0 && [
-        h('label', { for: 'start-folder', class: 'strong' }, 'Folder'),
+      apps && [
+        h('label', { for: 'start-app', class: 'strong' }, 'App'),
+        h('select', { key: 'app', id: 'start-app', 'aria-describedby': 'start-place', onchange: ({ target }) => {
+          form.app = target.value;
+          ui.notes.delete('start');
+          render();
+        } }, apps.map(one => h('option', { key: one.app, value: one.app, selected: one.app === app }, one.name)))],
+      refused && h('p', { key: 'refused', id: 'start-place', class: 'note small any warn' }, unmarked(refused)),
+      hasFolder && [
+        h('label', { key: 'folder', for: 'start-folder', class: 'strong' }, 'Folder'),
         h('select', { key: folders[0].key, id: 'start-folder', 'aria-describedby': 'start-place', onchange: ({ target }) => (form.folder = target.value) },
-          folders.map(({ key, name }) => h('option', { key, value: key, selected: key === form.folder }, showHidden(name).kids.map(kid => kid.kids?.[0] ?? kid).join('')))),
-        h('label', { for: 'start-line', class: 'strong' }, 'What it should lead', h('span', { class: 'soft' }, ' (optional)')),
+          folders.map(({ key, name }) => h('option', { key, value: key, selected: key === form.folder }, showHidden(name).kids.map(kid => kid.kids?.[0] ?? kid).join(''))))],
+      hasFolder && isClaude && [
+        h('label', { key: 'line', for: 'start-line', class: 'strong' }, 'What it should lead', h('span', { class: 'soft' }, ' (optional)')),
         h('input', {
           id: 'start-line', type: 'text', maxlength: '500', autocomplete: 'off', placeholder: 'Get the open pull requests ready', value: line,
           oninput: ({ target }) => (form.line = target.value), onkeydown: ({ key, isComposing }) => key === 'Enter' && !isComposing && startLead(),
-        }),
-        h('p', { id: 'start-place', class: 'small soft any' }, START_PLACE)],
-      folders?.length === 0 && h('p', { class: 'any' }, 'No folder yet. Open Claude Code in the folder once, and it shows here.'),
+        })],
+      isReady && h('p', { key: 'place', id: 'start-place', class: canStart ? 'small soft any' : 'any' }, hasFolder || !saysNoFolder ? says : saysNoFolder),
       !folders && isBusy('folders') && small('Looking for Claude Code and your folders.'),
       noteAt('folders'),
-      isOpening && small('Opening a window on the computer that runs Brigade.'),
+      isOpening && isClaude && small('Opening a window on the computer that runs Brigade.'),
       noteAt('start'),
       h('div', { class: 'row' },
-        folders?.length > 0 && button(isOpening ? 'Opening' : 'Start', startLead, { key: 'start', off: isWaiting('start') || isBusy('folders'), firm: true, look: 'button main' }),
+        canStart && button(isOpening ? 'Opening' : isClaude ? 'Start' : `Open in ${name}`, startLead, { key: 'start', off: isWaiting('start') || isBusy('folders'), firm: true, look: 'button main' }),
         button('Not now', closeForm, { key: 'close', off: isOpening })));
   }
   /** The button or its form, and over them how the last start stands. */
@@ -2455,6 +2475,7 @@
         h('p', { id: 'line-start', class: 'line any' }, startByHand.command),
         h('div', { class: 'row' }, copyButton('start')),
         noteAt('copy start')),
+      askedSays && h('p', { key: 'asked', class: 'small any' }, askedSays),
       form ? startForm() : button('Start a new head chef', openForm, { key: 'open-form', id: 'start-open', look }));
   }
 

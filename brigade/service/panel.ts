@@ -185,7 +185,7 @@ export type Asker = {
   isUnseated?: true
 }
 
-type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; /** What the pages call each lead's chat. */ names: Pick<ChatNames, 'of'>; openChats: Pick<OpenChats, 'all'>; recentChats: Pick<RecentChats, 'list'>; leadAsks: Pick<LeadAsks, 'press' | 'stateOf'>; newLeads: Pick<NewLeads, 'folders' | 'start' | 'standing' | 'windows' | 'hidden'>; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; /** What to say of the port beside a page that opened. */ portSays?(): string | undefined; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'has' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled' | 'newest'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }>; /** What a page says of the phone room with its popup closed: that the app on the phone stops soon, or has. */ roomNotices?(): Notice[] }
+type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; /** What the pages call each lead's chat. */ names: Pick<ChatNames, 'of'>; openChats: Pick<OpenChats, 'all'>; recentChats: Pick<RecentChats, 'list'>; leadAsks: Pick<LeadAsks, 'press' | 'stateOf'>; newLeads: Pick<NewLeads, 'folders' | 'start' | 'openApp' | 'standing' | 'windows' | 'hidden'>; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; /** What to say of the port beside a page that opened. */ portSays?(): string | undefined; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'has' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled' | 'newest'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }>; /** What a page says of the phone room with its popup closed: that the app on the phone stops soon, or has. */ roomNotices?(): Notice[] }
 
 /** The act as the mod gets it: a guest's under their name. */
 const byGuest = (act: PressAct, guest: string | undefined): PressAct | GuestAct => (guest === undefined ? act : { act: 'guest', guest, press: act })
@@ -531,13 +531,17 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
   /** Opening the form of a new head chef: what it can start in (brigade-panel C212). */
   async function leadFolders(args: Args, page: object): Promise<PanelAnswer> {
     if (Object.keys(args).length > 0) return { refused: PANEL_REFUSALS.input }
-    const found = await newLeads.folders(page)
-    return 'refused' in found ? found : done(found)
+    return done(await newLeads.folders(page))
   }
 
-  /** The form's Start. No app offers this as a tool, and no text of it is on a command line (brigade-panel C210). */
-  async function startLead({ folder, line, ...more }: Args, page: object, presser: Presser, signal: AbortSignal | undefined): Promise<PanelAnswer> {
+  /** The form's press. No app offers this as a tool, and no text of it is on a command line (brigade-panel C210) or in an app's link (C244). */
+  async function startLead({ app = 'claude-code', folder, line, ...more }: Args, page: object, presser: Presser, signal: AbortSignal | undefined): Promise<PanelAnswer> {
     if (Object.keys(more).length > 0 || (line !== undefined && !isLine(line))) return { refused: PANEL_REFUSALS.input }
+    if (app !== 'claude-code') {
+      if (line !== undefined) return { refused: PANEL_REFUSALS.input }
+      const asked = await newLeads.openApp(page, { app, ...(folder !== undefined && { folder }) })
+      return 'refused' in asked ? asked : done(asked)
+    }
     const guest = guestOf(presser)
     const started = await newLeads.start(page, { folder, ...(line !== undefined && { line }) }, { ...(guest !== undefined && { guest }), ...(signal && { signal }) })
     return 'refused' in started ? started : done(started)

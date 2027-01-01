@@ -9,15 +9,15 @@ import { basename, delimiter, join } from 'node:path';
 import { claudeWindow } from './acp.ts';
 import { BELL_FILE, openLeadAsks } from './lead-asks.ts';
 import type { Caller } from './members.ts';
-import { isInClaudeCode, MEMBER_VARIABLE, testRoot } from './names.ts';
+import { isInApp, isInClaudeCode, MEMBER_VARIABLE, testRoot } from './names.ts';
 import { folderNames } from './chat-names.ts';
 import { until } from './wait.mts';
 import { openNewLeads } from './new-lead.ts';
-import type { NewLeadsOptions } from './new-lead.ts';
+import type { LeadApp, NewLeadsOptions } from './new-lead.ts';
 import { openOpenChats } from './open-chats.ts';
 import { TICKET_MS } from './terminal.ts';
 import type { ToHolder } from './terminal.ts';
-import { guestPressed, NEW_LEAD_REFUSAL_NEXTS, NEW_LEAD_REFUSALS, NEXT_LINE } from './words.ts';
+import { guestPressed, NEW_LEAD_REFUSAL_NEXTS, NEW_LEAD_REFUSALS, NEW_LEAD_SAYS, NEXT_LINE, PANEL_REFUSALS } from './words.ts';
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gnl-')));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -45,9 +45,13 @@ function kitchen(t: TestContext, more: Partial<NewLeadsOptions> = {}) {
   const looks: string[] = [];
   const used = [{ folder: harbor, at: 1 }, { folder: stranger, at: 3 }, { folder: lantern, at: 2 }, { folder: join(root, 'gone'), at: 4 }, { folder: harbor, at: 0 }];
   const opened: string[] = [];
+  const links: string[] = [];
+  /** The apps with no grimoire in them. */
+  const without = new Set<LeadApp>();
   const says: { refusal?: string; run?: string; slow?: number; problem?: Error; more?: string[] } = {};
   const leads = openNewLeads({
-    folder: own, home: join(root, 'home'), asks, isLeading, failed: (...given) => failed.push(given), hasGrimoire: () => true,
+    folder: own, home: join(root, 'home'), asks, isLeading, failed: (...given) => failed.push(given), hasGrimoire: app => !without.has(app),
+    opener: { canOpen: () => true, canOpenApp: () => true, open: async link => void links.push(link) },
     claude: {
       refusal: async folder => {
         looked.push(folder);
@@ -72,7 +76,6 @@ function kitchen(t: TestContext, more: Partial<NewLeadsOptions> = {}) {
   const page = {};
   const keys = async (of: object = page) => {
     const found = await leads.folders(of);
-    assert.ok('folders' in found);
     return found.folders;
   };
   /** Presses Start, for the newest folder. */
@@ -88,7 +91,7 @@ function kitchen(t: TestContext, more: Partial<NewLeadsOptions> = {}) {
     }
   };
   const chatOf = (told: ToHolder[]) => (told[0].brigade === 'run' ? told[0].args[1] : assert.fail('nothing to run'));
-  return { leads, asks, chats, leading, trusted, looked, looks, used, opened, says, failed, claim, page, keys, press, rung, chatOf, lantern, harbor, pass: (ms: number) => t.mock.timers.tick(ms) };
+  return { leads, asks, chats, leading, links, without, trusted, looked, looks, used, opened, says, failed, claim, page, keys, press, rung, chatOf, lantern, harbor, pass: (ms: number) => t.mock.timers.tick(ms) };
 }
 const windowOf = (connection: string) => ({ connection }) as Caller;
 /** One press whose window comes at once. */
@@ -171,10 +174,17 @@ test('GRIM-859: grimoire is in Claude Code when it is installed there with its m
 
 // Holds brigade-panel C218.
 test('GRIM-859: with no Claude Code or no grimoire in it, the form gets the reason, and a start opens no window', async t => {
-  const k = kitchen(t, { hasGrimoire: () => false });
-  assert.deepEqual(await k.leads.folders(k.page), { refused: NEW_LEAD_REFUSALS.noGrimoire });
+  const k = kitchen(t);
+  const refusedOf = async () => (await k.leads.folders(k.page)).apps.map(({ app, refused }) => [app, refused]);
+  const [{ key: early }] = await k.keys();
+  k.without.add('claude-code');
+  assert.deepEqual(await refusedOf(), [['claude-code', `${NEW_LEAD_REFUSALS.noGrimoire}${NEXT_LINE}${NEW_LEAD_REFUSAL_NEXTS.noGrimoire}`], ['codex', undefined], ['antigravity', undefined]]);
+  const [{ key: late }] = await k.keys();
+  assert.notEqual(late, early);
+  assert.deepEqual(await k.leads.start(k.page, { folder: late }, {}), { refused: NEW_LEAD_REFUSALS.noGrimoire }, 'looked for again at the press');
+  assert.deepEqual([k.opened, k.leads.standing()], [[], undefined]);
   k.says.refusal = NEW_LEAD_REFUSALS.claudeOld;
-  assert.deepEqual(await k.leads.folders(k.page), { refused: NEW_LEAD_REFUSALS.claudeOld });
+  assert.deepEqual((await refusedOf())[0], ['claude-code', `${NEW_LEAD_REFUSALS.claudeOld}${NEXT_LINE}${NEW_LEAD_REFUSAL_NEXTS.claudeOld}`]);
   t.mock.timers.reset();
   const other = kitchen(t);
   const [{ key }] = await other.keys();
@@ -185,6 +195,124 @@ test('GRIM-859: with no Claude Code or no grimoire in it, the form gets the reas
   other.says.run = NEW_LEAD_REFUSALS.terminalServers;
   assert.deepEqual(await other.leads.start(other.page, { folder: key }, {}), { refused: NEW_LEAD_REFUSALS.terminalServers });
   assert.deepEqual([other.opened, other.leads.standing()], [[], undefined]);
+});
+
+// Holds brigade-panel C242, brigade-panel C243.
+test('GRIM-864: a press for Codex opens one link with the folder and the fixed line, and one for Antigravity the line alone', async t => {
+  const k = kitchen(t);
+  // Windows allows each of these in a folder's name.
+  const odd = join(k.lantern, '..', "Ünï, köd & 100% #1 (it's+new=日本)");
+  mkdirSync(odd);
+  k.trusted.add(odd);
+  k.used.push({ folder: odd, at: 9 });
+  const [{ key, name }] = await k.keys();
+  assert.equal(name, basename(odd));
+  assert.deepEqual(await k.leads.openApp(k.page, { app: 'codex', folder: key }), { asked: 'codex', says: NEW_LEAD_SAYS.codex.asked });
+  assert.deepEqual(await k.leads.openApp(k.page, { app: 'codex' }), { asked: 'codex', says: NEW_LEAD_SAYS.codex.asked });
+  assert.deepEqual(await k.leads.openApp(k.page, { app: 'antigravity' }), { asked: 'antigravity', says: NEW_LEAD_SAYS.antigravity.asked });
+  const [withFolder, ...others] = k.links;
+  assert.deepEqual(others, ['codex://new?prompt=%24grimoire%3Ahead-chef%20', 'antigravity://open?prompt=%2Fgrimoire%3Ahead-chef%20']);
+  assert.match(withFolder, /^codex:\/\/new\?path=[^&#\s",]+&prompt=%24grimoire%3Ahead-chef%20$/);
+  assert.deepEqual([...new URL(withFolder).searchParams], [['path', odd], ['prompt', '$grimoire:head-chef ']]);
+  assert.deepEqual([k.opened, k.leads.standing(), k.leads.hidden(), k.rung(), k.failed], [[], undefined, undefined, undefined, []], 'no window, and nothing is tracked');
+});
+
+// Holds brigade-panel C241, brigade-panel C244, brigade-panel C246.
+test('GRIM-864: a press for an app that the form does not offer, or with what that app does not take, opens nothing', async t => {
+  const k = kitchen(t);
+  const [{ key }] = await k.keys();
+  const wrong = { refused: PANEL_REFUSALS.input };
+  for (const given of [{ app: 'claude-code' }, { app: 'cursor' }, { app: 7 }, { app: null }, { app: 'toString' }, { app: 'antigravity', folder: key }]) assert.deepEqual(await k.leads.openApp(k.page, given), wrong, JSON.stringify(given));
+  const gone = { refused: NEW_LEAD_REFUSALS.folder };
+  for (const folder of ['lantern', k.lantern, 7, null]) assert.deepEqual(await k.leads.openApp(k.page, { app: 'codex', folder }), gone);
+  assert.deepEqual(await k.leads.openApp({}, { app: 'codex', folder: key }), gone, 'a key of another page');
+  k.trusted.delete(k.lantern);
+  assert.deepEqual(await k.leads.openApp(k.page, { app: 'codex', folder: key }), gone, 'Claude Code trusts it no longer');
+  assert.deepEqual(k.links, []);
+  t.mock.timers.reset();
+
+  const links: string[] = [];
+  const onLinux = kitchen(t, { opener: { canOpen: () => true, canOpenApp: () => false, open: async link => void links.push(link) } });
+  assert.deepEqual((await onLinux.leads.folders(onLinux.page)).apps.map(({ app }) => app), ['claude-code', 'antigravity'], 'Linux has no Codex app');
+  assert.deepEqual(await onLinux.leads.openApp(onLinux.page, { app: 'codex' }), wrong);
+  assert.deepEqual(links, []);
+});
+
+// Holds brigade-panel C245, brigade-panel C247.
+test('GRIM-864: each app says what it does before the press, one with no grimoire says so and opens nothing, and the others still start', async t => {
+  const k = kitchen(t);
+  const { apps } = await k.leads.folders(k.page);
+  assert.deepEqual(apps, [
+    { app: 'claude-code', name: 'Claude Code', says: NEW_LEAD_SAYS['claude-code'].says, saysNoFolder: NEW_LEAD_SAYS['claude-code'].saysNoFolder },
+    { app: 'codex', name: 'Codex', says: NEW_LEAD_SAYS.codex.says, saysNoFolder: NEW_LEAD_SAYS.codex.saysNoFolder },
+    { app: 'antigravity', name: 'Antigravity', says: NEW_LEAD_SAYS.antigravity.says },
+  ]);
+  for (const [app, key] of [['codex', 'noCodexGrimoire'], ['antigravity', 'noAntigravityGrimoire']] as const) {
+    k.without.clear();
+    k.without.add(app);
+    const refusals = (await k.leads.folders(k.page)).apps.filter(one => one.refused !== undefined);
+    assert.deepEqual(refusals.map(one => [one.app, one.refused]), [[app, `${NEW_LEAD_REFUSALS[key]}${NEXT_LINE}${NEW_LEAD_REFUSAL_NEXTS[key]}`]]);
+    const before = k.links.length;
+    assert.deepEqual(await k.leads.openApp(k.page, { app }), { refused: NEW_LEAD_REFUSALS[key] }, 'looked for again at the press');
+    assert.equal(k.links.length, before);
+    assert.ok('asked' in (await k.leads.openApp(k.page, { app: app === 'codex' ? 'antigravity' : 'codex' })));
+  }
+  k.without.clear();
+  k.says.refusal = NEW_LEAD_REFUSALS.claudeProgram;
+  assert.ok('asked' in (await k.leads.openApp(k.page, { app: 'codex', folder: (await k.keys())[0].key })), 'with no Claude Code too');
+});
+
+// Holds brigade-panel C249.
+test('GRIM-864: an opener that fails is told of by its code alone, and the page gets the next step', async t => {
+  const open = async (link: string) => {
+    throw Object.assign(new Error(link), { code: 'ENOENT' });
+  };
+  const k = kitchen(t, { opener: { canOpen: () => true, canOpenApp: () => true, open } });
+  assert.deepEqual(await k.leads.openApp(k.page, { app: 'codex', folder: (await k.keys())[0].key }), { refused: NEW_LEAD_REFUSALS.appUnopened });
+  const [[what, problem]] = k.failed as [string, NodeJS.ErrnoException][];
+  assert.deepEqual([what, problem.code, /codex|lantern/.test(String(problem))], ['new lead app', 'ENOENT', false]);
+});
+
+// Holds brigade-panel C241.
+test('GRIM-864: a window on its way holds off no app, nor an app a window', async t => {
+  const k = kitchen(t);
+  const first = k.press();
+  await until(() => k.opened.length === 1, 'a window is asked for');
+  assert.ok('asked' in (await k.leads.openApp(k.page, { app: 'antigravity' })));
+  assert.ok(k.claim().holder);
+  assert.deepEqual(await first, { state: 'open' });
+  assert.ok('asked' in (await k.leads.openApp(k.page, { app: 'codex' })));
+  await started(k);
+  assert.equal(k.leads.windows(), 2);
+});
+
+// Holds brigade-panel C245.
+test('GRIM-864: grimoire is in Codex or Antigravity when a folder where that app keeps it holds its manifest', () => {
+  const home = join(work, 'apps');
+  const codexHome = process.env.CODEX_HOME;
+  delete process.env.CODEX_HOME;
+  const at = { codex: join(home, '.codex', 'plugins', 'cache', 'mephistopheles4', 'grimoire', '1.2.3'), antigravity: join(home, '.gemini', 'config', 'plugins', 'grimoire') };
+  const seen = () => [isInApp('codex', home), isInApp('antigravity', home)];
+  const put = (root: string) => {
+    mkdirSync(join(root, '.claude-plugin'), { recursive: true });
+    writeFileSync(join(root, '.claude-plugin', 'plugin.json'), '{"name":"grimoire","version":"1.2.3"}');
+  };
+  try {
+    assert.deepEqual(seen(), [false, false], 'also from a test copy, as this one can be');
+    mkdirSync(at.codex, { recursive: true });
+    assert.deepEqual(seen(), [false, false], 'an empty folder');
+    put(at.codex);
+    assert.deepEqual(seen(), [true, false]);
+    rmSync(at.codex, { recursive: true });
+    put(at.antigravity);
+    assert.deepEqual(seen(), [false, true]);
+    process.env.CODEX_HOME = join(home, 'elsewhere');
+    put(join(home, 'elsewhere', 'plugins', 'cache', 'mephistopheles4', 'grimoire', '1.2.4'));
+    assert.deepEqual(seen(), [true, true]);
+  } finally {
+    if (codexHome === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = codexHome;
+  }
 });
 
 // Holds brigade-panel C210, brigade-panel C211.

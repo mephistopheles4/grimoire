@@ -27,7 +27,7 @@ import type { ChatFacts } from '../brigade/service/chat-names.ts';
 import type { RecentChat, RecentFrom } from '../brigade/service/recent-chats.ts';
 import { comes, untilEnded } from '../brigade/service/wait.mts';
 import { TOOLS_FOR } from '../brigade/service/panel-tools.ts';
-import { MIC_REFUSALS, NEW_LEAD_REFUSALS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
+import { MIC_REFUSALS, NEW_LEAD_REFUSAL_NEXTS, NEW_LEAD_REFUSALS, NEW_LEAD_SAYS, PANEL_REFUSALS, REFUSALS, WEB_SAYS } from '../brigade/service/words.ts';
 import { qrLibrary } from '../brigade/voice/page.ts';
 import { openDocument, settle } from './page-stand-in.mts';
 import { inPhone, ON_ITS_SIDE, UPRIGHT } from './phone-in-chrome.mts';
@@ -1832,11 +1832,17 @@ test('GRIM-859: with no lead the open chats are listed, one lead that is there f
   assert.match(read.seen(), /^Which lead\?Leading nowTide tables/);
 });
 
-const STARTS = "It opens in a terminal window on the computer that runs Brigade. Closing that window ends it. Claude's Remote Control is on: its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.";
+const STARTS = NEW_LEAD_SAYS['claude-code'].says;
+/** What the service says of each app, and `refused` for those that can't start one. */
+const appsWith = (refused: { [app: string]: string } = {}) => [['claude-code', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity']].map(([app, name]) => {
+  const { asked, ...says } = { asked: undefined, ...NEW_LEAD_SAYS[app as keyof typeof NEW_LEAD_SAYS] };
+  return { app, name, ...says, ...(refused[app!] !== undefined && { refused: refused[app!] }) };
+});
+const APP_NAMES = 'Claude CodeCodexAntigravity';
 /** The list with the form of a new head chef open. */
 async function openStart(tools: object = {}) {
   const opened = await openInBrowser({ leads: [LIVE[0]!, LIVE[1]!], otherChats: [] });
-  Object.assign(opened.app.tools, { panel_lead_folders: () => ({ folders: [{ key: 'k1', name: 'storefront' }, { key: 'k2', name: 'recipes' }] }), ...tools });
+  Object.assign(opened.app.tools, { panel_lead_folders: () => ({ apps: appsWith(), folders: [{ key: 'k1', name: 'storefront' }, { key: 'k2', name: 'recipes' }] }), ...tools });
   await opened.press('Change');
   await opened.press('Start a new head chef');
   await settle();
@@ -1845,14 +1851,18 @@ async function openStart(tools: object = {}) {
   const started = () => app.calls.filter(({ tool }: { tool: string }) => tool === 'panel_start_lead').map(({ tool, ...inputs }: { tool: string }) => inputs);
   const pick = (value: string) => field('start-folder').onchange({ target: { value } });
   const write = (value: string) => field('start-line').oninput({ target: { value } });
-  return { ...opened, field, started, pick, write };
+  const pickApp = (value: string) => field('start-app').onchange({ target: { value } });
+  /** The form's own text and its buttons. */
+  const inForm = () => field('start-form').textContent;
+  const buttons = () => opened.root.querySelectorAll('.start')[0]!.querySelectorAll('button').map((node: any) => node.textContent);
+  return { ...opened, field, started, pick, write, pickApp, inForm, buttons };
 }
 
 // Holds brigade-panel C212, brigade-panel C221.
 test('GRIM-859: the form of a new head chef says where it opens and who can read it, and sends the picked folder and the line', async () => {
   const { page, seen, press, app, started, pick, write, field } = await openStart({ panel_start_lead: () => ({ state: 'open' }) });
-  assert.equal(page.activeElement.id, 'start-folder');
-  assert.ok(seen().includes(`Start a new head chefFolderstorefrontrecipesWhat it should lead (optional)${STARTS}StartNot now`), seen());
+  assert.equal(page.activeElement.id, 'start-app');
+  assert.ok(seen().includes(`Start a new head chefApp${APP_NAMES}FolderstorefrontrecipesWhat it should lead (optional)${STARTS}StartNot now`), seen());
   await press('Not now');
   assert.equal(page.activeElement.id, 'start-open');
   assert.ok(!seen().includes(STARTS));
@@ -1875,14 +1885,91 @@ test('GRIM-859: the form of a new head chef says where it opens and who can read
 
 // Holds brigade-panel C212, brigade-panel C218.
 test('GRIM-859: with no folder, or no Claude Code that can start, the form says so and has no Start', async () => {
+  const [why, next] = [NEW_LEAD_REFUSALS.claudeOld, NEW_LEAD_REFUSAL_NEXTS.claudeOld];
   for (const [answer, says] of [
-    [{ folders: [] }, 'No folder yet. Open Claude Code in the folder once, and it shows here.'],
-    [NEW_LEAD_REFUSALS.claudeOld, NEW_LEAD_REFUSALS.claudeOld],
+    [{ apps: appsWith(), folders: [] }, 'No folder yet. Open Claude Code in the folder once, and it shows here.'],
+    [{ apps: appsWith({ 'claude-code': `${why}\nNEXT: ${next}` }), folders: [{ key: 'k1', name: 'storefront' }] }, `${why} ${next}`],
   ] as const) {
-    const { seen, root } = await openStart({ panel_lead_folders: () => answer });
-    assert.ok(seen().includes(says), seen());
-    assert.deepEqual(root.querySelectorAll('.start')[0].querySelectorAll('button').map((node: any) => node.textContent), ['Not now']);
+    const { inForm, buttons, field, started } = await openStart({ panel_lead_folders: () => answer });
+    assert.equal(inForm(), `Start a new head chefApp${APP_NAMES}${says}Not now`);
+    assert.deepEqual([buttons(), field('start-line'), field('start-folder')], [['Not now'], null, null]);
+    assert.deepEqual(started(), []);
   }
+});
+
+// Holds brigade-panel C241, brigade-panel C242, brigade-panel C243, brigade-panel C244, brigade-panel C247.
+test('GRIM-864: with Codex or Antigravity picked the form has its words and its button, and the press sends no line', async () => {
+  const { page, seen, press, started, pick, write, pickApp, inForm, field, passed } = await openStart({ panel_start_lead: ({ app }: { app?: 'codex' | 'antigravity' }) => (app ? { asked: app, says: NEW_LEAD_SAYS[app].asked } : { state: 'open' }) });
+  write('Get the open pull requests ready');
+  pick('k2');
+  pickApp('codex');
+  assert.equal(inForm(), `Start a new head chefApp${APP_NAMES}Folderstorefrontrecipes${NEW_LEAD_SAYS.codex.says}Open in CodexNot now`);
+  pickApp('claude-code');
+  assert.equal(field('start-line').value, 'Get the open pull requests ready', 'the line is kept');
+  pickApp('codex');
+  await press('Open in Codex');
+  await settle();
+  assert.deepEqual(started(), [{ app: 'codex', folder: 'k2' }]);
+  assert.equal(field('start-form'), null);
+  assert.equal(page.activeElement.id, 'start-open');
+  assert.ok(seen().includes(`${NEW_LEAD_SAYS.codex.asked}Start a new head chef`), seen());
+  await passed(100);
+  assert.ok(page.getElementById('live').textContent.includes(NEW_LEAD_SAYS.codex.asked), 'and is said');
+
+  await press('Start a new head chef');
+  await settle();
+  assert.ok(!seen().includes(NEW_LEAD_SAYS.codex.asked), 'the words go when the form opens again');
+  assert.ok(inForm().includes(STARTS), 'Claude Code is picked at first');
+  pickApp('antigravity');
+  assert.equal(inForm(), `Start a new head chefApp${APP_NAMES}${NEW_LEAD_SAYS.antigravity.says}Open in AntigravityNot now`);
+  await passed(500);
+  await press('Open in Antigravity');
+  await settle();
+  assert.deepEqual(started()[1], { app: 'antigravity' });
+  assert.ok(seen().includes(NEW_LEAD_SAYS.antigravity.asked));
+  assert.match(NEW_LEAD_SAYS.antigravity.asked, / If head-chef stands in the box twice, delete one\.$/);
+});
+
+// Holds brigade-panel C242, brigade-panel C245, brigade-panel C247.
+test('GRIM-864: with no folder Codex opens with none, and an app with no grimoire says so beside the others', async () => {
+  const [why, next] = [NEW_LEAD_REFUSALS.noAntigravityGrimoire, NEW_LEAD_REFUSAL_NEXTS.noAntigravityGrimoire];
+  const { press, started, pickApp, inForm, buttons } = await openStart({
+    panel_lead_folders: () => ({ apps: appsWith({ antigravity: `${why}\nNEXT: ${next}` }), folders: [] }),
+    panel_start_lead: () => ({ asked: 'codex', says: NEW_LEAD_SAYS.codex.asked }),
+  });
+  pickApp('antigravity');
+  assert.equal(inForm(), `Start a new head chefApp${APP_NAMES}${why} ${next}Not now`);
+  assert.deepEqual(buttons(), ['Not now']);
+  pickApp('codex');
+  assert.equal(inForm(), `Start a new head chefApp${APP_NAMES}${NEW_LEAD_SAYS.codex.saysNoFolder}Open in CodexNot now`);
+  await press('Open in Codex');
+  await settle();
+  assert.deepEqual(started(), [{ app: 'codex' }]);
+});
+
+// Holds brigade-panel C246, brigade-panel C247.
+test('GRIM-864: an app that could not be opened keeps the form with the next step, which goes with another app, and a folder that has gone brings the new list', async () => {
+  let answer: unknown = `${NEW_LEAD_REFUSALS.appUnopened}\nNEXT: ${NEW_LEAD_REFUSAL_NEXTS.appUnopened}`;
+  const { app, press, pickApp, inForm, started, passed } = await openStart({ panel_start_lead: () => answer });
+  pickApp('codex');
+  await press('Open in Codex');
+  await settle();
+  const said = `${NEW_LEAD_REFUSALS.appUnopened} ${NEW_LEAD_REFUSAL_NEXTS.appUnopened}`;
+  assert.ok(inForm().includes(said), inForm());
+  pickApp('antigravity');
+  assert.ok(!inForm().includes(said));
+  pickApp('codex');
+  answer = NEW_LEAD_REFUSALS.folder;
+  app.tools.panel_lead_folders = () => ({ apps: appsWith(), folders: [{ key: 'k3', name: 'harbour' }] });
+  await passed(500);
+  await press('Open in Codex');
+  await settle();
+  assert.ok(inForm().includes('Folderharbour') && inForm().includes('Open in Codex'), 'Codex stays picked');
+  answer = { asked: 'codex', says: NEW_LEAD_SAYS.codex.asked };
+  await passed(500);
+  await press('Open in Codex');
+  await settle();
+  assert.deepEqual(started().at(-1), { app: 'codex', folder: 'k3' });
 });
 
 // Holds brigade-panel C213, brigade-panel C214.
@@ -1895,7 +1982,7 @@ test('GRIM-859: a refused start keeps the form as it was, a folder that has gone
   await settle();
   assert.ok(seen().includes(NEW_LEAD_REFUSALS.opening));
   answer = NEW_LEAD_REFUSALS.folder;
-  app.tools.panel_lead_folders = () => ({ folders: [{ key: 'k3', name: 'harbour' }, { key: 'k4', name: 'recipes' }] });
+  app.tools.panel_lead_folders = () => ({ apps: appsWith(), folders: [{ key: 'k3', name: 'harbour' }, { key: 'k4', name: 'recipes' }] });
   await press('Start');
   await settle();
   assert.ok(seen().includes(NEW_LEAD_REFUSALS.folder));
