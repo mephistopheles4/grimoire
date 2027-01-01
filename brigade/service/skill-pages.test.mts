@@ -420,13 +420,13 @@ test('a page that is slow to answer is still told that the server closed, and th
     pageId: 'page-slow-1', skill: 'contract', title: 'S', kind: 'contract', getHtml: () => '<html></html>', getParts: () => partsOf('<html></html>', deps.html.parse),
     getState: () => null, poppedOut: false, paneDetached: false, onSubmit: () => ({ ok: true }), onState: () => {},
   });
-  const [{ port }, { port: otherPort }] = [await openOn(web), await openOn(other)];
-  const slow = (await openWs(`ws://127.0.0.1:${port}/ws`, { Origin: `http://127.0.0.1:${port}` })) as Ws & { pause(): void; resume(): void };
+  const [{ url }, { port: otherPort }] = [await openOn(web), await openOn(other)];
+  const slow = (await signIn(url)).ws as Ws & { pause(): void; resume(): void };
   const closed = waitClose(slow);
   slow.pause();
   let isOver = false;
   const closing = web.close().then(() => (isOver = true));
-  // A whole connection that opens and closes after it, on another server, does not find the close over.
+  // No timed wait: meanwhile a connection to another server opens and closes in full, and the first close still waits for the slow page.
   const quick = await openWs(`ws://127.0.0.1:${otherPort}/ws`, { Origin: `http://127.0.0.1:${otherPort}` });
   const quickClosed = waitClose(quick);
   await other.close();
