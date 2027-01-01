@@ -26,6 +26,10 @@
 /* A text button that leads the foot sits on the text edge above it, as the panel's folds do. */
 .wiz-foot > .text-button:first-child { margin-left: -6px; }
 .wiz-foot .foot-end > .notice { margin-top: 8px; }
+/* The list of chats in place of Start listening has the whole width, on a line of its own. */
+.wiz-foot:has(.chat-rows) { flex-wrap: wrap; }
+.wiz-foot .foot-end:has(.chat-rows) { flex: 1 0 100%; min-width: 0; }
+.wiz-foot .chat-rows { margin: 0; }
 .wiz-foot .cost { color: var(--text); font-weight: 600; }
 .wiz-foot .why { flex: 1; min-width: 0; color: var(--soft); font-size: 12px; }
 
