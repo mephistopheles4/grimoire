@@ -555,7 +555,8 @@ contract skill's hiring page has a seam of its own: `tests/contract-page.test.mt
 renders it through the interview script's `--out`, runs the page's own
 scripts on a small stand-in document, picks its controls by the keys the page
 gives them, such as `blank:<id>` and `chip:<id>:<n>`, and reads what the
-page saved to its store. Those keys and the saved entry are the page's seam.
+page saved to its store. Those keys and the saved entry are the page's seam. For a hosted page, so are `window.pageLink`, which
+the bridge gives it, and `window.__skillPageHost`, which it gives the bridge.
 
 **Two more gates for the mod's `set_roster` tool.** CI fetches Claude Code in
 one place only, `check.yml`, and that is not the publishing

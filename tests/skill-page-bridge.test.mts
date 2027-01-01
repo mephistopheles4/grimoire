@@ -1,4 +1,4 @@
-// The skill pages' bridge in an app, on the stand-in document: what a card makes of the service's answers. The page in
+// The skill pages' bridge on the stand-in document: what a card in an app, and a copy in a browser, make of the service's answers. The page in
 // it is one of the test's own, for what the skills' own pages do is theirs. skill-pages.test.mts holds which card the
 // service gives the page to.
 
@@ -104,8 +104,8 @@ test('in the app a card whose page another card takes shows it, takes no input a
   assert.deepEqual(card.shown.at(-1), [null, 'back']);
 });
 
-// Holds page-link C33.
 for (const isFirst of [true, false]) {
+  // Holds page-link C33.
   test(`in the app a card that takes the page back stays live when its last ask while paused is answered late, ${isFirst ? 'before' : 'after'} the page comes`, async () => {
     const [lastAsk, taken] = [heldAnswer(), heldAnswer()];
     // It hears that it is paused while it answers a command, and asks for its commands once more, with no place of its own.
@@ -303,11 +303,12 @@ test('in a browser the copy that another one takes the page from pauses and stay
   assert.equal(tab.status(), 'Live');
   assert.deepEqual(tab.shown.at(-1), [{ note: 'theirs' }, 'new']);
 
-  // A connection that is lost comes back by itself, and takes the page from nobody.
+  // A connection that is lost comes back by itself, and takes the page from nobody. The page hears that nobody had it meanwhile, so what the person did stays.
   await tab.drop(1006);
   await tab.passed(5_000);
   assert.equal(tab.sockets.length, 2);
-  assert.deepEqual(await tab.takePage(), hello(true));
+  assert.deepEqual(await tab.takePage({ savedState: { note: 'theirs' } }), hello(true));
+  assert.deepEqual(tab.shown.at(-1), [{ note: 'theirs' }, undefined]);
 
   await tab.drop(4409);
   assert.equal(tab.status(), 'Open elsewhere');
