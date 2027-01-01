@@ -294,10 +294,11 @@ You can do there what you do in the Antigravity app's panel, for each of these l
 
 - **What you press for the lead** goes into its chat by way of the Brigade panel beside that chat, in the Antigravity and
   the Codex app, so leave that panel open; in Codex, send its sentence there first. A Claude Code lead needs no panel. When
-  nothing takes the line, the page says so and gives it to you to copy.
+  nothing takes the line, the page says so and gives it to you to copy; for a Claude Code lead, **Chat** puts it in the box there.
 - **Chat**, beside **Change**, opens the conversation of a Claude Code lead: what you, people who joined and the lead wrote, without its steps. What
   you write in the box goes into that chat as your own words, also while the lead works or waits for an answer: it then goes in
-  when the step ends, or after the answer. Answer a question or a permission in Claude Code. A message can't start with a slash. A line that the lead writes just before a long step can show late.
+  when the step ends, or after the answer. Answer a question or a permission in Claude Code. Your own message can't start with a slash. If that chat was cleared before your words went in, the next lead's
+  **Chat** offers them back. A line that the lead writes just before a long step can show late.
 - There is no line for voice, so the mic is neither shown nor switched there.
 
 The page goes on when you load it again. It ends when you press **Sign out**, open the panel again from the same chat, press the arrow again (for the page it opened before) or

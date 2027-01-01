@@ -582,6 +582,7 @@ test("GRIM-869: a message of several lines goes in as the owner's words, and a s
   expect(await browserPress(w, s, write(1, 'One.\n\nTwo.'), write(2, 'No.'), { id: 'e'.repeat(32), act: 'guest', guest: '"Maya" on "Pixel 8"', press: { act: 'write', text: long } })).toEqual(['done', 'refused', 'done'])
   expect(seen.slice(before).map((e: any) => [e.text, e.origin?.asUser, e.wait])).toEqual([['One.\n\nTwo.', true, false], ['No.', true, false], [long, true, false]])
   expect(await browserPress(w, s, write(3, 'Held.'), write(4, 'After it.'))).toEqual(['waiting', 'waiting'])
+  expect(seen.at(-1).text).toBe('Held.')
   letIn()
   await w.clock.settle()
   expect(seen.slice(-2).map((e: any) => e.text)).toEqual(['Held.', 'After it.'])

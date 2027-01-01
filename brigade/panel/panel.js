@@ -200,9 +200,9 @@
     if (isOver) return void end();
     refusal = refused;
     if (refused?.split('\n')[0] === LEAD_GONE && lead !== undefined) {
-      const isUnseen = ui.sent.some(({ isUnsure }) => !isUnsure);
+      const isUnseen = ui.sent.length > 0 || (ui.drafts.get(LEADS_CHAT) ?? '').trim() !== '';
       change();
-      if (isUnseen) note('unseen', "A message you sent was not seen in that lead's chat. Choose a lead and press Chat to put it back in the box.", { stays: true, tone: 'warn' });
+      if (isUnseen) note('unseen', "What you wrote to that lead may not have reached its chat. Choose a Claude Code lead and press Chat to put it back in the box.", { stays: true, tone: 'warn' });
       return undefined;
     }
     if (!data) {
@@ -339,13 +339,14 @@
   const NOT_SEEN = "Not seen in the lead's chat";
   /** Why a message stayed in the box, by what the service answered. */
   const UNSENT = {
-    unheard: "Not sent. The lead's chat did not answer. Open it, then press Send again. Your text stays in the box.",
+    unheard: 'Not sent. The lead did not answer. Open its chat in Claude Code, then press Send again. Your text stays in the box.',
     silent: 'The app did not answer. Look above before you send this again.',
-    refused: 'Not sent. The app did not take the message. Your text stays in the box.',
+    refused: 'Not sent. The app did not take the message. Your text stays in the box. Press Send again, or write it in Claude Code.',
+    long: 'Not sent. The message is too long. Shorten it, or send it in parts. Your text stays in the box.',
     // Claude Code takes a text that starts so for a command, and a mod may start none.
     slash: 'Not sent. The app takes no message from here that starts with a slash. Put a word before it. Your text stays in the box.',
-    unready: "Not sent. The lead's chat is not ready. Press Send again in a moment. Your text stays in the box.",
-    old: 'Not sent. This chat runs an older grimoire. Update it, then open the chat again.',
+    unready: "Not sent. The lead is not ready. Press Send again in a moment. Your text stays in the box.",
+    old: "Not sent. The lead's chat in Claude Code runs an older grimoire. Update grimoire, then open that chat again. Your text stays in the box.",
   };
   /** As the service takes it: with no control character but the line break. */
   const sendable = text => text.replace(/\r\n?|[\u2028\u2029]/g, '\n').replaceAll('\t', '    ').replace(/[^\P{Cc}\n]/gu, '');
@@ -357,7 +358,12 @@
     if (text.trim() === '' || isWaiting(LEAD_PLACE)) return;
     const of = ui;
     notes.delete(LEAD_PLACE);
-    // Of one that may have gone out, the newest alone counts: this is the same text, or what the owner made of it.
+    // A tab grew to four spaces, so the box's own limit does not hold this one.
+    if (text.length > MAX_TEXT) {
+      note(LEAD_PLACE, UNSENT.long, { stays: true, tone: 'warn', notes });
+      return void render();
+    }
+    // A message with no answer may have gone out. Only the newest such one is kept, since this send repeats or replaces it.
     for (const one of sent.filter(({ isUnsure }) => isUnsure)) sent.splice(sent.indexOf(one), 1);
     busy.set(LEAD_PLACE, { word: 'Sending', after: Infinity });
     render();
@@ -365,9 +371,9 @@
     busy.delete(LEAD_PLACE);
     if (isOver) end();
     const answered = data?.how ?? (refused === undefined ? 'silent' : undefined);
-    const how = answered === 'refused' && text.trimStart().startsWith('/') ? 'slash' : answered;
+    const how = (answered === 'refused' || answered === 'old') && !host.isPhone && text.trimStart().startsWith('/') ? 'slash' : answered;
     if (how === 'taken' || how === 'silent') {
-      // With no answer at all, one that is there already is not it.
+      // With no answer there is no send time, so only a message newer than the last one shown can be it.
       const { shown = text.trim(), at = (talk.messages.at(-1)?.at ?? 0) + 1 } = data ?? {};
       sent.push({ n: ++uids, text, draft, shown, at, sentAt: Date.now(), isUnsure: how === 'silent' });
     }
@@ -756,9 +762,9 @@
   // The same where the lead's chat is on the page.
   const CANNOT_SEND_HERE = {
     ...CANNOT_SEND,
-    refused: 'The app did not take the message. Press Chat to send it there.',
+    refused: 'The app did not take the message. Press Chat to put it in the box there, then press Send.',
     silent: 'The app did not answer. Press Chat and look there before you send this again.',
-    unheard: "The lead's chat did not answer, so this was not sent. Press Chat to send it there.",
+    unheard: "The lead's chat did not answer, so this was not sent. Press Chat to put it in the box there, then press Send.",
   };
   const whyUnsent = how => (snap.canReadLead ? CANNOT_SEND_HERE : CANNOT_SEND)[how];
   // The lead's queue comes in here; with a sentence, once the owner sent it.
@@ -1872,19 +1878,27 @@
   const ON_ITS_WAY = { working: 'goes in when its step ends', waiting: 'goes in after the lead has its answer' };
   /** A message that the conversation does not show yet, or not at all: of this lead, or of one whose chat is gone, which may be this chat before it was cleared. */
   function sentMessage(one, sent, state) {
-    const { n, text, isLate } = one;
+    const { n, text, isLate, isUnsent } = one;
     const isGone = sent !== ui.sent;
     const dropIt = () => sent.splice(sent.indexOf(one), 1);
     return h('li', { key: `sent ${n}`, class: 'mine' },
       h('div', { class: 'bubble' }, h('span', { class: 'unseen' }, 'You: '), body(undefined, `sent ${n}`, text)),
       isGone || isLate
-        ? h('p', { class: 'small warn' }, isGone ? 'Not seen in the chat that it was for, which is gone' : NOT_SEEN, ' · ',
+        ? h('p', { class: 'small warn' }, isUnsent ? 'Not sent. The chat that it was for is gone' : isGone ? 'It may not have arrived. The chat that it was for is gone' : NOT_SEEN, ' · ',
           button('Put it back in the box', () => (dropIt(), putInBox(text)), { look: 'text-button inline' }), ' · ',
           button('Forget it', () => (dropIt(), (wanted = 'chat-box'), render()), { look: 'text-button inline' }))
         : h('p', { class: 'small soft' }, ON_ITS_WAY[state] ?? 'on its way'));
   }
-  /** What was sent to a lead that is listed no more. */
-  const sentToGone = () => [...kept].filter(([id]) => id !== snap.activeLead && !(snap.leads ?? []).some(one => one.lead === id)).map(([, { sent }]) => sent);
+  /** What was written to a lead that is listed no more: sent, or left in the box. */
+  const sentToGone = () => [...kept].filter(([id]) => id !== snap.activeLead && !(snap.leads ?? []).some(one => one.lead === id)).map(([, { sent, drafts }]) => {
+    const text = drafts.get(LEADS_CHAT) ?? '';
+    // One that no answer came for is in the box too, unless the owner took it out.
+    const unsure = sent.find(({ isUnsure }) => isUnsure);
+    if (unsure) unsure.isUnsure = false;
+    if (text.trim() !== '' && text !== unsure?.draft) sent.push({ n: ++uids, text, isUnsent: true });
+    drafts.delete(LEADS_CHAT);
+    return sent;
+  });
 
   /** The lead's own chat, and the box to write in it. */
   function leadChat() {
@@ -1916,7 +1930,7 @@
           h('span', { class: 'chat-now-label' }, 'Working'),
           since !== undefined && h('span', { class: 'chat-now-time' }, `· ${elapsedText(since, now)}`))),
       h('div', { key: 'box', class: 'chat-box' },
-        state === 'waiting' && h('p', { key: 'waits', class: 'small warn any' }, 'The lead waits for an answer or a permission in its own chat. What you send here goes in after that.'),
+        state === 'waiting' && h('p', { key: 'waits', class: 'small warn any' }, 'The lead waits for an answer or a permission. Give it in Claude Code. What you send here goes in after that.'),
         writer(LEADS_CHAT, 'the lead', '', isWaiting(LEAD_PLACE), sendToLead),
         noteAt(LEAD_PLACE)));
   }

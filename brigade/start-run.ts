@@ -116,7 +116,7 @@ export type PressAct =
   | { act: 'mark_all'; digest: string }
   | { act: 'tick'; todo: string; isTicked: boolean }
   | { act: 'say'; line: string }
-  /** A message for the lead, of one line or more. Unlike `say` it is answered at once, so that a second one is fetched while the first waits for a step to end (GRIM-869). */
+  /** A message for the lead, of one line or more. Unlike `say` it is answered within a second, so that a second one is fetched while the first waits for a step to end (GRIM-869). */
   | { act: 'write'; text: string }
 
 /** The same, from someone who joined the phone room, by name. It is an act of its own, so a mod from before guests refuses it and never takes it for the owner's. */

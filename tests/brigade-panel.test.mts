@@ -3003,7 +3003,7 @@ test('GRIM-869: the page asks for what is new every 2.5 seconds, only while the 
   next = { messages: [told('b', 'Two.')], hasOlder: false, state: 'waiting' };
   await passed(2500);
   assert.deepEqual([asked(), shownOf(root)()], [[{}, { after: 'a' }], ['One.', 'Two.']]);
-  assert.match(seen(), /waits for an answer.*The lead waits for an answer or a permission in its own chat\. What you send here goes in after that\./);
+  assert.match(seen(), /waits for an answer.*The lead waits for an answer or a permission\. Give it in Claude Code\. What you send here goes in after that\./);
   // What the owner rewound is gone.
   next = { messages: [told('a', 'One.'), told('c', 'Instead.')], hasOlder: false, isWhole: true, state: 'idle' };
   await passed(2500);
@@ -3142,17 +3142,24 @@ test('GRIM-869: several lines go to the lead as one message, which leaves the bo
   await passed(2500);
   assert.doesNotMatch(seen(), /goes in when|on its way/);
   assert.deepEqual(shownOf(root)().length, 4);
+  // Of two with the same words, one that is there accounts for one.
+  talk.state = 'waiting';
+  await send('Yes.');
+  await send('Yes.');
+  talk.messages.push(told('e', 'Yes.', 'owner', { at: AT + 1700 }));
+  await passed(2500);
+  assert.equal(seen().split('goes in after the lead has its answer').length - 1, 1);
 });
 
 // Holds brigade-panel C258.
 test('GRIM-869: a message that was not taken stays in the box, and each reason has its own words', async () => {
-  const { send, box, seen, service, talk, passed } = await writing();
+  const { send, sent, box, seen, service, talk, passed } = await writing();
   const words: [string, RegExp][] = [
-    ['unheard', /Not sent\. The lead's chat did not answer\. Open it, then press Send again\. Your text stays in the box\./],
+    ['unheard', /Not sent\. The lead did not answer\. Open its chat in Claude Code, then press Send again\. Your text stays in the box\./],
     ['silent', /The app did not answer\. Look above before you send this again\./],
-    ['refused', /Not sent\. The app did not take the message\. Your text stays in the box\./],
-    ['unready', /Not sent\. The lead's chat is not ready\. Press Send again in a moment\. Your text stays in the box\./],
-    ['old', /Not sent\. This chat runs an older grimoire\. Update it, then open the chat again\./],
+    ['refused', /Not sent\. The app did not take the message\. Your text stays in the box\. Press Send again, or write it in Claude Code\./],
+    ['unready', /Not sent\. The lead is not ready\. Press Send again in a moment\. Your text stays in the box\./],
+    ['old', /Not sent\. The lead's chat in Claude Code runs an older grimoire\. Update grimoire, then open that chat again\./],
   ];
   for (const [how, said] of words) {
     service.write = () => ({ how, at: AT + 1000, shown: 'Go on.' });
@@ -3166,6 +3173,14 @@ test('GRIM-869: a message that was not taken stays in the box, and each reason h
   await send(' /src is a folder.');
   assert.equal(box().value, ' /src is a folder.');
   assert.match(seen(), /Not sent\. The app takes no message from here that starts with a slash\. Put a word before it\./);
+  // A slash is the reason in an older copy too.
+  service.write = () => ({ how: 'old', at: AT + 1000, shown: '/src' });
+  await send('/src');
+  assert.match(seen(), /starts with a slash/);
+  const before = sent().length;
+  await send(`${'\t'.repeat(5001)}x`);
+  assert.match(seen(), /Not sent\. The message is too long\. Shorten it, or send it in parts\./);
+  assert.deepEqual([sent().length, box().value.length], [before, 5002]);
   service.write = () => PANEL_REFUSALS.lead;
   await send('Go on.');
   assert.equal(box().value, 'Go on.');
@@ -3195,6 +3210,38 @@ test('GRIM-869: a message that is not there after the lead was idle for a minute
   await press('Put it back in the box');
   assert.equal(box().value, 'Lost one.');
   assert.doesNotMatch(seen(), /Not seen/);
+
+  // Each rest of the lead counts from its own start.
+  await send('Another.');
+  await passed(40_000);
+  talk.state = 'working';
+  await passed(5000);
+  talk.state = 'idle';
+  await passed(40_000);
+  assert.doesNotMatch(seen(), /Not seen/);
+  await passed(25_000);
+  assert.match(seen(), /Not seen/);
+  await press('Forget it');
+  assert.doesNotMatch(seen(), /Another\./);
+  assert.equal(box().value, '');
+});
+
+// Holds brigade-panel C260.
+test("GRIM-869: what was not sent before the lead's chat was cleared, a draft too, can be put back in the next lead's", async () => {
+  for (const how of ['draft', 'refused', 'silent']) {
+    const { send, box, seen, press, pick, passed, snapshot, type, service } = await writing();
+    service.write = () => ({ how, at: AT + 1000, shown: 'Keep me.' });
+    await (how === 'draft' ? type('chat-box', 'Keep me.') : send('Keep me.'));
+    snapshot.leads = [{ ...LIVE[0]!, lead: THIRD }, LIVE[1]!];
+    await passed(2500);
+    assert.match(seen(), /What you wrote to that lead may not have reached its chat\./, how);
+    await pick('Tide tables');
+    await press('Chat with the lead');
+    assert.equal(seen().split('Keep me.').length - 1, 1, how);
+    assert.match(seen(), how === 'silent' ? /Keep me\.It may not have arrived\. The chat/ : /Keep me\.Not sent\. The chat that it was for is gone/);
+    await press('Put it back in the box');
+    assert.equal(box().value, 'Keep me.');
+  }
 });
 
 // Holds brigade-panel C260.
@@ -3214,10 +3261,10 @@ test("GRIM-869: what was sent before the lead's chat was cleared can be put back
   await send('Before the clear.');
   snapshot.leads = [{ ...LIVE[0]!, lead: THIRD }, LIVE[1]!];
   await passed(2500);
-  assert.match(seen(), /A message you sent was not seen in that lead's chat\./);
+  assert.match(seen(), /What you wrote to that lead may not have reached its chat\./);
   await pick('Tide tables');
   await press('Chat with the lead');
-  assert.match(seen(), /Before the clear\.Not seen in the chat that it was for, which is gone/);
+  assert.match(seen(), /Before the clear\.It may not have arrived\. The chat that it was for is gone/);
   await type('chat-box', 'Typed.');
   await press('Put it back in the box');
   assert.equal(box().value, 'Before the clear.\n\nTyped.');
@@ -3245,6 +3292,19 @@ test('GRIM-869: a draft to the lead stays while the page shows another lead, and
 });
 
 // Holds brigade-panel C261.
+test("GRIM-869: a lowered level that the lead was not told goes into its chat's box, and a refused line points there", async () => {
+  const { app, press, seen, root, snapshot } = await withLeadChat(() => ({ messages: [], hasOlder: false }), { changes: { cards: [asks('tide-tables')] } });
+  app.tools.panel_send_line = () => ({ how: 'refused' });
+  app.tools.panel_set_autonomy = ({ level }: { level: 1 | 2 | 3 }) => ({ level: (snapshot.autonomy.level = level), previousLevel: 2, setAt: 0 });
+  await press('tide-tables');
+  await press('Ask');
+  assert.match(seen(), /The app did not take the message\. Press Chat to put it in the box there, then press Send\./);
+  await press('level-1');
+  await press('Write it in Chat');
+  assert.equal(root.querySelector('textarea').value, LINE);
+});
+
+// Holds brigade-panel C261.
 test("GRIM-869: where the lead's chat is on the page, its sentences and buttons point to it, and nothing is there to copy", async () => {
   const line = 'What does "tide-tables" need from me?';
   const { app, press, seen, find, root, page } = await withLeadChat(() => ({ messages: [], hasOlder: false }), { changes: { cards: [asks('tide-tables')] } });
@@ -3257,7 +3317,7 @@ test("GRIM-869: where the lead's chat is on the page, its sentences and buttons 
   await press('All sessions');
   app.tools.panel_send_line = () => ({ how: 'unheard' });
   await press('Ask');
-  assert.match(seen(), /The lead's chat did not answer, so this was not sent\. Press Chat to send it there\./);
+  assert.match(seen(), /The lead's chat did not answer, so this was not sent\. Press Chat to put it in the box there, then press Send\./);
   assert.ok(!find('Copy'));
   await press('chat-line');
   assert.equal(root.querySelector('textarea').value, line);
