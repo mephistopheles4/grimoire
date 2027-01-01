@@ -45,7 +45,9 @@ type RecentRow = { app: RecentChat['app']; activeAt?: number } & ChatFacts;
 /** What the service answers a page: the view, and what it says beside it. */
 type Snapshot = View & {
   fallbackMode: boolean; activeLead: string | null; linearSlug: string | null; leads?: Lead[]; otherChats?: OtherChat[]; recentChats?: RecentRow[]; recentFrom?: RecentFrom; startingLead?: { state: string; lead?: string; window?: number }; mic?: Mic | null;
-  isAutonomyShut?: boolean; inPane?: boolean; sentence?: string; linePrefix?: string; canOpenBrowser?: boolean; canWake?: boolean; roomNotices?: { text: string; next: string }[]; messages?: Message[]; isCut?: boolean; dismissed?: Named[];
+  isAutonomyShut?: boolean; inPane?: boolean; canReadLead?: boolean; sentence?: string; linePrefix?: string; canOpenBrowser?: boolean; canWake?: boolean; roomNotices?: { text: string; next: string }[]; messages?: Message[]; isCut?: boolean; dismissed?: Named[];
+  /** In a real Chrome, what the lead's chat has before its `messages`. */
+  older?: object[];
 };
 /** What the page asks a snapshot with: what it has drawn of the last one. */
 type Asked = { page?: unknown; epoch?: unknown; version?: unknown; lead?: string };
@@ -2959,6 +2961,111 @@ async function openInBrowser(changes: Partial<Snapshot> = {}, answers: Answers =
   return opened;
 }
 
+// --- the lead's own chat (brigade-panel C250 to C256; GRIM-869) ---
+
+type Told = { mark: string; at: number; from: string; name?: string; text: string; isCut?: boolean };
+const told = (mark: string, text: string, from = 'lead', more: Partial<Told> = {}): Told => ({ mark, at: AT, from, text, ...more });
+/** The page with a lead whose chat can be read. `say` is what the service answers next, by what it was asked with. */
+async function withLeadChat(say: (asked: { before?: string; after?: string }) => object | string, { changes = {}, ...options }: PageOptions & { changes?: Partial<Snapshot> } = {}) {
+  const opened = await openInBrowser({ canReadLead: true, ...changes }, undefined, { tools: { panel_lead_messages: say }, ...options });
+  const asked = () => opened.callsOf('panel_lead_messages').map(({ tool, lead, ...mark }: { tool: string; lead: string }) => mark);
+  return { ...opened, asked };
+}
+
+// Holds brigade-panel C250, brigade-panel C252.
+test("GRIM-869: Chat in the lead's bar opens its own chat, with each message under who wrote it, and only where it can be read", async () => {
+  const none = await openInBrowser();
+  assert.equal(none.find('Chat with the lead'), undefined);
+
+  const { root, press, seen, find, asked, keyDown, page } = await withLeadChat(() => ({ messages: [
+    told('a', 'Plan the **tide** tables.', 'owner'), told('b', 'Two sessions.'), told('c', 'Merge it.', 'guest', { name: '"Maya" on "Pixel 8"' }),
+    told('d', 'Brigade: tide-tables wrote', 'brigade'), told('e', 'Long.', 'lead', { isCut: true }),
+  ], hasOlder: false, state: 'idle' }), { changes: { cards: [card('crane-hours')] } });
+  assert.deepEqual(asked(), [], 'a chat that is not open is not read');
+  await press('Chat with the lead');
+  assert.deepEqual(asked(), [{}]);
+  assert.match(seen(), new RegExp(`Leadidle.*You: Plan the tide tables\\.${AT_CLOCK}Lead${AT_CLOCK}Two sessions\\."Maya" on "Pixel 8".*Merge it\\.${AT_CLOCK}Brigade: tide-tables wrote · ${AT_CLOCK}Lead${AT_CLOCK}Long\\.Cut here\\. The rest is in the lead's chat\\.`));
+  assert.match(seen(), /To write to the lead, use its own chat\./);
+  assert.equal(root.querySelectorAll('textarea').length, 0);
+  assert.equal(root.querySelectorAll('strong').length, 1, 'its Markdown is read');
+  assert.equal(page.activeElement.id, 'chat-title');
+  assert.equal(find('Chat with the lead'), undefined, 'the button is away while the chat is open');
+  assert.doesNotMatch(seen(), /crane-hours|Show older|Stop/);
+  await keyDown('Escape');
+  assert.match(seen(), /crane-hours/);
+  assert.equal(page.activeElement.id, 'lead-chat-open');
+});
+
+// Holds brigade-panel C253.
+test('GRIM-869: the page asks for what is new every 2.5 seconds, only while the chat is open and the page is seen', async () => {
+  let next: object = { messages: [told('a', 'One.')], hasOlder: false, state: 'working', since: 0 };
+  const { root, press, passed, turnTo, asked, seen } = await withLeadChat(() => next);
+  await press('Chat with the lead');
+  assert.match(seen(), /Leadworking.*Working· /);
+  next = { messages: [told('b', 'Two.')], hasOlder: false, state: 'waiting' };
+  await passed(2500);
+  assert.deepEqual([asked(), shownOf(root)()], [[{}, { after: 'a' }], ['One.', 'Two.']]);
+  assert.match(seen(), /waits for an answer.*The lead waits for an answer or a permission\. Give it in the lead's chat\./);
+  // What the owner rewound is gone.
+  next = { messages: [told('a', 'One.'), told('c', 'Instead.')], hasOlder: false, isWhole: true, state: 'idle' };
+  await passed(2500);
+  assert.deepEqual([asked().at(-1), shownOf(root)()], [{ after: 'b' }, ['One.', 'Instead.']]);
+  next = { messages: [], hasOlder: false, state: 'idle' };
+  await turnTo(true);
+  const before = asked().length;
+  await passed(20_000);
+  assert.equal(asked().length, before);
+  await turnTo(false);
+  assert.equal(asked().length, before + 1);
+  await press('All sessions');
+  await passed(20_000);
+  assert.equal(asked().length, before + 1, 'a closed chat is not read');
+});
+
+// Holds brigade-panel C254.
+test('GRIM-869: Show older puts the ones before over those shown, and reads on past a stretch that has none', async () => {
+  const older = [{ messages: [], hasOlder: true }, { messages: [told('a', 'One.'), told('b', 'Two.')], hasOlder: false }];
+  const { root, press, passed, asked, find, page } = await withLeadChat(({ before }) => (before === undefined ? { messages: [told('c', 'Three.')], hasOlder: true } : older.shift()!));
+  await press('Chat with the lead');
+  await press('Show older');
+  assert.deepEqual([asked(), shownOf(root)()], [[{}, { before: 'c' }, { before: 'c' }], ['One.', 'Two.', 'Three.']]);
+  assert.equal(find('Show older'), undefined);
+  assert.equal(page.activeElement.id, 'chat-title', 'the focus that the button had goes to the heading');
+  await passed(50);
+  assert.match(page.getElementById('live').textContent, /2 older messages/);
+});
+
+// Holds brigade-panel C255.
+test('GRIM-869: a conversation that cannot be read says where to look, and keeps what was shown', async () => {
+  let next: object | string = { messages: [told('a', 'One.')], hasOlder: false };
+  const { root, press, passed, seen } = await withLeadChat(() => next);
+  await press('Chat with the lead');
+  for (const one of [{ messages: [], hasOlder: false, isLost: true }, 'this call is not known']) {
+    next = one;
+    await passed(2500);
+    assert.match(seen(), /The conversation can't be read now\. Look in the lead's chat\./);
+    assert.deepEqual(shownOf(root)(), ['One.']);
+    next = { messages: [], hasOlder: false };
+    await passed(2500);
+    assert.doesNotMatch(seen(), /can't be read/);
+  }
+});
+
+// Holds brigade-panel C256.
+test("GRIM-869: from 900 px the lead's chat stands beside Sessions, a card's chat takes its place, and back goes to it", async () => {
+  const { root, resize, press, seen, trail, page } = await withLeadChat(() => ({ messages: [told('a', 'From the lead.')], hasOlder: false }), { changes: { cards: [card('tide-tables')] } });
+  await resize(1200);
+  await press('Chat with the lead');
+  assert.match(seen(), /tide-tables.*From the lead\./);
+  await press('tide-tables');
+  assert.doesNotMatch(seen(), /From the lead\./);
+  await trail.go(-1);
+  assert.match(seen(), /From the lead\./);
+  await press('Close the chat with the lead');
+  assert.equal(root.querySelectorAll('.chat').length, 0);
+  assert.equal(page.activeElement.id, 'lead-chat-open');
+});
+
 // --- Brigade as an app on this computer (ADR 0103) ---
 
 const APP_KEY = 'k'.repeat(43);
@@ -4098,7 +4205,7 @@ async function measure<Answer>(t: TestContext, snapshot: Snapshot, widths: numbe
     const measured: Record<number, unknown> = {};
     const given = widths.map(() => snapshot);
     // As the service does, it gives the messages from the one asked for on.
-    const answerOf = (snapshot: Snapshot, { from = 0 }: { from?: number } = {}) => (snapshot.messages ? { ...snapshot, messages: snapshot.messages.filter(({ n }) => n >= from) } : snapshot);
+    const answerOf = (snapshot: Snapshot, { from = 0, before }: { from?: number; before?: string } = {}) => (before !== undefined ? { messages: snapshot.older } : snapshot.messages ? { ...snapshot, messages: snapshot.messages.filter(({ n }) => n >= from) } : snapshot);
     const frames = widths.map(width => {
       const frame = document.createElement('iframe');
       // One over the other, as Chrome draws no frames for one that is out of sight.
@@ -4323,6 +4430,34 @@ test('C119: in Chrome the chat opens at its newest message, stays there as the b
     return { over, isWideInside, isLinkHeld, isFull, opened, grown, staysUp: isUp };
   });
   assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { over: false, isWideInside: true, isLinkHeld: true, isFull: true, opened: true, grown: true, staysUp: true }])));
+});
+
+// Holds brigade-panel C254.
+test("GRIM-869: in Chrome the lead's chat opens at its newest message, and Show older leaves the one at the top where it stood", { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async t => {
+  const widths = [300, 420, 900, 1440];
+  const some = (from: number) => Array.from({ length: 30 }, (_, i) => ({ n: 1000, mark: `m${from + i}`, at: AT, from: i % 3 ? 'lead' : 'owner', text: `Message ${from + i}. ${'wide'.repeat(40)}` }));
+  const snapshot = { ...snapshotOf({ fallbackMode: true, leads: LIVE, canReadLead: true }), messages: some(31), older: some(1), hasOlder: true } as unknown as Snapshot;
+  const measured = await measure(t, snapshot, widths, '#lead-chat-open', async () => {
+    const bar = document.querySelector<HTMLElement>('.lead')!;
+    const height = bar.offsetHeight;
+    document.getElementById('lead-chat-open')!.click();
+    const rows = () => document.querySelectorAll('.conversation li');
+    await until(() => rows().length === 30);
+    await rest();
+    // At 300 px the button makes the bar's second line fold.
+    const isSameBar = innerWidth < 420 || Math.abs(bar.offsetHeight - height) <= 1;
+    const box = document.querySelector('.chat-view') ?? document.scrollingElement!;
+    const isAtEnd = box.scrollHeight - box.clientHeight - box.scrollTop < 8;
+    box.scrollTop = 0;
+    await rest();
+    const top = rows()[0]!;
+    const before = top.getBoundingClientRect().top;
+    document.querySelector<HTMLElement>('.older button')!.click();
+    await until(() => rows().length === 60);
+    await rest();
+    return { isSameBar, isAtEnd, isKept: Math.abs(top.getBoundingClientRect().top - before) <= 1, isOver: document.scrollingElement!.scrollWidth > innerWidth };
+  });
+  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { isSameBar: true, isAtEnd: true, isKept: true, isOver: false }])));
 });
 
 // --- the panel's motion and its scroll bar (GRIM-586, X6 and F7a): each needs a real layout ---

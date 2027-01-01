@@ -528,6 +528,8 @@ M6. **A member that has ended** keeps its conversation. In the box's place, in a
 
 M7. **A permission the member waits on** stands between the conversation and the box, the same block and the same presses as in **Waiting on you**. Over the conversation, a chat that opens at its newest message would hide it.
 
+M8. **The lead's own chat** (GRIM-869) has the same frame, on a page in a browser and on a phone. **Chat**, with its icon and solid, stands before **Change** in the lead's bar, as high as what is beside it, and is away while the chat is open. The head reads **Lead** and, small, `idle`, `working` or `waits for an answer`, with no **Stop**. The lead's messages are as a member's (M3), the owner's in the bubble (M4) with the time alone, and another person's has their name over it. What Brigade brought is one line in the middle, small and soft: `Brigade: tide-tables wrote · 14:21`. **Show older** stands over the first message as a text button, and the message that was at the top stays in its place. While the lead works, the last line is that of a working member. In the box's place, in the dashed border of M6, stands `To write to the lead, use its own chat.`, or `The lead waits for an answer or a permission. Give it in the lead's chat.` Esc closes this chat at every width, since it has no row to go back to, and the focus goes to **Chat**.
+
 ## Do's and Don'ts
 
 They are in [DESIGN.md](../DESIGN.md), and are changed there.

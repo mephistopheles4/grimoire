@@ -132,6 +132,16 @@ These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../..
 
 **C205.** The hook never starts a service. With none there, an older one, or one that hangs, it ends within its deadline with `{}` and code 0, so no chat's start or turn fails for it.
 
+**C206.** Of a Claude Code lead's record a page gets only what a list in `lead-talk.ts` lets in (GRIM-869): the lead's text, what a person typed, a slash command that went to the model as it was typed, and `[image]` or `[file]` for a picture or a file. Thinking, tool calls and their output, system text, compaction summaries, other sessions' messages, task notices, subagents' rows, shell lines and broken rows never leave the service, and none of it is in the log. A message of an origin that the list does not know is the line `Something else came into the chat.`, without its text.
+
+**C207.** A voice turn gives the words of each `Heard` line under their speaker, the computer's own as the owner's, also when it came mid-step. Background talk is left out. A voice notice with nothing heard, a wake and a member's message to the lead are each one line that says what or who it was, never the text. A line that someone pressed by phone stands under their name without Brigade's sentence.
+
+**C208.** A branch that the owner rewound is not in it. What was said before a compaction is. Where a row's parent is missing, older rows come in the order of the file.
+
+**C209.** One ask gives at most 30 messages and reads at most 32 MB, from the end backwards in pieces of 1 MB. The next ask goes on from there. A text over 20,000 characters is cut and marked as cut. Pages that read the same lead share what was read, in memory alone, and it goes 5 minutes after the last ask.
+
+**C210.** A record that can't be read, and new rows of which not one is of a known kind, are told to the page as such. The log gets one fixed word for the first, with no path and no error text.
+
 **C94.** When a member's turn has held a message for 15 minutes, the monitor's next look tells its lead, once in that turn, how many wait and when the turn began. One that waited before the turn counts from the turn's start, and one that a pause or the cap on wakes alone holds is not told. Where the lead was gone, the one that takes the member over is told.
 
 **C105.** The monitor looks at each live member once a minute. A working member whose harness is surely idle goes idle and takes what was held, and an idle one whose harness works is working, with a pause kept. A member that waits on a request stays so. Where Claude Code has said for two minutes that its session is idle inside an open prompt, with no sign of work since, the state stays and the lead is told once in that turn. One look ends before the next begins. The monitor never stops, interrupts, pauses or resumes a member.

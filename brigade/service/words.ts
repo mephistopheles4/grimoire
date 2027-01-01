@@ -430,6 +430,7 @@ export const PANEL_REFUSALS = {
   unopenedInBrowser: 'the default browser could not be opened on this machine',
   chatClosed: 'That chat has closed.',
   notAsked: 'Brigade could not ask that chat.',
+  unreadLead: "lead: its conversation can't be read on the page",
 } as const
 
 /** Why a new head chef did not start (./new-lead.ts). A page shows each as it stands. */
@@ -1078,6 +1079,7 @@ export const PANEL_REFUSAL_NEXTS = {
   unopenedInBrowser: 'Open the browser by hand, then press again.',
   chatClosed: 'Pick another one, or open it again.',
   notAsked: 'Type /head-chef in that chat.',
+  unreadLead: "Read it in the lead's own chat.",
 } as const satisfies Nexts<typeof PANEL_REFUSALS>
 
 export const NEW_LEAD_REFUSAL_NEXTS = {

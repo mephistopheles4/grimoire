@@ -34,6 +34,8 @@ import { openNewLeads } from './new-lead.ts'
 import type { NewLeads, NewLeadsOptions } from './new-lead.ts'
 import { openOpenChats } from './open-chats.ts'
 import type { ChatNames } from './chat-names.ts'
+import { openLeadTalk } from './lead-talk.ts'
+import type { LeadTalk } from './lead-talk.ts'
 import { openSessions } from './sessions.ts'
 import type { Sessions } from './sessions.ts'
 import { openWakes } from './wakes.ts'
@@ -210,6 +212,7 @@ export async function startService({ place, version, settings, harnesses = new M
   let edits: EditsCheck
   let leads: Leads
   let names: ChatNames
+  let leadTalk: LeadTalk
   let recentChats: RecentChats
   let pullRequests: PullRequests
   let sessions: Sessions
@@ -451,6 +454,7 @@ export async function startService({ place, version, settings, harnesses = new M
     pullRequests.close()
     sessions.close()
     names.close()
+    leadTalk.close()
     newLeads.close()
     leadAsks.close()
     // An app's page gets its answer. A page in a browser ends with the service, and at a confirmed restart its held call is cut off.
@@ -518,6 +522,7 @@ export async function startService({ place, version, settings, harnesses = new M
   }, voicePage: { shown: turn => voice.heardForJoined(turn), notShown: n => voice.lostForJoined(n) }, ...(terminals && { terminals }) })
   leads = openLeads({ folder: place.folder, prune: members.prune })
   names = openChatNames()
+  leadTalk = openLeadTalk({ noted: what => openFiles(place.folder).noted({ what }) })
   recentChats = openRecentChats({ apps: recentApps, failed: () => openFiles(place.folder).noted({ what: 'recent Codex chats', end: 'not read' }) })
   const openChats = openOpenChats()
   pullRequests = openPullRequests({ folder: place.folder, leads, members, runs, everyMs: wake?.prPollMs })
@@ -649,7 +654,7 @@ export async function startService({ place, version, settings, harnesses = new M
     }
   }
   phoneCalls = openPhoneCalls(phone, (who, proof, act) => paneKeys.provesPhone(who, proof, act), openFiles(place.folder).error)
-  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, names, openChats, recentChats, leadAsks, newLeads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, portSays, room: inputs => roomCall(inputs, {}), roomNotices: () => pageNotices(phone.status()) })
+  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, names, openChats, recentChats, leadAsks, leadTalk, newLeads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, portSays, room: inputs => roomCall(inputs, {}), roomNotices: () => pageNotices(phone.status()) })
   const skillPort = join(place.folder, 'skill-pages-port.json')
   const outsidePort = join(place.folder, 'outside-pages-port.json')
   // A browser keeps a sign-in for the address of Incantation's page and of Brigade's, so no skill's page is ever served there.

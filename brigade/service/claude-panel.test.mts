@@ -22,6 +22,7 @@ import { LEAD_ONLY } from './members.ts';
 import type { Caller } from './members.ts';
 import type { Report } from './reports.ts';
 import { openSeats } from './seats.ts';
+import { projectFolder } from '../roster.ts';
 import type { Service } from './service.ts';
 import { browser as linkCatcher, checkout, connect, request, standIn, whyOf } from './stand-in.mts';
 import { APP_WORDS, PANEL_REFUSAL_NEXTS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
@@ -468,6 +469,46 @@ test('GRIM-859: no member and no oracle is among the other chats', async () => {
   assert.deepEqual(await others(), [OTHER]);
   await seer.call('join_as_lead', { name: 'owl', oracle: 'on' });
   assert.deepEqual(await others(), []);
+});
+
+// Holds brigade-panel C250, brigade-panel C251.
+test("GRIM-869: a page reads a live Claude Code lead's own chat, and no app is offered the call", async t => {
+  const record = join(titlesFolder(t), '..', 'projects', projectFolder(folder));
+  mkdirSync(record, { recursive: true });
+  const row = (uuid: string, parentUuid: string | null, words: string) => `${JSON.stringify({ type: 'user', uuid, parentUuid, isSidechain: false, origin: { kind: 'human' }, message: { content: words } })}\n`;
+  writeFileSync(join(record, `${LEAD}.jsonl`), row('a', null, 'Plan the tide tables.') + row('b', 'a', 'And [the moon](https://moon.example/1).'));
+
+  const { web, links, signIn } = linkCatcher();
+  await serve({ web });
+  const lead = await chat();
+  await open.at(-1)!.web.open('');
+  const page = await signIn();
+  const refusedAs = async (why: string, inputs: object) => assert.equal((await page.call('panel_lead_messages', inputs)).refused, `Refused: ${why}.`);
+  await refusedAs(PANEL_REFUSALS.lead, { lead: LEAD });
+  await lead.report();
+  assert.equal((await page.snapshot({ lead: LEAD })).canReadLead, true);
+  const { data } = await page.call('panel_lead_messages', { lead: LEAD });
+  assert.deepEqual([data.messages.map(({ from, text }: { from: string; text: string }) => [from, text]), data.hasOlder], [[['owner', 'Plan the tide tables.'], ['owner', 'And [the moon](https://moon.example/1).']], false]);
+  assert.deepEqual((await page.call('panel_lead_messages', { lead: LEAD, after: data.messages[1].mark })).data.messages, []);
+  assert.deepEqual((await page.call('panel_lead_messages', { lead: LEAD, before: data.messages[1].mark })).data.messages, [data.messages[0]]);
+  for (const more of [{ path: 'x' }, { before: 7 }, { after: 'x'.repeat(65) }, { before: 'a', after: 'b' }]) await refusedAs(PANEL_REFUSALS.input, { lead: LEAD, ...more });
+  for (const other of [OTHER, undefined, 7]) await refusedAs(PANEL_REFUSALS.lead, { lead: other });
+
+  // In the Browser pane the service opens a link of a message that it gave, and no other address (C105).
+  links.push(new URL((await lead.browser({ open: { session: LEAD, isInPane: true } })).link));
+  const pane = await signIn();
+  const press = (url: string, n: string) => pane.call('panel_open_link', { lead: LEAD, url, n });
+  const [first, second] = data.messages.map(({ mark }: { mark: string }) => mark);
+  assert.deepEqual(await press('https://moon.example/1', second), { data: {} });
+  assert.equal(String(links.at(-1)), 'https://moon.example/1');
+  for (const [url, n] of [['https://moon.example/1', first], ['https://moon.example/2', second], ['https://moon.example/1', 'none']]) assert.equal((await press(url, n)).refused, `Refused: ${PANEL_REFUSALS.notShown}.`);
+
+  assert.equal('canReadLead' in (await lead.tool('panel_snapshot')).structuredContent, false, "the chat is beside the app's own panel already");
+  assert.ok(!(await lead.ask('tools/list')).tools.some(({ name }: { name: string }) => name === 'panel_lead_messages'));
+  for (const mark of ['toolu_mcp_call_1', 'toolu_01AbC', null]) assert.match((await lead.ask('tools/call', { ...by(mark), name: 'panel_lead_messages', arguments: { lead: LEAD } })).error?.message, /has no such tool/);
+
+  await lead.close();
+  await until(async () => (await page.call('panel_lead_messages', { lead: LEAD })).refused === `Refused: ${PANEL_REFUSALS.lead}.`, 'a lead that has gone is read no more');
 });
 
 // Holds brigade-panel C203, brigade-panel C205.
