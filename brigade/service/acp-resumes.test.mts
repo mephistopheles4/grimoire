@@ -20,7 +20,7 @@ import type { Service } from './service.ts';
 import type { Args, Events } from './members.ts';
 import type { DispatchRecord } from './files.ts';
 import type { BrigadeDeps } from './mcp-types.ts';
-import { ADAPTER_INFO, agy, at, becomes, claudeModes, claudeReady, claudeSetup, claudeTrust, CODEX_MODES, codexSetup, codexTrust, command, entry, folder, got, harnessesOf, hasEnded, home, isLocked, keep, LIMIT, machine, OFFERED, pipeAnswers, plan, prompts, RC_TEXT, readUntil, ready, recordOf, records, refusedAs, RESUMED, resumeOf, RESUMES, run, runClaude, seat, SECRET, seen, serve, setUp, statusOf, stoppedWorker, textsOf, waitFor, work } from './acp-kit.mts';
+import { ADAPTER_INFO, agy, at, becomes, claudeModes, claudeReady, claudeSetup, claudeTrust, CODEX_MODES, codexSetup, codexTrust, command, entry, folder, got, harnessesOf, hasEnded, home, isLocked, keep, LIMIT, machine, OFFERED, open, pipeAnswers, plan, prompts, RC_TEXT, readUntil, ready, recordOf, records, refusedAs, RESUMED, resumeOf, RESUMES, run, runClaude, seat, SECRET, seen, serve, setUp, statusOf, stoppedWorker, textsOf, waitFor, work } from './acp-kit.mts';
 import type { Client, Offers, Plan, Who } from './acp-kit.mts';
 
 setUp();
@@ -821,6 +821,39 @@ test('brigade-service C127: a planted hand-over file speaks for no owner or serv
   assert.ok(!texts.some(text => text.includes(ORACLE_SAYS.self)), 'a lead with a member is not registered as the oracle');
 });
 
+test('brigade-service C127: a mark of unread output counts only when the messages record still holds the text of its digest', LIMIT, async () => {
+  let { service, lead: first } = await stoppedWorker();
+  const leadId = idIn(await first.call('status'));
+  const { id } = recordOf();
+  const reads: string[] = [];
+  for (const text of ['Hello.', 'Other words.']) {
+    await service.close();
+    writeFileSync(join(at.folder, 'messages', `${id}.json`), JSON.stringify({ messages: [{ n: 1, at: 1, text }], isCut: false }));
+    writeFileSync(HAND_OVER(), JSON.stringify({ shape: HAND_OVER_SHAPE, at: Date.now(), members: [{ id, lead: recordOf().lead, held: [], unread: { entry: 1, offset: 0, digest: sha('\n\nHello.'), isCut: false } }], leads: [] }));
+    const resumed = got('session/resume').length;
+    service = await serve();
+    await waitFor('it was resumed', () => got('session/resume').length === resumed + 1 && recordOf().state === 'idle');
+    const back = await connect(at, { folder });
+    await back.call('join_as_lead', { id: leadId });
+    reads.push(await back.call('read', { member: 'worker' }));
+  }
+  assert.ok(reads[0].includes('Hello.'), reads[0]);
+  assert.equal(reads[1], 'worker has written nothing since the last read.');
+});
+
+test('brigade-service C127: a carried message that names its own member as the sender is not handed to it', LIMIT, async () => {
+  const { service } = await stoppedWorker();
+  await service.close();
+  const { id, lead } = recordOf();
+  const before = prompts().length;
+  writeFileSync(HAND_OVER(), JSON.stringify({ shape: HAND_OVER_SHAPE, at: Date.now(), members: [{ id, lead, held: [{ kind: 'peer', from: id, text: 'from itself' }, { kind: 'lead', text: 'say after it' }] }], leads: [] }));
+  await serve();
+  // Held messages go out in order, so the first would have gone before this one.
+  await waitFor('the one after it went out', () => prompts().some(prompt => prompt.endsWith('say after it')));
+  assert.equal(prompts().length, before + 1);
+  assert.ok(!prompts().some(prompt => prompt.includes('from itself')));
+});
+
 test("brigade-service C193: a carried member that cannot be resumed is named to its lead, with what it loses", LIMIT, async () => {
   const { service, lead: first } = await stoppedWorker();
   const leadId = idIn(await first.call('status'));
@@ -1107,4 +1140,76 @@ test('GRIM-333: a confirmed restart starts Remote Control again before a message
   await back.call('send', { member: 'worker', message: 'say Again.' });
   await waitFor('it goes on', () => prompts().at(-1)?.endsWith('say Again.'));
   assert.equal((await statusOf(back)).remoteControl, 'started');
+});
+
+/** The answer to a resume of a Claude Code member whose Remote Control started. */
+const RESUMED_REMOTE = /^Resumed worker: member [0-9a-f]{32}\. It is idle: send it a message to go on\. Remote Control started\.$/;
+
+// Holds brigade-service C151.
+test("a resumed Claude Code member runs the owner's claude again, with the start's settings, and starts Remote Control again", LIMIT, async t => {
+  // It starts in Bypass, and its resumed session is in the owner's default mode.
+  const planned = { capabilities: RESUMES, modes: claudeModes('bypassPermissions'), resumeModes: claudeModes() };
+  const { lead, setup } = await claudeReady(t, planned);
+  machine!.commit.set('.mcp.json', JSON.stringify({ mcpServers: { unapproved: { command: 'u' } } }));
+  assert.match(await runClaude(lead), /^Started worker/);
+  await becomes('idle');
+  const viewOf = async () => (await lead.call('status')).split('\n').slice(1).map(line => JSON.parse(line)).find(view => view.name === 'worker');
+  const flags = (view: { remoteControl?: unknown; mode?: string }) => [view.remoteControl, view.mode?.startsWith('Bypass')];
+  assert.deepEqual(flags(await viewOf()), ['started', true]);
+  await lead.call('read', { member: 'worker' });
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  const before = prompts().length;
+
+  assert.match(await resumeOf(lead), RESUMED_REMOTE);
+  // Its session's own mode is the one status names: the first start's is gone.
+  assert.deepEqual(flags(await viewOf()), ['started', undefined]);
+  assert.equal(recordOf().state, 'idle');
+  const [opened] = got('session/resume');
+  assert.deepEqual(opened.params._meta, got('session/new')[0].params._meta);
+  assert.deepEqual(opened.params._meta.claudeCode.options.settings.disabledMcpjsonServers, ['unapproved']);
+  assert.deepEqual(
+    seen()
+      .filter(line => line.pid !== undefined)
+      .map(({ claude }) => claude),
+    [setup.claude, setup.claude],
+  );
+  assert.deepEqual(prompts().slice(before), ['/remote-control worker'], 'asked once, and no other prompt');
+
+  // A resume whose answer names Bypass is in Bypass, one whose answer names no mode keeps what status said before,
+  // and one that names another mode is not in Bypass.
+  for (const [resumeModes, isBypass] of [[claudeModes('bypassPermissions'), true], [null, true], [claudeModes('plan'), undefined]]) {
+    plan({ agentInfo: ADAPTER_INFO, ...planned, resumeModes });
+    assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+    assert.match(await resumeOf(lead), RESUMED_REMOTE);
+    assert.deepEqual(flags(await viewOf()), ['started', isBypass], JSON.stringify(resumeModes));
+  }
+});
+
+test('an old record with a job id loads as ended with the fixed note, its worktree is unlocked, and no claude run is made for it', LIMIT, async t => {
+  const { lead, setup } = await claudeReady(t);
+  await runClaude(lead);
+  await becomes('idle');
+  await lead.call('stop', { member: 'worker' });
+  await open.at(-1)!.close();
+  // The worker's record as a background session's was kept, live: a job id and no session; and one with neither a session nor a program.
+  const { session, child, ...kept } = recordOf();
+  assert.ok(session && child);
+  const stale = Date.now() - 3 * 60 * 1000;
+  keep({ ...kept, state: 'working', job: 'ab12cd34', heartbeat: stale });
+  keep({ ...kept, id: 'b'.repeat(32), name: 'unnamed', worktree: join(folder, '.claude', 'worktrees', 'unnamed'), state: 'idle', heartbeat: stale });
+  machine!.locks.set(kept.worktree, kept.id);
+  assert.ok(isLocked());
+  setup.ran.length = 0;
+
+  await serve(setup.harnesses());
+  const again = await connect(at, { folder });
+  for (const name of ['worker', 'unnamed']) await becomes('failed', name);
+  assert.deepEqual(['worker', 'unnamed'].map(name => [recordOf(name).reason, recordOf(name).job]), [['beforeAcp', 'ab12cd34'], ['beforeAcp', undefined]]);
+  await waitFor('its worktree is unlocked', () => !isLocked());
+  await again.call('take_over', { member: 'worker' });
+  assert.equal((await statusOf(again)).reason, FAILED_TEXT.beforeAcp);
+  assert.equal(await resumeOf(again), refusedAs(REFUSALS_TEXT.resumeHarness));
+  // Nothing follows a service that has ended: its record stays as the load left it, and `claude` was never run.
+  await open.at(-1)!.close();
+  assert.deepEqual([recordOf().state, recordOf().reason, setup.ran], ['failed', 'beforeAcp', []]);
 });

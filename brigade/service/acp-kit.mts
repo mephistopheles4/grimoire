@@ -1,6 +1,6 @@
 // What the tests of members on ACP agents share: each test's folders, its service, its fake agent (./fake-agent.mts) and the
-// harnesses' settings. ./acp.test.mts runs them on real programs and a real checkout, ./acp-resumes.test.mts,
-// ./acp-starts.test.mts and ./acp-turns.test.mts on a stand-in.
+// harnesses' settings. ./acp.test.mts runs them on real programs and a real checkout, ./acp-installs.test.mts,
+// ./acp-resumes.test.mts, ./acp-starts.test.mts and ./acp-turns.test.mts on a stand-in.
 
 import { after, afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -351,4 +351,41 @@ export async function stoppedWorker(planned: Plan = {}, harnesses?: ReturnType<t
   await lead.call('read', { member: 'worker' });
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
   return { service, lead };
+}
+
+/** A start's whole answer, its next step included, which `run` cuts off. */
+export const told = async (lead: Client, fields?: Fields): Promise<string> => (await lead.ask('tools/call', { name: 'start', arguments: request({ harness: 'fake', name: 'worker', folder, ...fields }) })).content[0].text;
+/** How a refused start ends when its name is free again, and when its worktree keeps the name. */
+export const FREE = /\nNEXT: .*Its worktree and branch were removed, so its name is free\.$/;
+export const TAKEN = /\nNEXT: .*so give it another name\.$/;
+export const ADAPTER_PACKAGE = '@agentclientprotocol/claude-agent-acp';
+export const CODEX_PACKAGE = '@agentclientprotocol/codex-acp';
+export const installed = (harness = 'claude-code') => join(at.folder, 'adapters', harness);
+export const installedVersion = () => JSON.parse(readFileSync(join(installed(), 'node_modules', ADAPTER_PACKAGE, 'package.json'), 'utf8')).version;
+
+/** What publishes a package's files, and answers its entry in a lockfile: a registry for the real npm, or its stand-in. */
+type Publisher = { publishFiles: (name: string, version: string, files: Record<string, string>, fields?: object) => { version: string; resolved: string; integrity: string; hasInstallScript: true } };
+
+/**
+ * The plugin's two files of an adapter, in a folder of the test's own. `publish` makes the adapter a package whose
+ * dist/index.js runs the fake agent, with an optional package beside it, and `ship` writes the files for an entry it answered.
+ */
+export function adapterShip(registry: Publisher, harness = 'claude-code', adapterPackage = ADAPTER_PACKAGE) {
+  const index = `process.argv.splice(2, 0, ${JSON.stringify(seat)});\nawait import(${JSON.stringify(pathToFileURL(AGENT).href)});\n`;
+  const optional = registry.publishFiles('fake-optional', '1.0.0', { 'index.js': '' });
+  const shipped = join(work, `adapters-${count}`);
+  const ship = (entry: ReturnType<Publisher['publishFiles']>) => {
+    const name = `grimoire-${harness}-adapter`;
+    const dependencies = { [adapterPackage]: entry.version };
+    const packages = {
+      '': { name, dependencies },
+      [`node_modules/${adapterPackage}`]: { ...entry, optionalDependencies: { 'fake-optional': '1.0.0' } },
+      'node_modules/fake-optional': { ...optional, optional: true },
+    };
+    mkdirSync(join(shipped, harness), { recursive: true });
+    writeFileSync(join(shipped, harness, 'adapter-package.json'), JSON.stringify({ name, private: true, dependencies }));
+    writeFileSync(join(shipped, harness, 'adapter-package-lock.json'), JSON.stringify({ name, lockfileVersion: 3, requires: true, packages }, null, 2));
+  };
+  const publish = (version: string, more?: { minimumCodexVersion: string }) => registry.publishFiles(adapterPackage, version, { 'dist/index.js': index }, { type: 'module', optionalDependencies: { 'fake-optional': '1.0.0' }, ...more });
+  return { shipped, ship, publish };
 }

@@ -831,8 +831,8 @@ export const LEAD_ID = '4c0ffee04c0ffee04c0ffee04c0ffee0'
 // A stand-in for the Brigade service's answer to the mod's start (brigade-panel C47): the
 // checkout's checks as brigade/service/checkout.ts runs them, over this world's files and programs, the one-live-name
 // rule, the name rules over the facts the mod sends as brigade/service/members.ts applies them, and then a
-// member that starts. What the service runs for it is tested in brigade/service/acp.test.mts; this
-// proves the mod's side alone.
+// member that starts. What the service runs for it is tested in brigade/service/acp.test.mts
+// and acp-starts.test.mts; this proves the mod's side alone.
 export function serviceStandIn(w: World, onStat: (_: unknown, e: any) => Promise<any>, onRun: (_: unknown, e: any) => Promise<any>) {
   const platform = ON_WINDOWS ? 'win32' : 'posix'
   const valueOf = (answer: any) => {

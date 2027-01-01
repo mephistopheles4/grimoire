@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { acpAdapter, acpHarnesses } from './acp.ts';
@@ -13,7 +13,7 @@ import { readSettings } from './names.ts';
 import { connect, request } from './stand-in.mts';
 import { cutShort, sleepsAsked, until as wait } from './wait.mts';
 import { REFUSALS, refusalText } from './words.ts';
-import { ADAPTER_INFO, agy, at, becomes, claudeModes, claudeReady, claudeSetup, claudeTrust, CODEX_MODES, codexSetup, codexTrust, command, count, entry, folder, got, harnessesOf, hasEnded, home, INSTALLED_FIRST, isLocked, keep, leadIdOf, LIMIT, logged, machine, modes, NO_SKIP, OFFERED, offers, open, opened, plan, prompts, RC_TEXT, ready, recordOf, records, refusedAs, run, runClaude, seat, SECRET, seen, serve, setUp, STATES, statusOf, tempOf, trust, waitFor, WINDOWS, work } from './acp-kit.mts';
+import { ADAPTER_INFO, agy, at, becomes, claudeModes, claudeReady, claudeSetup, claudeTrust, CODEX_MODES, codexSetup, codexTrust, command, count, entry, folder, FREE, got, harnessesOf, hasEnded, home, INSTALLED_FIRST, isLocked, keep, leadIdOf, LIMIT, logged, machine, modes, NO_SKIP, OFFERED, offers, open, opened, plan, prompts, RC_TEXT, ready, recordOf, records, refusedAs, run, runClaude, seat, SECRET, seen, serve, setUp, STATES, statusOf, TAKEN, tempOf, told, trust, waitFor, WINDOWS, work } from './acp-kit.mts';
 import type { Mcp, Offers, Plan } from './acp-kit.mts';
 
 setUp();
@@ -328,6 +328,68 @@ test('S8: an agent gets its own id, and none of the git settings', LIMIT, async 
 
 // --- Codex ---
 
+const inDouble = (path: string, level = 'trusted') => `[projects.${JSON.stringify(path)}]\ntrust_level = "${level}"\n`;
+
+// Holds brigade-service C13.
+test('claims 39 and 40: a Codex start passes only in a folder that Codex\'s settings name exactly and trust', LIMIT, async t => {
+  const { command } = codexSetup(t);
+  plan({ modes: CODEX_MODES });
+  await serve(harnessesOf({ codex: command }));
+  const lead = await connect(at, { folder });
+  const answers: string[] = [];
+  const start = async (name: string) => answers[answers.push(await run(lead, { harness: 'codex', name })) - 1];
+  const worktree = join(folder, '.claude', 'worktrees', 'old');
+  const sibling = `${folder}-x`;
+  for (const made of [worktree, sibling]) mkdirSync(made, { recursive: true });
+
+  const unread = /^Refused: folder: Codex's settings file is missing or in a form the service does not read, so no folder passes/;
+  const untrusted = /^Refused: folder: the owner has not trusted this exact folder in Codex/;
+  assert.match(await start('worker'), unread, 'no file');
+  const key = `[mcp_servers.x.env]\nKEY = "${SECRET}"\n`;
+  for (const [text, says] of [
+    // Text that is not TOML names no folder: a string left open, a table or a key given twice.
+    [`${entry(folder)}note = """\n`, unread],
+    [entry(folder) + inDouble(folder, 'untrusted'), unread],
+    [entry(folder, 'untrusted') + inDouble(folder), unread],
+    [`${entry(folder)}trust_level = "trusted"\n`, unread],
+    // A multi-line string that looks like an entry is a string: a literal one, as a Windows path holds backslashes.
+    [`note = '''\n${entry(folder)}'''\n`, untrusted],
+    ['', untrusted],
+    [entry(folder, 'untrusted'), untrusted],
+    [`[projects.'${folder}']\ntrust_level = true\n`, untrusted],
+    // Codex's adapter writes an entry for the worktree a member runs in.
+    [entry(work) + entry(sibling) + entry(worktree), untrusted],
+    [`[projects.'${folder}']\n[other]\ntrust_level = "trusted"\n`, untrusted],
+  ] satisfies [string, RegExp][]) {
+    codexTrust(key + text);
+    assert.match(await start('worker'), says, text);
+  }
+  assert.deepEqual([seen(), records(), existsSync(join(folder, '.claude', 'worktrees', 'worker')), existsSync(join(at.folder, 'tmp'))], [[], [], false, false]);
+  assert.deepEqual(machine!.made, [], 'no worktree was made, which would fetch first');
+
+  const given = WINDOWS ? folder.toUpperCase() : folder;
+  codexTrust(`${key}${entry(work)}[projects.'${given}'] # mine\r\ntrust_level = "trusted" # yes\r\n`);
+  assert.match(await start('single'), /^Started single/);
+  codexTrust(key + inDouble(folder));
+  assert.match(await start('double'), /^Started double/);
+  // TOML as Codex reads it: an escape in the name, and a multi-line string beside the entry.
+  codexTrust(`${key}note = '''\n[x]\n'''\n${inDouble(folder).replace(/(.)"\]/, (_, last) => `\\u00${last.charCodeAt(0).toString(16)}"]`)}`);
+  assert.match(await start('escaped'), /^Started escaped/);
+
+  // With another home, Codex reads the list there, and so does the service.
+  process.env.CODEX_HOME = join(work, 'codex-home');
+  t.after(() => delete process.env.CODEX_HOME);
+  mkdirSync(process.env.CODEX_HOME);
+  writeFileSync(join(process.env.CODEX_HOME, 'config.toml'), key + entry(folder, 'untrusted'));
+  assert.match(await start('worker'), untrusted);
+  writeFileSync(join(process.env.CODEX_HOME, 'config.toml'), key + entry(folder));
+  codexTrust('');
+  assert.match(await start('elsewhere'), /^Started elsewhere/);
+  assert.ok(seen().findLast(({ pid }) => pid).variables.includes('CODEX_HOME'));
+  const logs = readdirSync(at.folder).filter(file => file.endsWith('.log')).map(file => readFileSync(join(at.folder, file), 'utf8'));
+  assert.ok(!JSON.stringify([answers, records(), logs]).includes(SECRET));
+});
+
 test('claim 41: a Codex start whose install of the adapter fails, or with a command of the wrong shape, no adapter file or no Codex is refused with which', LIMIT, async t => {
   const { command: [node, adapter], codex } = codexSetup(t);
   codexTrust(entry(folder));
@@ -438,6 +500,46 @@ const methods = () => seen().flatMap(({ method }) => method ?? []);
 const keptText = (id: string) => (existsSync(join(at.folder, 'messages', `${id}.json`)) ? readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8') : '');
 
 // --- Claude Code over ACP (ADR 0041) ---
+
+test("a project's .mcp.json server that the owner has not approved for the folder is rejected in the session's settings, and no other server is touched", LIMIT, async t => {
+  const { lead } = await claudeReady(t);
+  const project = (entry: Mcp = {}) => writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [folder]: { hasTrustDialogAccepted: true, ...entry } } }));
+  const sessionOf = (name: string) => got('session/new').find(({ params }) => params.cwd.endsWith(name)).params;
+  const keptOff = (name: string) => sessionOf(name)._meta?.claudeCode?.options?.settings?.disabledMcpjsonServers;
+
+  // With no .mcp.json there is nothing to keep off.
+  assert.match(await runClaude(lead, { name: 'none' }), /^Started none/);
+  assert.deepEqual(sessionOf('none')._meta, NO_SKIP);
+
+  machine!.commit.set('.mcp.json', `﻿${JSON.stringify({ mcpServers: { approved: { command: 'a' }, unapproved: { command: 'u' }, refused: { command: 'r' } } })}`);
+  project({ enabledMcpjsonServers: ['approved', 'refused'], disabledMcpjsonServers: ['refused'] });
+  assert.match(await runClaude(lead, { name: 'named' }), /^Started named/);
+  assert.deepEqual(keptOff('named'), ['unapproved', 'refused']);
+  assert.equal(sessionOf('named')._meta.claudeCode.options.allowDangerouslySkipPermissions, false);
+  assert.deepEqual(sessionOf('named').mcpServers.map(({ name }: any) => name), ['brigade'], "the service's own server, and none of the project's, is passed");
+
+  // All of them, by the owner's user settings, but the one the folder refused.
+  mkdirSync(join(home, '.claude'));
+  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ enableAllProjectMcpServers: true }));
+  assert.match(await runClaude(lead, { name: 'all' }), /^Started all/);
+  assert.deepEqual(keptOff('all'), ['refused']);
+
+  // Another folder's approval counts for nothing here.
+  rmSync(join(home, '.claude', 'settings.json'));
+  writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [folder]: { hasTrustDialogAccepted: true }, [join(work, 'elsewhere')]: { enableAllProjectMcpServers: true, enabledMcpjsonServers: ['approved'] } } }));
+  assert.match(await runClaude(lead, { name: 'other' }), /^Started other/);
+  assert.deepEqual(keptOff('other'), ['approved', 'unapproved', 'refused']);
+
+  // Servers written with no mcpServers around them count too, as Claude Code reads them.
+  machine!.commit.set('.mcp.json', JSON.stringify({ bare: { command: 'b' } }));
+  assert.match(await runClaude(lead, { name: 'bare' }), /^Started bare/);
+  assert.deepEqual(keptOff('bare'), ['bare']);
+
+  // One that can't be read for its names fails the start: the service can't say which servers to keep off.
+  machine!.commit.set('.mcp.json', '{ "mcpServers": ');
+  assert.match(await runClaude(lead, { name: 'broken' }), /^Refused: .*\.mcp\.json/);
+  assert.equal(recordOf('broken').state, 'failed');
+});
 
 test('each refusal of a Claude Code start fires for its case, with its next step, and nothing is made', LIMIT, async t => {
   const setup = claudeSetup(t);
@@ -967,4 +1069,42 @@ test('GRIM-448 C12: trailing <effort> template picks base model + thought_level 
   writeFileSync(join(home, '.pact', 'config.json'), '{broken');
   const f = await lead.call('start', { harness: 'antigravity', name: 'agy-unreadable', repository: 'owner/repo', folder, stage: 'plan', tier: 'standard' });
   assert.match(f, /pact: the configuration under ~\/\.pact could not be read/);
+});
+
+// --- GRIM-358: what a start that fails leaves (brigade-service C72, C74) ---
+
+/** Whether the folder and the branch of a member's start are there. */
+const left = (name = 'worker') => [existsSync(join(folder, '.claude', 'worktrees', name)), machine!.branches.has(`worktree-${name}`)];
+
+// Holds brigade-service C72.
+test('C72: a start whose agent nobody is signed in to keeps its own next step, and leaves nothing', LIMIT, async () => {
+  const lead = await ready({ errors: { 'session/new': { code: -32000, message: 'Authentication required' } } });
+  const refused = await told(lead);
+  assert.match(refused, /\nNEXT: Ask the owner to sign in to the harness, then start it again\. /);
+  assert.match(refused, FREE);
+  assert.deepEqual(left(), [false, false]);
+});
+
+// Holds brigade-service C74.
+test('C74: a start that fails once the Remote Control prompt was sent removes nothing', LIMIT, async t => {
+  const { lead } = await claudeReady(t, { remote: { exits: true } });
+  const refused = await told(lead, { harness: 'claude-code' });
+  assert.match(refused, TAKEN);
+  assert.equal(prompts().length, 1);
+  assert.deepEqual(left(), [true, true]);
+});
+
+// Holds brigade-service C74.
+test('C74: a start that a stop or the end of the service cut short removes nothing', LIMIT, async () => {
+  const lead = await ready({ hangs: 'session/new' });
+  const starting = told(lead);
+  await waitFor('it is opening', () => got('session/new').length === 1);
+  assert.match(await lead.call('stop', { member: 'worker' }), /worker is stopped/);
+  assert.match(await starting, TAKEN);
+  assert.deepEqual([...left(), isLocked()], [true, true, false]);
+
+  void run(lead, { name: 'late' }).catch(() => {});
+  await waitFor('the other is opening', () => got('session/new').length === 2);
+  await open.at(-1)!.close();
+  assert.deepEqual([...left('late'), isLocked('late')], [true, true, false]);
 });
