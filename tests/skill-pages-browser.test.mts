@@ -15,6 +15,8 @@ import { basename, join, resolve } from 'node:path';
 import { after, afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
+import { OUTSIDE_PAGE } from '../brigade/service/outside-page.ts';
+import { filesOf, type Loaders } from '../brigade/service/page-files-kit.mts';
 import { DEFAULTS } from '../brigade/service/names.ts';
 import { startService } from '../brigade/service/service.ts';
 import { SKILL_PAGE_URI } from '../brigade/service/skill-page-tools.ts';
@@ -328,6 +330,14 @@ async function getBrowser() {
   return made;
 }
 
+/** What the service's worker reads each kind with. */
+const REAL_LOADERS: Loaders = {
+  'eagle-eye': () => import('../skills/eagle-eye/lib/page.mjs'),
+  contract: () => import('../skills/contract/scripts/page.mjs'),
+  groundtrack: () => import('../skills/groundtrack/scripts/page.mjs'),
+  page: async () => OUTSIDE_PAGE,
+};
+
 async function openServiceAndClient({ opener, holdMs = 5_000, ackTimeoutMs = 10 * HANG_MS, ledWaitMs = 10 * HANG_MS, greeting = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } } }: { opener?: (url: string) => unknown; holdMs?: number; ackTimeoutMs?: number; ledWaitMs?: number; greeting?: object } = {}) {
   const dir = nextDir();
   const pipe = process.platform === 'win32'
@@ -341,6 +351,7 @@ async function openServiceAndClient({ opener, holdMs = 5_000, ackTimeoutMs = 10 
     settings: DEFAULTS,
     harnesses: new Map([['stand-in', harness]]) as unknown as Parameters<typeof startService>[0]['harnesses'],
     skillPages: {
+      pageFiles: filesOf(REAL_LOADERS, deps),
       opener: (url: string) => { openedUrls.push(url); return opener?.(url) as boolean | undefined; },
       holdMs,
       // No test here may meet these: one that ran out would look like an answer.

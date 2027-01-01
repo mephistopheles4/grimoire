@@ -26,7 +26,7 @@ function filesFor(t: TestContext, options: Partial<Parameters<typeof openPageFil
   return files;
 }
 
-function fileOf(name: string, text: string): string {
+function fileOf(name: string, text: string | Buffer): string {
   const path = join(work, name);
   writeFileSync(path, text);
   return path;
@@ -68,6 +68,7 @@ test('a page comes from the worker as its builder makes it, with the parts of it
   const inputs = [
     ['eagle-eye', 'skills/eagle-eye/lib/page.mjs', { sourcePath: join(ROOT, 'skills/eagle-eye/examples/eagle-eye-skill.box.json') }],
     ['groundtrack', 'skills/groundtrack/scripts/page.mjs', { sourcePath: join(ROOT, 'docs/examples/realtime-shadows.flightpath.json') }],
+    ['contract', 'skills/contract/scripts/page.mjs', { sourcePath: join(ROOT, 'skills/contract/examples/release-notes.interview.json') }],
   ] as const;
   for (const [skill, builder, input] of inputs) {
     const { loadPageInput } = await import(pathToFileURL(join(ROOT, builder)).href);
@@ -83,13 +84,34 @@ test('a page comes from the worker as its builder makes it, with the parts of it
   assert.equal(page.parts.scriptHashes.length, 1);
 });
 
+test('a self-contained page is read in its own encoding, and each of its line ends becomes one kind', async t => {
+  const files = filesFor(t);
+  const text = '<!doctype html>\r\n<p>Zoë</p>\r<p>二</p>\n';
+  const little = Buffer.from(`\uFEFF${text}`, 'utf16le');
+  const written = { 'utf-8': Buffer.from(text), 'utf-8 with a mark': Buffer.from(`\uFEFF${text}`), 'utf-16le': little, 'utf-16be': Buffer.from(little).swap16() };
+  for (const [name, bytes] of Object.entries(written)) {
+    const page = await files.load('page', { sourcePath: fileOf(`${name}.html`, bytes) });
+    assert.ok(page.ok, name);
+    assert.equal(page.templateHtml, '<!doctype html>\n<p>Zoë</p>\n<p>二</p>\n', name);
+  }
+});
+
 test("a contract's answers are checked in the worker", async t => {
   const files = filesFor(t);
   const input = { draftData: {}, answersText: 'not an answer block' };
-  const { validateContractAnswers } = await import(pathToFileURL(join(ROOT, 'skills/contract/scripts/page.mjs')).href);
+  const { loadPageInput, validateContractAnswers } = await import(pathToFileURL(join(ROOT, 'skills/contract/scripts/page.mjs')).href);
   const { ok, error, next } = await validateContractAnswers(input);
   assert.equal(ok, false);
   assert.deepEqual(await files.checkAnswers(input), { ok, error, next });
+
+  const draftPath = join(ROOT, 'skills/contract/examples/release-notes.interview.json');
+  const { extra } = await loadPageInput({ sourcePath: draftPath });
+  const answers = [{ id: 'why', mark: 'Decided', fields: { text: 'So that a reader knows what changed.' } }];
+  const good = { draftPath, answersText: JSON.stringify({ format: 1, draft: extra.draftHash, kinds: extra.kindsHash, answers, edits: [] }) };
+  const taken = await validateContractAnswers(good);
+  assert.equal(taken.ok, true, taken.error);
+  assert.match(taken.summary, /So that a reader knows what changed\./);
+  assert.deepEqual(await files.checkAnswers(good), { ok: true, summary: taken.summary });
 
   const ending = filesFor(t, { worker: standInWorker('answers').worker });
   assert.deepEqual(await ending.checkAnswers({ draftData: {}, answersText: 'end' }), refusal('answersUnchecked'));
