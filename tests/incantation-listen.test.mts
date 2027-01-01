@@ -19,8 +19,7 @@ import { CLICK_BYTES } from '../skills/incantation/scripts/listener/channel.mjs'
 import { observeDir, oldTracePath, patchSettings, runDir, settingsPath, speakersPath, tracePath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { messageOf, micPath, numberOf, openPhonePipe, phonePath } from '../skills/incantation/scripts/phone.mjs';
 import { writeMicCommand } from '../brigade/service/mic.ts';
-import { sidesAt } from '../brigade/service/stand-in.mts';
-import { endLeft } from '../brigade/service/wait.mts';
+import { endNoted, sidesAt } from '../brigade/service/stand-in.mts';
 import { LISTEN, RECORDER, LOOPBACK_ONLY, makeHome, shortTmp, fakeEngine, fakePlayer, fakeRecorder, heldRig, joinPipe, rig, listening, HANG_MS, asked, byNow, comes, passing, quiet, written, wait, until, statusOf, texts, cli, spoken } from './incantation-listen-fixture.mts';
 import type { Socket } from 'node:net';
 import type { HeldRig, Rig, RigOptions } from './incantation-listen-fixture.mts';
@@ -380,8 +379,9 @@ test('GRIM-695: an error that ends the listener\'s program ends its recorder too
     const home = makeHome();
     const child = spawn(process.execPath, ['--input-type=module', '-e', program], { env: { ...process.env, TEST_HOME: home }, windowsHide: true });
     let out = '';
+    let at = 0;
     let err = '';
-    child.stdout.on('data', d => (out += d));
+    child.stdout.on('data', d => ((out += d), (at = Date.now())));
     child.stderr.on('data', d => (err += d));
     const exited = once(child, 'exit');
     const closed = once(child, 'close');
@@ -389,7 +389,7 @@ test('GRIM-695: an error that ends the listener\'s program ends its recorder too
     t.after(() => {
       if (isOver) return;
       child.kill('SIGKILL');
-      if (out) endLeft(Number(out));
+      return endNoted([{ pid: Number(out), at }]);
     });
     t.after(() => rmSync(home, { recursive: true, force: true }));
     const [code] = await comes(exited, 'the program ends');
