@@ -297,6 +297,11 @@ export function makeHear(voice, parts) {
       if (turn.continued) parts.deliver.releaseHeld(turn.chain);
       return parts.deliver.serve();
     }
+    // No model has read the skill yet, so nobody else would end voice at these words (incantation C204).
+    if (state.isHolding && isClosing(text)) {
+      traceTurn(turn, 'closing', text);
+      return finish('stopped');
+    }
     traceTurn(turn, 'delivered', text);
     if (turn.cut) lostChains.delete(turn.chain);
     // While another mic hears someone, nobody can tell whose words this one got, or who spoke first.
@@ -362,6 +367,7 @@ export function makeHear(voice, parts) {
       firstAfter,
       exempt: turn.firstAfterReply || passes,
       backchannel,
+      early: state.isHolding || turn.openedAt < state.releasedAt,
       roomTalk,
       at: Date.now(),
       cut: stillCut,

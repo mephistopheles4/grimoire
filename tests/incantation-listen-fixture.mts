@@ -68,7 +68,7 @@ export type Recorder = {
 export type RigOptions = {
   home?: string; settings?: object; engine?: any; engineOptions?: EngineOptions; recorder?: any; player?: any; knobs?: Partial<Record<keyof typeof KNOBS, number>>;
   defaultSource?: boolean; parentPid?: number; ppid?: () => number; parentAlive?: () => boolean;
-  dip?: any; aec?: any; output?: any; speech?: any; phoneSpeech?: any; turnJudge?: any; pipe?: any; phone?: any; source?: any;
+  dip?: any; aec?: any; output?: any; speech?: any; phoneSpeech?: any; turnJudge?: any; pipe?: any; phone?: any; source?: any; press?: boolean;
 };
 export type Rig = {
   home: string; engine: Engine; recorder: Recorder; player: Player; t: number;
@@ -184,12 +184,14 @@ export function rig(options: RigOptions = {}): Rig {
       turnJudge: options.turnJudge,
       pipe: options.pipe,
       phone: options.phone,
+      press: options.press,
       // No phone pipe unless a test opens one (docs/spec/incantation/03-modules.md), on every platform alike;
       // `defaultSource` leaves the listener its own choice (incantation C28).
       source: options.defaultSource ? undefined : (options.source ?? null),
       clock: () => r.t,
       parentPid: options.parentPid ?? 1234,
-      ppid: options.ppid ?? (() => 1234),
+      // A listener that a press started is no child of the chat's, so it keeps its own look at the parent.
+      ppid: options.ppid ?? (options.press ? undefined : () => 1234),
       parentAlive: options.parentAlive ?? (() => true),
       // Each of these limits is the shared deadline, so no test has to beat it unless it sets one of its own. The cut turn's is far
       // past it: at the deadline it would send a part that was held by mistake, and the test would pass.

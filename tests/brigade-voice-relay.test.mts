@@ -124,6 +124,7 @@ test('the listener\'s start is the plugin\'s own listen.mjs with start as the wo
 test('anything else is not a start: stop, wait, say, another script, another folder, start as part of a longer word, no root', () => {
   const base = `${ROOT_POSIX}/skills/incantation/scripts`;
   for (const command of [
+    `node ${base}/listen.mjs start press`,
     `node ${base}/listen.mjs stop`,
     `node ${base}/listen.mjs wait`,
     `node ${base}/listen.mjs say 0a1b2c3d`,
