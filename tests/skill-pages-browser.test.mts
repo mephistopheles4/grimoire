@@ -813,13 +813,22 @@ test('contract: an agent cannot press Undo reset, and the person\'s press brings
   assert.deepEqual(tab.exceptions, []);
 });
 
-test('eagle-eye: Escape closes the code panel and gives the focus back to its button', IN_CHROME, async () => {
+test('eagle-eye: Escape closes the code panel and gives the focus back to its button, and an option with the focus comes out from under the decision', IN_CHROME, async () => {
   const { client, openedUrls } = await openServiceAndClient();
   const tab = await openLive(client, 'eagle-eye', EXAMPLE_BOX, openedUrls);
   await tab.js(`(() => { const b = document.getElementById('codeBtn'); b.focus(); b.click(); document.getElementById('loadCode').focus(); })()`);
   assert.equal(await tab.js(`document.getElementById('exportBox').hidden`), false);
   await pressKey(tab, 'Escape', 27);
   assert.deepEqual(await tab.js(`[document.getElementById('exportBox').hidden, document.activeElement.id]`), [true, 'codeBtn']);
+
+  // Going back along a row on a phone, where the decision stays in view over the options.
+  await tab.js(`document.getElementById('viewSheet').click()`);
+  await tab.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: false }, tab.sessionId);
+  await tab.js(`(() => { document.querySelectorAll('.grid button.cell')[2].focus(); const g = document.querySelector('.grid'); g.scrollLeft = g.scrollWidth; })()`);
+  for (const at of [1, 0]) {
+    await tab.js(`document.querySelectorAll('.grid button.cell')[${at}].focus()`);
+    await waitFor(() => tab.js(`document.activeElement.getBoundingClientRect().left >= document.querySelector('.grid .dim').getBoundingClientRect().right`), 'the focused option lies under the decision');
+  }
 });
 
 const statusOf = (tab: Tab) => tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`);

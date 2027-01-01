@@ -294,6 +294,15 @@ test('claim 12: hostile text stays text', async () => {
   assert.equal(root.querySelectorAll('img, script').length, 0);
 });
 
+test('GRIM-744, GRIM-767: the app says that its screen is touched, and which of the page\'s edges it covers, as the page opens and after a change', async () => {
+  const { page, app } = await openPage({}, { context: { deviceCapabilities: { touch: true }, safeAreaInsets: { top: 12, right: 0, bottom: 34, left: 0 } } });
+  const told = () => [page.body.classList.contains('touch'), ...['top', 'right', 'bottom', 'left'].map(side => page.documentElement.style.get(`--clear-${side}`))];
+  assert.deepEqual(told(), [true, '12px', '0px', '34px', '0px']);
+  app.say('ui/notifications/host-context-changed', { deviceCapabilities: { touch: false }, safeAreaInsets: { top: 0, right: 8, bottom: 0, left: 8 } });
+  await settle();
+  assert.deepEqual(told(), [false, '0px', '8px', '0px', '8px']);
+});
+
 test('claim 12: the app\'s variables pass only with a plain name, and its colours only as a full set', async () => {
   const { page, app } = await openPage({}, { context: { theme: 'dark' } });
   const root = page.documentElement.style;
@@ -5444,13 +5453,14 @@ test('GRIM-744 and GRIM-758: a card\'s acts have a short word each, their full w
 });
 
 // Holds brigade-panel C119, brigade-panel C144, brigade-panel C254.
-test('an open chat follows its newest message until the reader scrolls up, and Show older keeps the message at the top in its place', async () => {
+for (const [width, what] of [[1200, 'in its own column'], [390, 'on a phone, where the whole page scrolls']] as const) test(`an open chat follows its newest message until the reader scrolls up, and Show older keeps the message at the top in its place, ${what}`, async () => {
   let next: object = { messages: [told('c', 'Three.')], hasOlder: true };
-  const { root, press, passed, resize, send } = await withLeadChat(({ before }) => (before === undefined ? next : { messages: [told('a', 'One.'), told('b', 'Two.')], hasOlder: false }));
-  await resize(1200);
+  const { page, root, press, passed, resize, send } = await withLeadChat(({ before }) => (before === undefined ? next : { messages: [told('a', 'One.'), told('b', 'Two.')], hasOlder: false }));
+  page.scrollingElement = {};
+  await resize(width);
   await press('Chat with the lead');
-  const box = root.querySelector('.chat-view');
-  Object.assign(box, { scrollHeight: 1000, clientHeight: 400 });
+  const box = width === 390 ? page.scrollingElement : root.querySelector('.chat-view');
+  Object.assign(box, { scrollTop: 0, scrollHeight: 1000, clientHeight: 400 });
   const afterNext = async (mark: string) => {
     next = { messages: [told(mark, `${mark} comes.`)], hasOlder: true };
     await passed(2500);

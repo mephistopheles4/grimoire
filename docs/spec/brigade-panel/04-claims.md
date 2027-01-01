@@ -467,7 +467,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C189.** On a phone, the row with **Close** in the phone room's popup on the Brigade page stays in view while the rest scrolls, and the popup does not scroll sideways at 320 px (GRIM-846). No test holds it.
 
-**C181.** The phone room's popup stays where the reader scrolled it when a new answer comes, when a phone joins or leaves, and when the window changes its size (GRIM-788).
+**C181.** The phone room's popup stays where the reader scrolled it when a new answer comes, when a phone joins or leaves, and when the window changes its size (GRIM-788). A test holds only that placing it again keeps its height.
 
 **C182.** While the Brigade service's phone room is on and no other host holds it, the page says at its top, with the popup closed, that the certificate of the owner's own name for the room ends soon, has ended or cannot be used, or that the last renewal of the room's certificate failed (incantation C164), with the next step and without the name, and says so no more once that is put right. It stands with a lead shown, with none and where one is picked. The lead's own view, a model's call of `panel_room` and the snapshot that a Claude Code lead's mod asks for hold no word of it.
 
@@ -481,4 +481,4 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C179.** A press on the panel beside a Claude Code chat (C177) acts as on the panel in a browser; what the mod does goes through its seat, which it takes once the panel has asked and which lasts while the panel asks and for 30 s after. With no seat such a press is refused and changes nothing.
 
-**C176.** An opened card's buttons are icons with a short word under each, on one row from 340 px up, on every screen (GRIM-744, GRIM-758). The six that can show at once stand three and three on a page under about 340 px. On a wide card a button is at most 88 px wide. Words made larger than normal can still leave **Dismiss** alone on a second line. A press on its way shows its word there and moves no button. The accessible name has the full words, and during a press its word. Where the full words say more than the short one, they are also the tooltip. No test holds the rows and the widths.
+**C176.** An opened card's buttons are icons with a short word under each, on one row from 340 px up, on every screen (GRIM-744, GRIM-758). The six that can show at once stand three and three on a page under about 340 px. On a wide card a button is at most 88 px wide. Words made larger than normal can still leave **Dismiss** alone on a second line. A press on its way shows its word there and moves no button. The accessible name has the full words, and during a press its word. Where the full words say more than the short one, they are also the tooltip. No test holds the rows and the widths, or that a press moves no button.
