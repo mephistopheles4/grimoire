@@ -1,0 +1,39 @@
+# A throwaway proof for GRIM-877 on its own branch. It is not for main. It opens no mic and holds no secret.
+name: S7 proof
+on:
+  push:
+    branches: [grim-877-s7-proof]
+permissions:
+  contents: read
+jobs:
+  proof:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, package: claude-code-win32-x64 }
+          - { os: macos-15, package: claude-code-darwin-arm64 }
+          - { os: ubuntu-24.04, package: claude-code-linux-x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - name: Fetch Claude Code
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/claude"
+          cd "$RUNNER_TEMP/claude"
+          npm pack --ignore-scripts "@anthropic-ai/$PACKAGE@2.1.332"
+          tar -xzf "anthropic-ai-$PACKAGE-2.1.332.tgz"
+          echo "$RUNNER_TEMP/claude/package" >> "$GITHUB_PATH"
+      - run: claude --version
+      - run: node --no-warnings scripts/s7/proof.mts
