@@ -189,7 +189,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C240.** A lead with no session yet has an example of what to write in its chat. While it has none, **Waiting on you** is drawn only when something is in it, a ticked to-do and what came of a request included, or when the roster is damaged.
 
-**C241.** The form **Start a new head chef** offers Claude Code, which is picked at first, Codex and Antigravity, in a browser and on a joined phone alike. On Linux, which has no Codex app, it leaves Codex out, and a press for it is refused and opens nothing. A window of Claude Code that is on its way holds off neither app, nor an app a window; on the page that pressed, the app can be changed again once the press is answered.
+**C241.** The form **Start a new head chef** offers Claude Code, which is picked at first, Codex and Antigravity, in a browser and on a joined phone alike. On Linux, which has no Codex app, it leaves Codex out, and a press for it is refused and opens nothing. A window of Claude Code that is on its way holds off neither app, nor an app a window; the page that pressed holds its App field still until the press is answered.
 
 **C242.** **Open in Codex** opens one link of the Codex app: a new chat in the picked folder, with `$grimoire:head-chef ` in its box and not sent, and with no folder when the form had none to offer. A folder's name with a space, a comma, `&`, `%`, `#` or letters beyond ASCII arrives whole.
 

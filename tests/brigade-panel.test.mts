@@ -2001,7 +2001,7 @@ test('GRIM-859: a refused start keeps the form as it was, a folder that has gone
   assert.ok(!seen().includes('a-ticket'), 'its ticket is worth nothing by now');
 });
 
-// Holds brigade-panel C214.
+// Holds brigade-panel C214, brigade-panel C241.
 test('GRIM-859: the command stays while an older window is told of, also with a lead opened meanwhile, and goes once its own window came', async () => {
   let answered = (_: unknown) => {};
   const { snapshot, press, passed, page, seen, root } = await openStart({ panel_start_lead: () => new Promise(done => (answered = done)) });
@@ -2009,6 +2009,7 @@ test('GRIM-859: the command stays while an older window is told of, also with a 
   snapshot.startingLead = { state: 'closed', window: 1 };
   await passed(2500);
   await press('Start');
+  assert.notEqual(page.getElementById('start-app').getAttribute('disabled'), null, 'the app stays as it is while a window is on its way');
   answered({ command: 'node main.ts terminal a-ticket' });
   await settle();
   await passed(2500);
