@@ -3,7 +3,7 @@
 // The listener is the files that it would write. The claim numbers are the spec's S9. What the page
 // draws of these answers is in tests/incantation-page.test.mts.
 
-import { after, afterEach, test } from 'node:test';
+import { after, afterEach, mock, test } from 'node:test';
 import type { MockFunctionContext, TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -377,7 +377,8 @@ test('S3.4: a page that waits for voice does not hold up a restart', async t => 
   const { call } = await signIn();
   // The page's call ends by itself too, later. Begun on a mocked clock that never moves, it can be ended by the restart alone.
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
-  const looks = t.mock.method(globalThis, 'setInterval').mock;
+  // Not `t.mock`: when the test ends, that would put the mocked clock's `setInterval` back, and it would never fire in the tests after this one.
+  const looks = mock.method(globalThis, 'setInterval').mock;
   const waits = call('voice_next', OFF).catch(() => 'cut');
   await waitFor(() => looks.callCount() === 1, 'the page waits');
   looks.restore();
@@ -1267,7 +1268,7 @@ test('claim 6: a frame unmasked or over 64 KiB, a message whose fragments add up
   assert.ok((await page.call('voice_view')).data, 'the service still answers');
 });
 
-test('claim 6, S6.4, at its edge: 64 KiB in one clock second is taken and a byte more closes the socket, pings count, and the next second starts again (GRIM-334)', () => {
+test('claim 6, S6.4, at its edge: 64 KiB in one clock second is taken and a byte more closes the socket, pings count, and the next second starts again (GRIM-334)', t => {
   // takeSocket on a socket of its own with a clock that does not move: the claim-6 test above shows the
   // socket closes, but sends over twice the limit; this pins the limit itself at 64 KiB.
   const reader = () => {
@@ -1275,6 +1276,8 @@ test('claim 6, S6.4, at its edge: 64 KiB in one clock second is taken and a byte
     let clock = 1_000_000;
     const socket = new Duplex({ read() {}, write: (_chunk, _how, done) => done() });
     socket.on('error', () => {});
+    // No other end closes it, and ws would wait 30 s for one.
+    t.after(() => socket.destroy());
     // What ws asks of a net socket.
     Object.assign(socket, { setTimeout: () => socket, setNoDelay: () => socket });
     const request = { method: 'GET', headers: { upgrade: 'websocket', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==', 'sec-websocket-version': '13' } };
@@ -1621,9 +1624,10 @@ test('incantation C173: the app lists the chats that can take a start, hears of 
   assert.deepEqual((await view()).chats, [own]);
 
   // The page's open call answers at once, not at the end of its wait: a phone's, which began before it, is still open then.
+  const phones: Promise<unknown>[] = [];
   const wait = async () => {
     const order: string[] = [];
-    void service!.voice.page({ tool: 'voice_next', inputs: OFF }).then(() => order.push('phone'));
+    phones.push(service!.voice.page({ tool: 'voice_next', inputs: OFF }).then(() => order.push('phone')));
     const held = callAs(origin, token, 'voice_next', OFF).then(answer => (order.push('page'), answer));
     // Answered after the call above has come in.
     await view();
@@ -1661,6 +1665,7 @@ test('incantation C173: the app lists the chats that can take a start, hears of 
 
   on();
   assert.equal((await view()).chats, undefined, 'voice is on');
+  await comes(Promise.all(phones), "the phones' calls end");
   off();
   // The page of a link has no list.
   await mod({ open: { session: CHAT } });
@@ -1983,6 +1988,9 @@ test('incantation C173: a chat goes by its session title and with none by the na
   const { chats } = (await callAs(origin, token, 'voice_view')).given.data;
   assert.deepEqual(chats, [{ chat: CHAT, title: 'Harbour site', folder: basename(work) }, { chat: OTHER, title: 'worker', folder: 'berth' }], 'the first answer has the title');
   writeFileSync(file, JSON.stringify({ sessionId: OTHER, name: 'Tide tables' }));
+  // The names are read again at most every 5 seconds.
+  const later = Date.now() + 5000;
+  t.mock.method(Date, 'now', () => later);
   await wait(async () => (await callAs(origin, token, 'voice_view')).given.data.chats[1].title === 'Tide tables', 'the title takes the place of the name');
   assert.deepEqual((await callAs(origin, token, 'voice_start', { chat: OTHER })).given, { data: {} });
   assert.equal(readFileSync(join(run, 'start'), 'utf8').trim().split(' ')[1], OTHER);

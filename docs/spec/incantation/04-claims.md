@@ -141,7 +141,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C173.** Chrome and Edge can install the page on this computer as an app, in a window of its own with no link. **Install Incantation** shows only when the browser can do it, never in the Browser pane or on a free port; once installed, the browser keeps a sign-in (C170). With voice off the app lists each Claude Code chat open here that can start voice, a Brigade member's too, by session title, folder and last activity (brigade-service C202), and **Start listening** on one starts voice there alone; a chat not on the list is refused. With voice on in any Claude Code chat it shows that chat's lines, and in **Remote** its room, with **Add** and **Remove**. Another page lists them only as C175 says. The app says when Brigade is not running, and when it is signed out.
 
-**C195.** The rows of the list of chats (C173), their lines and their buttons, and each box with a ground of its own on the page with voice off, reach both edges of the page's text column, which is at most 640 px wide with its margins. So does the line above **Sign out**, and so do the same rows on the setup summary. Sentences, and the words in such a box, are at most `60ch` wide. A long title is cut at two lines, with its button in view.
+**C195.** The rows of the list of chats (C173), their lines and their buttons, and each box with a ground of its own on the page with voice off, reach both edges of the page's text column, which is at most 640 px wide with its margins. So does the line above **Sign out**, and so do the same rows on the setup summary. Sentences, and the words in such a box, are at most `60ch` wide. A long title is cut at two lines, with its button in view. No test holds it.
 
 **C174.** While the browser keeps a sign-in (C170), and nothing answers at the page's address, the browser shows a page of grimoire's own there and not its error page. It says that Brigade is not running and what to do, looks every 2 seconds, and loads the real page once the service answers. A small worker in the browser has it, and nothing else: it answers no request but a page load that failed, sees no key, and stores no answer. **Sign out**, and a key that the service refuses, take it away. The page has a policy of its own and can't be framed. A phone gets none.
 
@@ -257,9 +257,9 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C165.** On a phone its own row in **Joined** says that whoever removes it has to join again with the new link, and **Remove** still takes one press. No other row says so, and no list at the computer (GRIM-833).
 
-**C166.** Every text field of the voice page on a phone has text of 16 px or more, so Safari does not zoom in when one is pressed, and every line keeps its size when the phone is on its side. Nothing stops a zoom with two fingers (GRIM-845).
+**C166.** Every text field of the voice page on a phone has text of 16 px or more, so Safari does not zoom in when one is pressed, and every line keeps its size when the phone is on its side. Nothing stops a zoom with two fingers (GRIM-845). No test holds it.
 
-**C167.** On a phone, Wisp settings (C56) stand inside the screen, upright and on its side, and their row with **Close** stays in view while the rest scrolls, and hides nothing that takes the focus (GRIM-845).
+**C167.** On a phone, Wisp settings (C56) stand inside the screen, upright and on its side, and their row with **Close** stays in view while the rest scrolls, and hides nothing that takes the focus (GRIM-845). No test holds it.
 
 **C168.** On a joined phone, the line at the top says how that phone's own mic is, and never that it is open while the room does not hear it: off, opening, reconnecting or muted. Where the mic went off by itself, the line says why in a few words until it is open again, and Wisp settings say it whole. The computer's own mute does not change the line (GRIM-846). While no mic is open, one press of the mic's button opens it. A phone that plays nothing yet shows its voice as muted, and one press plays the room. No popup opens by itself or at a press that works: one says why a press opened no mic or played nothing. Who hosts the room, a guest's name and **Sound** are in Wisp settings, under **This phone** (GRIM-881).
 
@@ -267,7 +267,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C198.** When a joined phone's page is loaded again, or comes back in front, its mic opens again with no press only where this tab had it open and not muted in the same room and the same voice less than 5 minutes before, the browser opens it without asking, voice is on and the page is in front. A mic that stopped while the page stayed in front waits for a press. The line at the top says that the mic is open. Where the browser then runs no sound without a press, the mic is closed again and nothing was sent. Leaving the room, a mute, the end of voice, another page of the phone that takes its place, and a refused mic each end it (GRIM-881).
 
-**C169.** On a phone, the row with **Close** in Remote stays in view while the rest scrolls and hides nothing that takes the focus, and the popup does not scroll sideways at 320 px (GRIM-846).
+**C169.** On a phone, the row with **Close** in Remote stays in view while the rest scrolls and hides nothing that takes the focus, and the popup does not scroll sideways at 320 px (GRIM-846). No test holds it.
 
 **C97.** Every phone command counts typed at this computer or over Claude's Remote Control. From any other origin every command changes nothing.
 

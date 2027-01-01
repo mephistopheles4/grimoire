@@ -7,13 +7,14 @@ Read [Run the check in a container](CONTRIBUTING.md#run-the-check-in-a-container
 first, for how to install athanor and when it is safe to run, then run the
 check with `athanor run check` by default.
 
-Never run the whole check, `node scripts/check.mjs`, or a whole test suite on the host.
+Never run the check, `node scripts/check.mjs`, or any test on the host, a single file included:
+one file goes through `athanor run -- node --test <file>` (in PowerShell, `'--'` for `--`).
 When athanor cannot run (on Codex, ask to escalate the athanor call first), start Docker if
-it is down and run again. If that fails, tell your lead or the owner, and leave the check to
-CI on a draft pull request. Two kinds of run may go on the host: one test file, and a run this
-repository asks for on Windows itself, such as the mod's tests (see
-[Tests](CONTRIBUTING.md#tests)). Say so in your report, with the reason in your own words (no
-path, token or pasted error text). A hash mismatch in the image build, Claude Code's sha512,
+it is down and run again. If that fails, tell your lead or the owner, and wait for
+Docker or leave the run to CI on a draft pull request. A run that is no test, and that this
+repository asks for on your own machine, may go on the host, such as
+`node scripts/record-brigade-stats.mts` (see [Tests](CONTRIBUTING.md#tests)). Say so in your
+report. A hash mismatch in the image build, Claude Code's sha512,
 npm's or pip's, is no reason for a host run: stop and tell the owner.
 
 A hook refuses `gh pr merge` from you: see
@@ -51,6 +52,10 @@ After a heading change in a doc that has a table of contents, run `npm run toc`,
 ## The test-hygiene lint
 
 `lint/check.mts` holds the tests to waiting for events and to running the code, with Oxlint pinned in `tests/container/lint/`; `tests/test-hygiene.test.mts` runs it. Read changes to `lint/pact-selectors.mjs` closely: it is a vendored copy, and to update it, copy the lists from `gates/testlint/oxlint.config.mts` in `mephistopheles4/the-pact` and set that commit in its Source line. A new pair in `lint/reads-source.mts` needs the owner's yes to it by name.
+
+## How a page looks
+
+No test checks it. Look at each change to how a page looks, at phone and desktop size, light and dark, and put the pictures in the pull request.
 
 ## Refusals
 
