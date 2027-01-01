@@ -72,7 +72,7 @@ These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../..
 
 **C6.** A signal, an uncaught error or an unhandled rejection writes a log line as the service ends.
 
-**C71.** When no service answers, an installed copy's shim starts the one of the newest installed copy it finds in the apps' own plugin folders, and its own copy's when that one does not answer within 5 seconds; a test copy starts its own alone. A copy that Claude Code's cache still holds but its list does not name is not installed, and a copy its app has removed counts as older than any; no test runs a shim whose own copy is removed.
+**C71.** When no service answers, an installed copy's shim starts the one of the newest installed copy it finds in the apps' own plugin folders, and its own copy's when that one does not answer within 5 seconds of its launcher's end, or when that launcher still runs after 10; a test copy starts its own alone. It gives up 20 seconds after its first try, or after the last time a service said it was preparing. A copy that Claude Code's cache still holds but its list does not name is not installed, and a copy its app has removed counts as older than any; no test runs a shim whose own copy is removed.
 
 ## Callers
 

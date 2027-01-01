@@ -36,7 +36,8 @@ export type ShimOptions = {
   startAgainMs?: number
   prepareMs?: number
   clock?: Clock
-  launch?: (place: Place, main: string) => void
+  /** Settles when the launcher has ended. One that answers nothing counts as ended at once. */
+  launch?: (place: Place, main: string) => unknown
   onPreparing?: () => void
 }
 
@@ -69,8 +70,10 @@ function ownBuild(): string | undefined {
 const PATIENCE_MS = 20000
 /** How long a service gets to answer a hello. */
 const GREETING_MS = 5000
-/** How long a started service gets before the shim starts another. If both run, the one without the pipe exits. */
+/** How long a service gets, from when its launcher ended, before the shim starts another. If both run, the one without the pipe exits. */
 const START_AGAIN_MS = 5000
+/** How long a launcher may run before the shim starts another: half its patience, so that the next one has the other half. */
+const LAUNCHER_MS = PATIENCE_MS / 2
 /** How long a shim waits while a live service reports it is preparing pinned dependencies. */
 const PREPARE_MS = INSTALL_MS + GREETING_MS
 const RETRY_MS = 50
@@ -95,11 +98,15 @@ function proofHolds(secret: string, nonce: unknown, mac: unknown): boolean {
 // takes the service out of the app's job (./start-apart.ts). The service's working
 // folder is its own, because a process holds its working folder open there and
 // the shim's may be a worktree.
-export function launch(place: Place, main: string): void {
+/** Settles when the launcher has ended, or did not start. */
+export function launch(place: Place, main: string): Promise<void> {
   mkdirSync(place.folder, { recursive: true })
   const child = spawn(process.execPath, [main, 'launch', place.folder, place.address], { cwd: place.folder, detached: true, stdio: 'ignore', windowsHide: true })
-  child.on('error', () => {})
   child.unref()
+  return new Promise(resolve => {
+    child.on('error', () => resolve())
+    child.on('exit', () => resolve())
+  })
 }
 
 /** Serves one harness session. Settles when the harness closes standard input. */
@@ -191,7 +198,9 @@ export function runShim({
   // Connects, and starts a service when none answers: that of the newest installed copy, so that an older copy brings
   // back no older service (GRIM-227). If that one does not answer in time, this copy's own. A test copy starts its own alone.
   async function reach(): Promise<net.Socket | undefined> {
-    let started = 0
+    /** When the next launcher may start, and the one that the shim waits for now. */
+    let nextStart = -Infinity
+    let current: object | undefined
     let isFirstStart = true
     for (let deadline = clock.now() + patienceMs; !closed && clock.now() < deadline; await clock.sleep(RETRY_MS)) {
       let preparing = false
@@ -203,12 +212,17 @@ export function runShim({
       if (closed) return undefined
       if (preparing) {
         deadline = Math.max(deadline, clock.now() + patienceMs)
-        started = 0
+        nextStart = -Infinity
+        current = undefined
         continue
       }
-      if (clock.now() - started > startAgainMs) {
-        started = clock.now()
-        launchFn(place, (isFirstStart && !isTest && newerCopy(versionAt())?.main) || MAIN)
+      if (clock.now() > nextStart) {
+        nextStart = clock.now() + LAUNCHER_MS
+        const mine = (current = {})
+        const ended = () => {
+          if (current === mine) nextStart = clock.now() + startAgainMs
+        }
+        void Promise.resolve(launchFn(place, (isFirstStart && !isTest && newerCopy(versionAt())?.main) || MAIN)).then(ended, ended)
         isFirstStart = false
       }
     }

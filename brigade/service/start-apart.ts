@@ -16,7 +16,7 @@ export type ApartOptions = { limitMs?: number; shell?: string; args?: readonly s
 /** `why` is there when Windows was asked and the service started as a plain child: PowerShell's exit code, or a word. */
 export type Started = { isApart: boolean; why?: string }
 
-/** This and a plain start stay under the shim's START_AGAIN_MS of 5 seconds. After that the shim starts its own copy, which may be an older one. */
+/** This stays under the 10 seconds a shim gives a launcher (LAUNCHER_MS in ./shim.ts). After that the shim starts its own copy, which may be an older one. */
 const LIMIT_MS = 3000
 const RETRY_MS = 50
 /** What `service.log` says when the service did not start apart. */
