@@ -6,11 +6,12 @@
 
 import { lstat, realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { isInside } from './checkout.ts'
-import { sorted } from './codex-talk.ts'
+import { realPath } from './checkout.ts'
+import { sortLine } from './codex-talk.ts'
 import { cut, delivery, keepChats, OTHER, partFor, person, readRecord } from './lead-talk.ts'
 import type { Ask, Conversation, Fields, Format, Said, Talk, Talked } from './lead-talk.ts'
-import { isLocal, localPath } from './local-files.ts'
+import { isLocal, isNamedInside, localPath } from './local-files.ts'
+import { FIRST_LINES } from './words.ts'
 
 export type AgyTalk = {
   /** What the hook told of a chat that is no member's. The first good path of a chat stays. */
@@ -26,6 +27,14 @@ export type AgyTalk = {
 
 const ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const MAX_PATH = 4096
+/** Whether a real path lies in the folder `outer`, which may be gone. */
+const holds = (outer: string, real: string) => {
+  try {
+    return isNamedInside(real, realPath(outer))
+  } catch {
+    return false
+  }
+}
 /** How many chats' paths are kept. */
 const MOST_CHATS = 500
 
@@ -38,16 +47,28 @@ const isRecordOf = (path: string, id: string, name: string) => path.replaceAll('
 // --- what is let in ---
 
 const OPENS = '<USER_REQUEST>'
-const ENDS = '</USER_REQUEST>'
+/** The end of a request: what follows is nothing, or the app's own next part. The words of the request and that part can both hold the tag too. */
+const ENDS = /<\/USER_REQUEST>(?=\s*(?:$|<[A-Z_]+>))/
 
-/** One message in the person's place. Brigade's and Incantation's own lines stand there too, and have no code in this app. */
+/** How each line begins or ends that Brigade itself brings: an entry of the inbox, what a skill's page sent, and a wake. */
+const BRIGADES_OWN = /^\[brigade\] (?:Brigade inbox, message \d+\.|Skill page submission: )| · note \d+-[\w-]+$/
+
+/**
+ * One message in the person's place. Brigade's and Incantation's own lines stand there too. They have no code in this app, so any
+ * page in the chat can copy one, and the lead takes its words for the owner's. Only the forms that are real hide their words
+ * behind a notice here; another line that begins like one says that something else came.
+ */
 function ofPerson(content: string): Said[] {
   const text = content.trim()
-  return /^\[(?:brigade|voice|room)/.test(text) ? sorted(text, true) : (delivery(text) ?? person(text))
+  if (text.startsWith(FIRST_LINES.voice)) return delivery(text)!
+  if (!/^\[(?:brigade|voice|room)/.test(text)) return person(text)
+  const said = sortLine(text, true)
+  const isNotice = said[0]?.from === 'brigade'
+  return isNotice && (text.startsWith('[brigade') ? !BRIGADES_OWN.test(text) : !/^\[voice[^\]]*\] mic-(?:un)?muted\b/.test(text)) ? [OTHER] : said
 }
 
-/** What is left of a text that the record cut: its start, as the line in its middle says how much is gone. */
-function uncut({ content, truncated_fields: fields }: Fields): { text: unknown; isCut?: true } {
+/** A text that the record cut has a line in its middle that says how much is gone. Only what stands before that line is kept. */
+function startOfCut({ content, truncated_fields: fields }: Fields): { text: unknown; isCut?: true } {
   const at = typeof content === 'string' && Array.isArray(fields) && fields.includes('content') ? content.search(/\n?<truncated \d+ bytes>/) : -1
   return at < 0 ? { text: content } : { text: (content as string).slice(0, at), isCut: true }
 }
@@ -57,14 +78,15 @@ type Sorted = { said: Said[]; isKnown: boolean }
 /** What one row adds to the conversation. Anything that no line here names stays out. */
 function letIn(row: Fields): Sorted {
   const { type, source, status } = row
-  const { text: content, isCut } = uncut(row)
+  const { text: content, isCut } = startOfCut(row)
   if (type === 'USER_INPUT') {
     // What stands beside the request, such as the open file, is the app's.
     const from = typeof content === 'string' ? content.indexOf(OPENS) : -1
-    const to = typeof content === 'string' ? content.lastIndexOf(ENDS) : -1
-    if (from < 0 || (to < from && !isCut)) return { said: [OTHER], isKnown: false }
-    const said = ofPerson((content as string).slice(from + OPENS.length, to < from ? undefined : to))
-    return { said: to < from ? said.map(one => (one.from === 'brigade' ? one : { ...one, isCut: true })) : said, isKnown: true }
+    const request = from < 0 ? '' : (content as string).slice(from + OPENS.length)
+    const to = request.search(ENDS)
+    if (from < 0 || (to < 0 && !isCut)) return { said: [OTHER], isKnown: false }
+    const said = ofPerson(to < 0 ? request : request.slice(0, to))
+    return { said: to < 0 ? said.map(one => (one.from === 'brigade' ? one : { ...one, isCut: true })) : said, isKnown: true }
   }
   if (type === 'PLANNER_RESPONSE') {
     if (content !== undefined && content !== null && typeof content !== 'string') return { said: [], isKnown: false }
@@ -95,8 +117,9 @@ const ANTIGRAVITY: Format<Row> = {
         on[place] = row
         continue
       }
-      // A person's new message at a step that is there: what stood from it on was taken back.
+      // A person's new message at a step that is there, or above all that was read: what stood from it on was taken back.
       if (place !== undefined) on.length = place
+      else if (row.isPersons && on.length > 0 && row.step < on[0]!.step) on.length = 0
       places.set(row.step, on.length)
       on.push(row)
     }
@@ -107,14 +130,19 @@ const ANTIGRAVITY: Format<Row> = {
 
 // --- the reader ---
 
-/** `marks` are those of the messages as they were last read. `turn` counts the times that something changed among them, and each mark that a page gets ends with it. */
-type Kept = { talked?: Talked<Row>; marks?: string[]; turn: number; isNoted?: boolean }
+/**
+ * `before` has the messages as they were last read. `turn` goes up each time that something changed among them, and each mark
+ * that a page gets ends with it. It starts from the time, so a mark from before this chat left memory fits no more.
+ */
+type Kept = { talked?: Talked<Row>; before?: Talk[]; turn: number; isNoted?: boolean }
+const isSame = (one: Talk, other: Talk | undefined) => one.mark === other?.mark && one.text === other.text && one.isCut === other.isCut
 
 /** Whether `now` has the messages of `before` as they stood, as far as both reach, and only adds at the ends. */
-function onlyAdds(before: readonly string[], now: readonly string[]): boolean {
-  const [from, at] = [before.indexOf(now[0]!), now.indexOf(before[0]!)]
+function onlyAdds(before: readonly Talk[], now: readonly Talk[]): boolean {
+  const placeIn = (all: readonly Talk[], one: Talk | undefined) => all.findIndex(({ mark }) => mark === one?.mark)
+  const [from, at] = [placeIn(before, now[0]), placeIn(now, before[0])]
   const [older, newer] = from >= 0 ? [before.slice(from), now] : at >= 0 ? [before, now.slice(at)] : [before, []]
-  return older.every((mark, n) => mark === newer[n])
+  return older.every((one, n) => isSame(one, newer[n]))
 }
 
 type Parts = {
@@ -128,14 +156,14 @@ type Parts = {
 
 export function openAgyTalk({ noted, isLive, worktrees }: Parts): AgyTalk {
   let isOpen = true
-  const kept = keepChats((): Kept => ({ turn: 0 }))
-  /** Where each chat's record is, by the chat's id, the one told of first leading. */
+  const kept = keepChats((): Kept => ({ turn: Date.now() }))
+  /** Where each chat's record is, by the chat's id, in the order they were first told of. */
   const paths = new Map<string, string>()
 
   /** The real path of one record, or a throw. It is checked at each read, since a link and a member can come later. */
   async function checked(path: string, id: string, name: string): Promise<string> {
     const real = await realpath(path)
-    if (!isLocal(real) || !isRecordOf(real, id, name) || worktrees().some(one => isInside(real, one)) || !(await lstat(real)).isFile()) throw new Error('refused')
+    if (!isLocal(real) || !isRecordOf(real, id, name) || worktrees().some(one => holds(one, real)) || !(await lstat(real)).isFile()) throw new Error('refused')
     return real
   }
   const placeOf = (path: string, id: string) =>
@@ -154,12 +182,11 @@ export function openAgyTalk({ noted, isLive, worktrees }: Parts): AgyTalk {
       const bare = (mark: string | undefined) => mark?.split('.')[0]
       const talked = (one.talked = await readRecord(ANTIGRAVITY, await placeOf(path, id), one.talked, { before: bare(ask.before), after: bare(ask.after) }))
       const { messages, isToStart } = talked.chain()
-      const marks = messages.map(({ mark }) => mark)
-      if (one.marks?.length && !onlyAdds(one.marks, marks)) one.turn++
-      one.marks = marks
+      if (one.before?.length && !onlyAdds(one.before, messages)) one.turn++
+      one.before = messages
       one.isNoted = false
       // A chat that leads has messages, so a whole record with none is one whose kinds have changed.
-      const isOdd = talked.isOdd || (isToStart && marks.length === 0 && talked.rows.length > 0)
+      const isOdd = talked.isOdd || (isToStart && messages.length === 0 && talked.rows.length > 0)
       return { ...partFor(messagesOf(one), isToStart, ask), ...(isOdd && { isLost: true as const }) }
     } catch {
       one.talked = undefined

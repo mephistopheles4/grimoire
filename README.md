@@ -675,9 +675,12 @@ it.
   ([ADR 0101](docs/adr/0101-the-incantation-page-may-keep-a-sign-in.md)).
 - **Your other chats.** While the Brigade page shows its list of leads, the service runs Codex's own
   program at most once a minute to ask for your recent Codex chats. In every Antigravity chat, a hook
-  tells the service the chat's id, folder and the first line of its last message. Both stay in the
-  service's memory. The page and each phone that joined show each chat's title, folder name and time,
-  for chats used in the last 24 hours. A title is often the first line of a message you sent.
+  tells the service the chat's id, folder, the first line of its last message and where the chat's
+  record is on this computer. All of it stays in the service's memory. The page and each phone that
+  joined show each chat's title, folder name and time, for chats used in the last 24 hours. A title is
+  often the first line of a message you sent. The page and each such phone
+  can also open a live lead's own chat, in Claude Code, Codex or Antigravity: all that you, people
+  who joined and the lead wrote there, back to its start.
 - **Test copies.** A checkout you load as a plugin, one with a `.git` at its root, gets
   a service of its own with its files in `.grimoire/brigade-test-<id>/`, so you can try
   a version beside the installed one. That folder stays until you delete it. A checkout

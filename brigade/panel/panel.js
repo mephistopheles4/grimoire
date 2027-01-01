@@ -1935,7 +1935,7 @@
       ...sent.filter(({ isUnsure }) => !isUnsure).map(one => ({ key: `sent ${one.n}`, text: one.text, why: one.isLate && notSeen(), drop: () => sent.splice(sent.indexOf(one), 1) })),
       ...writtenToGone(),
     ].map(one => unseenMessage(one, state));
-    const none = isUnplaced ? "The conversation shows after the lead's next answer." : hasOlder ? 'Looking further back.' : 'Nothing is written there yet.';
+    const none = hasOlder ? 'Looking further back.' : 'Nothing is written there yet.';
     const older = () => {
       ui.talk.wantsOlder = true;
       render();
@@ -1950,7 +1950,8 @@
           medium.matches && button(icon('cross'), closeChat, { key: 'close', id: 'chat-close', look: 'icon-button', 'aria-label': 'Close the chat with the lead', title: 'Close' }))),
       h('div', { key: 'talk', class: 'conversation' },
         messages.length > 0 && hasOlder && h('p', { key: 'older', class: 'older' }, button(wantsOlder ? 'Loading' : 'Show older', older, { key: 'older', off: wantsOlder === true, look: 'text-button' })),
-        messages.length + unseen.length > 0 ? h('ul', { key: 'said' }, messages.map(leadMessage), unseen) : !isLost && small(isRead ? none : 'Reading the conversation.'),
+        messages.length + unseen.length > 0 ? h('ul', { key: 'said' }, messages.map(leadMessage), unseen) : !isLost && !isUnplaced && small(isRead ? none : 'Reading the conversation.'),
+        isUnplaced && small("The conversation shows after the lead's next answer."),
         isLost && h('p', { key: 'lost', class: 'small warn any' }, leadUnread()),
         isWorking && h('div', { key: 'now', class: 'chat-now small' },
           h('svg', { class: 'icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' }, beat('now-beat', undefined)),

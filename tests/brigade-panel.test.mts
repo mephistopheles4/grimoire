@@ -3228,6 +3228,17 @@ test("GRIM-869: in an Antigravity lead's chat the page names Antigravity, says w
   const early = await withLeadChat(() => ({ messages: [], hasOlder: false, isUnplaced: true }), inAntigravity);
   await early.press('Chat with the lead');
   assert.match(early.seen(), /The conversation shows after the lead's next answer\./);
+  early.app.tools.panel_write_lead = () => ({ how: 'taken', at: AT + 1000, shown: 'Go on.' });
+  await early.type('chat-box', 'Go on.');
+  await early.press('Send');
+  assert.match(early.seen(), /Go on\.\s*on its way.*The conversation shows after the lead's next answer\./, 'also below what was sent');
+
+  // A line pressed elsewhere on the page, with no panel open there.
+  const pressed = await withLeadChat(() => ({ messages: [], hasOlder: false }), { changes: { ...inAntigravity.changes, cards: [asks('tide-tables')] } });
+  pressed.app.tools.panel_send_line = () => ({ how: 'unheard' });
+  await pressed.press('tide-tables');
+  await pressed.press('Ask');
+  assert.match(pressed.seen(), /Open the Brigade panel beside that chat in Antigravity\. Then press Chat to put it in the box there, and press Send\./);
 });
 
 // Holds brigade-panel C264, brigade-panel C265.

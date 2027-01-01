@@ -624,8 +624,8 @@ const markForged = (message: string) => message.replace(LINE, line => {
 })
 /** What a line that Brigade or the grimoire plugin brings into a lead's chat begins with, as `asRead` has it. The first two also open every heading in FIRST_LINES. */
 const TAGS = ['amessagefrom', 'acopyfromthebrigadeservice', '[brigade', '[voice', '[room', '(brigade,', '(heardwhileyouworked)', 'brigade(pluginnote)', 'brigadewokeyou', 'thegrimoirepluginsentamessage']
-/** The tags that the engine and an editor put beside typed words, which the page leaves out with what is in them (./lead-talk.ts). */
-const BESIDE = /<(?=\/?(?:ide_|system-reminder))/gi
+/** The tags that the engine and an editor put beside typed words, which the page leaves out with what is in them (./lead-talk.ts), and those that Antigravity puts around a request and what stands beside it (./agy-talk.ts). */
+const BESIDE = /<(?=\/?(?:ide_|system-reminder|user_request|user_settings_change|additional_metadata))/gi
 /** What a guest wrote to a lead, where the sentence that names them stands before it: each line that reads as one of Brigade's own is marked, so none passes for the owner's, and such a tag hides nothing from the page. */
 export const markHeadings = (text: string) => text.replace(BESIDE, '< ').replace(LINE, line => {
   const read = asRead(line)

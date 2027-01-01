@@ -55,7 +55,7 @@ const STATUS_MS = 1000
 // --- what is let in ---
 
 export type Fields = Record<string, unknown>
-export const fieldsOf = (v: unknown): Fields => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Fields) : {})
+const fieldsOf = (v: unknown): Fields => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Fields) : {})
 
 export const OTHER: Said = { from: 'brigade', text: 'Something else came into the chat.' }
 const PLUGIN_SAYS = 'The grimoire plugin sent a message:\n'
