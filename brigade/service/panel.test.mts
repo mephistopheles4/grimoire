@@ -1757,7 +1757,7 @@ test('GRIM-159 claim 2: an opener that cannot be started says so', async t => {
   isRefused(await lead.press('panel_open_member', { member: await runCodex(lead, 'own') }), PANEL_REFUSALS.unopened);
 });
 
-// Holds brigade-panel C208, brigade-panel C241, brigade-panel C244, brigade-panel C249.
+// Holds brigade-panel C208, brigade-panel C241, brigade-panel C244, brigade-panel C245, brigade-panel C249.
 test('GRIM-864: a page and a joined phone ask Codex and Antigravity to open, with no path, link or line in an answer or the log, and no app has the call', async t => {
   const home = join(work, `home-${count}`);
   const kept = { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, CODEX_HOME: process.env.CODEX_HOME };
@@ -1766,10 +1766,11 @@ test('GRIM-864: a page and a joined phone ask Codex and Antigravity to open, wit
   });
   for (const name of Object.keys(kept)) delete process.env[name];
   const roots = [join(home, '.codex', 'plugins', 'cache', 'mephistopheles4', 'grimoire', '0.0.1'), join(home, '.gemini', 'config', 'plugins', 'grimoire')];
-  for (const root of roots) {
+  const install = (root: string) => {
     mkdirSync(join(root, '.claude-plugin'), { recursive: true });
     writeFileSync(join(root, '.claude-plugin', 'plugin.json'), '{"name":"grimoire","version":"0.0.1"}');
-  }
+  };
+  install(roots[0]!);
   writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [folder]: { hasTrustDialogAccepted: true } } }));
 
   // Windows' opener gets a link with an equals sign in quotes, which the kit's browser can't read.
@@ -1795,9 +1796,14 @@ test('GRIM-864: a page and a joined phone ask Codex and Antigravity to open, wit
     const offered = (await call('panel_lead_folders')).data;
     assert.deepEqual(offered.apps.map((one: { app: string; refused?: string }) => [one.app, one.refused]).slice(1), [['codex', undefined], ['antigravity', undefined]]);
     const given = await call('panel_start_lead', { app, ...(app === 'codex' && { folder: offered.folders[0].key }) });
-    assert.deepEqual(given, { data: { asked: app, says: NEW_LEAD_SAYS[app].asked } });
+    assert.deepEqual(given, { data: { asked: app, says: NEW_LEAD_SAYS[app].saysAfter } });
     answers.push(offered, given);
   };
+  const refusedOf = async () => (await page.call('panel_lead_folders')).data.apps.slice(1).map((one: { refused?: string }) => one.refused?.startsWith(NEW_LEAD_REFUSALS.noAntigravityGrimoire));
+  assert.deepEqual(await refusedOf(), [undefined, true], 'the service looks in each app');
+  assert.ok((await page.call('panel_start_lead', { app: 'antigravity' })).refused.startsWith(NEW_LEAD_REFUSALS.noAntigravityGrimoire));
+  assert.deepEqual(links, []);
+  install(roots[1]!);
   await asks(page.call, 'codex');
   await asks(page.call, 'antigravity');
   const wrong = [{ app: 'codex', line: 'Go' }, { app: 'antigravity', line: 'Go' }, { app: 'antigravity', folder: 'a-key' }, { app: 'cursor' }, { app: null }, { app: 'codex', path: folder }];

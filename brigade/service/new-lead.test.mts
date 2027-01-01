@@ -178,11 +178,9 @@ test('GRIM-859: with no Claude Code or no grimoire in it, the form gets the reas
   const refusedOf = async () => (await k.leads.folders(k.page)).apps.map(({ app, refused }) => [app, refused]);
   const [{ key: early }] = await k.keys();
   k.without.add('claude-code');
-  assert.deepEqual(await refusedOf(), [['claude-code', `${NEW_LEAD_REFUSALS.noGrimoire}${NEXT_LINE}${NEW_LEAD_REFUSAL_NEXTS.noGrimoire}`], ['codex', undefined], ['antigravity', undefined]]);
-  const [{ key: late }] = await k.keys();
-  assert.notEqual(late, early);
-  assert.deepEqual(await k.leads.start(k.page, { folder: late }, {}), { refused: NEW_LEAD_REFUSALS.noGrimoire }, 'looked for again at the press');
+  assert.deepEqual(await k.leads.start(k.page, { folder: early }, {}), { refused: NEW_LEAD_REFUSALS.noGrimoire }, 'looked for again at the press');
   assert.deepEqual([k.opened, k.leads.standing()], [[], undefined]);
+  assert.deepEqual(await refusedOf(), [['claude-code', `${NEW_LEAD_REFUSALS.noGrimoire}${NEXT_LINE}${NEW_LEAD_REFUSAL_NEXTS.noGrimoire}`], ['codex', undefined], ['antigravity', undefined]]);
   k.says.refusal = NEW_LEAD_REFUSALS.claudeOld;
   assert.deepEqual((await refusedOf())[0], ['claude-code', `${NEW_LEAD_REFUSALS.claudeOld}${NEXT_LINE}${NEW_LEAD_REFUSAL_NEXTS.claudeOld}`]);
   t.mock.timers.reset();
@@ -207,9 +205,9 @@ test('GRIM-864: a press for Codex opens one link with the folder and the fixed l
   k.used.push({ folder: odd, at: 9 });
   const [{ key, name }] = await k.keys();
   assert.equal(name, basename(odd));
-  assert.deepEqual(await k.leads.openApp(k.page, { app: 'codex', folder: key }), { asked: 'codex', says: NEW_LEAD_SAYS.codex.asked });
-  assert.deepEqual(await k.leads.openApp(k.page, { app: 'codex' }), { asked: 'codex', says: NEW_LEAD_SAYS.codex.asked });
-  assert.deepEqual(await k.leads.openApp(k.page, { app: 'antigravity' }), { asked: 'antigravity', says: NEW_LEAD_SAYS.antigravity.asked });
+  assert.deepEqual(await k.leads.openApp(k.page, { app: 'codex', folder: key }), { asked: 'codex', says: NEW_LEAD_SAYS.codex.saysAfter });
+  assert.deepEqual(await k.leads.openApp(k.page, { app: 'codex' }), { asked: 'codex', says: NEW_LEAD_SAYS.codex.saysAfter });
+  assert.deepEqual(await k.leads.openApp(k.page, { app: 'antigravity' }), { asked: 'antigravity', says: NEW_LEAD_SAYS.antigravity.saysAfter });
   const [withFolder, ...others] = k.links;
   assert.deepEqual(others, ['codex://new?prompt=%24grimoire%3Ahead-chef%20', 'antigravity://open?prompt=%2Fgrimoire%3Ahead-chef%20']);
   assert.match(withFolder, /^codex:\/\/new\?path=[^&#\s",]+&prompt=%24grimoire%3Ahead-chef%20$/);
@@ -238,7 +236,7 @@ test('GRIM-864: a press for an app that the form does not offer, or with what th
   assert.deepEqual(links, []);
 });
 
-// Holds brigade-panel C245, brigade-panel C247.
+// Holds brigade-panel C245, brigade-panel C246, brigade-panel C247.
 test('GRIM-864: each app says what it does before the press, one with no grimoire says so and opens nothing, and the others still start', async t => {
   const k = kitchen(t);
   const { apps } = await k.leads.folders(k.page);
@@ -247,19 +245,31 @@ test('GRIM-864: each app says what it does before the press, one with no grimoir
     { app: 'codex', name: 'Codex', says: NEW_LEAD_SAYS.codex.says, saysNoFolder: NEW_LEAD_SAYS.codex.saysNoFolder },
     { app: 'antigravity', name: 'Antigravity', says: NEW_LEAD_SAYS.antigravity.says },
   ]);
+  const { 'claude-code': claude, codex, antigravity } = NEW_LEAD_SAYS;
+  const facts: [string, RegExp[]][] = [
+    [claude.says, [/on the computer that runs Brigade/, /Closing that window ends it/, /goes to claude\.ai/, /any device signed in to your account can read it and type to it/]],
+    ...[codex.says, codex.saysNoFolder].map((says): [string, RegExp[]] => [says, [/on the computer that runs Brigade/, /Have the app open first/, /text you had not sent in a new chat may be replaced/, /Nothing starts until someone .*presses Send there/]]),
+    [antigravity.says, [/on the computer that runs Brigade/, /Have the app open first/, /Nothing starts until someone checks the project, .*presses Send there/]],
+    ...[codex.saysAfter, antigravity.saysAfter].map((says): [string, RegExp[]] => [says, [/press Send there/, /If nothing opened, check that the app and its grimoire plugin are installed/]]),
+    [antigravity.saysAfter, [/If head-chef stands in the box twice, delete one/]],
+  ];
+  for (const [says, held] of facts) for (const fact of held) assert.match(says, fact);
   for (const [app, key] of [['codex', 'noCodexGrimoire'], ['antigravity', 'noAntigravityGrimoire']] as const) {
     k.without.clear();
+    await k.leads.folders(k.page);
     k.without.add(app);
-    const refusals = (await k.leads.folders(k.page)).apps.filter(one => one.refused !== undefined);
-    assert.deepEqual(refusals.map(one => [one.app, one.refused]), [[app, `${NEW_LEAD_REFUSALS[key]}${NEXT_LINE}${NEW_LEAD_REFUSAL_NEXTS[key]}`]]);
     const before = k.links.length;
     assert.deepEqual(await k.leads.openApp(k.page, { app }), { refused: NEW_LEAD_REFUSALS[key] }, 'looked for again at the press');
     assert.equal(k.links.length, before);
+    const refusals = (await k.leads.folders(k.page)).apps.filter(one => one.refused !== undefined);
+    assert.deepEqual(refusals.map(one => [one.app, one.refused]), [[app, `${NEW_LEAD_REFUSALS[key]}${NEXT_LINE}${NEW_LEAD_REFUSAL_NEXTS[key]}`]]);
     assert.ok('asked' in (await k.leads.openApp(k.page, { app: app === 'codex' ? 'antigravity' : 'codex' })));
   }
   k.without.clear();
   k.says.refusal = NEW_LEAD_REFUSALS.claudeProgram;
   assert.ok('asked' in (await k.leads.openApp(k.page, { app: 'codex', folder: (await k.keys())[0].key })), 'with no Claude Code too');
+  k.without.add('codex');
+  assert.deepEqual((await k.leads.folders(k.page)).folders, [], 'no name of a folder goes out when no app that takes one can start');
 });
 
 // Holds brigade-panel C249.

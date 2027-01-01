@@ -2360,7 +2360,7 @@
   /** What came of a press for a chat that has left the list. */
   const goneChats = () => [...ui.notes.keys()].filter(place => place.startsWith('lead ') && !snap.otherChats?.some(({ chat }) => place === `lead ${chat}`)).map(noteAt);
 
-  // --- a new head chef (brigade-panel C210 to C221) ---
+  // --- a new head chef (brigade-panel C210 to C221, C241 to C249) ---
 
   /** How the last window stands, on every page (../service/new-lead.ts). */
   const START_SAYS = {
@@ -2429,14 +2429,14 @@
     const { name, says, saysNoFolder, refused } = apps?.find(one => one.app === app) ?? {};
     const isClaude = app === 'claude-code';
     const isReady = folders && !refused;
-    // An app with no words for it takes no folder.
+    // An app with no `saysNoFolder` takes no folder (`AppOffer` in ../service/new-lead.ts).
     const hasFolder = isReady && saysNoFolder && folders.length > 0;
     const canStart = isReady && (hasFolder || !isClaude);
     return h('div', { key: 'start-form', id: 'start-form', class: 'start', role: 'group', 'aria-labelledby': 'start-title', tabindex: '-1' },
       h('h3', { id: 'start-title' }, 'Start a new head chef'),
       apps && [
         h('label', { for: 'start-app', class: 'strong' }, 'App'),
-        h('select', { key: 'app', id: 'start-app', 'aria-describedby': 'start-place', onchange: ({ target }) => {
+        h('select', { key: 'app', id: 'start-app', 'aria-describedby': 'start-place', disabled: isOpening ? true : undefined, onchange: ({ target }) => {
           form.app = target.value;
           ui.notes.delete('start');
           render();
@@ -2453,7 +2453,7 @@
           oninput: ({ target }) => (form.line = target.value), onkeydown: ({ key, isComposing }) => key === 'Enter' && !isComposing && startLead(),
         })],
       isReady && h('p', { key: 'place', id: 'start-place', class: canStart ? 'small soft any' : 'any' }, hasFolder || !saysNoFolder ? says : saysNoFolder),
-      !folders && isBusy('folders') && small('Looking for Claude Code and your folders.'),
+      !folders && isBusy('folders') && small('Looking for your apps and folders.'),
       noteAt('folders'),
       isOpening && isClaude && small('Opening a window on the computer that runs Brigade.'),
       noteAt('start'),

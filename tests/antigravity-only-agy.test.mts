@@ -1,6 +1,7 @@
 // grimoire reaches Antigravity only by running the unmodified `agy` program
 // through its supported interfaces, or in a terminal window of the owner's, never by reading its sign-in/OAuth tokens
 // or calling Antigravity's local or Google's model/cloud servers directly
+// The one exception is a link that opens its desktop app for a new head chef (docs/adr/0073).
 // (AGENTS.md, "Antigravity: only through agy"; https://antigravity.google/terms, Section 6).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

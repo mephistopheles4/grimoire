@@ -432,7 +432,7 @@ export const PANEL_REFUSALS = {
   notAsked: 'Brigade could not ask that chat.',
 } as const
 
-/** Why no window of a new head chef opened (./new-lead.ts). A page shows each as it stands. */
+/** Why a new head chef did not start (./new-lead.ts). A page shows each as it stands. */
 export const NEW_LEAD_REFUSALS = {
   opening: 'A head chef is opening already.',
   folder: 'That folder is not on the list any more.',
@@ -453,7 +453,7 @@ const askedToOpen = (app: string) => `${app} was asked to open on the computer t
 
 /**
  * What the form of a new head chef says, by app: before the press, in its place with no folder to offer, and once the app
- * was asked to open. They come with the form's answer, so that they don't count in the page's size. An app with no
+ * was asked to open (`saysAfter`). They come with the answers of the form and of the press, so that they don't count in the page's size. An app with no
  * `saysNoFolder` takes no folder.
  */
 export const NEW_LEAD_SAYS = {
@@ -464,11 +464,11 @@ export const NEW_LEAD_SAYS = {
   codex: {
     says: 'Opens a new Codex chat on the computer that runs Brigade, in this folder, with head-chef typed. Have the app open first; text you had not sent in a new chat may be replaced. Nothing starts until someone adds what it should lead and presses Send there.',
     saysNoFolder: 'Opens a new Codex chat on the computer that runs Brigade, with head-chef typed. Have the app open first; text you had not sent in a new chat may be replaced. Nothing starts until someone picks the folder, adds what it should lead and presses Send there.',
-    asked: askedToOpen('Codex'),
+    saysAfter: askedToOpen('Codex'),
   },
   antigravity: {
     says: 'Opens a new Antigravity chat on the computer that runs Brigade, with head-chef typed. Have the app open first. Nothing starts until someone checks the project, adds what it should lead and presses Send there.',
-    asked: `${askedToOpen('Antigravity')} If head-chef stands in the box twice, delete one.`,
+    saysAfter: `${askedToOpen('Antigravity')} If head-chef stands in the box twice, delete one.`,
   },
 } as const
 

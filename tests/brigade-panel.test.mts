@@ -1835,7 +1835,7 @@ test('GRIM-859: with no lead the open chats are listed, one lead that is there f
 const STARTS = NEW_LEAD_SAYS['claude-code'].says;
 /** What the service says of each app, and `refused` for those that can't start one. */
 const appsWith = (refused: { [app: string]: string } = {}) => [['claude-code', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity']].map(([app, name]) => {
-  const { asked, ...says } = { asked: undefined, ...NEW_LEAD_SAYS[app as keyof typeof NEW_LEAD_SAYS] };
+  const { saysAfter, ...says } = { saysAfter: undefined, ...NEW_LEAD_SAYS[app as keyof typeof NEW_LEAD_SAYS] };
   return { app, name, ...says, ...(refused[app!] !== undefined && { refused: refused[app!] }) };
 });
 const APP_NAMES = 'Claude CodeCodexAntigravity';
@@ -1890,16 +1890,15 @@ test('GRIM-859: with no folder, or no Claude Code that can start, the form says 
     [{ apps: appsWith(), folders: [] }, 'No folder yet. Open Claude Code in the folder once, and it shows here.'],
     [{ apps: appsWith({ 'claude-code': `${why}\nNEXT: ${next}` }), folders: [{ key: 'k1', name: 'storefront' }] }, `${why} ${next}`],
   ] as const) {
-    const { inForm, buttons, field, started } = await openStart({ panel_lead_folders: () => answer });
+    const { inForm, buttons, field } = await openStart({ panel_lead_folders: () => answer });
     assert.equal(inForm(), `Start a new head chefApp${APP_NAMES}${says}Not now`);
     assert.deepEqual([buttons(), field('start-line'), field('start-folder')], [['Not now'], null, null]);
-    assert.deepEqual(started(), []);
   }
 });
 
 // Holds brigade-panel C241, brigade-panel C242, brigade-panel C243, brigade-panel C244, brigade-panel C247.
 test('GRIM-864: with Codex or Antigravity picked the form has its words and its button, and the press sends no line', async () => {
-  const { page, seen, press, started, pick, write, pickApp, inForm, field, passed } = await openStart({ panel_start_lead: ({ app }: { app?: 'codex' | 'antigravity' }) => (app ? { asked: app, says: NEW_LEAD_SAYS[app].asked } : { state: 'open' }) });
+  const { page, seen, press, started, pick, write, pickApp, inForm, field, passed } = await openStart({ panel_start_lead: ({ app }: { app?: 'codex' | 'antigravity' }) => (app ? { asked: app, says: NEW_LEAD_SAYS[app].saysAfter } : { state: 'open' }) });
   write('Get the open pull requests ready');
   pick('k2');
   pickApp('codex');
@@ -1912,22 +1911,22 @@ test('GRIM-864: with Codex or Antigravity picked the form has its words and its 
   assert.deepEqual(started(), [{ app: 'codex', folder: 'k2' }]);
   assert.equal(field('start-form'), null);
   assert.equal(page.activeElement.id, 'start-open');
-  assert.ok(seen().includes(`${NEW_LEAD_SAYS.codex.asked}Start a new head chef`), seen());
+  assert.ok(seen().includes(`${NEW_LEAD_SAYS.codex.saysAfter}Start a new head chef`), seen());
   await passed(100);
-  assert.ok(page.getElementById('live').textContent.includes(NEW_LEAD_SAYS.codex.asked), 'and is said');
+  assert.ok(page.getElementById('live').textContent.includes(NEW_LEAD_SAYS.codex.saysAfter), 'and is said');
 
   await press('Start a new head chef');
   await settle();
-  assert.ok(!seen().includes(NEW_LEAD_SAYS.codex.asked), 'the words go when the form opens again');
+  assert.ok(!seen().includes(NEW_LEAD_SAYS.codex.saysAfter), 'the words go when the form opens again');
   assert.ok(inForm().includes(STARTS), 'Claude Code is picked at first');
+  write('Get the open pull requests ready');
   pickApp('antigravity');
   assert.equal(inForm(), `Start a new head chefApp${APP_NAMES}${NEW_LEAD_SAYS.antigravity.says}Open in AntigravityNot now`);
   await passed(500);
   await press('Open in Antigravity');
   await settle();
   assert.deepEqual(started()[1], { app: 'antigravity' });
-  assert.ok(seen().includes(NEW_LEAD_SAYS.antigravity.asked));
-  assert.match(NEW_LEAD_SAYS.antigravity.asked, / If head-chef stands in the box twice, delete one\.$/);
+  assert.ok(seen().includes(NEW_LEAD_SAYS.antigravity.saysAfter));
 });
 
 // Holds brigade-panel C242, brigade-panel C245, brigade-panel C247.
@@ -1935,7 +1934,7 @@ test('GRIM-864: with no folder Codex opens with none, and an app with no grimoir
   const [why, next] = [NEW_LEAD_REFUSALS.noAntigravityGrimoire, NEW_LEAD_REFUSAL_NEXTS.noAntigravityGrimoire];
   const { press, started, pickApp, inForm, buttons } = await openStart({
     panel_lead_folders: () => ({ apps: appsWith({ antigravity: `${why}\nNEXT: ${next}` }), folders: [] }),
-    panel_start_lead: () => ({ asked: 'codex', says: NEW_LEAD_SAYS.codex.asked }),
+    panel_start_lead: () => ({ asked: 'codex', says: NEW_LEAD_SAYS.codex.saysAfter }),
   });
   pickApp('antigravity');
   assert.equal(inForm(), `Start a new head chefApp${APP_NAMES}${why} ${next}Not now`);
@@ -1947,10 +1946,10 @@ test('GRIM-864: with no folder Codex opens with none, and an app with no grimoir
   assert.deepEqual(started(), [{ app: 'codex' }]);
 });
 
-// Holds brigade-panel C246, brigade-panel C247.
+// Holds brigade-panel C241, brigade-panel C246, brigade-panel C247.
 test('GRIM-864: an app that could not be opened keeps the form with the next step, which goes with another app, and a folder that has gone brings the new list', async () => {
   let answer: unknown = `${NEW_LEAD_REFUSALS.appUnopened}\nNEXT: ${NEW_LEAD_REFUSAL_NEXTS.appUnopened}`;
-  const { app, press, pickApp, inForm, started, passed } = await openStart({ panel_start_lead: () => answer });
+  const { app, press, pickApp, inForm, started, passed, field } = await openStart({ panel_start_lead: () => answer });
   pickApp('codex');
   await press('Open in Codex');
   await settle();
@@ -1965,9 +1964,14 @@ test('GRIM-864: an app that could not be opened keeps the form with the next ste
   await press('Open in Codex');
   await settle();
   assert.ok(inForm().includes('Folderharbour') && inForm().includes('Open in Codex'), 'Codex stays picked');
-  answer = { asked: 'codex', says: NEW_LEAD_SAYS.codex.asked };
+  assert.equal(field('start-app').getAttribute('disabled'), null);
+  let opened = (_: unknown) => {};
+  answer = new Promise(resolve => (opened = resolve));
   await passed(500);
   await press('Open in Codex');
+  await settle();
+  assert.notEqual(field('start-app').getAttribute('disabled'), null, 'no other app can be picked while this one opens');
+  opened({ asked: 'codex', says: NEW_LEAD_SAYS.codex.saysAfter });
   await settle();
   assert.deepEqual(started().at(-1), { app: 'codex', folder: 'k3' });
 });

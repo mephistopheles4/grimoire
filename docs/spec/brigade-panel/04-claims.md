@@ -189,7 +189,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C240.** A lead with no session yet has an example of what to write in its chat. While it has none, **Waiting on you** is drawn only when something is in it, a ticked to-do and what came of a request included, or when the roster is damaged.
 
-**C241.** The form **Start a new head chef** offers Claude Code, which is picked at first, Codex and Antigravity, in a browser and on a joined phone alike. On Linux, which has no Codex app, it leaves Codex out, and a press for it is refused and opens nothing. A window of Claude Code that is on its way holds off neither app, nor an app a window.
+**C241.** The form **Start a new head chef** offers Claude Code, which is picked at first, Codex and Antigravity, in a browser and on a joined phone alike. On Linux, which has no Codex app, it leaves Codex out, and a press for it is refused and opens nothing. A window of Claude Code that is on its way holds off neither app, nor an app a window; on the page that pressed, the app can be changed again once the press is answered.
 
 **C242.** **Open in Codex** opens one link of the Codex app: a new chat in the picked folder, with `$grimoire:head-chef ` in its box and not sent, and with no folder when the form had none to offer. A folder's name with a space, a comma, `&`, `%`, `#` or letters beyond ASCII arrives whole.
 
@@ -199,7 +199,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C245.** An app with no grimoire installed says so once it is picked, with the next step, and has no button. A press for it is refused and opens nothing. The others can still be started, which holds for Claude Code too. It is read from the disk, so a plugin that is turned off in the app counts as installed.
 
-**C246.** For Codex, a folder's key that was not offered to that page, or whose folder Claude Code trusts no longer, opens nothing, and the page shows the new list.
+**C246.** Codex gets the folders of C212, and a page gets no folder's name while no app that takes one can start. A folder's key that was not offered to that page, or whose folder Claude Code trusts no longer, opens nothing, and the page shows the new list.
 
 **C247.** With Codex or Antigravity picked, the form says before the press, on a phone too, that the chat opens on the computer that runs Brigade, that the app should be open first, and that nothing starts until someone presses Send there. For Codex it also says that text not yet sent may be replaced, and for Antigravity to check the project. After the press that page alone says what to do next and what to check when nothing opened, and for Antigravity to delete a line that stands twice.
 

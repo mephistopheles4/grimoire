@@ -271,13 +271,14 @@ session doesn't lead after two minutes, it probably has a question for you: answ
 there adds what it should lead and presses **Send**, also when you pressed the button on a phone. Have the app open first. It needs the grimoire plugin in that app.
 
 - **Codex** opens in the folder you pick, of the same folders as for Claude Code, and keeps it as a project until you remove it there. It may first
-  ask whether you trust the folder. Text you had not sent in a new chat may be replaced. Linux has no Codex app, so the form there doesn't offer it.
-- **Antigravity** keeps the project it used last, so check it, and pick another one before you send. Text you had not sent in a new chat stays in the box,
+  ask whether you trust the folder, or trust it without asking once the chat starts. Codex then loads the hooks, rules and tool servers that the
+  folder's repository brings, and Brigade may start Codex members there. Text you had not sent in a new chat may be replaced. Linux has no Codex app, so the form there doesn't offer it.
+- **Antigravity** keeps the project it used last, so check it before you send, and pick another if it is the wrong one. Text you had not sent in a new chat stays in the box,
   with the new line after it, so a second press leaves head-chef there twice: delete one.
 
 Brigade can't tell whether the app opened. If nothing did, check that the app and its grimoire plugin are installed. Both were tried on Windows alone.
 
-Under that button stand your other open Claude Code chats. **Make lead** types `/head-chef` in that chat for you, and the chat moves
+Under **Start a new head chef** stand your other open Claude Code chats. **Make lead** types `/head-chef` in that chat for you, and the chat moves
 up to the leads once it has loaded. A chat at work does it when that work is done; until then Stop in that chat takes it back.
 When nothing came of a press, the row says why and what to do. A chat that was open before you updated grimoire shows once you
 open it again.

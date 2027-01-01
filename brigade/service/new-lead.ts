@@ -41,7 +41,7 @@ type LinkedApp = Exclude<LeadApp, 'claude-code'>
 /** One app as the form shows it. An app with no `saysNoFolder` takes no folder. */
 export type AppOffer = { app: LeadApp; name: string; says: string; saysNoFolder?: string; refused?: string }
 
-/** The link of a new chat in an app with its line typed and not sent. It ends in a space to type on, and no text of a page is in it (docs/adr/0073). */
+/** The link of a new chat in an app with its line typed and not sent. It ends in a space to type on, and no text of a page is in it (docs/adr/0105). ADR 0073 allows Antigravity's. */
 const LINKS: { [app in LinkedApp]: (folder?: string) => string } = {
   codex: folder => `codex://new?${folder === undefined ? '' : `path=${encodeURIComponent(folder)}&`}prompt=${encodeURIComponent('$grimoire:head-chef ')}`,
   antigravity: () => `antigravity://open?prompt=${encodeURIComponent('/grimoire:head-chef ')}`,
@@ -175,7 +175,8 @@ export function openNewLeads({ folder: own, home, claude, hasGrimoire, opener, u
         const why = app === 'claude-code' ? claudeWhy : whyNot(app)
         return { app, name: APPS[app].name, says, ...(saysNoFolder !== undefined && { saysNoFolder }), ...(why !== undefined && { refused: `${why}${NEXT_LINE}${nextOf(why)}` }) }
       })
-      const folders = trusted()
+      // No name goes to a page that could do nothing with it.
+      const folders = apps.some(({ saysNoFolder, refused }) => saysNoFolder !== undefined && refused === undefined) ? trusted() : []
       const keys = new Map(folders.map(folder => [randomBytes(9).toString('hex'), folder]))
       offered.set(page, keys)
       const names = folderNames(folders, home)
@@ -243,7 +244,7 @@ export function openNewLeads({ folder: own, home, claude, hasGrimoire, opener, u
         failed('new lead app', code(problem))
         return { refused: NEW_LEAD_REFUSALS.appUnopened }
       }
-      return { asked: app, says: NEW_LEAD_SAYS[app].asked }
+      return { asked: app, says: NEW_LEAD_SAYS[app].saysAfter }
     },
 
     claim(ticket, link) {
