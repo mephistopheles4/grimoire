@@ -1468,41 +1468,36 @@ test('GRIM-460: a shim whose Windows start hangs is answered before it starts a 
     });
   });
   t.after(() => input.end());
-  let listening: Promise<unknown> | undefined;
+  let now = Date.now();
+  /** What happens later: when, and what it does. All that is due is done before the shim tries again. */
+  const due: { at: number; act: () => unknown }[] = [];
+  const later = (ms: number, act: () => unknown) => due.push({ at: now + ms, act });
+  const shimsClock: Clock = {
+    now: () => now,
+    async sleep(ms, value) {
+      now += ms;
+      for (let next; (next = due.findIndex(({ at }) => at <= now)) >= 0; ) await due.splice(next, 1)[0].act();
+      return value!;
+    },
+  };
 
-  // Stands in for the programs: the shell never ends by itself, and the plain child is the service.
+  // Stands in for the programs: the shell never ends by itself, and the plain child is the service, which takes a second to start.
   const run = ((program: string) => {
     const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), unref() {}, kill: () => events.push('the shell is ended') });
     if (program === 'shell') events.push('the shell hangs');
     else {
       events.push('the service starts as a plain child');
-      listening = new Promise<void>(done => service.listen(at.address, done));
+      later(1000, () => new Promise<void>(done => service.listen(at.address, done)));
     }
     return child;
   }) as unknown as typeof spawn;
 
-  let now = Date.now();
-  /** The launcher's waits: when each is over, and what ends it. */
-  const waits: { due: number; end: () => void }[] = [];
   const launchers: ReturnType<typeof startApart>[] = [];
-  let gaveUp = 0;
-  const launchersClock: Clock = { now: () => now, sleep: (ms, value) => new Promise(done => waits.push({ due: now + ms, end: () => done(value!) })) };
-  // All that is due has happened before the shim tries again.
-  const shimsClock: Clock = {
-    now: () => now,
-    async sleep(ms, value) {
-      now += ms;
-      while (waits.length && waits[0].due <= now) {
-        waits.shift()!.end();
-        await launchers[gaveUp++];
-        await listening;
-      }
-      return value!;
-    },
-  };
   const launch = (to: Place, main: string) => {
     events.push('a launcher starts');
-    launchers.push(startApart({ main, ...to }, { platform: 'win32', shell: 'shell', clock: launchersClock, run }));
+    const clock: Clock = { now: () => now, sleep: (ms, value) => new Promise(done => later(ms, () => (done(value!), started))) };
+    const started = startApart({ main, ...to }, { platform: 'win32', shell: 'shell', clock, run });
+    launchers.push(started);
   };
 
   const served = runShim({ place: at, input, output, launch, clock: shimsClock });

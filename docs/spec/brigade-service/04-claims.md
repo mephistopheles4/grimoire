@@ -50,7 +50,7 @@ These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../..
 
 **C110.** Windows hands a service the launcher's environment, name for name and value for value, before the service takes out what C181 names, and its data folder as its working folder. Its test runs on Windows only.
 
-**C111.** When the start through Windows is refused, cannot be run, exits with its input unread, hangs, or says 0 and starts nothing, the service starts as a plain child, and that launcher writes one line to `service.log`: `started inside its app`, with the exit code, `error`, `timeout` or `no answer`. A shim whose start hangs is answered before it starts a second launcher, which could be an older copy's. That last test runs on every system, with a stand-in clock and launcher, and the others on Windows only.
+**C111.** When the start through Windows is refused, cannot be run, exits with its input unread, hangs, or says 0 and starts nothing, the service starts as a plain child, and that launcher writes one line to `service.log`: `started inside its app`, with the exit code, `error`, `timeout` or `no answer`. A shim whose start hangs is answered before it starts a second launcher, which could be an older copy's. The test of that last sentence runs on every system, with a stand-in clock and stand-in programs; the other runs on Windows only.
 
 **C114.** No value of the environment reaches a file of the data folder or a Windows event log through the start, whether it works, is refused, runs out of time or has its input cut off. Its test runs on Windows only.
 
