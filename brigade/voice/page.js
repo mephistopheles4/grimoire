@@ -596,6 +596,7 @@
     const isVoiceMuted = mic?.voice === 'muted' || isQuiet;
     const isVoiceOff = view.state === 'on' && !isSilent() && isVoiceMuted;
     const isAllOff = isVoiceOff && own === 'off' && !host.micLine();
+    const whyOff = own === 'off' && !host.micLine() && host.whyOff?.();
     // The mic hears before the voice is ready, so the page says so and has its mute (incantation C173).
     const isWarming = word === 'starting' && view.state === 'on';
     const hint = isWarming ? (isMuted ? 'warming muted' : 'warming') : word;
@@ -608,7 +609,7 @@
         // GRIM-429 S3.3a: on every page in the room, a phone's included, so everyone in the room knows their words are kept.
         view.debug === true && h('span', { key: 'debug', class: 'debug-badge', title: 'Debug mode: the words heard are being kept on the host\'s computer.' }, 'Debug mode'),
         isInRow && speakers,
-        h('span', { key: 'mic-state', class: 'small soft' }, isAllOff ? "This phone's mic and sound are off" : [OWN_MIC[(own === 'off' && host.micLine()) || own] ?? MIC[micWord] ?? 'The mic is open', isVoiceOff && '. The voice is muted'], view.inPane === true && ' ', popOut())),
+        h('span', { key: 'mic-state', class: 'small soft' }, whyOff ? whyOff : isAllOff ? "This phone's mic and sound are off" : [OWN_MIC[(own === 'off' && host.micLine()) || own] ?? MIC[micWord] ?? 'The mic is open', isVoiceOff && '. The voice is muted'], view.inPane === true && ' ', popOut())),
       creature.hasPicture && h('div', { key: 'home', class: 'home' }, !isInRow && speakers),
       HINTS[hint] && h('p', { key: 'hint', class: 'soft' }, HINTS[hint]),
       word !== 'stopping' && h('div', { key: 'mutes', class: 'row mutes' },

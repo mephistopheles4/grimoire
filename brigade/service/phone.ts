@@ -170,7 +170,7 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
   async function take(phone: RoomPhone, person: unknown): Promise<object> {
     if (![...(sockets.get(phone.id) ?? [])].some(socket => micSockets.has(socket))) return { refused: PHONE_SAYS.noSocket }
     let named = phone
-    // A phone at Who's speaking?, or one back from the door. The name alone changes: its id and key stay.
+    // A guest who gives a name in Wisp settings, or one back from the door. The name alone changes: its id and key stay.
     if (person !== undefined && person !== '') {
       const name = nameOf(person)
       const renamed = name === null || name === '' ? undefined : door.rename(phone.id, name)

@@ -1705,6 +1705,39 @@ test('incantation C175: a joined phone gets the list while no chat is known for 
   await waitFor(async () => (await chats())?.length === 0, 'it has closed');
 });
 
+// Holds incantation C197.
+test('GRIM-881: a phone hears that the voice which is on is the one its press asked for, and no other phone and no other voice gets that word', async () => {
+  const { mod, service, place, on, off } = await serve();
+  const other = await chatIn(place, join(work, 'harbour'));
+  await mod({ here: { session: CHAT } });
+  await other.mod({ here: { session: OTHER } });
+  const byPhone = (phone: string, tool: string, inputs: object = {}) => service!.voice.page({ tool, inputs }, phone) as Promise<any>;
+  const isAsked = async (phone: string) => (await byPhone(phone, 'voice_view')).data.isAsked;
+  const starts = async (by: typeof mod, session: string) => { on(); await by({ started: { session } }); };
+  const ends = async (by: typeof mod, session: string) => { await by({ heard: { session, ended: true } }); off(); };
+
+  await byPhone('maya', 'voice_start', { chat: CHAT });
+  on();
+  assert.equal(await isAsked('maya'), undefined, 'not before the chat says that it is its voice');
+  await starts(mod, CHAT);
+  assert.deepEqual([await isAsked('maya'), await isAsked('omar')], [true, undefined]);
+  await byPhone('omar', 'voice_start', { chat: OTHER });
+  assert.equal(await isAsked('omar'), undefined, 'a press for another chat starts nothing');
+  await byPhone('omar', 'voice_start', { chat: CHAT });
+  assert.equal(await isAsked('omar'), true, 'a second press for the same chat');
+  await ends(mod, CHAT);
+  await starts(mod, CHAT);
+  assert.equal(await isAsked('maya'), undefined, 'a later voice of the same chat');
+  await ends(mod, CHAT);
+
+  await byPhone('maya', 'voice_start', { chat: CHAT });
+  await starts(other.mod, OTHER);
+  assert.equal(await isAsked('maya'), undefined, 'another chat came first');
+  await ends(other.mod, OTHER);
+  await starts(mod, CHAT);
+  assert.equal(await isAsked('maya'), undefined, 'and the press is over');
+});
+
 test('incantation C175: a page opened by a link gets the list once the chats it knows have closed, and a pick is never swapped for another chat', async () => {
   const { place, run } = await serve();
   const harbour = await chatIn(place, join(work, 'harbour'));
