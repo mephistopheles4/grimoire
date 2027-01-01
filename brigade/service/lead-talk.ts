@@ -114,17 +114,19 @@ function delivery(given: string): Said[] | undefined {
   return text.startsWith('[brigade] ') || text.startsWith('Brigade (plugin note): ') ? wake(text) : undefined
 }
 
-/** A block that an editor or the engine puts beside what a person typed: the open file's path, the selected lines, a reminder. */
-const BESIDE = /^\s*<(ide_[a-z_]+|system-reminder)>[\s\S]*<\/\1>\s*$/
+/** What an editor or the engine puts beside what a person typed: the open file's path, the selected lines, a reminder. */
+const BESIDE = /<(ide_[a-z_]+|system-reminder)>(?:(?!<\1>)[\s\S])*?<\/\1>\s*/g
 
 /** The text of a message's content, with a word for each picture and file. Undefined for a tool's result. */
 function contentText(content: unknown): string | undefined {
-  if (typeof content === 'string') return content
+  if (typeof content === 'string') return content.replace(BESIDE, '')
   if (!Array.isArray(content)) return undefined
   const blocks = content.map(fieldsOf)
   if (blocks.some(({ type }) => type === 'tool_result')) return undefined
-  return blocks.flatMap(({ type, text }) => (type === 'text' && typeof text === 'string' ? (BESIDE.test(text) ? [] : [text]) : type === 'image' ? ['[image]'] : type === 'document' ? ['[file]'] : [])).join('\n')
+  return blocks.flatMap(({ type, text }) => (type === 'text' && typeof text === 'string' ? [text.replace(BESIDE, '')].filter(rest => rest !== '') : type === 'image' ? ['[image]'] : type === 'document' ? ['[file]'] : [])).join('\n')
 }
+
+const isGrimoires = (origin: Fields) => origin.kind === 'plugin' && origin.name === 'grimoire'
 
 type Sorted = { said: Said[]; isKnown: boolean }
 const nothing: Sorted = { said: [], isKnown: true }
@@ -134,8 +136,9 @@ const known = (said: Said[]): Sorted => ({ said, isKnown: true })
 function byOrigin(content: unknown, given: unknown, isTyped: boolean): Sorted {
   const text = contentText(content)
   if (text === undefined) return nothing
-  const { kind, name, asUser } = fieldsOf(given)
-  const isOurs = kind === 'plugin' && name === 'grimoire'
+  const origin = fieldsOf(given)
+  const { kind, asUser } = origin
+  const isOurs = isGrimoires(origin)
   const brought = isOurs ? delivery(text) : undefined
   if (brought) return known(brought)
   if (kind === 'human' || (isOurs && asUser === true)) return known(person(text))
@@ -159,7 +162,7 @@ function letIn(row: Fields): Sorted {
     return known(blocks.flatMap(({ type: is, text }) => (is === 'text' && typeof text === 'string' && text.trim() !== '' ? [{ from: 'lead' as const, text }] : [])))
   }
   if (type === 'user') {
-    if (isMeta === true) return known(fieldsOf(row.origin).name === 'grimoire' ? (delivery(contentText(content) ?? '') ?? []) : [])
+    if (isMeta === true) return known(isGrimoires(fieldsOf(row.origin)) ? (delivery(contentText(content) ?? '') ?? []) : [])
     return byOrigin(content, row.origin, row.promptSource === 'sdk')
   }
   if (type !== 'attachment') return { said: [], isKnown: false }

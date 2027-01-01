@@ -87,6 +87,8 @@ test('GRIM-869: the page gets what people and the lead wrote, and nothing else o
     queued('Mid-step in print mode.', { rowSource: 'local' }),
     // Kinds that no test chat had: what an editor puts beside the typed words, and the engine's own words in someone's place.
     user([{ type: 'text', text: `<ide_opened_file>${SECRET}</ide_opened_file>` }, { type: 'text', text: 'Is <b>this</b> right?' }, { type: 'text', text: `<system-reminder>\n${SECRET}\n</system-reminder>\n` }]),
+    user(`<system-reminder>${SECRET}</system-reminder>\nAnd <b>this</b>?\n<ide_selection>${SECRET}</ide_selection><system-reminder>${SECRET}</system-reminder>`),
+    user('[voice] Heard: "Not so."', { origin: { kind: 'peer', name: 'grimoire' }, isMeta: true }),
     user(`<bash-stdout>${SECRET}</bash-stdout>`, { promptSource: 'sdk' }),
     user('<command-name>/tide</command-name>', { promptSource: 'sdk' }),
     queued(SECRET, { ...HUMAN, commandMode: 'bash' }),
@@ -108,6 +110,7 @@ test('GRIM-869: the page gets what people and the lead wrote, and nothing else o
     ['owner', 'From print mode.'],
     ['owner', 'Mid-step in print mode.'],
     ['owner', 'Is <b>this</b> right?'],
+    ['owner', 'And <b>this</b>?'],
     ['owner', '/tide'],
     ['brigade', 'Voice: the microphone was muted.'],
     ['brigade', "The lead's provider answered with an error."],
@@ -334,11 +337,10 @@ test('GRIM-869: what was read leaves memory 5 minutes after the last ask', async
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const talk = open(t);
   const { mark } = (await read(talk)).messages[0]!;
-  const minutes = (n: number) => t.mock.timers.tick(n * 60_000);
-  minutes(4);
+  t.mock.timers.tick(4 * 60_000);
   await read(talk);
-  minutes(4);
+  t.mock.timers.tick(5 * 60_000 - 1);
   assert.equal(talk.textOf(LEAD, mark), 'One.', 'the second ask began the time again');
-  minutes(1);
+  t.mock.timers.tick(1);
   assert.equal(talk.textOf(LEAD, mark), undefined);
 });

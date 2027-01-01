@@ -3056,7 +3056,7 @@ test('GRIM-869: when older messages cannot be read, Show older stays and the pag
   let isBroken = true;
   const { root, press, passed, seen, find, page } = await withLeadChat(({ before, after }) => (
     before === undefined ? { messages: after === undefined ? [told('b', 'Two.')] : [], hasOlder: true }
-    : isBroken ? { messages: [], hasOlder: false, isLost: true } : { messages: [told('a', 'One.')], hasOlder: false }));
+    : isBroken ? { messages: [], hasOlder: false, isLost: true } : { messages: [told('a', 'One.')], hasOlder: false, isLost: true }));
   await press('Chat with the lead');
   await press('Show older');
   await passed(50);
@@ -3066,6 +3066,8 @@ test('GRIM-869: when older messages cannot be read, Show older stays and the pag
   assert.doesNotMatch(seen(), /can't be read/);
   await press('Show older');
   assert.deepEqual([shownOf(root)(), find('Show older')], [['One.', 'Two.'], undefined]);
+  await passed(50);
+  assert.match(page.getElementById('live').textContent, /1 older message$/, 'they came, whatever the newest row is');
 });
 
 // Holds brigade-panel C253.
@@ -4484,7 +4486,7 @@ test("GRIM-869: in Chrome the lead's chat opens at its newest message, and Show 
     await until(() => rows().length === 30);
     await rest();
     // At 300 px the button makes the bar's second line fold.
-    const isSameBar = innerWidth < 420 ? 'folds' : Math.abs(bar.offsetHeight - height) <= 1;
+    const isSameBar = innerWidth < 420 ? 'not measured' : Math.abs(bar.offsetHeight - height) <= 1;
     const box = document.querySelector('.chat-view') ?? document.scrollingElement!;
     const isAtEnd = box.scrollHeight - box.clientHeight - box.scrollTop < 8;
     box.scrollTop = 0;
@@ -4496,7 +4498,7 @@ test("GRIM-869: in Chrome the lead's chat opens at its newest message, and Show 
     await rest();
     return { isSameBar, isAtEnd, isKept: Math.abs(top.getBoundingClientRect().top - before) <= 1, isOver: document.scrollingElement!.scrollWidth > innerWidth };
   });
-  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { isSameBar: width < 420 ? 'folds' : true, isAtEnd: true, isKept: true, isOver: false }])));
+  assert.deepEqual(measured, Object.fromEntries(widths.map(width => [width, { isSameBar: width < 420 ? 'not measured' : true, isAtEnd: true, isKept: true, isOver: false }])));
 });
 
 // --- the panel's motion and its scroll bar (GRIM-586, X6 and F7a): each needs a real layout ---

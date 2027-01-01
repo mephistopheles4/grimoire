@@ -293,7 +293,7 @@
           ...((isNewest || isOlder) && !isUnread && { hasOlder: data.hasOlder }),
         });
       } else its.isLost = true;
-      if (isOlder && !isMore) speak(data && !data.isLost ? `${data.messages.length} older messages` : LEAD_UNREAD);
+      if (isOlder && !isMore) speak(data && !(data.isLost && data.messages.length === 0) ? counted(data.messages.length, 'older message') : LEAD_UNREAD);
       render();
       if (isMore || its.wantsOlder) followLead();
       else leadTimer = setTimeout(followLead, AGAIN);
