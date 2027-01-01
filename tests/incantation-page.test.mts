@@ -260,7 +260,7 @@ const STATES: State[] = [
   [{ state: 'guard', guard: GUARD }, typed => `Voice can’t start yet${GUARD}Do the install in a terminal, not in this chat. Incantation’s README has the commands. Then type ${typed} here again.`],
   [{ state: 'guard', guard: 'guard: the check took too long. See README step 1.' }, typed => `Voice can’t start yetguard: the check took too long. See README step 1.See Incantation’s README, step 1. Then type ${typed} here again.`],
   [{ state: 'elsewhere' }, () => 'Voice is on in another chat or app. Stop it there first.Say “that’s all” to it, or press Stop voice if it has a page like this one. If its mic is muted, unmute it there before you speak.Check again'],
-  [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.RemoteWisp settingsStop voice'],
+  [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.RemoteWisp settingsStop voiceOpening the mic. NowLoading the voice. Still to come'],
   ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map((word): State => [on({ mic: mic(word) }), () => `${word[0].toUpperCase()}${word.slice(1)}The mic is openMute the micMute the voiceOpen in your browserRemoteWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`]),
   ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map((room): State => [on({ mic: { ...mic('muted'), room } }), () => `${room[0].toUpperCase()}${room.slice(1)}The mic is mutedUnmute the micMute the voiceOpen in your browserRemoteWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`]),
   [on({ mic: mic('muted', 'muted') }), () => `ListeningThe mic is muted. The voice is mutedUnmute the micUnmute the voiceOpen in your browserRemoteWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`],
@@ -663,6 +663,117 @@ async function openInBrowser(view: any, options: Partial<Parameters<typeof openD
 }
 const listening = (more = {}) => on({ heard: '', ...more });
 
+// --- the steps of a start (incantation C199, C200) ---
+
+const startAt = (step: string, more = {}) => ({ state: 'ready', start: { step, at: 1, ...more } });
+const NOT_OPEN = 'Starting voiceThe mic is not open yet.';
+const SILENT_CHAT = 'The chat did not answer. Its window may be closed, or the computer asleep. Open the chat on the computer, then start again.';
+/** What stands in the rows, a start from a press. */
+const stepsOf = (root: any) => (root.querySelector('.start-steps')?.querySelectorAll('li') ?? []).map((one: any) => one.textContent);
+
+// Holds incantation C199.
+test('GRIM-877: after a press the page shows each step of the start in place of the button, and says each once', async () => {
+  const { app, server, press, passed, seen, root, page } = await openInBrowser({ state: 'ready' });
+  const live = page.getElementById('live');
+  const said: string[] = [];
+  const shows = async (view: object) => {
+    live.textContent = '';
+    server.view = view;
+    await passed(600);
+    if (live.textContent) said.push(live.textContent);
+  };
+  await passed(520);
+  app.tools.voice_start = () => {
+    server.view = startAt('asked');
+    return { data: {} };
+  };
+  await press('Start listening');
+  assert.match(seen(), new RegExp(`^${NOT_OPEN}Reaching the chat\\. NowGetting the chat ready\\. Still to comeOpening the mic\\. Still to comeLoading the voice\\. Still to come`));
+  assert.doesNotMatch(seen(), /Start listening|was asked/);
+  await passed(60);
+  assert.equal(live.textContent, 'Reaching the chat');
+  await shows(startAt('busy'));
+  assert.deepEqual(stepsOf(root).slice(0, 2), ['Reaching the chat. Done', 'Getting the chat ready. NowThe chat is busy with other work. It starts voice when that is done.']);
+  await shows(startAt('busy'));
+  await shows(startAt('taken'));
+  assert.equal(stepsOf(root)[1], 'Getting the chat ready. Now');
+  await shows(startAt('asking'));
+  assert.equal(stepsOf(root)[1], 'Getting the chat ready. NowThe chat asks for an OK. Answer it in the chat.');
+  await shows(startAt('taken'));
+  await shows(startAt('starting'));
+  assert.deepEqual(stepsOf(root), ['Reaching the chat. Done', 'Getting the chat ready. Done', 'Opening the mic. Now', 'Loading the voice. Still to come']);
+  await shows(listening({ starting: true }));
+  assert.deepEqual(stepsOf(root), ['Reaching the chat. Done', 'Getting the chat ready. Done', 'Opening the mic. Done', 'Loading the voice. Now']);
+  assert.match(seen(), /^Voice is startingThe mic is open/);
+  await shows(listening({ starting: true }));
+  await shows(listening());
+  assert.deepEqual(stepsOf(root), []);
+  assert.deepEqual(said, ['The chat is busy with other work. It starts voice when that is done.', 'Getting the chat ready', 'The chat asks for an OK. Answer it in the chat.', 'Opening the mic', 'Loading the voice']);
+});
+
+// Holds incantation C199.
+test('GRIM-877: a start that ended says why at the step it reached, and Start listening asks again', async () => {
+  const ends = [
+    ['silent', {}, 'Voice did not start', 0, SILENT_CHAT],
+    ['failed', {}, 'Voice did not start', 1, 'The chat did not start voice. Look in the chat for the reason, then start again.'],
+    ['failed', { isOpening: true }, 'Voice did not start', 2, 'The chat did not start voice. Look in the chat for the reason, then start again.'],
+    ['lost', {}, 'Voice may still start', 1, 'The chat’s connection was lost. Voice may still start, and this page will show it.'],
+  ] as const;
+  for (const [step, more, title, at, why] of ends) {
+    const { server, app, seen, root, page, passed, press, callsOf } = await openInBrowser(startAt(step, more));
+    await passed(600);
+    assert.equal(page.getElementById('live').textContent, why, `${step} is said`);
+    assert.ok(seen().startsWith(`${title}The mic is not open.`), step);
+    assert.ok(stepsOf(root)[at].endsWith(`. Stopped here${why}`), `${step}: ${stepsOf(root)[at]}`);
+    app.tools.voice_start = () => {
+      server.view = { ...startAt('asked'), start: { step: 'asked', at: 2 } };
+      return { data: {} };
+    };
+    await press('Start listening');
+    assert.equal(callsOf('voice_start').length, 1);
+    assert.ok(seen().startsWith(NOT_OPEN));
+  }
+});
+
+// Holds incantation C199.
+test('GRIM-877: another page hears of a press by its open call, and of a chat that answers late', async () => {
+  const { server, seen, passed, root } = await openInBrowser({ state: 'ready' });
+  const hears = async (view: object) => {
+    server.view = view;
+    server.waiting.shift()!({ data: { isOn: false, isStarting: true } });
+    await settle();
+  };
+  await server.hear(false);
+  await passed(1100);
+  await hears(startAt('silent'));
+  assert.match(seen(), /^Voice did not start/);
+  await passed(1100);
+  await hears(startAt('taken'));
+  assert.ok(seen().startsWith(NOT_OPEN));
+  assert.equal(stepsOf(root)[1], 'Getting the chat ready. Now');
+});
+
+// Holds incantation C199.
+test('GRIM-877: the app offers its chats again while the one pressed for is busy', async () => {
+  const { server, passed, root } = await openApp({ ...appReady([HARBOUR, TIDES]), ...startAt('asked') });
+  await passed(1000);
+  const buttons = () => root.querySelectorAll('.chat-start').length;
+  assert.equal(buttons(), 0);
+  server.view = { ...appReady([HARBOUR, TIDES]), ...startAt('busy') };
+  await passed(600);
+  assert.equal(buttons(), 2);
+});
+
+// Holds incantation C200.
+test('GRIM-877: while the voice loads a page that saw no press shows the last two steps, in every app', async () => {
+  const LOADS = ['Opening the mic. Done', 'Loading the voice. Now'];
+  assert.deepEqual(stepsOf((await openInBrowser(listening({ starting: true }))).root), LOADS);
+  for (const app of ['codex', 'antigravity']) {
+    const opened = await openPage({ state: 'starting', mic: mic(), heard: '', said: [], missed: [], notices: [] }, { app });
+    assert.deepEqual(stepsOf(opened.root), LOADS, app);
+  }
+});
+
 // --- the page as an app that the browser installs (incantation C173) ---
 
 const APP_KEY = 'k'.repeat(43);
@@ -807,7 +918,7 @@ test('incantation C175: with no chat known, Start listening on a joined phone op
   await passed(1000);
   await press('Start listening');
   assert.deepEqual(sentOf(sent), []);
-  assert.match(seen(), /Start voice in a chatVoice starts on the computer, for everyone in the room\. Its mic stays open until someone stops voice\. What it hears goes into the chat you pick.*harbour · working nowStart listeningUntitled chattidesStart listening.*Codex and Antigravity chats start voice in their own page\.Wisp settings/);
+  assert.match(seen(), /Start voice in a chatVoice starts on the computer, for everyone in the room, and this phone’s mic opens with it\. They stay open until someone stops voice\. What they hear goes into the chat you pick.*harbour · working nowStart listeningUntitled chattidesStart listening.*Codex and Antigravity chats start voice in their own page\.Wisp settings/);
   assert.ok(find('Remote'));
   await passed(1000);
   await press('Start listening');
@@ -1317,19 +1428,22 @@ const phoneAnswer = (path: string, { tool }: { tool?: string }) =>
   path === '/join' ? { key: 'k'.repeat(22), person: 'Guest 1', phone: 'Phone 1', isGuest: true } : { data: tool === 'voice_multiplayer' ? PHONE_ROOM : on() };
 
 // Holds incantation C168.
-test('GRIM-846: in Chrome a phone that cannot open its mic says so, and the mic\'s button opens the sheet that says why', NEEDS_CHROME, async () => {
+test('GRIM-846: in Chrome a phone that cannot open its mic opens its page with no popup, and a press on the mic says why in one, inside the screen', NEEDS_CHROME, async () => {
   assert.ok(chrome, 'the runner has a Chrome');
   const seen = await inPhone(chrome, phoneVoicePage(DEPS).html, phoneAnswer, async ({ until, press }) => {
     await until(() => document.querySelector('form.join'));
     press('Join');
-    const sheet = () => document.getElementById('phone-pop')!;
-    await until(() => document.querySelector('#page.on') && sheet()?.matches(':popover-open') && sheet().textContent!.includes('could not open its mic'));
-    sheet().hidePopover();
+    await until(() => document.querySelector('#page.on .mute-mic:not([aria-disabled])'));
     const line = document.querySelector('.band .row')!.textContent;
+    const opened = () => [...document.querySelectorAll(':popover-open')].map(node => node.id);
+    const before = opened();
     press("Use this phone's mic");
-    return { line, isOpen: sheet().matches(':popover-open'), says: sheet().textContent!.includes('could not open its mic') };
+    const pop = document.getElementById('phone-pop')!;
+    await until(() => pop.matches(':popover-open'));
+    const at = pop.getBoundingClientRect();
+    return { line, before, after: opened(), says: pop.textContent!.includes('could not open its mic. Allow the mic for this page'), isInside: at.left >= 0 && at.right <= innerWidth && at.top >= 0 && at.bottom <= innerHeight };
   });
-  assert.deepEqual(seen, { line: "ListeningThis phone's mic is off", isOpen: true, says: true });
+  assert.deepEqual(seen, { line: "ListeningMic off: it did not open", before: [], after: ['phone-pop'], says: true, isInside: true });
 });
 
 // --- multiplayer voice on the PC's page (docs/spec/incantation/03-modules.md) ---
@@ -2103,6 +2217,7 @@ async function openOnPhone(hash: string, view: object = { state: 'ready' }, answ
   const address = { hash, pathname: '/voice', search: '', host: '192.168.1.23:47613', origin: 'https://192.168.1.23:47613' };
   const around = (window: any) => Object.assign(window, {
     localStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: unknown) => kept.set(name, value), removeItem: (name: string) => kept.delete(name) },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     location: address,
     history: { replaceState: (_: unknown, __: unknown, path: string) => { address.hash = ''; sent.push({ replaced: path }); } },
     AbortSignal: { timeout: () => undefined },
@@ -2164,12 +2279,13 @@ test('GRIM-724: the voice page\'s code field shows only once the link\'s code is
   assert.deepEqual(sent.filter(one => one.path === '/join').map(one => one.body.code), ['ABCD-EFGH', 'JKLM-NPQR']);
 });
 
-test('a joined phone shows who hosts the session, from its view', async () => {
-  const { page, field, submit } = await openOnPhone('#join=ABCD-EFGH', { state: 'ready', host: 'Ali' });
+test('a joined phone shows who hosts the session in its settings, from its view', async () => {
+  const { page, field, submit, press } = await openOnPhone('#join=ABCD-EFGH', { state: 'ready', host: 'Ali' });
   field('join-person').value = 'Maya';
   await submit();
   await settle();
-  assert.match(page.body.textContent, /Hosted by Ali/);
+  await press('Wisp settings');
+  assert.match(page.getElementById('phone-settings').textContent, /Hosted by Ali/);
 });
 
 // Holds incantation C113.
@@ -2243,18 +2359,23 @@ type FakeRoom = {
   held: ((value?: unknown) => void)[]; failsOnce?: string;
 };
 /** What the page did with the made-up mic, and with the sound it plays. */
-type FakeMic = { asked: any[]; stopped: number; log: string[]; heard?: any; open: Set<unknown>; answer?: Promise<unknown> };
+type FakeMic = { allowed: boolean; allowing?: Promise<unknown>; asked: any[]; stopped: number; log: string[]; heard?: any; open: Set<unknown>; answer?: Promise<unknown> };
 type FakeAudio = {
   contexts: any[]; modules: string[]; sources: any[]; gains: any[]; closed: number; resumed: number; resumes: boolean | 'reject' | Promise<unknown>; skew: number; worklet?: any;
 };
-type MicOptions = { guest?: boolean; answers?: Record<string, any>; joined?: boolean; isUnjoined?: boolean; applied?: (asked: any) => unknown; around?: (window: any) => void };
+type MicOptions = { guest?: boolean; answers?: Record<string, any>; joined?: boolean; isUnjoined?: boolean; applied?: (asked: any) => unknown; around?: (window: any) => void; had?: string; hadAgo?: number; allowed?: boolean; suspended?: boolean; hidden?: boolean };
 
 /**
  * The phone's page, joined, with a made-up mic, audio graph and socket around it: no sound is made or
  * heard. `guest` joins it as a guest; `answers` gives the call's answer for a tool; `joined: false` opens it at Join.
+ * `had` is the room's mark of the mic this tab had open before a reload, `hadAgo` ms ago, and `allowed` whether the browser opens the mic without asking.
+ * `suspended` is a browser that runs no sound without a press, and `hidden` opens the page behind another.
  * `isUnjoined` opens it with a key the computer refuses. `applied` gives the echo canceller the browser says it applied, for what it was asked.
  */
-async function openWithMic({ guest = false, answers = {}, joined = true, isUnjoined = false, applied = asked => asked, around: more = () => {} }: MicOptions = {}) {
+/** Voice is on, as a phone that holds no mic sees it. The page writes in the answer it gets, so each look has a new one. */
+const voiceOn = (): any => ({ state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] });
+
+async function openWithMic({ guest = false, answers = {}, joined = true, isUnjoined = false, applied = asked => asked, around: more = () => {}, had, allowed = false, suspended = false, hidden = false, hadAgo = 0 }: MicOptions = {}) {
   const sent: any[] = [];
   // The computer: its room's mark, whether it can be reached, whether it knows this phone, and calls it holds back.
   const server: FakeRoom = { mark: 'room.voice', isDown: false, isUnjoined, holds: undefined, fails: [], hangs: [], open: 0, most: 0, held: [] };
@@ -2267,8 +2388,10 @@ async function openWithMic({ guest = false, answers = {}, joined = true, isUnjoi
   const kept = new Map<string, any>([...(joined ? [['key', 'k'.repeat(22)] as const] : []), ...(guest ? [['guest', 'yes'] as const] : [])]);
   // `log` holds each ask and each stop in order, and `heard` the stream the page last listened to.
   // `open` holds each mic still open, and an ask is answered once `answer` is in.
-  const mic: FakeMic = { asked: [], stopped: 0, log: [], heard: undefined, open: new Set(), answer: undefined };
-  const audio: FakeAudio = { contexts: [], modules: [], sources: [], gains: [], closed: 0, resumed: 0, resumes: true, skew: 0 };
+  const mic: FakeMic = { asked: [], stopped: 0, log: [], heard: undefined, open: new Set(), answer: undefined, allowed };
+  // The time at which the stand-in page's clock starts.
+  const tab = new Map<string, any>(had === undefined ? [] : [['mic', `${Date.parse('2026-12-03T14:20:00Z') - hadAgo} ${had}`]]);
+  const audio: FakeAudio = { contexts: [], modules: [], sources: [], gains: [], closed: 0, resumed: 0, resumes: !suspended, skew: 0 };
   const sockets: any[] = [];
   class FakeSocket {
     static OPEN = 1;
@@ -2294,7 +2417,7 @@ async function openWithMic({ guest = false, answers = {}, joined = true, isUnjoi
       audio.contexts.push(this);
       this.destination = { node: 'speaker' };
       this.audioWorklet = { addModule: async (path: string) => audio.modules.push(path) };
-      this.state = 'running';
+      this.state = suspended ? 'suspended' : 'running';
     }
     /** Runs again when `audio.resumes` is true, as a context that only paused does; with `false` it stays as it is, and with `'reject'` it throws, as Android may on a lost device. */
     async resume() {
@@ -2359,10 +2482,11 @@ async function openWithMic({ guest = false, answers = {}, joined = true, isUnjoi
   const around = (window: any) => more(Object.assign(window, {
     addEventListener: listening(window),
     localStorage: { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: unknown) => kept.set(name, value), removeItem: (name: string) => kept.delete(name) },
+    sessionStorage: { getItem: (name: string) => tab.get(name) ?? null, setItem: (name: string, value: unknown) => tab.set(name, value), removeItem: (name: string) => tab.delete(name) },
     location: { hash: '', pathname: '/voice', search: '', host: '192.168.1.23:47613', reload: () => void loads.again++ },
     history: { replaceState() {} },
     AbortSignal: { timeout: () => undefined },
-    navigator: { platform: 'Linux', wakeLock: { request: async (type: string) => { const lock = { type, released: false, release: async () => void (lock.released = true) }; locks.push(lock); return lock; } }, mediaDevices: { getUserMedia: async (constraints: any) => {
+    navigator: { platform: 'Linux', permissions: { query: async () => { await mic.allowing; return { state: mic.allowed ? 'granted' : 'prompt' }; } }, wakeLock: { request: async (type: string) => { const lock = { type, released: false, release: async () => void (lock.released = true) }; locks.push(lock); return lock; } }, mediaDevices: { getUserMedia: async (constraints: any) => {
       const one = mic.asked.push(constraints);
       mic.log.push(`ask ${constraints.audio.echoCancellation}`);
       mic.open.add(one);
@@ -2394,24 +2518,32 @@ async function openWithMic({ guest = false, answers = {}, joined = true, isUnjoi
         }
         if (server.isUnjoined || (server.knows && path !== '/join' && headers['X-Grimoire-Phone'] !== server.knows)) return { status: 401, ok: false, json: async () => ({}) };
         if (server.isOff) return { status: 403, ok: false, json: async () => ({}) };
-        const given = path === '/join' ? answers.join ?? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : path === '/ticket' ? { ticket: 't'.repeat(43), mark: server.mark } : answers[asked.tool] ?? (asked.tool === 'phone_take' ? { data: { person: asked.inputs?.person ?? 'Guest 1', isGuest: !asked.inputs?.person && guest } } : { data: { state: 'ready' } });
+        const given = path === '/join' ? answers.join ?? { key: 'k'.repeat(22), person: 'Maya', phone: 'Pixel', isGuest: false } : path === '/ticket' ? { ticket: 't'.repeat(43), mark: server.mark } : answers[asked.tool] ?? (asked.tool === 'phone_take' ? { data: { person: asked.inputs?.person ?? 'Guest 1', isGuest: !asked.inputs?.person && guest } } : { data: voiceOn() });
         return { status: 200, ok: true, json: async () => given };
       } finally {
         server.open--;
       }
     },
   }));
-  const opened = await openDocument({ script: scriptOf(phoneVoicePage(DEPS).html), roots: ['page', 'live', 'creature'], data: { 'page-key': '' }, tools: {}, around, hasForms: true });
+  const opened = await openDocument({ script: scriptOf(phoneVoicePage(DEPS).html), roots: ['page', 'live', 'creature'], data: { 'page-key': '' }, tools: {}, around, hasForms: true, isHidden: hidden });
   await settle();
   const button = (label: string) => opened.page.body.all().find((node: any) => node.tag === 'button' && node.textContent === label && !node.closest('[hidden]'));
   const click = async (label: string) => {
-    const node = button(label);
-    assert.ok(node, `no "${label}" shown`);
-    for (const act of node.listeners.get('click')) act({});
+    await opened.press(label);
     for (let i = 0; i < 4; i++) await settle();
   };
-  // Revision 16: the phone's own controls are in its popover.
-  const bar = () => opened.page.getElementById('phone-pop');
+  /** The button of this phone's mic, there while none is open. */
+  const micButton = () => opened.page.body.all().find((node: any) => node.tag === 'button' && node.getAttribute('aria-label') === "Use this phone's mic");
+  /** What the phone's popup says, or undefined while it is closed. */
+  const popup = (): string | undefined => {
+    const pop = opened.page.getElementById('phone-pop');
+    return pop.matches(':popover-open') ? pop.textContent : undefined;
+  };
+  /** Opens Wisp settings and hands back this phone's part of them. */
+  const settings = async () => {
+    if (!opened.page.getElementById('wisp-settings').matches(':popover-open')) await opened.press('Wisp settings');
+    return opened.page.getElementById('phone-settings');
+  };
   const calls = (tool: string) => sent.filter(one => one.path === '/call' && one.body.tool === tool);
   const join = async () => {
     const form = opened.page.body.all().find((node: any) => node.tag === 'form');
@@ -2444,10 +2576,12 @@ async function openWithMic({ guest = false, answers = {}, joined = true, isUnjoi
     for (const act of stored) act({ key: 'key' });
     await settle();
   };
+  /** The mark of the room in which the page keeps that its mic is open. */
+  const keptMic = () => tab.get('mic')?.split(' ')[1];
   const tickets = () => sent.filter(one => one.path === '/ticket').length;
   /** A frame from the phone's mic, as the worklet posts one. */
   const frame = () => audio.worklet.port.onmessage({ data: new ArrayBuffer(4) });
-  return { ...opened, sent, kept, mic, audio, sockets, button, click, bar, calls, join, comeBack, server, locks, drop, backOnline, joinElsewhere, loads, tickets, frame };
+  return { ...opened, sent, kept, keptMic, mic, audio, sockets, button, click, micButton, settings, popup, calls, join, comeBack, server, locks, drop, backOnline, joinElsewhere, loads, tickets, frame };
 }
 
 /** The worklet of /worklet.js, run at `rate` with the frames it posts kept. */
@@ -2489,11 +2623,10 @@ const lineDown = (line: number, wav: string) => {
   return bytes.buffer;
 };
 
-test('S8.1, claim 6: the mic opens on the press of Use this phone alone, with the echo canceller, and its frames go up the socket', async () => {
+test('S8.1, claim 6: the mic opens on the press of its button alone, with the echo canceller, and its frames go up the socket', async () => {
   const page = await openWithMic();
   assert.equal(page.mic.asked.length, 0, 'no mic before the press');
-  assert.match(page.bar().textContent, /sends it to its AI provider/, 'the phone says where its words go');
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   assert.equal(page.mic.asked.length, 1);
   assert.deepEqual({ ...page.mic.asked[0].audio }, { echoCancellation: 'all', noiseSuppression: true, autoGainControl: true, channelCount: 1 });
   assert.deepEqual(page.audio.modules, ['/worklet.js']);
@@ -2502,8 +2635,8 @@ test('S8.1, claim 6: the mic opens on the press of Use this phone alone, with th
   assert.equal(socket.url, 'wss://192.168.1.23:47613/socket');
   assert.deepEqual([...socket.protocols], ['t'.repeat(43)], 'the ticket goes as the protocol, not in the address');
   assert.equal(page.calls('phone_take').length, 1);
-  assert.equal(page.button('Use this phone'), undefined, 'the phone holds the mic, so its press is gone');
-  assert.match(page.bar().textContent, /This phone's mic is on\./, 'and it says so');
+  assert.equal(page.micButton(), undefined, 'the phone holds the mic, so its press is gone');
+  assert.match(page.seen(), /The mic is open/, 'and it says so');
   const frame = new Int16Array([1200, -1200]).buffer;
   page.audio.worklet.port.onmessage({ data: frame });
   assert.equal(socket.sent.at(-1), frame);
@@ -2514,11 +2647,11 @@ test('S8.1, claim 6: Join takes the mic at once, in the sound its own press made
   assert.equal(page.mic.asked.length, 0, 'no mic before Join');
   await page.join();
   assert.equal(page.sent.find(one => one.path === '/join').body.code, 'ABCD-EFGH');
-  assert.equal(page.mic.asked.length, 1, 'the mic opened with no press of Use this phone');
+  assert.equal(page.mic.asked.length, 1, 'the mic opened with no press of its button');
   assert.equal(page.audio.contexts.length, 1, 'the sound made in the press of Join is the one used');
   assert.equal(page.calls('phone_take').length, 1);
-  assert.equal(page.button('Use this phone'), undefined, 'the phone holds the mic');
-  assert.match(page.bar().textContent, /This phone's mic is on\./, 'and it says so');
+  assert.equal(page.micButton(), undefined, 'the phone holds the mic');
+  assert.match(page.seen(), /The mic is open/, 'and it says so');
   const frame = new Int16Array([1200, -1200]).buffer;
   page.audio.worklet.port.onmessage({ data: frame });
   assert.equal(page.sockets[0].sent.at(-1), frame);
@@ -2538,7 +2671,7 @@ test('the mic is asked to cancel all the speakers play, and again for the usual 
     ['the far side of a call alone', (asked: any) => (asked === 'all' ? 'remote-only' : asked), ['ask all', 'stop', 'ask true']],
   ] satisfies [string, ((asked: any) => unknown) | BooleanConstructor, string[]][]) {
     const page = await openWithMic({ applied });
-    await page.click('Use this phone');
+    await page.click("Use this phone's mic");
     assert.deepEqual(page.mic.log, wanted, `${says}: the first mic is let go before the second opens`);
     assert.equal(`ask ${page.mic.heard!.of}`, wanted.at(-1), `${says}: the page listens to the mic it opened last`);
     assert.equal(page.sockets.length, 1, says);
@@ -2550,7 +2683,7 @@ test('S8.3: the phone\'s mute is its own: it sends silence, and the computer is 
   // The computer's own mute is the computer's: the phone shows its own.
   const on = { data: { state: 'on', mic: { word: 'muted', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   const page = await openWithMic({ answers: { voice_view: on } });
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   await page.passed(3000);
   assert.ok(page.find('Mute the mic'), 'the computer\'s mute is not shown as this phone\'s');
   await page.press('Mute the mic');
@@ -2587,9 +2720,9 @@ test('GRIM-846: a phone says how its own mic is, and never that it is open while
     await page.passed(3000);
     return page.seen();
   };
-  assert.match(await told('muted', { isMine: false }), /^ListeningThis phone's mic is offUse this phone's mic/, 'none is open, with the computer muted');
-  assert.match(await told('listening', { isMine: false }), /^ListeningThis phone's mic is off/, 'nor with the computer\'s mic open');
-  await page.click('Use this phone');
+  assert.match(await told('muted', { isMine: false }), /^ListeningThis phone's mic and sound are offUse this phone's mic/, 'none is open, with the computer muted');
+  assert.match(await told('listening', { isMine: false }), /^ListeningThis phone's mic and sound are off/, 'nor with the computer\'s mic open');
+  await page.click("Use this phone's mic");
   assert.match(await told('listening', { isMine: true }), /^ListeningThe mic is openMute the mic/);
   assert.match(await told('muted', { isMine: true }), /^ListeningThe mic is openMute the mic/, 'the computer\'s mute is not the phone\'s');
   await page.press('Mute the mic');
@@ -2599,9 +2732,11 @@ test('GRIM-846: a phone says how its own mic is, and never that it is open while
   }
   await page.press('Unmute the mic');
   assert.match(await told('listening', { isMine: true }), /^ListeningThe mic is openMute the mic/);
-  for (const act of page.page.getElementById('phone-sound').listeners.get('click')) act({});
+  await page.settings();
+  const sound = () => page.page.getElementById('phone-sound').onclick({});
+  sound();
   assert.match(page.seen(), /The mic is muted/, 'Sound off mutes the mic, and the line says so before the next look');
-  for (const act of page.page.getElementById('phone-sound').listeners.get('click')) act({});
+  sound();
   await told('listening', { isMine: true });
   page.server.isDown = true;
   await page.drop();
@@ -2613,7 +2748,7 @@ test('GRIM-846: a phone says how its own mic is, and never that it is open while
 });
 
 // Holds incantation C168.
-test('GRIM-846: a phone with no mic open says so while voice starts and while the computer gives no answer, and the button still opens its sheet', async () => {
+test('GRIM-846: a phone with no mic open says so while voice starts and while the computer gives no answer, and the button is still there to press', async () => {
   const on = { data: { state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] } as any };
   const page = await openWithMic({ answers: { voice_view: on } });
   await page.passed(3000);
@@ -2630,7 +2765,7 @@ test('GRIM-327, S8.3: a joined page\'s Mute the voice is its own speaker: it pla
   // The owner, testing as a guest: "It's supposed to mute the speaker, not you."
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   const page = await openWithMic({ answers: { voice_view: on } });
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   const [socket] = page.sockets;
   socket.onmessage({ data: lineDown(6, 'RIFF') });
   await settle();
@@ -2660,7 +2795,7 @@ test('GRIM-327: on a joined page the creature sleeps when the speaker is muted, 
   // The owner: "when I mute the speaker, I cannot hear you or anyone else, so I think it's valid to go into sleeping mode."
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   const page = await openWithMic({ answers: { voice_view: on } });
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   const look = () => page.page.getElementById('creature').getAttribute('data-look');
   await page.passed(3000);
   assert.equal(look(), 'listening');
@@ -2680,7 +2815,7 @@ test('GRIM-327: muting a joined page\'s speaker mutes its mic too, and unmuting 
   // The owner: "when we mute the speaker, we should automatically mute the mic too? Discord does that."
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   const page = await openWithMic({ answers: { voice_view: on } });
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   const sent = () => {
     page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
     return [...new Int16Array(page.sockets.at(-1).sent.at(-1))];
@@ -2713,7 +2848,7 @@ test('GRIM-327: muting a joined page\'s speaker mutes its mic too, and unmuting 
 
 test('GRIM-327: a context the device paused is resumed, and the mic goes on up the same socket', async () => {
   const page = await openWithMic();
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   const [ctx] = page.audio.contexts;
   ctx.fail();
   for (let i = 0; i < 4; i++) await settle();
@@ -2726,10 +2861,10 @@ test('GRIM-327: a context the device paused is resumed, and the mic goes on up t
 });
 
 // Holds incantation C120.
-test('GRIM-327: a context the audio device dropped is made again with the mic, the frames go on up the same socket, and the page says so', async () => {
+test('GRIM-327: a context the audio device dropped is made again with the mic, and the frames go on up the same socket', async () => {
   // Seen on a Pixel: "The AudioContext encountered an error from the audio device", the context suspended, and no frame went up.
   const page = await openWithMic();
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   const [socket] = page.sockets;
   const [dropped] = page.audio.contexts;
   const first = page.audio.worklet;
@@ -2745,8 +2880,7 @@ test('GRIM-327: a context the audio device dropped is made again with the mic, t
   assert.equal(page.calls('phone_take').length, 1);
   page.audio.worklet.port.onmessage({ data: new Int16Array([1200, -1200]).buffer });
   assert.deepEqual([...new Int16Array(socket.sent.at(-1))], [1200, -1200]);
-  assert.match(page.bar().textContent, /This phone's sound stopped, so it started it again\./);
-  assert.match(page.bar().textContent, /This phone's mic is on\./);
+  assert.match(page.seen(), /The mic is open/);
   // A drop more than 10 seconds later is mended again.
   page.audio.skew += 10_001;
   page.audio.contexts[1].fail();
@@ -2757,15 +2891,20 @@ test('GRIM-327: a context the audio device dropped is made again with the mic, t
   page.audio.contexts[2].fail();
   for (let i = 0; i < 6; i++) await settle();
   assert.equal(page.audio.contexts.length, 3);
-  assert.match(page.bar().textContent, /This phone's sound stopped again\. Press Use this phone to try again\./);
-  assert.ok(page.button('Use this phone'));
+  assert.match(page.seen(), /Mic off: the sound stopped/);
+  assert.equal(page.popup(), undefined, 'no popup comes by itself');
+  assert.match((await page.settings()).textContent, /This phone's sound stopped\./);
+  await page.click("Use this phone's mic");
+  assert.match(page.seen(), /The mic is open/);
+  assert.equal(page.popup(), undefined, 'nor at a press that works');
+  assert.doesNotMatch((await page.settings()).textContent, /sound stopped/);
 });
 
 for (const waits of ['mic', 'sound']) {
   test(`GRIM-663: a phone dropped while its repair waits for its ${waits}, and pressed again, leaves no mic open once voice ends`, async () => {
     const page = await openWithMic();
     const rest = async () => { for (let i = 0; i < 8; i++) await settle(); };
-    await page.click('Use this phone');
+    await page.click("Use this phone's mic");
     let allow!: (value?: unknown) => void;
     const held = new Promise(done => (allow = () => done(true)));
     page.audio.resumes = 'reject';
@@ -2779,7 +2918,7 @@ for (const waits of ['mic', 'sound']) {
     await rest();
     if (waits === 'sound') assert.equal(page.mic.open.size, 0, 'the drop closes the mic of the repair');
     page.mic.answer = undefined;
-    await page.click('Use this phone');
+    await page.click("Use this phone's mic");
     allow();
     await rest();
     assert.deepEqual([...page.mic.open], [3], 'only the mic of the press is open');
@@ -2791,7 +2930,7 @@ for (const waits of ['mic', 'sound']) {
 
 test('GRIM-327: a page that only listens gets a new sound when its own drops, with no mic', async () => {
   const page = await openWithMic();
-  await page.click('Listen');
+  await page.click('Unmute the voice');
   const sockets = page.sockets.length;
   page.audio.resumes = false;
   // A pause the page did not make, with no error, is mended too.
@@ -2808,7 +2947,7 @@ test('GRIM-327: a page that only listens gets a new sound when its own drops, wi
 
 test('claim 6: a line from the computer plays on the phone and is reported played; a stopped one is not; a bad one is reported failed', async () => {
   const page = await openWithMic();
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   const [socket] = page.sockets;
   socket.onmessage({ data: lineDown(7, 'RIFF') });
   await settle();
@@ -2830,7 +2969,7 @@ test('claim 6: a line from the computer plays on the phone and is reported playe
 // Holds incantation C17.
 test('GRIM-429 claim 15: a phone plays each line through its own gain, and a level from the computer ramps that line alone', async () => {
   const page = await openWithMic();
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   const [socket] = page.sockets;
   const before = page.audio.gains.length;
   socket.onmessage({ data: lineDown(7, 'RIFF') });
@@ -2847,16 +2986,15 @@ test('GRIM-429 claim 15: a phone plays each line through its own gain, and a lev
   assert.equal(page.audio.sources[0].stopped, true, 'and a stop still does');
 });
 
-test('S8.5, claim 7: voice ending at the PC closes the mic here and says why', async () => {
-  for (const [what, says] of [[{ ended: true }, /Voice ended at the PC\./]] satisfies [{ ended: boolean; }, RegExp][]) {
-    const page = await openWithMic();
-    await page.click('Use this phone');
-    page.sockets[0].onmessage({ data: JSON.stringify(what) });
-    assert.match(page.bar().textContent, says);
-    assert.equal(page.mic.stopped, 1, 'the phone\'s mic is closed');
-    assert.equal(page.sockets[0].closed, true);
-    assert.ok(page.button('Use this phone'));
-  }
+test('S8.5, claim 7: voice ending at the PC closes the mic here, and no popup comes', async () => {
+  const page = await openWithMic();
+  await page.click("Use this phone's mic");
+  page.sockets[0].onmessage({ data: JSON.stringify({ ended: true }) });
+  assert.match(page.seen(), /This phone's mic and sound are off/);
+  assert.equal(page.mic.stopped, 1, 'the phone\'s mic is closed');
+  assert.equal(page.sockets[0].closed, true);
+  assert.ok(page.micButton());
+  assert.equal(page.popup(), undefined);
 });
 
 const voiceDown = (speaker: number, samples: number[]) => {
@@ -2867,20 +3005,20 @@ const voiceDown = (speaker: number, samples: number[]) => {
   return bytes.buffer;
 };
 
-test('docs/spec/incantation/03-modules.md, S8.7.4: a page that opened with no press plays nothing and shows Listen, which opens /listen and no mic, and then plays the lines', async () => {
+test('docs/spec/incantation/03-modules.md, S8.7.4: a page that opened with no press plays nothing and shows its voice as off, and the press on it opens /listen and no mic, and then plays the lines', async () => {
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   const page = await openWithMic({ answers: { voice_view: on } });
   await page.passed(3000);
   assert.equal(page.audio.contexts.length, 0, 'no sound before a press');
   assert.equal(page.sockets.length, 0);
-  await page.click('Listen');
-  assert.equal(page.mic.asked.length, 0, 'Listen opens no mic');
+  await page.click('Unmute the voice');
+  assert.equal(page.mic.asked.length, 0, 'it opens no mic');
   assert.equal(page.audio.contexts.length, 1, 'the sound is made in the press');
   const [socket] = page.sockets;
   assert.equal(socket.url, 'wss://192.168.1.23:47613/listen');
   assert.equal(page.calls('phone_take').length, 0);
-  assert.equal(page.button('Listen'), undefined, 'hearing now, so its press is gone');
-  assert.ok(page.button('Use this phone'), 'and the mic is a press away');
+  assert.match(page.seen(), /This phone's mic is off.*Mute the voice/, 'hearing now, so the speaker shows as on');
+  assert.ok(page.micButton(), 'and the mic is a press away');
   socket.onmessage({ data: lineDown(7, 'RIFF') });
   await settle();
   assert.equal(page.audio.sources[0].started, true, 'a line plays');
@@ -2889,13 +3027,13 @@ test('docs/spec/incantation/03-modules.md, S8.7.4: a page that opened with no pr
   await page.press('Leave the room');
   for (let i = 0; i < 4; i++) await settle();
   assert.equal(socket.closed, true);
-  assert.ok(page.button('Listen'));
+  assert.ok(page.button('Join'));
 });
 
 // Holds incantation C38.
 test('docs/spec/incantation/03-modules.md, S8.7.2: each other speaker\'s voice plays here one frame after another, a speaker at a time, and a frame held over 200 ms is dropped', async () => {
   const page = await openWithMic();
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   const [socket] = page.sockets;
   const ctx = page.audio.contexts[0];
   ctx.currentTime = 10;
@@ -2918,13 +3056,17 @@ test('docs/spec/incantation/03-modules.md, S8.7.2: each other speaker\'s voice p
 // Holds incantation C38.
 test('docs/spec/incantation/03-modules.md, S8.7.5: with Sound off the phone plays nothing, lines or voices, keeps it, and asks nothing of the computer', async () => {
   const page = await openWithMic();
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   const [socket] = page.sockets;
+  const shown = await page.settings();
   const switchOf = () => page.page.getElementById('phone-sound');
   assert.equal(switchOf().getAttribute('aria-checked'), 'true', 'on by default');
-  assert.match(page.bar().textContent, /In the same room as another device\? Turn Sound off on one of them\./);
+  const brigade = shown.all().find((node: any) => node.tag === 'a');
+  assert.deepEqual([brigade.textContent, brigade.getAttribute('href')], ['Open Brigade', '/brigade']);
+  assert.match(shown.textContent, /sends it to its AI provider/);
+  assert.match(shown.textContent, /In the same room as another device\? Turn Sound off on one of them\./);
   const before = page.sent.length;
-  for (const act of switchOf().listeners.get('click')) act({});
+  switchOf().onclick({});
   assert.equal(switchOf().getAttribute('aria-checked'), 'false');
   assert.equal(page.kept.get('sound'), 'off');
   assert.equal(page.sent.length, before, 'nothing asked of the computer');
@@ -2934,7 +3076,7 @@ test('docs/spec/incantation/03-modules.md, S8.7.5: with Sound off the phone play
   await settle();
   assert.equal(page.audio.sources.length, 0, 'nothing plays');
   assert.equal(socket.sent.length, sentBefore, 'and nothing is told of a line it did not play');
-  for (const act of switchOf().listeners.get('click')) act({});
+  switchOf().onclick({});
   assert.equal(page.kept.has('sound'), false);
   socket.onmessage({ data: lineDown(8, 'RIFF') });
   await settle();
@@ -2942,11 +3084,11 @@ test('docs/spec/incantation/03-modules.md, S8.7.5: with Sound off the phone play
 });
 
 test('docs/spec/incantation/03-modules.md, S8.3, S8.7.4: a seventh mic refused, or a phone the computer stopped hearing, goes on hearing on /listen in the same sound with no new press', async () => {
-  const talking = 'Six phones are talking already. Wait for one to close its mic, or press Listen.';
+  const talking = 'Six phones are talking already. Wait for one to close its mic, then press again.';
   const page = await openWithMic({ answers: { phone_take: { refused: talking } } });
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   for (let i = 0; i < 4; i++) await settle();
-  assert.match(page.bar().textContent, /Six phones are talking already/);
+  assert.match(page.popup()!, /Six phones are talking already/);
   assert.equal(page.mic.stopped, 1, 'the mic closes');
   assert.equal(page.audio.contexts.length, 1, 'in the same sound');
   assert.equal(page.audio.closed, 0);
@@ -2956,22 +3098,25 @@ test('docs/spec/incantation/03-modules.md, S8.3, S8.7.4: a seventh mic refused, 
   await settle();
   assert.equal(page.audio.sources[0].started, true, 'and it hears');
   const dropped = await openWithMic();
-  await dropped.click('Use this phone');
+  await dropped.click("Use this phone's mic");
   dropped.sockets[0].onmessage({ data: JSON.stringify({ dropped: true }) });
   for (let i = 0; i < 4; i++) await settle();
-  assert.match(dropped.bar().textContent, /The computer stopped hearing this phone for 5 seconds\. Press Use this phone again\./);
+  assert.match(dropped.seen(), /Mic off: its sound got lost/);
+  assert.match((await dropped.settings()).textContent, /The computer stopped hearing this phone for 5 seconds\./);
   assert.equal(dropped.sockets[1].url, 'wss://192.168.1.23:47613/listen');
   assert.equal(dropped.audio.closed, 0);
-  // Use this phone again from /listen keeps the sound it has.
-  await dropped.click('Use this phone');
+  // The mic's button from /listen keeps the sound it has.
+  await dropped.click("Use this phone's mic");
   assert.equal(dropped.audio.contexts.length, 1);
+  assert.match(dropped.seen(), /The mic is open/);
+  assert.equal(dropped.popup(), undefined, 'a press that works says nothing');
   assert.equal(dropped.sockets[2].url, 'wss://192.168.1.23:47613/socket');
   assert.equal(dropped.sockets[1].closed, true, '/listen gives way to the mic\'s socket');
 });
 
 test('the computer closing the old socket before the new one opens neither loses the phone its line nor closes its sound', async () => {
   const page = await openWithMic();
-  await page.click('Listen');
+  await page.click('Unmute the voice');
   // The computer drops the /listen socket as the mic's socket comes, and its close is heard first.
   const push = page.sockets.push.bind(page.sockets);
   page.sockets.push = socket => {
@@ -2980,24 +3125,24 @@ test('the computer closing the old socket before the new one opens neither loses
     old.onclose?.();
     return push(socket);
   };
-  await page.click('Use this phone');
-  assert.doesNotMatch(page.bar().textContent, /lost its line/);
+  await page.click("Use this phone's mic");
+  assert.doesNotMatch(page.seen(), /reconnecting/);
   assert.equal(page.audio.closed, 0, 'the sound stays open');
   assert.equal(page.sockets[1].url, 'wss://192.168.1.23:47613/socket');
-  assert.match(page.bar().textContent, /This phone's mic is on\./);
+  assert.match(page.seen(), /The mic is open/);
   // A close with no new socket opening is a line lost.
   page.sockets[1].onclose();
-  assert.match(page.bar().textContent, /Reconnecting…/);
+  assert.match(page.seen(), /This phone is reconnecting/);
 });
 
 test('docs/spec/incantation/03-modules.md, revision 15: the phone names no device that has the mic', async () => {
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [], phoneMic: { isMine: false, who: 'Omar on "Galaxy"' } } };
   const page = await openWithMic({ answers: { voice_view: on } });
   await page.passed(3000);
-  assert.doesNotMatch(page.bar().textContent, /has the mic/);
-  await page.click('Use this phone');
-  assert.match(page.bar().textContent, /This phone's mic is on\./);
-  assert.doesNotMatch(page.bar().textContent, /has the mic/);
+  assert.doesNotMatch(page.seen(), /has the mic/);
+  await page.click("Use this phone's mic");
+  assert.match(page.seen(), /The mic is open/);
+  assert.doesNotMatch(page.seen(), /has the mic/);
 });
 
 // Holds incantation C37.
@@ -3005,8 +3150,7 @@ test("S8.3, revision 16: on a phone the door stands beside Stop: it leaves the r
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
   const page = await openWithMic({ answers: { voice_view: on } });
   await page.passed(3000);
-  await page.click('Use this phone');
-  assert.match(page.find('This phone').getAttribute('class'), /\blive\b/, 'and the button beside it is lit');
+  await page.click("Use this phone's mic");
   assert.ok(page.find('Stop voice for everyone'));
   await page.press('Leave the room');
   for (let i = 0; i < 4; i++) await settle();
@@ -3015,8 +3159,8 @@ test("S8.3, revision 16: on a phone the door stands beside Stop: it leaves the r
   assert.equal(page.mic.stopped, 1);
   assert.ok(page.button('Join'), 'and can come back in');
   const off = await openWithMic({ answers: { phone_take: { refused: 'Voice is off. Press Start listening first.' } } });
-  await off.click('Use this phone');
-  assert.match(off.bar().textContent, /Voice is off\. Press Start listening first\./);
+  await off.click("Use this phone's mic");
+  assert.match(off.popup()!, /Voice is off\. Press Start listening first\./);
   assert.equal(off.mic.stopped, 1);
   assert.equal(off.sockets[0].closed, true);
 });
@@ -3046,24 +3190,25 @@ test('GRIM-589: the door works with the sound line lost or still opening: it sho
   const page = await openWithMic({ answers: { voice_view: on } });
   await page.passed(3000);
   page.server.fails = ['/ticket'];
-  await page.click('Use this phone');
-  assert.match(page.bar().textContent, /lost its line/);
+  await page.click("Use this phone's mic");
+  assert.match(page.popup()!, /lost its line to the computer\. Press again to try again\./);
   assert.equal(page.find('Leave the room').getAttribute('aria-disabled'), null);
   await page.press('Leave the room');
   for (let i = 0; i < 4; i++) await settle();
   assert.ok(page.page.getElementById('join-person'), 'the choice of a name');
+  assert.equal(page.popup(), undefined, 'nothing lies over it');
   assert.equal(page.page.getElementById('join-code'), null, 'and no code: the phone is still joined');
   page.server.fails = [];
   await page.comeBack('Ana');
   assert.equal(page.sent.filter(({ path }) => path === '/join').length, 0, 'no second join');
   assert.deepEqual({ ...page.calls('phone_take').at(-1).body.inputs }, { person: 'Ana' });
-  assert.match(page.bar().textContent, /This phone's mic is on\./);
+  assert.match(page.seen(), /The mic is open/);
 
   // Left while the line is still opening: the press that was under way opens nothing.
   const slow = await openWithMic({ answers: { voice_view: on } });
   await slow.passed(3000);
   slow.server.holds = true;
-  await slow.click('Use this phone');
+  await slow.click("Use this phone's mic");
   await slow.press('Leave the room');
   for (let i = 0; i < 4; i++) await settle();
   assert.equal(slow.mic.stopped, 1, 'the mic is off at once, while the line is still opening');
@@ -3078,8 +3223,9 @@ test('GRIM-589: the door works with the sound line lost or still opening: it sho
 test('GRIM-589: what the mic hears before its line is open is dropped, not kept to go up all at once', async () => {
   const page = await openWithMic();
   page.server.holds = true;
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   assert.equal(page.sockets.length, 0, 'the line is still opening');
+  assert.match(page.seen(), /This phone's mic is opening/);
   // A port with no reader keeps its frames for the first one it gets.
   assert.equal(typeof page.audio.worklet.port.onmessage, 'function');
   page.frame();
@@ -3091,15 +3237,297 @@ test('GRIM-589: what the mic hears before its line is open is dropped, not kept 
   assert.equal(page.sockets[0].sent.length, 1, 'and from then on it goes up');
 });
 
-test('S6.1, claim 13: a guest is asked Who\'s speaking? at Use this phone, and the name goes with the take', async () => {
+test('S6.1, claim 13: a guest writes their name in the settings, and the name goes with the next take', async () => {
   const page = await openWithMic({ guest: true });
-  assert.match(page.bar().textContent, /Who's speaking\?/);
-  page.page.getElementById('phone-person').value = ' Ana ';
-  await page.click('Use this phone');
+  assert.match((await page.settings()).textContent, /Your name/);
+  page.page.getElementById('phone-person').oninput({ target: { value: ' Ana ' } });
+  await page.click("Use this phone's mic");
   assert.deepEqual({ ...page.calls('phone_take')[0].body.inputs }, { person: 'Ana' });
   assert.equal(page.kept.has('guest'), false, 'named now, so not asked again');
+  assert.equal(page.page.getElementById('phone-person'), null, 'and the open settings follow');
   const named = await openWithMic();
-  assert.ok(named.page.getElementById('phone-person').closest('[hidden]'), 'a named person is not asked');
+  assert.doesNotMatch((await named.settings()).textContent, /Your name/, 'a named person is not asked');
+});
+
+// Holds incantation C168.
+test('GRIM-881: a joined phone opens its page with no popup, with voice off and on, and one press opens its mic', async () => {
+  const open = (page: any) => page.page.body.all().filter((node: any) => node.matches?.(':popover-open')).length;
+  for (const guest of [false, true]) {
+    const off = await openWithMic({ guest, answers: { voice_view: { data: { state: 'ready' } } } });
+    assert.ok(off.button('Start listening'));
+    assert.deepEqual([open(off), off.micButton()], [0, undefined]);
+    const on = await openWithMic({ guest });
+    assert.deepEqual([open(on), on.sockets.length, on.mic.asked.length], [0, 0, 0]);
+    await on.passed(1000);
+    assert.equal(on.page.getElementById('creature').getAttribute('data-look'), 'listening', 'nobody muted the voice, so the creature is awake');
+    await on.click("Use this phone's mic");
+    assert.deepEqual([open(on), on.mic.asked.length, on.calls('phone_take').length], [0, 1, 1]);
+    assert.match(on.seen(), /The mic is open/);
+  }
+});
+
+// Holds incantation C168.
+test('GRIM-881: with Sound kept off, one press on the speaker turns it on and plays the room, and a press that gets no line says so', async () => {
+  const page = await openWithMic({ around: (window: any) => window.localStorage.setItem('sound', 'off') });
+  await page.click('Unmute the voice');
+  assert.deepEqual(page.sockets.map((socket: any) => socket.url), ['wss://192.168.1.23:47613/listen']);
+  assert.match(page.seen(), /Mute the voice/);
+  const cut = await openWithMic();
+  cut.server.fails = ['/ticket'];
+  await cut.click('Unmute the voice');
+  assert.match(cut.popup()!, /lost its line to the computer\. Press again to try again\./);
+  assert.match(cut.seen(), /Unmute the voice/);
+});
+
+/** Voice is on in the chat that this phone asked for. */
+const voiceAsked = () => ({ ...voiceOn(), isAsked: true });
+
+/** A phone on which Start listening was pressed, with `voice_start`'s answer; `shows` gives the page its next view. */
+async function startedOnPhone(voice_start: object, isBlocked = false, { allowed = false, answer }: { allowed?: boolean; answer?: Promise<unknown> } = {}) {
+  const view = { data: { state: 'ready' } as any };
+  const page = await openWithMic({ allowed, answers: { voice_view: view, voice_start } });
+  page.mic.answer = answer;
+  if (isBlocked) {
+    page.mic.answer = Promise.reject(new Error('NotAllowedError'));
+    page.mic.answer.catch(() => {});
+  }
+  assert.match(page.seen(), /this phone’s mic opens with it/);
+  await page.passed(500);
+  await page.press('Start listening');
+  for (let i = 0; i < 4; i++) await settle();
+  const shows = async (data: any) => {
+    view.data = data;
+    await page.turnTo(true);
+    await page.turnTo(false);
+    for (let i = 0; i < 8; i++) await settle();
+  };
+  return { page, shows };
+}
+
+// Holds incantation C197.
+test('GRIM-881: Start listening on a phone asks for its mic in that press, and opens it once voice is on', async () => {
+  for (const allowed of [false, true]) {
+    const { page, shows } = await startedOnPhone({ data: {} }, false, { allowed });
+    const first = allowed ? 0 : 1;
+    assert.deepEqual([page.mic.asked.length, page.mic.open.size, page.sockets.length], [first, 0, 0], 'asked in the press where the phone has to ask, and no mic is open while voice starts');
+    page.audio.skew += 290_000;
+    await shows({ state: 'ready' });
+    assert.deepEqual([page.mic.open.size, page.sockets.length], [0, 0], 'nothing is heard or sent before voice is on');
+    await shows(voiceAsked());
+    assert.deepEqual([page.mic.asked.length, page.mic.open.size, page.calls('phone_take').length, page.audio.contexts.length], [first + 1, 1, 1, 1], 'in the sound made in the press');
+    assert.match(page.seen(), /The mic is open/);
+  }
+});
+
+// Holds incantation C199, C200.
+test('GRIM-877: a phone shows the steps too, and while the voice loads with its own mic off says to press the mic button', async () => {
+  const { page, shows } = await startedOnPhone({ data: {} });
+  await shows({ state: 'ready', start: { step: 'taken', at: 1 } });
+  assert.match(page.seen(), /Starting voiceThe mic is not open yet\.Reaching the chat\. DoneGetting the chat ready\. Now/);
+  await shows({ ...voiceOn(), starting: true });
+  assert.match(page.seen(), /To talk from this phone, press its mic button\./);
+  assert.match(page.seen(), /Opening the mic\. DoneLoading the voice\. Now/);
+});
+
+// Holds incantation C197.
+test('GRIM-881: the press on Start listening opens no mic when the start was refused, in the voice of another chat, after 5 minutes, after leaving, or where the phone blocks the mic', async () => {
+  const took = (page: any) => [page.mic.open.size, page.calls('phone_take').length];
+  const refused = await startedOnPhone({ refused: 'The chat is gone.' });
+  await refused.shows(voiceAsked());
+  assert.deepEqual(took(refused.page), [0, 0], 'refused');
+  const other = await startedOnPhone({ data: {} });
+  await other.shows(voiceOn());
+  assert.deepEqual(took(other.page), [0, 0], 'not the voice that this phone asked for');
+  const late = await startedOnPhone({ data: {} });
+  late.page.audio.skew += 300_001;
+  await late.shows(voiceAsked());
+  assert.deepEqual(took(late.page), [0, 0], 'too late');
+  const left = await startedOnPhone({ data: {} });
+  await left.shows(voiceOn());
+  await left.page.press('Leave the room');
+  await left.shows(voiceAsked());
+  await left.page.passed(5000);
+  assert.deepEqual(took(left.page), [0, 0], 'behind Join');
+  const blocked = await startedOnPhone({ data: {} }, true);
+  assert.match(blocked.page.popup()!, /could not open its mic, so voice starts without it\./);
+  await blocked.shows(voiceAsked());
+  assert.deepEqual([blocked.page.mic.asked.length, blocked.page.calls('phone_take').length], [1, 0], 'blocked, and not asked again');
+});
+
+// Holds incantation C197, C198.
+test('GRIM-881: a mic opened by hand ends the press on Start listening, so once it stops it waits for a press', async () => {
+  const { page, shows } = await startedOnPhone({ data: {} }, false, { allowed: true });
+  await shows(voiceOn());
+  await page.click("Use this phone's mic");
+  await shows(voiceAsked());
+  assert.equal(page.mic.open.size, 1);
+  page.sockets[0].onmessage({ data: JSON.stringify({ dropped: true }) });
+  await page.passed(8000);
+  assert.deepEqual([page.mic.asked.length, page.mic.open.size], [1, 0]);
+});
+
+// Holds incantation C197.
+test('GRIM-881: while the phone still asks about its mic, voice that comes on asks no second time', async () => {
+  const answered = Promise.withResolvers<void>();
+  const { page, shows } = await startedOnPhone({ data: {} }, false, { answer: answered.promise });
+  await shows(voiceAsked());
+  assert.equal(page.mic.asked.length, 1);
+  answered.resolve();
+  await shows(voiceAsked());
+  assert.deepEqual([page.mic.asked.length, page.mic.open.size, page.calls('phone_take').length], [2, 1, 1]);
+});
+
+// Holds incantation C198.
+test('GRIM-881: after a reload the mic comes back by itself, into the same voice alone, and only where the phone opens it without asking', async () => {
+  const after = async (options: MicOptions) => {
+    const page = await openWithMic(options);
+    await page.passed(3000);
+    for (let i = 0; i < 4; i++) await settle();
+    return page;
+  };
+  const back = await after({ had: 'room.voice', hadAgo: 290_000, allowed: true });
+  assert.deepEqual([back.mic.open.size, back.calls('phone_take').length], [1, 1]);
+  assert.match(back.seen(), /The mic is open/);
+  assert.equal(back.popup(), undefined);
+  for (const [what, options] of [
+    ['it only looks', { allowed: true }],
+    ['the phone would ask', { had: 'room.voice' }],
+    ['another voice', { had: 'room.before', allowed: true }],
+    ['its mic was last open more than 5 minutes ago', { had: 'room.voice', hadAgo: 300_001, allowed: true }],
+    ['voice is off', { had: 'room.voice', allowed: true, answers: { voice_view: { data: { state: 'ready' } } } }],
+  ] satisfies [string, MicOptions][]) {
+    const page = await after(options);
+    assert.deepEqual([page.mic.asked.length, page.calls('phone_take').length, page.popup()], [0, 0, undefined], what);
+  }
+});
+
+// Holds incantation C198.
+test('GRIM-881: a mic that returns needs its page in front and its sound running, and is let go whole where the browser plays nothing without a press', async () => {
+  const quiet = await openWithMic({ had: 'room.voice', allowed: true, suspended: true });
+  await quiet.passed(3000);
+  for (let i = 0; i < 4; i++) await settle();
+  await quiet.passed(3000);
+  for (let i = 0; i < 4; i++) await settle();
+  assert.deepEqual([quiet.mic.asked.length, quiet.mic.open.size, quiet.calls('phone_take').length], [1, 0, 0], 'the mic it opened is closed');
+  assert.match(quiet.seen(), /This phone's mic and sound are off/);
+  assert.equal(quiet.popup(), undefined);
+
+  const away = await openWithMic({ had: 'room.voice', allowed: true, hidden: true });
+  await away.passed(3000);
+  assert.equal(away.mic.asked.length, 0, 'not behind another page');
+  await away.turnTo(false);
+  await away.passed(3000);
+  for (let i = 0; i < 4; i++) await settle();
+  assert.equal(away.mic.open.size, 1, 'back in front it comes');
+});
+
+// Holds incantation C198.
+test('GRIM-881: a mic that stopped while its page stayed in front waits for a press, and comes back once the page was away', async () => {
+  for (const isBack of [false, true]) {
+    const page = await openWithMic({ allowed: true });
+    await page.passed(1000);
+    await page.click("Use this phone's mic");
+    // Away and back with the mic open gives no return to use later.
+    if (isBack) for (const isAway of [true, false]) await page.turnTo(isAway);
+    page.sockets[0].onmessage({ data: JSON.stringify({ dropped: true }) });
+    await page.passed(8000);
+    assert.deepEqual([page.mic.asked.length, page.mic.open.size], [1, 0]);
+    assert.match(page.seen(), /Mic off: its sound got lost/);
+    await page.turnTo(true);
+    await page.turnTo(false);
+    await page.passed(3000);
+    assert.deepEqual([page.mic.asked.length, page.mic.open.size, page.calls('phone_take').length], [2, 1, 2]);
+  }
+  const muted = await openWithMic({ allowed: true });
+  await muted.click("Use this phone's mic");
+  muted.sockets[0].onmessage({ data: JSON.stringify({ dropped: true }) });
+  for (let i = 0; i < 4; i++) await settle();
+  await muted.click('Mute the voice');
+  await muted.turnTo(true);
+  await muted.turnTo(false);
+  await muted.passed(3000);
+  assert.equal(muted.mic.asked.length, 1, 'a mute ends the return, also with no mic open');
+  const lost = await openWithMic({ allowed: true });
+  await lost.click("Use this phone's mic");
+  lost.server.isDown = true;
+  await lost.drop();
+  await lost.passed(130_000);
+  lost.server.isDown = false;
+  await lost.backOnline();
+  await lost.passed(20_000);
+  assert.equal(lost.sockets.at(-1).url, 'wss://192.168.1.23:47613/listen');
+  assert.deepEqual([lost.mic.asked.length, lost.mic.open.size], [1, 0], 'after two minutes with no line');
+  assert.match(lost.seen(), /Mic off: the line was lost/);
+});
+
+// Holds incantation C198.
+test('GRIM-881: leaving the room, or another page in front, stops a mic that is on its way back', async () => {
+  const left = await openWithMic({ had: 'room.voice', allowed: true, hidden: true });
+  const answered = Promise.withResolvers<void>();
+  left.mic.allowing = answered.promise;
+  await left.turnTo(false);
+  await left.passed(1000);
+  await left.press('Leave the room');
+  answered.resolve();
+  for (let i = 0; i < 8; i++) await settle();
+  assert.deepEqual([left.mic.asked.length, left.sockets.length], [0, 0]);
+
+  const away = await openWithMic({ had: 'room.voice', allowed: true, hidden: true });
+  const allowed = Promise.withResolvers<void>();
+  away.mic.allowing = allowed.promise;
+  await away.turnTo(false);
+  await away.passed(1000);
+  away.server.holds = true;
+  allowed.resolve();
+  for (let i = 0; i < 4; i++) await settle();
+  await away.turnTo(true);
+  away.server.holds = false;
+  for (const go of away.server.held.splice(0)) go();
+  for (let i = 0; i < 8; i++) await settle();
+  assert.equal(away.mic.asked.length, 0, 'its line opened once the page was away');
+});
+
+// Holds incantation C168.
+test('GRIM-881: the voice muted and unmuted while the line is down leaves the mic to come back with the line', async () => {
+  const page = await openWithMic();
+  await page.click("Use this phone's mic");
+  await page.drop();
+  await page.click('Mute the voice');
+  await page.click('Unmute the voice');
+  assert.match(page.seen(), /This phone is reconnecting/);
+  await page.passed(1000);
+  assert.deepEqual(page.sockets.map((socket: any) => socket.url.split('/').at(-1)), ['socket', 'socket']);
+  assert.deepEqual([page.audio.contexts.length, page.mic.open.size], [1, 1]);
+  assert.match(page.seen(), /The mic is open/);
+});
+
+// Holds incantation C198.
+test('GRIM-881: the page keeps that its mic is open only while it is, and not muted', async () => {
+  const page = await openWithMic();
+  assert.equal(page.keptMic(), undefined);
+  await page.click("Use this phone's mic");
+  assert.equal(page.keptMic(), 'room.voice');
+  await page.press('Mute the mic');
+  assert.equal(page.keptMic(), undefined, 'muted');
+  await page.press('Unmute the mic');
+  assert.equal(page.keptMic(), 'room.voice');
+  await page.click('Mute the voice');
+  assert.equal(page.keptMic(), undefined, 'its speaker off mutes the mic too');
+  await page.click('Unmute the voice');
+  const refused = await openWithMic({ had: 'room.voice' });
+  refused.mic.answer = Promise.reject(new Error('NotAllowedError'));
+  refused.mic.answer.catch(() => {});
+  await refused.click('Unmute the voice');
+  await refused.click("Use this phone's mic");
+  assert.equal(refused.keptMic(), undefined, 'a mic the phone refused');
+  for (const end of ['leave', 'ended', 'replaced']) {
+    const other = await openWithMic();
+    await other.click("Use this phone's mic");
+    if (end === 'leave') await other.press('Leave the room');
+    else other.sockets[0].onmessage({ data: JSON.stringify({ [end]: true }) });
+    for (let i = 0; i < 4; i++) await settle();
+    assert.equal(other.keptMic(), undefined, end);
+  }
 });
 
 // Holds incantation C56.
@@ -3628,7 +4056,7 @@ test('GRIM-386: a page opened by /incantation install shows no Voice is ready wh
   assert.doesNotMatch(page.seen(), /Voice is ready/);
 });
 
-test('GRIM-326: the QR, Wisp settings and phone buttons each close their popover on a second press', async () => {
+test('GRIM-326: the QR and Wisp settings buttons each close their popover on a second press', async () => {
   const pc = await openInBrowser(listening());
   for (const [label, id] of [['Remote', 'multiplayer'], ['Wisp settings', 'wisp-settings']]) {
     await pc.press(label);
@@ -3641,19 +4069,6 @@ test('GRIM-326: the QR, Wisp settings and phone buttons each close their popover
     assert.equal(pop.matches(':popover-open'), true, `${label} opens again on a third`);
     pop.hidePopover();
   }
-  const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
-  const phone = await openWithMic({ answers: { voice_view: on } });
-  await phone.passed(3000);
-  const pop = phone.page.getElementById('phone-pop');
-  const brigade = pop.all().find((node: any) => node.tag === 'a');
-  assert.deepEqual([brigade.textContent, brigade.getAttribute('href')], ['Open Brigade', '/brigade']);
-  const button = phone.page.getElementById('phone-button');
-  if (pop.matches(':popover-open')) pop.hidePopover(); // joining may open it to show the next press
-  button.onclick({});
-  await settle();
-  assert.equal(pop.matches(':popover-open'), true, 'the phone sheet opens');
-  await pressAgain(button, pop);
-  assert.equal(pop.matches(':popover-open'), false, 'the phone sheet closes on a second press');
 });
 
 test("incantation C28, GRIM-326: the pop-out link sits in the band beside the mic's state, on the page in the Browser pane alone, and its press calls voice_popout", async () => {
@@ -3915,11 +4330,11 @@ test('GRIM-749 claims 12 and 13: a phone and the page in an app have the same li
 // Holds incantation C86.
 test('GRIM-575 claim 9: after its socket closes the phone is hearing again with no press, the same take goes on and sends nothing it heard between, and after 2 minutes without a line the mic is closed', async () => {
   const page = await openWithMic();
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   page.frame();
   assert.equal(page.sockets[0].sent.length, 1);
   await page.drop();
-  assert.match(page.bar().textContent, /Reconnecting…/);
+  assert.match(page.seen(), /This phone is reconnecting/);
   page.frame();
   await page.passed(999);
   assert.equal(page.sockets.length, 1);
@@ -3929,11 +4344,11 @@ test('GRIM-575 claim 9: after its socket closes the phone is hearing again with 
   assert.equal(page.sockets[1].sent.length, 0, 'nothing from while the line was down');
   page.frame();
   assert.equal(page.sockets[1].sent.length, 1);
-  assert.doesNotMatch(page.bar().textContent, /Reconnecting/);
+  assert.doesNotMatch(page.seen(), /reconnecting/);
 
   page.server.isDown = true;
   await page.drop();
-  assert.match(page.bar().textContent, /mic is still open/);
+  assert.match(page.seen(), /This phone is reconnectingMute the mic/);
   // Each try after 1, 2, 4 and 8 seconds, then every 15; each is sent twice.
   const from = page.tickets();
   for (const [wait, tried] of [[1000, 1], [2000, 2], [4000, 3], [8000, 4], [15_000, 5], [15_000, 6]]) {
@@ -3950,7 +4365,7 @@ test('GRIM-575 claim 9: after its socket closes the phone is hearing again with 
   await page.passed(1000);
   assert.equal(page.mic.stopped, 1);
   assert.equal(page.locks.at(-1).released, true, 'the screen may sleep again');
-  assert.ok(page.button('Use this phone'), 'talking again takes a press');
+  assert.ok(page.micButton(), 'talking again takes a press');
   page.server.isDown = false;
   await page.backOnline();
   assert.equal(page.sockets.at(-1).url, 'wss://192.168.1.23:47613/listen', 'it hears again at once, online, with no mic');
@@ -3960,7 +4375,7 @@ test('GRIM-575 claim 9: after its socket closes the phone is hearing again with 
 // Holds incantation C86.
 test('GRIM-575 claim 9: a take that gets no answer, or a line lost again while it is out, is tried again, and back online a hung call is not waited for', async () => {
   const page = await openWithMic();
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   page.server.fails = ['phone_take'];
   await page.drop();
   await page.passed(1000);
@@ -3976,7 +4391,7 @@ test('GRIM-575 claim 9: a take that gets no answer, or a line lost again while i
   await page.passed(45_000);
   assert.ok(page.sockets.length > sockets, 'it tried again');
   assert.equal(page.mic.stopped, 0);
-  assert.doesNotMatch(page.bar().textContent, /Reconnecting/);
+  assert.doesNotMatch(page.seen(), /reconnecting/);
 
   page.server.hangs = ['/ticket'];
   await page.drop();
@@ -3990,8 +4405,9 @@ test('GRIM-575 claim 9: a take that gets no answer, or a line lost again while i
 // Holds incantation C87.
 test('GRIM-575 claim 10: after the room closed or voice ended, also one the phone missed, neither its sound nor its mic comes back without a press', async () => {
   // The word of the computer, then a line missed: another mark than before. A second page's takeover is the same.
+  const ended = (page: any) => page.sockets[0].onmessage({ data: JSON.stringify({ ended: true }) });
   for (const miss of [
-    (page: any) => page.sockets[0].onmessage({ data: JSON.stringify({ ended: true }) }),
+    ended,
     (page: any) => page.sockets[0].onmessage({ data: JSON.stringify({ replaced: true }) }),
     async (page: any) => {
       page.server.mark = 'room.';
@@ -4003,18 +4419,19 @@ test('GRIM-575 claim 10: after the room closed or voice ended, also one the phon
     },
   ]) {
     const page = await openWithMic();
-    await page.click('Use this phone');
+    await page.click("Use this phone's mic");
     await miss(page);
     await page.passed(60_000);
     assert.equal(page.sockets.length, 1, 'no new socket');
     assert.equal(page.mic.stopped, 1);
-    assert.ok(page.button('Use this phone'));
-    assert.doesNotMatch(page.bar().textContent, /Reconnecting/);
-    if (page.server.mark !== 'room.voice') assert.match(page.bar().textContent, /lost its line/);
+    assert.ok(page.micButton());
+    assert.doesNotMatch(page.seen(), /reconnecting/);
+    if (miss !== ended) assert.match(page.seen(), /Mic off: the line was lost/);
+    assert.equal(page.popup(), undefined);
   }
   // The computer stopped hearing the phone, and the voice is another: going on to hear takes a press too.
   const page = await openWithMic();
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   page.server.mark = 'another.voice';
   page.sockets[0].onmessage({ data: JSON.stringify({ dropped: true }) });
   for (let i = 0; i < 6; i++) await settle();
@@ -4038,25 +4455,27 @@ test('GRIM-575 claim 11: failed calls never end the phone\'s page, and come furt
 // Holds incantation C88.
 test('GRIM-711: a phone whose key the computer refuses gets Join in place of the page, just opened or in the room, and goes on once it joined', async () => {
   const on = { data: { state: 'on', mic: { word: 'listening', voice: 'on', digits: '0'.repeat(24) }, heard: '', said: [], missed: [], notices: [] } };
+  const leaves = async (page: any) => { await page.press('Leave the room'); for (let i = 0; i < 4; i++) await settle(); };
   // `before` is what the phone did while it was still joined, or missing for one whose first call is refused.
   for (const before of [
     undefined,
-    (page: any) => page.click('Use this phone'),
+    (page: any) => page.click("Use this phone's mic"),
     // The door's own Join asks for a name alone, as the key was still good.
-    async (page: any) => { await page.press('Leave the room'); for (let i = 0; i < 4; i++) await settle(); },
+    leaves,
   ]) {
     const page = await openWithMic({ answers: { voice_view: on, join: { key: 'n'.repeat(22), isGuest: false } }, isUnjoined: !before });
     if (before) {
       await page.passed(3000);
       await before(page);
     }
+    if (before && before !== leaves) await page.settings();
     page.server.isUnjoined = true;
     await page.passed(10_000);
     const forms = page.page.body.all().filter((node: any) => node.tag === 'form');
     assert.equal(forms.length, 1, 'one Join, however many calls were refused');
     assert.ok(page.page.getElementById('join-code'), 'it asks for the code');
     assert.doesNotMatch(page.page.body.textContent, /This page has ended|incantation browser|lost its line/);
-    assert.equal(page.bar().isOpen, false, 'nothing lies over Join');
+    assert.equal(page.page.getElementById('wisp-settings').matches(':popover-open'), false, 'nothing lies over Join');
     assert.equal(page.mic.open.size, 0);
     assert.equal(page.kept.has('key'), false);
     const asked = page.sent.length;
@@ -4067,7 +4486,7 @@ test('GRIM-711: a phone whose key the computer refuses gets Join in place of the
     assert.equal(page.page.body.all().some((node: any) => node.tag === 'form'), false);
     assert.equal(page.kept.get('key'), 'n'.repeat(22));
     assert.equal(page.mic.open.size, 1, 'Join took the mic');
-    assert.match(page.bar().textContent, /This phone's mic is on\./);
+    assert.match(page.seen(), /The mic is open/);
     const looks = page.calls('voice_view').length;
     await page.passed(3000);
     assert.ok(page.calls('voice_view').length > looks, 'the page looks again');
@@ -4108,10 +4527,11 @@ test('GRIM-711: a phone whose ticket is refused gets Join too, and a room that i
   const page = await openWithMic();
   await page.passed(3000);
   page.server.isUnjoined = true;
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   assert.ok(page.page.getElementById('join-code'));
+  assert.equal(page.popup(), undefined);
   assert.equal(page.mic.open.size, 0);
-  assert.equal(page.bar().isOpen, false, 'nothing lies over Join');
+  assert.equal(page.page.getElementById('wisp-settings').matches(':popover-open'), false, 'nothing lies over Join');
   const off = await openWithMic();
   await off.passed(3000);
   off.server.isOff = true;
@@ -4127,11 +4547,11 @@ test('GRIM-711: a tab whose phone joined in another tab takes that key, with no 
   await page.passed(3000);
   await page.joinElsewhere('n'.repeat(22));
   assert.equal(page.loads.again, 0, 'a page in use is not loaded again');
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   await page.passed(3000);
   assert.ok(!page.page.getElementById('join-code'), 'no Join');
   assert.equal(page.kept.get('key'), 'n'.repeat(22));
-  assert.match(page.bar().textContent, /This phone's mic is on\./, 'the press went on with the new key');
+  assert.match(page.seen(), /The mic is open/, 'the press went on with the new key');
   const waiting = await openWithMic({ isUnjoined: true });
   await waiting.passed(3000);
   assert.ok(waiting.page.getElementById('join-code'));
@@ -4172,7 +4592,7 @@ test('GRIM-575 claim 12: the page never has more than two calls open at once, a 
   const page = await openWithMic({ answers: { voice_view: { data: on({ heard: '', mic: mic('listening') }) } } });
   page.server.holds = true;
   await page.passed(3000);
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   page.page.getElementById('multiplayer-button').onclick({});
   assert.equal(page.server.most, 2);
   page.server.holds = false;
@@ -4192,7 +4612,7 @@ test('GRIM-575 claim 12: the page never has more than two calls open at once, a 
 test('GRIM-575 claim 13: while the phone is in the room and in front the page holds a wake lock, and asks again when it comes back', async () => {
   const page = await openWithMic();
   assert.equal(page.locks.length, 0);
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   assert.deepEqual(page.locks.map(lock => [lock.type, lock.released]), [['screen', false]]);
   await page.turnTo(true);
   page.locks[0].released = true; // The browser lets it go as the page leaves the front.
@@ -4207,7 +4627,7 @@ test('GRIM-575 claim 13: while the phone is in the room and in front the page ho
 // Holds incantation C17.
 test('GRIM-779: a line that the computer stops or lowers before the page has decoded it stays silent, or starts low', async () => {
   const page = await openWithMic();
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   const [socket] = page.sockets;
   const before = page.audio.gains.length;
   socket.onmessage({ data: lineDown(7, 'RIFF') });
@@ -4327,7 +4747,7 @@ test('GRIM-805: the worklet says silent after each second of exact zeros and sou
 // Holds incantation C146.
 test('GRIM-805: the button to float Wisp is there only where the browser can and while this phone holds the mic, and a press opens and closes the window', async () => {
   const cannot = await openWithMic({ answers: { voice_view: viewOn('listening') } });
-  await cannot.click('Use this phone');
+  await cannot.click("Use this phone's mic");
   await cannot.passed(1000);
   await cannot.press('Wisp settings');
   assert.ok(!floatButton(cannot), 'no button where the browser cannot');
@@ -4337,7 +4757,7 @@ test('GRIM-805: the button to float Wisp is there only where the browser can and
   const pop = page.page.getElementById('wisp-settings');
   await page.press('Wisp settings');
   assert.ok(!floatButton(page), 'no button without the mic');
-  await page.click('Use this phone');
+  await page.click("Use this phone's mic");
   await page.passed(1000);
   assert.ok(pop.matches(':popover-open'));
   assert.match(pop.textContent, /Float PipPip goes on hearing you.*stops when the phone is locked/, 'open settings follow the mic');
@@ -4372,7 +4792,7 @@ test('GRIM-805: with the page hidden the window shows each state, drawn and aske
     const { seen, around, leave } = floatingBrowser(hasCard);
     const answers: Record<string, any> = { voice_view: viewOn('listening') };
     const page = await openWithMic({ answers, around });
-    await page.click('Use this phone');
+    await page.click("Use this phone's mic");
     await page.passed(1000);
     await pressFloat(page);
     await page.turnTo(true);
@@ -4423,7 +4843,7 @@ async function holding(around?: (window: any) => void) {
     },
   };
   it.page = await openWithMic({ answers, ...(around && { around }) });
-  await it.page.click('Use this phone');
+  await it.page.click("Use this phone's mic");
   await it.page.passed(1000);
   return it;
 }
@@ -4597,15 +5017,15 @@ test('GRIM-805: back in front a phone that went silent opens its mic again with 
     for (let i = 0; i < 4; i++) await settle();
     assert.equal(page.mic.asked.length, 2, 'the mic is opened again');
     if (isRefused) {
-      assert.match(page.bar().textContent, /could not open its mic.*press Use this phone/);
-      assert.ok(page.button('Use this phone'));
+      assert.match(page.seen(), /Mic off: it did not open/);
+      assert.equal(page.popup(), undefined);
+      assert.ok(page.micButton());
       continue;
     }
     assert.equal(page.mic.open.size, 1, 'and the old one is let go');
     await say(page, ...silence(3));
     await page.passed(3000);
     assert.match(page.seen(), /^No sound.*leave this page and come back/, 'the new one gives nothing either');
-    assert.match(page.bar().textContent, /This phone's mic gives no sound/);
     await say(page, 'sound');
     assert.equal(page.calls('phone_take').length, 2, 'the computer hears it again');
     await page.passed(1000);

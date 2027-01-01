@@ -7,8 +7,8 @@
 //   opened                      waits until the person has joined.
 //   voice_mute mute and unmute  this phone's own mute, never the computer's: it sends silence while it holds the mic (S8.3).
 //   voice_mute mute-voice       this phone's own speaker, its Sound switch, never the computer's voice (S8.3, GRIM-327).
-// It also brings the phone's mic and speaker (S8): **Join**, and later **Use this phone**, opens the mic, and after
-// that press the page opens it again by itself only to mend its sound, or when it comes back in front and hears nothing. It sends 16 kHz samples
+// It also brings the phone's mic and speaker (S8): **Join**, the page's mic button or **Start listening** opens the mic. With no new press the
+// page opens it only to mend its sound, and after a reload or back in front where it was open before (incantation C198). It sends 16 kHz samples
 // from /worklet.js on one WebSocket, and plays the lines the computer sends back.
 // While its mic is open the creature can float over other apps (float.js), and with that window open a phone goes on hearing.
 function connectHost() {
@@ -111,6 +111,7 @@ function connectHost() {
     key = undefined;
     localStorage.removeItem('key');
     localStorage.removeItem('guest');
+    person = '';
   }
 
   // --- Join (S6.1) ---
@@ -138,7 +139,7 @@ function connectHost() {
       const button = el('button', { class: 'button main', type: 'submit' }, 'Join');
       const form = el('form', { class: 'join start', 'aria-labelledby': 'join-title' },
         el('h2', { id: 'join-title' }, 'Join this voice session'),
-        el('p', {}, 'Your words go to the chat on the computer, with your name. Everyone in the session hears what it says.'),
+        el('p', {}, 'Your words go to the chat on the computer, with your name, and from there to its AI provider. Everyone in the session hears you and the chat.'),
         el('label', { for: 'join-person' }, 'Your name (optional)'), person,
         el('p', { class: 'hint small soft' }, isBack ? 'Leave it empty to keep the name you have.' : 'Leave it empty to show as Guest and a number.'),
         ...(isBack ? [] : [el('label', { for: 'join-phone' }, "This phone's name (optional)"), phone, codePart]), said, button);
@@ -163,7 +164,7 @@ function connectHost() {
             localStorage.setItem('key', key);
             // The link has done its work: a later Join asks for the code.
             linked = undefined;
-            // Whoever gave no name is asked who is speaking at Use this phone (S6.1).
+            // Whoever gave no name may say who is speaking in Wisp settings (S6.1).
             if (given.isGuest === true) localStorage.setItem('guest', 'yes');
             form.remove();
             return done({ ctx });
@@ -210,24 +211,27 @@ function connectHost() {
   // `lost`, `voiceOff` and `talking` are copies of PHONE_SAYS.noSocket, PHONE_SAYS.voiceOff and PHONE_SAYS.talking in brigade/service/words.ts: keep them the same.
   const SAYS = {
     provider: "What you say here, with your name and this phone's name, goes into the chat on the computer, which sends it to its AI provider.",
-    mic: 'This phone could not open its mic. Allow the mic for this page, then press Use this phone again.',
-    lost: 'This phone lost its line to the computer. Press Use this phone again.',
-    reconnecting: 'Reconnecting…',
-    reconnectingOpen: "Reconnecting… This phone's mic is still open.",
+    mic: 'This phone could not open its mic. Allow the mic for this page, then press again.',
+    micAtStart: 'This phone could not open its mic, so voice starts without it. Allow the mic for this page, then press the mic button once voice is on.',
+    lost: 'This phone lost its line to the computer.',
     voiceOff: 'Voice is off. Press Start listening first.',
-    talking: 'Six phones are talking already. Wait for one to close its mic, or press Listen.',
-    ended: 'Voice ended at the PC.',
-    dropped: 'The computer stopped hearing this phone for 5 seconds. Press Use this phone again.',
-    micOn: "This phone's mic is on.",
-    listening: 'This phone hears the room. Press Use this phone to talk.',
+    talking: 'Six phones are talking already. Wait for one to close its mic, then press again.',
+    dropped: 'The computer stopped hearing this phone for 5 seconds.',
     oneRoom: 'In the same room as another device? Turn Sound off on one of them.',
-    mended: "This phone's sound stopped, so it started it again.",
-    soundLost: "This phone's sound stopped again. Press Use this phone to try again.",
-    noSound: "This phone's mic gives no sound.",
+    soundLost: "This phone's sound stopped.",
   };
 
   // --- a mic that gives only silence (GRIM-805) ---
   // A phone may take the mic from a page that is not in front, and tells it nothing: every sample is 0 from then on.
+
+  /** What the line at the top says for each reason that the mic is off, short enough for a phone of 320 px; the settings say it whole. */
+  const WHY_OFF = new Map([
+    [SAYS.lost, 'Mic off: the line was lost'],
+    [SAYS.dropped, 'Mic off: its sound got lost'],
+    [SAYS.soundLost, 'Mic off: the sound stopped'],
+    [SAYS.talking, 'Mic off: six phones are talking'],
+    [SAYS.mic, 'Mic off: it did not open'],
+  ]);
 
   /** How many such seconds, one after another, before a page that is away counts its mic as gone. With the window open the phone leaves
    * the mic be, so there it waits longer: the noise filter of some phones gives zeros in a quiet room too. */
@@ -254,64 +258,29 @@ function connectHost() {
    * `held` is the frames that wait to go up, `sentAt` when those of the last second went, and `credit` how many may go now.
    */
   const sound = { takes: 0, leaves: 0, down: undefined, mark: undefined, mic: undefined, isMine: false, isMuted: false, isBusy: false, silentFor: 0, isDeaf: false, held: [], sentAt: [], credit: 0, ctx: undefined, stream: undefined, socket: undefined, plays: new Map(), voices: new Map(), isOn: localStorage.getItem('sound') !== 'off' };
-  const person = el('input', { id: 'phone-person', class: 'find', autocomplete: 'off', maxlength: '32', enterkeyhint: 'go' });
-  const asked = el('div', { class: 'asked' }, el('label', { for: 'phone-person' }, "Who's speaking?"), person, el('p', { class: 'hint small soft' }, 'Leave it empty to go on showing as Guest and a number.'));
-  const useButton = el('button', { class: 'button main', type: 'button' }, 'Use this phone');
-  // A page that opened with no press hears nothing until one: Listen opens its sound and no mic (S8.7.4).
-  const listenButton = el('button', { class: 'button', type: 'button' }, 'Listen');
-  const soundSwitch = el('button', { id: 'phone-sound', class: 'switch', type: 'button', role: 'switch', 'aria-labelledby': 'phone-sound-label' });
-  const soundRow = el('div', { class: 'phone-sound' }, el('span', { id: 'phone-sound-label' }, 'Sound'), soundSwitch);
-  const holds = el('p', { class: 'holds small soft', 'aria-live': 'polite' });
-  const bad = el('p', { class: 'bad small', role: 'alert' });
-  // `Hosted by <name>` (S6.8.3), filled from a voice_view answer.
-  const hostLine = el('p', { class: 'host small soft', translate: 'no', hidden: '' });
-  // Revision 16, by the owner's ask: the phone's mic and speaker sit in a popover from a button beside Stop voice, after
-  // the QR button that every page has, so the page itself stays as it is on the PC. On a phone it is a sheet at the foot.
-  const bar = el('section', { class: 'phone-mic' },
-    el('div', { class: 'phone-top' }, el('h2', { id: 'phone-title' }, 'This phone'), hostLine),
-    asked, useButton, listenButton, holds, bad, el('p', { class: 'hint small soft' }, SAYS.provider),
-    soundRow, el('p', { class: 'hint small soft' }, SAYS.oneRoom),
-    el('a', { class: 'button way', href: '/brigade' }, 'Open Brigade'));
-  const closeButton = el('button', { class: 'button', type: 'button' }, 'Close');
-  const pop = el('div', { id: 'phone-pop', class: 'pop phone-pop', popover: '', role: 'dialog', 'aria-labelledby': 'phone-title' },
-    bar, el('div', { class: 'pop-foot' }, closeButton));
-  closeButton.addEventListener('click', () => pop.hidePopover());
-  const isOpen = () => pop.matches(':popover-open');
-  // A press on its own button closes it (GRIM-326): light dismiss closes it at pointerdown, so the click must not reopen it.
-  let wasOpen = false;
-  const toggle = () => {
-    if (wasOpen) isOpen() && pop.hidePopover();
-    else pop.togglePopover();
-    wasOpen = false;
-  };
-  /** Opens the popover, so a reason or the next press is in sight. */
-  const showPop = () => !isOpen() && pop.showPopover();
-  /** The page's redraw, given by page.js with the button's `h`, so the button shows what the popover changed. */
+  /** What a guest writes as their name, for the next take of the mic. */
+  let person = '';
+  const isGuest = () => localStorage.getItem('guest') === 'yes';
+  const nameNow = () => (isGuest() ? person.trim() : '');
+  /** Why this phone's mic or sound is off with no wish of the person: the line at the top says it until the mic is open (incantation C168). */
+  let note = '';
+  /** Whether voice is on, from the last view. */
+  let isVoiceOn = false;
+  /** Whose session it is (S6.8.3), from a voice_view answer. */
+  let hostName;
+  /** The page's redraw, given by page.js. */
   let redraw = () => {};
-  pop.addEventListener('toggle', () => redraw());
 
-  // The phone's sign, as a line said from a phone has it (I34), drawn at the size of the page's signs.
-  const PHONE_SIGN = 'M7.5 2.5h9a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20V4a1.5 1.5 0 0 1 1.5-1.5M10.5 18h3';
-
-  const shown = (node, isShown) => (isShown ? node.removeAttribute('hidden') : node.setAttribute('hidden', ''));
-  /** This phone's own line: its mic on, or hearing alone. It names no other device (S6.7). */
   /**
    * Whether this page's mic sends silence: its own mute, or its speaker muted, which mutes the mic too, as Discord's
    * deafen does (GRIM-327, the owner: "when we mute the speaker, we should automatically mute the mic too"). The
    * person's own mute is kept apart, so the speaker back on gives the mic back as it was.
    */
   const isMicOff = () => sound.isMuted || !sound.isOn;
-  const drawHolds = () => (holds.textContent = sound.down ? '' : sound.isMine ? (sound.isDeaf ? SAYS.noSound : SAYS.micOn) : sound.socket ? SAYS.listening : '');
-  function drawBar() {
-    shown(asked, !sound.isMine && localStorage.getItem('guest') === 'yes');
-    shown(useButton, !sound.isMine);
-    shown(listenButton, sound.socket === undefined && !sound.down && !sound.isBusy);
-    soundSwitch.setAttribute('aria-checked', String(sound.isOn));
-    drawHolds();
-    // The panel draws any aria-disabled as off, so the attribute is there only while a press waits.
-    if (sound.isBusy) useButton.setAttribute('aria-disabled', 'true');
-    else useButton.removeAttribute('aria-disabled');
+  /** After each change of this phone's sound. */
+  function changed() {
     void keepAwake();
+    if (sound.isMine) keepMic();
     // The window says that this phone hears, so it goes with the mic.
     if (!sound.isMine) float.close();
     redraw();
@@ -347,10 +316,9 @@ function connectHost() {
     sound.plays.clear();
     sound.voices.clear();
     parts.close({ stream, socket, ctx });
-    if (why !== undefined) bad.textContent = why;
-    // A reason the mic closed is shown where its next press is.
-    if (why) showPop();
-    drawBar();
+    forgetMic();
+    if (why !== undefined) note = why;
+    changed();
   }
 
   const tell = value => sound.socket?.readyState === WebSocket.OPEN && sound.socket.send(JSON.stringify(value));
@@ -436,9 +404,7 @@ function connectHost() {
     const down = sound.down = { since, tries };
     down.patience = setTimeout(closeMic, since + MIC_WAIT_MS - Date.now());
     later(down);
-    bad.textContent = sound.isMine ? SAYS.reconnectingOpen : SAYS.reconnecting;
-    showPop();
-    drawBar();
+    changed();
   }
 
   function later(down) {
@@ -448,14 +414,12 @@ function connectHost() {
 
   /** Two minutes with no line: the mic closes, and talking again takes a press; the screen may sleep again. */
   function closeMic() {
-    if (sound.down) {
-      sound.down.isLong = true;
-      bad.textContent = SAYS.reconnecting;
-    }
+    if (sound.down) sound.down.isLong = true;
+    if (sound.isMine) note = SAYS.lost;
     sound.stream?.getTracks().forEach(track => track.stop());
     Object.assign(sound, { ...NOT_SILENT, isMine: false, stream: undefined, mic: undefined });
     dropHeld();
-    drawBar();
+    changed();
   }
 
   function retry() {
@@ -482,11 +446,10 @@ function connectHost() {
     }
     if (sound.down !== down) return void (socket.onclose = null, socket.close());
     swap(socket);
-    bad.textContent = '';
-    if (!sound.isMine) return drawBar();
+    if (!sound.isMine) return changed();
     if (sound.mic) sendUp(sound.mic, socket);
     // A mic that still gives nothing is not taken again: its first sound does that.
-    if (sound.isDeaf && sound.silentFor > 0) return drawBar();
+    if (sound.isDeaf && sound.silentFor > 0) return changed();
     await takeAgain(socket, down);
   }
 
@@ -494,8 +457,8 @@ function connectHost() {
   async function takeAgain(socket, { since, tries } = {}) {
     const { leaves } = sound;
     sound.isBusy = true;
-    drawBar();
-    const name = localStorage.getItem('guest') === 'yes' ? person.value.trim() : '';
+    changed();
+    const name = nameNow();
     const taken = await ask('phone_take', name ? { person: name } : {});
     if (sound.leaves !== leaves) return;
     sound.isBusy = false;
@@ -512,7 +475,7 @@ function connectHost() {
     }
     if (sound.isDeaf) sound.held.unshift(...leadIn());
     sound.isDeaf = false;
-    drawBar();
+    changed();
   }
 
   /** Back in front, or back online: what waits goes at once, and what hangs on the old line is sent again. */
@@ -561,9 +524,9 @@ function connectHost() {
     stream?.getTracks().forEach(track => track.stop());
     Object.assign(sound, { ...NOT_SILENT, isMine: false, stream: undefined });
     dropHeld();
-    bad.textContent = why;
-    showPop();
-    drawBar();
+    if (why !== SAYS.dropped) forgetMic();
+    note = why;
+    changed();
     if (!ctx) return;
     try {
       // Into the same room and voice alone, as a lost line comes back.
@@ -573,16 +536,16 @@ function connectHost() {
     } catch {
       if (sound.ctx === ctx) release(why);
     }
-    drawBar();
+    changed();
   }
 
-  /** **Listen** (S8.7.4): the page's sound, made in the press, and a `/listen` socket; no mic. */
+  /** The speaker's button while this phone plays nothing yet (S8.7.4): the page's sound, made in the press, and a `/listen` socket; no mic. */
   async function listen() {
-    if (sound.isBusy || sound.socket) return;
+    // A line that is down comes back by itself, with the mic where one is open.
+    if (sound.isBusy || sound.socket || sound.down) return;
     const { leaves } = sound;
     sound.isBusy = true;
-    bad.textContent = '';
-    drawBar();
+    changed();
     const ctx = new AudioContext();
     try {
       const socket = await open('/listen');
@@ -593,10 +556,10 @@ function connectHost() {
     } catch {
       ctx.close().catch(() => {});
       if (sound.leaves !== leaves) return;
-      bad.textContent = SAYS.lost;
+      say(`${SAYS.lost} ${AGAIN}`);
     }
     sound.isBusy = false;
-    drawBar();
+    changed();
   }
 
   function heard({ data }, socket) {
@@ -609,7 +572,7 @@ function connectHost() {
     }
     if (Number.isInteger(said?.stop)) parts.stopLine(sound.plays, said.stop);
     if (Number.isInteger(said?.level)) parts.levelLine(sound.plays, said.level, said.db, said.ms);
-    if (said?.ended === true) release(SAYS.ended);
+    if (said?.ended === true) release('');
     // Another page of this phone took its socket: this one does not take it back.
     if (said?.replaced === true && replacing === 0 && sound.socket === socket) release(SAYS.lost);
     if (said?.dropped === true && sound.isMine && !sound.isDeaf) void hearOn(SAYS.dropped);
@@ -647,6 +610,7 @@ function connectHost() {
   function told(what) {
     if (what === 'beat') {
       float.beat();
+      if (sound.isMine) keepMic();
       return onBeat();
     }
     if (what === 'sound') {
@@ -666,7 +630,7 @@ function connectHost() {
     sound.isDeaf = true;
     dropHeld();
     deafTold = ask('phone_leave', {});
-    drawBar();
+    changed();
   }
   async function hearAgain() {
     // With the line down, the take that comes with the next line does it.
@@ -711,23 +675,21 @@ function connectHost() {
     hasMic: () => sound.isMine,
     // With the line down its frames go nowhere, but its first sound is still heard here.
     send: mic => sendUp(mic, sound.socket),
-    mended() {
-      bad.textContent = SAYS.mended;
-      drawBar();
-    },
+    mended: changed,
     lost: () => release(SAYS.soundLost),
   });
 
   /**
-   * **Use this phone**, or **Join** (S8.1): the mic opens here, at that press only, with the browser's echo canceller and
-   * noise suppression. `made` is the sound Join made in its own press, and `given` the name a phone that left came back with.
+   * The page's mic button, **Join** or **Start listening** (S8.1), or the mic's own return: the mic opens here alone, with the browser's
+   * echo canceller and noise suppression. `made` is the sound made in the press, and `given` the name a phone that left came back with.
+   * `isAuto` marks one with no press now: it says nothing when it fails, and with `same` it opens in the room and voice of that mark alone.
    */
-  async function use(made, given) {
+  async function use(made, given, { isAuto = false, same } = {}) {
     if (sound.isBusy || sound.isMine) return void made?.close().catch(() => {});
     const { leaves } = sound;
     sound.isBusy = true;
-    bad.textContent = '';
-    drawBar();
+    if (!isAuto) note = '';
+    changed();
     // Made in the press, so the browser lets it play; a phone that listens already keeps its sound (S8.7.4).
     if (made && sound.ctx) void made.close().catch(() => {});
     const ctx = sound.ctx ?? made ?? new AudioContext();
@@ -738,51 +700,165 @@ function connectHost() {
       // A try that is under way ends first, or its socket would take this press's place.
       clearTimeout(sound.down?.timer);
       await sound.down?.trying;
+      // The mark is checked before a mic opens that nobody pressed for now; on a phone that hears, `comeBack` has.
+      if (same !== undefined && !isListening) socket = await open('/socket', same);
+      // With no press now, no mic opens behind another page.
+      const isAway = () => isAuto && document.hidden;
+      if (isAway()) throw new Error('away');
       stream = await parts.askMic();
       if (sound.leaves !== leaves) throw new Error('left');
       sound.opening = stream;
+      changed();
       const mic = await parts.hear(ctx, stream);
+      // Its mic is open first: only then may a page with no press start its sound (GRIM-266).
+      if (isAuto && !(await parts.starts(ctx, AUTO_START_MS))) throw new Error('quiet');
       if (sound.leaves !== leaves) throw new Error('left');
-      socket = await open('/socket');
+      socket ??= await open('/socket', same);
       if (sound.leaves !== leaves) throw new Error('left');
+      if (isAway()) throw new Error('away');
       Object.assign(sound, { ...NOT_SILENT, ctx, stream, mic, opening: undefined });
       keep(ctx);
       swap(socket);
       sendUp(mic, socket);
-    } catch {
+    } catch (problem) {
       if (sound.leaves !== leaves) return parts.close({ stream, socket, ctx });
       sound.isBusy = false;
+      sound.opening = undefined;
+      if (!isAuto || problem.message === 'moved') forgetMic();
       // A phone that was listening goes on listening; one that was not lets go of what it opened.
       if (isListening && (sound.socket?.readyState === WebSocket.OPEN || sound.down)) {
         if (sound.down) later(sound.down);
-        stream?.getTracks().forEach(track => track.stop());
-        bad.textContent = stream ? SAYS.lost : SAYS.mic;
-        showPop();
-        return drawBar();
+        parts.close({ stream, socket });
+        if (!isAuto) note = stream ? SAYS.lost : SAYS.mic;
+        return changed();
       }
       parts.close({ stream, socket, ctx });
+      // What the phone listened with is gone too.
+      if (isAuto) return isListening ? release() : changed();
       return release(stream ? SAYS.lost : SAYS.mic);
     }
-    const name = given || (localStorage.getItem('guest') === 'yes' ? person.value.trim() : '');
+    const name = given || nameNow();
     const taken = await ask('phone_take', name ? { person: name } : {});
     if (sound.leaves !== leaves) return;
     sound.isBusy = false;
     // Six phones talking already: this one goes on hearing, with no new press (S8.3, S8.7.4).
     if (taken?.refused === SAYS.talking) return void hearOn(SAYS.talking);
-    if (taken?.data === undefined) return release(typeof taken?.refused === 'string' ? taken.refused : SAYS.lost);
+    if (taken?.data === undefined) return release(isAuto ? undefined : typeof taken?.refused === 'string' ? taken.refused : SAYS.lost);
     if (taken.data.isGuest === false) localStorage.removeItem('guest');
     sound.isMine = true;
-    drawBar();
+    note = '';
+    // The next mic with no press takes a new load, or a page that comes back in front.
+    mayReturn = false;
+    dropStart();
+    changed();
   }
 
-  /** Out of the room at once, whatever the line does: nothing of this phone's mic, sound or popover is left open. */
+  // --- a press that fails says why (GRIM-881): a popup, at such a press alone ---
+
+  const AGAIN = 'Press again to try again.';
+  const saidNow = el('p', { role: 'alert' });
+  const closeButton = el('button', { class: 'button', type: 'button', autofocus: '' }, 'Close');
+  const sayPop = el('div', { id: 'phone-pop', class: 'pop', popover: '', role: 'dialog', 'aria-labelledby': 'phone-pop-title' },
+    el('div', { class: 'pop-head' }, el('h2', { id: 'phone-pop-title' }, 'This phone')),
+    el('div', { class: 'pop-body' }, saidNow),
+    el('div', { class: 'pop-foot' }, closeButton));
+  const closePop = () => sayPop.matches(':popover-open') && sayPop.hidePopover();
+  closeButton.addEventListener('click', closePop);
+  /** Says `what` in the popup. */
+  function say(what) {
+    saidNow.textContent = what;
+    if (!sayPop.matches(':popover-open')) sayPop.showPopover();
+    const at = document.querySelector('#page :is(.mute-mic, .button.main)')?.getBoundingClientRect();
+    if (at) popover.placeBy(sayPop, at);
+  }
+  /** The mic's button while no mic is open: opens it, and says why where it did not open. */
+  async function openMic() {
+    if (sound.isBusy || sound.isMine) return;
+    const { leaves } = sound;
+    await use();
+    if (sound.leaves === leaves && !sound.isMine && note) say(note === SAYS.lost ? `${note} ${AGAIN}` : note);
+  }
+
+  // --- the mic that opens with no press of its own (GRIM-881): after Start listening here, and after a reload ---
+
+  /** How long a press on Start listening counts for the mic: a busy chat takes its time. */
+  const START_WAIT_MS = 300_000;
+  /** How long a page with no press of its own waits for its sound to run. */
+  const AUTO_START_MS = 2000;
+  /** The press on Start listening here that waits for voice: the sound made in it, and until when it counts. */
+  let started;
+  function dropStart() {
+    started?.ctx.close().catch(() => {});
+    started = undefined;
+  }
+  /** Whether the browser opens the mic for this page without asking. */
+  const isAllowed = async () => {
+    try {
+      return (await navigator.permissions.query({ name: 'microphone' })).state === 'granted';
+    } catch {
+      return false;
+    }
+  };
+  /** In the press on Start listening: the sound is made, and the browser asks for the mic now if it has to. The mic itself opens once voice is on. */
+  async function pressStart() {
+    dropStart();
+    const mine = started = { ctx: new AudioContext(), until: Date.now() + START_WAIT_MS };
+    if (await isAllowed()) return;
+    mine.isAsking = true;
+    try {
+      (await parts.askMic()).getTracks().forEach(track => track.stop());
+    } catch {
+      if (started !== mine) return;
+      dropStart();
+      say(SAYS.micAtStart);
+    }
+    mine.isAsking = false;
+  }
+
+  /** In which voice this page had its mic open and not muted, by the time it last was and the room's mark. It stays in this tab, over a reload,
+   * and a browser may bring it back with a closed tab. */
+  const KEPT_MIC = 'mic';
+  /** How long after its mic was last open a page may open it again with no press: whoever comes back later may only want to look. */
+  const MIC_RETURN_MS = 300_000;
+  const forgetMic = () => sessionStorage.removeItem(KEPT_MIC);
+  const keepMic = () => (isMicOff() ? forgetMic() : sessionStorage.setItem(KEPT_MIC, `${Date.now()} ${sound.mark}`));
+  function keptMark() {
+    const [, at, mark] = /^(\d+) (.+)$/.exec(sessionStorage.getItem(KEPT_MIC) ?? '') ?? [];
+    return Math.abs(Date.now() - Number(at)) < MIC_RETURN_MS ? mark : undefined;
+  }
+  /** Whether the page has just loaded or come back in front, so that the mic it had may come back once. */
+  let mayReturn = true;
+  document.addEventListener('visibilitychange', () => { mayReturn = !document.hidden && !sound.isMine; });
+  /** After each view with voice on: opens the mic that Start listening here asked for, or the one this page had before. */
+  async function comeBack(isAsked) {
+    if (document.hidden || sound.isBusy || sound.isMine || sound.down || replacing > 0) return;
+    if (started) {
+      const { ctx, until, isAsking } = started;
+      if (isAsking) return;
+      if (Date.now() >= until) return dropStart();
+      // The voice that is on is not, or not yet known as, the one this press asked for.
+      if (!isAsked) return;
+      started = undefined;
+      return use(ctx, undefined, { isAuto: true });
+    }
+    const same = keptMark();
+    if (!mayReturn || same === undefined) return;
+    mayReturn = false;
+    if (sound.socket && sound.mark !== same) return forgetMic();
+    const { leaves } = sound;
+    if (!(await isAllowed()) || document.hidden || !isVoiceOn || sound.leaves !== leaves) return;
+    await use(undefined, undefined, { isAuto: true, same });
+  }
+
+  /** Out of the room at once, whatever the line does: nothing of this phone's mic or sound is left open, and no popup lies over Join. */
   function letGo() {
     sound.leaves++;
     sound.isBusy = false;
+    dropStart();
     sound.opening?.getTracks().forEach(track => track.stop());
     sound.opening = undefined;
     release('');
-    if (isOpen()) pop.hidePopover();
+    for (const pop of [sayPop, document.getElementById('wisp-settings')]) if (pop?.matches(':popover-open')) pop.hidePopover();
   }
 
   /** The door: back to the choice of a name. The phone stays joined. */
@@ -794,20 +870,21 @@ function connectHost() {
     void use(ctx, name);
   }
 
-  useButton.addEventListener('click', () => void use());
-  listenButton.addEventListener('click', () => void listen());
   // Sound off plays nothing here, lines or voices, and asks nothing of the computer (S8.7.5).
   // The page's Mute the voice is this switch too (GRIM-327): it mutes this device's speaker, never the voice for everyone.
   function setSound(isOn) {
     sound.isOn = isOn;
+    // A browser plays only after a press, and this is one.
+    if (isOn && isVoiceOn) void listen();
     if (sound.isOn) localStorage.removeItem('sound');
     else {
       localStorage.setItem('sound', 'off');
+      // With no mic open too: the speaker muted mutes the mic, so none comes back by itself.
+      forgetMic();
       for (const line of [...sound.plays.keys()]) parts.stopLine(sound.plays, line);
     }
-    drawBar();
+    changed();
   }
-  soundSwitch.addEventListener('click', () => setSound(!sound.isOn));
 
   /** A view of the page, as this phone has it: its own speaker, never the computer's (S8.3), and whether its own mic is open (S6.7). */
   function seen(given, takes) {
@@ -815,29 +892,53 @@ function connectHost() {
     // The computer no longer hears this phone's mic: it goes on hearing, as after a drop.
     // A look asked before the mic was taken again says nothing of it.
     if (mic && mic.isMine === false && sound.isMine && !sound.isBusy && !sound.down && !sound.isDeaf && takes === sound.takes) void hearOn(SAYS.dropped);
-    drawHolds();
+    // With voice off, no reason from the voice before stands at the next one's start.
+    const wasVoiceOn = isVoiceOn;
+    if (given?.data) isVoiceOn = given.data.state === 'on';
+    if (given?.data && !['on', 'starting'].includes(given.data.state) && !sound.socket && !sound.down) {
+      note = '';
+      forgetMic();
+      if (wasVoiceOn) closePop();
+    }
+    if (isVoiceOn) void comeBack(given?.data?.isAsked === true);
     // The voice shown is this device's speaker, not the computer's voice (GRIM-327).
     if (given?.data?.mic) given.data.mic = { ...given.data.mic, voice: sound.isOn ? 'on' : 'muted' };
     return given;
   }
 
-  // A phone that has just joined takes the mic at once (S8.1); one that joined before presses Use this phone.
+  // A phone that has just joined takes the mic at once (S8.1). One that joined before waits for a press on the page's mic or speaker button.
   opened.then(joined => {
-    document.body.append(pop);
-    drawBar();
+    document.body.append(sayPop);
+    changed();
     if (joined) void use(joined.ctx);
-    // One that joined before opens on its press, Use this phone, in sight.
-    else showPop();
   });
 
-  // --- whose session it is (S6.8.3) ---
-
-  /** Shows `Hosted by <name>` at the top of the bar, from a voice_view answer's host. */
-  function showHost(host) {
-    if (typeof host !== 'string' || !(host === 'the owner' || NAME.test(host))) return;
-    hostLine.textContent = `Hosted by ${host}`;
-    shown(hostLine, true);
+  /** Keeps whose session it is, from a voice_view answer's host (S6.8.3). */
+  function keepHost(name) {
+    if (typeof name === 'string' && (name === 'the owner' || NAME.test(name))) hostName = name;
   }
+
+  /** Whether this phone plays nothing yet, by no wish of the person: a browser plays only after a press (S8.7.4). */
+  const isQuiet = () => isVoiceOn && sound.isOn && sound.socket === undefined && !sound.down;
+  const plays = () => sound.isOn && !isQuiet();
+  /** Why no mic is open, in the few words of the line at the top, where there is a reason. */
+  const whyOff = () => (sound.isMine ? undefined : WHY_OFF.get(note));
+
+  /** This phone's part of Wisp settings (GRIM-881), drawn with the page's own `h`. */
+  const settings = h => h('section', { key: 'phone', id: 'phone-settings', class: 'wisp-section' },
+    h('h3', {}, 'This phone'),
+    hostName && h('p', { key: 'host', class: 'host small soft', translate: 'no' }, `Hosted by ${hostName}`),
+    isGuest() && !sound.isMine && h('div', { key: 'asked', class: 'asked' },
+      h('label', { for: 'phone-person' }, 'Your name'),
+      h('input', { id: 'phone-person', class: 'find', autocomplete: 'off', maxlength: '32', value: person, oninput: event => { person = event.target.value; } }),
+      h('p', { class: 'small soft' }, 'Used when you next open the mic. Leave it empty to go on showing as Guest and a number.')),
+    whyOff() && h('p', { key: 'why-off', class: 'small' }, note),
+    h('div', { key: 'sound', class: 'wisp-row wisp-switch-row' },
+      h('span', { id: 'phone-sound-label' }, 'Sound'),
+      h('button', { id: 'phone-sound', type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(plays()), 'aria-labelledby': 'phone-sound-label', onclick: () => setSound(!plays()) })),
+    h('p', { key: 'one-room', class: 'small soft' }, SAYS.oneRoom),
+    h('p', { key: 'provider', class: 'small soft' }, SAYS.provider),
+    h('a', { key: 'brigade', class: 'button way', href: '/brigade' }, 'Open Brigade'));
 
   /** Whether the computer answered last that its room is off. */
   let isRoomOff = false;
@@ -853,7 +954,7 @@ function connectHost() {
       sound.isMuted = inputs.act === 'mute';
       // Unmuting the mic while the speaker is muted turns the speaker back on too, as Discord does: else the mic would stay off.
       if (inputs.act === 'unmute' && !sound.isOn) setSound(true);
-      drawBar(); // The look that follows may take long, or never come.
+      changed(); // The look that follows may take long, or never come.
       return { data: {} };
     }
     // Its Mute the voice is its own speaker, as **Sound** is (GRIM-327, the owner: "It's supposed to mute the speaker, not you").
@@ -868,7 +969,7 @@ function connectHost() {
       const { status, used, given } = await post('/call', { tool, inputs });
       slowAt = 0;
       isRoomOff = status === 403;
-      if (tool === 'voice_view') showHost(given?.data?.host);
+      if (tool === 'voice_view') keepHost(given?.data?.host);
       if (status !== 401) return tool === 'voice_view' ? seen(given, takes) : given;
       refused(used);
       return isLook ? ask(tool, inputs) : {};
@@ -897,23 +998,21 @@ function connectHost() {
     /** The page draws the door beside its Stop (revision 16): this phone's mic and sound leave the room, and voice goes on. It is never off: a person whose line is lost can leave too. */
     hasDoor: true,
     leaveRoom: () => void leave(),
-    /**
-     * The button beside Stop voice that opens this phone's popover (revision 16), drawn by page.js with its own `h`; `render`
-     * redraws the page. It is lit while this phone holds the mic.
-     */
-    button: (h, render) => {
-      redraw = render;
-      return h('button', {
-        key: 'phone', id: 'phone-button', type: 'button', class: `button icon-button share${sound.isMine ? ' live' : ''}`,
-        'aria-label': 'This phone', 'aria-haspopup': 'dialog', 'aria-expanded': String(isOpen()), 'aria-controls': 'phone-pop', onpointerdown: () => { wasOpen = isOpen(); }, onclick: toggle,
-      },
-      h('svg', { key: 'sign', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: PHONE_SIGN })),
-      h('span', { key: 'tip', class: 'tip', 'aria-hidden': 'true' }, 'This phone'));
-    },
+    onDraw: then => (redraw = then),
+    /** This phone's part of Wisp settings, and what it shows now, so open settings follow a change. */
+    settings: { section: settings, mark: () => [hostName, isGuest(), sound.isMine, plays(), whyOff()].join() },
+    isQuiet,
+    /** What the line at the top says of a mic that is not open yet: the line is down, or it is opening. */
+    micLine: () => (sound.down ? 'no line' : sound.isBusy && (sound.opening || sound.stream) ? 'opening' : undefined),
+    whyOff,
+    listen: () => void listen(),
+    isBusy: () => sound.isBusy,
     /** Why the room does not hear this phone's mic: none is open, its own mute, or the line is down. Undefined while it hears it: the computer's mute is not the phone's (S8.3). */
     ownMic: () => (!sound.isMine ? 'off' : isMicOff() ? 'muted' : sound.down ? 'no line' : undefined),
-    /** The mic's button while no mic is open: the sheet, which says why and has Use this phone. */
-    openMic: showPop,
+    openMic: () => void openMic(),
+    /** The press on Start listening here, and one that started nothing. */
+    pressStart: () => void pressStart(),
+    dropStart,
     /** Whether the mic is open and gives nothing but zeros, so the page's word says so and not Listening. */
     isDeaf: () => sound.isDeaf,
     /** The creature over other apps, while this phone holds the mic and where the browser can: its row in Wisp settings, and what the page says when the window did not open. */

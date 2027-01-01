@@ -29,7 +29,7 @@ Name: Incantation page
 Colors: strong-soft color-mix(in srgb, {soft} 58%, {text}), see-through-line color-mix(in srgb, {text} 14%, transparent)
 Don't:
 - Don't put the state's colour on a word (I2).
-- Don't move anything but the creature, a switch's knob, a phone's sheet as it opens and a waiting sign in the setup (I5, I37, I38; the last is in `wizard.css`).
+- Don't move anything but the creature, a switch's knob and a waiting sign in the setup and in the steps of a start (I5, I30, I37; the last is `.spin` in `page.css`).
 - Don't announce a heard or said line, or the state word, in the live region (I24). A screen reader still reads them on the page.
 Do:
 - Do say the state in a word; the creature only repeats it (I5).

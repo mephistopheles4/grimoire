@@ -27,8 +27,8 @@ function asked(t: TestContext) {
   const chats = openOpenChats();
   const window = (connection: string) => ({ connection }) as Caller;
   const [one, two] = [window('1'), window('2')];
-  chats.note(one, A, true);
-  chats.note(two, B, true);
+  chats.note(one, A, { canLead: true });
+  chats.note(two, B, { canLead: true });
   const leading = new Set<string>();
   const errors: unknown[] = [];
   const asks = openLeadAsks({ folder, chats, isLeading: chat => leading.has(chat), failed: (...given) => errors.push(given) });
@@ -94,7 +94,7 @@ test('GRIM-859: the command ends as failed, as lost with its mod, or as done, an
   take();
   // The same chat in a second window knows nothing of the command, and has no say in it.
   const twin = window('3');
-  chats.note(twin, A, true);
+  chats.note(twin, A, { canLead: true });
   asks.here(twin, A, says());
   assert.equal(asks.stateOf(A), 'taken');
   asks.here(one, A, says('done'));
@@ -134,10 +134,10 @@ test('GRIM-859: an ask ends with its chat, and with the phone that pressed while
   chats.note(two, '9c8d7e6f-0000-4000-8000-00000000000c');
   assert.deepEqual([asks.stateOf(B), rung()], [undefined, undefined]);
   // The same chat stays open in a second window, which did not take the press.
-  chats.note(window('3'), A, true);
+  chats.note(window('3'), A, { canLead: true });
   chats.left(one.connection);
   assert.equal(asks.stateOf(A), undefined);
-  chats.note(one, A, true);
+  chats.note(one, A, { canLead: true });
   asks.press(A);
   asks.close();
   assert.equal(rung(), undefined);

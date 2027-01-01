@@ -13,7 +13,7 @@ export type Way = 'name' | 'address' | 'tailscale'
 export type Phone = {
   id: string
   person: string
-  /** Whether no name was given, so the page asks `Who's speaking?` again. */
+  /** Whether no name was given, so the page's Wisp settings ask for one. */
   isGuest: boolean
   phone: string
   /** Always true: an app's voice server of an older version shares the file, and forgets a phone without it. */

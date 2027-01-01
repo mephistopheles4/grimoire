@@ -5,6 +5,7 @@ import {
 import type { InstallPorts, Known, Platform } from './start.ts'
 import type { ArchivePart, DecisionLog, MarksFile } from './decisions.ts'
 import type { ServiceAnswer } from './service-client.ts'
+import type { StepReport } from './start-steps.ts'
 import type { LoosePr, Pair, Report, Roster } from './types'
 import {
   SESSION_ID,
@@ -76,11 +77,15 @@ export type VoiceInput = {
   here?: {
     session: string
     canLead?: true
+    /** Its mod tells how far a press on Start listening has got, so silence after one is a failure (incantation C199). */
+    canTell?: true
     /** The bell names this chat, so its mod asks whether a press on Make lead still stands (service/lead-asks.ts). */
     asks?: true
     /** How the command of such a press stands: it waits or runs, the chat leads by it, or it does not. */
     asked?: 'pending' | 'done' | 'failed'
   }
+  /** How far the chat has got with a press on Start listening (incantation C199). */
+  step?: StepReport
   /** Ends every sign-in that a browser keeps for the page, and a page that is open (ADR 0101). */
   signOut?: { session: string }
 }

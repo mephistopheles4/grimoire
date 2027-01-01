@@ -108,14 +108,14 @@ export function readSpoken(home = homedir()): SpokenLine[] {
   }
 }
 
-/** Asks the mod of one chat to start voice there. Answers whether the request could be left. */
-export function askStart(chat: string, home = homedir(), now = Date.now()): boolean {
+/** Asks the mod of one chat to start voice there. Answers the time that the request has, or undefined when it could not be left. */
+export function askStart(chat: string, home = homedir(), now = Date.now()): number | undefined {
   try {
     writeFileSync(startFile(home), `${now} ${chat}
 `)
-    return true
+    return now
   } catch {
-    return false
+    return undefined
   }
 }
 

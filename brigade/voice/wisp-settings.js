@@ -2,7 +2,7 @@
 
 function createWispSettings(given) {
   'use strict';
-  const { h, fill, showHidden, call, render, onOpen, typed = '/incantation', setup = () => undefined, isPhone = false, float, blocked = () => undefined, stopVoice = async () => undefined } = given;
+  const { h, fill, showHidden, call, render, onOpen, typed = '/incantation', setup = () => undefined, isPhone = false, float, phone, blocked = () => undefined, stopVoice = async () => undefined } = given;
 
   const WISP_CUES = [
     'Sparkling.', 'Zipping along.', 'Buzzing about.', 'Flying by.',
@@ -41,6 +41,7 @@ function createWispSettings(given) {
   let waiting; // the step to open once the voice that was stopped for it has closed
   let stopError; // why that stop did not work
   let drawnBlock; // what stood in the way at the last drawing
+  let drawnPhone; // what a phone's own part showed then (phone.js)
   let drawnFloat; // whether the creature's window was open then, on a phone that can float it (float.js)
 
   const pop = document.createElement('div');
@@ -149,7 +150,7 @@ function createWispSettings(given) {
   function follow() {
     if (!isOpen()) return;
     if (blocked() === drawnBlock) {
-      if (float?.is() === drawnFloat) return;
+      if (float?.is() === drawnFloat && phone?.mark() === drawnPhone) return;
       fill(pop, body());
       return place();
     }
@@ -238,12 +239,14 @@ function createWispSettings(given) {
   function body() {
     const disabled = busy || !state.installed;
     drawnFloat = float?.is();
+    drawnPhone = phone?.mark();
     return [
       h('div', { class: 'pop-head' },
         h('h2', { id: 'wisp-settings-title' }, 'Wisp settings')),
       h('div', { class: 'pop-body' },
         !state.installed && h('p', { key: 'pre', class: 'caution' }, `Incantation is not set up. Run ${typed} install before saving changes.`),
         float?.row(h, state.name, () => pop.hidePopover()),
+        phone?.section(h),
         setupSection(),
         h('section', { key: 'name', class: 'wisp-section' },
           h('label', { for: 'wisp-name' }, 'Familiar name'),
