@@ -4554,13 +4554,15 @@ test('GRIM-805: with the page hidden the window shows each state, drawn and aske
       assert.equal(seen.words.at(-1), word[0]!.toUpperCase() + word.slice(1));
       assert.deepEqual([seen.pictures > before[0]!, seen.parts > before[1]!], [hasCard, !hasCard], `${word}: the creature is drawn, plainly where no card draws it`);
     }
-    // The window's own mic button is this phone's mute.
+    // The window's own mic button is this phone's mute, and its word goes on with the room.
+    answers.voice_view = viewOn('speaking');
     assert.equal(seen.isMicOn, true);
     seen.actions.get('togglemicrophone')();
     for (let i = 0; i < 4; i++) await settle();
     await say(page, 'beat', loud(900));
-    assert.equal(seen.words.at(-1), 'Listening');
+    assert.equal(seen.words.at(-1), 'Speaking');
     assert.equal(seen.isMicOn, false);
+    answers.voice_view = viewOn('listening');
     assert.ok(sentSamples(page.sockets[0]).at(-1).every((one: number) => one === 0));
     seen.actions.get('togglemicrophone')();
     for (let i = 0; i < 4; i++) await settle();

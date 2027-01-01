@@ -319,7 +319,7 @@ async function begin($: EngineInterface) {
 // reading is first drawn: any other redraw of the same reading (the colour
 // easing when the word changes, a button press) makes the very same picture,
 // so the desktop keeps it running instead of restarting it.
-let shown = { stamp: -1, t: 0, digits: '', prev: '', word: 'listening', at: 0 }
+let shown = { stamp: -1, t: 0, digits: '', prev: '', at: 0 }
 
 // The moment of the newest reading, kept by the mod itself (advanceLine, mic-view.ts).
 let line: Line = { t: -1, stamp: 0, digits: '' }
@@ -374,7 +374,7 @@ export function registerMic(on: On) {
       // A new reading: take its picture clock now, once.
       if (picture && shown.stamp !== frame.stamp) {
         const prev = String((await read($, prevAtom)) ?? '')
-        shown = { stamp: frame.stamp, t: advance(frame.stamp, frame.digits, TICK_MS), digits: frame.digits, prev: shown.digits || prev, word, at: Number(await $.clock.now()) }
+        shown = { stamp: frame.stamp, t: advance(frame.stamp, frame.digits, TICK_MS), digits: frame.digits, prev: shown.digits || prev, at: Number(await $.clock.now()) }
       }
       const { Box, Button, Text } = $.ui.resolve(e)
       const Svg = els.Svg as any
@@ -480,7 +480,7 @@ export function registerMic(on: On) {
             </Box>
           ) : (
             <Box key="mic-wave" flexDirection="column" width="100%">
-              <Svg key="mic-svg" source={orbSvg(shown.prev, shown.digits, wordOf(shown.word), TICK_MS, shown.t, shown.at + LEAD_MS, el)} alt={label} height={44} isInteractive={false} />
+              <Svg key="mic-svg" source={orbSvg(shown.prev, shown.digits, word, TICK_MS, shown.t, shown.at + LEAD_MS, el)} alt={label} height={44} isInteractive={false} />
             </Box>
           )}
           {beneath}

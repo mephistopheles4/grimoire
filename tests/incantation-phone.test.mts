@@ -14,7 +14,7 @@ import { Joiner, KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { PAGE_START_MS, lineMs, messageOf, micPath, numberOf, openPhonePipe, phonePath, readMessages, voicesPath } from '../skills/incantation/scripts/phone.mjs';
 import { HANG_MS, asked, byNow, cli, heldRig, joinPipe, quiet, rig, shortTmp, texts, wait, until, written } from './incantation-listen-fixture.mts';
 import type { Rig, RigOptions } from './incantation-listen-fixture.mts';
-import { ensureState, speakersPath } from '../skills/incantation/scripts/lib.mjs';
+import { ensureState, runDir, speakersPath } from '../skills/incantation/scripts/lib.mjs';
 import { openPhoneSound } from '../brigade/service/phone-sound.ts';
 import { LISTEN_ARGS } from '../brigade/voice/listener.ts';
 
@@ -779,19 +779,20 @@ test('GRIM-878: while a phone is heard the digits are that phone\'s loudness, wi
   const shown = () => readFileSync(join(runDir(r.home), 'levels'), 'utf8').trim().split(' ');
   const room = () => JSON.parse(readFileSync(speakersPath(r.home), 'utf8')).room;
   // Ana talks in a quiet room, and then it is the room alone.
-  const talks = async () => {
+  const talks = async (mic: number) => {
     r.phone(3163, 20);
-    await until(() => (r.push(1, 9), /[1-8]{2}$/.test(shown()[2]!)), 'the digits move with Ana');
+    await until(() => (r.push(mic, 9), /[1-8]{2}$/.test(shown()[2]!)), 'the digits move with Ana');
+    return shown()[2]!.at(-1);
   };
   r.push(1, 300);
   assert.match(shown()[2]!, /^0{24}$/, 'a quiet room');
-  await talks();
+  const own = await talks(1);
   assert.equal(shown()[1], 'hearing');
   assert.equal(await ask(readChannel(r.home), 'mute', HANG_MS), 'mic-muted\n');
-  await talks();
+  assert.equal(await talks(30_000), own, 'louder talk at the muted mic adds nothing');
   assert.equal(shown()[1], 'muted');
   r.phone(1, 60);
-  await until(() => room() === 'listening', 'Ana stopped');
+  await until(() => room() !== 'hearing', 'Ana stopped');
   r.push(3163, 300);
   assert.match(shown()[2]!, /^0{24}$/, 'talk at the muted mic moves nothing');
 });

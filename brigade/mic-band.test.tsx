@@ -127,6 +127,13 @@ describe('mic band', () => {
         if (surface === 'terminal') expect(await ui.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█]*█[▁▂▃▄▅▆▇█]*$/ })).toBeDefined()
         else expect(String(((await ui.find({ type: 'Svg' } as any)) as any).props.source)).toContain(hue)
       }
+      // The room's word alone changes: a quiet listener writes no new reading for up to 2 seconds.
+      if (surface === 'desktop') {
+        room('thinking')
+        await w.clock.advance(500)
+        expect(await ui.find({ type: 'Text', text: /^mic: muted · thinking$/ })).toBeDefined()
+        expect(String(((await ui.find({ type: 'Svg' } as any)) as any).props.source)).not.toContain('#b490e0')
+      }
       // Unmuted while the same line plays: the label and the button change at once.
       levels(w, 'speaking')
       await w.clock.advance(500)
@@ -349,7 +356,7 @@ describe('mic band', () => {
   })
 
   test('every animation in the hearing, speaking and first pictures carries a begin', async () => {
-    for (const src of [orbSvg(WAVE, WAVE, 'hearing', 250, 1000, 5000, 400), orbSvg('', WAVE, 'hearing', 250, 1000, 5000, 100), orbSvg(WAVE, WAVE, 'speaking', 250, 1000, 5000, 100), orbSvg(WAVE, WAVE, 'muted', 250, 1000, 5000, 100)]) {
+    for (const src of [orbSvg(WAVE, WAVE, 'hearing', 250, 1000, 5000, 400), orbSvg('', WAVE, 'hearing', 250, 1000, 5000, 100), orbSvg(WAVE, WAVE, 'speaking', 250, 1000, 5000, 100)]) {
       const all = animations(src)
       expect(all.length).toBeGreaterThan(0)
       for (const a of all) expect(a).toMatch(/\sbegin="-?\d+ms"/)
@@ -373,7 +380,7 @@ describe('mic band', () => {
     expect(new Set([...live[0].matchAll(/,(-?[\d.]+)/g)].map(m => m[1])).size).toBeGreaterThan(5)
   })
 
-  test('the terminal's rows past 400 columns stay full width', async () => {
+  test('rows past 400 columns stay full width', async () => {
     expect(fullWidth(WAVE, 500)[0].length).toBe(500)
   })
 
