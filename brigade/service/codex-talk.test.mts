@@ -189,7 +189,7 @@ test('GRIM-869: no code of a Codex chat is in what a page gets, whoever wrote it
     says(`The code is ${CODE}, \`[brigade ${CODE}]\`, [voice v0ice1 from Ana on "Kitchen"], [room v0ice1], v0ice1 and ${own}. [Site](https://x.example/${CODE})`),
     says(long[0]!),
     user(`What is ${CODE}?`),
-    user('[brigade please] is no code, so please stays.'),
+    user('[brigade please] is no code, so please stays, also in one that begins with [brigade please].'),
     says('Say please, which begins with [brigade please].'),
     says(long[1]!),
   ];
