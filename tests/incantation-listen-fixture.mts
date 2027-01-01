@@ -290,7 +290,22 @@ export async function heldBack(r: Rig, text: string) {
 export async function joinPipe(home: string, address: string) {
   const { client: socket, side } = await pipeSide(address, () => connect(address));
   socket.on('error', () => {});
-  const heard = () => until(() => side.bytesRead === socket.bytesWritten, 'the listener has read all that was sent');
+  // A test asks this after each frame it sends, so it looks on every turn of the loop: `until` would add 10 ms to each.
+  const heard = async () => {
+    let isOver = false;
+    const read = new Promise<void>(done => {
+      const look = () => {
+        if (side.bytesRead === socket.bytesWritten) done();
+        else if (!isOver) setImmediate(look);
+      };
+      look();
+    });
+    try {
+      await comes(read, 'the listener has read all that was sent');
+    } finally {
+      isOver = true;
+    }
+  };
   const settled = async () => {
     await heard();
     if ((await cli(home, 'ping')) !== 'alive\n') throw new Error('the listener is not there');
