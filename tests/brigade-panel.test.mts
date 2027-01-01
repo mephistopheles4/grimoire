@@ -3148,7 +3148,10 @@ test('GRIM-869: several lines go to the lead as one message, which leaves the bo
   await send('Yes.');
   talk.messages.push(told('e', 'Yes.', 'owner', { at: AT + 1700 }));
   await passed(2500);
-  assert.equal(seen().split('goes in after the lead has its answer').length - 1, 1);
+  for (let polls = 0; polls < 2; polls++) {
+    assert.equal(seen().split('goes in after the lead has its answer').length - 1, 1);
+    await passed(2500);
+  }
 });
 
 // Holds brigade-panel C258.
@@ -3238,7 +3241,7 @@ test("GRIM-869: what was not sent before the lead's chat was cleared, a draft to
     await pick('Tide tables');
     await press('Chat with the lead');
     assert.equal(seen().split('Keep me.').length - 1, 1, how);
-    assert.match(seen(), how === 'silent' ? /Keep me\.It may not have arrived\. The chat/ : /Keep me\.Not sent\. The chat that it was for is gone/);
+    assert.match(seen(), how === 'silent' ? /Keep me\.It may not have arrived\. It was for Tide tables/ : /Keep me\.Not sent\. It was for Tide tables, whose chat is gone/);
     await press('Put it back in the box');
     assert.equal(box().value, 'Keep me.');
   }
@@ -3264,11 +3267,59 @@ test("GRIM-869: what was sent before the lead's chat was cleared can be put back
   assert.match(seen(), /What you wrote to that lead may not have reached its chat\./);
   await pick('Tide tables');
   await press('Chat with the lead');
-  assert.match(seen(), /Before the clear\.It may not have arrived\. The chat that it was for is gone/);
+  assert.match(seen(), /Before the clear\.It may not have arrived\. It was for Tide tables, whose chat is gone/);
   await type('chat-box', 'Typed.');
   await press('Put it back in the box');
   assert.equal(box().value, 'Before the clear.\n\nTyped.');
   assert.doesNotMatch(seen(), /Not seen/);
+});
+
+// Holds brigade-panel C257, brigade-panel C260.
+test('GRIM-869: a lead that leaves the list and comes back has its draft in its box again', async () => {
+  const { box, seen, press, pick, passed, snapshot, type } = await writing();
+  await type('chat-box', 'Keep me.');
+  await press('All sessions');
+  await press('Change');
+  await pick('Untitled chat');
+  await press('Chat with the lead');
+  const all = snapshot.leads!;
+  snapshot.leads = [LIVE[1]!];
+  await passed(5000);
+  assert.match(seen(), /Keep me\.Not sent\. It was for Tide tables, whose chat is gone/);
+  snapshot.leads = all;
+  await passed(5000);
+  assert.doesNotMatch(seen(), /Keep me/);
+  await press('All sessions');
+  await press('Change');
+  await pick('Tide tables');
+  await press('Chat with the lead');
+  assert.equal(box().value, 'Keep me.');
+  assert.doesNotMatch(seen(), /on its way|Not sent/);
+});
+
+// Holds brigade-panel C260.
+test("GRIM-869: a message that was going out as the lead's chat was cleared is there once, and words typed after one with no answer are there beside it", async () => {
+  const { send, seen, press, pick, passed, snapshot, type, service } = await writing();
+  service.write = () => ({ how: 'silent', at: AT + 1000, shown: 'First.' });
+  await send('First.');
+  await type('chat-box', 'Changed.');
+  let letIn = (_: object) => {};
+  const open = async (id: string) => {
+    snapshot.leads = [{ ...LIVE[0]!, lead: id }, LIVE[1]!];
+    await passed(2500);
+    await pick('Tide tables');
+    await press('Chat with the lead');
+  };
+  await open(THIRD);
+  assert.match(seen(), /First\.It may not have arrived\..*Changed\.Not sent\./);
+  service.write = () => new Promise<object>(done => (letIn = done));
+  await send('Going.');
+  await open('f'.repeat(8) + THIRD.slice(8));
+  assert.doesNotMatch(seen(), /Going\./, 'nobody knows yet');
+  letIn({ how: 'taken', at: AT + 1000, shown: 'Going.' });
+  await passed(2500);
+  assert.equal(seen().split('Going.').length - 1, 1);
+  assert.match(seen(), /Going\.It may not have arrived\./);
 });
 
 // Holds brigade-panel C257.
@@ -3959,6 +4010,20 @@ async function openOnPhone({ kept = new Map(), hash = '', answers }: { kept?: Ma
   };
   return { ...opened, snapshot, posts, kept, form, join, joinElsewhere, loads };
 }
+// Holds brigade-panel C258.
+test("GRIM-869: on a phone a message that starts with a slash goes in under its writer's line, so a refusal does not blame the slash", async () => {
+  const phone = await openOnPhone({ kept: new Map([['key', 'the-key']]), answers: (_, { tool }) => {
+    if (tool === 'panel_lead_messages') return { body: { data: { messages: [told('a', 'One.')], hasOlder: false, state: 'idle' } } };
+    return tool === 'panel_write_lead' ? { body: { data: { how: 'refused', at: AT + 1000, shown: '/src' } } } : undefined;
+  } });
+  phone.snapshot.canReadLead = true;
+  await phone.passed(10_000);
+  await phone.press('Chat with the lead');
+  await phone.type('chat-box', '/src');
+  await phone.press('Send');
+  assert.match(phone.seen(), /Not sent\. The app did not take the message\./);
+  assert.doesNotMatch(phone.seen(), /slash/);
+});
 const OUT = /^This phone is out of the room\./;
 const STALE = /The service does not answer\. The panel keeps trying\./;
 

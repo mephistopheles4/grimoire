@@ -605,7 +605,7 @@
   /** Keeps for the lead on the page what waits for it alone. `known` gives its cards the ids that the rest names. */
   function keep() {
     const { drafts, goal, known, busy, notes, sent } = ui;
-    if (lead !== undefined) kept.set(lead, { drafts, goal, known, busy, notes, sent });
+    if (lead !== undefined) kept.set(lead, { drafts, goal, known, busy, notes, sent, title: snap ? leadTitle() : kept.get(lead)?.title ?? shortOf(lead) });
   }
 
   // --- the places in a browser's history: a lead, a tab and an open chat (B8) ---
@@ -1876,28 +1876,32 @@
   }
 
   const ON_ITS_WAY = { working: 'goes in when its step ends', waiting: 'goes in after the lead has its answer' };
-  /** A message that the conversation does not show yet, or not at all: of this lead, or of one whose chat is gone, which may be this chat before it was cleared. */
-  function sentMessage(one, sent, state) {
-    const { n, text, isLate, isUnsent } = one;
-    const isGone = sent !== ui.sent;
-    const dropIt = () => sent.splice(sent.indexOf(one), 1);
-    return h('li', { key: `sent ${n}`, class: 'mine' },
-      h('div', { class: 'bubble' }, h('span', { class: 'unseen' }, 'You: '), body(undefined, `sent ${n}`, text)),
-      isGone || isLate
-        ? h('p', { class: 'small warn' }, isUnsent ? 'Not sent. The chat that it was for is gone' : isGone ? 'It may not have arrived. The chat that it was for is gone' : NOT_SEEN, ' · ',
-          button('Put it back in the box', () => (dropIt(), putInBox(text)), { look: 'text-button inline' }), ' · ',
-          button('Forget it', () => (dropIt(), (wanted = 'chat-box'), render()), { look: 'text-button inline' }))
+  /** Words that the conversation does not show. `why` is why they can be put back in the box, `drop` lets go of them, and with neither they are on their way. */
+  function unseenMessage({ key, text, why, drop }, state) {
+    return h('li', { key, class: 'mine' },
+      h('div', { class: 'bubble' }, h('span', { class: 'unseen' }, 'You: '), body(undefined, key, text)),
+      why
+        ? h('p', { class: 'small warn any' }, why, ' · ',
+          button('Put it back in the box', () => (drop(), putInBox(text)), { look: 'text-button inline' }), ' · ',
+          button('Forget it', () => (drop(), (wanted = 'chat-box'), render()), { look: 'text-button inline' }))
         : h('p', { class: 'small soft' }, ON_ITS_WAY[state] ?? 'on its way'));
   }
-  /** What was written to a lead that is listed no more: sent, or left in the box. */
-  const sentToGone = () => [...kept].filter(([id]) => id !== snap.activeLead && !(snap.leads ?? []).some(one => one.lead === id)).map(([, { sent, drafts }]) => {
-    const text = drafts.get(LEADS_CHAT) ?? '';
-    // One that no answer came for is in the box too, unless the owner took it out.
-    const unsure = sent.find(({ isUnsure }) => isUnsure);
-    if (unsure) unsure.isUnsure = false;
-    if (text.trim() !== '' && text !== unsure?.draft) sent.push({ n: ++uids, text, isUnsent: true });
-    drafts.delete(LEADS_CHAT);
-    return sent;
+  /**
+   * What was written to a lead that is listed no more: sent, or left in the box. It changes nothing of what is kept,
+   * as a lead can come back to the list, and then has its box and its messages as they were.
+   */
+  const writtenToGone = () => [...kept].filter(([id]) => id !== snap.activeLead && !(snap.leads ?? []).some(one => one.lead === id)).flatMap(([id, { sent, drafts, busy, title }]) => {
+    const draft = drafts.get(LEADS_CHAT) ?? '';
+    const was = `It was for ${title}, whose chat is gone`;
+    const all = sent.map(one => ({ key: `sent ${one.n}`, text: one.text, why: `It may not have arrived. ${was}`, drop: () => {
+      sent.splice(sent.indexOf(one), 1);
+      // One that no answer came for is in the box too, unless the owner changed it there.
+      if (one.isUnsure && drafts.get(LEADS_CHAT) === one.draft) drafts.delete(LEADS_CHAT);
+    } }));
+    // Words that are still going out are in the box until the answer says which they are.
+    const isListed = busy.has(LEAD_PLACE) || sent.some(({ isUnsure, draft: its }) => isUnsure && its === draft);
+    if (draft.trim() !== '' && !isListed) all.push({ key: `draft ${id}`, text: draft, why: `Not sent. ${was}`, drop: () => drafts.delete(LEADS_CHAT) });
+    return all;
   });
 
   /** The lead's own chat, and the box to write in it. */
@@ -1907,7 +1911,11 @@
     const yours = waitingOnYou();
     const isWorking = state === 'working' && !isLost;
     if (isWorking && since !== undefined && !document.hidden) isAhead(now + 1000);
-    const unseen = [ui.sent, ...sentToGone()].flatMap(sent => sent.filter(({ isUnsure }) => !isUnsure).map(one => sentMessage(one, sent, state)));
+    const { sent } = ui;
+    const unseen = [
+      ...sent.filter(({ isUnsure }) => !isUnsure).map(one => ({ key: `sent ${one.n}`, text: one.text, why: one.isLate && NOT_SEEN, drop: () => sent.splice(sent.indexOf(one), 1) })),
+      ...writtenToGone(),
+    ].map(one => unseenMessage(one, state));
     const none = hasOlder ? 'Looking further back.' : 'Nothing is written there yet.';
     const older = () => {
       ui.talk.wantsOlder = true;
@@ -2510,6 +2518,11 @@
 
   /** The lead shown. One that is on the list no more has its id alone. */
   const shownLead = () => snap.leads.find(one => one.lead === snap.activeLead) ?? { shortId: shortOf(snap.activeLead) };
+
+  const leadTitle = () => {
+    const { title, folder, shortId } = shownLead();
+    return chatLines({ title, folder, shortId }, []).title;
+  };
 
   function leadBar() {
     const { harness, title: own, folder, shortId } = shownLead();
