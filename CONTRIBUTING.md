@@ -491,13 +491,14 @@ It also imports `startService`, `ownPlace`, `isNewer`, `ownOptions`,
 against the harness in `brigade/service/stand-in.mts`, and reads the files the
 service keeps. It also calls `openMembers` directly, for the cases that need a fake clock or a look inside the service.
 `brigade/service/lead-inbox.test.mts`, beside it, calls the leads' inboxes directly, on a clock it moves.
-`brigade/service/acp-turns.test.mts` starts members on `brigade/service/fake-agent.mts`, an agent that speaks ACP, in the
-test's own process: `brigade/service/fake-machine.mts` stands in for the system's programs and for git, through the
-interfaces `Processes` and `Worktrees` that the service takes. A test of what the service itself decides belongs there.
+`brigade/service/acp-starts.test.mts` and `brigade/service/acp-turns.test.mts` start members on
+`brigade/service/fake-agent.mts`, an agent that speaks ACP, in the test's own process: `brigade/service/fake-machine.mts`
+stands in for the system's programs and for git, through the interfaces `Processes` and `Worktrees` that the service takes.
+A test of what the service itself decides belongs there: of a start or a stop in the first, of a turn in the second.
 `brigade/service/acp.test.mts` starts members on the same agent as a program, `brigade/service/fake-agent-program.mts`, in real
 worktrees of a checkout whose origin is a folder: a test of how a program starts or ends, of what it leaves behind or of git
-belongs there. Both share `brigade/service/acp-kit.mts`.
-Both start Claude Code members too, on the same fake agent in place of the adapter, and call the service as the mod does.
+belongs there. All three share `brigade/service/acp-kit.mts`.
+They start Claude Code members too, on the same fake agent in place of the adapter, and call the service as the mod does.
 The checkout's checks are `brigade/start-run.ts`, which `brigade/tool-start-stop.test.ts` also runs, as its stand-in
 for the service, over the files and programs of its own world.
 `brigade/service/code.test.mts` drives the code tools through the pipe, against

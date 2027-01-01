@@ -294,7 +294,8 @@ export async function connect({ address }: Pick<Place, 'address'> & Partial<Plac
     ask,
     /** The tool's text. A refusal's starts with "Refused: ", and its next step is checked and cut (whyOf). `params` go beside the tool's name and arguments; without any, a call with the mod's own input has the mark that Claude puts on a mod's. */
     call: async (name: string, args: object = {}, params: object = 'engine' in args ? { _meta: { 'claudecode/toolUseId': 'toolu_plugin_1' } } : {}): Promise<string> => whyOf((await ask('tools/call', { ...params, name, arguments: args })).content[0].text as string),
-    close: () => new Promise<unknown>(done => (socket.on('close', done), socket.end())),
+    /** Resolves once the connection is closed, also when the service closed it first. */
+    close: () => new Promise<unknown>(done => (socket.closed ? done(undefined) : socket.on('close', done), socket.end())),
   };
 }
 

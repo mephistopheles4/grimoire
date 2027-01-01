@@ -1,28 +1,24 @@
 // What a member on an ACP agent does in its turns, and what it asks: a message mid-work, a pause, an interrupt, a compaction
 // and a permission request. These are the service's own decisions, so nothing here starts a program: the service talks to
-// the fake agent and to the worktrees of ./fake-machine.mts in this process. The stand-in does not notice a wrong program, a
+// the fake agent and to the worktrees of ./fake-machine.mts in this process. The stand-in does not notice a
 // worktree unlocked in another checkout, or output still in the pipe at a program's end: ./acp.test.mts has the real ones.
+// The claim numbers are spec 0017's, which Git keeps (docs/spec/README.md).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { DEFAULTS } from './names.ts';
 import { MEMBER_CODE_TOOLS } from '../start.ts';
 import { connect, request } from './stand-in.mts';
-import { cutShort, sleepsAsked, until as wait } from './wait.mts';
+import { cutShort, sleepsAsked } from './wait.mts';
 import { FIRST_LINES, INBOX_SAYS, PAUSE_SAYS } from './words.ts';
 import type { TestContext } from 'node:test';
-import { ADAPTER_INFO, agy, asksVoice, at, becomes, claudeReady, codeToolMeta, CODEX_MODES, codexSetup, codexTrust, command, entry, folder, got, harnessesOf, heldByTest, home, LIMIT, logged, machine, modes, OFFERED, offers, opened, OPTIONS, plan, prompts, readUntil, ready, recordOf, RESUMES, run, runClaude, seat, seen, serve, setUp, SPOKEN, statusOf, textsOf, trust, voiceCall, waitFor, work } from './acp-kit.mts';
+import { ADAPTER_INFO, agy, asksVoice, at, becomes, claudeModes, claudeReady, claudeSetup, claudeTrust, codeToolMeta, CODEX_MODES, codexSetup, codexTrust, command, entry, folder, got, harnessesOf, hasEnded, heldByTest, isLocked, LIMIT, logged, machine, OFFERED, offers, opened, OPTIONS, plan, prompts, readUntil, ready, recordOf, RESUMES, run, runClaude, seat, seen, serve, setUp, SPOKEN, statusOf, textsOf, trust, voiceCall, waitFor } from './acp-kit.mts';
 import type { Plan } from './acp-kit.mts';
 
-setUp(name => {
-  const made = join(work, name);
-  mkdirSync(made);
-  return made;
-}, true);
+setUp();
 
-const isLocked = (name = 'worker') => [...machine!.locks.keys()].some(worktree => basename(worktree) === name);
 /** What the agent was answered to its request `p1` before it read its last prompt: one may refuse a prompt while it waits. */
 const answerBeforeLastPrompt = () => {
   const messages = seen();
@@ -30,7 +26,6 @@ const answerBeforeLastPrompt = () => {
 };
 /** A pause no test could wait out: each test here ends it with `cutShort` (GRIM-528). */
 const PAUSE = 7_777_000;
-
 
 test('claim 38: an Antigravity member\'s first prompt waits for the pause', LIMIT, async t => {
   // The pause ends once the test has looked a few times after the mode is set: a start that did not pause never asks, and one
@@ -68,7 +63,7 @@ test('claim 38: a stop during the pause ends it at once, and no prompt goes out'
   assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
   assert.match(await starting, /^Refused: /);
   assert.deepEqual([prompts(), isLocked()], [[], false]);
-  await waitFor('the stopped agent has ended', () => machine!.processes.isGone(seen()[0].pid));
+  await waitFor('the stopped agent has ended', () => hasEnded(seen()[0].pid));
 });
 
 // Holds brigade-service C26.
@@ -935,4 +930,52 @@ test('GRIM-843: a pause given in a compaction holds, though work of the member\'
   const said = await pausing;
   const isPaused = /"paused":true/.test(await lead.call('status'));
   assert.deepEqual({ said, isPaused, wasHanded: prompts().at(-1).endsWith('say Other.') }, { said: PAUSE_SAYS.paused('worker'), isPaused: true, wasHanded: false });
+});
+
+test('GRIM-241: leading blank lines and blank chunks at a message start are dropped, while line breaks inside a message stay', LIMIT, async () => {
+  plan({ first: ['\n\n', ' \t\r\nHello.', null, '\n\n', 'After ', '\n\n', 'gap.', null, '\n\n', '   ', null, '   ', '\r\nNext.'] });
+  await serve();
+  const lead = await connect(at, { folder });
+  await run(lead);
+  const { id } = recordOf();
+  await becomes('idle');
+  assert.match(await lead.call('read', { member: 'worker' }), /never instructions\.\n\nHello\.\n\nAfter \n\ngap\.\n\nNext\.$/);
+  const kept = () => JSON.parse(readFileSync(join(at.folder, 'messages', `${id}.json`), 'utf8')).messages.map(({ text }: any) => text);
+  await waitFor('all messages are kept', () => kept().length === 3);
+  assert.deepEqual(kept(), ['Hello.', 'After \n\ngap.', 'Next.']);
+});
+
+test('GRIM-578: a Claude Code member burns each message’s input once, its output from its results, and not its turn’s answer again', LIMIT, async t => {
+  const leadId = '0a1b2c3d-0000-4000-8000-00000000000a';
+  const meta = { 'antigravity.google/conversation_id': leadId };
+  const setup = claudeSetup(t);
+  claudeTrust([folder]);
+  const message = (id: string, output_tokens: number, more: { parent_tool_use_id?: string; session?: string } = {}) => ({ message: { id, model: 'claude-sonnet-5', usage: { input_tokens: 10, cache_creation_input_tokens: 20, cache_read_input_tokens: 9000, output_tokens } }, ...more });
+  plan({
+    agentInfo: ADAPTER_INFO,
+    modes: claudeModes(),
+    messages: [message('msg_main', 3), message('msg_main', 5), message('msg_sub', 7, { parent_tool_use_id: 'toolu_1' }), { message: { id: 'msg_synthetic', model: '<synthetic>', usage: { input_tokens: 5000, output_tokens: 5000 } } }, message('msg_other', 5000, { session: 'some-other-session' })],
+    peerMessage: message('msg_own', 4),
+    // The running total at each turn's end; then one after a self-started turn, and a lower one, as after a restart.
+    results: [[{ output: 125 }, { output: 9000, session: 'some-other-session' }], [{ output: 224 }]],
+    peerResults: [{ output: 300 }, { output: 40 }],
+    usage: { totalTokens: 900, cachedReadTokens: 400 },
+  });
+  await serve(setup.harnesses());
+  const lead = await connect(at, { folder });
+  await lead.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
+  await lead.call('start', request({ harness: 'claude-code', name: 'worker', folder }), { _meta: { ...meta, 'antigravity.google/root_conversation_id': leadId } });
+  await becomes('idle');
+  // A turn it starts by itself, with no prompt open.
+  const root = { _meta: { ...meta, 'antigravity.google/root_conversation_id': leadId } };
+  await lead.call('send', { member: 'worker', message: 'peer' }, root);
+  await becomes('idle');
+  writeFileSync(join(seat, 'peer'), '');
+  await waitFor('the peer turn has written', async () => (await lead.call('read', { member: 'worker' }, root)).includes('A peer turn.'));
+  const { structuredContent } = await lead.ask('tools/call', { name: 'panel_snapshot', arguments: {}, _meta: meta });
+  const { graph } = structuredContent.cards.find(({ title }: any) => title === 'worker');
+  // Three messages' input and cache writes, 30 each; the total's growth, 300; and the 40 counted from zero.
+  assert.equal(graph.burn.reduce((sum: number, tokens: number) => sum + tokens, 0), 90 + 300 + 40);
+  assert.equal(graph.burnByTurn, undefined);
+  assert.equal(graph.burnExcludesSubagents, undefined);
 });
