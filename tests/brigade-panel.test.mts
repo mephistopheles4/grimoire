@@ -4913,9 +4913,11 @@ test('GRIM-586 C25: in Chrome one press on Allow answers a request that came wit
   assert.deepEqual(measured, sameAt(widths, { isOffAtFirst: true, isMoving: true, isOffStill: true, isOn: true, isAnswered: true }));
 });
 
-// Holds brigade-panel C147.
-test('GRIM-586 C147: in Chrome the words, the focus and the caret stay as a message comes, and the focus of a row that leaves goes to its heading', NEEDS_CHROME, async t => {
+// Holds brigade-panel C131, brigade-panel C147.
+test('GRIM-586 C147: in Chrome the words, the focus and the caret stay as a message comes, and the focus of a row that leaves goes to its heading; a link keeps its words apart from its site', NEEDS_CHROME, async t => {
   assert.ok(chrome, 'the runner has a Chrome');
+  const linked = movable({ more: ['quay-lights'], messages: 13 });
+  linked.messages.at(-1)!.text = '[The plan](https://example.com/plan)';
   const measured = await measure(t, movable({ more: ['quay-lights'] }), [1440], '.name', withValues(async (next, last) => {
     document.querySelector<HTMLElement>('.name')!.click();
     document.querySelector<HTMLElement>('[id^=chat-open-]')!.click();
@@ -4927,13 +4929,15 @@ test('GRIM-586 C147: in Chrome the words, the focus and the caret stay as a mess
     box!.dispatchEvent(new Event('input'));
     await give(next, () => document.querySelectorAll('.written').length === 13);
     const typed = [moving().length > 0, document.activeElement!.id, (document.activeElement as HTMLTextAreaElement).value, (document.activeElement as HTMLTextAreaElement).selectionStart];
+    // Else marks for right-to-left text in the words could turn the site round.
+    const bidi = [...document.querySelectorAll('.linked, .linked > *')].map(node => getComputedStyle(node).unicodeBidi);
     await rest();
     [...document.querySelectorAll<HTMLElement>('.name')].at(-1)!.focus();
     await give(last, () => document.querySelector('.card[data-ghost]') !== null);
     const ghost = document.querySelector<HTMLElement>('.card[data-ghost]');
-    return { typed, focus: document.activeElement!.tagName, isOutOfReach: ghost!.inert && ghost!.getAttribute('aria-hidden') === 'true' && ghost!.querySelector('[id]') === null };
-  }, movable({ more: ['quay-lights'], messages: 13 }), movable({ messages: 13 })));
-  assert.deepEqual(measured, { 1440: { typed: [true, 'chat-box', 'hello there', 4], focus: 'H3', isOutOfReach: true } });
+    return { typed, bidi, focus: document.activeElement!.tagName, isOutOfReach: ghost!.inert && ghost!.getAttribute('aria-hidden') === 'true' && ghost!.querySelector('[id]') === null };
+  }, linked, movable({ messages: 13 })));
+  assert.deepEqual(measured, { 1440: { typed: [true, 'chat-box', 'hello there', 4], bidi: ['isolate', 'isolate', 'isolate'], focus: 'H3', isOutOfReach: true } });
 });
 
 // --- brigade-service C29: the owner's list under Waiting on you ---
