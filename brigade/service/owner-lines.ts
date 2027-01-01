@@ -1,4 +1,4 @@
-// The lines the owner presses on the Brigade page in a browser, on their way into the chat of a lead in the
+// The lines the owner presses on the Brigade page in a browser, and what a person writes to a Codex lead there (C264), on their way into the chat of a lead in the
 // Antigravity or the Codex app (brigade-panel C129). Nothing outside such an app writes in its chat, so the panel
 // beside the chat fetches each line and says what came of it. A Claude Code lead's go through its seat (./seats.ts).
 // They are in memory alone.

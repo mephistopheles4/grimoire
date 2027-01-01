@@ -1,7 +1,7 @@
 // Reads a Codex lead's own chat for the Brigade page (GRIM-869), from the items that Codex's own program lists of it. That
 // program runs beside the app's and only reads: it does not resume the chat. Brigade's and Incantation's own lines stand there
 // as the person's messages, so each is told by how it begins. The codes that let such a line count as the owner's in that chat
-// reach no page. As for a Claude Code lead (./lead-talk.ts), nothing read here is written to disk, and no error of it is logged.
+// are taken out of what a page gets, but for the cases that brigade-service C214 names. As for a Claude Code lead (./lead-talk.ts), nothing read here is written to disk, and no error of it is logged.
 
 import { sentenceOf as voiceSentenceOf } from '../voice/tools.ts'
 import type { KeptCodex } from './codex-app-server.ts'
@@ -23,7 +23,7 @@ export type CodexTalk = {
 /** How many items one request asks for: first a few, since mostly nothing is new, then more. */
 const FEW = 5
 const MANY = 50
-/** The most requests that one ask of a page makes. */
+/** The most lists that one ask of a page asks for of what is new, and again of what is older. The smaller ones after a too big answer are not counted. */
 const MAX_REQUESTS = 20
 
 type Fields = Record<string, unknown>
@@ -92,7 +92,8 @@ const ofApp = (words: string | null): Said[] => (words !== null && hasCodeFirst(
 
 /** What someone wrote, without what the app or an editor put before it. `isBeside`: something was. */
 function requestIn(given: string): { text: string; isBeside: boolean } {
-  const isBeside = BESIDE.test(given)
+  // Another heading with the request's own under it is the app's too.
+  const isBeside = BESIDE.test(given) || (/^# [^\n]*:\s*\n/.test(given) && given.includes(REQUEST))
   // What stands beside the words can hold such a heading itself, so the last one counts.
   const at = isBeside ? given.lastIndexOf(REQUEST) : -1
   return { text: (!isBeside ? given : at < 0 ? '' : given.slice(at + REQUEST.length)).trim(), isBeside }
@@ -151,14 +152,15 @@ function letIn(entry: unknown): Item {
   const at = type === 'userMessage' ? startedAtMs : completedAtMs
   const its = { id, ...(typeof at === 'number' && { at }) }
   const codesIn = (one: string) => [...(SENTENCE_OPENS.test(one) ? one.matchAll(VOUCHED) : [])].map(found => found[1]!)
-  const linesCodesIn = (one: string) => [BRIGADES, SPOKEN].flatMap(own => own.exec(one)?.[1] ?? [])
+  const linesCodesIn = (one: string, kinds = [BRIGADES, SPOKEN]) => kinds.flatMap(own => own.exec(one)?.[1] ?? [])
   if (type === 'userMessage' && Array.isArray(content)) {
     const parts = content.map(fieldsOf)
     // The words are told by how they begin, and a picture can stand before them.
     const texts = parts.filter(({ type: is, text: words }) => is === 'text' && typeof words === 'string')
     const beside = parts.flatMap(({ type: is }) => (is === 'image' || is === 'localImage' ? ['[image]'] : is === 'audio' || is === 'localAudio' ? ['[file]'] : []))
+    // Any page can put a line in, and a code learned from it is a word that goes. Brigade's own the service knows, or learns from what was typed.
     const put = texts.map(appWords).filter(one => one !== undefined)
-    if (put.length > 0) return { ...its, isKnown: true, said: put.length === 1 && texts.length === 1 ? withBeside(ofApp(put[0]!), beside) : [OTHER], codes: put.flatMap(one => (one === null ? [] : linesCodesIn(one))) }
+    if (put.length > 0) return { ...its, isKnown: true, said: put.length === 1 && texts.length === 1 ? withBeside(ofApp(put[0]!), beside) : [OTHER], codes: put.flatMap(one => (one === null ? [] : linesCodesIn(one, [SPOKEN]))) }
     const whole = texts.map(one => one.text as string).join('\n')
     return { ...its, isKnown: true, said: withBeside(ofPerson(whole), beside), codes: [...codesIn(requestIn(whole).text), ...linesCodesIn(requestIn(whole).text)] }
   }
@@ -178,7 +180,8 @@ type Known = { items: Item[]; older: string | null; isOdd: boolean; /** Not aske
 /** Stands for an item that is over the limit by itself. Its answer gives no way to go on, so nothing before it can be read. */
 const WALL: Item = { id: 'wall', isKnown: true, said: [{ from: 'brigade', text: 'Something here is too large to show. What came before it is in Codex.' }], codes: [] }
 const REST_MS = 30_000
-type Kept = { known?: Known; isNoted?: boolean }
+/** `size`: the most items to ask for at once, after an answer that was too big. */
+type Kept = { known?: Known; isNoted?: boolean; size?: number }
 
 export function openCodexTalk({ codex, noted }: { codex: KeptCodex; /** Takes a fixed word for the log. */ noted(what: string): void }): CodexTalk {
   let isOpen = true
@@ -188,25 +191,29 @@ export function openCodexTalk({ codex, noted }: { codex: KeptCodex; /** Takes a 
   const learn = (session: string, items: Item[]) => learned.set(session, new Set([...(learned.get(session) ?? []), ...items.flatMap(one => one.codes)]))
 
   /** Up to `limit` items before `cursor`, the newest first. Fewer are asked for when their answer is too big, as pictures can make it. */
-  async function listed(session: string, cursor: string | undefined, limit: number): Promise<{ items: Item[]; next: string | null }> {
+  async function listed(one: Kept, session: string, cursor: string | undefined, most: number): Promise<{ items: Item[]; next: string | null }> {
+    const limit = Math.min(most, one.size ?? most)
     const answer = await codex.ask('thread/items/list', { threadId: session, limit, sortDirection: 'desc', ...(cursor !== undefined && { cursor }) })
-    if (answer === 'big') return limit > 1 ? listed(session, cursor, Math.ceil(limit / 5)) : { items: [WALL], next: null }
+    if (answer === 'big') {
+      // It stays so for this chat, or the program would end and start again at each ask.
+      one.size = Math.ceil(limit / 5)
+      return limit > 1 ? listed(one, session, cursor, one.size) : { items: [WALL], next: null }
+    }
     const { data, nextCursor } = fieldsOf(typeof answer === 'string' ? undefined : answer.result)
     if (!Array.isArray(data)) throw new Error('none')
     return { items: data.map(letIn), next: typeof nextCursor === 'string' ? nextCursor : null }
   }
 
   /** What is known with what is new. An item that is known and stands no more above an older one was taken back. */
-  async function newest(session: string, known: Known | undefined): Promise<Known> {
+  async function newest(one: Kept, session: string): Promise<Known> {
+    const { known } = one
     if (known?.restsUntil !== undefined && Date.now() < known.restsUntil) return known
-    // Above such an item no more is asked for than stands there: with it in the answer the program ends each time.
-    const above = known?.items[0] === WALL ? Math.max(1, known.items.length - 1) : MANY
     const places = new Map(known?.items.map(({ id }, n) => [id, n]))
     const fresh: Item[] = []
     let cursor: string | null | undefined
     let place: number | undefined
     for (let asked = 0; asked < (known ? MAX_REQUESTS : 1) && cursor !== null && place === undefined; asked++) {
-      const { items, next } = await listed(session, cursor, Math.min(above, known && asked === 0 ? FEW : MANY))
+      const { items, next } = await listed(one, session, cursor, known && asked === 0 ? FEW : MANY)
       const to = items.findIndex(({ id }) => places.has(id))
       fresh.push(...(to < 0 ? items : items.slice(0, to)))
       if (to >= 0) place = places.get(items[to]!.id)
@@ -226,10 +233,10 @@ export function openCodexTalk({ codex, noted }: { codex: KeptCodex; /** Takes a 
 
   async function answer(one: Kept, session: string, codes: readonly string[], ask: Ask): Promise<Conversation> {
     try {
-      const known = (one.known = await newest(session, one.known))
+      const known = (one.known = await newest(one, session))
       let messages = messagesOf(known)
       for (let asked = 0; asked < MAX_REQUESTS && known.older !== null && !isEnough(messages, false, ask); asked++) {
-        const { items, next } = await listed(session, known.older, MANY)
+        const { items, next } = await listed(one, session, known.older, MANY)
         known.items = [...items.reverse(), ...known.items]
         known.older = next
         learn(session, items)

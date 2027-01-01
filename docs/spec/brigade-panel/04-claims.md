@@ -235,7 +235,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C263.** A Codex chat has **Chat** once it has a roster, a member or a decision log of its own (GRIM-869). The service checks that at each read and each message. One that only used a code tool, or whose log has only what people pressed, as a level, is refused, and so is each Antigravity chat.
 
-**C264.** What a person writes to a Codex lead goes in by way of the Brigade panel beside that chat, as the line of C129 does: with the code that the panel's sentence names, the owner's as the owner's words, and a joined person's under the line that names them. When no panel takes it in 5 seconds it is withdrawn and never goes in late.
+**C264.** What a person writes to a Codex lead goes in by way of the Brigade panel beside that chat, as the line of C129 does: with the code that the panel's sentence names, the owner's as the owner's words, and a joined person's under the line that names them. When no panel takes it in 5 seconds it is withdrawn and never goes in late. One that a panel took and gave no answer for is given up after 25 seconds, and the page says to look above and in Codex.
 
 **C265.** For a Codex lead the page names Codex where it says where to look. It shows no state, as Codex gives none. A message that was taken reads `goes in once the lead has finished its turn`, since Codex holds it over its box until then and a person can take it away there. After ten minutes the page says that it may still wait there. When no panel took it, the text stays in the box, with what to open and that the panel's sentence comes first.
 

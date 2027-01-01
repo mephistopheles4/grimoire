@@ -132,24 +132,28 @@ export function keepCodex({ program, folder }: { program(): readonly string[] | 
     return one
   }
 
+  let last: Promise<Message | Why> = Promise.resolve('gone')
+  async function asked(method: string, params: object): Promise<Message | Why> {
+    if (isClosed) return 'gone'
+    clearTimeout(idle)
+    const one = (talk ??= started())
+    if (!one) return 'gone'
+    let late: NodeJS.Timeout | undefined
+    const answer = await Promise.race([
+      one.isReady.then<Message | Why>(isReady => (isReady ? one.request(method, params) : 'gone')),
+      one.over,
+      new Promise<'gone'>(resolve => (late = setTimeout(() => resolve('gone'), TIMEOUT_MS))),
+    ])
+    clearTimeout(late)
+    if (typeof answer === 'string') stop(one)
+    clearTimeout(idle)
+    if (talk) idle = setTimeout(stop, IDLE_MS, talk).unref()
+    return answer
+  }
+
   return {
-    async ask(method, params) {
-      if (isClosed) return 'gone'
-      clearTimeout(idle)
-      const one = (talk ??= started())
-      if (!one) return 'gone'
-      let late: NodeJS.Timeout | undefined
-      const answer = await Promise.race([
-        one.isReady.then<Message | Why>(isReady => (isReady ? one.request(method, params) : 'gone')),
-        one.over,
-        new Promise<'gone'>(resolve => (late = setTimeout(() => resolve('gone'), TIMEOUT_MS))),
-      ])
-      clearTimeout(late)
-      if (typeof answer === 'string') stop(one)
-      clearTimeout(idle)
-      if (talk) idle = setTimeout(stop, IDLE_MS, talk).unref()
-      return answer
-    },
+    // One at a time, so that an answer over the limit is told to the one who asked for it.
+    ask: (method, params) => (last = last.then(() => asked(method, params), () => asked(method, params))),
     async close() {
       isClosed = true
       clearTimeout(idle)

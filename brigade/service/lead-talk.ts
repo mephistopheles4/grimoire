@@ -62,7 +62,8 @@ const [GUEST_OPENS, GUEST_ENDS] = guestPressed('\0').split('\0') as [string, str
 const ENGINES_OWN = /^(?:<(?:bash-input|bash-stdout|bash-stderr|command-name|command-message|local-command-stdout|local-command-stderr)>|\[Request interrupted by user)/
 const COMMAND = /^(?:<command-message>[^<]*<\/command-message>\s*)?<command-name>(\/?[^<\s]+)<\/command-name>\s*(?:<command-args>([\s\S]*)<\/command-args>)?\s*$/
 // A tag, a `Heard` line's words, or any other quoted words, so that nothing inside quotes is taken for either of the first two.
-const VOICE_PARTS = /\[voice(?: from (?<person>[\p{L}\p{N} -]{1,32}) on "(?<phone>[\p{L}\p{N} -]{1,32})")?\]|Heard(?: \(after reply\))?: "(?<heard>(?:[^"\\]|\\.)*)"|"(?:[^"\\]|\\.)*"/gu
+// A quote that never ends runs to the end: searched again from each quote in it, a long one would hold the service for minutes.
+const VOICE_PARTS = /\[voice(?: from (?<person>[\p{L}\p{N} -]{1,32}) on "(?<phone>[\p{L}\p{N} -]{1,32})")?\]|Heard(?: \(after reply\))?: "(?<heard>(?:[^"\\]|\\.)*)"|"(?:[^"\\]|\\[\s\S]|\\$)*(?:"|$)/gu
 
 /** Someone's own words: the owner's, or a guest's where Brigade's sentence before them says so. */
 export function person(text: string): Said[] {
@@ -206,7 +207,7 @@ export function cut(text: string): Pick<Talk, 'text' | 'isCut'> {
   return { text: text.slice(0, /[\uD800-\uDBFF]/.test(text[MAX_TEXT - 1]!) ? MAX_TEXT - 1 : MAX_TEXT), isCut: true }
 }
 
-/** The name of the `n`th message that the row or item `id` adds. */
+/** The mark of the `n`th message that the row or item `id` adds. */
 export const markOf = (id: string, n: number) => createHash('sha256').update(`${id} ${n}`).digest('base64url').slice(0, 16)
 
 /** What is known of one record: every row from `start` to `end`, in the order of the file. */

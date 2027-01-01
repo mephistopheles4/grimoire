@@ -3223,6 +3223,11 @@ test("GRIM-869: in a Codex lead's chat the page names Codex, says what a message
     assert.match(seen(), said);
     assert.doesNotMatch(seen(), /Claude Code|starts with a slash/, how);
   }
+  const pressed = await withLeadChat(() => ({ messages: [], hasOlder: false }), { changes: { ...inCodex.changes, cards: [asks('tide-tables')] } });
+  pressed.app.tools.panel_send_line = () => ({ how: 'unheard' });
+  await pressed.press('tide-tables');
+  await pressed.press('Ask');
+  assert.match(pressed.seen(), /so it was not sent\. Open the Brigade panel beside that chat in Codex\. Then press Chat/);
   const unread = await withLeadChat(() => ({ messages: [], hasOlder: false, isLost: true }), inCodex);
   await unread.press('Chat with the lead');
   assert.match(unread.seen(), /The conversation can't be read now\. Look in Codex\./);

@@ -296,12 +296,13 @@ You can do there what you do in the Antigravity app's panel, for each of these l
   the Codex app, so leave that panel open; in Codex, send its sentence there first. A Claude Code lead needs no panel. When
   nothing takes the line, the page says so and gives it to you to copy; where the lead has **Chat**, that puts it in the box there.
 - **Chat**, beside **Change**, opens the conversation of a Claude Code or Codex lead: what you, people who joined and the lead wrote, without its steps. What
-  you write in the box goes into that chat as your own words, also while the lead works or waits for an answer: it then goes in
-  when the step ends, or after the answer. Answer a question or a permission in Claude Code. Your own message can't start with a slash. If that chat was cleared before your words went in, the next lead's
+  you write in the box goes into that chat as your own words, also while the lead works. If that chat was cleared before your words went in, the next lead's
   **Chat** offers them back. A line that the lead writes just before a long step can show late.
-  A Codex chat has **Chat** once it has a roster, a member or a decision of its own. Your words go in there by way of the Brigade panel beside
-  it, so leave that open, and send its sentence first. Codex holds them over its box until the lead has finished its whole turn, and you can take them away
-  there. The page can't show whether a Codex lead works, and says so if it can't read an older Codex chat.
+  - **In Claude Code** your words go in when the step ends, or after the answer that the lead waits for. Answer a question or a permission
+    in Claude Code. Your own message can't start with a slash.
+  - **In Codex** a chat has **Chat** once it has a roster, a member or a decision of its own. Your words go in by way of the Brigade panel beside
+    it, so leave that open, and send its sentence first. Codex holds them over its box until the lead has finished its whole turn, and you can take
+    them away there. The page doesn't show whether the lead works. It can't read some older Codex chats, and then says so.
 - There is no line for voice, so the mic is neither shown nor switched there.
 
 The page goes on when you load it again. It ends when you press **Sign out**, open the panel again from the same chat, press the arrow again (for the page it opened before) or

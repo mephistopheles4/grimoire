@@ -776,7 +776,8 @@
     silent: 'The app did not answer. Press Chat and look there before you send this again.',
     unheard: "The lead's chat did not answer, so this was not sent. Press Chat to put it in the box there, then press Send.",
   };
-  const whyUnsent = how => (snap.canReadLead ? CANNOT_SEND_HERE : CANNOT_SEND)[how];
+  const UNHEARD_IN_CODEX = "Nothing beside the lead's chat took this, so it was not sent. Open the Brigade panel beside that chat in Codex. Then press Chat to put it in the box there, and press Send.";
+  const whyUnsent = how => (how === 'unheard' && snap.canReadLead && leadApp() === 'Codex' ? UNHEARD_IN_CODEX : (snap.canReadLead ? CANNOT_SEND_HERE : CANNOT_SEND)[how]);
   // The lead's queue comes in here; with a sentence, once the owner sent it.
   const codeOf = sentence => /\[brigade ([a-z0-9]+)\]/.exec(sentence ?? '')?.[1];
   const isVouched = () => vouched !== undefined && vouched === codeOf(snap?.sentence);

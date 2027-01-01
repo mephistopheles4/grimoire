@@ -68,6 +68,8 @@ test('GRIM-869: the page gets what people and the Codex lead wrote, and nothing 
     user(`# Files mentioned by the user:\n\n## ${SECRET}`),
     user(`# Context from my IDE setup:\n${SECRET}${'x'.repeat(21_000)}\n## My request for Codex:\nAnd this?`),
     user({ type: 'localImage', path: SECRET }, `# Context from my IDE setup:\n${SECRET}\n## My request for Codex:\nAnd this one?`),
+    user(`# In app browser:\n${SECRET}\n## My request for Codex:\nAnd the page?`),
+    user('# Tides:\nHigh at nine.'),
     user({ type: 'image', url: SECRET }),
     says(SECRET, { moderation: { display: { mode: 'hide' } } }),
     says(' '),
@@ -82,6 +84,8 @@ test('GRIM-869: the page gets what people and the Codex lead wrote, and nothing 
     ['owner', '[left out]'],
     ['owner', 'And this?\n[left out]'],
     ['owner', 'And this one?\n[left out]\n[image]'],
+    ['owner', 'And the page?\n[left out]'],
+    ['owner', '# Tides:\nHigh at nine.'],
     ['owner', '[image]'],
     ['brigade', 'The app hid an answer of the lead.'],
     ['lead', 'Done.'],
@@ -155,14 +159,19 @@ test('GRIM-869: what a page put into a Codex chat is read from where the app kee
       put(pressed, { version: 2 }), put(pressed, { source: 'else' }), put(7), wrapped(`codex-untrusted-app-input:{${SECRET}`), text(says72), wrapped(put(pressed).text_elements[0]!.placeholder, SECRET),
     ].map(one => user(one)),
     user(put(pressed), SECRET),
+    user(put(`${ownerLineOf('unsafe')}Go.`)),
+    says('That is unsafe.'),
+    // Each quote in one that never ends was once searched to the end again, which held the service for minutes.
+    user(put(`[voice v0ice1] "${'\\"'.repeat(500_000)}`)),
   ]);
-  const { messages } = await read();
+  const { messages } = await read({}, [CODE]);
   assert.deepEqual(plain(messages), [
     ['owner', 'What does "tide-tables" need?\n\nIs it [left out]?'], ['guest', MAYA, 'Go on.'], ['owner', 'Say tide.'], ['brigade', 'Brigade: woke the lead'], ['lead', '[left out] and [left out]'],
     ...Array.from({ length: 12 }, () => other),
+    ['owner', 'Go.'], ['lead', 'That is unsafe.'], ['brigade', 'Voice: a notice came.'],
   ]);
   assert.ok(!JSON.stringify(messages).includes(SECRET));
-  assert.equal(talk.shownAs(LEAD, [], pressed), messages[0]!.text, 'so the page finds what it sent');
+  assert.equal(talk.shownAs(LEAD, [CODE], pressed), messages[0]!.text, 'so the page finds what it sent');
 });
 
 // Holds brigade-service C217.
@@ -273,6 +282,23 @@ test('GRIM-869: an item that is too large by itself ends what can be read, and t
   const starts = asked('initialize').length;
   list([...before, big, ...later, says('Three.')]);
   assert.deepEqual([plain((await read()).messages).at(-1), asked('initialize').length], [['lead', 'Three.'], starts]);
+});
+
+// Holds brigade-service C216.
+test("GRIM-869: an answer over the limit is told to the chat that it was for, and large items are asked for fewer at a time from then on", async t => {
+  const { ask, close } = keepCodex({ program: () => [process.execPath, FAKE], folder: work });
+  const picture = () => user({ type: 'image', url: 'y'.repeat(3 * 1024 * 1024) });
+  const { read, list, asked } = open(t, [picture(), picture(), picture()]);
+  t.after(close);
+  const [big, small] = await Promise.all([50, 1].map(limit => ask('thread/items/list', { threadId: LEAD, limit, sortDirection: 'desc' })));
+  assert.equal(big, 'big');
+  assert.ok(typeof small === 'object');
+  assert.equal((await read()).messages.length, 3);
+  const starts = asked('initialize').length;
+  await read();
+  list([picture(), picture(), picture()]);
+  await read();
+  assert.equal(asked('initialize').length, starts);
 });
 
 // Holds brigade-service C216.
