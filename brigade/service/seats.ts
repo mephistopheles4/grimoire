@@ -54,7 +54,7 @@ const PAGE_MS = 30 * 1000
 /** How long a press waits for the mod to fetch it, and then for what came of it. */
 const FETCH_MS = 5 * 1000
 const RESULT_MS = 15 * 1000
-/** How many characters of presses one answer holds. Claude Code saves an answer of more than 50,000 to a file, and the mod then gets none of them. */
+/** How many characters of presses one answer holds. Claude Code saves one of more than 50,000 to a file, and past 100,000 the mod gets none of it (MOD_CAP, ./snapshot.ts). */
 const ANSWER_MAX = 45_000
 
 type Waiting = { press: Press; isFetched: boolean; timer: NodeJS.Timeout; settle(result?: Came): void }

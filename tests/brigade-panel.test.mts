@@ -3295,6 +3295,19 @@ test('GRIM-869: a lead that leaves the list and comes back has its draft in its 
   await press('Chat with the lead');
   assert.equal(box().value, 'Keep me.');
   assert.doesNotMatch(seen(), /on its way|Not sent/);
+  // One without a title is named by the start of its id.
+  await press('All sessions');
+  await press('Change');
+  await pick('Untitled chat');
+  await press('Chat with the lead');
+  await type('chat-box', 'And me.');
+  await press('All sessions');
+  await press('Change');
+  await pick('Tide tables');
+  await press('Chat with the lead');
+  snapshot.leads = [LIVE[0]!];
+  await passed(5000);
+  assert.ok(seen().includes(`And me.Not sent. It was for chat ${OTHER.slice(0, 8)}, whose chat is gone`), seen());
 });
 
 // Holds brigade-panel C260.

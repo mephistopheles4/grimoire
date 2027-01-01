@@ -605,7 +605,7 @@
   /** Keeps for the lead on the page what waits for it alone. `known` gives its cards the ids that the rest names. */
   function keep() {
     const { drafts, goal, known, busy, notes, sent } = ui;
-    if (lead !== undefined) kept.set(lead, { drafts, goal, known, busy, notes, sent, title: snap ? leadTitle() : kept.get(lead)?.title ?? shortOf(lead) });
+    if (lead !== undefined) kept.set(lead, { drafts, goal, known, busy, notes, sent, title: titleOf(lead) ?? kept.get(lead)?.title ?? `chat ${shortOf(lead)}` });
   }
 
   // --- the places in a browser's history: a lead, a tab and an open chat (B8) ---
@@ -2519,9 +2519,10 @@
   /** The lead shown. One that is on the list no more has its id alone. */
   const shownLead = () => snap.leads.find(one => one.lead === snap.activeLead) ?? { shortId: shortOf(snap.activeLead) };
 
-  const leadTitle = () => {
-    const { title, folder, shortId } = shownLead();
-    return chatLines({ title, folder, shortId }, []).title;
+  /** A listed lead's title, and without one the start of its id. */
+  const titleOf = id => {
+    const one = (snap?.leads ?? []).find(({ lead: its }) => its === id);
+    return one && (one.title || `chat ${shortOf(id)}`);
   };
 
   function leadBar() {
