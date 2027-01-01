@@ -32,7 +32,7 @@
   // Wisp settings: on every page, a phone's included (incantation C56).
   let multi;
   const wisp = typeof createWispSettings === 'function'
-    ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, isPhone: host.hasDoor === true, float: host.float, setup: () => setup, blocked: () => changeBlock(), stopVoice: () => stopForChange() })
+    ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, isPhone: host.hasDoor === true, float: host.float, phone: host.settings, setup: () => setup, blocked: () => changeBlock(), stopVoice: () => stopForChange() })
     : undefined;
   const CHAT_IS = { answering: 'answering', busy: 'busy', gone: 'can’t be reached' };
   /** What a chat of the voice room does, in words. */
@@ -584,6 +584,17 @@
         h('span', { class: 'soft' }, ` · ${apps.nameOf(chat.app) ?? 'another app'}${chatIs(chat.is) ? ` · ${chatIs(chat.is)}` : ''}`)))));
   }
 
+  /** On a phone: why its mic or sound stopped, and, while it is silent or plays nothing, the press that changes that (incantation C168). */
+  function phoneLines(own, word) {
+    const note = host.note?.();
+    const isLive = view.state === 'on' && word !== 'stopping' && !isSilent();
+    return [
+      note && h('p', { key: 'phone-note', class: 'phone-line', role: 'alert' }, note),
+      isLive && host.mayListen?.() && h('div', { key: 'phone-listen', class: 'phone-line phone-listen' }, h('p', {}, 'This phone plays nothing yet.'), button('Listen', host.listen)),
+      isLive && own === 'off' && h('p', { key: 'phone-talk', class: 'phone-line small soft' }, 'To talk, press the mic button. What you say goes into the chat on the computer, which sends it to its AI provider.'),
+    ];
+  }
+
   function band() {
     const word = wordNow();
     const off = isSilent() || busy.has('mutes');
@@ -608,18 +619,17 @@
       word !== 'stopping' && h('div', { key: 'mutes', class: 'row mutes' },
         (word !== 'starting' || isWarming) && [
           own === 'off'
-            ? signButton('mic', "Use this phone's mic", host.openMic, { isMuted })
+            ? signButton('mic', "Use this phone's mic", host.openMic, { isMuted, off: host.isBusy?.() })
             : signButton('mic', `${isMuted ? 'Unmute' : 'Mute'} the mic`, mute(isMuted ? 'unmute' : 'mute'), { isMuted, off: host.ownMic ? busy.has('mutes') : off }),
           signButton('voice', `${isVoiceMuted ? 'Unmute' : 'Mute'} the voice`, mute(isVoiceMuted ? 'unmute-voice' : 'mute-voice'), { isMuted: isVoiceMuted, off }),
           framePopOut()],
         multi?.button(),
         wisp?.button(),
-        // A phone's popover of its own mic and sharing, where the PC's page has its QR button (incantation C37).
-        host.button?.(h, () => render()),
         // On a phone the door leaves the room, and voice goes on for everyone else (incantation C37).
         host.hasDoor && signButton('door', 'Leave the room', host.leaveRoom, {}),
         signButton('stop', host.hasDoor ? 'Stop voice for everyone' : 'Stop voice', stop, {})),
       host.float?.failure(h),
+      phoneLines(own, word),
       roomNow(),
       versionsLine(),
       pageMicLine(),
@@ -910,6 +920,7 @@
   });
   host.onOpened(poll);
   host.onElsewhere?.(() => render());
+  host.onDraw?.(() => render());
   window.addEventListener('focus', () => (upSince = Date.now()));
   if (isBrowser) watch();
   document.addEventListener('visibilitychange', () => {

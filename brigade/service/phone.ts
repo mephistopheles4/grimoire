@@ -166,7 +166,7 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
     }
   }
 
-  /** **Use this phone** (S6.7, S8.3): this phone's mic is heard beside the others, and takes nothing from any device; at most 6 phones'. The person may give a name first, by Join's own rules (S6.1). */
+  /** The phone's mic button (S6.7, S8.3): this phone's mic is heard beside the others, and takes nothing from any device; at most 6 phones'. The person may give a name first, by Join's own rules (S6.1). */
   async function take(phone: RoomPhone, person: unknown): Promise<object> {
     if (![...(sockets.get(phone.id) ?? [])].some(socket => micSockets.has(socket))) return { refused: PHONE_SAYS.noSocket }
     let named = phone

@@ -9,25 +9,16 @@
 .join .bad { margin-top: 12px; }
 .join .button { width: 100%; min-height: 44px; margin-top: 20px; }
 .join + #page { display: none; }
-/* The popover, made for a phone: a sheet at the foot of the screen, over the page, within reach of the thumb. */
-.phone-pop { position: fixed; inset: auto 8px calc(8px + env(safe-area-inset-bottom)) 8px; width: auto; max-width: 560px; max-height: calc(100dvh - 24px - env(safe-area-inset-bottom)); margin: 0 auto; padding: 0; overflow-y: auto; border: 1px solid var(--edge); border-radius: 12px; background: var(--ground); color: var(--text); box-shadow: 0 16px 40px -8px rgb(0 0 0 / .4), 0 2px 8px rgb(0 0 0 / .16); }
-.phone-pop::backdrop { background: rgb(0 0 0 / .32); }
-.phone-pop:popover-open { opacity: 1; transform: none; transition: opacity 180ms cubic-bezier(.2, .8, .2, 1), transform 220ms cubic-bezier(.2, .8, .2, 1); }
-@starting-style { .phone-pop:popover-open { opacity: 0; transform: translateY(16px); } }
-@media (prefers-reduced-motion: reduce) { .phone-pop:popover-open { transition: none; } }
-.phone-mic { padding: 16px 16px 14px; }
-.phone-mic > * + * { margin-top: 12px; }
-.phone-top h2 { font-size: 17px; font-weight: 600; line-height: 24px; }
-.phone-top .host { margin-top: 2px; overflow-wrap: anywhere; }
-.phone-mic label { display: block; font-weight: 600; }
-.phone-mic .find { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 10px; color: var(--text); }
-.phone-mic .asked .hint { margin-top: 6px; }
-.phone-mic > .button { width: 100%; min-height: 44px; }
-.phone-mic .bad:empty, .phone-mic .soft:empty { display: none; }
-.phone-mic [hidden] { display: none; }
-.phone-sound { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-.phone-pop .pop-foot { display: flex; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--line); }
-.phone-pop .pop-foot .button { min-height: 44px; padding: 4px 16px; }
+/* This phone's own lines in the band: why its mic stopped, and the press that plays the room. */
+.phone-line { margin-top: 12px; overflow-wrap: anywhere; }
+.phone-listen { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.phone-listen .button { min-height: 44px; padding: 4px 20px; }
+/* This phone's part of Wisp settings. */
+#phone-settings > * + * { margin-top: 10px; }
+#phone-settings .host { overflow-wrap: anywhere; }
+#phone-settings .find { display: block; width: 100%; min-height: 44px; padding: 8px 10px; color: var(--text); }
+#phone-settings .asked p { margin-top: 6px; }
+#phone-settings .way { width: 100%; min-height: 44px; }
 /* Wisp settings are taller than a phone, so the row with Close stays in view under what scrolls. */
 .wisp-foot { position: sticky; bottom: 0; background: var(--ground); }
 /* What Tab moves to stops above that row, which is 85px where its buttons wrap. */
