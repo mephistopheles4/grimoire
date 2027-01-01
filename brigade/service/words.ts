@@ -545,10 +545,10 @@ export const PHONE_SAYS = {
   call: 'The Incantation page has no such call on a phone.',
   /** A phone's mute or unmute of the computer's mic or voice: a phone mutes only itself, its mic and its speaker, on its own page. */
   unmute: "A phone mutes only itself, its mic and its speaker, on its own page. The computer's mic and voice are muted and unmuted at the computer.",
-  noSocket: 'This phone lost its line to the computer. Press the mic button to talk again.',
+  noSocket: 'This phone lost its line to the computer.',
   voiceOff: 'Voice is off. Press Start listening first.',
   /** A seventh phone mic: the phone goes on hearing on `/listen`. */
-  talking: 'Six phones are talking already. Wait for one to close its mic, or press Listen.',
+  talking: 'Six phones are talking already. Wait for one to close its mic, then press again.',
   failed: 'The computer did not answer. Try again.',
 } as const
 

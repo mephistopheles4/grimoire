@@ -9,10 +9,6 @@
 .join .bad { margin-top: 12px; }
 .join .button { width: 100%; min-height: 44px; margin-top: 20px; }
 .join + #page { display: none; }
-/* This phone's own lines in the band: why its mic stopped, and the press that plays the room. */
-.phone-line { margin-top: 12px; overflow-wrap: anywhere; }
-.phone-listen { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.phone-listen .button { min-height: 44px; padding: 4px 20px; }
 /* This phone's part of Wisp settings. */
 #phone-settings > * + * { margin-top: 10px; }
 #phone-settings .host { overflow-wrap: anywhere; }
