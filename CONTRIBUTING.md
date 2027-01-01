@@ -157,7 +157,7 @@ that counts. When that passes, it also runs `validate` and one short file of the
 tests, about 8 seconds in all, so a pass means that the mod loads (GRIM-544). It leaves out
 the rest of the mod's tests, which take minutes, and its last line says so. `fast` runs every test file except `tests/check-*`, in
 about a third of the time of `check`, and skips the check's rules, so a pass
-there is not a contract pass. Its saving comes from the subset: a person may run the
+there is not a contract pass. Its saving comes from the subset, not from the container. A person may run the
 same files on the host with `node --test`. `validate` runs `claude plugin validate
 --strict` on the same three targets as CI, in a copy without `tests/`, at the same pinned Claude Code,
 which the image fetches when athanor builds it. `plugin-test` runs the mod's
@@ -568,11 +568,10 @@ pull request that touches `brigade/`, run it on Windows and say so in the pull
 request. Off Windows, say that the recording gate could not run there:
 
 ```bash
-claude plugin test .
 node scripts/record-brigade-stats.mts
 ```
 
-The first runs every `brigade/*.test.ts` and `brigade/*.test.tsx`
+The first, `claude plugin test .`, runs every `brigade/*.test.ts` and `brigade/*.test.tsx`
 under the engine's own plugin test runner, which drives each tool the way the
 model calls it. A test file that does not load fails it, as a failing test
 does. That runner gives a

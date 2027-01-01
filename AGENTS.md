@@ -8,11 +8,11 @@ first, for how to install athanor and when it is safe to run, then run the
 check with `athanor run check` by default.
 
 Never run the check, `node scripts/check.mjs`, or any test on the host, a single file included:
-one file goes through `athanor run -- node --test <file>`.
+one file goes through `athanor run -- node --test <file>` (in PowerShell, `'--'` for `--`).
 When athanor cannot run (on Codex, ask to escalate the athanor call first), start Docker if
 it is down and run again. If that fails, tell your lead or the owner, and wait for
-Docker or leave the run to CI on a draft pull request. One kind of run may go on the host: one
-that is no test and that this repository asks for on Windows itself, such as
+Docker or leave the run to CI on a draft pull request. A run that is no test, and that this
+repository asks for on your own machine, may go on the host, such as
 `node scripts/record-brigade-stats.mts` (see [Tests](CONTRIBUTING.md#tests)). Say so in your
 report. A hash mismatch in the image build, Claude Code's sha512,
 npm's or pip's, is no reason for a host run: stop and tell the owner.

@@ -377,7 +377,7 @@ test('S3.4: a page that waits for voice does not hold up a restart', async t => 
   const { call } = await signIn();
   // The page's call ends by itself too, later. Begun on a mocked clock that never moves, it can be ended by the restart alone.
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
-  // Not `t.mock`: that would put the mocked clock's interval back when the test ends, and the tests after it would have none that comes.
+  // Not `t.mock`: when the test ends, that would put the mocked clock's `setInterval` back, and it would never fire in the tests after this one.
   const looks = mock.method(globalThis, 'setInterval').mock;
   const waits = call('voice_next', OFF).catch(() => 'cut');
   await waitFor(() => looks.callCount() === 1, 'the page waits');
@@ -1665,7 +1665,7 @@ test('incantation C173: the app lists the chats that can take a start, hears of 
 
   on();
   assert.equal((await view()).chats, undefined, 'voice is on');
-  await comes(Promise.all(phones), 'the phones hear that voice is on');
+  await comes(Promise.all(phones), "the phones' calls end");
   off();
   // The page of a link has no list.
   await mod({ open: { session: CHAT } });
