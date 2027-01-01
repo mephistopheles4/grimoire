@@ -13,7 +13,7 @@ import { installFakes } from './fake-language-server.mts';
 import { MARK, openRegistry } from './fake-registry.mts';
 import { DEFAULTS, readSettings, type Settings } from './names.ts';
 import { startService } from './service.ts';
-import { checkout, connect, request, standIn } from './stand-in.mts';
+import { checkout, connect, endNoted, request, standIn } from './stand-in.mts';
 import { HANG_MS, until as wait } from './wait.mts';
 import { CODE_REFUSALS } from './words.ts';
 import type { Service } from './service.ts';
@@ -431,9 +431,9 @@ test('claim 29: a language server stops after its idle limit, counted from its l
 
 /** The programs that the servers started and that hang. None outlives the test. */
 function hung(t: TestContext) {
-  const pids = log().flatMap(line => line.hung ?? []);
-  t.after(() => pids.filter(runs).forEach(pid => process.kill(pid, 'SIGKILL')));
-  return pids;
+  const lines = log().filter(line => line.hung);
+  t.after(() => endNoted(lines.map(({ hung: pid, at }) => ({ pid, at }))));
+  return lines.map(line => line.hung);
 }
 
 test('a program that a language server started ends with it, even one that hangs', async t => {

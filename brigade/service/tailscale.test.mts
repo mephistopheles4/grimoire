@@ -17,8 +17,9 @@ import { fakeCertificate } from './fake-certificate.mts';
 import type { Call, World } from './fake-tailscale.mts';
 import { freePort } from './free-port.mts';
 import { runningAs, type Running } from './processes.ts';
+import { endNoted } from './stand-in.mts';
 import { endLeftRoute, findTailscale, openTailscale, statusWithin, visitWith, type Away, type Command, type Held, type System, type Tailscale } from './tailscale.ts';
-import { comes, endLeft, HANG_MS, isRunning, passing, shortTmp, until, untilEnded } from './wait.mts';
+import { comes, HANG_MS, isRunning, passing, shortTmp, until, untilEnded } from './wait.mts';
 
 const LIMIT = { timeout: 4 * HANG_MS };
 const NAME = 'my-computer.example.ts.net';
@@ -37,15 +38,17 @@ const says = (more: object = {}) => ({
 });
 
 const work = realpathSync.native(mkdtempSync(join(shortTmp(), 'gts-')));
-const pids: number[] = [];
+/** Each program the tests here started, with the time its id was noted. */
+const noted: { pid: number; at: number }[] = [];
 const opened: Tailscale[] = [];
 const servers: http.Server[] = [];
 afterEach(async () => {
   await Promise.all(opened.splice(0).map(one => one.stop()));
   for (const server of servers.splice(0)) server.close().closeAllConnections();
 });
-after(() => {
-  endLeft(pids);
+after(async () => {
+  // Each look at the log notes its calls again: one line for an id is enough, and a live one is asked about once.
+  await endNoted(new Map(noted.map(line => [line.pid, line])).values());
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
@@ -59,7 +62,7 @@ async function computer(world: Partial<World> = {}, port?: number) {
   const calls = (first: string): Call[] => {
     const lines = existsSync(join(folder, 'calls.log')) ? readFileSync(join(folder, 'calls.log'), 'utf8').split('\n').filter(Boolean) : [];
     const all: Call[] = lines.map(line => JSON.parse(line));
-    pids.push(...all.map(call => call.pid));
+    noted.push(...all);
     return all.filter(call => call.args[0] === first);
   };
   const command: Command = { file: process.execPath, args: [FAKE, folder], typed: 'tailscale' };
@@ -118,7 +121,7 @@ async function service() {
   `;
   const given = JSON.stringify({ module: MODULE, folder, port, inside, name: NAME, command });
   const program = spawn(process.execPath, ['--input-type=module', '-e', text, given], { stdio: ['pipe', 'ignore', 'inherit'] });
-  pids.push(program.pid!);
+  noted.push({ pid: program.pid!, at: Date.now() });
   await until(() => existsSync(child) && calls('serve').length > 0, 'the command runs and is recorded');
   return { folder, child, program, call: calls('serve')[0] };
 }
@@ -142,7 +145,7 @@ test('a command whose service and holder were killed at once is ended as the nex
 test('the holder ends a command that ignores a polite request', LIMIT, async () => {
   const { folder, calls } = await computer();
   const holder = spawn(process.execPath, [HOLDER, JSON.stringify({ file: process.execPath, args: [FAKE, folder, 'stay'] })], { stdio: ['pipe', 'ignore', 'inherit'] });
-  pids.push(holder.pid!);
+  noted.push({ pid: holder.pid!, at: Date.now() });
   const [call] = await until(() => calls('stay').length > 0 && calls('stay'), 'the command runs');
   holder.stdin!.end();
   await untilEnded([call.pid, holder.pid], 'both have ended');
@@ -163,7 +166,7 @@ test('the command ends when its holder is killed, and the route comes back while
 async function other(folder: string) {
   const program = spawn(process.execPath, [FAKE, folder, 'stay'], { stdio: 'ignore' });
   const pid = program.pid!;
-  pids.push(pid);
+  noted.push({ pid, at: Date.now() });
   const running = await until(async () => {
     const now = await runningAs(pid);
     return typeof now === 'object' && now;

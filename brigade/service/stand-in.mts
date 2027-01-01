@@ -21,7 +21,7 @@ import type { Place } from './names.ts';
 import type { PhoneProvenAct } from '../pane-key.ts';
 import { runningAs } from './processes.ts';
 import type { Running } from './processes.ts';
-import { HANG_MS, comes, endLeft, until } from './wait.mts';
+import { HANG_MS, comes, until } from './wait.mts';
 import { NEXT_LINE, NEXT_UNNAMED } from './words.ts';
 
 /** The server's side of one connection. */
@@ -195,8 +195,8 @@ export function browser(platform = 'win32') {
 
 /**
  * Ends what still runs of the programs these lines name, each with its `pid` and the time the line was written, `at`.
- * Windows soon gives an ended program's id to another one, which can be of a test that runs beside this one (GRIM-666), so
- * an id is ended only while its program started before the line that names it.
+ * Windows soon gives an ended program's id to another one, which can be of a test that runs beside this one (GRIM-666,
+ * GRIM-873), so an id is ended only while its program started before the line that names it.
  */
 export async function endNoted(lines: Iterable<{ pid?: number; at?: number }>) {
   for (const { pid, at } of lines) {
@@ -204,7 +204,13 @@ export async function endNoted(lines: Iterable<{ pid?: number; at?: number }>) {
     if (!at) throw new Error(`the line that names program ${pid} has no time, so nothing tells it from a later one`);
     const now = await runningAs(pid);
     // Off Windows the start may be up to two seconds late: see SAME_START_MS in processes.ts.
-    if ((now as Running).startedAt <= at + (process.platform === 'win32' ? 0 : 2000)) endLeft(pid);
+    if (!((now as Running).startedAt <= at + (process.platform === 'win32' ? 0 : 2000))) continue;
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch (err) {
+      // Windows refuses the call, with EPERM, for a program that is already ending (GRIM-454).
+      if (!['ESRCH', 'EPERM'].includes((err as NodeJS.ErrnoException).code!)) throw err;
+    }
   }
 }
 
