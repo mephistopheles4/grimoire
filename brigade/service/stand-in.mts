@@ -21,7 +21,7 @@ import type { Place } from './names.ts';
 import type { PhoneProvenAct } from '../pane-key.ts';
 import { runningAs } from './processes.ts';
 import type { Running } from './processes.ts';
-import { HANG_MS, comes, endLeft, until } from './wait.mts';
+import { HANG_MS, comes, until } from './wait.mts';
 import { NEXT_LINE, NEXT_UNNAMED } from './words.ts';
 
 /** The server's side of one connection. */
@@ -204,15 +204,24 @@ export async function endNoted(lines: Iterable<{ pid?: number; at?: number }>) {
     if (!at) throw new Error(`the line that names program ${pid} has no time, so nothing tells it from a later one`);
     const now = await runningAs(pid);
     // Off Windows the start may be up to two seconds late: see SAME_START_MS in processes.ts.
-    if ((now as Running).startedAt <= at + (process.platform === 'win32' ? 0 : 2000)) endLeft(pid);
+    if (!((now as Running).startedAt <= at + (process.platform === 'win32' ? 0 : 2000))) continue;
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch (err) {
+      // Windows refuses the call, with EPERM, for a program that is already ending (GRIM-454).
+      if (!['ESRCH', 'EPERM'].includes((err as NodeJS.ErrnoException).code!)) throw err;
+    }
   }
 }
 
 /** A main checkout of `owner/repo`, with no commit in it. */
 export function checkout(folder: string, origin = 'https://github.com/owner/repo.git') {
   mkdirSync(folder, { recursive: true });
-  execFileSync('git', ['init', '--quiet', folder], { timeout: HANG_MS });
-  execFileSync('git', ['-C', folder, 'remote', 'add', 'origin', origin], { timeout: HANG_MS });
+  // Git once exited 1 here and said nothing (GRIM-873). Its trace, which a failure shows, ends with an `exit` line only when
+  // git ended by itself: without one, another program ended it.
+  const git = (...args: string[]) => execFileSync('git', args, { timeout: HANG_MS, stdio: 'pipe', env: { ...process.env, GIT_TRACE2: '1' } });
+  git('init', '--quiet', folder);
+  git('-C', folder, 'remote', 'add', 'origin', origin);
   return folder;
 }
 

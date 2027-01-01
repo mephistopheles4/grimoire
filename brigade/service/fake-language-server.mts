@@ -193,7 +193,7 @@ export function serve(language: string, native?: string) {
   const SEVERITY = { BAD: 1, WORSE: 1, LONG: 2, HINT: 4 };
   const problems = (uri: string, word = /\b(?:BAD|LONG|HINT)\b/g) =>
     linesOf(open.get(uri)!).flatMap((line: string, at) => {
-      if (line.includes('HANG')) log({ hung: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true }).pid });
+      if (line.includes('HANG')) log({ hung: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true }).pid, at: Date.now() });
       if (line.includes('GARBLE')) process.stdout.write('Garbled: yes\r\n\r\n');
       if (line.includes('CRASH')) {
         writeSync(2, line);

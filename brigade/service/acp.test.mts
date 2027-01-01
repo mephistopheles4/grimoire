@@ -28,7 +28,7 @@ import type { BrigadeDeps } from './mcp-types.ts';
 import { install, oneAtATime, takeBack } from './worktree.ts';
 import { emptyHooks, MEMBER_GIT, setGitHome, worktreeGitDir } from './member-git.ts';
 import { originRepository } from './checkout.ts';
-import { HANG_MS, cutShort, endLeft, isRunning, sleepsAsked, untilEnded, until as wait } from './wait.mts';
+import { HANG_MS, cutShort, isRunning, sleepsAsked, untilEnded, until as wait } from './wait.mts';
 import { FIRST_LINES, INBOX_SAYS, KEPT, NOT_RESUMED, ORACLE_SAYS, PAUSE_SAYS, REFUSALS, RESTART_SAYS, RESUME_SAYS, refusalText, VOICE_ROOM_SAYS } from './words.ts';
 import { HAND_OVER_SHAPE, takeHandOver } from './hand-over.ts';
 import type { ChildProcess } from 'node:child_process';
@@ -3576,7 +3576,7 @@ test('C107: a member whose program ended with no word of it is failed at the sec
   let ended = 0;
   const { lead } = await heldByTest(t, {}, { failed: () => ended++ });
   const { id, worktree, child } = recordOf();
-  endLeft(child.pid);
+  process.kill(child.pid, 'SIGKILL');
   // The adapter gives the lock back at the end that the service here never hears of: the lock is set again.
   await waitFor('the adapter told of the end', () => ended > 0);
   assert.ok(!isLocked());
