@@ -479,13 +479,10 @@ test('with no wait connected within the relay time of ready it ends with the fix
 });
 
 // Holds incantation C46.
-test('it starts when ffmpeg has moved since setup, and opens the mic with the one found now', async () => {
+test('it starts when ffmpeg has moved since setup, and opens the mic with the one found now', async t => {
   const moved = process.platform === 'win32' ? 'C:\\other\\ffmpeg.exe' : '/other/ffmpeg';
-  const r = rig({ recorder: fakeRecorder({ path: moved }) });
-  const l = await r.start();
+  const { r } = await listening(t, { recorder: fakeRecorder({ path: moved }) });
   assert.equal(r.recorder.spawned[0].file, moved);
-  await l.stop();
-  r.cleanup();
 });
 
 // Holds incantation C7.
