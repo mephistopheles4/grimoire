@@ -10,7 +10,7 @@
 // After the pact's gates/tests/program-starts.mts (mephistopheles4/the-pact, PACT-517).
 
 import { existsSync, readFileSync, realpathSync, writeSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { basename, join, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { isMainThread } from 'node:worker_threads';
@@ -61,6 +61,8 @@ function hold(file: string): void {
     if (promised) Object.assign(own, { [promisify.custom]: { value: (...args: unknown[]) => (note(args[0]), promised(...args)) } });
     childProcess[name] = Object.defineProperties(held, own);
   }
+  // A module that imported node:child_process before this one holds the real calls until this.
+  syncBuiltinESMExports();
   process.on('exit', () => {
     hasEnded = true;
     for (const problem of problemsAtEnd({ list, files, platform, isFull: process.env.GRIMOIRE_TEST_FULL === '1', started })) refuse(problem);

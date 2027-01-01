@@ -39,7 +39,8 @@ function planted(t: TestContext, { file = 'tests/a.test.mts', body, list = '', i
   writeFileSync(join(dir, 'brigade/service/b.test.mts'), `${HEAD}test('b', async () => { ${STARTS.spawnSync}; });`);
   writeFileSync(join(dir, file), HEAD + body);
   const hook = pathToFileURL(join(dir, 'scripts/lib/program-starts.mts')).href;
-  const r = run(`--import=${hook}`, [join(dir, file)], { cwd: dir, env: { GRIMOIRE_TEST_FULL: isFull ? '1' : null, NODE_TEST_CONTEXT: null } });
+  // Something else has imported the calls before the hook loads, as another --import may.
+  const r = run(`--import=data:text/javascript,import 'node:child_process'`, [`--import=${hook}`, join(dir, file)], { cwd: dir, env: { GRIMOIRE_TEST_FULL: isFull ? '1' : null, NODE_TEST_CONTEXT: null } });
   return { code: r.code, out: r.stdout + r.stderr };
 }
 
