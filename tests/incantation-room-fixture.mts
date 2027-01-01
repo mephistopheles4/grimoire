@@ -50,8 +50,9 @@ export function openRoom(home: string, { version = SHARED.version, token }: { ve
     const id = `t${++ids}`;
     s.send({ ...message, id });
     const answer = () => s.sent.find(m => m.type === 'answer' && m.id === id);
-    await until(answer, `an answer to ${message.type}`);
-    return answer().word;
+    // A link that closed brings no answer: one that a test left open would hold its file until the deadline.
+    await until(() => answer() || s.isClosed, `an answer to ${message.type}`);
+    return answer()?.word;
   };
   s.say = (text: string, after?: string | number, isAsk = false) => s.asks({ type: 'say', id: '', text, ask: isAsk, after });
   s.working = (after?: string | number) => s.asks({ type: 'working', id: '', after });
