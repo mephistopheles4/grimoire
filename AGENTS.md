@@ -88,7 +88,9 @@ through its supported interfaces — headless CLI, ACP, MCP and hooks (`agy acp`
 in `brigade/service/acp.ts`, `agy usage --json` in `brigade/service/usage.ts`,
 and `.antigravity-plugin/plugin.json`, `mcp_config.json`, `hooks.json`), and,
 on a press by the owner or by whoever joined the phone room, by opening `agy` in a terminal window for a person to type into
-([ADR 0094](docs/adr/0094-a-terminal-claims-a-member-before-its-program-ends.md)). It
+([ADR 0094](docs/adr/0094-a-terminal-claims-a-member-before-its-program-ends.md)). The one
+exception is the link into its desktop app in `brigade/service/new-lead.ts`, for a new head chef
+and nothing more: it opens a new chat with a fixed line in the box, and a person presses Send. grimoire
 never reads, copies or sends Antigravity's tokens or credentials, never
 modifies or bypasses the runtime, never uses the harness as a raw model proxy,
 and never calls Google's Antigravity or model servers directly
