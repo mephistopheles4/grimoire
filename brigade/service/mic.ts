@@ -10,7 +10,7 @@ import { connect } from 'node:net'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { clickFile, commandFile, isJoinedName, joinedFile, levelsFile, micFile, parseJoined, parseLevels, parseRoomWord, parseSpeakers, parseSpoken, parseStarting, speakersFile, spokenFile, startFile, voiceFile } from '../mic-view.ts'
-import type { JoinedChat, MicFrame, MicWord } from '../mic-view.ts'
+import type { JoinedChat, MicFrame, RoomWord } from '../mic-view.ts'
 import { parse } from './wire.ts'
 import { MIC_REFUSALS } from './words.ts'
 
@@ -27,8 +27,8 @@ const MAX_CHANNEL_BYTES = 256
 const STOP_MS = 5000
 const COMMANDS: readonly unknown[] = ['mute', 'unmute', 'mute-voice', 'unmute-voice']
 
-/** `room` is the word for joined devices, there only while this computer's mic is muted (incantation C55). */
-export type Mic = MicFrame & { voice: 'muted' | 'on'; room?: MicWord }
+/** `room` is what the room does, there only while this computer's mic is muted (incantation C55). */
+export type Mic = MicFrame & { voice: 'muted' | 'on'; room?: RoomWord }
 
 /** A plain file's text, or undefined when it is no plain file or over the cap. Throws when it is absent. A link is followed, as in files.ts. */
 function readSmall(path: string, maxBytes: number): string | undefined {
@@ -49,7 +49,7 @@ export function readMic(home = homedir(), now = Date.now()): Mic | null {
   }
 }
 
-function readRoomWord(home: string, now: number): MicWord | undefined {
+function readRoomWord(home: string, now: number): RoomWord | undefined {
   try {
     return parseRoomWord(readSmall(speakersFile(home), MAX_SPEAKERS_BYTES), now)
   } catch {

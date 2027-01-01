@@ -62,6 +62,11 @@ const CHATS = [
 
 /** What the server answers while voice is on. */
 const on = (word, { voice = 'on', ...more } = {}) => ({ state: 'on', mic: { stamp: 1, word, digits: '0'.repeat(24), voice }, heard: HEARD, said: SAID, missed: [], notices: [], ...more });
+/** The same with the mic muted: the word of the room comes beside the mute. */
+const inRoom = (room, more) => {
+  const view = on('muted', more);
+  return { ...view, mic: { ...view.mic, room } };
+};
 const STATES = {
   guard: { state: 'guard', guard: 'guard: ffmpeg is not where setup found it. Run /incantation install.' },
   ready: { state: 'ready' },
@@ -73,9 +78,13 @@ const STATES = {
   thinking: on('thinking'),
   working: on('working', { said: SAID }),
   speaking: on('speaking', { said: [...SAID, 'The test is green. The page shows the right hour now.'] }),
-  muted: on('muted'),
+  muted: inRoom('listening'),
+  mutedhearing: inRoom('hearing'),
+  mutedthinking: inRoom('thinking'),
+  mutedworking: inRoom('working'),
+  mutedspeaking: inRoom('speaking'),
   voice: on('listening', { voice: 'muted' }),
-  both: on('muted', { voice: 'muted' }),
+  both: inRoom('working', { voice: 'muted' }),
   lost: on('listening', { heard: 'Wait, not the north pier.', missed: ['Wait, not the north pier.'] }),
   wrong: on('listening', { notices: [{ what: 'mic-fallback', name: 'USB Audio' }] }),
   hidden: on('thinking', { heard: 'Open the file tide\u202Eelbat\u200B please.' }),
@@ -141,7 +150,7 @@ const ANSWERS = {
   voice_mute({ act }) {
     const { mic } = view;
     const isVoice = act.endsWith('voice');
-    view = { ...view, mic: isVoice ? { ...mic, voice: act === 'mute-voice' ? 'muted' : 'on' } : { ...mic, word: act === 'mute' ? 'muted' : 'listening' } };
+    view = { ...view, mic: isVoice ? { ...mic, voice: act === 'mute-voice' ? 'muted' : 'on' } : act === 'mute' ? { ...mic, word: 'muted', room: mic.word } : { ...mic, word: mic.room, room: undefined } };
     return { data: {} };
   },
   voice_stop() {
@@ -192,8 +201,10 @@ const pair = (state, caption, more = '', height = 640, width = 400) => ['light',
 const GROUPS = [
   ['Try it', 'These work, with made-up words and no mic. Press Start listening, the mutes and Stop, with the mouse or with Tab, Enter and Space.',
     pair('ready', 'Antigravity'), pair('ready', 'Codex', '&app=codex')],
-  ['The six states', '',
-    pair('listening', 'Listening'), pair('hearing', 'Hearing'), pair('thinking', 'Thinking'), pair('working', 'Working'), pair('speaking', 'Speaking'), pair('muted', 'Muted')],
+  ['The five states', '',
+    pair('listening', 'Listening'), pair('hearing', 'Hearing'), pair('thinking', 'Thinking'), pair('working', 'Working'), pair('speaking', 'Speaking')],
+  ['The mic is muted', 'Its button and its line say so. The word and the creature go on with the room.',
+    pair('muted', 'Listening'), pair('mutedhearing', 'Hearing'), pair('mutedthinking', 'Thinking'), pair('mutedworking', 'Working'), pair('mutedspeaking', 'Speaking')],
   ['Before voice is on', '',
     pair('guard', 'The setup check failed', '', 300), pair('ready', 'Ready', '', 300), pair('ready', 'Ready in Codex', '&app=codex', 400),
     pair('elsewhere', 'Voice is on elsewhere', '', 300), pair('starting', 'Starting', '', 500)],
@@ -206,7 +217,7 @@ const GROUPS = [
     pair('over', 'Ended by voice'), pair('slept', 'The computer slept'), pair('lostmic', 'The mic gave no sound', '', 300)],
   ['Codex', 'The sentence stays at hand, because the chat can ask for it later. Inside the chat the page is small.',
     pair('listening', 'The sentence folded', '&app=codex'), pair('listening', 'The sentence opened', '&app=codex&press=.fold .text-button', 760),
-    pair('ready', 'Off', '&app=codex&form=small', 66, 560), pair('listening', 'On', '&app=codex&form=small', 66, 560), pair('muted', 'Muted', '&app=codex&form=small', 66, 560)],
+    pair('ready', 'Off', '&app=codex&form=small', 66, 560), pair('listening', 'On', '&app=codex&form=small', 66, 560), pair('mutedspeaking', 'The mic is muted', '&app=codex&form=small', 66, 560)],
   ['In an app and a browser, and the focus', 'The ring is drawn here without a real focus, so that all show at once.',
     pair('apptalk', 'What was said in Antigravity'), pair('listening', 'In a browser', '&app=browser'), pair('talk', 'What was said, by whom and from where', '&app=browser'), pair('talklost', 'A line that may be lost', '&app=browser'),
     pair('talklong', 'A long heard line', '&app=browser'), pair('listening', 'The focus on the mic', '&ring=.mute-mic'), pair('listening', 'The focus on Stop', '&ring=.stop'), pair('ready', 'The focus on Start listening', '&ring=.main', 300)],

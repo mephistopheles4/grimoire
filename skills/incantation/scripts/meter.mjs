@@ -1,4 +1,4 @@
-// The mic's loudness, or Claude's while a line plays, as a short row of digits,
+// The loudness of whoever is heard, or Claude's while a line plays, as a short row of digits,
 // for a band and a page that draw it (#208, T16; brigade/voice/DESIGN.md). Numbers only: no audio, no text, and nothing from which words
 // could be rebuilt. One digit, 0 to 8, is the loudest frame of a 250 ms bucket
 // on a scale from -60 to -15 dBFS; the row holds the last 24 buckets, 6 s.
@@ -31,15 +31,14 @@ export class Meter {
   // so each frame is timed by the meter's own clock instead: one frame length
   // after the last, or the wall clock once the two are more than lagMs apart (a
   // real gap, whose buckets read as silence). Buckets sit on a fixed 250 ms grid, so
-  // every 250 ms of sound gives one digit. While muted a bucket reads 0, so a
-  // muted mic draws flat. Returns true when a bucket closed.
-  add(db, t, muted = false) {
+  // every 250 ms of sound gives one digit. Returns true when a bucket closed.
+  add(db, t) {
     const m = this.m;
     this.at = this.at === null || Math.abs(t - this.at) > m.lagMs ? t : this.at + m.frameMs;
     if (this.since === null) this.since = this.at;
     let closed = false;
     while (this.at - this.since >= m.bucketMs) {
-      this.digits = this.digits.slice(1) + (muted ? '0' : String(digit(this.peak, m)));
+      this.digits = this.digits.slice(1) + String(digit(this.peak, m));
       this.peak = -Infinity;
       this.since += m.bucketMs;
       closed = true;

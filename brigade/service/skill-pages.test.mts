@@ -412,6 +412,30 @@ test('skill-web.ts closes a connection that says no hello in its time with 4401'
   assert.equal((await closed).code, 4401);
 });
 
+test('a page that is slow to answer is still told that the server closed, and the close waits for its answer', async () => {
+  const web = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, authTimeoutMs: NEVER_MS });
+  const other = openSkillWeb({ portFile: join(nextDir(), 'skill-pages-port.json'), ws: deps.ws, authTimeoutMs: NEVER_MS });
+  cleanupTasks.push(() => web.close(), () => other.close());
+  const openOn = (host: typeof web) => host.openPage({
+    pageId: 'page-slow-1', skill: 'contract', title: 'S', kind: 'contract', getHtml: () => '<html></html>', getParts: () => partsOf('<html></html>', deps.html.parse),
+    getState: () => null, poppedOut: false, paneDetached: false, onSubmit: () => ({ ok: true }), onState: () => {},
+  });
+  const [{ port }, { port: otherPort }] = [await openOn(web), await openOn(other)];
+  const slow = (await openWs(`ws://127.0.0.1:${port}/ws`, { Origin: `http://127.0.0.1:${port}` })) as Ws & { pause(): void; resume(): void };
+  const closed = waitClose(slow);
+  slow.pause();
+  let isOver = false;
+  const closing = web.close().then(() => (isOver = true));
+  // A whole connection that opens and closes after it, on another server, does not find the close over.
+  const quick = await openWs(`ws://127.0.0.1:${otherPort}/ws`, { Origin: `http://127.0.0.1:${otherPort}` });
+  const quickClosed = waitClose(quick);
+  await other.close();
+  assert.deepEqual([await quickClosed, isOver], [{ code: 1000, reason: 'server closed' }, false]);
+  slow.resume();
+  assert.deepEqual(await closed, { code: 1000, reason: 'server closed' });
+  await closing;
+});
+
 // Holds brigade-service C103, page-link C4.
 test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pane_detached, escaping, Codex vouching, and isolation', async () => {
   const dir = nextDir();
@@ -442,8 +466,8 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
     ackTimeoutMs: NEVER_MS,
     waitTimeoutMs: NEVER_MS,
   }) as PageTools;
-  cleanupTasks.push(() => {
-    ext.close();
+  cleanupTasks.push(async () => {
+    await ext.close();
     return web.close();
   });
 
@@ -848,8 +872,8 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
     },
     pageFiles: filesOf(makeMockLoaders()),
   });
-  cleanupTasks.push(() => {
-    ext.close!();
+  cleanupTasks.push(async () => {
+    await ext.close();
     return skillWeb.close();
   });
 
@@ -903,8 +927,8 @@ test('an opening names its page on a line of its own in a chat that draws pages,
     opener: () => {},
     pageFiles: filesOf(makeMockLoaders()),
   });
-  cleanupTasks.push(() => {
-    ext.close!();
+  cleanupTasks.push(async () => {
+    await ext.close();
     return skillWeb.close();
   });
   const chat: Caller = { connection: 'c-plain', host: undefined, hasPage: false, member: undefined, isStranger: false, isOpen: true };
@@ -1034,7 +1058,7 @@ function pageTools({ opener = () => undefined, ...times }: { opener?: () => unkn
     ...times,
   }) as PageTools;
   cleanupTasks.push(async () => {
-    ext.close();
+    await ext.close();
     await skillWeb.close();
     await outsideWeb.close();
   });

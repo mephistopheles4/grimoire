@@ -840,8 +840,9 @@ in every chat while such a page is open. The last two are not on a phone. In the
 two rows of blocks up to 2000 columns wide; in Desktop, VS Code, and mobile, it
 is an orb with ripples drawn 4 times a second (100 ms lookahead). The band reads
 `~/.grimoire/incantation/run/levels` (stamp, state word, and 24 digits `0–8`
-representing the loudest frame per quarter second — no audio, no text; of the mic, or of
-Claude's own line while it plays one and you don't talk over it) and
+representing the loudest frame per quarter second — no audio, no text; of whoever is heard, on
+this computer's mic or a phone, else of Claude's own line while it plays one; never of a muted mic),
+`run/speakers` while the mic is muted (only the word for what the room does, so the band shows it beside `muted`) and
 `run/voice` (`muted` or `on`), and writes `mute`, `unmute`, `mute-voice`,
 `unmute-voice`, or `remove` and a joined chat's name to `run/command` on click, which the listener reads once and
 deletes. With other chats in the voice room it also reads `run/joined` (each one's name, app, state and Brigade id, and no words). A press of one button before the listener has read another's goes beside it, to
