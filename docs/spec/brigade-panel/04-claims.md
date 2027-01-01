@@ -207,7 +207,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C249.** A press for Codex or Antigravity leaves its act in the log, and that it was a guest's, and a failure its code, with no folder, link or line. Its answer has no path and no link. No app and no model is offered the call.
 
-**C250.** On a page in a browser and on a joined phone, **Chat** in the lead's bar opens the lead's own chat, with what people and the lead wrote in it (GRIM-869). It shows for a Claude Code lead, and for a Codex chat as C263 says. The panel beside a lead's own chat does not have it. Which rows of the chat reach the page is brigade-service C206 to C210, and for Codex C212 to C217.
+**C250.** On a page in a browser and on a joined phone, **Chat** in the lead's bar opens the lead's own chat, with what people and the lead wrote in it (GRIM-869). It shows for a Claude Code lead, and for a Codex or an Antigravity chat as C263 says. The panel beside a lead's own chat does not have it. Which rows of the chat reach the page is brigade-service C206 to C210, for Codex C212 to C217, and for Antigravity C218 to C221.
 
 **C251.** The service reads that chat for a lead that is live at that call, and for no other. No app's tool list holds the call, and an app's call of it is refused with and without the mark of a page.
 
@@ -233,11 +233,13 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C262.** No app's tool list holds the call that sends it, an app's call of it is refused with and without the mark of a page, and the service logs no word of a message.
 
-**C263.** A Codex chat has **Chat** once it has a roster, a member or a decision log of its own (GRIM-869). The service checks that at each read and each message. One that only used a code tool, or whose log has only what people pressed, as a level, is refused, and so is each Antigravity chat.
+**C263.** A Codex or an Antigravity chat has **Chat** once it has a roster, a member or a decision log of its own (GRIM-869). The service checks that at each read and each message. One that only used a code tool, or whose log has only what people pressed, as a level, is refused.
 
 **C264.** What a person writes to a Codex lead goes in by way of the Brigade panel beside that chat, as the line of C129 does: with the code that the panel's sentence names, the owner's as the owner's words, and a joined person's under the line that names them. When no panel takes it in 5 seconds it is withdrawn and never goes in late. One that a panel took and gave no answer for is given up after 25 seconds, and the page says to look above and in Codex.
 
 **C265.** For a Codex lead the page names Codex where it says where to look. It shows no state, as Codex gives none. A message that was taken reads `goes in once the lead has finished its turn`, since Codex holds it over its box until then and a person can take it away there. After ten minutes the page says that it may still wait there. When no panel took it, the text stays in the box, with what to open and that the panel's sentence comes first.
+
+**C266.** What a person writes to an Antigravity lead goes in by way of the Brigade panel beside that chat, within the times of C264 (GRIM-869). Antigravity has no code: the owner's words stand there as they were typed, and a joined person's under the line that names them. The page names Antigravity where it says where to look. It shows no state, as the record gives none. A message that was taken reads `on its way`, and after ten minutes `Not seen in the lead's chat`. Until the service knows where the chat's record is, the page says `The conversation shows after the lead's next answer.`, and a message can be sent all the same.
 
 **C223.** A chat that leads, a member's, live or ended, a helper agent's, the oracle's, and one not used for 24 hours are not among the recent ones. One that comes to lead moves to the leads. A Codex lead whose app shows no panel, as in a terminal, is not among the page's leads and so stays among the recent ones. A Codex chat that Codex names no more leaves at the next read.
 

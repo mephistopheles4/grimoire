@@ -72,7 +72,7 @@ const REQUEST = '\n## My request for Codex:'
 const typed = (text: string): Said[] => (text.trim() === '' ? [] : [{ from: 'owner', text: text.trim() }])
 
 /** One message in the person's place: the owner's words, a guest's, or a line that Brigade or Incantation brought. `hasCode`: it began with a tag that had one. */
-function sorted(text: string, hasCode: boolean): Said[] {
+export function sorted(text: string, hasCode: boolean): Said[] {
   if (SENTENCE_OPENS.test(text)) {
     const sentence = SENTENCES.find(one => text.startsWith(one))
     return [CONNECTED, ...(sentence === undefined ? [] : typed(text.slice(sentence.length)))]

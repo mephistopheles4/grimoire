@@ -106,7 +106,7 @@ test('GRIM-863: in a chat that is no member\'s the hook tells its id, its folder
     assert.equal((await runHook(patient(env), JSON.stringify(input))).stdout.trim(), '{}');
     return received;
   };
-  assert.deepEqual(await told(SAID), [{ brigade: 'hello', version: VERSION }, { brigade: 'chat_seen', conversation: CHAT, folder: FOLDER, line: 'Fix the slow search' }]);
+  assert.deepEqual(await told(SAID), [{ brigade: 'hello', version: VERSION }, { brigade: 'chat_seen', conversation: CHAT, folder: FOLDER, line: 'Fix the slow search', transcript: '/tmp/t.jsonl' }]);
   assert.deepEqual((await told({ conversationId: CHAT, cwd: FOLDER }))[1], { brigade: 'chat_seen', conversation: CHAT, folder: FOLDER });
   assert.deepEqual((await told({ conversationId: CHAT, lastUserInput: '[brigade] a wake note\nmore' }))[1], { brigade: 'chat_seen', conversation: CHAT });
   assert.equal((await told({ ...SAID, lastUserInput: 'y'.repeat(299) + '\u{1F600} and more' }))[1]!.line, 'y'.repeat(299), 'at most 300, and no half of a character');

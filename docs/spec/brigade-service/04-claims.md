@@ -128,7 +128,7 @@ These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../..
 
 **C203.** The service keeps in memory alone, for each Antigravity chat that the hook told it of, the id, the folder, the first line heard and the time, for 24 hours after the last word of it and for at most 50 chats, the one told of longest ago leaving first (GRIM-863). A line of a wrong shape is dropped.
 
-**C204.** In an Antigravity chat that is no member's, the hook sends the service the chat's id, its folder and at most 300 characters of the first line of its last message, and nothing else of its input. A member whose worktree is that folder is not touched by it. For a helper agent it sends nothing. In a member's chat it sends the transcript's path as before.
+**C204.** In an Antigravity chat that is no member's, the hook sends the service the chat's id, its folder, at most 300 characters of the first line of its last message and the path of its record (GRIM-869), and nothing else of its input. A member whose worktree is that folder is not touched by it. For a helper agent it sends nothing. In a member's chat it sends the transcript's path as before.
 
 **C205.** The hook never starts a service. With none there, an older one, or one that hangs, it ends within its deadline with `{}` and code 0, so no chat's start or turn fails for it.
 
@@ -155,6 +155,14 @@ These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../..
 **C216.** One program of Codex's serves every ask. It ends, with what it started, 30 seconds after the last ask, at the service's end, when one answer is over 8 MB, and when one takes over 15 seconds. The next ask starts it again.
 
 **C217.** The Codex app gives a message that a page put into the chat as a fixed sentence, with the words beside it. Those words are read there, and only a line that begins with a tag and a code is sorted as C213 says; another page's words, and ones that can't be read, show as `Something else came into the chat.` An answer to the lead's question shows as the owner's, without the app's markup.
+
+**C218.** Of an Antigravity lead's record a page gets the lead's answers and what stands in each request of a person's (GRIM-869). What the app puts beside the request, thinking, tool calls and their output, the lead's questions and the answers to them, system rows, and an answer that is still being written never leave the service, and none of it is in the log. Brigade's and Incantation's lines stand as the person's messages and with no code, so each is told by how it begins and shows as C207 says. A row in a person's place that the code does not know is the line `Something else came into the chat.` New rows of which none is known, and a whole record with no message in it, are told to the page as a record that can't be read.
+
+**C219.** Antigravity cuts a long text in the record that its hook names, and keeps a whole copy beside it. The service reads the whole copy, and the named one only where there is no copy. A text that the named one cut shows up to the cut and is marked as cut.
+
+**C220.** Antigravity can change rows that stand in the record. So before only what was added is read, a print of the last 1 MB that was read is compared, and where it differs the record is read anew. A change further up than that is seen once the text has left memory (C209). A step that is written again shows once, as it was written last. A person's new message at an older step takes back what stood from that step on. When something changed among the messages that a page can have, its next ask gets the newest anew.
+
+**C221.** The service keeps the path of a chat's record in memory alone, for at most 500 chats, the one told of longest ago leaving first and a live lead's never, however long it was idle. It takes one only from a connection that is no member's, and only a path on this computer that ends in `<the chat's id>/.system_generated/logs/transcript.jsonl`, judged by its spelling before anything looks at the disk. The first such path of a chat stays. At each read the real path has to pass the same test, to lie in no worktree of a member's and to be a file, or nothing is read. No path reaches a page or the log.
 
 **C94.** When a member's turn has held a message for 15 minutes, the monitor's next look tells its lead, once in that turn, how many wait and when the turn began. One that waited before the turn counts from the turn's start, and one that a pause or the cap on wakes alone holds is not told. Where the lead was gone, the one that takes the member over is told.
 

@@ -1,7 +1,7 @@
 // Minimal Antigravity hook entrypoint for SessionStart and Stop. It hands one line to the running Brigade service and ends:
 // in a member's chat, where `GRIMOIRE_BRIGADE_MEMBER` is set, the `transcriptPath` in a `burn_path` frame (GRIM-578), and in
-// any other the chat's id, folder and the first line of its last message in a `chat_seen` frame (GRIM-863). It starts no
-// service, and every way out prints `{}` with code 0 within the deadline, so no chat's start or turn fails for it.
+// any other the chat's id, folder, the first line of its last message and the same path in a `chat_seen` frame (GRIM-863,
+// GRIM-869). It starts no service, and every way out prints `{}` with code 0 within the deadline, so no chat's start or turn fails for it.
 
 const DEADLINE_MS = 500
 /** The most of a line that leaves this program. */
@@ -36,9 +36,10 @@ function chatSeen(input: Record<string, unknown>): object | undefined {
   if (conversation === undefined || (textOf(input.rootConversationId) ?? conversation) !== conversation) return undefined
   const folder = textOf(Array.isArray(input.workspacePaths) ? input.workspacePaths[0] : undefined) ?? textOf(input.cwd)
   const first = textOf(input.lastUserInput)?.split(/[\r\n\u2028\u2029]/).map(line => line.trim()).find(line => line !== '')
+  const transcript = textOf(input.transcriptPath)
   // A cut between the two halves of a character leaves out the first half too.
   const line = first?.startsWith(BRIGADES_OWN) ? undefined : first?.slice(0, MAX_LINE).replace(/[\uD800-\uDBFF]$/, '')
-  return { brigade: 'chat_seen', conversation, ...(folder && { folder }), ...(line && { line }) }
+  return { brigade: 'chat_seen', conversation, ...(folder && { folder }), ...(line && { line }), ...(transcript && { transcript }) }
 }
 
 void (async () => {

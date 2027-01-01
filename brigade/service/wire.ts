@@ -18,9 +18,10 @@
 //   shim     checked  { ok }                           the shim's answer to a check
 //   hook     burn_path { conversationId?, rootConversationId?, transcriptPath }
 //                                                    Antigravity hook hands a transcript path to the service (GRIM-578)
-//   hook     chat_seen { conversation, folder?, line? }
+//   hook     chat_seen { conversation, folder?, line?, transcript? }
 //                                                    the same hook, in a chat that is no member's: the chat was used, with the first line of
-//                                                    its last message (GRIM-863). Its hello gives the version alone
+//                                                    its last message (GRIM-863) and where its record is (GRIM-869). Its
+//                                                    hello gives the version alone
 //   service  ok       {}                               acknowledges a burn_path or a chat_seen frame
 //
 // The hello also says `paneKey: 1` (this copy's mod asks for the pane's key), `again`
@@ -67,6 +68,7 @@ export type Control = {
   transcriptPath?: string
   conversation?: string
   line?: string
+  transcript?: string
 }
 
 /** Any JSON object that came over the wire, or undefined for a line that is none. */

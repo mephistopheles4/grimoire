@@ -110,7 +110,7 @@ session files, and Codex's titles from `session_index.jsonl` in its folder, and 
 phone room sees them.
 While the Brigade page shows its list of leads, the service also asks Codex's own program, at most once a minute, for the titles,
 folders and times of its recent chats, and Antigravity's hook tells it the folder and first line of the last message in each
-Antigravity chat, page or no page. Both stay in memory alone: Antigravity's until 24 hours after
+Antigravity chat, and where its record is, page or no page. Both stay in memory alone: Antigravity's until 24 hours after
 a chat's last use, and Codex's until 2 minutes after the last page asked. Everyone who joined the phone room sees the titles,
 folders' names and times of the last 24 hours. A title is often the first line of a message.
 While a page shows a Claude Code lead's own chat, the service reads that chat's transcript, keeps what people and the lead
@@ -119,6 +119,8 @@ read it, back to its start, and write in that chat, up to 20,000 characters at a
 memory, and the service logs none of it. The same holds for a Codex lead's own chat, which the service reads through Codex's own
 program, which is signed in as you and may go online by itself; the codes that stand in that chat are taken out of what the page
 gets, but for the cases that [docs/security/brigade.md](docs/security/brigade.md) names.
+The same holds for an Antigravity lead's own chat, which the service reads from the record that Antigravity keeps of it on this
+computer. It keeps where that record is in memory until the service ends, for at most 500 chats.
 Since 0.127.0 the cards' reads also take the one whole number `autoCompactWindow` from
 `settings.json` in the config folder (a file of at most 1 MiB; nothing else of it
 is kept or shown) to place the context view's compaction tick.
