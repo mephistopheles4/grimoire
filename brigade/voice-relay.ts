@@ -15,6 +15,11 @@ import {
 import type { Call as Tracked, Memory } from './progress.ts'
 import type { VoiceInput } from './start-run.ts'
 import {
+  newStart,
+// @ts-ignore TS5097: Node needs the extension.
+} from './start-steps.ts'
+import type { StepReport } from './start-steps.ts'
+import {
   leadRelayStop, leadRide, leadTurnEnd, leadTurnStart, serial,
 // @ts-ignore TS5097: Node needs the extension.
 } from './lead-relay.ts'
@@ -72,6 +77,8 @@ export const BACKOFF_MS = 2_000
 export const BACKOFF_MAX_MS = 30_000
 /** `listener error ended` is ignored until the first delivery after binding or this long. */
 export const START_GRACE_MS = 90_000
+/** Within that grace, this many `listener error ended` in a row, about 15 s with the wait's own looks, and the start is shown as failed and may be pressed for again. */
+export const MISSING_STRIKES = 3
 /** This many `listener error waiting` in a row, and the binding ends. */
 export const WAITING_STRIKES = 3
 export const HEARD_WHILE_WORKING = '(heard while you worked)'
@@ -169,8 +176,8 @@ export function statusFile(home: string): string {
   return [home.replace(/[\\/]+$/, ''), '.grimoire', 'incantation', 'run', 'status'].join(s)
 }
 
-/** Whether this session is the one that started the listener. */
-export const relayBound = (): boolean => bound
+/** Whether this session is the one that started the listener, and has not missed it since. */
+export const relayBound = (): boolean => bound && !isMissing
 /** Whether that binding is from before a reload, so voice did not start just now. */
 export const relayResumed = (): boolean => resumed
 
@@ -261,6 +268,8 @@ type Held = { text: string; heard: string[]; isRoomTalk?: boolean }
 // The binding: true while this session owns the listener. `generation` ends a loop left behind.
 let bound = false
 let resumed = false
+// Bound, and no listener has answered its first waits. The waits go on, for one that is only slow to start.
+let isMissing = false
 // What a reload keeps of it: the session that is bound and when it was, or no session.
 const kept = { plugin: 'grimoire', key: 'voiceBound' } as const
 let generation = 0
@@ -286,6 +295,8 @@ let isChecking = false
 let isHeardNext = false
 // The calls to the Brigade service for the voice page, one at a time and in order.
 let telling: Promise<unknown> = Promise.resolve()
+// How far the last press on Start listening has got here (incantation C199).
+const start = newStart()
 // What voice-page.ts's `started` atom holds, read the way `read` reads it.
 const startKey = { plugin: 'grimoire', key: 'start' } as const
 // The key of the page this chat opened last, kept over a reload, which gives the chat a new connection.
@@ -317,13 +328,13 @@ export async function startedInput($: EngineInterface, session: string): Promise
 }
 
 // One call for this chat. Answers whether it was taken, or the service's refusal; an error is dropped unread.
-async function tellService($: EngineInterface, ask: { text: string } | { ended: true } | 'started'): Promise<Told> {
+async function tellService($: EngineInterface, ask: { text: string } | { ended: true } | { step: StepReport } | 'started'): Promise<Told> {
   const session = await $.session.id()
   const { value } = await $.state.get(startKey)
-  const start = (value ?? { sessionId: '', transcript: '' }) as { sessionId: string; transcript: string }
-  const { config } = dataPlace($.plugin.root, $.plugin.name, start)
+  const begun = (value ?? { sessionId: '', transcript: '' }) as { sessionId: string; transcript: string }
+  const { config } = dataPlace($.plugin.root, $.plugin.name, begun)
   if (config === undefined || !SESSION_ID.test(session)) return undefined
-  const voice: VoiceInput = ask === 'started' ? await startedInput($, session) : { heard: { session, ...ask } }
+  const voice: VoiceInput = ask === 'started' ? await startedInput($, session) : 'step' in ask ? ask : { heard: { session, ...ask } }
   return toldOf(await askPage($, { config, voice }))
 }
 
@@ -344,8 +355,27 @@ function tell($: EngineInterface, taken: readonly Held[]): void {
   for (const text of taken.flatMap(held => held.heard)) telling = telling.then(() => tellLine($, text)).catch(() => undefined)
 }
 
+// Hands the service a step of the start that a press asked for. No answer changes anything here.
+function report($: EngineInterface, step: StepReport | undefined): void {
+  if (step !== undefined) telling = telling.then(() => tellService($, { step })).catch(() => undefined)
+}
+
+/** The chat took a press on Start listening (voice-page.ts calls it, and then runs the skill's command). */
+export function startTaken($: EngineInterface, press: { at: number; session: string }): void {
+  report($, start.took(press, busy))
+}
+/** That command could not run. */
+export function startLost($: EngineInterface): void {
+  report($, start.gone())
+}
+/** The engine ran it. It answers once the skill's text is in, before the turn of it begins, also when it waited for a busy turn. */
+export function startLoaded($: EngineInterface): void {
+  report($, start.loaded())
+}
+
 /** Back to a fresh module: for the tests. */
 export function resetRelay(): void {
+  start.isUp()
   release()
   memory = NOTHING_SAID
   isSayingProgress = false
@@ -366,7 +396,10 @@ async function keepBinding($: EngineInterface, mine: number): Promise<void> {
 // out; otherwise what is held is dropped.
 function unbind($: EngineInterface, flush = false): void {
   const wasBound = bound
+  // A missing listener's start has failed already, and a press since then is another one's.
+  const wasMissing = isMissing
   release(flush)
+  if (!wasMissing) report($, start.gone())
   // The voice page's list ends with the voice. A chat that never held voice has none.
   if (wasBound) telling = telling.then(() => tellService($, { ended: true })).catch(() => undefined)
   void $.state.set(kept, { session: '', at: 0 }).catch(() => undefined)
@@ -375,6 +408,7 @@ function unbind($: EngineInterface, flush = false): void {
 function release(flush = false): void {
   bound = false
   resumed = false
+  isMissing = false
   isHeardNext = false
   newTurn()
   generation++
@@ -494,6 +528,7 @@ async function relayLoop($: EngineInterface, mine: number, began: number): Promi
   let delivered = false
   let backoff = BACKOFF_MS
   let waiting = 0
+  let ended = 0
   while (bound && mine === generation) {
     let out = ''
     try {
@@ -517,6 +552,13 @@ async function relayLoop($: EngineInterface, mine: number, began: number): Promi
         if (tell) hold($, ENDED_AT_RELOAD)
         return
       }
+      if (++ended === MISSING_STRIKES) {
+        isMissing = true
+        report($, start.gone())
+      }
+    } else {
+      ended = 0
+      isMissing = false
     }
     if (!worthATurn(out)) {
       await $.clock.sleep(backoff)
@@ -525,6 +567,8 @@ async function relayLoop($: EngineInterface, mine: number, began: number): Promi
     }
     backoff = BACKOFF_MS
     delivered = true
+    const isOver = /^stopped$/m.test(out) || /^listener error (?!waiting|ended)/m.test(out)
+    if (!isOver) start.isUp()
     const text = relayText(out)
     const heard = heardOf(out)
     if (text) hold($, text, heard, out.split('\n').some(l => l.trimEnd() === ROOM_TALK))
@@ -532,7 +576,7 @@ async function relayLoop($: EngineInterface, mine: number, began: number): Promi
     if (heard.length > 0) isChecking = false
     else if (/^progress-due$/m.test(out)) void speakProgress($).catch(() => undefined)
     // The listener stopped, or its own error ends the binding; the notice still goes out.
-    if (/^stopped$/m.test(out) || /^listener error (?!waiting|ended)/m.test(out)) return unbind($, true)
+    if (isOver) return unbind($, true)
   }
 }
 
@@ -560,6 +604,7 @@ export function relayTurnStart($: EngineInterface, e: { agentId?: string }): voi
   if (e.agentId !== undefined) return
   busy = true
   newTurn()
+  report($, start.turnStarted())
 }
 
 /** The lead's turn end (the writer's turn-end hook and the abort hook call it): what was heard after the last tool step goes now. */
@@ -568,6 +613,7 @@ export function relayTurnEnd($: EngineInterface, e: { agentId?: string }): void 
   if (e.agentId !== undefined) return
   busy = false
   newTurn()
+  report($, start.turnEnded(relayBound()))
   void drain($)
 }
 
@@ -640,8 +686,10 @@ function finishCall($: EngineInterface, bind: boolean, r: Record<string, unknown
     const mine = ++generation
     bound = true
     resumed = false
+    isMissing = false
     isNewestLost = false
     void keepBinding($, mine).catch(() => undefined)
+    report($, start.listening())
     void $.clock.now().then(began => relayLoop($, mine, began))
   }
   if (!pending.length) return r
@@ -682,6 +730,7 @@ export const takeCleared = (): string[] => {
 
 export function registerRelay(on: On): void {
   on('session.end', ($, e, next) => {
+    report($, start.gone()) // also a press made after a listener went missing
     unbind($)
     leadRelayStop()
     if (e.reason === 'clear' && SESSION_ID.test(e.sessionId)) cleared.add(e.sessionId)
@@ -708,6 +757,7 @@ export function registerRelay(on: On): void {
         return await next(e as never)
       } finally {
         mayAsk = false
+        report($, start.answered(e.tool))
       }
     }
     // A line written before a heard turn was read never plays ahead of it; the turn rides the next result.
@@ -723,14 +773,16 @@ export function registerRelay(on: On): void {
     try {
       r = (await next(e as never)) as Record<string, unknown> | undefined
     } finally {
+      report($, start.answered(e.tool))
       await callOver($, e, mine, r !== undefined && !r.deny && r.isError !== true)
     }
     // Then the Brigade lead's queue rides the same result (lead-relay.ts): a module gets one such hook.
     return leadRide($, finishCall($, bind, r)) as never
   })
 
-  on('classic.PermissionRequest', ($, e: { agent_id?: string }, next) => {
+  on('classic.PermissionRequest', ($, e: { agent_id?: string; tool_name?: unknown }, next) => {
     nudge($, e)
+    if (e.agent_id === undefined) report($, start.asked(e.tool_name))
     return next(e as never)
   }).catch(($, e, next) => next(e))
 }

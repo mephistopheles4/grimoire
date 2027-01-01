@@ -335,10 +335,10 @@ test('GRIM-859: the claimed window runs Claude Code in the picked folder, and th
   assert.deepEqual(told.at(-1), { brigade: 'kept' }, 'the window may outlive the service');
   const [other, mine] = [windowOf('1'), windowOf('2')];
   const ask = (session: string) => ({ session, canLead: true, asks: true }) as const;
-  k.chats.note(other, 'another', true);
+  k.chats.note(other, 'another', { canLead: true });
   assert.equal(k.rung(), chat, 'the chat may come later than any other');
   assert.deepEqual(k.asks.here(other, 'another', ask('another')), {});
-  k.chats.note(mine, chat, true);
+  k.chats.note(mine, chat, { canLead: true });
   assert.deepEqual(k.asks.here(mine, chat, ask(chat)), { lead: true, args: LINE });
   k.leading.add(chat);
   assert.deepEqual([k.leads.standing(), k.leads.hidden()], [{ state: 'leads', lead: chat }, undefined]);
@@ -351,7 +351,7 @@ test("GRIM-859: a guest's start reaches the chat as the guest's, with a line and
   for (const [line, args] of [[LINE, `${guestPressed(GUEST)}${LINE}`], [undefined, `${guestPressed(GUEST)}start a head chef`]] as const) {
     const k = kitchen(t);
     const { chat } = await started(k, { line }, { guest: GUEST, signal: new AbortController().signal });
-    k.chats.note(windowOf('1'), chat, true);
+    k.chats.note(windowOf('1'), chat, { canLead: true });
     assert.deepEqual(k.asks.here(windowOf('1'), chat, { session: chat, canLead: true, asks: true }), { lead: true, args });
     t.mock.timers.reset();
   }

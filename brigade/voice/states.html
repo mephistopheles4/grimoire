@@ -60,6 +60,8 @@ const CHATS = [
   { chat: 'c', title: 'The north pier’s ticket desk, its opening hours and its two old printers', folder: 'harbor', activeAt: Date.now() - 720_000 },
 ];
 
+/** And while a press on Start listening goes on. */
+const step = is => ({ state: 'ready', start: { step: is, at: 1 } });
 /** What the server answers while voice is on. */
 const on = (word, { voice = 'on', ...more } = {}) => ({ state: 'on', mic: { stamp: 1, word, digits: '0'.repeat(24), voice }, heard: HEARD, said: SAID, missed: [], notices: [], ...more });
 /** The same with the mic muted: the word of the room comes beside the mute. */
@@ -91,6 +93,16 @@ const STATES = {
   long: on('thinking', { heard: LONG, said: MANY }),
   crowded: on('listening', { heard: LONG, said: MANY, missed: ['Wait, not the north pier.'] }),
   silent: on('listening'),
+  // The steps of a start (incantation C199, C200).
+  asked: step('asked'),
+  busy: step('busy'),
+  asking: step('asking'),
+  opening: step('starting'),
+  silentchat: step('silent'),
+  failed: step('failed'),
+  lostchat: step('lost'),
+  loading: on('listening', { starting: true, heard: '', said: [] }),
+  appbusy: { ...step('busy'), byKey: true, chats: CHATS },
   closing: { ...on('listening', { heard: 'That’s all.' }), state: 'closing' },
   over: { state: 'over', why: 'phrase' },
   slept: { state: 'over', why: 'sleep' },
@@ -208,6 +220,10 @@ const GROUPS = [
   ['Before voice is on', '',
     pair('guard', 'The setup check failed', '', 300), pair('ready', 'Ready', '', 300), pair('ready', 'Ready in Codex', '&app=codex', 400),
     pair('elsewhere', 'Voice is on elsewhere', '', 300), pair('starting', 'Starting', '', 500)],
+  ['The steps of a start', 'After a press on Start listening, in a chat that tells how far it is.',
+    pair('asked', 'The press goes to the chat', '&app=browser', 460), pair('busy', 'The chat is busy', '&app=browser', 460), pair('asking', 'The chat asks for an OK', '&app=browser', 460),
+    pair('opening', 'The mic opens', '&app=browser', 460), pair('loading', 'The voice loads', '&app=browser'), pair('appbusy', 'A busy chat, in the installed app', '&app=browser'),
+    pair('silentchat', 'No answer', '&app=browser', 520), pair('failed', 'It did not start', '&app=browser', 520), pair('lostchat', 'The chat left', '&app=browser', 520)],
   ['The mutes, and what can go wrong', '',
     pair('voice', 'The voice is muted'), pair('both', 'Both are muted'), pair('fresh', 'Nothing heard yet'), pair('lost', 'A line that may be lost'),
     pair('wrong', 'Another mic than the one set up'), pair('silent', 'The server does not answer'), pair('closing', 'Stopping')],
