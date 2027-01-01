@@ -3,8 +3,8 @@
 // service must know of a running one to end it after a crash: that it is
 // the very program a dispatch record names, not another that took its id.
 
-import { execFile } from 'node:child_process'
-import type { ChildProcess } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_process'
 import { readFileSync, readlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -156,4 +156,26 @@ export async function endRecorded(recorded: Running): Promise<boolean> {
     if (left === 'none' || (left !== 'unknown' && !isSame(left, recorded))) return true
   }
   return false
+}
+
+/** What the service does to a program it keeps running, and asks the system about one. A test gives its own, in the same process. */
+export type Processes = {
+  /** Starts a member's agent. Off Windows it leads a process group of its own, which `killTree` and `endGroup` end. */
+  open(program: string, args: readonly string[], options: { cwd: string; env: NodeJS.ProcessEnv }): ChildProcessWithoutNullStreams
+  isGone: typeof isGone
+  isEnded: typeof isEnded
+  runningAs(pid: number): ReturnType<typeof runningAs>
+  killTree: typeof killTree
+  endGroup: typeof endGroup
+  endRecorded: typeof endRecorded
+}
+
+export const PROCESSES: Processes = {
+  open: (program, args, { cwd, env }) => spawn(program, args, { cwd, env, stdio: 'pipe', windowsHide: true, detached: !WINDOWS }),
+  isGone,
+  isEnded,
+  runningAs: pid => runningAs(pid),
+  killTree,
+  endGroup,
+  endRecorded,
 }

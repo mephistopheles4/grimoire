@@ -18,7 +18,7 @@ import { openLeads } from './leads.ts'
 import type { Leads } from './leads.ts'
 import { setGitHome } from './member-git.ts'
 import { openMembers } from './members.ts'
-import type { Adapter, Caller, Members } from './members.ts'
+import type { Adapter, Caller, Members, MembersOptions } from './members.ts'
 import { isInApp, isInClaudeCode, isTestCopy, ownPlace } from './names.ts'
 import type { Place, Settings } from './names.ts'
 import { openPanel } from './panel.ts'
@@ -141,6 +141,9 @@ export type ServiceOptions = {
   /** Pre-loaded runtime packages, or additive MCP tool/resource extensions. */
   deps?: BrigadeDeps | Promise<BrigadeDeps>
   extensions?: readonly ToolRegistryExtension[]
+  /** Here for the tests: stand-ins for the programs and the worktrees of members, as the members take them. */
+  processes?: MembersOptions['processes']
+  worktrees?: MembersOptions['worktrees']
   /** Here for the tests: skill builder/timing overrides for hosted skill pages. */
   skillPages?: Pick<SkillPagesOptions, 'pageFiles' | 'opener' | 'holdMs' | 'ackTimeoutMs' | 'ledWaitMs' | 'waitTimeoutMs' | 'selfCheckHoldMs'> & Pick<OpenSkillPageToolsOptions, 'undrawnMs'> & Pick<SkillWebOptions, 'authTimeoutMs'>
 }
@@ -182,7 +185,7 @@ const MOST_PAGES = 8
 /** How long a confirmed restart waits for the calls under way (GRIM-559 D7). */
 const DRAIN_MS = 10 * 1000
 
-export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, recentApps, codexProgram = () => undefined, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, asksWait, newLeadWait, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions, leadBackMs }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, recentApps, codexProgram = () => undefined, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, asksWait, newLeadWait, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions, leadBackMs, processes, worktrees }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   /** Each caller's own socket, for the pane key's control lines to its shim. */
   const callers = new WeakMap<Caller, net.Socket>()
@@ -523,7 +526,7 @@ export async function startService({ place, version, settings, harnesses = new M
   // A window's holder finds the service of its own copy by itself. A test's is somewhere else.
   const elsewhere = ownPlace().address === place.address ? [] : [place.folder, place.address]
   const terminals = opener.canOpen() ? { open: opener.openTerminal, command: (ticket: string) => [process.execPath, join(import.meta.dirname, 'main.ts'), 'terminal', ticket, ...elsewhere] } : undefined
-  members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends, home, leadBackMs, names: {
+  members = openMembers({ folder: place.folder, version, settings, harnesses, changed: endOrWait, rejoinSends, home, leadBackMs, processes, worktrees, names: {
     fresh: () => names.fresh(),
     // A Claude Code lead gives the service no session id of its own: its mod does, in its report or in its voice call.
     of: chats => names.of(chats.map(({ id, session, who, folder, ...chat }) => {
