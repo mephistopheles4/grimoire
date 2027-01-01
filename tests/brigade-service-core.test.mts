@@ -11,6 +11,7 @@ import '../brigade/service/sessions.test.mts';
 import '../brigade/service/chat-names.test.mts';
 import '../brigade/service/recent-chats.test.mts';
 import '../brigade/service/lead-talk.test.mts';
+import '../brigade/service/codex-talk.test.mts';
 import '../brigade/service/holds.test.mts';
 import '../brigade/service/leftovers.test.mts';
 import '../brigade/service/worktree.test.mts';

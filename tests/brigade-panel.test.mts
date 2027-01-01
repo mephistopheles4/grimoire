@@ -3197,6 +3197,37 @@ test('GRIM-869: a message that was not taken stays in the box, and each reason h
   assert.doesNotMatch(seen(), /The app did not answer/);
 });
 
+// Holds brigade-panel C264, brigade-panel C265.
+test("GRIM-869: in a Codex lead's chat the page names Codex, says what a message waits for, and keeps the text that Codex did not take", async () => {
+  const inCodex = { changes: { leads: [{ ...LIVE[0]!, harness: 'Codex' }, LIVE[1]!] } };
+  const { send, box, seen, service, talk, passed, press } = await writing('taken', inCodex);
+  talk.state = undefined;
+  talk.messages.push(told('b', 'Long.', 'lead', { isCut: true }));
+  await passed(2500);
+  assert.match(seen(), /Cut here\. The rest is in Codex\./);
+  await send('Go on.');
+  assert.equal(box().value, '');
+  assert.match(seen(), /You: Go on\.goes in once the lead has finished its turn/);
+  await passed(605_000);
+  assert.match(seen(), /Go on\.Not seen in the lead's chat yet\. It may still wait over the box in Codex · /);
+  await press('Forget it');
+  const words: [string, RegExp][] = [
+    ['unheard', /Not sent\. Codex takes a message only while the Brigade panel is open beside the lead's chat\. Open it there and send its first sentence if it asks for that\. Then press Send again\. Your text stays in the box\./],
+    ['silent', /The app did not answer\. Look above and in Codex before you send this again\./],
+    ['refused', /Not sent\. The app did not take the message\. Your text stays in the box\. Press Send again, or write it in Codex\./],
+  ];
+  for (const [how, said] of words) {
+    service.write = () => ({ how, at: AT + 1000, shown: '/src is a folder.' });
+    await send('/src is a folder.');
+    assert.equal(box().value, '/src is a folder.', how);
+    assert.match(seen(), said);
+    assert.doesNotMatch(seen(), /Claude Code|starts with a slash/, how);
+  }
+  const unread = await withLeadChat(() => ({ messages: [], hasOlder: false, isLost: true }), inCodex);
+  await unread.press('Chat with the lead');
+  assert.match(unread.seen(), /The conversation can't be read now\. Look in Codex\./);
+});
+
 // Holds brigade-panel C260.
 test('GRIM-869: a message that is not there after the lead was idle for a minute can be put back in the box', async () => {
   const { send, box, seen, press, passed, talk } = await writing();

@@ -144,6 +144,16 @@ These five rules are what Brigade promises, in the words of [`CONTEXT.md`](../..
 
 **C211.** With its answer to a message for the lead the service gives the text as the conversation will show it, so that the page knows the message there.
 
+**C212.** Of a Codex lead's chat a page gets the lead's answers, what a person typed, and `[image]` or `[file]` for a picture or a sound (GRIM-869). Of a message with an editor's context before it, only what stands under its request heading is given, with `[left out]` after it. Thinking, plans, tool calls and their output, and kinds of items that the code does not name never leave the service. An answer that the app hides is one line that says so.
+
+**C213.** In a Codex chat Brigade's and Incantation's own lines stand as the person's messages, so each is told by how it begins, before anything is cut. The owner's and a joined person's lines show under who wrote them, without what Brigade put before them. A voice turn shows as C207 says. The sentence that vouches for a code shows as `Brigade was connected to this chat.`, and a wake or a member's message as one line without its text. Any other line with such a tag is `Something else came into the chat.`
+
+**C214.** The codes that let a line count as the owner's in a Codex chat are taken out of every text that a page gets, whoever wrote it, before a long text is cut. That holds for a code in its tag, and for one that stands bare when the service gave it or has read the sentence or line that it came with. One that stands bare can show after a restart of the service, when its sentence is in a part of the chat that was not read yet. One that the lead writes with spaces in it is not known.
+
+**C215.** The service asks Codex's own program for a chat's items, the newest first, 30 messages to a page as in C209. It asks again from the newest until it meets one it knows, so what was taken back in the chat goes from the page too. A chat that the program does not list, as one from before Codex kept its items so, is told to the page as one that can't be read, and the log gets one fixed word.
+
+**C216.** One program of Codex's serves every ask. It ends, with what it started, 30 seconds after the last ask, at the service's end, when one answer is over 8 MB, and when one takes over 15 seconds. The next ask starts it again.
+
 **C94.** When a member's turn has held a message for 15 minutes, the monitor's next look tells its lead, once in that turn, how many wait and when the turn began. One that waited before the turn counts from the turn's start, and one that a pause or the cap on wakes alone holds is not told. Where the lead was gone, the one that takes the member over is told.
 
 **C105.** The monitor looks at each live member once a minute. A working member whose harness is surely idle goes idle and takes what was held, and an idle one whose harness works is working, with a pause kept. A member that waits on a request stays so. Where Claude Code has said for two minutes that its session is idle inside an open prompt, with no sign of work since, the state stays and the lead is told once in that turn. One look ends before the next begins. The monitor never stops, interrupts, pauses or resumes a member.

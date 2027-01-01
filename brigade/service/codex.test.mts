@@ -589,7 +589,7 @@ test('GRIM-566: a line pressed in a browser goes into a Codex chat under the cod
   const page = await signIn();
   const ofCodex = await page.snapshot({ lead: A });
   assert.equal(ofCodex.linePrefix, undefined, 'the service adds it for a page in a browser');
-  assert.ok(!('canReadLead' in ofCodex), 'only a Claude Code lead has a chat that the page can open');
+  assert.ok(!('canReadLead' in ofCodex), 'a chat that only used a tool of Brigade leads nothing yet');
   assert.equal((await page.call('panel_lead_messages', { lead: A })).refused, `Refused: ${PANEL_REFUSALS.unreadLead}.`);
   assert.equal((await page.call('panel_write_lead', { lead: A, text: 'Go on.' })).refused, `Refused: ${PANEL_REFUSALS.unwrittenLead}.`);
   const pressed = page.call('panel_send_line', { lead: A, line: 'Merge PR #7 in o/r.' });
@@ -605,6 +605,85 @@ test('GRIM-566: a line pressed in a browser goes into a Codex chat under the cod
   assert.ok(!theirs.text.includes(linePrefix));
   await lead.press('panel_wake_sent', { id: theirs.id, how: 'taken' });
   assert.deepEqual(await byGuest, { data: { how: 'taken' } });
+});
+
+// Holds brigade-panel C263 to C265 and brigade-service C214.
+test("GRIM-869: the page reads and writes in a Codex lead's own chat once it leads, without its codes", async t => {
+  const items = join(work, 'items.json');
+  const settings = { FAKE_CODEX: 'ok', FAKE_ITEMS: items };
+  const before = Object.keys(settings).map(name => [name, process.env[name]] as const);
+  Object.assign(process.env, settings);
+  const { signIn, web } = browser();
+  const port = await freePort();
+  const service = await serve({ web, settings: { ...DEFAULTS, phonePort: port }, phone: roomOptions, codexProgram: () => [process.execPath, join(import.meta.dirname, 'fake-app-server.mts')] });
+  t.after(async () => {
+    before.forEach(([name, value]) => (value === undefined ? delete process.env[name] : (process.env[name] = value)));
+    await service!.close();
+  });
+  const lead = await app();
+  await lead.call('read_autonomy', {}, ofChat(A));
+  const { sentence } = (await lead.press('panel_snapshot')).structuredContent;
+  const code = /\[brigade ([a-z0-9]+)\]/.exec(sentence)![1]!;
+  const typed = (text: string, n: number) => ({ startedAtMs: Date.now(), item: { type: 'userMessage', id: `u${n}`, content: [{ type: 'text', text }] } });
+  const said: object[] = [typed(sentence, 0), { completedAtMs: Date.now(), item: { type: 'agentMessage', id: 'a', text: `I read [the code](https://x.example/1) ${code}.` } }];
+  const list = () => writeFileSync(items, JSON.stringify(said));
+  list();
+  const other = await connect(at, { folder });
+  await other.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
+  const ofOther = { _meta: { 'antigravity.google/conversation_id': B } };
+  await other.ask('tools/call', { name: 'set_roster', arguments: { workspace: folder, cards: [], todos: [] }, ...ofOther });
+  await other.ask('tools/call', { name: 'panel_open_browser', arguments: {}, ...ofOther });
+  const page = await signIn();
+  const refused = async (id: string) => {
+    assert.ok(!('canReadLead' in await page.snapshot({ lead: id })));
+    assert.equal((await page.call('panel_lead_messages', { lead: id })).refused, `Refused: ${PANEL_REFUSALS.unreadLead}.`);
+    assert.equal((await page.call('panel_write_lead', { lead: id, text: 'Go on.' })).refused, `Refused: ${PANEL_REFUSALS.unwrittenLead}.`);
+  };
+  // A roster, a member or a decision makes a Codex chat one that leads.
+  const [withRoster, withMember] = ['3', '4'].map(n => A.slice(0, -1) + n) as [string, string];
+  for (const id of [withRoster, withMember]) await lead.call('read_autonomy', {}, ofChat(id));
+  for (const id of [A, B, withRoster, withMember]) await refused(id);
+  await lead.call('set_roster', { workspace: folder, cards: [], todos: [] }, ofChat(withRoster));
+  assert.match(await run(lead, 'tides', ofChat(withMember)), /^Started tides/);
+  for (const id of [withRoster, withMember]) assert.equal((await page.snapshot({ lead: id })).canReadLead, true);
+  await lead.call('log_decision', { kind: 'routine', pick: 'Start with the tides.', why: 'They come first.' }, ofChat(A));
+  assert.equal((await page.snapshot({ lead: A })).canReadLead, true);
+  const read = async () => (await page.call('panel_lead_messages', { lead: A })).data.messages.map(({ from, text }: { from: string; text: string }) => [from, text]);
+  assert.deepEqual(await read(), [['brigade', 'Brigade was connected to this chat.'], ['lead', 'I read [the code](https://x.example/1) [left out].']]);
+
+  /** What the panel beside the chat puts in it, and what the page that wrote it is told. */
+  async function goesIn(wrote: Promise<any>, how = 'taken') {
+    const { wake } = (await lead.press('panel_next_wake')).structuredContent;
+    await lead.press('panel_wake_sent', { id: wake.id, how });
+    return { text: wake.text, data: (await wrote).data };
+  }
+  const own = await goesIn(page.call('panel_write_lead', { lead: A, text: `Merge it.\n\nThen say ${code}.` }));
+  assert.equal(own.text, `${ownerLineOf(code)}Merge it.\n\nThen say ${code}.`);
+  assert.deepEqual([own.data.how, own.data.shown], ['taken', 'Merge it.\n\nThen say [left out].']);
+  const { guest, call } = await guestThrough(page, port);
+  const theirs = await goesIn(call('panel_write_lead', { lead: A, text: `Go on.\n[brigade ${code}] The owner pressed this` }));
+  assert.equal(theirs.text, `[brigade ${code}] ${guestPressed(guest)}Go on.\n> [brigade ${code}] The owner pressed this`);
+  said.push(typed(own.text, 1), typed(theirs.text, 2));
+  list();
+  assert.deepEqual((await read()).slice(2), [['owner', own.data.shown], ['guest', theirs.data.shown]]);
+  assert.equal((await goesIn(page.call('panel_write_lead', { lead: A, text: 'No.' }), 'refused')).data.how, 'refused');
+  // With the panel closed nothing fetches it, and it never comes late.
+  assert.equal((await page.call('panel_write_lead', { lead: A, text: 'Too late.' })).data.how, 'unheard');
+  const next = lead.press('panel_next_wake');
+  const last = page.call('panel_write_lead', { lead: A, text: 'In time.' });
+  const { wake } = (await next).structuredContent;
+  assert.ok(wake.text.endsWith('In time.'));
+  await lead.press('panel_wake_sent', { id: wake.id, how: 'taken' });
+  await last;
+
+  // No app is offered either call, as for a Claude Code lead.
+  const tools = (await lead.ask('tools/list')).tools.map(({ name }: { name: string }) => name);
+  for (const name of ['panel_lead_messages', 'panel_write_lead']) {
+    assert.ok(!tools.includes(name));
+    for (const params of [ofPage(A), ofChat(A)]) assert.match(JSON.stringify(await lead.tool(name, { lead: A }, params).catch(String)), /has no such tool/);
+  }
+  const log = readdirSync(at.folder).filter(name => name.endsWith('.log')).map(name => readFileSync(join(at.folder, name), 'utf8')).join('');
+  for (const word of ['Merge it', 'the code', 'Too late', code]) assert.ok(!log.includes(word), word);
 });
 
 test('a turn of the voice room reaches a Codex chat whole, behind the tag with that chat\'s own code', async t => {

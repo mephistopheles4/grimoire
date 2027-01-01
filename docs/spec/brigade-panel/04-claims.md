@@ -207,7 +207,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C249.** A press for Codex or Antigravity leaves its act in the log, and that it was a guest's, and a failure its code, with no folder, link or line. Its answer has no path and no link. No app and no model is offered the call.
 
-**C250.** On a page in a browser and on a joined phone, **Chat** in the lead's bar opens the lead's own chat, with what people and the lead wrote in it (GRIM-869). It shows for a Claude Code lead alone. The panel beside a lead's own chat does not have it. Which rows of the chat reach the page is brigade-service C206 to C210.
+**C250.** On a page in a browser and on a joined phone, **Chat** in the lead's bar opens the lead's own chat, with what people and the lead wrote in it (GRIM-869). It shows for a Claude Code lead, and for a Codex chat as C263 says. The panel beside a lead's own chat does not have it. Which rows of the chat reach the page is brigade-service C206 to C210, and for Codex C212 to C216.
 
 **C251.** The service reads that chat for a lead that is live at that call, and for no other. No app's tool list holds the call, and an app's call of it is refused with and without the mark of a page.
 
@@ -232,6 +232,12 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 **C261.** Where the page has the lead's own chat, what it says of a line for the lead (C129, C178) points to **Chat**, and **Chat** puts a line that was not taken in the box in place of a copy.
 
 **C262.** No app's tool list holds the call that sends it, an app's call of it is refused with and without the mark of a page, and the service logs no word of a message.
+
+**C263.** A Codex chat has **Chat** once it has a roster, a member or a decision log of its own (GRIM-869). The service checks that at each read and each message. One that only used a code tool or read its level is refused, and so is each Antigravity chat.
+
+**C264.** What a person writes to a Codex lead goes in by way of the Brigade panel beside that chat, as the line of C129 does: with the code that the panel's sentence names, the owner's as the owner's words, and a joined person's under the line that names them. When no panel takes it in 5 seconds it is withdrawn and never goes in late.
+
+**C265.** For a Codex lead the page names Codex where it says where to look. It shows no state, as Codex gives none. A message that was taken reads `goes in once the lead has finished its turn`, since Codex holds it over its box until then and a person can take it away there. After ten minutes the page says that it may still wait there. When no panel took it, the text stays in the box, with what to open and that the panel's sentence comes first.
 
 **C223.** A chat that leads, a member's, live or ended, a helper agent's, the oracle's, and one not used for 24 hours are not among the recent ones. One that comes to lead moves to the leads. A Codex lead whose app shows no panel, as in a terminal, is not among the page's leads and so stays among the recent ones. A Codex chat that Codex names no more leaves at the next read.
 
@@ -365,7 +371,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C129.** What the owner presses for the lead goes into the lead's own chat as the owner's words, on the panel in an app and in a browser: **Ask lead** on one press, Merge and Clean up on the second, and a lowered level by itself. From a browser and from the panel in Claude's app, a Claude Code lead's mod submits it, and the panel beside an Antigravity or a Codex chat takes it in; in Codex, only once the owner has sent the panel's sentence, under the code it names, which is that chat's alone. No other lead's chat gets it, nor the session that comes after a clear.
 
-**C178.** A line for the lead (C129) that nothing takes in 5 seconds is withdrawn; one that a panel took just as it closed is given up after 25 seconds, and the page says to look in the chat. While a Claude Code lead is in the middle of a step, the page says that the line goes in when the step ends, with nothing to copy. A line that was not taken stays on the page to copy, with why; for a Claude Code lead in a browser, C261 holds.
+**C178.** A line for the lead (C129) that nothing takes in 5 seconds is withdrawn; one that a panel took just as it closed is given up after 25 seconds, and the page says to look in the chat. While a Claude Code lead is in the middle of a step, the page says that the line goes in when the step ends, with nothing to copy. A line that was not taken stays on the page to copy, with why; on a page with the lead's own chat, C261 holds.
 
 **C131.** The chat on the panel, in an app and in a browser, draws a message's Markdown, the member's and the owner's: paragraphs, headings, lists, quotes, code, tables and links. A message brings no HTML, script, image or style of its own: HTML stays the letters that were typed, and an image becomes a link. A link opens only an `https` address with a named host, no user and no port, and its site stands after it unless its words are that very address; any other address is text. A wide code block or table scrolls inside itself. A message over 20,000 characters, one that takes too long to read, or one it cannot read, is drawn as it was typed. One drawing of a chat reads for a tenth of a second, and the next one reads on.
 
