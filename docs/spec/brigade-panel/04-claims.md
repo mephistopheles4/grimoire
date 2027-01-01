@@ -117,7 +117,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C29.** A link opens only on a press, through the app, and only to an `https` address with no userinfo, port or IP host.
 
-**C105.** In Claude Desktop's Browser pane a press on a link has the service open its own copy of it in the default browser, only when the page's newest snapshot of that lead holds it as an `https` link, or the member's message that the page names holds it as a link; every other address is refused, and the page then shows it as text. The page says when it opened one, as Windows keeps the browser behind the app.
+**C105.** In Claude Desktop's Browser pane a press on a link has the service open its own copy of it in the default browser, only when the page's newest snapshot of that lead holds it as an `https` link, or the message that the page names, a member's or one of the lead's own chat, holds it as a link; every other address is refused, and the page then shows it as text. The page says when it opened one, as Windows keeps the browser behind the app.
 
 **C30.** A client that cannot show the panel, a member and a stranger get no panel, and a lead sees and steers its own members alone.
 
@@ -206,6 +206,20 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 **C248.** The link of C243 is the only one into Antigravity's desktop app in the code ([ADR 0073](../../adr/0073-grimoire-reaches-antigravity-only-through-agy.md)).
 
 **C249.** A press for Codex or Antigravity leaves its act in the log, and that it was a guest's, and a failure its code, with no folder, link or line. Its answer has no path and no link. No app and no model is offered the call.
+
+**C250.** On a page in a browser and on a joined phone, **Chat** in the lead's bar opens the lead's own chat, with what people and the lead wrote in it (GRIM-869). It shows for a Claude Code lead alone. The panel beside a lead's own chat does not have it. Which rows of the chat reach the page is brigade-service C206 to C210.
+
+**C251.** The service reads that chat for a lead that is live at that call, and for no other. No app's tool list holds the call, and an app's call of it is refused with and without the mark of a page.
+
+**C252.** The lead's messages stand at the left and have their Markdown read, with the site's name after each link. The owner's stand in the bubble at the right, and a joined person's or a phone speaker's there under their name. What Brigade itself brought is one dim line. The head says `idle`, `working` or `waits for an answer`. There is no box and no **Stop**: a line says to write in the lead's own chat, and while the lead waits, that the answer goes there.
+
+**C253.** The page asks for what is new 2.5 seconds after the last answer, only while the chat is open and the page is in view. What the owner rewound in the chat goes from the page too.
+
+**C254.** The chat opens with its newest 30 messages, and **Show older** brings 30 more over them. The message that was at the top stays where it was. A stretch of the record with no message in it is read past without another press.
+
+**C255.** When the record can't be read, or its new rows are of no kind that the service knows, the page says `The conversation can't be read now. Look in Claude Code.` **Show older** stays. It keeps what it showed, and the line goes with the next good answer.
+
+**C256.** Below 900 px the lead's chat takes the page, and the way back is that of a member's chat. From 900 px it is the right-hand column, and a press on another session's row puts that member's chat in its place. The browser's Back and Forward go through it as through a member's chat.
 
 **C223.** A chat that leads, a member's, live or ended, a helper agent's, the oracle's, and one not used for 24 hours are not among the recent ones. One that comes to lead moves to the leads. A Codex lead whose app shows no panel, as in a terminal, is not among the page's leads and so stays among the recent ones. A Codex chat that Codex names no more leaves at the next read.
 

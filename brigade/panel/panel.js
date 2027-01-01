@@ -40,11 +40,13 @@
     openCards: new Set(), openEntries: new Set(), dismissed: new Set(), dismissing: { calls: 0, after: 0 }, chosen: {},
     question: undefined, goal: undefined, search: '', pages: 1, skipped: [], reviewed: undefined,
     loaded: new Map(), busy: new Map(), notes: new Map(), left: [], known: [], written: new Map(), bodies: new Map(),
-    // The member whose chat is open, what the owner has typed to each, and the highest message drawn of each (DESIGN.md M3, M5).
+    // The member whose chat is open, or `LEADS_CHAT`, what the owner has typed to each, and the highest message drawn of each (DESIGN.md M3, M5).
     // No lead tool reads them. They live in this page's memory alone, but for the open chat, whose member's id a browser's history has too (B8).
     chat: undefined, drafts: new Map(), drawnUpTo: new Map(),
     // The command that opens a member's terminal by hand, when no window opened, by the member's id. It holds a one-time ticket, so it lives here alone.
     commands: new Map(),
+    // What the page holds of the lead's own chat (GRIM-869), the oldest first.
+    talk: { messages: [], hasOlder: false },
   });
 
   let ui = fresh();
@@ -258,6 +260,61 @@
     }
   }
 
+  // --- the lead's own chat (brigade-panel C250 to C256) ---
+
+  /** What `ui.chat` holds, and a browser's history, while that chat is open. No member's id looks so. */
+  const LEADS_CHAT = '@lead';
+  const isLeadOpen = () => ui.chat === LEADS_CHAT && snap?.canReadLead === true;
+  let leadTimer;
+  /** Asks for what is new there, and goes on asking while it is open and the page is in view. */
+  function followLead() {
+    clearTimeout(leadTimer);
+    const its = ui.talk;
+    if (!isLeadOpen() || document.hidden || hasEnded || its.isAsking) return;
+    const of = ui;
+    const isOlder = its.wantsOlder === true;
+    const mark = isOlder ? { before: its.messages[0]?.mark } : its.messages.length > 0 ? { after: its.messages.at(-1).mark } : {};
+    its.isAsking = its.isAsked = true;
+    host.call('panel_lead_messages', { lead: snap.activeLead, ...mark }, true).then(({ data, hasEnded: isOver }) => {
+      its.isAsking = false;
+      if (of !== ui || hasEnded) return;
+      if (isOver) return end();
+      // A stretch with no message in it is read past at once, so one press brings some or comes to the start.
+      const isMore = data && isOlder && data.messages.length === 0 && data.hasOlder && !data.isWhole;
+      if (isOlder && !isMore) its.wantsOlder = false;
+      if (isOlder && data && !data.isWhole) keepPlace();
+      if (data) {
+        const isNewest = data.isWhole || its.messages.length === 0;
+        // A record that could not be read says nothing of what is further up.
+        const isUnread = data.isLost && data.messages.length === 0;
+        Object.assign(its, {
+          isRead: true, isLost: data.isLost, state: data.state, since: data.since,
+          messages: isNewest ? data.messages : isOlder ? [...data.messages, ...its.messages] : [...its.messages, ...data.messages],
+          ...((isNewest || isOlder) && !isUnread && { hasOlder: data.hasOlder }),
+        });
+      } else its.isLost = true;
+      if (isOlder && !isMore) speak(data && !(data.isLost && data.messages.length === 0) ? counted(data.messages.length, 'older message') : LEAD_UNREAD);
+      render();
+      if (isMore || its.wantsOlder) followLead();
+      else leadTimer = setTimeout(followLead, AGAIN);
+    });
+  }
+
+  let keptPlace;
+  /** Keeps the message at the top where it stands at the next drawing, in which older ones come in over it. */
+  function keepPlace() {
+    const box = chatScroller();
+    const top = box && root.querySelector('.conversation li');
+    if (!top) return;
+    const before = top.offsetTop - box.scrollTop;
+    chatEnd = false;
+    keptPlace = () => {
+      const at = box.scrollTop;
+      box.scrollTop = top.offsetTop - before;
+      return box.scrollTop !== at;
+    };
+  }
+
   function drop() {
     ui = fresh();
     snap = mic = undefined;
@@ -398,6 +455,7 @@
       mark('over');
     }
     readWritten();
+    if (!ui.talk.isAsked) followLead();
     if (!canWake()) stopWakes();
     else if (!wakeLoopOn) void runWakes();
   }
@@ -459,7 +517,7 @@
   // Whether the page itself has asked to go back, and is not there yet.
   let isGoingBack = false;
 
-  const placeNow = () => ({ lead: lead ?? null, view: ui.view, chat: (snap ? chatCard()?.member.id : ui.chat) ?? null });
+  const placeNow = () => ({ lead: lead ?? null, view: ui.view, chat: (snap ? (isLeadOpen() ? LEADS_CHAT : chatCard()?.member.id) : ui.chat) ?? null });
   const isSame = (one, other) => ['lead', 'view', 'chat'].every(part => one?.[part] === other?.[part]);
 
   /**
@@ -485,13 +543,14 @@
     if (!place || hasEnded || isSame(place, placeNow())) return false;
     if (place.lead === null || !snap) return true;
     if (place.lead !== lead) return snap.leads.some(one => one.lead === place.lead);
+    if (place.chat === LEADS_CHAT) return snap.canReadLead === true;
     return place.chat === null || snap.cards.some(({ member }) => member?.id === place.chat);
   }
 
   function goTo({ lead: id, view, chat }) {
     if (id === null) return change();
     if (id !== lead) return choose(id, { view, chat });
-    if (chat === null && !(snap && chatCard())) return go(view);
+    if (chat === null && !(snap && isTalking())) return go(view);
     ui.view = view;
     if (chat === null) closeChat();
     else openChatOf(chat);
@@ -870,7 +929,8 @@
     const head = isAtNewHead && document.getElementById('head');
     isAtNewHead = false;
     if (head && head.getBoundingClientRect().top < (root.querySelector('header')?.offsetHeight ?? 0)) head.scrollIntoView({ block: 'start' });
-    const hasChatMoved = chatEnd && toChatEnd();
+    const hasChatMoved = chatEnd ? toChatEnd() : keptPlace?.();
+    keptPlace = undefined;
     if ((scrollY !== at || hasChatMoved) && still.size > 0) {
       // The page moved without the owner's scrolling.
       still.clear();
@@ -1495,7 +1555,7 @@
 
   const UNSURE = 'may not have been read: its turn broke off';
 
-  /** Opens a member's chat. The messages drawn before mark where the new ones begin (M3). */
+  /** Opens a member's chat, or the lead's. The messages drawn before mark where the new ones begin (M3). */
   function openChatOf(id, isFocused = true) {
     ui.chat = id;
     ui.chatFrom = ui.drawnUpTo.get(id);
@@ -1504,11 +1564,13 @@
     if (isFocused) wanted = 'chat-title';
     render();
     mark('new');
+    if (id === LEADS_CHAT) followLead();
   }
 
   /** Closes the chat, and the focus goes to the Chat button that comes back, or to the name of a card that is shut. */
   function closeChat() {
     const uid = snap?.cards.find(({ member }) => member?.id === ui.chat)?.uid;
+    if (ui.chat === LEADS_CHAT) wanted = 'lead-chat-open';
     ui.chat = undefined;
     ui.chatStop = false;
     if (uid !== undefined) wanted = ui.openCards.has(uid) ? `chat-open-${uid}` : `card-${uid}`;
@@ -1518,6 +1580,8 @@
 
   /** The card whose chat is open, while its member is listed. */
   const chatCard = () => (ui.chat === undefined ? undefined : snap?.cards.find(({ member }) => member?.id === ui.chat));
+  /** Whether a chat is open, a member's or the lead's. */
+  const isTalking = () => isLeadOpen() || chatCard() !== undefined;
 
   function sendTo(member, title) {
     const place = `chat ${member.id}`;
@@ -1540,7 +1604,7 @@
     });
   }
 
-  /** A message's text as its Markdown says (M3). One that cannot be read is drawn as it was typed. It is read once, as the page draws at each key in the box. */
+  /** A message's text as its Markdown says (M3). With no member it is the lead's chat's, and `n` its mark. One that cannot be read is drawn as it was typed. It is read once, as the page draws at each key in the box. */
   function body(member, n, text) {
     const id = `${member} ${n}`;
     const known = ui.bodies.get(id);
@@ -1558,7 +1622,7 @@
       if (typeof part === 'string') return part;
       const { is, kids } = part;
       const inner = kids.map(drawn);
-      if (is === 'link') return h('span', { class: 'linked' }, linked(`chat ${member}`, part.url, undefined, ...inner), part.site && ' ', part.site && h('span', { class: 'site small soft' }, part.site));
+      if (is === 'link') return h('span', { class: 'linked' }, linked(`chat ${member ?? LEADS_CHAT}`, part.url, undefined, ...inner), part.site && ' ', part.site && h('span', { class: 'site small soft' }, part.site));
       if (is === 'heading') return h(`h${Math.min(part.depth + 3, 6)}`, {}, inner);
       if (is === 'block') return sideways('Code', h('pre', {}, h('code', {}, inner)));
       if (is === 'table') return sideways('Table', h('table', {}, h('tbody', {}, inner)));
@@ -1677,6 +1741,54 @@
               button(icon('up'), () => sendTo(member, title), { key: 'send', id: 'chat-send', off: off || draft.trim() === '', look: 'send', 'aria-label': 'Send', title: 'Send' })))
           : h('div', { key: 'over', class: 'writer over' }, h('p', { class: 'soft any' }, `${title} has ended, so it takes no message.`)),
         noteAt(place)));
+  }
+
+  const LEAD_UNREAD = "The conversation can't be read now. Look in Claude Code.";
+  const LEAD_STATES = { idle: 'idle', working: 'working', waiting: 'waits for an answer' };
+
+  /** One message of the lead's chat: its own in plain type, a person's on a fill at the right, and Brigade's as one dim line in the middle. */
+  function leadMessage({ mark, at, from, name, text, isCut }) {
+    const time = at === undefined ? '' : when(at);
+    if (from === 'brigade') return h('li', { key: mark, class: 'came small soft any' }, text, time && ` · ${time}`);
+    const said = [body(undefined, mark, text), isCut && h('p', { class: 'small soft' }, "Cut here. The rest is in Claude Code.")];
+    if (from === 'lead') return h('li', { key: mark }, h('p', { class: 'by' }, h('span', { class: 'strong' }, 'Lead'), h('span', { class: 'small soft' }, time)), said);
+    return h('li', { key: mark, class: 'mine' },
+      from === 'guest' && h('p', { class: 'by' }, h('span', { class: 'strong any' }, name)),
+      h('div', { class: 'bubble' }, h('span', { class: 'unseen' }, from === 'guest' ? `${name}: ` : 'You: '), said),
+      h('p', { class: 'small soft' }, time));
+  }
+
+  /** The lead's own chat. It is read here and written to in its own chat. */
+  function leadChat() {
+    readBy = Date.now() + 100;
+    const { messages, hasOlder, isRead, isLost, state, since, wantsOlder } = ui.talk;
+    const yours = waitingOnYou();
+    const isWorking = state === 'working' && !isLost;
+    if (isWorking && since !== undefined && !document.hidden) isAhead(now + 1000);
+    const none = hasOlder ? 'Looking further back.' : 'Nothing is written there yet.';
+    const older = () => {
+      ui.talk.wantsOlder = true;
+      render();
+      followLead();
+    };
+    return h('section', { key: 'chat lead', class: 'chat', 'aria-labelledby': 'chat-title' },
+      h('div', { class: 'chat-head' },
+        h('div', { class: 'row' },
+          !medium.matches && button([icon('left'), badge(yours)], closeChat, { key: 'back', id: 'chat-back', look: 'icon-button', 'aria-label': yours > 0 ? `All sessions, ${yours} waiting on you` : 'All sessions', title: 'All sessions' }),
+          h(medium.matches ? 'h3' : 'h2', { id: 'chat-title', class: 'strong', tabindex: '-1' }, 'Lead'),
+          h('span', { class: 'grow small soft' }, LEAD_STATES[state] ?? ''),
+          medium.matches && button(icon('cross'), closeChat, { key: 'close', id: 'chat-close', look: 'icon-button', 'aria-label': 'Close the chat with the lead', title: 'Close' }))),
+      h('div', { key: 'talk', class: 'conversation' },
+        messages.length > 0 && hasOlder && h('p', { key: 'older', class: 'older' }, button(wantsOlder ? 'Loading' : 'Show older', older, { key: 'older', off: wantsOlder === true, look: 'text-button' })),
+        messages.length > 0 ? h('ul', { key: 'said' }, messages.map(leadMessage)) : !isLost && small(isRead ? none : 'Reading the conversation.'),
+        isLost && h('p', { key: 'lost', class: 'small warn any' }, LEAD_UNREAD),
+        isWorking && h('div', { key: 'now', class: 'chat-now small' },
+          h('svg', { class: 'icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' }, beat('now-beat', undefined)),
+          h('span', { class: 'chat-now-label' }, 'Working'),
+          since !== undefined && h('span', { class: 'chat-now-time' }, `· ${elapsedText(since, now)}`))),
+      h('div', { key: 'box', class: 'chat-box' },
+        h('div', { key: 'over', class: 'writer over' }, h('p', { class: 'soft any' }, state === 'waiting' ? "The lead waits for an answer or a permission. Give it in Claude Code." : 'To write to the lead, use its chat in Claude Code.')),
+        noteAt(`chat ${LEADS_CHAT}`)));
   }
 
   function quickQuestion({ uid, line, failed = canSend() ? undefined : 'never', isSending = false }) {
@@ -2226,11 +2338,11 @@
 
   const VIEWS = { sessions: ['Sessions', sessions], decisions: ['Decisions', decisions], pulls: ['Pull requests', pulls] };
   const ORDER = Object.keys(VIEWS);
-  // With a member's chat open, a page from 900 px shows Sessions beside it, and a narrower one shows the chat alone (W1a, M1).
-  const isShown = id => (chatCard() && medium.matches ? id === 'sessions' : wide.matches || ui.view === id || (medium.matches && (id === 'sessions' || (ui.view === 'sessions' && id === 'decisions'))));
+  // With a chat open, a member's or the lead's, a page from 900 px shows Sessions beside it, and a narrower one shows the chat alone (W1a, M1).
+  const isShown = id => (isTalking() && medium.matches ? id === 'sessions' : wide.matches || ui.view === id || (medium.matches && (id === 'sessions' || (ui.view === 'sessions' && id === 'decisions'))));
 
   function go(view) {
-    const isSeen = isShown(view) && !chatCard();
+    const isSeen = isShown(view) && !isTalking();
     ui.chat = undefined;
     ui.scroll[ui.view] = scrollY;
     ui.view = view;
@@ -2259,6 +2371,7 @@
     const { harness, title: own, folder, shortId } = shownLead();
     const { title, says } = chatLines({ title: own, folder, shortId }, [harness]);
     return h('div', { key: 'lead', class: 'lead' }, h('span', { class: 'strong grow any clip' }, showHidden(title).kids), h('span', { class: 'small soft any' }, showHidden(says).kids),
+      snap.canReadLead === true && !isLeadOpen() && button([icon('commented'), 'Chat'], () => openChatOf(LEADS_CHAT), { key: 'chat', id: 'lead-chat-open', firm: true, look: 'button main lead-chat', 'aria-label': 'Chat with the lead' }),
       button('Change', () => {
         change();
         mark('new');
@@ -2592,7 +2705,9 @@
       return whole(roomLines(), popOutLine(), isLooking ? h('p', { class: 'soft' }, 'Looking for open leads.') : noLead(), goneChats(), foot());
     }
     if (!snap.activeLead) return [...roomLines(), ...picker()];
-    const talking = chatCard();
+    const isLeads = isLeadOpen();
+    const talking = isLeads || chatCard();
+    const talk = () => (isLeads ? leadChat() : chat(talking));
     return [
       h('header', { key: 'header' },
         snap.fallbackMode && leadBar(),
@@ -2605,12 +2720,12 @@
         ui.notes.has('wake') && h('div', { key: 'wake', class: 'notice warn' }, icon('warning'), noteAt('wake')),
         !wide.matches && !(talking && !medium.matches) && tabs()),
       talking && !medium.matches
-        ? h('main', { key: 'talking', class: 'views talking' }, chat(talking))
+        ? h('main', { key: 'talking', class: 'views talking' }, talk())
         : h('main', { key: 'views', class: talking ? 'views with-chat' : 'views' }, ORDER.map(id => {
           const isPanel = !wide.matches && !(medium.matches && id === 'sessions');
           return h('div', { key: id, id: `view-${id}`, class: `view ${id}`, hidden: !isShown(id), role: isPanel ? 'tabpanel' : undefined, 'aria-labelledby': isPanel ? `tab-${id}` : undefined },
             isShown(id) && [h('h2', { class: 'view-title', tabindex: '-1' }, VIEWS[id][0]), VIEWS[id][1]()]);
-        }), talking && h('div', { key: 'chat', class: 'view chat-view' }, chat(talking))),
+        }), talking && h('div', { key: 'chat', class: 'view chat-view' }, talk())),
       h('footer', { key: 'footer' }, mic && micLine(), snap.header.errors.usage !== undefined && damaged(`Plan usage can't be shown: ${snap.header.errors.usage}.`), snap.usage.length > 0 && (medium.matches || ui.goal === undefined) && planUsage(), autonomy()),
     ];
   }
@@ -2646,6 +2761,7 @@
     still.clear();
     render();
     refresh();
+    followLead();
   });
   document.addEventListener('keydown', event => {
     // A key held down would press again what it has just opened.
@@ -2658,7 +2774,8 @@
         wanted = 'chat-stop';
         render();
       }
-    } else if (chatCard() && !asked && ui.goal === undefined) {
+    } else if (isLeadOpen() && !asked && ui.goal === undefined) closeChat();
+    else if (chatCard() && !asked && ui.goal === undefined) {
       // Esc leaves a narrow chat for the list, and on a wide page puts the focus back on its row (M1, M2).
       if (!medium.matches) closeChat();
       else {

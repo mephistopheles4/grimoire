@@ -93,7 +93,10 @@ footer { position: sticky; bottom: var(--clear-bottom, 0px); z-index: 1; border-
 .views { flex: 1; padding: 0 var(--side) 20px; }
 .lead { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 8px var(--side); border-bottom: 1px solid var(--line); background: var(--raised); }
 /* On a narrow page the lead's name has a line of its own, and what is about it stands under it (L3). */
-.lead .change { margin-left: auto; }
+.lead .change, .lead-chat { margin-left: auto; }
+.lead-chat ~ .change { margin-left: 0; }
+/* As high as what stands beside it, so the bar keeps its height when it goes. */
+.button.lead-chat { display: inline-flex; align-items: center; gap: 6px; min-height: var(--low); padding-block: 0; }
 @media (max-width: 639px) { .lead > .grow:first-child { flex-basis: 100%; } }
 /* The pop-out sign of the page in Claude Desktop's Browser pane (docs/security/brigade.md, "The Brigade panel in a browser"). */
 .lead .popout { width: var(--low); height: var(--low); margin-right: -4px; }
@@ -341,6 +344,9 @@ header > .text-button { margin-left: calc(var(--side) - 6px); }
 .bubble { max-width: 100%; padding: 8px 12px; border-radius: 12px 12px 4px; background: var(--said); }
 .mine > .small { margin-top: 4px; text-align: right; }
 .saw { display: inline-flex; align-items: center; gap: 4px; vertical-align: bottom; } .saw .icon { --sign: 13px; margin-top: 1px; }
+.came { align-self: center; max-width: 84%; text-align: center; text-wrap: balance; }
+.older { align-self: center; }
+.conversation > .warn { margin-top: 12px; }
 .new-rule { display: flex; align-items: center; gap: 8px; color: var(--you); }
 .new-rule::before, .new-rule::after { content: ''; flex: 1; border-top: 1px solid var(--you-line); }
 .chat > .rows { padding: 0 var(--gutter) 4px; }

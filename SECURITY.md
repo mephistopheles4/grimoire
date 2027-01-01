@@ -113,6 +113,9 @@ folders and times of its recent chats, and Antigravity's hook tells it the folde
 Antigravity chat, page or no page. Both stay in memory alone: Antigravity's until 24 hours after
 a chat's last use, and Codex's until 2 minutes after the last page asked. Everyone who joined the phone room sees the titles,
 folders' names and times of the last 24 hours. A title is often the first line of a message.
+While a page shows a Claude Code lead's own chat, the service reads that chat's transcript, keeps what people and the lead
+wrote in it in memory until 5 minutes after the last ask, and gives it to that page. Everyone who joined the phone room can
+read it, back to its start.
 Since 0.127.0 the cards' reads also take the one whole number `autoCompactWindow` from
 `settings.json` in the config folder (a file of at most 1 MiB; nothing else of it
 is kept or shown) to place the context view's compaction tick.

@@ -279,7 +279,7 @@ there adds what it should lead and presses **Send**, also when you pressed the b
 Brigade can't tell whether the app opened. If nothing did, check that the app and its grimoire plugin are installed. Both were tried on Windows alone.
 
 Under **Start a new head chef** stand your other open Claude Code chats. **Make lead** types `/head-chef` in that chat for you, and the chat moves
-up to the leads once it has loaded. A chat at work does it when that work is done; until then Stop in that chat takes it back.
+up to the leads once it has loaded. From then on the page shows that chat's whole past to everyone who joined. A chat at work does it when that work is done; until then Stop in that chat takes it back.
 When nothing came of a press, the row says why and what to do. A chat that was open before you updated grimoire shows once you
 open it again.
 
@@ -295,6 +295,8 @@ You can do there what you do in the Antigravity app's panel, for each of these l
 - **What you press for the lead** goes into its chat by way of the Brigade panel beside that chat, in the Antigravity and
   the Codex app, so leave that panel open; in Codex, send its sentence there first. A Claude Code lead needs no panel. When
   nothing takes the line, the page says so and gives it to you to copy.
+- **Chat**, beside **Change**, opens the conversation of a Claude Code lead: what you, people who joined and the lead wrote, without its steps. You can only
+  read there; write in the chat itself. A line that the lead writes just before a long step can show late.
 - There is no line for voice, so the mic is neither shown nor switched there.
 
 The page goes on when you load it again. It ends when you press **Sign out**, open the panel again from the same chat, press the arrow again (for the page it opened before) or
@@ -320,7 +322,7 @@ anywhere: see [Brigade on your phone, away from home](phone-away-from-home.md).
   claude.ai and your model's provider get it.
 - **On the phone:** press **Join**. The names are optional. **Autonomy** starts closed there: press its line to open it, and the phone remembers how you left it.
 
-**Whoever joins can do everything you can**, under their own name: allow, make an open chat a lead, set the level, write to a lead or a member, and
+**Whoever joins can do everything you can**, under their own name: read a Claude Code lead's whole conversation, allow, make an open chat a lead, set the level, write to a lead or a member, and
 use Remote's popup to let others in, remove a phone or turn the room off. The link lets in anyone who has it and
 can reach your computer while the room is on. **Remove**, and turning the room on, make a new one. When the phone loses the network the page says that nothing
 answers, and goes on by itself once it is back.
