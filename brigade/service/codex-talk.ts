@@ -27,6 +27,13 @@ const MANY = 50
 const MAX_REQUESTS = 20
 
 type Fields = Record<string, unknown>
+const parsed = (text: string): unknown => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
 const fieldsOf = (v: unknown): Fields => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Fields) : {})
 
 // --- the codes ---
@@ -34,9 +41,9 @@ const fieldsOf = (v: unknown): Fields => (typeof v === 'object' && v !== null &&
 const CODE = '[a-z0-9]{6}'
 /** A code in its tag, wherever it stands. */
 const TAGS = new RegExp(`\\[(brigade|voice|room) ${CODE}(?=\\]| from )`, 'g')
-/** Where a tag is surely one with a code, so that no word of six letters that someone put in such brackets is taken for one: the sentence that vouches for it, and a line of Brigade's or Incantation's own. */
+/** Where a tag is surely one with a code, so that no word of six letters that someone put in such brackets is taken for one: in the sentence that vouches for it, and first in a line of Brigade's or Incantation's own. */
 const VOUCHED = new RegExp(`begins with \\[(?:brigade|voice|room) (${CODE})\\]`, 'g')
-const BRIGADES = new RegExp(`^\\[brigade (${CODE})\\] (?:The owner pressed|Someone who joined|A message from|Brigade inbox)`)
+const BRIGADES = new RegExp(`^\\[brigade (${CODE})\\] (?:The owner pressed|Someone who joined|A message from|Brigade inbox|Skill page submission)`)
 const SPOKEN = new RegExp(`^\\[voice (${CODE})(?:\\]| from )[\\s\\S]* line \\d+-[a-z0-9]{4}(?:\\n|$)`)
 
 const withoutTags = (text: string) => text.replace(TAGS, '[$1')
@@ -61,29 +68,77 @@ const CONNECTED: Said = { from: 'brigade', text: 'Brigade was connected to this 
 const BESIDE = /^# (?:Context from my IDE setup|Files mentioned by the user):/
 const REQUEST = '\n## My request for Codex:'
 
+/** What stands as the owner's own, whoever it says it is from. */
+const typed = (text: string): Said[] => (text.trim() === '' ? [] : [{ from: 'owner', text: text.trim() }])
+
 /** One message in the person's place: the owner's words, a guest's, or a line that Brigade or Incantation brought. `hasCode`: it began with a tag that had one. */
 function sorted(text: string, hasCode: boolean): Said[] {
   if (SENTENCE_OPENS.test(text)) {
     const sentence = SENTENCES.find(one => text.startsWith(one))
-    return [CONNECTED, ...(sentence === undefined ? [] : person(text.slice(sentence.length)))]
+    return [CONNECTED, ...(sentence === undefined ? [] : typed(text.slice(sentence.length)))]
   }
-  if (text.startsWith(OWNER_OPENS)) return hasCode ? person(text.slice(OWNER_OPENS.length)).map(({ text: words }) => ({ from: 'owner', text: words })) : [OTHER]
+  // In this app each real one has a code.
+  if (/^\[(?:brigade|voice|room)/.test(text) && !hasCode) return [OTHER]
+  if (text.startsWith(OWNER_OPENS)) return typed(text.slice(OWNER_OPENS.length))
   if (text.startsWith(`[brigade] ${GUEST_OPENS}`)) return text.includes(GUEST_ENDS) ? person(text.slice('[brigade] '.length)) : [OTHER]
   if (text.startsWith(`[brigade] ${FIRST_LINES.voice}`)) return delivery(text.slice('[brigade] '.length))!
   if (/^\[(?:brigade|voice|room)/.test(text)) return (!text.startsWith('[room') && delivery(text)) || [OTHER]
-  return person(text)
+  return typed(text)
+}
+
+const hasCodeFirst = (text: string) => new RegExp(TAGS.source).exec(text)?.index === 0
+/** Any page in the chat can put words in, so only a line with a coded tag is taken for Brigade's or Incantation's. */
+const ofApp = (words: string | null): Said[] => (words !== null && hasCodeFirst(words) ? sorted(withoutTags(words), true) : [OTHER])
+
+/** What someone wrote, without what the app or an editor put before it. `isBeside`: something was. */
+function requestIn(given: string): { text: string; isBeside: boolean } {
+  const isBeside = BESIDE.test(given)
+  // What stands beside the words can hold such a heading itself, so the last one counts.
+  const at = isBeside ? given.lastIndexOf(REQUEST) : -1
+  return { text: (!isBeside ? given : at < 0 ? '' : given.slice(at + REQUEST.length)).trim(), isBeside }
 }
 
 function ofPerson(given: string): Said[] {
-  const isBeside = BESIDE.test(given)
-  const at = isBeside ? given.lastIndexOf(REQUEST) : -1
-  // What stands beside the words can hold such a heading itself, so the last one counts.
-  const text = (!isBeside ? given : at < 0 ? '' : given.slice(at + REQUEST.length)).trim()
-  const said = sorted(withoutTags(text), new RegExp(TAGS.source).exec(text)?.index === 0)
-  if (!isBeside) return said
-  const last = said.findLast(({ from }) => from !== 'brigade')
-  if (last) last.text += `\n${LEFT_OUT}`
-  return last || text !== '' ? said : [{ from: 'owner', text: LEFT_OUT }]
+  const { text, isBeside } = requestIn(given)
+  const said = answered(text) ?? sorted(withoutTags(text), hasCodeFirst(text))
+  return isBeside ? withBeside(said, [LEFT_OUT]) : said
+}
+
+// --- what the Codex app wraps ---
+
+/** What the app gives as the text of a message that a page in the chat put in. Its words stand beside it, in a placeholder. */
+const APP_SAYS = 'An MCP app initiated this message. Read the untrusted_input tool output.'
+const APP_INPUT = 'codex-untrusted-app-input:'
+
+/** The words that a page put in, or null when they can't be read, and undefined for a message that no page put in. */
+function appWords({ text, text_elements: elements }: Fields): string | null | undefined {
+  const given = (Array.isArray(elements) ? elements : []).flatMap(one => {
+    const { placeholder } = fieldsOf(one)
+    return typeof placeholder === 'string' && placeholder.startsWith(APP_INPUT) ? [placeholder.slice(APP_INPUT.length)] : []
+  })
+  if (given.length === 0 && text !== APP_SAYS) return undefined
+  if (given.length !== 1 || text !== APP_SAYS) return null
+  const { version, message } = fieldsOf(parsed(given[0]!))
+  const { source, text: words } = fieldsOf(message)
+  return version === 1 && source === 'mcp_app' && typeof words === 'string' ? words : null
+}
+
+const REPLY_TAG = 'send_user_message_question_reply'
+/** The owner's answers to what the lead asked with the app's own question, or undefined for any other text. */
+function answered(text: string): Said[] | undefined {
+  if (!text.startsWith(`<${REPLY_TAG}>`)) return undefined
+  const end = `</${REPLY_TAG}>`
+  const given = text.endsWith(end) ? parsed(text.slice(REPLY_TAG.length + 2, -end.length)) : undefined
+  const answers = (Array.isArray(given) ? given : []).map(one => fieldsOf(one).answer)
+  return answers.length > 0 && answers.every(one => typeof one === 'string' && one.trim() !== '') ? [{ from: 'owner', text: answers.join('\n') }] : [OTHER]
+}
+
+/** Adds what stood beside the words, such as `[image]`, to the last of them. */
+function withBeside(said: Said[], beside: string[]): Said[] {
+  if (beside.length === 0) return said
+  const last = said.findLastIndex(({ from }) => from !== 'brigade')
+  if (last < 0) return said.length > 0 ? said : [{ from: 'owner', text: beside.join('\n') }]
+  return said.map((one, n) => (n === last ? { ...one, text: [one.text, ...beside].join('\n') } : one))
 }
 
 type Item = { id: string; isKnown: boolean; at?: number; said: Said[]; codes: string[] }
@@ -95,16 +150,23 @@ function letIn(entry: unknown): Item {
   if (typeof id !== 'string') throw new Error('no id')
   const at = type === 'userMessage' ? startedAtMs : completedAtMs
   const its = { id, ...(typeof at === 'number' && { at }) }
-  const codesIn = (one: string) => [...one.matchAll(VOUCHED)].map(found => found[1]!)
+  const codesIn = (one: string) => [...(SENTENCE_OPENS.test(one) ? one.matchAll(VOUCHED) : [])].map(found => found[1]!)
+  const linesCodesIn = (one: string) => [BRIGADES, SPOKEN].flatMap(own => own.exec(one)?.[1] ?? [])
   if (type === 'userMessage' && Array.isArray(content)) {
-    const whole = content.map(fieldsOf).flatMap(({ type: is, text: words }) => (is === 'text' && typeof words === 'string' ? [words] : is === 'image' || is === 'localImage' ? ['[image]'] : is === 'audio' || is === 'localAudio' ? ['[file]'] : [])).join('\n')
-    return { ...its, isKnown: true, said: ofPerson(whole), codes: [...codesIn(whole), ...[BRIGADES, SPOKEN].flatMap(own => own.exec(whole)?.[1] ?? [])] }
+    const parts = content.map(fieldsOf)
+    // The words are told by how they begin, and a picture can stand before them.
+    const texts = parts.filter(({ type: is, text: words }) => is === 'text' && typeof words === 'string')
+    const beside = parts.flatMap(({ type: is }) => (is === 'image' || is === 'localImage' ? ['[image]'] : is === 'audio' || is === 'localAudio' ? ['[file]'] : []))
+    const put = texts.map(appWords).filter(one => one !== undefined)
+    if (put.length > 0) return { ...its, isKnown: true, said: put.length === 1 && texts.length === 1 ? withBeside(ofApp(put[0]!), beside) : [OTHER], codes: put.flatMap(one => (one === null ? [] : linesCodesIn(one))) }
+    const whole = texts.map(one => one.text as string).join('\n')
+    return { ...its, isKnown: true, said: withBeside(ofPerson(whole), beside), codes: [...codesIn(requestIn(whole).text), ...linesCodesIn(requestIn(whole).text)] }
   }
   if (type === 'agentMessage' && typeof text === 'string') {
     // What the app itself does not show.
     const isHidden = ['hide', 'block'].includes(fieldsOf(fieldsOf(moderation).display).mode as string)
     const said: Said[] = isHidden ? [{ from: 'brigade', text: 'The app hid an answer of the lead.' }] : text.trim() === '' ? [] : [{ from: 'lead', text }]
-    return { ...its, isKnown: true, said, codes: codesIn(text) }
+    return { ...its, isKnown: true, said, codes: [] }
   }
   return { ...its, isKnown: KINDS.has(type as string) && type !== 'userMessage' && type !== 'agentMessage', said: [], codes: [] }
 }
@@ -112,17 +174,23 @@ function letIn(entry: unknown): Item {
 // --- the reader ---
 
 /** `older` is where the items before the first one are asked for, and null when there are none. */
-type Known = { items: Item[]; older: string | null; codes: Set<string>; isOdd: boolean }
+type Known = { items: Item[]; older: string | null; isOdd: boolean; /** Not asked again before this time. */ restsUntil?: number }
+/** Stands for an item that is over the limit by itself. Its answer gives no way to go on, so nothing before it can be read. */
+const WALL: Item = { id: 'wall', isKnown: true, said: [{ from: 'brigade', text: 'Something here is too large to show. What came before it is in Codex.' }], codes: [] }
+const REST_MS = 30_000
 type Kept = { known?: Known; isNoted?: boolean }
 
 export function openCodexTalk({ codex, noted }: { codex: KeptCodex; /** Takes a fixed word for the log. */ noted(what: string): void }): CodexTalk {
   let isOpen = true
   const kept = keepChats((): Kept => ({}))
+  /** The codes that were read in each chat. They outlast the chat's text, so that one which was known never shows later. */
+  const learned = new Map<string, Set<string>>()
+  const learn = (session: string, items: Item[]) => learned.set(session, new Set([...(learned.get(session) ?? []), ...items.flatMap(one => one.codes)]))
 
   /** Up to `limit` items before `cursor`, the newest first. Fewer are asked for when their answer is too big, as pictures can make it. */
   async function listed(session: string, cursor: string | undefined, limit: number): Promise<{ items: Item[]; next: string | null }> {
     const answer = await codex.ask('thread/items/list', { threadId: session, limit, sortDirection: 'desc', ...(cursor !== undefined && { cursor }) })
-    if (answer === 'big' && limit > 1) return listed(session, cursor, Math.ceil(limit / 5))
+    if (answer === 'big') return limit > 1 ? listed(session, cursor, Math.ceil(limit / 5)) : { items: [WALL], next: null }
     const { data, nextCursor } = fieldsOf(typeof answer === 'string' ? undefined : answer.result)
     if (!Array.isArray(data)) throw new Error('none')
     return { items: data.map(letIn), next: typeof nextCursor === 'string' ? nextCursor : null }
@@ -130,27 +198,31 @@ export function openCodexTalk({ codex, noted }: { codex: KeptCodex; /** Takes a 
 
   /** What is known with what is new. An item that is known and stands no more above an older one was taken back. */
   async function newest(session: string, known: Known | undefined): Promise<Known> {
+    if (known?.restsUntil !== undefined && Date.now() < known.restsUntil) return known
+    // Above such an item no more is asked for than stands there: with it in the answer the program ends each time.
+    const above = known?.items[0] === WALL ? Math.max(1, known.items.length - 1) : MANY
     const places = new Map(known?.items.map(({ id }, n) => [id, n]))
     const fresh: Item[] = []
     let cursor: string | null | undefined
     let place: number | undefined
     for (let asked = 0; asked < (known ? MAX_REQUESTS : 1) && cursor !== null && place === undefined; asked++) {
-      const { items, next } = await listed(session, cursor, known && asked === 0 ? FEW : MANY)
+      const { items, next } = await listed(session, cursor, Math.min(above, known && asked === 0 ? FEW : MANY))
       const to = items.findIndex(({ id }) => places.has(id))
       fresh.push(...(to < 0 ? items : items.slice(0, to)))
       if (to >= 0) place = places.get(items[to]!.id)
       cursor = next
     }
     const isOdd = fresh.length > 0 ? !fresh.some(({ isKnown }) => isKnown) : known?.isOdd === true
-    const codes = new Set([...(known?.codes ?? []), ...fresh.flatMap(one => one.codes)])
+    learn(session, fresh)
     fresh.reverse()
     // With no known item among the newest, what is known is too far up to go on from.
-    return known && place !== undefined ? { ...known, items: [...known.items.slice(0, place + 1), ...fresh], codes, isOdd } : { items: fresh, older: cursor ?? null, codes, isOdd }
+    const items = known && place !== undefined ? [...known.items.slice(0, place + 1), ...fresh] : fresh
+    return { items, older: known && place !== undefined ? known.older : (cursor ?? null), isOdd, ...(items.length === 1 && items[0] === WALL && { restsUntil: Date.now() + REST_MS }) }
   }
 
   const messagesOf = ({ items }: Known): Talk[] => items.flatMap(({ id, at, said }) => said.map((one, n) => ({ mark: markOf(id, n), ...(at !== undefined && { at }), ...one })))
   /** A message as a page gets it. The codes go first, so that no cut leaves half of one. */
-  const shown = (text: string, codes: readonly string[], known: Known | undefined) => cut(withoutCodes(text, new Set([...codes, ...(known?.codes ?? [])])))
+  const shown = (session: string, text: string, codes: readonly string[]) => cut(withoutCodes(text, new Set([...codes, ...(learned.get(session) ?? [])])))
 
   async function answer(one: Kept, session: string, codes: readonly string[], ask: Ask): Promise<Conversation> {
     try {
@@ -160,12 +232,12 @@ export function openCodexTalk({ codex, noted }: { codex: KeptCodex; /** Takes a 
         const { items, next } = await listed(session, known.older, MANY)
         known.items = [...items.reverse(), ...known.items]
         known.older = next
-        for (const code of items.flatMap(item => item.codes)) known.codes.add(code)
+        learn(session, items)
         messages = messagesOf(known)
       }
       one.isNoted = false
       const part = partFor(messages, known.older === null, ask)
-      return { ...part, messages: part.messages.map(message => ({ ...message, ...shown(message.text, codes, known) })), ...(known.isOdd && { isLost: true as const }) }
+      return { ...part, messages: part.messages.map(message => ({ ...message, ...(message.name !== undefined && { name: shown(session, message.name, codes).text }), ...shown(session, message.text, codes) })), ...(known.isOdd && { isLost: true as const }) }
     } catch {
       one.known = undefined
       if (!one.isNoted && isOpen) noted('lead chat unread')
@@ -179,11 +251,11 @@ export function openCodexTalk({ codex, noted }: { codex: KeptCodex; /** Takes a 
     textOf(session, codes, mark) {
       const known = kept.of(session)?.known
       const found = known && messagesOf(known).find(one => one.mark === mark)
-      return found && shown(found.text, codes, known).text
+      return found && shown(session, found.text, codes).text
     },
     shownAs(session, codes, text) {
       const [first] = ofPerson(text)
-      return first && shown(first.text, codes, kept.of(session)?.known).text
+      return first && shown(session, first.text, codes).text
     },
     close() {
       isOpen = false

@@ -189,12 +189,12 @@ export type Asker = {
   isUnseated?: true
 }
 
-type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; /** What the pages call each lead's chat. */ names: Pick<ChatNames, 'of'>; openChats: Pick<OpenChats, 'all'>; recentChats: Pick<RecentChats, 'list'>; leadAsks: Pick<LeadAsks, 'press' | 'stateOf'>; leadTalk: Pick<LeadTalk, 'read' | 'textOf'>; codexTalk: Pick<CodexTalk, 'read' | 'textOf' | 'shownAs'>; newLeads: Pick<NewLeads, 'folders' | 'start' | 'openApp' | 'standing' | 'windows' | 'hidden'>; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; /** What to say of the port beside a page that opened. */ portSays?(): string | undefined; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'has' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled' | 'newest'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }>; /** What a page says of the phone room with its popup closed: that the app on the phone stops soon, or has. */ roomNotices?(): Notice[] }
+type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; /** What the pages call each lead's chat. */ names: Pick<ChatNames, 'of'>; openChats: Pick<OpenChats, 'all'>; recentChats: Pick<RecentChats, 'list'>; leadAsks: Pick<LeadAsks, 'press' | 'stateOf'>; leadTalk: Pick<LeadTalk, 'read' | 'textOf'>; codexTalk: Pick<CodexTalk, 'read' | 'textOf' | 'shownAs'>; /** The code of a lead's skill pages, once one was made. */ skillCodeOf(lead: string): string | undefined; newLeads: Pick<NewLeads, 'folders' | 'start' | 'openApp' | 'standing' | 'windows' | 'hidden'>; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; /** What to say of the port beside a page that opened. */ portSays?(): string | undefined; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'has' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled' | 'newest'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }>; /** What a page says of the phone room with its popup closed: that the app on the phone stops soon, or has. */ roomNotices?(): Notice[] }
 
 /** The act as the mod gets it: a guest's under their name. */
 const byGuest = (act: PressAct, guest: string | undefined): PressAct | GuestAct => (guest === undefined ? act : { act: 'guest', guest, press: act })
 
-export function openPanel({ folder, depsDir, markdown, leads, names, openChats, recentChats, leadAsks, leadTalk, codexTalk, newLeads, members, pullRequests, usage, web, opener, seats, reports, wakes, room, roomNotices = () => [], portSays = () => undefined }: Parts): Panel {
+export function openPanel({ folder, depsDir, markdown, leads, names, openChats, recentChats, leadAsks, leadTalk, codexTalk, skillCodeOf, newLeads, members, pullRequests, usage, web, opener, seats, reports, wakes, room, roomNotices = () => [], portSays = () => undefined }: Parts): Panel {
   /** Made at the first reading: it carries the App class's build from the deps folder. */
   let page: string | undefined
   const files = openFiles(folder)
@@ -235,7 +235,7 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
   /** The tag each line the page takes into the chat begins with. Where the app needs one, it carries the code the owner's sentence names. */
   const tagOf = (who: Caller, lead: string) => (pageOf(who.host)?.needsCode ? `[brigade ${codeOf(lead)}]` : '[brigade]')
   /** The codes that this service gave a chat, which no page of its conversation shows. */
-  const codesOf = (lead: string) => (codes.has(lead) ? [codeOf(lead)] : [])
+  const codesOf = (lead: string) => [codes.get(lead), skillCodeOf(lead)].filter(code => code !== undefined)
   /** What a line that someone pressed or wrote on the page begins with in the lead's chat. A guest's says so in every app: with no such words it would stand there as the owner's own. */
   const openingOf = (who: Caller, lead: string, guest: string | undefined) => {
     const needsCode = pageOf(who.host)?.needsCode
@@ -544,7 +544,10 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
     if (!leads.callerOf(lead)) return true
     if (who.host !== 'codex') return false
     const isKept = (file: { value?: unknown } | { error: string }) => 'error' in file || file.value !== undefined
-    return isKept(leads.roster(lead)) || isKept(leads.decisions(lead)) || members.of(who.connection, lead).length > 0
+    // A level that someone presses stands in the log too, and makes no lead: the chat's own model has to have logged something.
+    const log = leads.decisions(lead)
+    const hasLogged = 'value' in log && log.value?.entries.some(({ source }) => source === 'lead' || source === 'relayed') === true
+    return isKept(leads.roster(lead)) || hasLogged || members.of(who.connection, lead).length > 0
   }
 
   /**

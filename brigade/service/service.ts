@@ -661,7 +661,7 @@ export async function startService({ place, version, settings, harnesses = new M
     }
   }
   phoneCalls = openPhoneCalls(phone, (who, proof, act) => paneKeys.provesPhone(who, proof, act), openFiles(place.folder).error)
-  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, names, openChats, recentChats, leadAsks, leadTalk, codexTalk, newLeads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, portSays, room: inputs => roomCall(inputs, {}), roomNotices: () => pageNotices(phone.status()) })
+  panel = openPanel({ folder: place.folder, depsDir: deps.dir, markdown: deps.markdown, leads, names, openChats, recentChats, leadAsks, leadTalk, codexTalk, skillCodeOf: lead => skillPageExt.vouchOf(lead), newLeads, members, pullRequests, usage: openUsage({ folder: place.folder, readAgy, readCodex }), web, opener, seats, reports, wakes, portSays, room: inputs => roomCall(inputs, {}), roomNotices: () => pageNotices(phone.status()) })
   const skillPort = join(place.folder, 'skill-pages-port.json')
   const outsidePort = join(place.folder, 'outside-pages-port.json')
   // A browser keeps a sign-in for the address of Incantation's page and of Brigade's, so no skill's page is ever served there.

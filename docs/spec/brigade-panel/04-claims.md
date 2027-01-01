@@ -207,7 +207,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C249.** A press for Codex or Antigravity leaves its act in the log, and that it was a guest's, and a failure its code, with no folder, link or line. Its answer has no path and no link. No app and no model is offered the call.
 
-**C250.** On a page in a browser and on a joined phone, **Chat** in the lead's bar opens the lead's own chat, with what people and the lead wrote in it (GRIM-869). It shows for a Claude Code lead, and for a Codex chat as C263 says. The panel beside a lead's own chat does not have it. Which rows of the chat reach the page is brigade-service C206 to C210, and for Codex C212 to C216.
+**C250.** On a page in a browser and on a joined phone, **Chat** in the lead's bar opens the lead's own chat, with what people and the lead wrote in it (GRIM-869). It shows for a Claude Code lead, and for a Codex chat as C263 says. The panel beside a lead's own chat does not have it. Which rows of the chat reach the page is brigade-service C206 to C210, and for Codex C212 to C217.
 
 **C251.** The service reads that chat for a lead that is live at that call, and for no other. No app's tool list holds the call, and an app's call of it is refused with and without the mark of a page.
 
@@ -233,7 +233,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C262.** No app's tool list holds the call that sends it, an app's call of it is refused with and without the mark of a page, and the service logs no word of a message.
 
-**C263.** A Codex chat has **Chat** once it has a roster, a member or a decision log of its own (GRIM-869). The service checks that at each read and each message. One that only used a code tool or read its level is refused, and so is each Antigravity chat.
+**C263.** A Codex chat has **Chat** once it has a roster, a member or a decision log of its own (GRIM-869). The service checks that at each read and each message. One that only used a code tool, or whose log has only what people pressed, as a level, is refused, and so is each Antigravity chat.
 
 **C264.** What a person writes to a Codex lead goes in by way of the Brigade panel beside that chat, as the line of C129 does: with the code that the panel's sentence names, the owner's as the owner's words, and a joined person's under the line that names them. When no panel takes it in 5 seconds it is withdrawn and never goes in late.
 

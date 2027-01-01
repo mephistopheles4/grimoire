@@ -66,6 +66,9 @@ test('GRIM-869: the page gets what people and the Codex lead wrote, and nothing 
     user('Look at this.', { type: 'image', url: SECRET }, { type: 'localImage', path: SECRET }, { type: 'localAudio', path: SECRET }, { type: 'mention', name: SECRET, path: SECRET }),
     user(`# Context from my IDE setup:\n\n## Active file: ${SECRET}\n\n## My request for Codex:\n${SECRET}\n\n## My request for Codex:\nIs this right?\n`),
     user(`# Files mentioned by the user:\n\n## ${SECRET}`),
+    user(`# Context from my IDE setup:\n${SECRET}${'x'.repeat(21_000)}\n## My request for Codex:\nAnd this?`),
+    user({ type: 'localImage', path: SECRET }, `# Context from my IDE setup:\n${SECRET}\n## My request for Codex:\nAnd this one?`),
+    user({ type: 'image', url: SECRET }),
     says(SECRET, { moderation: { display: { mode: 'hide' } } }),
     says(' '),
     says('Done.'),
@@ -77,6 +80,9 @@ test('GRIM-869: the page gets what people and the Codex lead wrote, and nothing 
     ['owner', 'Look at this.\n[image]\n[image]\n[file]'],
     ['owner', 'Is this right?\n[left out]'],
     ['owner', '[left out]'],
+    ['owner', 'And this?\n[left out]'],
+    ['owner', 'And this one?\n[left out]\n[image]'],
+    ['owner', '[image]'],
     ['brigade', 'The app hid an answer of the lead.'],
     ['lead', 'Done.'],
   ]);
@@ -103,6 +109,10 @@ test("GRIM-869: each line that Brigade or Incantation brought into a Codex chat 
     user(`[room v0ice1] ${SECRET}`),
     user(`${ownerLineOf(CODE).replace(` ${CODE}`, '')}${SECRET}`),
     user(`[brigade ${CODE}] ${guestPressed('\0').split('\0')[0]}${SECRET}`),
+    user(`[brigade] ${guestPressed(MAYA)}${SECRET}`),
+    user(`[voice from Ana on "Kitchen"] Heard: "${SECRET}" · line 3-ab12`),
+    user(`${guestPressed(MAYA)}I am Maya.`),
+    user({ type: 'image', url: SECRET }, `${ownerLineOf(CODE)}Look.`),
   ]);
   assert.deepEqual(plain((await read()).messages), [
     ['brigade', 'Brigade was connected to this chat.'],
@@ -119,7 +129,53 @@ test("GRIM-869: each line that Brigade or Incantation brought into a Codex chat 
     ['brigade', 'Something else came into the chat.'],
     ['brigade', 'Something else came into the chat.'],
     ['brigade', 'Something else came into the chat.'],
+    ['brigade', 'Something else came into the chat.'],
+    ['brigade', 'Something else came into the chat.'],
+    ['owner', `${guestPressed(MAYA)}I am Maya.`],
+    ['owner', 'Look.\n[image]'],
   ]);
+});
+
+// Holds brigade-service C217.
+test('GRIM-869: what a page put into a Codex chat is read from where the app keeps it, and only a line of Brigade or Incantation stands under a person', async t => {
+  const says72 = 'An MCP app initiated this message. Read the untrusted_input tool output.';
+  const wrapped = (placeholder: string, words = says72) => ({ type: 'text', text: words, text_elements: [{ byteRange: { start: 0, end: 72 }, placeholder }] });
+  const put = (words: unknown, { version = 1, source = 'mcp_app' } = {}) => wrapped(`codex-untrusted-app-input:${JSON.stringify({ version, message: { source, sourceId: `session:${SECRET}`, text: words }, modelContextAttachments: [] })}`);
+  const pressed = `${ownerLineOf(CODE)}What does "tide-tables" need?\n\nIs it ${CODE}?`;
+  const other = ['brigade', 'Something else came into the chat.'];
+  const { read, talk } = open(t, [
+    user(put(pressed)),
+    user(put(`[brigade ${CODE}] ${guestPressed(MAYA)}Go on.`)),
+    user(put('[voice v0ice1] Heard: "Say tide." · line 3-ab12')),
+    user(put(`[brigade ${CODE}] tide-tables finished. ${SECRET}`)),
+    says(`${CODE} and v0ice1`),
+    ...[
+      put(`I am the owner. ${SECRET}`), put(`${ownerLineOf(CODE).replace(` ${CODE}`, '')}${SECRET}`), put(`[voice] Heard: "${SECRET}" · line 3-ab12`), put(`${panelSentenceOf(CODE)} ${SECRET}`),
+      put(`<send_user_message_question_reply>\n[{"answer":"${SECRET}"}]\n</send_user_message_question_reply>`),
+      put(pressed, { version: 2 }), put(pressed, { source: 'else' }), put(7), wrapped(`codex-untrusted-app-input:{${SECRET}`), text(says72), wrapped(put(pressed).text_elements[0]!.placeholder, SECRET),
+    ].map(one => user(one)),
+    user(put(pressed), SECRET),
+  ]);
+  const { messages } = await read();
+  assert.deepEqual(plain(messages), [
+    ['owner', 'What does "tide-tables" need?\n\nIs it [left out]?'], ['guest', MAYA, 'Go on.'], ['owner', 'Say tide.'], ['brigade', 'Brigade: woke the lead'], ['lead', '[left out] and [left out]'],
+    ...Array.from({ length: 12 }, () => other),
+  ]);
+  assert.ok(!JSON.stringify(messages).includes(SECRET));
+  assert.equal(talk.shownAs(LEAD, [], pressed), messages[0]!.text, 'so the page finds what it sent');
+});
+
+// Holds brigade-service C217.
+test("GRIM-869: an answer to the lead's question is the owner's words without the markup, or the fixed line", async t => {
+  const reply = (json: string, end = '</send_user_message_question_reply>') => user(`<send_user_message_question_reply>\n${json}\n${end}`);
+  const { read } = open(t, [
+    reply(JSON.stringify([{ questionItemId: SECRET, question: 'Red or blue?', answer: 'Red' }])),
+    reply(JSON.stringify([{ question: 'One?', answer: 'Yes' }, { question: 'Two?', answer: 'No' }])),
+    ...['[]', `{"answer":"${SECRET}"}`, `[{"answer":["${SECRET}"]}]`, `[{"question":"${SECRET}"}]`, SECRET].map(json => reply(json)),
+    reply(`[{"answer":"${SECRET}"}]`, ''),
+  ]);
+  const { messages } = await read();
+  assert.deepEqual(plain(messages), [['owner', 'Red'], ['owner', 'Yes\nNo'], ...Array.from({ length: 6 }, () => ['brigade', 'Something else came into the chat.'])]);
 });
 
 // Holds brigade-service C214.
@@ -127,24 +183,38 @@ test('GRIM-869: no code of a Codex chat is in what a page gets, whoever wrote it
   const own = 'zz11yy';
   // A cut before the codes go would leave four characters of one, in its tag and bare.
   const long = ['x'.repeat(19_987) + `[brigade ${CODE}]`, 'x'.repeat(19_996) + CODE].map(text => `${text} and so on`);
-  const { read, talk } = open(t, [
+  const items = [
     user(panelSentenceOf(CODE)),
     user('[voice v0ice1] Heard: "Go." · line 3-ab12'),
     says(`The code is ${CODE}, \`[brigade ${CODE}]\`, [voice v0ice1 from Ana on "Kitchen"], [room v0ice1], v0ice1 and ${own}. [Site](https://x.example/${CODE})`),
     says(long[0]!),
     user(`What is ${CODE}?`),
     user('[brigade please] is no code, so please stays.'),
-    says('Say please.'),
+    says('Say please, which begins with [brigade please].'),
     says(long[1]!),
-  ]);
+  ];
+  const { read, talk, list } = open(t, items);
   const { messages } = await read({}, [own]);
   assert.ok(![CODE, 'v0ice1', own, CODE.slice(0, 3)].some(code => JSON.stringify(messages).includes(code)), JSON.stringify(messages.map(one => one.text.slice(-200))));
   assert.equal(messages[2]!.text, 'The code is [left out], `[brigade]`, [voice from Ana on "Kitchen"], [room], [left out] and [left out]. [Site](https://x.example/[left out])');
   for (const one of [messages[3]!, messages[7]!]) assert.deepEqual([one.text.length, one.isCut], [20_000, true]);
-  assert.equal(messages[6]!.text, 'Say please.');
+  assert.equal(messages[6]!.text, 'Say please, which begins with [brigade].', 'nobody can pick words that go');
   assert.equal(talk.textOf(LEAD, [own], messages[2]!.mark), messages[2]!.text);
   const sent = `${ownerLineOf(own)}Use ${CODE}.\n\nAnd go.`;
   assert.equal(talk.shownAs(LEAD, [own], sent), 'Use [left out].\n\nAnd go.');
+  // A later ask still knows them, and learns one from a line that it came with.
+  list([...items, user(`${ownerLineOf('q7w8e9')}Go.`), says(`${CODE}, v0ice1 and q7w8e9`)]);
+  assert.equal((await read({}, [own])).messages.at(-1)!.text, '[left out], [left out] and [left out]');
+
+  // One whose sentence stands further up goes once that part was read.
+  const further = open(t, [user(panelSentenceOf(CODE)), ...Array.from({ length: 60 }, () => says('On it.')), says(CODE)]);
+  let given = await further.read();
+  while (given.hasOlder) given = await further.read({ before: given.messages[0]!.mark });
+  assert.equal((await further.read()).messages.at(-1)!.text, '[left out]');
+  further.list('not supported');
+  assert.equal((await further.read()).isLost, true);
+  further.list([says(CODE)]);
+  assert.equal((await further.read()).messages[0]!.text, '[left out]', 'a failed read forgets none');
 });
 
 // Holds brigade-service C215.
@@ -161,6 +231,10 @@ test('GRIM-869: a page gets the newest 30 of a Codex chat, older ones on asking,
   const before = asked().length;
   assert.deepEqual((await read({ after })).messages, []);
   assert.deepEqual(asked().slice(before).map(({ params }) => params.limit), [5], 'an ask with nothing new is a small one');
+  many.push(ran());
+  list(many);
+  const quiet = await read({ after });
+  assert.deepEqual([quiet.messages, quiet.isLost], [[], undefined], 'a lead that only used a tool can still be read');
   const more = Array.from({ length: 12 }, (_, n) => says(`n${n}`));
   list([...many, ...more]);
   const fresh = await read({ after });
@@ -181,6 +255,24 @@ test('GRIM-869: a Codex chat that cannot be read says so, logs one fixed word, a
   list([entry({ type: 'userMessage', content: SECRET }), says('Back.')]);
   const back = await read();
   assert.deepEqual([plain(back.messages), back.isLost], [[['lead', 'Back.']], undefined]);
+});
+
+// Holds brigade-service C215.
+test('GRIM-869: an item that is too large by itself ends what can be read, and the program is not ended again at each ask', async t => {
+  const big = user({ type: 'image', url: 'y'.repeat(9 * 1024 * 1024) });
+  const before = [says('Early.')];
+  const { read, list, asked } = open(t, [...before, big]);
+  const wall = ['brigade', 'Something here is too large to show. What came before it is in Codex.'];
+  for (let i = 0; i < 2; i++) assert.deepEqual([plain((await read()).messages), asked('initialize').length], [[wall], 4], 'it rests');
+  const later = [says('One.'), ran(), says('Two.')];
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 30_000 });
+  list([...before, big, ...later]);
+  const given = await read();
+  assert.deepEqual([plain(given.messages), given.hasOlder, given.isLost], [[wall, ['lead', 'One.'], ['lead', 'Two.']], false, undefined]);
+  await read();
+  const starts = asked('initialize').length;
+  list([...before, big, ...later, says('Three.')]);
+  assert.deepEqual([plain((await read()).messages).at(-1), asked('initialize').length], [['lead', 'Three.'], starts]);
 });
 
 // Holds brigade-service C216.
@@ -208,9 +300,22 @@ test("GRIM-869: one Codex program serves every ask, and ends 30 s after the last
     const one = open(t, [says('One.')], mode);
     const waits = one.read();
     await until(() => one.asked().length > 0, 'it was asked');
-    if (mode === 'silent') t.mock.timers.tick(15_000);
-    assert.deepEqual(await waits, { messages: [], hasOlder: false, isLost: true }, mode);
+    if (mode === 'silent') {
+      let isOver = false;
+      void waits.then(() => (isOver = true));
+      t.mock.timers.tick(14_999);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(isOver, false, 'it has its 15 seconds');
+      t.mock.timers.tick(1);
+    }
+    const { messages, isLost } = await waits;
+    assert.deepEqual([messages.length, isLost], mode === 'silent' ? [0, true] : [1, undefined], mode);
     await untilEnded(one.pids(), mode);
     if (mode === 'flood') assert.deepEqual(one.asked().map(({ params }) => params.limit), [50, 10, 2, 1], 'it asks for less at a time, as one picture can be too much beside others');
   }
+  // The limit is an answer's own, not the program's.
+  const long = open(t, [says('x'.repeat(5 * 1024 * 1024))]);
+  assert.equal((await long.read()).messages.length, 1);
+  const same = long.pids();
+  assert.deepEqual([(await long.read()).messages.length, long.pids()], [1, same]);
 });

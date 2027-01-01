@@ -117,7 +117,8 @@ While a page shows a Claude Code lead's own chat, the service reads that chat's 
 wrote in it in memory until 5 minutes after the last ask, and gives it to that page. Everyone who joined the phone room can
 read it, back to its start, and write in that chat, up to 20,000 characters at a time. The page keeps what is typed and sent in its
 memory, and the service logs none of it. The same holds for a Codex lead's own chat, which the service reads through Codex's own
-program; the codes that stand in that chat are taken out of what the page gets.
+program, which is signed in as you and may go online by itself; the codes that stand in that chat are taken out of what the page
+gets, but for the cases that [docs/security/brigade.md](docs/security/brigade.md) names.
 Since 0.127.0 the cards' reads also take the one whole number `autoCompactWindow` from
 `settings.json` in the config folder (a file of at most 1 MiB; nothing else of it
 is kept or shown) to place the context view's compaction tick.
