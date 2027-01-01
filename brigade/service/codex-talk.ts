@@ -91,7 +91,8 @@ const hasCodeFirst = (text: string) => new RegExp(TAGS.source).exec(text)?.index
 const ofApp = (words: string | null): Said[] => (words !== null && hasCodeFirst(words) ? sorted(withoutTags(words), true) : [OTHER])
 
 /** What someone wrote, without what the app or an editor put before it. `isBeside`: something was. */
-function requestIn(given: string): { text: string; isBeside: boolean } {
+function requestIn(whole: string): { text: string; isBeside: boolean } {
+  const given = whole.trimStart()
   // Another heading with the request's own under it is the app's too.
   const isBeside = BESIDE.test(given) || (/^# [^\n]*:\s*\n/.test(given) && given.includes(REQUEST))
   // What stands beside the words can hold such a heading itself, so the last one counts.

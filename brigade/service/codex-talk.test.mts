@@ -68,7 +68,7 @@ test('GRIM-869: the page gets what people and the Codex lead wrote, and nothing 
     user(`# Files mentioned by the user:\n\n## ${SECRET}`),
     user(`# Context from my IDE setup:\n${SECRET}${'x'.repeat(21_000)}\n## My request for Codex:\nAnd this?`),
     user({ type: 'localImage', path: SECRET }, `# Context from my IDE setup:\n${SECRET}\n## My request for Codex:\nAnd this one?`),
-    user(`# In app browser:\n${SECRET}\n## My request for Codex:\nAnd the page?`),
+    user(`\n\n# In app browser:\n${SECRET}\n## My request for Codex:\nAnd the page?`),
     user('# Tides:\nHigh at nine.'),
     user({ type: 'image', url: SECRET }),
     says(SECRET, { moderation: { display: { mode: 'hide' } } }),

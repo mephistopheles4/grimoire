@@ -132,7 +132,7 @@ export function keepCodex({ program, folder }: { program(): readonly string[] | 
     return one
   }
 
-  let last: Promise<Message | Why> = Promise.resolve('gone')
+  let last: Promise<unknown> = Promise.resolve()
   async function asked(method: string, params: object): Promise<Message | Why> {
     if (isClosed) return 'gone'
     clearTimeout(idle)
@@ -153,7 +153,12 @@ export function keepCodex({ program, folder }: { program(): readonly string[] | 
 
   return {
     // One at a time, so that an answer over the limit is told to the one who asked for it.
-    ask: (method, params) => (last = last.then(() => asked(method, params), () => asked(method, params))),
+    ask(method, params) {
+      const answer = last.then(() => asked(method, params))
+      // Only that it ended: the answer itself is raw chat text, which would stay in memory here until the next ask.
+      last = answer.then(() => undefined, () => undefined)
+      return answer
+    },
     async close() {
       isClosed = true
       clearTimeout(idle)
