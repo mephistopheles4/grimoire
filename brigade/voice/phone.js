@@ -809,15 +809,13 @@ function connectHost() {
   }
   soundSwitch.addEventListener('click', () => setSound(!sound.isOn));
 
-  /** A view of the page, as this phone has it: its own mute, never the computer's (S8.3), and whether its own mic is open (S6.7). */
+  /** A view of the page, as this phone has it: its own speaker, never the computer's (S8.3), and whether its own mic is open (S6.7). */
   function seen(given, takes) {
     const mic = given?.data?.phoneMic;
     // The computer no longer hears this phone's mic: it goes on hearing, as after a drop.
     // A look asked before the mic was taken again says nothing of it.
     if (mic && mic.isMine === false && sound.isMine && !sound.isBusy && !sound.down && !sound.isDeaf && takes === sound.takes) void hearOn(SAYS.dropped);
     drawHolds();
-    const word = given?.data?.mic?.word;
-    if (word !== undefined && (isMicOff() || word === 'muted')) given.data.mic = { ...given.data.mic, word: isMicOff() ? 'muted' : 'listening' };
     // The voice shown is this device's speaker, not the computer's voice (GRIM-327).
     if (given?.data?.mic) given.data.mic = { ...given.data.mic, voice: sound.isOn ? 'on' : 'muted' };
     return given;
@@ -935,9 +933,9 @@ function connectHost() {
     /**
      * How the creature looks for the page's word (GRIM-327, the owner: "when I mute the speaker, I cannot hear you or
      * anyone else, so I think it's valid to go into sleeping mode"): asleep, as muted, while this device's speaker is
-     * muted, and awake while only its mic is.
+     * muted, and as the room is while only its mic is (GRIM-878).
      */
-    look: word => (!sound.isOn ? 'muted' : word === 'muted' ? 'listening' : word),
+    look: word => (sound.isOn ? word : 'muted'),
     opened,
     leave: () => {},
   };

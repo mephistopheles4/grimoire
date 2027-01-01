@@ -3,9 +3,9 @@
 //
 // The listener (skills/incantation) writes ~/.grimoire/incantation/run/levels:
 // one line, `<epoch ms> <state word> <24 digits>`. The digits are the
-// loudness of the mic, or of Claude's own line while one plays, 0 to 8, one per
+// loudness of whoever is heard, or of Claude's own line while one plays, 0 to 8, one per
 // quarter second: no audio and no text. The band
-// reads that line and run/voice (`muted` or `on`), and a click on a button
+// reads that line, the room's word in run/speakers while the mic is muted, and run/voice (`muted` or `on`), and a click on a button
 // writes one of four words, `mute`, `unmute`, `mute-voice` or `unmute-voice`, or `remove` and a name,
 // to run/command, or beside it (`clickFile`), which the listener reads once and removes. It also reads
 // run/spoken, the newest lines Claude has said and where the current group of
@@ -16,10 +16,12 @@
 import { APPS, nameOf } from './apps.mjs'
 import type { App } from './apps.mjs'
 
-export type MicWord = 'listening' | 'hearing' | 'thinking' | 'working' | 'speaking' | 'muted'
+/** What the room does. */
+export type RoomWord = 'listening' | 'hearing' | 'thinking' | 'working' | 'speaking'
+export type MicWord = RoomWord | 'muted'
 export type MicFrame = { stamp: number; word: MicWord; digits: string }
 
-export const WORDS: readonly MicWord[] = ['listening', 'hearing', 'thinking', 'working', 'speaking', 'muted']
+export const ROOM_WORDS: readonly RoomWord[] = ['listening', 'hearing', 'thinking', 'working', 'speaking']
 const LINE = /^(\d{1,16}) (listening|hearing|thinking|working|speaking|muted) ([0-8]{24})\r?\n?$/
 
 /** A reading older than this is no reading: the listener has gone. */
@@ -43,13 +45,12 @@ export function parseLevels(text: unknown, now: number): MicFrame | null {
   return { stamp, word: m[2] as MicWord, digits: m[3]! }
 }
 
-export const HUES: Record<MicWord, string> = {
+export const HUES: Record<RoomWord, string> = {
   listening: '#6f9bd1',
   hearing: '#7ec27e',
   thinking: '#d9b25b',
   working: '#e09a5b',
   speaking: '#b490e0',
-  muted: '#8a8f9c',
 }
 
 const channel = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)
@@ -60,9 +61,10 @@ export function mix(a: string, b: string, k: number): string {
 }
 
 /** The word's colour at a step of the change from the word before it. */
-export const colorAt = (from: MicWord, to: MicWord, step: number): string => mix(HUES[from], HUES[to], step / EASE_STEPS)
+export const colorAt = (from: RoomWord, to: RoomWord, step: number): string => mix(HUES[from], HUES[to], step / EASE_STEPS)
 
-export const labelOf = (word: MicWord): string => `mic: ${word}`
+/** The state in words. A muted mic is said beside what the room does, which its mute does not change (GRIM-878). */
+export const labelOf = (room: RoomWord, isMuted: boolean): string => `mic: ${isMuted ? 'muted · ' : ''}${room}`
 /** What the button says, and the one word a click writes. */
 export const toggleFor = (word: MicWord): { label: string; command: 'mute' | 'unmute' } =>
   word === 'muted' ? { label: 'Unmute mic', command: 'unmute' } : { label: 'Mute mic', command: 'mute' }
@@ -148,12 +150,12 @@ export function parseSpeakers(text: unknown, now: number): string[] {
   return []
 }
 
-/** That file's word for joined devices, there while this computer's mic is muted; undefined with none, or with an older listener (incantation C55). */
-export function parseRoomWord(text: unknown, now: number): MicWord | undefined {
+/** That file's word for what the room does, there while this computer's mic is muted; undefined with none, or with an older listener (incantation C55). */
+export function parseRoomWord(text: unknown, now: number): RoomWord | undefined {
   try {
     const { stamp, room } = JSON.parse(String(text)) as { stamp?: unknown; room?: unknown }
     const isFresh = typeof stamp === 'number' && Math.abs(now - stamp) <= FRESH_MS
-    return isFresh ? WORDS.find(word => word === room) : undefined
+    return isFresh ? ROOM_WORDS.find(word => word === room) : undefined
   } catch {
     return undefined
   }
@@ -297,10 +299,9 @@ const UP = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█', '█']
 const DOWN = ['▔', '▔', '▀', '▀', '▀', '█', '█', '█', '█']
 /** The terminal's wave: two mirrored rows of blocks meeting at a centre line,
  *  the 24 readings stretched with a cosine blend to `cols` columns, so the rows
- *  are as wide as the terminal (8 to 2000). A muted mic is a flat line. */
-export function fullWidth(digits: string, word: MicWord, cols: number): [string, string] {
+ *  are as wide as the terminal (8 to 2000). */
+export function fullWidth(digits: string, cols: number): [string, string] {
   const n = Math.max(8, Math.min(2000, Math.trunc(cols) || 80))
-  if (word === 'muted') return ['▁'.repeat(n), '▔'.repeat(n)]
   const d = [...digits].map(c => Number(c) || 0)
   const m = d.length || 1
   const s = Array.from({ length: n }, (_, i) => {

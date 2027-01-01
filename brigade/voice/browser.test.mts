@@ -2587,7 +2587,7 @@ test('incantation C62: the Brigade page answers voice_setup, in the Browser pane
 });
 
 // Holds incantation C55.
-test('while this computer is muted, a joined device gets the room\'s word and the PC\'s page still says muted', async () => {
+test('while this computer is muted, a joined device gets the room\'s word, and the PC\'s page gets it beside its own mute', async () => {
   const { service, mod, signIn, run, on } = await serve();
   await mod({ open: { session: CHAT } });
   const { call } = await signIn();
@@ -2597,7 +2597,8 @@ test('while this computer is muted, a joined device gets the room\'s word and th
   for (const room of ['hearing', 'speaking', 'working', 'thinking', 'listening']) {
     writeFileSync(join(run, 'speakers'), JSON.stringify({ stamp: Date.now(), tags: [], room }));
     assert.equal(await device(), room);
-    assert.equal((await call('voice_view')).data.mic.word, 'muted');
+    const own = (await call('voice_view')).data.mic;
+    assert.deepEqual([own.word, own.room], ['muted', room]);
   }
 });
 
