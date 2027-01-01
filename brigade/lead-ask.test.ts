@@ -114,7 +114,7 @@ describe('Make lead in the chat', () => {
   test('a press runs head-chef once with the words it came with, and the service hears that the chat leads', async ($, on) => {
     const w = world($, on)
     const band = await chat($, w)
-    expect(w.here).toEqual([{ session: ME, canLead: true }])
+    expect(w.here).toEqual([{ session: ME, canLead: true, canTell: true }])
     await press(w, { lead: true, args: LINE })
     w.files.delete(BELL)
     await pass(w, 6000)
@@ -182,7 +182,7 @@ describe('Make lead in the chat', () => {
     w.service = new Promise(done => (answers = done))
     await press(w)
     await pass(w, 40_000)
-    expect(w.here.slice(told)).toEqual([{ session: ME, canLead: true, asks: true }])
+    expect(w.here.slice(told)).toEqual([{ session: ME, canLead: true, canTell: true, asks: true }])
     expect(w.ran).toEqual([])
     w.service = undefined
     answers()

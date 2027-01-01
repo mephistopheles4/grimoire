@@ -57,19 +57,9 @@
 .ahead { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .ahead li { display: grid; grid-template-columns: 9ch minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 
-/* The parts of a download, each on its own row with its own state. */
-.parts { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r); }
-.parts > li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; column-gap: 9px; min-height: 40px; padding: 7px 12px; }
-.parts > li + li { border-top: 1px solid var(--line); }
-.parts .name { font-weight: 500; }
+/* The parts of a download, as the list in page.css, each with its size. */
 .parts .size { color: var(--soft); font-size: 12px; text-align: right; white-space: nowrap; }
-.parts .state-done { color: var(--good); }
-.parts .state-bad { color: var(--bad); }
-.parts li.failed { background: var(--bad-bg); }
 .parts li.failed .why { grid-column: 2 / 4; margin-top: 4px; font-size: 12px; }
-.spin { width: 14px; height: 14px; border: 1.5px solid var(--line); border-top-color: var(--text); border-radius: 50%; animation: spin 900ms linear infinite; }
-@keyframes spin { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) { .spin { animation: none; border-top-color: var(--soft); } }
 /* A bar that measures something real: bytes on disk. It has no decoration of its own. It is a native
    progress, whose value is an attribute, because the page's policy allows no inline style. */
 .bytes-bar { appearance: none; display: block; width: 100%; height: 4px; border: 0; border-radius: 2px; background: var(--line); color: var(--text); overflow: hidden; }

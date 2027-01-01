@@ -140,7 +140,7 @@ test('the chats that are in the room are read, and a file that is absent, old or
 const CHAT = '0b8f2c1e-0000-4000-8000-000000000001';
 
 test('a request to start voice names its chat, and holds for ten seconds', () => {
-  assert.equal(askStart(CHAT, home, NOW), true);
+  assert.equal(askStart(CHAT, home, NOW), NOW);
   const text = readFileSync(join(run, 'start'), 'utf8');
   assert.deepEqual(parseStart(text, NOW + 10_000), { stamp: NOW, chat: CHAT });
   assert.equal(parseStart(text, NOW + 10_001), null);
@@ -149,7 +149,7 @@ test('a request to start voice names its chat, and holds for ten seconds', () =>
 
 test('without the run folder no start is asked for, and no folder is made', () => {
   rmSync(join(home, '.grimoire'), { recursive: true });
-  assert.equal(askStart(CHAT, home, NOW), false);
+  assert.equal(askStart(CHAT, home, NOW), undefined);
   assert.deepEqual(readdirSync(home), []);
 });
 

@@ -260,7 +260,7 @@ const STATES: State[] = [
   [{ state: 'guard', guard: GUARD }, typed => `Voice can’t start yet${GUARD}Do the install in a terminal, not in this chat. Incantation’s README has the commands. Then type ${typed} here again.`],
   [{ state: 'guard', guard: 'guard: the check took too long. See README step 1.' }, typed => `Voice can’t start yetguard: the check took too long. See README step 1.See Incantation’s README, step 1. Then type ${typed} here again.`],
   [{ state: 'elsewhere' }, () => 'Voice is on in another chat or app. Stop it there first.Say “that’s all” to it, or press Stop voice if it has a page like this one. If its mic is muted, unmute it there before you speak.Check again'],
-  [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.RemoteWisp settingsStop voice'],
+  [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.RemoteWisp settingsStop voiceOpening the mic. NowLoading the voice. Still to come'],
   ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map((word): State => [on({ mic: mic(word) }), () => `${word[0].toUpperCase()}${word.slice(1)}The mic is openMute the micMute the voiceOpen in your browserRemoteWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`]),
   ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map((room): State => [on({ mic: { ...mic('muted'), room } }), () => `${room[0].toUpperCase()}${room.slice(1)}The mic is mutedUnmute the micMute the voiceOpen in your browserRemoteWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`]),
   [on({ mic: mic('muted', 'muted') }), () => `ListeningThe mic is muted. The voice is mutedUnmute the micUnmute the voiceOpen in your browserRemoteWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`],
@@ -662,6 +662,117 @@ async function openInBrowser(view: any, options: Partial<Parameters<typeof openD
   return { ...opened, server };
 }
 const listening = (more = {}) => on({ heard: '', ...more });
+
+// --- the steps of a start (incantation C199, C200) ---
+
+const startAt = (step: string, more = {}) => ({ state: 'ready', start: { step, at: 1, ...more } });
+const NOT_OPEN = 'Starting voiceThe mic is not open yet.';
+const SILENT_CHAT = 'The chat did not answer. Its window may be closed, or the computer asleep. Open the chat on the computer, then start again.';
+/** What stands in the rows, a start from a press. */
+const stepsOf = (root: any) => (root.querySelector('.start-steps')?.querySelectorAll('li') ?? []).map((one: any) => one.textContent);
+
+// Holds incantation C199.
+test('GRIM-877: after a press the page shows each step of the start in place of the button, and says each once', async () => {
+  const { app, server, press, passed, seen, root, page } = await openInBrowser({ state: 'ready' });
+  const live = page.getElementById('live');
+  const said: string[] = [];
+  const shows = async (view: object) => {
+    live.textContent = '';
+    server.view = view;
+    await passed(600);
+    if (live.textContent) said.push(live.textContent);
+  };
+  await passed(520);
+  app.tools.voice_start = () => {
+    server.view = startAt('asked');
+    return { data: {} };
+  };
+  await press('Start listening');
+  assert.match(seen(), new RegExp(`^${NOT_OPEN}Reaching the chat\\. NowGetting the chat ready\\. Still to comeOpening the mic\\. Still to comeLoading the voice\\. Still to come`));
+  assert.doesNotMatch(seen(), /Start listening|was asked/);
+  await passed(60);
+  assert.equal(live.textContent, 'Reaching the chat');
+  await shows(startAt('busy'));
+  assert.deepEqual(stepsOf(root).slice(0, 2), ['Reaching the chat. Done', 'Getting the chat ready. NowThe chat is busy with other work. It starts voice when that is done.']);
+  await shows(startAt('busy'));
+  await shows(startAt('taken'));
+  assert.equal(stepsOf(root)[1], 'Getting the chat ready. Now');
+  await shows(startAt('asking'));
+  assert.equal(stepsOf(root)[1], 'Getting the chat ready. NowThe chat asks for an OK. Answer it in the chat.');
+  await shows(startAt('taken'));
+  await shows(startAt('starting'));
+  assert.deepEqual(stepsOf(root), ['Reaching the chat. Done', 'Getting the chat ready. Done', 'Opening the mic. Now', 'Loading the voice. Still to come']);
+  await shows(listening({ starting: true }));
+  assert.deepEqual(stepsOf(root), ['Reaching the chat. Done', 'Getting the chat ready. Done', 'Opening the mic. Done', 'Loading the voice. Now']);
+  assert.match(seen(), /^Voice is startingThe mic is open/);
+  await shows(listening({ starting: true }));
+  await shows(listening());
+  assert.deepEqual(stepsOf(root), []);
+  assert.deepEqual(said, ['The chat is busy with other work. It starts voice when that is done.', 'Getting the chat ready', 'The chat asks for an OK. Answer it in the chat.', 'Opening the mic', 'Loading the voice']);
+});
+
+// Holds incantation C199.
+test('GRIM-877: a start that ended says why at the step it reached, and Start listening asks again', async () => {
+  const ends = [
+    ['silent', {}, 'Voice did not start', 0, SILENT_CHAT],
+    ['failed', {}, 'Voice did not start', 1, 'The chat did not start voice. Look in the chat for the reason, then start again.'],
+    ['failed', { isOpening: true }, 'Voice did not start', 2, 'The chat did not start voice. Look in the chat for the reason, then start again.'],
+    ['lost', {}, 'Voice may still start', 1, 'The chat’s connection was lost. Voice may still start, and this page will show it.'],
+  ] as const;
+  for (const [step, more, title, at, why] of ends) {
+    const { server, app, seen, root, page, passed, press, callsOf } = await openInBrowser(startAt(step, more));
+    await passed(600);
+    assert.equal(page.getElementById('live').textContent, why, `${step} is said`);
+    assert.ok(seen().startsWith(`${title}The mic is not open.`), step);
+    assert.ok(stepsOf(root)[at].endsWith(`. Stopped here${why}`), `${step}: ${stepsOf(root)[at]}`);
+    app.tools.voice_start = () => {
+      server.view = { ...startAt('asked'), start: { step: 'asked', at: 2 } };
+      return { data: {} };
+    };
+    await press('Start listening');
+    assert.equal(callsOf('voice_start').length, 1);
+    assert.ok(seen().startsWith(NOT_OPEN));
+  }
+});
+
+// Holds incantation C199.
+test('GRIM-877: another page hears of a press by its open call, and of a chat that answers late', async () => {
+  const { server, seen, passed, root } = await openInBrowser({ state: 'ready' });
+  const hears = async (view: object) => {
+    server.view = view;
+    server.waiting.shift()!({ data: { isOn: false, isStarting: true } });
+    await settle();
+  };
+  await server.hear(false);
+  await passed(1100);
+  await hears(startAt('silent'));
+  assert.match(seen(), /^Voice did not start/);
+  await passed(1100);
+  await hears(startAt('taken'));
+  assert.ok(seen().startsWith(NOT_OPEN));
+  assert.equal(stepsOf(root)[1], 'Getting the chat ready. Now');
+});
+
+// Holds incantation C199.
+test('GRIM-877: the app offers its chats again while the one pressed for is busy', async () => {
+  const { server, passed, root } = await openApp({ ...appReady([HARBOUR, TIDES]), ...startAt('asked') });
+  await passed(1000);
+  const buttons = () => root.querySelectorAll('.chat-start').length;
+  assert.equal(buttons(), 0);
+  server.view = { ...appReady([HARBOUR, TIDES]), ...startAt('busy') };
+  await passed(600);
+  assert.equal(buttons(), 2);
+});
+
+// Holds incantation C200.
+test('GRIM-877: while the voice loads a page that saw no press shows the last two steps, in every app', async () => {
+  const LOADS = ['Opening the mic. Done', 'Loading the voice. Now'];
+  assert.deepEqual(stepsOf((await openInBrowser(listening({ starting: true }))).root), LOADS);
+  for (const app of ['codex', 'antigravity']) {
+    const opened = await openPage({ state: 'starting', mic: mic(), heard: '', said: [], missed: [], notices: [] }, { app });
+    assert.deepEqual(stepsOf(opened.root), LOADS, app);
+  }
+});
 
 // --- the page as an app that the browser installs (incantation C173) ---
 
@@ -3206,6 +3317,16 @@ test('GRIM-881: Start listening on a phone asks for its mic in that press, and o
     assert.deepEqual([page.mic.asked.length, page.mic.open.size, page.calls('phone_take').length, page.audio.contexts.length], [first + 1, 1, 1, 1], 'in the sound made in the press');
     assert.match(page.seen(), /The mic is open/);
   }
+});
+
+// Holds incantation C199, C200.
+test('GRIM-877: a phone shows the steps too, and while the voice loads with its own mic off says to press the mic button', async () => {
+  const { page, shows } = await startedOnPhone({ data: {} });
+  await shows({ state: 'ready', start: { step: 'taken', at: 1 } });
+  assert.match(page.seen(), /Starting voiceThe mic is not open yet\.Reaching the chat\. DoneGetting the chat ready\. Now/);
+  await shows({ ...voiceOn(), starting: true });
+  assert.match(page.seen(), /To talk from this phone, press its mic button\./);
+  assert.match(page.seen(), /Opening the mic\. DoneLoading the voice\. Now/);
 });
 
 // Holds incantation C197.

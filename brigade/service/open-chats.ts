@@ -9,9 +9,11 @@ export type OpenChat = {
   who: Caller
   /** Its mod said that it can make this chat a lead. An older mod says nothing of it. */
   canLead: boolean
+  /** Its mod tells how far a press on Start listening has got. An older mod does not. */
+  canTell: boolean
 }
 export type OpenChats = {
-  note(who: Caller, chat: string, canLead?: boolean): void
+  note(who: Caller, chat: string, can?: { canLead?: boolean; canTell?: boolean }): void
   on(connection: string): OpenChat | undefined
   /** One for each connection. Two windows can hold the same chat. */
   all(): OpenChat[]
@@ -26,9 +28,9 @@ export function openOpenChats(): OpenChats {
   const changed = () => listeners.forEach(heard => heard())
 
   return {
-    note(who, chat, canLead = false) {
+    note(who, chat, { canLead = false, canTell = false } = {}) {
       const was = chats.get(who.connection)
-      chats.set(who.connection, { chat, who, canLead: canLead || was?.canLead === true })
+      chats.set(who.connection, { chat, who, canLead: canLead || was?.canLead === true, canTell: canTell || was?.canTell === true })
       if (was?.chat !== chat) changed()
     },
     on: connection => chats.get(connection),
