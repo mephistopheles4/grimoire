@@ -562,10 +562,14 @@ function loadPage({ flags = [], seed, source = example, tweak }: { flags?: strin
   };
   if (seed) Interview.save(store, D.draft, D.kinds, D.hashes, seed);
   const { doc, clock, fire } = standIn();
+  const widthActs = new Set<() => void>();
+  let isNarrow = false;
   const sandbox: Record<string, unknown> = {
     document: doc,
     localStorage: store,
-    matchMedia: (q: string) => ({ matches: typeof q === 'string' && q.includes('reduced-motion'), addEventListener() {}, removeEventListener() {} }),
+    matchMedia: (q: string) => (q.includes('max-width')
+      ? { get matches() { return isNarrow; }, addEventListener: (_: string, act: () => void) => { widthActs.add(act); }, removeEventListener: (_: string, act: () => void) => { widthActs.delete(act); } }
+      : { matches: q.includes('reduced-motion'), addEventListener() {}, removeEventListener() {} }),
     navigator: {},
     innerHeight: 800,
     addEventListener() {},
@@ -599,6 +603,8 @@ function loadPage({ flags = [], seed, source = example, tweak }: { flags?: strin
     click: (el: any) => fire(el, 'click'),
     /** A press as a pointer makes it: focus, then click. */
     press: (el: any) => { el.focus(); fire(el, 'click'); },
+    /** Makes the window a phone's width, or a desktop's. */
+    setNarrow: (is: boolean) => { isNarrow = is; for (const act of [...widthActs]) act(); },
     type: (el: any, value: unknown) => { el.value = value; fire(el, 'input'); },
     fire,
   };
@@ -1175,6 +1181,23 @@ test('schedule.text shows live character count and live scheduleTextFault warnin
   page.click(page.key('md-tab:sched-start:text:preview'));
   const fb = preview.querySelector('pre.md-fallback');
   assert.ok(fb && fb.textContent === badTable, 'pathological input falls back to <pre class="md-fallback">');
+});
+
+test('GRIM-816: on a phone the Expand dialog shows one pane, its tabs swap the two, and a wider window shows both', () => {
+  const page = loadPage({ source: scheduled() });
+  page.setNarrow(true);
+  page.click(page.key('mode'));
+  page.click(page.key('md-expand:sched-start:text'));
+  const shown = () => ['write', 'preview'].filter(name => !page.doc.documentElement.querySelector(`.md-dialog-pane--${name}`).hidden);
+  assert.deepEqual([shown(), page.doc.activeElement.pageKey], [['preview'], 'md-dialog-head']);
+  page.click(page.key('md-dialog-tab:write'));
+  assert.deepEqual(shown(), ['write']);
+  page.setNarrow(false);
+  assert.deepEqual(shown(), ['write', 'preview']);
+  page.setNarrow(true);
+  assert.deepEqual(shown(), ['write']);
+  page.click(page.key('md-dialog-tab:preview'));
+  assert.deepEqual(shown(), ['preview']);
 });
 
 test('Expand dialog edits stay live in sync with the inline field and Escape closes back to Expand', () => {

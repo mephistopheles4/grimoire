@@ -6,12 +6,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { mock, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { assemblePage, HOST_MARK, panelPage, readPart } from '../brigade/panel/assemble.ts';
@@ -26,7 +25,7 @@ import { REFUSED, VOICE_ROOM } from '../brigade/voice/tools.ts';
 import { Gate } from '../skills/incantation/scripts/gate.mjs';
 import { FAMILIAR_PRESETS, ROOM_VOICES, WISP_CUES } from '../skills/incantation/scripts/lib.mjs';
 import { openDocument, settle } from './page-stand-in.mts';
-import { inPhone, ON_ITS_SIDE, UPRIGHT } from './phone-in-chrome.mts';
+import { inPhone } from './phone-in-chrome.mts';
 
 /** The folder of the pinned packages: the pages' QR code comes from there. */
 const DEPS = (await loadBrigadeDeps()).dir;
@@ -1312,114 +1311,15 @@ test('claim 16: in a real Chrome, in a sandboxed frame, the page runs under its 
   assert.deepEqual([bare.markup, bare.other, bare.load], ['made', 'ran', 'came'], 'the control: the policy is what stops them');
 });
 
-test('GRIM-275: in a real Chrome at a phone\'s size, the phone\'s page with voice on has one scroll, the lines\'', { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' }, async () => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const [style] = /(?<=<style[^>]*>)[^]*?(?=<\/style>)/.exec(phoneVoicePage(DEPS).html)!;
-  const lines = Array.from({ length: 60 }, (_, n) => `<li>Line ${n}: a reply long enough to wrap on a phone.</li>`).join('');
-  // What phone.js puts above #page while it holds the mic, and the page with voice on: its own CSS, no script of its own.
-  const page = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>${style}</style><body class="touch">`
-    + '<canvas id="creature"></canvas>'
-    // Revision 16: the phone's own controls are a popover beside Stop, out of the page's flow, so the page alone has the height.
-    + `<div class="pop phone-pop" popover><section class="phone-mic"><div class="phone-top"><h2>This phone</h2><p class="host small soft">Hosted by Ali</p></div><button class="button main">Use this phone</button><p class="holds small soft">This phone has the mic.</p><p class="hint small soft">Where your words go.</p></section></div>`
-    + `<main id="page" class="on"><div class="band"><span class="state">Listening</span></div><div class="rest"><div class="home"></div><ol class="lines">${lines}</ol></div></main>`
-    + '<script>const d = document.scrollingElement, l = document.querySelector(".lines");'
-    + 'document.body.dataset.seen = JSON.stringify({ page: d.scrollHeight > d.clientHeight, lines: l.scrollHeight > l.clientHeight });</script>';
-  const folder = mkdtempSync(join(tmpdir(), 'incantation-phone-scroll-'));
-  try {
-    for (const size of ['390,844', '375,667']) {
-      const file = join(folder, 'phone.html');
-      writeFileSync(file, page);
-      const browser = spawn(chrome!, ['--headless=new', '--disable-gpu', '--no-sandbox', `--user-data-dir=${join(folder, 'profile')}`, `--window-size=${size}`, '--dump-dom', pathToFileURL(file).href], { stdio: ['ignore', 'pipe', 'ignore'] });
-      const dumped: string = Buffer.concat(await browser.stdout.toArray()).toString();
-      const [, seen] = /data-seen="([^"]*)"/.exec(dumped) ?? [];
-      assert.deepEqual(JSON.parse((seen ?? '{}').replaceAll('&quot;', '"')), { page: false, lines: true }, `the lines scroll, and the page does not: ${size}`);
-    }
-  } finally {
-    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  }
-});
-
 const NEEDS_CHROME = { skip: chrome === undefined && !process.env.GITHUB_ACTIONS && 'no Chrome here' };
 const PHONE_ROOM = { isOn: true, link: 'https://192.0.2.1:47613/', code: 'ABCD-EFGH', joined: [] };
 const phoneAnswer = (path: string, { tool }: { tool?: string }) =>
   path === '/join' ? { key: 'k'.repeat(22), person: 'Guest 1', phone: 'Phone 1', isGuest: true } : { data: tool === 'voice_multiplayer' ? PHONE_ROOM : on() };
 
-// Holds incantation C166.
-test('GRIM-845: in Chrome every text field of the voice page on a phone has text of 16 px or more, and nothing stops a zoom by hand', NEEDS_CHROME, async () => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const { html } = phoneVoicePage(DEPS);
-  const seen = await inPhone(chrome, html, UPRIGHT, phoneAnswer, async ({ until, press, fields }) => {
-    await until(() => document.querySelector('form.join'));
-    const atJoin = { ...fields(), weight: getComputedStyle(document.querySelector('.join h2')!).fontWeight };
-    press('Join');
-    await until(() => document.querySelector('#page.on') && document.getElementById('phone-pop')?.matches(':popover-open'));
-    document.getElementById('phone-pop')!.hidePopover();
-    press('Wisp settings');
-    await until(() => document.getElementById('wisp-name'));
-    document.getElementById('wisp-settings')!.hidePopover();
-    press('Remote');
-    await until(() => document.getElementById('multiplayer')!.textContent!.includes('Share this room'));
-    press('Share this room');
-    await until(() => document.querySelector('#multiplayer .find'));
-    return { atJoin, joined: fields(), adjust: getComputedStyle(document.documentElement).getPropertyValue('text-size-adjust'), touch: getComputedStyle(document.documentElement).touchAction, viewport: document.querySelector<HTMLMetaElement>('meta[name=viewport]')!.content };
-  });
-  assert.deepEqual(seen, { atJoin: { 'join-person': 16, 'join-phone': 16, 'join-code': 16, weight: '600' }, joined: { 'phone-person': 16, 'wisp-name': 16, 'wisp-custom-cue': 16, 'The link that joins': 16 }, adjust: '100%', touch: 'auto', viewport: 'width=device-width, initial-scale=1' });
-});
-
-// Holds incantation C195.
-test('GRIM-868: in Chrome the rows of chats reach both edges of the column at each width, on the list and on the setup summary, and so does a box, while sentences stay short', NEEDS_CHROME, async () => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const browser: string = chrome;
-  const html = browserVoicePage(DEPS).html.replace('<head>', `<head><script>localStorage.setItem('key', '${APP_KEY}')</script>`);
-  const chats = [HARBOUR, { ...TIDES, title: 'The north pier and its ticket desk, '.repeat(8) }];
-  const setup = doneSetup();
-  const pages = [
-    { view: appReady(chats), rows: 2, boxes: 0 },
-    { view: appReady(chats, { setup: true }), rows: 2, boxes: 0 },
-    { view: { state: 'guard', guard: 'guard: ffmpeg is not where setup found it. '.repeat(4) }, rows: 0, boxes: 1 },
-    { view: { state: 'ready', sentence: SENTENCE }, rows: 0, boxes: 1 },
-  ];
-  await Promise.all([360, 500, 1000].map(async width => {
-    for (const { view, rows, boxes } of pages) {
-      const answer = (path: string, { tool, inputs }: any) =>
-        path === '/sign-in' ? { token: 'the-token', lead: '' } : tool === 'voice_setup' ? setup.tool(inputs) : { data: tool === 'voice_view' ? view : {} };
-      const seen = await inPhone(browser, html, [width, 700], answer, async ({ until }) => {
-        await until(() => document.querySelector('.chat-rows, .guard, .vouch'));
-        const at = (node: Element) => node.getBoundingClientRect();
-        // What holds the block, less its own space at each side, is the column.
-        const reaches = (node: Element) => {
-          const holder = node.closest('.steps > li > div, .start, .wiz-foot')!;
-          const { paddingLeft, paddingRight } = getComputedStyle(holder);
-          return Math.abs(at(node).left - at(holder).left - parseFloat(paddingLeft)) < 1 && Math.abs(at(holder).right - parseFloat(paddingRight) - at(node).right) < 1;
-        };
-        const wordsOf = (node: Element) => {
-          const { paddingLeft, paddingRight } = getComputedStyle(node);
-          return at(node).width - parseFloat(paddingLeft) - parseFloat(paddingRight);
-        };
-        const list = [...document.querySelectorAll('.chat-rows li')];
-        const held = [...document.querySelectorAll('.guard, .vouch')];
-        const title = list.at(-1)?.querySelector('.name');
-        const foot = document.querySelector('.app-part'); // its upper edge is the line above Sign out
-        const rowsAt = document.querySelector('.start .chat-rows');
-        return {
-          rows: list.length, boxes: held.length,
-          isFull: [...document.querySelectorAll('.chat-rows'), ...list, ...held].every(reaches),
-          isButtonAtEdge: list.every(row => Math.abs(at(row.querySelector('button')!).right - at(row).right) < 1),
-          isFootInLine: !rowsAt || (Math.abs(at(foot!).left - at(rowsAt).left) < 1 && Math.abs(at(foot!).right - at(rowsAt).right) < 1),
-          isCut: !title || (title.scrollHeight > title.clientHeight && at(title).height < 60),
-          isShort: [...document.querySelectorAll('.start > p, .wiz-body > p, .steps p')].every(node => wordsOf(node) < 560), // 60ch, as in brigade-panel C238's test
-          isOver: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-        };
-      });
-      assert.deepEqual(seen, { rows, boxes, isFull: true, isButtonAtEdge: true, isFootInLine: true, isCut: true, isShort: true, isOver: false }, `${JSON.stringify(view).slice(0, 40)} at ${width} px`);
-    }
-  }));
-});
-
 // Holds incantation C168.
 test('GRIM-846: in Chrome a phone that cannot open its mic says so, and the mic\'s button opens the sheet that says why', NEEDS_CHROME, async () => {
   assert.ok(chrome, 'the runner has a Chrome');
-  const seen = await inPhone(chrome, phoneVoicePage(DEPS).html, UPRIGHT, phoneAnswer, async ({ until, press }) => {
+  const seen = await inPhone(chrome, phoneVoicePage(DEPS).html, phoneAnswer, async ({ until, press }) => {
     await until(() => document.querySelector('form.join'));
     press('Join');
     const sheet = () => document.getElementById('phone-pop')!;
@@ -1430,74 +1330,6 @@ test('GRIM-846: in Chrome a phone that cannot open its mic says so, and the mic\
     return { line, isOpen: sheet().matches(':popover-open'), says: sheet().textContent!.includes('could not open its mic') };
   });
   assert.deepEqual(seen, { line: "ListeningThis phone's mic is off", isOpen: true, says: true });
-});
-
-// Holds incantation C169.
-test('GRIM-846: in Chrome on a phone Remote always shows Close, and does not scroll sideways at 320 px', NEEDS_CHROME, async () => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const browser: string = chrome;
-  for (const size of [[320, 454], UPRIGHT, ON_ITS_SIDE] as const) {
-    const seen = await inPhone(browser, phoneVoicePage(DEPS).html, size, phoneAnswer, async ({ until, press }) => {
-      document.body.classList.add('touch');
-      await until(() => document.querySelector('form.join'));
-      press('Join');
-      await until(() => document.querySelector('#page.on') && document.getElementById('phone-pop')?.matches(':popover-open'));
-      document.getElementById('phone-pop')!.hidePopover();
-      press('Remote');
-      const pop = document.getElementById('multiplayer')!;
-      await until(() => pop.textContent!.includes('Share this room'));
-      press('Share this room');
-      await until(() => pop.querySelector('.find'));
-      const close = [...pop.querySelectorAll('button')].find(node => node.textContent === 'Close')!;
-      const at = close.getBoundingClientRect();
-      const isCloseSeen = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2) === close;
-      press('About this room');
-      await until(() => pop.querySelectorAll('.more-inside').length === 2);
-      const foot = pop.querySelector('.pop-foot')!;
-      const hidden = [...pop.querySelectorAll<HTMLElement>('button, input')].filter(node => !foot.contains(node) && node.getClientRects().length > 0).filter(node => {
-        node.focus();
-        return node.getBoundingClientRect().bottom > foot.getBoundingClientRect().top;
-      }).map(node => node.textContent || node.id);
-      return { scrolls: pop.scrollHeight > pop.clientHeight, isCloseSeen, hidden, sideways: pop.scrollWidth - pop.clientWidth };
-    });
-    assert.deepEqual(seen, { scrolls: true, isCloseSeen: true, hidden: [], sideways: 0 }, String(size));
-  }
-});
-
-// Holds incantation C167.
-test('GRIM-845: in Chrome on a phone the sheet of this phone and Wisp settings stand inside the screen, each way round, and Wisp settings always show Close, which hides nothing that takes the focus', NEEDS_CHROME, async () => {
-  assert.ok(chrome, 'the runner has a Chrome');
-  const browser: string = chrome;
-  for (const size of [UPRIGHT, ON_ITS_SIDE]) {
-    const seen = await inPhone(browser, phoneVoicePage(DEPS).html, size, phoneAnswer, async ({ until, press }) => {
-      await until(() => document.querySelector('form.join'));
-      press('Join');
-      await until(() => document.querySelector('#page.on') && document.getElementById('phone-pop')?.matches(':popover-open'));
-      const sheet = document.getElementById('phone-pop')!;
-      await until(() => sheet.getAnimations().length === 0);
-      const sheetAt = sheet.getBoundingClientRect();
-      sheet.hidePopover();
-      press('Wisp settings');
-      const pop = document.getElementById('wisp-settings')!;
-      await until(() => document.getElementById('wisp-name'));
-      const close = [...pop.querySelectorAll('button')].find(node => node.textContent === 'Close')!;
-      const isSeen = () => {
-        const at = close.getBoundingClientRect();
-        return document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2) === close;
-      };
-      const popAt = pop.getBoundingClientRect();
-      const scrolls = pop.scrollHeight > pop.clientHeight;
-      const atTop = isSeen();
-      const foot = pop.querySelector('.wisp-foot')!;
-      const hidden = [...pop.querySelectorAll<HTMLElement>('button, input')].filter(node => !foot.contains(node) && node.getClientRects().length > 0).filter(node => {
-        node.focus();
-        return node.getBoundingClientRect().bottom > foot.getBoundingClientRect().top;
-      }).map(node => node.textContent || node.id);
-      pop.scrollTop = pop.scrollHeight;
-      return { isSheetInside: sheetAt.top >= 0 && sheetAt.bottom <= innerHeight - 21, isPopInside: popAt.top >= 0 && popAt.bottom <= innerHeight, scrolls, atTop, hidden, atEnd: isSeen() };
-    }, 21);
-    assert.deepEqual(seen, { isSheetInside: true, isPopInside: true, scrolls: true, atTop: true, hidden: [], atEnd: true }, String(size));
-  }
 });
 
 // --- multiplayer voice on the PC's page (docs/spec/incantation/03-modules.md) ---

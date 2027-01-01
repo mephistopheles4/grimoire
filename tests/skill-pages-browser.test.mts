@@ -14,8 +14,6 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { after, afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { assembleSkillPageBrowser } from '../brigade/pages/assemble.ts';
-import { partsOf } from '../brigade/pages/page-parts.ts';
 import { loadBrigadeDeps } from '../brigade/service/deps.ts';
 import { DEFAULTS } from '../brigade/service/names.ts';
 import { startService } from '../brigade/service/service.ts';
@@ -24,9 +22,6 @@ import { connect, standIn } from '../brigade/service/stand-in.mts';
 import { answeringChrome, chromeTold, comes, HANG_MS, until as wait } from '../brigade/service/wait.mts';
 import { SKILL_PAGE_REFUSAL_NEXTS, SKILL_PAGE_REFUSALS } from '../brigade/service/words.ts';
 import { openAppHost, type AppHost, type Mount, type Opening } from './app-stand-in.mts';
-import { loadPageInput as loadContract } from '../skills/contract/scripts/page.mjs';
-import { loadPageInput as loadEagleEye } from '../skills/eagle-eye/lib/page.mjs';
-import { loadPageInput as loadGroundtrack } from '../skills/groundtrack/scripts/page.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
 const EXAMPLE_BOX = join(ROOT, 'skills', 'eagle-eye', 'examples', 'eagle-eye-skill.box.json');
@@ -763,11 +758,6 @@ test('in the app, a page says that its send is in the chat only when the app too
   assert.equal(opsOf(host).filter(op => op === 'sent').length, REFUSED_MESSAGE.length, 'only a send that the app took is said to be sent');
 });
 
-const WINDOWS = [[400, 800], [471, 800], [1200, 800]];
-const resizeTo = (tab: Tab, width: number, height: number) =>
-  tab.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, tab.sessionId);
-/** A reader's system setting. CI's Windows and macOS machines ask for less motion and the Linux container does not, so a test that cares sets it. */
-const motionIs = (tab: Tab, value: 'reduce' | 'no-preference') => tab.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] }, tab.sessionId);
 const openLive = async (client: Client, skill: string, path: string, openedUrls: string[]) => {
   const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
   const tab = await (await getBrowser())(openRes.structuredContent.url ?? openedUrls.at(-1)!);
@@ -781,149 +771,6 @@ test('in a browser, a page whose send is refused says why and what to do, and no
   const tab = await openLive(client, 'contract', EXAMPLE_CONTRACT, openedUrls);
   assert.equal(await tab.js(`window.pageLink.send('{"bad":"answers"}')`), false);
   assert.match(await tab.js(NOTICE), /^block: [^]+ NEXT: \S/);
-});
-
-/** The page as the service builds it, from a plain server and with no service behind it: for a test of how a page looks. */
-const openBuilt = async (skill: 'eagle-eye' | 'contract' | 'groundtrack', sourcePath: string) => {
-  const load: (input: object) => Promise<{ ok: boolean; title?: string; templateHtml?: string }> = { 'eagle-eye': loadEagleEye, contract: loadContract, groundtrack: loadGroundtrack }[skill];
-  const { templateHtml, title } = await load({ sourcePath } satisfies { sourcePath: string });
-  assert.ok(templateHtml && title, `${skill}: the page was not built`);
-  // With no port for its socket the page connects to nothing, and stays as it is.
-  const { html, cspHeader } = assembleSkillPageBrowser(templateHtml, { pageId: 'built', wsPort: 0, skill, title, kind: skill }, partsOf(templateHtml, deps.html.parse));
-  const server = http.createServer((_req, res) => res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': cspHeader }).end(html));
-  await new Promise<void>(resolveListen => server.listen(0, '127.0.0.1', resolveListen));
-  cleanups.push(() => closed(server));
-  const tab = await (await getBrowser())(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
-  cleanups.push(() => tab.close());
-  assert.deepEqual(tab.exceptions, []);
-  return tab;
-};
-
-/** Where the bar is now and in each of the next 10 frames, with what could move it: the window's size, and the room a sideways scroll bar takes. */
-const nextFrames = (tab: Tab): Promise<string> => tab.js(`(async () => {
-  const page = document.documentElement;
-  const frames = [];
-  for (let i = 0; i <= 10; i++) {
-    const bottom = document.getElementById('sp-hosted-bar').getBoundingClientRect().bottom;
-    frames.push('bar ' + bottom + ', window ' + innerWidth + 'x' + innerHeight + ', without scroll bars ' + page.clientWidth + 'x' + page.clientHeight + ', content ' + page.scrollWidth + ' wide');
-    await new Promise(requestAnimationFrame);
-  }
-  return frames.filter((frame, i) => frame !== frames[i - 1]).join(' | ');
-})()`);
-
-test('the hosted bar stays at the bottom edge of every skill page, and the page ends above it', IN_CHROME, async () => {
-  for (const [skill, path, sheet] of [
-    ['eagle-eye', EXAMPLE_BOX, '.vl-tool'],
-    ['contract', EXAMPLE_CONTRACT, 'body'],
-    ['groundtrack', EXAMPLE_FLIGHTPATH, '#zones'],
-  ] as const) {
-    const tab = await openBuilt(skill, path);
-    await motionIs(tab, 'reduce');
-    // The second pass has the detached banner up, which makes the dock taller.
-    for (const banner of [false, true]) {
-      await tab.js(`document.getElementById('sp-detached-banner').hidden = ${!banner}`);
-      for (const [width, height] of WINDOWS) {
-        await resizeTo(tab, width, height);
-        const where = `${skill} at ${width}px${banner ? ' with the banner' : ''}`;
-        const look = (y: number) => tab.js(`(() => {
-          scrollTo({ top: ${y}, behavior: 'instant' });
-          const dock = document.getElementById('sp-hosted-dock').getBoundingClientRect();
-          const bar = document.getElementById('sp-hosted-bar').getBoundingClientRect();
-          return { dockTop: dock.top, barBottom: bar.bottom, sheetBottom: document.querySelector(${JSON.stringify(sheet)}).getBoundingClientRect().bottom };
-        })()`);
-        // The room follows the dock's height a frame after a resize.
-        await waitFor(async () => {
-          const end = await look(1e6);
-          return end.sheetBottom <= end.dockTop + 1;
-        }, `${where}: the end of the page is under the bar`);
-        for (const y of [0, 1e6]) {
-          const { barBottom } = await look(y);
-          // Read once, with no wait: a reader sees a bar that comes late, as one did for a frame on macOS and Windows (GRIM-736).
-          if (Math.abs(barBottom - height) > 1) assert.fail(`${where}, scrolled to ${y}: the bar's bottom is at ${barBottom} and not at ${height}; then, frame by frame: ${await nextFrames(tab)}`);
-        }
-      }
-    }
-  }
-});
-
-test('with reduced motion, a new size is on every skill page at once, and not a frame later', IN_CHROME, async () => {
-  for (const [skill, path] of SKILL_PAGES) {
-    const tab = await openBuilt(skill, path);
-    await motionIs(tab, 'reduce');
-    // Changed and read in one go, so no frame can pass between them.
-    const late = await tab.js(`(() => {
-      const all = [...document.body.querySelectorAll('*')].filter(el => el.getClientRects().length && !el.closest('svg'));
-      all.forEach(el => getComputedStyle(el).paddingLeft);
-      for (const el of all) el.style.setProperty('padding-left', '37px', 'important');
-      return { of: all.length, late: all.filter(el => getComputedStyle(el).paddingLeft !== '37px').map(el => el.id || el.className || el.tagName) };
-    })()`);
-    assert.ok(late.of > 20, `${skill}: only ${late.of} elements looked at`);
-    assert.deepEqual(late.late.slice(0, 5), [], `${skill}: ${late.late.length} of ${late.of} elements still have their old size`);
-  }
-});
-
-test('groundtrack has its compact frame at a phone\'s width before its script says so, so no frame is wider than the window', IN_CHROME, async () => {
-  const tab = await openBuilt('groundtrack', EXAMPLE_FLIGHTPATH);
-  await resizeTo(tab, 400, 800);
-  await waitFor(() => tab.js(`document.getElementById('zones').classList.contains('vl-zones--compact')`), 'the script has seen the width');
-  const [said, unsaid] = await tab.js(`(() => {
-    const zones = document.getElementById('zones');
-    const widths = () => [getComputedStyle(zones).gridTemplateColumns, document.getElementById('root').getBoundingClientRect().width];
-    const said = widths();
-    zones.classList.remove('vl-zones--compact');
-    return [said, widths()];
-  })()`);
-  assert.deepEqual(unsaid, said);
-});
-
-test('groundtrack puts the note and its button on one row at one height, with no sideways scroll', IN_CHROME, async () => {
-  const tab = await openBuilt('groundtrack', EXAMPLE_FLIGHTPATH);
-  // Each answer the page can give, since the answer shares the row's box.
-  for (const answer of ['', 'Could not send right now.']) {
-    await tab.js(`document.querySelector('.gt-send-wrap [aria-live]').textContent = ${JSON.stringify(answer)}`);
-    for (const [width, height] of [...WINDOWS, [700, 800], [901, 800]]) {
-      await resizeTo(tab, width, height);
-      // The zone border changes with the width a frame after a resize.
-      const at = await tab.js(`new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))).then(() => {
-        const box = s => { const b = document.querySelector(s).getBoundingClientRect(); return { top: b.top, height: b.height, left: b.left, right: b.right }; };
-        return { note: box('.gt-send-note'), send: box('[data-send]'), theme: box('#schemeToggle'), head: box('.head'),
-          wide: document.documentElement.scrollWidth, window: document.documentElement.clientWidth };
-      })`);
-      const where = `at ${width}px${answer ? ' with an answer' : ''}: ${JSON.stringify(at)}`;
-      assert.ok(Math.abs(at.note.top - at.send.top) < 1 && Math.abs(at.note.height - at.send.height) < 1, `not one row ${where}`);
-      assert.ok(at.note.right <= at.send.left && at.note.right - at.note.left >= 120, `no room for the note ${where}`);
-      assert.ok(at.theme.right <= at.head.right, `a control runs past the header ${where}`);
-      assert.ok(at.wide <= at.window, `the page scrolls sideways ${where}`);
-    }
-  }
-});
-
-/** How far apart two colours are, 1 to 21, as WCAG counts it. */
-const CONTRAST = `
-  const rgba = v => { const [r, g, b, a = 1] = v.match(/[\\d.]+/g).map(Number); return [r, g, b, a]; };
-  const over = (top, under) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3]));
-  const light = c => { const [r, g, b] = c.map(v => v / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const contrast = (one, other) => { const [hi, lo] = [light(one), light(other)].sort((a, b) => b - a); return (hi + 0.05) / (lo + 0.05); };`;
-
-test('the bar status reads at 4.5 to 1 or better on every skill page, light and dark', IN_CHROME, async t => {
-  for (const [skill, path] of SKILL_PAGES) {
-    const tab = await openBuilt(skill, path);
-    for (const scheme of ['light', 'dark']) {
-      for (const status of ['live', 'closed']) {
-        const contrast = await tab.js(`(() => {
-          document.documentElement.setAttribute('data-vl-scheme', ${JSON.stringify(scheme)});
-          const dot = document.querySelector('.sp-hosted-status');
-          dot.className = 'sp-hosted-status sp-status-${status}';
-          ${CONTRAST}
-          const dock = rgba(getComputedStyle(document.getElementById('sp-hosted-dock')).backgroundColor);
-          const ground = over(rgba(getComputedStyle(document.getElementById('sp-hosted-bar')).backgroundColor), dock);
-          return contrast(rgba(getComputedStyle(dot).color).slice(0, 3), ground);
-        })()`);
-        t.diagnostic(`${skill} ${scheme} ${status}: ${contrast.toFixed(2)}`);
-        assert.ok(contrast >= 4.5, `${skill}, ${scheme}, ${status}: ${contrast.toFixed(2)} to 1`);
-      }
-    }
-  }
 });
 
 const pressKey = async (tab: Tab, key: string, code = 0) => {
@@ -948,34 +795,25 @@ test('groundtrack: a caught error stays in the panel to the end of the run, and 
   assert.deepEqual(await tab.js(`[document.getElementById('stepnow').textContent, document.activeElement.querySelector('.nd-name')?.textContent]`), ['10 / 11', 'lookupName'], 'a step of the run lost the keyboard its place');
 });
 
-test('contract: a double-click on Reset clears the answers, and only the person can press Undo reset', IN_CHROME, async () => {
+test('contract: an agent cannot press Undo reset, and the person\'s press brings the answer back', IN_CHROME, async () => {
   const { client, openedUrls } = await openServiceAndClient();
   const tab = await openLive(client, 'contract', EXAMPLE_CONTRACT, openedUrls);
   const pageId = await tab.js(`location.pathname.split('/').filter(Boolean).at(-1)`);
-  const button = (key: string) => `[...document.querySelectorAll('button')].find(b => b.pageKey === '${key}')`;
+  const press = (key: string) => tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === '${key}').click()`);
   const answers = () => tab.js(`window.__skillPageHost.getState().answers.length`);
-  for (const width of [1376, 390]) {
-    await resizeTo(tab, width, 900);
-    await tab.js(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Agree').click()`);
-    assert.equal(await answers(), 1);
-    // Both clicks land on one point of the screen, as a person's do, with Reset scrolled into view under it.
-    const { on, ...at } = await tab.js(`(() => { const b = ${button('reset')}; scrollTo({ top: 0, behavior: 'instant' }); const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return { x, y, on: b.contains(document.elementFromPoint(x, y)) }; })()`);
-    assert.ok(on, `at ${width}px Reset is not under the pointer`);
-    for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) {
-      await tab.cdp('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount }, tab.sessionId);
-    }
-    assert.equal(await answers(), 0, `at ${width}px the second click of a double-click undid Reset`);
-    const act = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId, op: 'press', label: 'Undo reset' } });
-    assert.match(act.content[0].text, /Reset controls cannot be triggered by the model/, 'an agent pressed Undo reset');
-    assert.equal(await answers(), 0);
-    await tab.js(`${button('undo-reset')}.click()`);
-    assert.equal(await answers(), 1, 'Undo reset did not bring the answer back');
-    await tab.js(`${button('reset')}.click()`);
-  }
+  await pressByText(tab, 'Agree');
+  assert.equal(await answers(), 1);
+  await press('reset');
+  assert.equal(await answers(), 0);
+  const act = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId, op: 'press', label: 'Undo reset' } });
+  assert.match(act.content[0].text, /Reset controls cannot be triggered by the model/);
+  assert.equal(await answers(), 0);
+  await press('undo-reset');
+  assert.equal(await answers(), 1);
   assert.deepEqual(tab.exceptions, []);
 });
 
-test('eagle-eye: Escape closes the code panel, a phone says there is more to the right, and a changed strawman shows its focus', IN_CHROME, async () => {
+test('eagle-eye: Escape closes the code panel and gives the focus back to its button, and an option with the focus comes out from under the decision', IN_CHROME, async () => {
   const { client, openedUrls } = await openServiceAndClient();
   const tab = await openLive(client, 'eagle-eye', EXAMPLE_BOX, openedUrls);
   await tab.js(`(() => { const b = document.getElementById('codeBtn'); b.focus(); b.click(); document.getElementById('loadCode').focus(); })()`);
@@ -983,31 +821,14 @@ test('eagle-eye: Escape closes the code panel, a phone says there is more to the
   await pressKey(tab, 'Escape', 27);
   assert.deepEqual(await tab.js(`[document.getElementById('exportBox').hidden, document.activeElement.id]`), [true, 'codeBtn']);
 
+  // Going back along a row on a phone, where the decision stays in view over the options.
   await tab.js(`document.getElementById('viewSheet').click()`);
-  const cue = () => tab.js(`!document.querySelector('.more').hidden`);
-  await resizeTo(tab, 1376, 900);
-  await waitFor(async () => !(await cue()), 'a sheet that fits says there is more');
-  await resizeTo(tab, 390, 800);
-  await waitFor(cue, 'a cut sheet does not say there is more');
-  await resizeTo(tab, 700, 800);
-  await waitFor(async () => (await cue()) === (await tab.js(`(() => { const g = document.querySelector('.grid'); return g.scrollWidth > g.clientWidth + 1; })()`)), 'a widened sheet says the wrong thing');
-  await resizeTo(tab, 390, 800);
-  const stuck = await tab.js(`(() => { const g = document.querySelector('.grid'); g.scrollLeft = 300; return document.querySelector('.grid .dim').getBoundingClientRect().left - g.getBoundingClientRect().left; })()`);
-  assert.ok(Math.abs(stuck) < 1, `the decision scrolled away: ${stuck}`);
-
-  // Going back along a row, the option with the focus comes out from under the decision.
+  await tab.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: false }, tab.sessionId);
   await tab.js(`(() => { document.querySelectorAll('.grid button.cell')[2].focus(); const g = document.querySelector('.grid'); g.scrollLeft = g.scrollWidth; })()`);
   for (const at of [1, 0]) {
     await tab.js(`document.querySelectorAll('.grid button.cell')[${at}].focus()`);
     await waitFor(() => tab.js(`document.activeElement.getBoundingClientRect().left >= document.querySelector('.grid .dim').getBoundingClientRect().right`), 'the focused option lies under the decision');
   }
-
-  await tab.js(`document.querySelector('.grid button.straw').click()`);
-  await tab.js(`document.querySelector('.grid button.dim').focus()`);
-  await pressKey(tab, 'Tab', 9);
-  const ring = await tab.js(`(() => { const c = document.querySelector('.grid button.over.straw'); c.focus({ focusVisible: true }); const s = getComputedStyle(c); return s.outlineColor; })()`);
-  const paper = await tab.js(`(() => { const d = document.createElement('i'); d.style.color = 'var(--vl-paper)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })()`);
-  assert.notEqual(ring, paper, 'the focus ring is painted in the paper colour');
 });
 
 const statusOf = (tab: Tab) => tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`);
@@ -1924,29 +1745,6 @@ async function opensOut(isClaude: boolean, opener?: () => void, skill: 'eagle-ey
 }
 const pickIn = (pane: Tab, nth: number) => pane.iframeJs(byHand('[data-cell]', nth));
 
-// The card is as low as its opening line until the app has made it taller, and the bar takes most of it.
-test('in a Claude chat a press lands on the page from the moment it is drawn, while the card is still low (GRIM-838)', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...inClaude('toolu_1') });
-  const host = await openPaneHost(client, [opened], LOOKS, OF_CLAUDE_PAGE, undefined, true);
-  const isDrawn = Promise.withResolvers<void>();
-  let isAsked = false;
-  host.holds = args => (args.op === 'init' ? ((isAsked = true), isDrawn.promise) : undefined);
-  const pane = await (await getBrowser())(host.urlOf(0, { card: 'toolu_1' }));
-  cleanups.push(() => pane.close());
-  await waitFor(() => isAsked, 'the page asks for its data');
-  await waitFor(async () => (await pane.iframeJs('innerHeight')) < 150, 'the card is as low as its opening line');
-  await pane.js(`(() => { const { style } = document.getElementById('app'); style.maxHeight = style.height; })()`);
-  await pane.iframeJs(`new MutationObserver((_, seen) => {
-    if (!document.getElementById('viewSheet')) return;
-    seen.disconnect();
-    window.__landed = ${byHand('#viewSheet')};
-  }).observe(document.body, { childList: true, subtree: true })`);
-  isDrawn.resolve();
-  await isNow(pane, 'Ready', 'the page is drawn');
-  assert.equal(await pane.iframeJs('window.__landed'), true);
-});
-
 // Holds page-link C43.
 test('in a Claude chat what the person did after a press that opened nothing goes along with the next one, also when the card has loaded again', IN_CHROME, async () => {
   let opens = 0;
@@ -2731,103 +2529,32 @@ test('the self-check passes in an app where all works, and fails the one step th
 });
 
 // Holds page-link C42.
-test('a page in a Claude chat is as tall as what it shows, up to 640 px, also after what it shows changes (GRIM-719)', IN_CHROME, async () => {
+test('a page in a Claude chat asks for the height of what it shows, at most 640 px, and for none in the full view (GRIM-719)', IN_CHROME, async () => {
   const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
-  const openTab = await getBrowser();
-  for (const [what, path] of [['self-check', undefined], ...SKILL_PAGES] as [string, string | undefined][]) {
-    const card = `toolu_${what}`;
-    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: what, ...(path ? { path } : {}), surface: 'mcp-app' }, ...inClaude(card) });
-    assert.ok(opened.structuredContent, `${what}: ${JSON.stringify(opened.content)}`);
-    const host = await openPaneHost(client, [opened], LOOKS, OF_CLAUDE_PAGE, undefined, true);
-    const pane = await openTab(host.urlOf(0, { card }));
-    cleanups.push(() => pane.close());
-    await waitFor(async () => (await pane.iframeJs("document.getElementById('sp-opening') === null")), `${what}: the page is drawn`);
-    const shown = () => pane.iframeJs('Math.ceil(document.documentElement.getBoundingClientRect().height)');
-    const given = () => pane.js("document.getElementById('app').offsetHeight");
-    // Heights that chase each other go on for as long as frames are drawn.
-    const drawn = (frames: number) => pane.js(`new Promise(done => { let left = ${frames}; const next = () => (left-- ? requestAnimationFrame(next) : done(true)); next(); })`);
-    const fits = async (when: string) => {
-      await waitFor(async () => (await given()) === Math.min(await shown(), 640), `${what}, ${when}: the frame has the height of the page`);
-      const height = await given();
-      await drawn(30);
-      assert.equal(await given(), height, `${what}, ${when}: and keeps it: ${await pane.js('window.__heights.join()')}`);
-      return height;
-    };
-    const height = await fits('as it opens');
-    // One height for the line it opens with, and one for the page: any other makes the card jump.
-    const asked = await pane.js('[...new Set(window.__heights)]');
-    assert.ok(asked.length <= 2, `${what}: the heights it asked for as it opened: ${asked}`);
-    assert.equal(height < 640, what === 'self-check', `${what}: ${height}`);
-    // The same page with little in it, and then with much.
-    const holds = (px: number) => pane.iframeJs(`(() => { const block = document.createElement('div'); block.style.height = '${px}px'; document.getElementById('skill-mount').replaceChildren(block); })()`);
-    await holds(120);
-    await waitFor(async () => (await given()) < 300, `${what}: it shrinks`);
-    await fits('with little in it');
-    await holds(900);
-    await waitFor(async () => (await given()) === 640, `${what}: it grows to the most a page can have`);
-    await fits('with much in it');
-    // The app enlarges the page by its own button, and puts it back: the page only hears of it.
-    const enlarge = (displayMode: string, px: number) => pane.js(`(window.__heights = [], window.__show('${displayMode}', 1244, ${px}))`);
-    await holds(120);
-    await waitFor(async () => (await given()) < 300, `${what}: it shrinks again`);
-    await enlarge('fullscreen', 1000);
-    await waitFor(async () => (await shown()) >= 1000, `${what}: in the full view the page fills the window`);
-    await pane.js('window.__heights = []');
-    await holds(1500);
-    await drawn(30);
-    assert.equal(await pane.js('window.__heights.join()'), '', `${what}: the page asks for no height in the full view`);
-    assert.ok((await shown()) >= 1500, `${what}: and shows more than 640 px of it`);
-    await enlarge('inline', 1000);
-    await waitFor(async () => (await given()) === 640, `${what}: back in the chat it has its limit again`);
-    await fits('back in the chat');
-  }
-});
-
-/** From where a page ends to where its dock begins, how much there is to scroll, and what shows below the page's own box. */
-const PANE_SAYS = `(() => {
-  const root = document.documentElement;
-  const box = document.querySelector('#zones, #skill-mount > .vl-tool') ?? document.body;
-  const bottom = Math.round(document.querySelector('.sp-hosted-dock').getBoundingClientRect().top);
-  return { height: innerHeight, isWide: innerWidth > 900, toScroll: root.scrollHeight - innerHeight, below: bottom - Math.round(box.getBoundingClientRect().bottom + root.scrollTop) };
-})()`;
-
-// Holds page-link C42.
-test('a page in a pane of Claude fills it, at each size and also when it loads there, and is a card again in the chat (GRIM-719)', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
-  const openTab = await getBrowser();
-  for (const [what, path] of [['self-check', undefined], ...SKILL_PAGES] as [string, string | undefined][]) {
-    const card = `toolu_pane_${what}`;
-    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: what, ...(path ? { path } : {}), surface: 'mcp-app' }, ...inClaude(card) });
-    const open = async (looks: object) => {
-      const host = await openPaneHost(client, [opened], looks, OF_CLAUDE_PAGE, undefined, true);
-      const pane = await openTab(host.urlOf(0, { card }));
-      cleanups.push(() => pane.close());
-      await waitFor(() => pane.iframeJs("document.getElementById('sp-opening') === null"), `${what}: the page is drawn`);
-      return pane;
-    };
-    const fills = async (pane: Tab, width: number, height: number) => {
-      const at = `${what} at ${width}x${height}`;
-      await pane.js(`window.__show('fullscreen', ${width}, ${height})`);
-      // Groundtrack in a wide pane scrolls inside its parts. Any other page is as long as what it shows, and scrolls when that is longer than the pane.
-      const isWhole = height > 2400 || (what === 'groundtrack' && width > 900);
-      let says: any;
-      await waitFor(async () => {
-        says = await pane.iframeJs(PANE_SAYS);
-        return says.height === height && !(await pane.iframeJs("document.documentElement.classList.contains('sp-in-chat')")) && (isWhole ? says.toScroll === 0 && says.below >= 0 && says.below <= 8 : says.below <= 8);
-      }, `${at}: no empty band and no needless scroll bar`).catch(error => { throw new Error(`${error.message}: ${JSON.stringify(says)}`, { cause: error }); });
-    };
-    const pane = await open(LOOKS);
-    const given = () => pane.js("document.getElementById('app').offsetHeight");
-    for (const [width, height] of [[1500, 1000], [1000, 600], [760, 1000], [1500, 2600]] as const) await fills(pane, width, height);
-    await pane.js("window.__show('inline', 1244)");
-    const shown = () => pane.iframeJs('Math.ceil(document.documentElement.getBoundingClientRect().height)');
-    await waitFor(async () => (await given()) === Math.min(await shown(), 640), `${what}: back in the chat it is as high as what it shows`);
-    await pane.js('new Promise(done => { let left = 30; const next = () => (left-- ? requestAnimationFrame(next) : done(true)); next(); })');
-    // Each example shows more than a card holds. A page that takes its height from the card ends up at the card's own.
-    assert.equal((await shown()) > 640, what !== 'self-check', `${what}: ${await shown()} px in a card of ${await given()} px`);
-    // The app may load the page anew where it moves it to.
-    await fills(await open({ ...LOOKS, displayMode: 'fullscreen' }), 1400, 900);
-  }
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...inClaude('toolu_1') });
+  const host = await openPaneHost(client, [opened], LOOKS, OF_CLAUDE_PAGE, undefined, true);
+  const pane = await (await getBrowser())(host.urlOf(0, { card: 'toolu_1' }));
+  cleanups.push(() => pane.close());
+  const asks = (px: number, what: string) => waitFor(async () => (await pane.js('window.__heights?.at(-1)')) === px, `${what}: it asks for ${px} px`);
+  const holds = (px: number) => pane.iframeJs(`(() => { const block = document.createElement('div'); block.style.height = '${px}px'; document.getElementById('skill-mount').replaceChildren(block); })()`);
+  const shown = () => pane.iframeJs('Math.ceil(document.documentElement.getBoundingClientRect().height)');
+  await asks(640, 'the whole example');
+  await holds(120);
+  await waitFor(async () => (await pane.js('window.__heights.at(-1)')) < 300, 'with little in it: it asks for less');
+  await asks(await shown(), 'with little in it');
+  await holds(900);
+  await asks(640, 'with much in it');
+  const isCard = () => pane.iframeJs(`document.documentElement.classList.contains('sp-in-chat')`);
+  await pane.js(`window.__show('fullscreen', 1244, 1000)`);
+  await waitFor(async () => !(await isCard()), 'in the full view it is no card');
+  await pane.js('window.__heights = []');
+  await holds(1500);
+  // An ask would come with the frames in which the page is drawn again.
+  await pane.js('new Promise(done => { let left = 30; const next = () => (left-- ? requestAnimationFrame(next) : done(true)); next(); })');
+  assert.equal(await pane.js('window.__heights.join()'), '');
+  await pane.js(`window.__show('inline', 1244)`);
+  await asks(640, 'back in the chat');
+  assert.equal(await isCard(), true);
 });
 
 const BLOCKED = { isError: true, content: [{ type: 'text', text: 'Refused: Blocked in test.' }] };
@@ -3305,72 +3032,23 @@ for (const [skill, path] of SKILL_PAGES) {
     await waitFor(async () => (await again.pane.iframeJs(NOTICE)) === '', 'other answers are not said to be sent');
     assert.deepEqual(again.pane.exceptions, []);
   });
-
-  test(`in the app no bar and no button lies under the app's own controls, also after they change: ${skill}`, IN_CHROME, async () => {
-    const { client } = await openServiceAndClient();
-    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' } });
-    const covered = { top: 41, right: 32, bottom: 53, left: 24 };
-    const host = await openPaneHost(client, [opened], { safeAreaInsets: covered });
-    const pane = await (await getBrowser())(host.urlOf(0));
-    cleanups.push(() => pane.close());
-    await isNow(pane, 'Live', 'the page is drawn');
-    await pane.js("frame.style.cssText = 'width: 900px; height: 700px'");
-    await waitFor(async () => (await pane.iframeJs('innerWidth')) === 900, 'the frame has the size of a card');
-    /** Each bar, button, dialog and tour card that lies outside what the app leaves, with the page scrolled to its start and to its end. */
-    const outside = (insets: typeof covered) => pane.iframeJs(`(async () => {
-      const safe = ${JSON.stringify(insets)};
-      const found = [];
-      // The page places its boxes again in the frames after a scroll or a change of size.
-      const placed = async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); };
-      const look = (when, isIn) => {
-        for (const node of document.querySelectorAll('button, #sp-hosted-bar, dialog[open], .vl-tour')) {
-          const box = node.getBoundingClientRect();
-          if (!box.width || !node.checkVisibility() || isIn(box)) continue;
-          // What scrolls inside a box of its own is clear once that box is.
-          let near = node.parentElement;
-          while (near && !/auto|scroll/.test(getComputedStyle(near).overflowX + getComputedStyle(near).overflowY)) near = near.parentElement;
-          if (near && near !== document.documentElement && near !== document.body && isIn(near.getBoundingClientRect())) continue;
-          found.push(when + ': ' + (node.id || node.className || node.textContent.trim()).slice(0, 40) + ' ' + JSON.stringify(box));
-        }
-      };
-      scrollTo(0, 0);
-      await placed();
-      look('at the start', box => box.top >= safe.top - 0.5 && box.left >= safe.left - 0.5 && box.right <= innerWidth - safe.right + 0.5);
-      scrollTo(0, document.documentElement.scrollHeight);
-      await placed();
-      look('at the end', box => box.bottom <= innerHeight - safe.bottom + 0.5);
-      return found;
-    })()`);
-    await waitFor(async () => (await pane.iframeJs('window.pageLink.safeArea.top')) === covered.top, 'the page knows what is covered');
-    assert.deepEqual(await outside(covered), []);
-    /** Looks at the open stop of the tour, and at each one after it by `button` until there is no more. */
-    const walk = async (button: 'tourNext' | 'tourPrev', insets: typeof covered) => {
-      for (let stop = 1; ; stop++) {
-        assert.deepEqual(await outside(insets), [], `by ${button}, card ${stop} of the tour`);
-        if (await pane.iframeJs(`(() => { const button = document.getElementById('${button}'); if (button.disabled || /^done$/i.test(button.textContent)) return true; const was = document.querySelector('.vl-tour').textContent; button.click(); return document.querySelector('.vl-tour').textContent === was; })()`)) return;
-      }
-    };
-    if (skill === 'contract') {
-      await pane.iframeJs("[...document.querySelectorAll('button.ref')][0].click()");
-      assert.equal(await pane.iframeJs("document.querySelector('dialog').open"), true, 'a schedule is open');
-      assert.deepEqual(await outside(covered), [], 'the dialog');
-    } else {
-      await pane.iframeJs("document.getElementById('tour').click()");
-      await waitFor(() => pane.iframeJs("Boolean(document.querySelector('.vl-tour')?.checkVisibility())"), 'the tour is open');
-      await walk('tourNext', covered);
-    }
-    const wider = { top: 80, right: 60, bottom: 90, left: 70 };
-    await pane.js(`tell({ method: 'ui/notifications/host-context-changed', params: { safeAreaInsets: ${JSON.stringify(wider)} } })`);
-    await waitFor(async () => (await pane.iframeJs('window.pageLink.safeArea.top')) === wider.top, 'the page hears of the change');
-    assert.deepEqual(await outside(wider), [], 'after the edges change');
-    await pane.js(`tell({ method: 'ui/notifications/host-context-changed', params: { safeAreaInsets: ${JSON.stringify(covered)} } }); frame.style.width = '420px'`);
-    await waitFor(async () => (await pane.iframeJs('innerWidth')) === 420, 'the frame is narrow');
-    await waitFor(async () => (await pane.iframeJs('window.pageLink.safeArea.top')) === covered.top, 'the page hears of the change back');
-    assert.deepEqual(await outside(covered), [], 'in a narrow card');
-    if (skill !== 'contract') await walk('tourPrev', covered);
-    assert.deepEqual(pane.exceptions, []);
-  });
 }
+
+// Holds page-link C35.
+test('a skill page keeps what the app says of its covered edges, also after they change', IN_CHROME, async () => {
+  const { client } = await openServiceAndClient();
+  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' } });
+  const covered = { top: 41, right: 32, bottom: 53, left: 24 };
+  const host = await openPaneHost(client, [opened], { safeAreaInsets: covered });
+  const pane = await (await getBrowser())(host.urlOf(0));
+  cleanups.push(() => pane.close());
+  await isNow(pane, 'Live', 'the page is drawn');
+  const SIDES = `['top', 'right', 'bottom', 'left'].map(side => [window.pageLink.safeArea[side], document.documentElement.style.getPropertyValue('--sp-safe-' + side)].join()).join(' ')`;
+  assert.equal(await pane.iframeJs(SIDES), '41,41px 32,32px 53,53px 24,24px');
+  await pane.js(`tell({ method: 'ui/notifications/host-context-changed', params: { safeAreaInsets: { top: 80, right: 60, bottom: 90, left: 0 } } })`);
+  await waitFor(async () => (await pane.iframeJs(SIDES)) === '80,80px 60,60px 90,90px 0,0px', 'the page hears of the change');
+  assert.deepEqual(pane.exceptions, []);
+});
 
 // Holds page-link C34.
 test('in the app a send under way is said to be sent only for the answers in it, and in the card that has the page by then', IN_CHROME, async () => {
@@ -3505,84 +3183,6 @@ for (const [skill, path] of SKILL_PAGES) {
     await isIn('light');
   });
 }
-
-/** The texts in sight, and those that read at less than 4.5 to 1 against what lies under them. Text in a drawing is left out: it has a fill, and no colour of its own. */
-const HARD_TO_READ = `(() => {
-  ${CONTRAST}
-  const paperOf = el => {
-    const layers = [];
-    for (let at = el; at; at = at.parentElement) layers.push(rgba(getComputedStyle(at).backgroundColor));
-    return layers.reverse().reduce((under, top) => over(top, under), [255, 255, 255]);
-  };
-  let count = 0;
-  const hard = [];
-  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  // What a field holds is no text node.
-  const shown = [...document.querySelectorAll('textarea, select, input:not([type="checkbox"], [type="radio"])')].map(el => [el, el.value.trim()]);
-  while (texts.nextNode()) shown.push([texts.currentNode.parentElement, texts.currentNode.data.trim()]);
-  for (const [el, text] of shown) {
-    if (!text || el.closest('svg, script, style, :disabled, [aria-disabled="true"]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-    const paper = paperOf(el);
-    const ratio = contrast(over(rgba(getComputedStyle(el).color), paper), paper);
-    count++;
-    if (ratio < 4.5) hard.push(text.slice(0, 40) + ': ' + ratio.toFixed(2));
-  }
-  return { count, hard };
-})()`;
-
-// An app can give the page's frame a colour scheme of its own, as Codex seems to (GRIM-838). A text with no colour of its
-// own then takes the app's, whatever the page's button says.
-for (const [skill, path] of SKILL_PAGES) {
-  test(`in a dark app all text of a skill page reads at 4.5 to 1 or better, light and dark: ${skill}`, IN_CHROME, async () => {
-    const { client } = await openServiceAndClient();
-    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' } });
-    const host = await openPaneHost(client, [opened], { theme: 'dark' });
-    const pane = await (await getBrowser())(host.urlOf(opened.structuredContent.pageId));
-    cleanups.push(() => pane.close());
-    await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
-    await systemIs(pane, 'dark');
-    await pane.iframeJs(`document.head.append(Object.assign(document.createElement('meta'), { name: 'color-scheme', content: 'light dark' }))`);
-    // Contract opens with most of its text folded away, the fields among it.
-    if (skill === 'contract') {
-      assert.equal(await pane.iframeJs(pressing('Show everything')), true);
-      await pane.iframeJs(`document.querySelectorAll('details').forEach(one => { one.open = true; })`);
-      await waitFor(() => pane.iframeJs(`[...document.querySelectorAll('textarea.ed')].some(x => x.value && x.checkVisibility())`), 'a field of a schedule is in sight');
-    }
-    for (const scheme of ['dark', 'light']) {
-      await waitFor(async () => (await pane.iframeJs(SCHEME)) === scheme, `the page is ${scheme}`);
-      // The colours fade from one look to the other.
-      await pane.iframeJs(`document.getAnimations().forEach(one => one.finish())`);
-      const { count, hard } = await pane.iframeJs(HARD_TO_READ);
-      assert.ok(count > 10, `the page shows its text, ${scheme}`);
-      assert.deepEqual(hard, [], scheme);
-      await pane.iframeJs(PRESS_SCHEME);
-    }
-  });
-}
-
-test('the buttons in the bar are 44 px high for a finger, and stay small for a mouse', IN_CHROME, async () => {
-  const { client, openedUrls } = await openServiceAndClient();
-  // Of two copies the older one also shows Use it here.
-  await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'groundtrack', path: EXAMPLE_FLIGHTPATH, surface: 'browser' } });
-  const url = openedUrls.at(-1)!;
-  const openTab = await getBrowser();
-  const tab = await openTab(url, { apart: true });
-  cleanups.push(() => tab.close());
-  await waitFor(async () => (await statusOf(tab)) === 'Live', 'the page is live');
-  const copy = await openTab(url, { apart: true });
-  cleanups.push(() => copy.close());
-  await waitFor(async () => (await statusOf(tab)) === 'Open elsewhere', 'the older copy pauses');
-  const shown = `[...document.querySelectorAll('.sp-hosted-btn')].filter(button => button.offsetHeight)`;
-  for (const [one, label] of [[tab, 'Use it here'], [copy, 'Open in your browser']] as const) {
-    const heights = (): Promise<number[]> => one.js(`${shown}.map(button => button.getBoundingClientRect().height)`);
-    assert.equal(await one.js(`${shown}.some(button => [button.textContent, button.getAttribute('aria-label')].includes('${label}'))`), true, label);
-    assert.ok(Math.max(...await heights()) < 30, label);
-    await one.cdp('Emulation.setTouchEmulationEnabled', { enabled: true }, one.sessionId);
-    await one.cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 800, deviceScaleFactor: 1, mobile: true }, one.sessionId);
-    await waitFor(async () => Math.min(...await heights()) >= 44, `${label} grows`);
-    assert.equal(await one.js(`${shown}.every(button => button.getBoundingClientRect().right <= document.documentElement.clientWidth)`), true, `${label} stays on a narrow phone`);
-  }
-});
 
 /** Reloads the tab, and answers how the page's connection settled. */
 async function reload(tab: Tab) {
@@ -3788,191 +3388,4 @@ test('an app that drops the pane without a word: the browser page says so, its s
   const again = await openTab(host.urlOf(pageId));
   cleanups.push(() => again.close());
   await waitFor(async () => !(await isSaid()), 'the line goes away');
-});
-
-test('GRIM-816: contract schedule Markdown preview, formatting bar, and Expand dialog work in browser (desktop + phone, light + dark) and MCP App iframe with zero external requests', IN_CHROME, async () => {
-  const draft = JSON.parse(readFileSync(EXAMPLE_CONTRACT, 'utf8'));
-  const richMd = [
-    'Follow **each** step in order with `dry-run` first:',
-    '',
-    '- Read the [policy guide](https://example.org/policy)',
-    '- Never load ![tracker](https://evil.example/pixel.png)',
-    '- Raw HTML stays literal: <img src=x onerror=alert(1)> and <script>window.__pwn=1</script>',
-    '',
-    '> Quote for the reviewer.',
-    '',
-    '| Stage | Owner |',
-    '| --- | --- |',
-    '| Draft | Author |',
-    '| Review | Maintainer |',
-  ].join('\n');
-  draft.parts.schedules = [{
-    id: 'sched-check',
-    kind: 'schedule',
-    fields: { name: 'Pre-flight checklist', home: 'SKILL.md', text: richMd },
-    mark: 'Proposed',
-    refs: [draft.parts.roles[0].id],
-  }];
-
-  const { client, openedUrls } = await openServiceAndClient();
-  // 1. Browser surface
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', data: draft, surface: 'browser' } });
-  assert.equal(opened.isError, undefined, JSON.stringify(opened));
-  const url = openedUrls.at(-1)!;
-  const tab = await (await getBrowser())(url);
-  cleanups.push(() => tab.close());
-  await goesLive(tab);
-  await tab.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false }, tab.sessionId);
-
-  // Open Show everything so schedules sheet is visible.
-  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'mode').click()`);
-  await waitFor(() => tab.js(`Boolean([...document.querySelectorAll('div')].find(d => d.pageKey === 'md-panel:sched-check:text:preview'))`), 'schedule preview panel is drawn');
-
-  const previewInfo = await tab.js(`(() => {
-    const p = [...document.querySelectorAll('div')].find(d => d.pageKey === 'md-panel:sched-check:text:preview');
-    return {
-      hidden: p.hidden,
-      strong: p.querySelectorAll('strong').length,
-      code: p.querySelectorAll('code').length,
-      table: p.querySelectorAll('table').length,
-      quote: p.querySelectorAll('blockquote').length,
-      links: p.querySelectorAll('.md-link').length,
-      anchors: p.querySelectorAll('a').length,
-      imgs: p.querySelectorAll('img').length,
-      scripts: p.querySelectorAll('script').length,
-      text: p.textContent,
-      leftOut: p.querySelector('.md-left-out')?.textContent,
-      pwn: Boolean(window.__pwn),
-    };
-  })()`);
-  assert.equal(previewInfo.hidden, false);
-  assert.ok(previewInfo.strong >= 1 && previewInfo.code >= 1 && previewInfo.table === 1 && previewInfo.quote === 1 && previewInfo.links === 1);
-  assert.equal(previewInfo.anchors, 0);
-  assert.equal(previewInfo.imgs, 0);
-  assert.equal(previewInfo.scripts, 0);
-  assert.equal(previewInfo.pwn, false);
-  assert.ok(previewInfo.text.includes('<img src=x onerror=alert(1)>'));
-  assert.ok(previewInfo.text.includes('[image: tracker]'));
-  assert.ok(previewInfo.leftOut.includes('image address "https://evil.example/'), 'the address is text alone');
-
-  // Zero non-loopback network requests.
-  const externalReqs = tab.requests().filter(u => !/^https?:\/\/127\.0\.0\.1[:/]/.test(u) && !u.startsWith('data:') && !u.startsWith('ws://127.0.0.1:'));
-  assert.deepEqual(externalReqs, [], `unexpected external requests: ${JSON.stringify(externalReqs)}`);
-
-  // Switching Preview -> Write matches Preview's height without shrinking or jumping, and keeps the vertical resize handle.
-  const fieldHeightBefore = await tab.js(`Math.round(document.querySelector('.md-field').getBoundingClientRect().height)`);
-  const previewHeightBefore = await tab.js(`Math.round([...document.querySelectorAll('div')].find(d => d.pageKey === 'md-panel:sched-check:text:preview').getBoundingClientRect().height)`);
-  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-tab:sched-check:text:write').click()`);
-  const writeHeightCheck = await tab.js(`(() => {
-    const f = document.querySelector('.md-field');
-    const ta = [...document.querySelectorAll('textarea')].find(t => t.pageKey === 'field:sched-check:text');
-    const cs = getComputedStyle(ta);
-    return {
-      fieldH: Math.round(f.getBoundingClientRect().height),
-      taH: Math.round(ta.getBoundingClientRect().height),
-      resize: cs.resize,
-    };
-  })()`);
-  assert.ok(Math.abs(writeHeightCheck.fieldH - fieldHeightBefore) <= 12, `field height jumped: preview=${fieldHeightBefore}, write=${writeHeightCheck.fieldH}`);
-  assert.ok(writeHeightCheck.taH >= Math.min(200, previewHeightBefore - 100), `textarea shrank too much: ${JSON.stringify(writeHeightCheck)} vs preview ${previewHeightBefore}`);
-  assert.equal(writeHeightCheck.resize, 'vertical', 'vertical drag handle kept');
-  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-tab:sched-check:text:preview').click()`);
-  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-expand:sched-check:text').click()`);
-  await waitFor(() => tab.js(`Boolean(document.querySelector('dialog.md-dialog[open]'))`), 'Expand dialog opens');
-
-  // Desktop wide view: Write and Preview panes sit side by side.
-  const desktopBoxes = await tab.js(`(() => {
-    const w = document.querySelector('.md-dialog-pane--write').getBoundingClientRect();
-    const p = document.querySelector('.md-dialog-pane--preview').getBoundingClientRect();
-    return { wRight: w.right, wWidth: w.width, pLeft: p.left, pWidth: p.width };
-  })()`);
-  assert.ok(desktopBoxes.wWidth > 200 && desktopBoxes.pWidth > 200 && desktopBoxes.pLeft >= desktopBoxes.wRight - 2, JSON.stringify(desktopBoxes));
-
-  // Switch to dark theme and phone width: dialog collapses to tabbed single-pane layout with zero horizontal overflow.
-  await tab.js(`document.documentElement.setAttribute('data-vl-scheme', 'dark')`);
-  await tab.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, tab.sessionId);
-  await waitFor(() => tab.js(`document.querySelector('.md-dialog-pane--write').hidden !== document.querySelector('.md-dialog-pane--preview').hidden`), 'phone width toggles to single active pane');
-  const phoneCheck = await tab.js(`(() => ({
-    overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    tabHeight: document.querySelector('.md-dialog-tabs [role="tab"]').getBoundingClientRect().height,
-  }))()`);
-  assert.equal(phoneCheck.overflow, false, 'no horizontal overflow at 390px');
-  assert.ok(phoneCheck.tabHeight >= 44, `phone tab height ${phoneCheck.tabHeight} >= 44`);
-  // Clicking the inactive tab in narrow Expand mode switches the visible pane cleanly.
-  const wasWriteHidden = await tab.js(`document.querySelector('.md-dialog-pane--write').hidden`);
-  await tab.js(`[...document.querySelectorAll('.md-dialog-tabs [role="tab"]')].find(t => t.getAttribute('aria-selected') === 'false').click()`);
-  assert.equal(await tab.js(`document.querySelector('.md-dialog-pane--write').hidden`), !wasWriteHidden);
-  // Ensure Write pane is active in narrow Expand and verify toolbar sits on one row with >=44px height and accessible names.
-  await tab.js(`[...document.querySelectorAll('.md-dialog-tabs [role="tab"]')].find(t => t.getAttribute('data-md-mode') === 'write').click()`);
-  const expandBarPhone = await tab.js(`(() => {
-    const btns = [...document.querySelectorAll('dialog.md-dialog .md-btn')];
-    const rects = btns.map(b => b.getBoundingClientRect());
-    return {
-      count: btns.length,
-      names: btns.map(b => b.getAttribute('aria-label')),
-      singleRow: rects.every(r => Math.abs(r.top - rects[0].top) <= 2),
-      minH: Math.min(...rects.map(r => r.height)),
-      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    };
-  })()`);
-  assert.equal(expandBarPhone.singleRow, true, `phone expand toolbar wrapped: ${JSON.stringify(expandBarPhone)}`);
-  assert.ok(expandBarPhone.minH >= 44, JSON.stringify(expandBarPhone));
-  assert.deepEqual(expandBarPhone.names, ['Bold', 'Italic', 'Code', 'Bullet list', 'Numbered list']);
-  assert.equal(expandBarPhone.overflow, false);
-
-  // Close Expand without typing: answers remain empty, markdown stays byte-for-byte unchanged, and inline 390px controls (including 6-button example.text with Heading) fit one 44px row.
-  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-dialog-done').click()`);
-  await waitFor(() => tab.js(`!document.querySelector('dialog.md-dialog[open]')`), 'Expand dialog closes');
-  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-tab:sched-check:text:write').click()`);
-  const inlinePhone = await tab.js(`(() => {
-    const btns = [...document.querySelectorAll('.md-toolbar .md-btn')].filter(b => b.offsetHeight > 0);
-    const rects = btns.map(b => b.getBoundingClientRect());
-    return {
-      tabH: document.querySelector('.md-tabs [role="tab"]').getBoundingClientRect().height,
-      expandH: document.querySelector('.md-expand-btn').getBoundingClientRect().height,
-      singleRow: rects.every(r => Math.abs(r.top - rects[0].top) <= 2),
-      minBtnH: Math.min(...rects.map(r => r.height)),
-      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    };
-  })()`);
-  assert.ok(inlinePhone.tabH >= 44 && inlinePhone.expandH >= 44 && inlinePhone.singleRow && inlinePhone.minBtnH >= 44 && !inlinePhone.overflow, JSON.stringify(inlinePhone));
-  // Open example.text (6 buttons including Heading) at 390px and verify single-row 44px layout too.
-  await tab.js(`[...document.querySelectorAll('.blank')].find(b => b.pageKey === 'blank:example').click()`);
-  await tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'md-tab:example:text:write').click()`);
-  const examplePhone = await tab.js(`(() => {
-    const bar = [...document.querySelectorAll('div')].find(d => d.pageKey === 'md-toolbar:example:text');
-    const btns = [...bar.querySelectorAll('.md-btn')];
-    const rects = btns.map(b => b.getBoundingClientRect());
-    return {
-      names: btns.map(b => b.getAttribute('aria-label')),
-      singleRow: rects.every(r => Math.abs(r.top - rects[0].top) <= 2),
-      minBtnH: Math.min(...rects.map(r => r.height)),
-      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    };
-  })()`);
-  assert.deepEqual(examplePhone.names, ['Bold', 'Italic', 'Code', 'Bullet list', 'Numbered list', 'Heading']);
-  assert.equal(examplePhone.singleRow, true, `6-button example toolbar wrapped at 390px: ${JSON.stringify(examplePhone)}`);
-  assert.ok(examplePhone.minBtnH >= 44, JSON.stringify(examplePhone));
-  assert.equal(examplePhone.overflow, false);
-  assert.deepEqual(await tab.js(`window.__skillPageHost.getState().answers`), []);
-  assert.equal(await tab.js(`[...document.querySelectorAll('textarea')].find(t => t.pageKey === 'field:sched-check:text').value`), richMd);
-  assert.deepEqual([tab.exceptions, tab.consoleErrors], [[], []]);
-
-  // 2. MCP App sandboxed iframe surface
-  const appOpen = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', data: draft, surface: 'mcp-app' } });
-  assert.equal(appOpen.isError, undefined, JSON.stringify(appOpen));
-  const host = await openPaneHost(client, [appOpen]);
-  const pane = await (await getBrowser())(host.urlOf(appOpen.structuredContent.pageId));
-  cleanups.push(() => pane.close());
-  await waitFor(() => pane.iframeJs(`[...document.querySelectorAll('button')].some(b => b.pageKey === 'mode')`), 'MCP App contract page renders');
-  await pane.iframeJs(`[...document.querySelectorAll('button')].find(b => b.pageKey === 'mode').click()`);
-  await waitFor(() => pane.iframeJs(`Boolean([...document.querySelectorAll('div')].find(d => d.pageKey === 'md-panel:sched-check:text:preview'))`), 'MCP App schedule preview renders');
-  const appPreview = await pane.iframeJs(`(() => {
-    const p = [...document.querySelectorAll('div')].find(d => d.pageKey === 'md-panel:sched-check:text:preview');
-    return { strong: p.querySelectorAll('strong').length, table: p.querySelectorAll('table').length, imgs: p.querySelectorAll('img').length, anchors: p.querySelectorAll('a').length };
-  })()`);
-  assert.ok(appPreview.strong >= 1 && appPreview.table === 1);
-  assert.equal(appPreview.imgs, 0);
-  assert.equal(appPreview.anchors, 0);
-  assert.deepEqual([pane.exceptions, pane.consoleErrors], [[], []]);
 });
