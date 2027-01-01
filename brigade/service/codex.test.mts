@@ -634,7 +634,6 @@ test("GRIM-869: the page reads and writes in a Codex lead's own chat once it lea
   const other = await connect(at, { folder });
   await other.ask('initialize', { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } });
   const ofOther = { _meta: { 'antigravity.google/conversation_id': B } };
-  await other.ask('tools/call', { name: 'set_roster', arguments: { workspace: folder, cards: [], todos: [] }, ...ofOther });
   await other.ask('tools/call', { name: 'panel_open_browser', arguments: {}, ...ofOther });
   const page = await signIn();
   const refused = async (id: string) => {

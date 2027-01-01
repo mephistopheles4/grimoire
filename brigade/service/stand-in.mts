@@ -290,7 +290,7 @@ export async function connect({ address }: Pick<Place, 'address'> & Partial<Plac
 }
 
 /** Tells the service of an Antigravity chat, as the hook in that chat does (./hook-burn.ts). */
-export async function seenByHook(at: Pick<Place, 'address'>, chat: { [Name in 'conversation' | 'folder' | 'line']?: unknown }) {
+export async function seenByHook(at: Pick<Place, 'address'>, chat: { [Name in 'conversation' | 'folder' | 'line' | 'transcript']?: unknown }) {
   const hook = await connect(at);
   hook.client({ brigade: 'chat_seen', ...chat });
   await until(() => hook.told.includes('ok'), 'the service answers the hook');

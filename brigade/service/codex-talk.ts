@@ -71,14 +71,13 @@ const REQUEST = '\n## My request for Codex:'
 /** What stands as the owner's own, whoever it says it is from. */
 const typed = (text: string): Said[] => (text.trim() === '' ? [] : [{ from: 'owner', text: text.trim() }])
 
-/** One message in the person's place: the owner's words, a guest's, or a line that Brigade or Incantation brought. `hasCode`: it began with a tag that had one. */
-function sorted(text: string, hasCode: boolean): Said[] {
+/** One message in the person's place: the owner's words, a guest's, or a line that Brigade or Incantation brought. `isOurs`: a line with a tag may count as Brigade's or Incantation's. In Codex it does when the tag had a code. */
+export function sortLine(text: string, isOurs: boolean): Said[] {
   if (SENTENCE_OPENS.test(text)) {
     const sentence = SENTENCES.find(one => text.startsWith(one))
     return [CONNECTED, ...(sentence === undefined ? [] : typed(text.slice(sentence.length)))]
   }
-  // In this app each real one has a code.
-  if (/^\[(?:brigade|voice|room)/.test(text) && !hasCode) return [OTHER]
+  if (/^\[(?:brigade|voice|room)/.test(text) && !isOurs) return [OTHER]
   if (text.startsWith(OWNER_OPENS)) return typed(text.slice(OWNER_OPENS.length))
   if (text.startsWith(`[brigade] ${GUEST_OPENS}`)) return text.includes(GUEST_ENDS) ? person(text.slice('[brigade] '.length)) : [OTHER]
   if (text.startsWith(`[brigade] ${FIRST_LINES.voice}`)) return delivery(text.slice('[brigade] '.length))!
@@ -88,7 +87,7 @@ function sorted(text: string, hasCode: boolean): Said[] {
 
 const hasCodeFirst = (text: string) => new RegExp(TAGS.source).exec(text)?.index === 0
 /** Any page in the chat can put words in, so only a line with a coded tag is taken for Brigade's or Incantation's. */
-const ofApp = (words: string | null): Said[] => (words !== null && hasCodeFirst(words) ? sorted(withoutTags(words), true) : [OTHER])
+const ofApp = (words: string | null): Said[] => (words !== null && hasCodeFirst(words) ? sortLine(withoutTags(words), true) : [OTHER])
 
 /** What someone wrote, without what the app or an editor put before it. `isBeside`: something was. */
 function requestIn(whole: string): { text: string; isBeside: boolean } {
@@ -102,7 +101,7 @@ function requestIn(whole: string): { text: string; isBeside: boolean } {
 
 function ofPerson(given: string): Said[] {
   const { text, isBeside } = requestIn(given)
-  const said = answered(text) ?? sorted(withoutTags(text), hasCodeFirst(text))
+  const said = answered(text) ?? sortLine(withoutTags(text), hasCodeFirst(text))
   return isBeside ? withBeside(said, [LEFT_OUT]) : said
 }
 

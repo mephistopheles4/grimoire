@@ -62,8 +62,9 @@ import type { Host } from './wire.ts'
 import { APP_WORDS, guestPressed, joinedBy, LEAD_REFUSAL_NEXTS, LEAD_REFUSALS, NEW_LEAD_REFUSAL_NEXTS, NEW_LEAD_REFUSALS, PANE_KEY_REFUSALS, ownerLineOf, PANEL_REFUSAL_NEXTS, PANEL_REFUSALS, panelSentenceOf, POLICY_SAYS, refusalText, REFUSALS, SEAT_REFUSAL_NEXTS, SEAT_REFUSALS, TERMINAL_SAYS, WEB_SAYS } from './words.ts'
 import { randomMark } from './wakes.ts'
 import { shownAs } from './lead-talk.ts'
-import type { LeadTalk } from './lead-talk.ts'
+import type { Ask, LeadTalk } from './lead-talk.ts'
 import type { CodexTalk } from './codex-talk.ts'
+import type { AgyTalk } from './agy-talk.ts'
 import type { View } from '../view-shape.mjs'
 import type { Wake, WakeOutcome, Wakes } from './wakes.ts'
 
@@ -189,12 +190,12 @@ export type Asker = {
   isUnseated?: true
 }
 
-type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; /** What the pages call each lead's chat. */ names: Pick<ChatNames, 'of'>; openChats: Pick<OpenChats, 'all'>; recentChats: Pick<RecentChats, 'list'>; leadAsks: Pick<LeadAsks, 'press' | 'stateOf'>; leadTalk: Pick<LeadTalk, 'read' | 'textOf'>; codexTalk: Pick<CodexTalk, 'read' | 'textOf' | 'shownAs'>; /** The code of a lead's skill pages, once one was made. */ skillCodeOf(lead: string): string | undefined; newLeads: Pick<NewLeads, 'folders' | 'start' | 'openApp' | 'standing' | 'windows' | 'hidden'>; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; /** What to say of the port beside a page that opened. */ portSays?(): string | undefined; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'has' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled' | 'newest'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }>; /** What a page says of the phone room with its popup closed: that the app on the phone stops soon, or has. */ roomNotices?(): Notice[] }
+type Parts = { folder: string; depsDir: string; markdown: Markdown; leads: Leads; /** What the pages call each lead's chat. */ names: Pick<ChatNames, 'of'>; openChats: Pick<OpenChats, 'all'>; recentChats: Pick<RecentChats, 'list'>; leadAsks: Pick<LeadAsks, 'press' | 'stateOf'>; leadTalk: Pick<LeadTalk, 'read' | 'textOf'>; codexTalk: Pick<CodexTalk, 'read' | 'textOf' | 'shownAs'>; agyTalk: Pick<AgyTalk, 'read' | 'textOf' | 'shownAs'>; /** The code of a lead's skill pages, once one was made. */ skillCodeOf(lead: string): string | undefined; newLeads: Pick<NewLeads, 'folders' | 'start' | 'openApp' | 'standing' | 'windows' | 'hidden'>; members: Members; pullRequests: PullRequests; usage: Usage; web: Pick<Web, 'canOpen' | 'open' | 'popOut' | 'isInPane'>; /** What to say of the port beside a page that opened. */ portSays?(): string | undefined; opener: Opener; seats: Pick<Seats, 'live' | 'of' | 'has' | 'pageAsks'>; reports: Pick<Reports, 'of' | 'settled' | 'newest'>; wakes?: Wakes; room(inputs: Args): Promise<{ data: Partial<Multiplayer> } | { refused: string }>; /** What a page says of the phone room with its popup closed: that the app on the phone stops soon, or has. */ roomNotices?(): Notice[] }
 
 /** The act as the mod gets it: a guest's under their name. */
 const byGuest = (act: PressAct, guest: string | undefined): PressAct | GuestAct => (guest === undefined ? act : { act: 'guest', guest, press: act })
 
-export function openPanel({ folder, depsDir, markdown, leads, names, openChats, recentChats, leadAsks, leadTalk, codexTalk, skillCodeOf, newLeads, members, pullRequests, usage, web, opener, seats, reports, wakes, room, roomNotices = () => [], portSays = () => undefined }: Parts): Panel {
+export function openPanel({ folder, depsDir, markdown, leads, names, openChats, recentChats, leadAsks, leadTalk, codexTalk, agyTalk, skillCodeOf, newLeads, members, pullRequests, usage, web, opener, seats, reports, wakes, room, roomNotices = () => [], portSays = () => undefined }: Parts): Panel {
   /** Made at the first reading: it carries the App class's build from the deps folder. */
   let page: string | undefined
   const files = openFiles(folder)
@@ -537,17 +538,24 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
   }
 
   /**
-   * Whether the page shows the lead's own chat: each Claude Code lead's, and that of a Codex chat which leads. A Codex chat is
+   * Whether the page shows the lead's own chat: each Claude Code lead's, and that of a Codex or Antigravity chat which leads. Such a chat is
    * listed once its model used any tool of Brigade's, a code lookup too, so there it takes a roster, a member or a decision log (brigade-panel C263).
    */
   function hasChat({ lead, who }: Asker): boolean {
     if (!leads.callerOf(lead)) return true
-    if (who.host !== 'codex') return false
     const isKept = (file: { value?: unknown } | { error: string }) => 'error' in file || file.value !== undefined
     // A level that someone presses stands in the log too, and makes no lead: the chat's own model has to have logged something.
     const log = leads.decisions(lead)
     const hasLogged = 'value' in log && log.value?.entries.some(({ source }) => source === 'lead' || source === 'relayed') === true
     return isKept(leads.roster(lead)) || hasLogged || members.of(who.connection, lead).length > 0
+  }
+
+  /** The lead's own chat, as its app's reader has it. */
+  function talkOf({ lead, who }: Asker) {
+    if (!leads.callerOf(lead)) return { read: (ask: Ask) => leadTalk.read(lead, who.folder, ask), textOf: (mark: string) => leadTalk.textOf(lead, mark), shownAs }
+    if (who.host !== 'codex') return { read: (ask: Ask) => agyTalk.read(lead, ask), textOf: (mark: string) => agyTalk.textOf(lead, mark), shownAs: agyTalk.shownAs }
+    const given = codesOf(lead)
+    return { read: (ask: Ask) => codexTalk.read(lead, given, ask), textOf: (mark: string) => codexTalk.textOf(lead, given, mark), shownAs: (text: string) => codexTalk.shownAs(lead, given, text) }
   }
 
   /**
@@ -560,8 +568,7 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
     const asker = typeof lead === 'string' ? browserAsker(lead, new Map(), presser) : undefined
     if (!asker) return { refused: PANEL_REFUSALS.lead }
     if (!hasChat(asker)) return { refused: PANEL_REFUSALS.unreadLead }
-    const ask = { ...(before !== undefined && { before }), ...(after !== undefined && { after }) }
-    return done(await (leads.callerOf(asker.lead) ? codexTalk.read(asker.lead, codesOf(asker.lead), ask) : leadTalk.read(asker.lead, asker.who.folder, ask)))
+    return done(await talkOf(asker).read({ ...(before !== undefined && { before }), ...(after !== undefined && { after }) }))
   }
 
   /** Opening the form of a new head chef: what it can start in (brigade-panel C212). */
@@ -638,7 +645,7 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
     const textOf = () => {
       // With no member it is a message of the lead's own chat, which `n` names by its mark.
       const asker = browserAsker(lead as string, new Map(), 'owner')
-      if (member === undefined) return !asker || !hasChat(asker) ? undefined : leads.callerOf(asker.lead) ? codexTalk.textOf(asker.lead, codesOf(asker.lead), n as string) : leadTalk.textOf(asker.lead, n as string)
+      if (member === undefined) return asker && hasChat(asker) ? talkOf(asker).textOf(n as string) : undefined
       if (!asker?.sources.members.of(asker.who.connection, asker.lead).some(({ id }) => id === member)) return undefined
       return members.messages(member as string).messages.find(one => one.n === n)?.text
     }
@@ -669,10 +676,11 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
     if (Object.keys(more).length > 0 || !isLine(line)) return { refused: PANEL_REFUSALS.input }
     if (typeof lead !== 'string') return { refused: PANEL_REFUSALS.lead }
     const tell = (how: LineOutcome | 'waiting') => done({ how })
-    if (leads.callerOf(lead)) return tell(await ownerLines.give(lead, line, guest, signal))
+    const own = guest === undefined ? line : markHeadings(line)
+    if (leads.callerOf(lead)) return tell(await ownerLines.give(lead, own, guest, signal))
     const seat = seats.of(lead)
     if (!seat) return { refused: browserAsker(lead, new Map(), presser)?.isUnseated ? PANEL_REFUSALS.noSeat : PANEL_REFUSALS.lead }
-    const came = await seat.press(byGuest({ act: 'say', line: guest === undefined ? line : `${guestPressed(guest)}${line}` }, guest), signal)
+    const came = await seat.press(byGuest({ act: 'say', line: guest === undefined ? own : `${guestPressed(guest)}${own}` }, guest), signal)
     if (!came) return tell('silent')
     return tell('value' in came ? (came.value === 'waiting' ? 'waiting' : 'taken') : came.error === SEAT_REFUSALS.unheard ? 'unheard' : 'refused')
   }
@@ -691,8 +699,9 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
     const at = Date.now()
     if (leads.callerOf(asker.lead)) {
       // The page beside the chat puts it in, and adds what it begins with there.
-      const shown = codexTalk.shownAs(asker.lead, codesOf(asker.lead), `${openingOf(asker.who, asker.lead, guest)}${own}`)
-      return done({ how: await ownerLines.give(asker.lead, own, guest, signal), at, shown })
+      const shown = talkOf(asker).shownAs(`${openingOf(asker.who, asker.lead, guest)}${own}`)
+      // Antigravity's record has whole seconds, and the page looks for the message from this time on.
+      return done({ how: await ownerLines.give(asker.lead, own, guest, signal), at: asker.who.host === 'codex' ? at : at - (at % 1000), shown })
     }
     if (!asker.press) return done({ how: 'unready' })
     const words = guest === undefined ? own : `${guestPressed(guest)}${own}`

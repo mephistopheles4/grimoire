@@ -15,7 +15,7 @@ import { FIRST_LINES, guestPressed } from './words.ts'
 
 /** One message. `mark` names it in the next ask and means nothing to the page. */
 export type Talk = { mark: string; at?: number; from: 'lead' | 'owner' | 'guest' | 'brigade'; name?: string; text: string; isCut?: true }
-export type Said = Pick<Talk, 'from' | 'name' | 'text'>
+export type Said = Pick<Talk, 'from' | 'name' | 'text' | 'isCut'>
 export type LeadState = 'idle' | 'working' | 'waiting'
 export type Conversation = {
   /** The oldest first. */
@@ -28,6 +28,8 @@ export type Conversation = {
   isWhole?: true
   /** The record can't be read, or its new rows are of no kind known here. */
   isLost?: true
+  /** Where the record is, is not known yet (./agy-talk.ts). */
+  isUnplaced?: true
 }
 /** What a page asks for: what stands `before` or `after` a mark, or with neither the newest. */
 export type Ask = { before?: string; after?: string }
@@ -52,7 +54,7 @@ const STATUS_MS = 1000
 
 // --- what is let in ---
 
-type Fields = Record<string, unknown>
+export type Fields = Record<string, unknown>
 const fieldsOf = (v: unknown): Fields => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Fields) : {})
 
 export const OTHER: Said = { from: 'brigade', text: 'Something else came into the chat.' }
@@ -199,7 +201,20 @@ function letIn(row: Fields): Sorted {
 
 // --- one record ---
 
+/** One row of a record. `uuid` names it there. */
 type Row = { uuid: string; parent?: string; isSide: boolean; isAttached: boolean; messages: Talk[] }
+type Chain = { messages: Talk[]; isToStart: boolean }
+/** A row of any record. What `rowOf` gives as `id` and `at` goes into the messages and is not kept, so no row may count on them. */
+type Kind = { messages: Talk[]; id?: never; at?: never }
+/** How one app writes its record. */
+export type Format<R extends Kind> = {
+  /** What a row is, or undefined for one of the app's own notes. */
+  rowOf(fields: Fields): (Omit<R, 'messages'> & { said: Said[]; isKnown: boolean; /** What the marks of its messages are made from. */ id: string; at: unknown }) | undefined
+  /** The conversation that the rows make, in the order of the file. `isAllRead`: nothing stands further up. */
+  chain(rows: readonly R[], isAllRead: boolean): Chain
+  /** The app can change rows that stand in the record already, so what was read is looked at again before only what was added is. */
+  isRewritten?: true
+}
 
 /** The text as a page gets it. The cut falls between characters. */
 export function cut(text: string): Pick<Talk, 'text' | 'isCut'> {
@@ -211,10 +226,11 @@ export function cut(text: string): Pick<Talk, 'text' | 'isCut'> {
 export const markOf = (id: string, n: number) => createHash('sha256').update(`${id} ${n}`).digest('base64url').slice(0, 16)
 
 /** What is known of one record: every row from `start` to `end`, in the order of the file. */
-class Talked {
+export class Talked<R extends Kind> {
+  private format: Format<R>
   path: string
   inode: number
-  rows: Row[] = []
+  rows: R[] = []
   start: number
   end: number
   /** The bytes before `start` that were read already and belong to a row that begins further up. */
@@ -227,15 +243,18 @@ class Talked {
   private hasKnown = false
   /** Whether the newest read had rows and none of a known kind. */
   isOdd = false
-  private chained: { messages: Talk[]; isToStart: boolean } | undefined
+  /** Of a record that is rewritten: when it changed last, and a print of its last stretch then. */
+  seal: { changedAt: number; print: string } | undefined
+  private chained: Chain | undefined
 
-  constructor(path: string, inode: number, size: number) {
+  constructor(format: Format<R>, path: string, inode: number, size: number) {
+    this.format = format
     this.path = path
     this.inode = inode
     this.start = this.end = size
   }
 
-  private parse(lines: readonly Buffer[]): Row[] {
+  private parse(lines: readonly Buffer[]): R[] {
     let [isNew, isKnown, isNoted] = [false, false, false]
     const rows = lines.flatMap(line => {
       let row: Fields
@@ -245,21 +264,16 @@ class Talked {
         // A broken row: the chain breaks at it.
         return []
       }
-      // The engine's own notes have no `uuid`.
-      if (typeof row.uuid !== 'string') {
+      const read = this.format.rowOf(row)
+      if (!read) {
         isNoted = true
         return []
       }
-      const uuid = row.uuid
+      const { said, isKnown: isRowKnown, id, at: time, ...its } = read
       isNew = true
-      const sorted = letIn(row)
-      isKnown ||= sorted.isKnown
-      const at = Date.parse(String(row.timestamp))
-      const parent = row.parentUuid ?? row.logicalParentUuid
-      return [{
-        uuid, isSide: row.isSidechain === true, isAttached: row.type === 'attachment', ...(typeof parent === 'string' && { parent }),
-        messages: sorted.said.map(({ text, ...who }, n) => ({ mark: markOf(uuid, n), ...(Number.isFinite(at) && { at }), ...who, ...cut(text) })),
-      }]
+      isKnown ||= isRowKnown
+      const at = Date.parse(String(time))
+      return [{ ...its, messages: said.map(({ text, ...who }, n) => ({ mark: markOf(id, n), ...(Number.isFinite(at) && { at }), ...who, ...cut(text) })) } as unknown as R]
     })
     this.hasKnown ||= isKnown
     if (isNew) this.isOdd = !isKnown
@@ -325,42 +339,108 @@ class Talked {
     return this.start - this.partSize
   }
 
-  /** The conversation as far as it was read: the newest row's chain. `isToStart`: nothing further up belongs to it. */
-  chain(): { messages: Talk[]; isToStart: boolean } {
-    if (this.chained) return this.chained
-    const at = new Map(this.rows.map(({ uuid }, n) => [uuid, n]))
-    const on = new Set<number>()
-    let n = this.rows.findLastIndex(({ isSide }) => !isSide)
-    let isToStart = this.unread === 0
-    while (n >= 0) {
-      on.add(n)
-      const { parent } = this.rows[n]!
-      if (parent === undefined) {
-        isToStart = true
-        break
-      }
-      const next = at.get(parent)
-      if (next === undefined || next >= n) {
-        // It breaks here for good once the whole record was read: older rows then go in the order of the file.
-        if (this.unread === 0) for (let older = 0; older < n; older++) if (!this.rows[older]!.isSide) on.add(older)
-        break
-      }
-      n = next
+  /** The conversation as far as it was read. `isToStart`: nothing further up belongs to it. */
+  chain(): Chain {
+    return (this.chained ??= this.format.chain(this.rows, this.unread === 0))
+  }
+}
+
+/** The newest row's chain: a branch that was taken back is on none. */
+function chainOf(rows: readonly Row[], isAllRead: boolean): Chain {
+  const at = new Map(rows.map(({ uuid }, n) => [uuid, n]))
+  const on = new Set<number>()
+  let n = rows.findLastIndex(({ isSide }) => !isSide)
+  let isToStart = isAllRead
+  while (n >= 0) {
+    on.add(n)
+    const { parent } = rows[n]!
+    if (parent === undefined) {
+      isToStart = true
+      break
     }
-    // Tools that ran side by side: only the last one's result has the chain, and a message can ride on another's.
-    const ridesOn = (row: Row): boolean => {
-      for (let one: Row | undefined = row, steps = 0; one && steps < 100; steps++) {
-        const next: number | undefined = one.parent === undefined ? undefined : at.get(one.parent)
-        if (next === undefined) return false
-        if (on.has(next)) return true
-        one = this.rows[next]!
-        if (one.messages.length > 0 && !one.isAttached) return false
-      }
-      return false
+    const next = at.get(parent)
+    if (next === undefined || next >= n) {
+      // It breaks here for good once the whole record was read: older rows then go in the order of the file.
+      if (isAllRead) for (let older = 0; older < n; older++) if (!rows[older]!.isSide) on.add(older)
+      break
     }
-    const beside = this.rows.flatMap((row, i) => (row.isAttached && row.messages.length > 0 && !row.isSide && !on.has(i) && ridesOn(row) ? [i] : []))
-    for (const i of beside) on.add(i)
-    return (this.chained = { messages: this.rows.flatMap((row, i) => (on.has(i) ? row.messages : [])), isToStart })
+    n = next
+  }
+  // Tools that ran side by side: only the last one's result has the chain, and a message can ride on another's.
+  const ridesOn = (row: Row): boolean => {
+    for (let one: Row | undefined = row, steps = 0; one && steps < 100; steps++) {
+      const next: number | undefined = one.parent === undefined ? undefined : at.get(one.parent)
+      if (next === undefined) return false
+      if (on.has(next)) return true
+      one = rows[next]!
+      if (one.messages.length > 0 && !one.isAttached) return false
+    }
+    return false
+  }
+  const beside = rows.flatMap((row, i) => (row.isAttached && row.messages.length > 0 && !row.isSide && !on.has(i) && ridesOn(row) ? [i] : []))
+  for (const i of beside) on.add(i)
+  return { messages: rows.flatMap((row, i) => (on.has(i) ? row.messages : [])), isToStart }
+}
+
+const CLAUDE_CODE: Format<Row> = {
+  rowOf(row) {
+    // The engine's own notes have no `uuid`.
+    if (typeof row.uuid !== 'string') return undefined
+    const parent = row.parentUuid ?? row.logicalParentUuid
+    return { uuid: row.uuid, id: row.uuid, at: row.timestamp, isSide: row.isSidechain === true, isAttached: row.type === 'attachment', ...(typeof parent === 'string' && { parent }), ...letIn(row) }
+  },
+  chain: chainOf,
+}
+
+async function bytes(handle: FileHandle, from: number, to: number): Promise<Buffer> {
+  const buffer = Buffer.alloc(to - from)
+  let size = 0
+  while (size < buffer.length) {
+    const { bytesRead } = await handle.read(buffer, size, buffer.length - size, from + size)
+    if (bytesRead === 0) throw new Error('short')
+    size += bytesRead
+  }
+  return buffer
+}
+
+/** Brings what is known of the record at `path` up to its end, and reads on upwards until it holds what the ask is for, in at most `MAX_READ` bytes. */
+export async function readRecord<R extends Kind>(format: Format<R>, path: string, known: Talked<R> | undefined, ask: Ask, onRead?: (bytes: number) => void): Promise<Talked<R>> {
+  const handle = await open(path, 'r')
+  const piece = async (from: number, to: number) => {
+    const read = await bytes(handle, from, to)
+    onRead?.(read.length)
+    return read
+  }
+  const holdsAll = (talked: Talked<R>) => {
+    const { messages, isToStart } = talked.chain()
+    return isEnough(messages, isToStart, ask)
+  }
+  try {
+    const { size, ino, mtimeMs } = await handle.stat()
+    const printOf = async (end: number) => createHash('sha256').update(await piece(Math.max(0, end - PIECE), end)).digest('base64url')
+    let left = MAX_READ
+    let talked = known
+    if (talked && (talked.path !== path || talked.inode !== ino || size < talked.end || size - talked.end > MAX_READ)) talked = undefined
+    if (talked && format.isRewritten && mtimeMs !== talked.seal?.changedAt && (!talked.seal || (await printOf(talked.end)) !== talked.seal.print)) talked = undefined
+    if (talked && size > talked.end) {
+      left -= size - talked.end
+      talked.takeNewer(await piece(talked.end, size))
+    }
+    talked ??= new Talked(format, path, ino, size)
+    while (talked.unread > 0 && left > 0 && !holdsAll(talked)) {
+      const from = Math.max(0, talked.unread - Math.min(PIECE, left))
+      left -= talked.unread - from
+      talked.takeOlder(await piece(from, talked.unread))
+    }
+    if (format.isRewritten && mtimeMs !== talked.seal?.changedAt) {
+      const print = await printOf(talked.end)
+      const now = await handle.stat()
+      // One that changed while it was read is read anew at the next ask.
+      talked.seal = now.mtimeMs === mtimeMs && now.size === size ? { changedAt: mtimeMs, print } : undefined
+    }
+    return talked
+  } finally {
+    await handle.close()
   }
 }
 
@@ -411,7 +491,7 @@ export function keepChats<T>(make: () => T) {
 
 const STATES: Record<string, LeadState> = { idle: 'idle', busy: 'working', shell: 'working', waiting: 'waiting' }
 
-type Kept = { talked?: Talked; isNoted?: boolean }
+type Kept = { talked?: Talked<Row>; isNoted?: boolean }
 
 /** `config`, `statusMs` and `onRead` are for a test. `noted` takes a fixed word for the log. */
 export function openLeadTalk({ config = ownConfig(), noted, statusMs = STATUS_MS, onRead }: { config?: string; noted(what: string): void; statusMs?: number; onRead?(bytes: number): void }): LeadTalk {
@@ -429,44 +509,11 @@ export function openLeadTalk({ config = ownConfig(), noted, statusMs = STATUS_MS
     return own.reduce<SessionRow | undefined>((newest, one) => (newest && (newest.updatedAt ?? 0) >= (one.updatedAt ?? 0) ? newest : one), undefined)
   }
 
-  async function bytes(handle: FileHandle, from: number, to: number): Promise<Buffer> {
-    const buffer = Buffer.alloc(to - from)
-    let size = 0
-    while (size < buffer.length) {
-      const { bytesRead } = await handle.read(buffer, size, buffer.length - size, from + size)
-      if (bytesRead === 0) throw new Error('short')
-      size += bytesRead
-    }
-    onRead?.(size)
-    return buffer
-  }
-
-  /** Brings what is known of the record up to its end, and reads on upwards until `isEnough`, in at most `MAX_READ` bytes. */
-  async function readOn(one: Kept, session: string, cwd: string | undefined, isEnough: (talked: Talked) => boolean): Promise<Talked> {
+  async function readOn(one: Kept, session: string, cwd: string | undefined, ask: Ask): Promise<Talked<Row>> {
     await readProjects(config, files, finder)
     const found = await findTranscript(config, { name: '', status: '', sessionId: session, cwd }, files, finder)
     if (!found) throw new Error('none')
-    const handle = await open(found.path, 'r')
-    try {
-      const { size, ino } = await handle.stat()
-      let left = MAX_READ
-      let talked = one.talked
-      if (talked && (talked.path !== found.path || talked.inode !== ino || size < talked.end || size - talked.end > MAX_READ)) talked = undefined
-      if (talked && size > talked.end) {
-        left -= size - talked.end
-        talked.takeNewer(await bytes(handle, talked.end, size))
-      }
-      talked ??= new Talked(found.path, ino, size)
-      one.talked = talked
-      while (talked.unread > 0 && left > 0 && !isEnough(talked)) {
-        const from = Math.max(0, talked.unread - Math.min(PIECE, left))
-        left -= talked.unread - from
-        talked.takeOlder(await bytes(handle, from, talked.unread))
-      }
-      return talked
-    } finally {
-      await handle.close()
-    }
+    return (one.talked = await readRecord(CLAUDE_CODE, found.path, one.talked, ask, onRead))
   }
 
   async function answer(one: Kept, session: string, folder: string | undefined, ask: Ask): Promise<Conversation> {
@@ -474,10 +521,7 @@ export function openLeadTalk({ config = ownConfig(), noted, statusMs = STATUS_MS
     const state = row && STATES[row.status]
     const its = { ...(state && { state }), ...(state && row.updatedAt !== undefined && { since: row.updatedAt }) }
     try {
-      const talked = await readOn(one, session, row?.cwd ?? folder, now => {
-        const { messages, isToStart } = now.chain()
-        return isEnough(messages, isToStart, ask)
-      })
+      const talked = await readOn(one, session, row?.cwd ?? folder, ask)
       const { messages, isToStart } = talked.chain()
       one.isNoted = false
       return { ...partFor(messages, isToStart, ask), ...its, ...(talked.isOdd && { isLost: true as const }) }

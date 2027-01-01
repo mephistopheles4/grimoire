@@ -202,7 +202,7 @@
     if (refused?.split('\n')[0] === LEAD_GONE && lead !== undefined) {
       const isUnseen = ui.sent.length > 0 || (ui.drafts.get(LEADS_CHAT) ?? '').trim() !== '';
       change();
-      if (isUnseen) note('unseen', "What you wrote to that lead may not have reached its chat. Choose another lead in Claude Code or Codex and press Chat to put it back in the box.", { stays: true, tone: 'warn' });
+      if (isUnseen) note('unseen', "What you wrote to that lead may not have reached its chat. Choose another lead and press Chat there to put it back in the box.", { stays: true, tone: 'warn' });
       return undefined;
     }
     if (!data) {
@@ -273,7 +273,7 @@
   const LEADS_CHAT = '@lead';
   const isLeadOpen = () => ui.chat === LEADS_CHAT && snap?.canReadLead === true;
   /** The app that the shown lead's chat is in. */
-  const leadApp = () => (shownLead().harness === 'Codex' ? 'Codex' : 'Claude Code');
+  const leadApp = () => (['Codex', 'Antigravity'].includes(shownLead().harness) ? shownLead().harness : 'Claude Code');
   let leadTimer;
   /** Asks for what is new there, and goes on asking while it is open and the page is in view. */
   function followLead() {
@@ -297,7 +297,7 @@
         // A record that could not be read says nothing of what is further up.
         const isUnread = data.isLost && data.messages.length === 0;
         Object.assign(its, {
-          isRead: true, isLost: data.isLost, state: data.state, since: data.since,
+          isRead: true, isLost: data.isLost, isUnplaced: data.isUnplaced, state: data.state, since: data.since,
           messages: isNewest ? data.messages : isOlder ? [...data.messages, ...its.messages] : [...its.messages, ...data.messages],
           ...((isNewest || isOlder) && !isUnread && { hasOlder: data.hasOlder }),
         });
@@ -357,6 +357,12 @@
     silent: 'The app did not answer. Look above and in Codex before you send this again.',
     refused: 'Not sent. The app did not take the message. Your text stays in the box. Press Send again, or write it in Codex.',
   };
+  const UNSENT_IN_ANTIGRAVITY = {
+    ...UNSENT,
+    unheard: "Not sent. Antigravity takes a message only while the Brigade panel is open beside the lead's chat. Open it there, then press Send again. Your text stays in the box.",
+    silent: 'The app did not answer. Look above and in Antigravity before you send this again.',
+    refused: 'Not sent. The app did not take the message. Your text stays in the box. Press Send again, or write it in Antigravity.',
+  };
   /** As the service takes it: with no control character but the line break. */
   const sendable = text => text.replace(/\r\n?|[\u2028\u2029]/g, '\n').replaceAll('\t', '    ').replace(/[^\P{Cc}\n]/gu, '');
 
@@ -366,7 +372,8 @@
     const text = sendable(draft);
     if (text.trim() === '' || isWaiting(LEAD_PLACE)) return;
     const of = ui;
-    const isCodex = leadApp() === 'Codex';
+    const app = leadApp();
+    const isInClaude = app === 'Claude Code';
     notes.delete(LEAD_PLACE);
     // A tab grew to four spaces, so the box's own limit does not hold this one.
     if (text.length > MAX_TEXT) {
@@ -381,7 +388,7 @@
     busy.delete(LEAD_PLACE);
     if (isOver) end();
     const answered = data?.how ?? (refused === undefined ? 'silent' : undefined);
-    const how = (answered === 'refused' || answered === 'old') && !isCodex && !host.isPhone && text.trimStart().startsWith('/') ? 'slash' : answered;
+    const how = (answered === 'refused' || answered === 'old') && isInClaude && !host.isPhone && text.trimStart().startsWith('/') ? 'slash' : answered;
     if (how === 'taken' || how === 'silent') {
       // With no answer there is no send time, so only a message newer than the last one shown can be it.
       const { shown = text.trim(), at = (talk.messages.at(-1)?.at ?? 0) + 1 } = data ?? {};
@@ -390,10 +397,10 @@
     if (how === 'taken') {
       // Words typed since then stay.
       if (drafts.get(LEADS_CHAT) === draft) drafts.delete(LEADS_CHAT);
-    } else note(LEAD_PLACE, (isCodex ? UNSENT_IN_CODEX : UNSENT)[how] ?? refused, { stays: true, tone: 'warn', notes });
+    } else note(LEAD_PLACE, ({ Codex: UNSENT_IN_CODEX, Antigravity: UNSENT_IN_ANTIGRAVITY }[app] ?? UNSENT)[how] ?? refused, { stays: true, tone: 'warn', notes });
     if (of !== ui || hasEnded) return;
     if (how === 'taken') {
-      speak(isCodex ? 'Sent to Codex' : 'Sent to the lead');
+      speak(isInClaude ? 'Sent to the lead' : `Sent to ${app}`);
       chatEnd = true;
     }
     wanted = 'chat-box';
@@ -776,8 +783,9 @@
     silent: 'The app did not answer. Press Chat and look there before you send this again.',
     unheard: "The lead's chat did not answer, so this was not sent. Press Chat to put it in the box there, then press Send.",
   };
-  const UNHEARD_IN_CODEX = "Nothing beside the lead's chat took this, so it was not sent. Open the Brigade panel beside that chat in Codex. Then press Chat to put it in the box there, and press Send.";
-  const whyUnsent = how => (how === 'unheard' && snap.canReadLead && leadApp() === 'Codex' ? UNHEARD_IN_CODEX : (snap.canReadLead ? CANNOT_SEND_HERE : CANNOT_SEND)[how]);
+  const whyUnsent = how => (how === 'unheard' && snap.canReadLead && leadApp() !== 'Claude Code'
+    ? `Nothing beside the lead's chat took this, so it was not sent. Open the Brigade panel beside that chat in ${leadApp()}. Then press Chat to put it in the box there, and press Send.`
+    : (snap.canReadLead ? CANNOT_SEND_HERE : CANNOT_SEND)[how]);
   // The lead's queue comes in here; with a sentence, once the owner sent it.
   const codeOf = sentence => /\[brigade ([a-z0-9]+)\]/.exec(sentence ?? '')?.[1];
   const isVouched = () => vouched !== undefined && vouched === codeOf(snap?.sentence);
@@ -1918,7 +1926,7 @@
   /** The lead's own chat, and the box to write in it. */
   function leadChat() {
     readBy = Date.now() + 100;
-    const { messages, hasOlder, isRead, isLost, state, since, wantsOlder } = ui.talk;
+    const { messages, hasOlder, isRead, isLost, isUnplaced, state, since, wantsOlder } = ui.talk;
     const yours = waitingOnYou();
     const isWorking = state === 'working' && !isLost;
     if (isWorking && since !== undefined && !document.hidden) isAhead(now + 1000);
@@ -1942,7 +1950,8 @@
           medium.matches && button(icon('cross'), closeChat, { key: 'close', id: 'chat-close', look: 'icon-button', 'aria-label': 'Close the chat with the lead', title: 'Close' }))),
       h('div', { key: 'talk', class: 'conversation' },
         messages.length > 0 && hasOlder && h('p', { key: 'older', class: 'older' }, button(wantsOlder ? 'Loading' : 'Show older', older, { key: 'older', off: wantsOlder === true, look: 'text-button' })),
-        messages.length + unseen.length > 0 ? h('ul', { key: 'said' }, messages.map(leadMessage), unseen) : !isLost && small(isRead ? none : 'Reading the conversation.'),
+        messages.length + unseen.length > 0 ? h('ul', { key: 'said' }, messages.map(leadMessage), unseen) : !isLost && !isUnplaced && small(isRead ? none : 'Reading the conversation.'),
+        isUnplaced && small("The conversation shows after the lead's next answer."),
         isLost && h('p', { key: 'lost', class: 'small warn any' }, leadUnread()),
         isWorking && h('div', { key: 'now', class: 'chat-now small' },
           h('svg', { class: 'icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' }, beat('now-beat', undefined)),

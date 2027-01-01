@@ -2965,9 +2965,9 @@ async function openInBrowser(changes: Partial<Snapshot> = {}, answers: Answers =
 
 type Told = { mark: string; at: number; from: string; name?: string; text: string; isCut?: boolean };
 const told = (mark: string, text: string, from = 'lead', more: Partial<Told> = {}): Told => ({ mark, at: AT, from, text, ...more });
-/** The page with a lead whose chat can be read. `say` is what the service answers next, by what it was asked with. */
+/** The page with a Claude Code lead whose chat can be read. `say` is what the service answers next, by what it was asked with. */
 async function withLeadChat(say: (asked: { before?: string; after?: string }) => object | string, { changes = {}, ...options }: PageOptions & { changes?: Partial<Snapshot> } = {}) {
-  const opened = await openInBrowser({ canReadLead: true, ...changes }, undefined, { tools: { panel_lead_messages: say }, ...options });
+  const opened = await openInBrowser({ canReadLead: true, leads: [{ ...LIVE[0]!, harness: 'Claude Code' }, LIVE[1]!], ...changes }, undefined, { tools: { panel_lead_messages: say }, ...options });
   const asked = () => opened.callsOf('panel_lead_messages').map(({ tool, lead, ...mark }: { tool: string; lead: string }) => mark);
   return { ...opened, asked };
 }
@@ -3195,6 +3195,50 @@ test('GRIM-869: a message that was not taken stays in the box, and each reason h
   await passed(2500);
   assert.equal(box().value, '');
   assert.doesNotMatch(seen(), /The app did not answer/);
+});
+
+// Holds brigade-panel C266.
+test("GRIM-869: in an Antigravity lead's chat the page names Antigravity, says when there is nothing to read yet, and keeps the text that it did not take", async () => {
+  const inAntigravity = { changes: { leads: [{ ...LIVE[0]!, harness: 'Antigravity' }, LIVE[1]!] } };
+  const { send, box, seen, service, talk, passed } = await writing('taken', inAntigravity);
+  talk.state = undefined;
+  talk.messages.push(told('b', 'Long.', 'lead', { isCut: true }));
+  await passed(2500);
+  assert.match(seen(), /Cut here\. The rest is in Antigravity\./);
+  await send('/plan the tides');
+  assert.equal(box().value, '');
+  assert.match(seen(), /You: \/plan the tides\s*on its way/);
+  await passed(605_000);
+  assert.match(seen(), /Not seen in the lead's chat · /);
+  talk.messages.push(told('c', '/plan the tides', 'owner', { at: AT + 1000 }));
+  await passed(2500);
+  assert.doesNotMatch(seen(), /Not seen/);
+  const words: [string, RegExp][] = [
+    ['unheard', /Not sent\. Antigravity takes a message only while the Brigade panel is open beside the lead's chat\. Open it there, then press Send again\./],
+    ['refused', /Press Send again, or write it in Antigravity\./],
+    ['silent', /Look above and in Antigravity before you send this again\./],
+  ];
+  for (const [how, why] of words) {
+    service.write = () => ({ how, at: AT + 1000, shown: '/src' });
+    await send('/src');
+    assert.match(seen(), why);
+    assert.equal(box().value, '/src');
+  }
+
+  const early = await withLeadChat(() => ({ messages: [], hasOlder: false, isUnplaced: true }), inAntigravity);
+  await early.press('Chat with the lead');
+  assert.match(early.seen(), /The conversation shows after the lead's next answer\./);
+  early.app.tools.panel_write_lead = () => ({ how: 'taken', at: AT + 1000, shown: 'Go on.' });
+  await early.type('chat-box', 'Go on.');
+  await early.press('Send');
+  assert.match(early.seen(), /Go on\.\s*on its way.*The conversation shows after the lead's next answer\./, 'also below what was sent');
+
+  // A line pressed elsewhere on the page, with no panel open there.
+  const pressed = await withLeadChat(() => ({ messages: [], hasOlder: false }), { changes: { ...inAntigravity.changes, cards: [asks('tide-tables')] } });
+  pressed.app.tools.panel_send_line = () => ({ how: 'unheard' });
+  await pressed.press('tide-tables');
+  await pressed.press('Ask');
+  assert.match(pressed.seen(), /Open the Brigade panel beside that chat in Antigravity\. Then press Chat to put it in the box there, and press Send\./);
 });
 
 // Holds brigade-panel C264, brigade-panel C265.
