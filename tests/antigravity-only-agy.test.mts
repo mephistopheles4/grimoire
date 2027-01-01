@@ -2,6 +2,7 @@
 // through its supported interfaces, or in a terminal window of the owner's, never by reading its sign-in/OAuth tokens
 // or calling Antigravity's local or Google's model/cloud servers directly
 // (AGENTS.md, "Antigravity: only through agy"; https://antigravity.google/terms, Section 6).
+// The one exception is a link that opens its desktop app for a new head chef (docs/adr/0073).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -73,6 +74,20 @@ function faultsIn(relPath: string, text: string) {
   }
   return out;
 }
+
+/** The links into Antigravity's desktop app in one file, one that is put together from its scheme included. */
+const appLinksIn = (relPath: string, text: string) => [...text.matchAll(/antigravity:(?:\/|%2f|['"`])/gi)].map(() => relPath);
+
+// Holds brigade-panel C248. What that link holds is C243's, in brigade/service/new-lead.test.mts.
+test("the code has one link into Antigravity's desktop app, the one of a new head chef (GRIM-864)", () => {
+  const found = walk(root).files.flatMap(abs => {
+    const rel = relative(root, abs).split(sep).join('/');
+    return isScannedCodeFile(rel) ? appLinksIn(rel, readFileSync(abs, 'utf8')) : [];
+  });
+  assert.deepEqual(found, ['brigade/service/new-lead.ts']);
+  for (const line of ["open('antigravity://open?prompt=x')", 'const scheme = "antigravity:"', '`Antigravity://${host}`']) assert.equal(appLinksIn('x.ts', line).length, 1, line);
+  assert.deepEqual(appLinksIn('x.ts', "const names = { antigravity: 'Antigravity' }"), []);
+});
 
 test('no non-test code file reaches Antigravity tokens, state stores, or servers directly', () => {
   const { files } = walk(root);

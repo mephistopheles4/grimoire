@@ -31,14 +31,16 @@ import { loadBrigadeDeps } from './deps.ts';
 import { quickDigest } from '../quick.ts';
 import * as own from '../tool-words.ts';
 import { DEFAULTS } from './names.ts';
+import { freePort } from './free-port.mts';
 import { LOOK_MS } from './holds.ts';
 import { FILE_RULE } from './panel-tools.ts';
+import { guestThrough, roomOptions } from './phone-kit.mts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf, WINDOWS_FOLDER } from './stand-in.mts';
 import { UNFETCHED_MS } from './owner-lines.ts';
 import { cutShort, until as wait, untilEnded } from './wait.mts';
 import { codexFigures, openUsage, readAgyUsage, readCodexUsage } from './usage.ts';
-import { FIRST_LINES, LEAD_REFUSALS, ownerLineOf, PANEL_REFUSALS, PRESSED_BY_OWNER, REFUSALS, VIEW_SAYS, WEB_SAYS } from './words.ts';
+import { FIRST_LINES, LEAD_REFUSALS, NEW_LEAD_REFUSALS, NEW_LEAD_SAYS, ownerLineOf, PANEL_REFUSALS, PRESSED_BY_OWNER, REFUSALS, VIEW_SAYS, WEB_SAYS } from './words.ts';
 
 const deps = await loadBrigadeDeps();
 
@@ -1753,6 +1755,73 @@ test('GRIM-159 claim 2: an opener that cannot be started says so', async t => {
   await serveOpener(t, { fails: true });
   const lead = await app();
   isRefused(await lead.press('panel_open_member', { member: await runCodex(lead, 'own') }), PANEL_REFUSALS.unopened);
+});
+
+// Holds brigade-panel C208, brigade-panel C241, brigade-panel C244, brigade-panel C245, brigade-panel C249.
+test('GRIM-864: a page and a joined phone ask Codex and Antigravity to open, with no path, link or line in an answer or the log, and no app has the call', async t => {
+  const home = join(work, `home-${count}`);
+  const kept = { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, CODEX_HOME: process.env.CODEX_HOME };
+  t.after(() => {
+    for (const [name, value] of Object.entries(kept)) value === undefined ? delete process.env[name] : (process.env[name] = value);
+  });
+  for (const name of Object.keys(kept)) delete process.env[name];
+  const roots = [join(home, '.codex', 'plugins', 'cache', 'mephistopheles4', 'grimoire', '0.0.1'), join(home, '.gemini', 'config', 'plugins', 'grimoire')];
+  const install = (root: string) => {
+    mkdirSync(join(root, '.claude-plugin'), { recursive: true });
+    writeFileSync(join(root, '.claude-plugin', 'plugin.json'), '{"name":"grimoire","version":"0.0.1"}');
+  };
+  install(roots[0]!);
+  writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [folder]: { hasTrustDialogAccepted: true } } }));
+
+  // Windows' opener gets a link with an equals sign in quotes, which the kit's browser can't read.
+  const { web, signIn } = browser();
+  const links: string[] = [];
+  const start = (program: string, args: string[], ...more: unknown[]) => {
+    if (!/^"?https?:/.test(args[0]!)) {
+      links.push(args[0]!);
+      const opener = new EventEmitter();
+      setImmediate(() => opener.emit('spawn'));
+      return opener;
+    }
+    return (web.start as unknown as (...given: unknown[]) => EventEmitter)(program, args, ...more);
+  };
+  const port = await freePort();
+  const service = await serve({ home, settings: { ...DEFAULTS, phonePort: port }, phone: roomOptions, web: { ...web, start: start as unknown as typeof web.start }, runs: (async () => ({ exitCode: 0, stdout: '2.1.354 (Claude Code)', stderr: '' })) as unknown as ServiceOptions['runs'] });
+  t.after(() => service.close());
+  const lead = await app();
+  await run(lead, 'tide');
+  const page = await inBrowser({ signIn }, lead);
+  const answers: unknown[] = [];
+  const asks = async (call: (tool: string, inputs?: object) => Promise<any>, app: 'codex' | 'antigravity') => {
+    const offered = (await call('panel_lead_folders')).data;
+    assert.deepEqual(offered.apps.map((one: { app: string; refused?: string }) => [one.app, one.refused]).slice(1), [['codex', undefined], ['antigravity', undefined]]);
+    const given = await call('panel_start_lead', { app, ...(app === 'codex' && { folder: offered.folders[0].key }) });
+    assert.deepEqual(given, { data: { asked: app, says: NEW_LEAD_SAYS[app].saysAfter } });
+    answers.push(offered, given);
+  };
+  const refusedOf = async () => (await page.call('panel_lead_folders')).data.apps.slice(1).map((one: { refused?: string }) => one.refused?.startsWith(NEW_LEAD_REFUSALS.noAntigravityGrimoire));
+  assert.deepEqual(await refusedOf(), [undefined, true], 'the service looks in each app');
+  assert.ok((await page.call('panel_start_lead', { app: 'antigravity' })).refused.startsWith(NEW_LEAD_REFUSALS.noAntigravityGrimoire));
+  assert.deepEqual(links, []);
+  install(roots[1]!);
+  await asks(page.call, 'codex');
+  await asks(page.call, 'antigravity');
+  const wrong = [{ app: 'codex', line: 'Go' }, { app: 'antigravity', line: 'Go' }, { app: 'antigravity', folder: 'a-key' }, { app: 'cursor' }, { app: null }, { app: 'codex', path: folder }];
+  for (const inputs of wrong) assert.equal((await page.call('panel_start_lead', inputs)).refused, `Refused: ${PANEL_REFUSALS.input}.`, JSON.stringify(inputs));
+  assert.ok((await page.call('panel_start_lead', { app: 'codex', folder: 'a-key' })).refused.startsWith(NEW_LEAD_REFUSALS.folder));
+  const { call } = await guestThrough(page, port);
+  await asks(call, 'codex');
+  await asks(call, 'antigravity');
+
+  const wanted = [`"codex://new?path=${encodeURIComponent(folder)}&prompt=%24grimoire%3Ahead-chef%20"`, '"antigravity://open?prompt=%2Fgrimoire%3Ahead-chef%20"'];
+  assert.deepEqual(links, [...wanted, ...wanted]);
+  const log = readFileSync(join(at.folder, 'service.log'), 'utf8');
+  const noted = log.split('\n').filter(line => line.includes('panel_start_lead')).map(line => JSON.parse(line)).map(({ at, ...line }) => line);
+  assert.deepEqual(noted, [...Array(2).fill({ what: 'panel_start_lead' }), ...Array(2).fill({ what: 'panel_start_lead', by: 'guest' })]);
+  for (const text of [JSON.stringify(answers), log]) for (const held of ['codex://', 'antigravity://', encodeURIComponent(folder), JSON.stringify(folder).slice(1, -1)]) assert.ok(!text.includes(held), held);
+  assert.ok(!(await lead.ask('tools/list')).tools.some(({ name }: { name: string }) => name === 'panel_start_lead' || name === 'panel_lead_folders'));
+  assert.match((await lead.ask('tools/call', { ...ofPanel(A), name: 'panel_start_lead', arguments: { app: 'codex' } })).error?.message, /has no such tool/);
+  assert.equal(links.length, 4);
 });
 
 test('GRIM-159 claim 2: a page in a browser opens the chat of the chosen lead\'s member', async t => {

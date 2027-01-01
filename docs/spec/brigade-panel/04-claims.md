@@ -151,17 +151,17 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C207.** A **Make lead** from a phone shows in the chat as the guest's. Removing the phone, or turning the room off, withdraws one that no chat has taken, unless the computer pressed for that chat too.
 
-**C208.** The service's log notes each **Make lead** that asked a chat, and each start of a new head chef that opened a window or gave a command, by the act, and as a guest's when it was one, and a failure by its code alone. It has no name, title, folder or path.
+**C208.** The service's log notes each **Make lead** that asked a chat, and each start of a new head chef that opened a window, gave a command or asked an app to open, by the act, and as a guest's when it was one, and a failure by its code alone. It has no name, title, folder or path.
 
 **C209.** Where Claude Code skips the plugin's hook on the skill, as under a managed security default, the mod's own command still makes the chat a lead, once, by the check of whose copy loaded. A `/head-chef` typed while the command is queued is neither missed nor counted twice. A command that another plugin answered with text in Claude Code's place makes no lead there. This was not measured on such an account, and no test covers a `/head-chef` typed there, since the test kit can't answer as Claude Code does.
 
-**C210.** **Start** in the form **Start a new head chef** opens one window that runs `claude` in the picked folder, with a session id of the service's, the project's unapproved tool servers off, Remote Control on, and the name "head chef" for the session and for Remote Control, and nothing more but, in a test copy, that copy as its plugin. No text from the page is on a command line. The window has no member's variable, and closing it ends the session ([ADR 0105](../../adr/0105-a-new-head-chef-is-an-ordinary-session-in-a-window.md)).
+**C210.** With Claude Code picked, **Start** in the form **Start a new head chef** opens one window that runs `claude` in the picked folder, with a session id of the service's, the project's unapproved tool servers off, Remote Control on, and the name "head chef" for the session and for Remote Control, and nothing more but, in a test copy, that copy as its plugin. No text from the page is on a command line. The window has no member's variable, and closing it ends the session ([ADR 0105](../../adr/0105-a-new-head-chef-is-an-ordinary-session-in-a-window.md)).
 
 **C211.** Once the new chat's mod asks, it is told once to run `/head-chef`, with the person's line as the arguments. No other chat is told.
 
-**C212.** The form offers only folders that Claude Code trusts, of those that an open chat uses or that a Brigade member used in the last 30 days, by a name, with the folders above it as far as two need them to read apart, and a key that is good on that page alone. A key that was not offered to that page, or whose folder is trusted no longer, is refused, and the page shows the new list. No answer to a page holds a path, but for the command of C214 and two folders that differ only at the top, whose names are the whole path.
+**C212.** For Claude Code the form offers only folders that Claude Code trusts, of those that an open chat uses or that a Brigade member used in the last 30 days, by a name, with the folders above it as far as two need them to read apart, and a key that is good on that page alone. A key that was not offered to that page, or whose folder is trusted no longer, is refused, and the page shows the new list. No answer to a page holds a path, but for the command of C214 and two folders that differ only at the top, whose names are the whole path.
 
-**C213.** While a window is on its way, a second start from any page is refused, so two presses open one window. After that a press opens another.
+**C213.** While a window of Claude Code is on its way, a second such start from any page is refused, so two presses open one window. After that a press opens another.
 
 **C214.** When no window opens in 20 seconds, the answer to the press at the computer has the command to paste, good once and for 10 minutes. No snapshot has it. A phone gets a refusal in its place, and its ticket is dropped at once.
 
@@ -169,15 +169,15 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C216.** The new head chef goes on when the service ends. No record names it. The service's files hold its id only in the bell, while the chat is asked, and on macOS the window's own file holds the ticket until that is claimed or dropped.
 
-**C217.** A start from a phone shows in the new chat as the guest's, with a line and with none. Removing the phone, or turning the room off, withdraws a ticket or an ask that nothing has taken. A window that is open stays.
+**C217.** A start of Claude Code from a phone shows in the new chat as the guest's, with a line and with none. Removing the phone, or turning the room off, withdraws a ticket or an ask that nothing has taken. A window that is open stays.
 
-**C218.** With no Claude Code, one that is too old, or no grimoire in it, the form says which, with the next step, and has no **Start**. A `claude` below the home folder is found. One inside the picked folder is refused at the press. The version is asked once for each opening of the form, and once more at the press.
+**C218.** With no Claude Code, one that is too old, or no grimoire in it, the form says which while Claude Code is picked, with the next step, and has no **Start**. A `claude` below the home folder is found. One inside the picked folder is refused at the press. The version is asked once for each opening of the form, and once more at the press.
 
 **C219.** A ticket that was used, dropped or is over 10 minutes old starts nothing. A head chef's ticket never opens a member, nor a member's a head chef.
 
 **C220.** A project's tool server that the person has not approved stays off in the new window, also one that the project's own settings approve, and one that came between the press and a command pasted later. A `.mcp.json` that can't be read opens no window.
 
-**C221.** Before the press the form says, on a phone too, that a window opens on the computer, that closing it ends the head chef, that the conversation goes to claude.ai, and that any device signed in to the account can read it and type to it.
+**C221.** Before the press for Claude Code the form says, on a phone too, that a window opens on the computer, that closing it ends the head chef, that the conversation goes to claude.ai, and that any device signed in to the account can read it and type to it.
 
 **C222.** With no lead chosen, the page of a browser and of a joined phone lists the Codex and Antigravity chats used in the last 24 hours, by title, app, folder's name and last activity, the newest first and at most 10 of each app (GRIM-863). Codex's are of the 50 it names first, and Antigravity's are those that the hook told the running service of (brigade-service C203). None needs to have called Brigade. The part says that it shows recent chats, not open ones, how to lead from one, and when an Antigravity chat shows.
 
@@ -188,6 +188,24 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 **C239.** With no lead and no other open chat the page says what a lead is. In a browser and on a joined phone **Start a new head chef** is the solid button under it, and why a chat may be missing is behind the closed line `A chat of yours is missing here?`. In an app the page says how that chat comes to lead.
 
 **C240.** A lead with no session yet has an example of what to write in its chat. While it has none, **Waiting on you** is drawn only when something is in it, a ticked to-do and what came of a request included, or when the roster is damaged.
+
+**C241.** The form **Start a new head chef** offers Claude Code, which is picked at first, Codex and Antigravity, in a browser and on a joined phone alike. On Linux, which has no Codex app, it leaves Codex out, and a press for it is refused and opens nothing. A window of Claude Code that is on its way holds off neither app, nor an app a window; the page that pressed holds its App field still until the press is answered.
+
+**C242.** **Open in Codex** opens one link of the Codex app: a new chat in the picked folder, with `$grimoire:head-chef ` in its box and not sent, and with no folder when the form had none to offer. A folder's name with a space, a comma, `&`, `%`, `#` or letters beyond ASCII arrives whole.
+
+**C243.** **Open in Antigravity** opens one link of the Antigravity app: a new chat with `/grimoire:head-chef ` in its box and not sent, and with no folder.
+
+**C244.** No text from a page is in either link. A press for Codex or Antigravity that carries a line is refused and opens nothing.
+
+**C245.** An app with no grimoire installed says so once it is picked, with the next step, and has no button. A press for it is refused and opens nothing. The others can still be started, which holds for Claude Code too. It is read from the disk, so a plugin that is turned off in the app counts as installed.
+
+**C246.** Codex gets the folders of C212, and a page gets no folder's name while no app that takes one can start. A folder's key that was not offered to that page, or whose folder Claude Code trusts no longer, opens nothing, and the page shows the new list.
+
+**C247.** With Codex or Antigravity picked, the form says before the press, on a phone too, that the chat opens on the computer that runs Brigade, that the app should be open first, and that nothing starts until someone presses Send there. For Codex it also says that text not yet sent may be replaced, and for Antigravity to check the project. After the press that page alone says what to do next and what to check when nothing opened, and for Antigravity to delete a line that stands twice.
+
+**C248.** The link of C243 is the only one into Antigravity's desktop app in the code ([ADR 0073](../../adr/0073-grimoire-reaches-antigravity-only-through-agy.md)).
+
+**C249.** A press for Codex or Antigravity leaves its act in the log, and that it was a guest's, and a failure its code, with no folder, link or line. Its answer has no path and no link. No app and no model is offered the call.
 
 **C223.** A chat that leads, a member's, live or ended, a helper agent's, the oracle's, and one not used for 24 hours are not among the recent ones. One that comes to lead moves to the leads. A Codex lead whose app shows no panel, as in a terminal, is not among the page's leads and so stays among the recent ones. A Codex chat that Codex names no more leaves at the next read.
 

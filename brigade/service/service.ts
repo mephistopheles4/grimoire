@@ -19,7 +19,7 @@ import type { Leads } from './leads.ts'
 import { setGitHome } from './member-git.ts'
 import { openMembers } from './members.ts'
 import type { Adapter, Caller, Members } from './members.ts'
-import { isInClaudeCode, isTestCopy, ownPlace } from './names.ts'
+import { isInApp, isInClaudeCode, isTestCopy, ownPlace } from './names.ts'
 import type { Place, Settings } from './names.ts'
 import { openPanel } from './panel.ts'
 import type { Panel } from './panel.ts'
@@ -566,7 +566,7 @@ export async function startService({ place, version, settings, harnesses = new M
   leadAsks = openLeadAsks({ folder: place.folder, chats: openChats, isLeading, failed: openFiles(place.folder).error, ...asksWait })
   newLeads = openNewLeads({
     folder: place.folder, home: home ?? homedir(), asks: leadAsks, isLeading, failed: openFiles(place.folder).error,
-    claude: claudeWindow(home ?? homedir(), runs), hasGrimoire: () => isInClaudeCode(home ?? homedir()),
+    claude: claudeWindow(home ?? homedir(), runs), hasGrimoire: app => (app === 'claude-code' ? isInClaudeCode(home ?? homedir()) : isInApp(app, home ?? homedir())), opener,
     used: () => [...members.usedFolders(), ...openChats.all().flatMap(({ who }) => (who.folder === undefined ? [] : [{ folder: who.folder, at: Date.now() }]))],
     ...(terminals && { terminals }), ...newLeadWait,
   })

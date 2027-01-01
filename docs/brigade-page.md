@@ -257,7 +257,9 @@ An Antigravity conversation or a Codex chat is in the list while it is open. A C
 with no page open; the page only shows what they keep, up to 15 seconds later. The other sessions there are the lead's own, and one that another lead left behind when a card
 is about it. A Claude Code session's own permission prompt is not there: answer it in that session.
 
-**Start a new head chef**, right under the leads, opens a new Claude Code session in a terminal window on the computer that runs Brigade, and makes it a
+**Start a new head chef**, right under the leads, starts one in Claude Code, Codex or Antigravity.
+
+**In Claude Code** it opens a new session in a terminal window on the computer that runs Brigade, and makes it a
 lead. Pick the folder, and write what it should lead if you like. The folders are those that Claude Code trusts and that an open
 chat uses, or a Brigade member used in the last 30 days. When yours is not there, open Claude Code in it once. The session has your
 own permission mode and model, and the account and provider of the chat that started Brigade. Closing its window ends it, and a restart of Brigade doesn't. Claude's Remote Control is on, so you find it in the
@@ -265,7 +267,18 @@ Claude app too, its conversation goes to claude.ai, and any device signed in to 
 If no window opens, the page shows a command to paste into any terminal on that computer; a phone doesn't get it. If the
 session doesn't lead after two minutes, it probably has a question for you: answer it in its window, then type `/head-chef` there.
 
-Under that button stand your other open Claude Code chats. **Make lead** types `/head-chef` in that chat for you, and the chat moves
+**In Codex or Antigravity** it opens a new chat in the app on that computer, with head-chef typed and not sent. Nothing starts until someone
+there adds what it should lead and presses **Send**, also when you pressed the button on a phone. Have the app open first. It needs the grimoire plugin in that app.
+
+- **Codex** opens in the folder you pick, of the same folders as for Claude Code, and keeps it as a project until you remove it there. For a folder
+  that is new to it, Codex asks whether you trust it, before the chat opens. Your yes lets that folder's settings run code, and Brigade may then start
+  Codex members there too. Text you had not sent in a new chat may be replaced. Linux has no Codex app, so the form there doesn't offer it.
+- **Antigravity** keeps the project it used last, so check it before you send, and pick another if it is the wrong one. Text you had not sent in a new chat stays in the box,
+  with the new line after it, so a second press leaves head-chef there twice: delete one.
+
+Brigade can't tell whether the app opened. If nothing did, check that the app and its grimoire plugin are installed. Both were tried on Windows alone.
+
+Under **Start a new head chef** stand your other open Claude Code chats. **Make lead** types `/head-chef` in that chat for you, and the chat moves
 up to the leads once it has loaded. A chat at work does it when that work is done; until then Stop in that chat takes it back.
 When nothing came of a press, the row says why and what to do. A chat that was open before you updated grimoire shows once you
 open it again.

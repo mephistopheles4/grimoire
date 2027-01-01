@@ -432,17 +432,44 @@ export const PANEL_REFUSALS = {
   notAsked: 'Brigade could not ask that chat.',
 } as const
 
-/** Why no window of a new head chef opened (./new-lead.ts). A page shows each as it stands. */
+/** Why a new head chef did not start (./new-lead.ts). A page shows each as it stands. */
 export const NEW_LEAD_REFUSALS = {
   opening: 'A head chef is opening already.',
   folder: 'That folder is not on the list any more.',
   untrusted: 'Claude Code does not trust that folder any more.',
   noWindow: 'No window opened on the computer.',
   noGrimoire: 'Claude Code on the computer that runs Brigade has no grimoire plugin.',
+  noCodexGrimoire: 'Codex on the computer that runs Brigade has no grimoire plugin.',
+  noAntigravityGrimoire: 'Antigravity on the computer that runs Brigade has no grimoire plugin.',
+  appUnopened: 'The app could not be opened on the computer that runs Brigade.',
   claudeProgram: 'Claude Code was not found on the computer that runs Brigade, or only inside the folder you picked.',
   claudeShim: "Claude Code on the computer that runs Brigade was installed with npm, and that copy can't open in a window.",
   claudeOld: 'Claude Code on the computer that runs Brigade is older than 2.1.328, or its version could not be read.',
   terminalServers: 'The .mcp.json in that folder could not be read, so the tool servers in it that you have not approved could not be kept off.',
+} as const
+
+/** What opening an app did, which no system tells more of. */
+const askedToOpen = (app: string) => `${app} was asked to open on the computer that runs Brigade. Add what it should lead and press Send there. If nothing opened, check that the app and its grimoire plugin are installed.`
+
+/**
+ * What the form of a new head chef says, by app: before the press, in its place with no folder to offer, and once the app
+ * was asked to open (`saysAfter`). They come with the answers of the form and of the press, so that they don't count in the page's size. An app with no
+ * `saysNoFolder` takes no folder.
+ */
+export const NEW_LEAD_SAYS = {
+  'claude-code': {
+    says: "It opens in a terminal window on the computer that runs Brigade. Closing that window ends it. Claude's Remote Control is on: its conversation goes to claude.ai, and any device signed in to your account can read it and type to it.",
+    saysNoFolder: 'No folder yet. Open Claude Code in the folder once, and it shows here.',
+  },
+  codex: {
+    says: 'Opens a new Codex chat on the computer that runs Brigade, in this folder, with head-chef typed. Have the app open first; text you had not sent in a new chat may be replaced. Nothing starts until someone adds what it should lead and presses Send there.',
+    saysNoFolder: 'Opens a new Codex chat on the computer that runs Brigade, with head-chef typed. Have the app open first; text you had not sent in a new chat may be replaced. Nothing starts until someone picks the folder, adds what it should lead and presses Send there.',
+    saysAfter: askedToOpen('Codex'),
+  },
+  antigravity: {
+    says: 'Opens a new Antigravity chat on the computer that runs Brigade, with head-chef typed. Have the app open first. Nothing starts until someone checks the project, adds what it should lead and presses Send there.',
+    saysAfter: `${askedToOpen('Antigravity')} If head-chef stands in the box twice, delete one.`,
+  },
 } as const
 
 /** What names the place of the Brigade panel, by the app it stands in. */
@@ -1059,6 +1086,9 @@ export const NEW_LEAD_REFUSAL_NEXTS = {
   untrusted: 'Open Claude Code in it once, say yes, then start again.',
   noWindow: 'Start it from the page on that computer.',
   noGrimoire: 'Install the plugin there, then open this again.',
+  noCodexGrimoire: 'Install the plugin there, then open this again.',
+  noAntigravityGrimoire: 'Install the plugin there, then open this again.',
+  appUnopened: 'Open it there, and ask for head-chef in a new chat.',
   claudeProgram: "Install Claude Code there, or put it on the PATH, then restart Brigade's service and start again.",
   claudeShim: 'Install Claude Code there with its own installer, or again with npm and its optional packages, then start again.',
   claudeOld: 'Update Claude Code, then start again.',

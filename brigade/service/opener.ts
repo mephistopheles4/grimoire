@@ -1,6 +1,6 @@
 // Starts the program that opens a link in its own app: a page of the Brigade panel or the
-// Incantation page in the browser (./web.ts), and a Codex member's chat in the Codex app
-// (./panel.ts). The link is the program's one argument, with no shell.
+// Incantation page in the browser (./web.ts), a Codex member's chat in the Codex app
+// (./panel.ts), and a new chat in the Codex or the Antigravity app (./new-lead.ts). The link is the program's one argument, with no shell.
 //
 // The program runs by its full path and gets a fixed environment, never the service's own
 // (incantation C28). A session's settings set the

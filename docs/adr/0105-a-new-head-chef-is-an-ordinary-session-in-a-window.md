@@ -30,8 +30,15 @@ chat to lead by the way of **Make lead**.
 [threat model](../security/threat-model.md) lists under its open issues as a new head chef from the Brigade page.
 
 **What stays open.** That closing the window ends a session with Remote Control on was not measured on
-macOS and Linux. Codex and Antigravity have no such start, since nothing found there runs a command in a chat
-from outside it.
+macOS and Linux.
+
+**Codex and Antigravity** have a smaller start (GRIM-864), since nothing found there runs a command in a chat from outside it.
+The service opens the app's own link for a new chat, with head-chef's name in the message box, and a person at the computer
+adds what it should lead and presses Send. The line is fixed, so no text from a page is in a link. Codex takes the folder by its
+path. Antigravity takes only the id of a project, which no document of its maker says how to get, so the person checks the project
+there. Nothing is tracked, as neither app tells Brigade anything until the chat calls it. The link into Antigravity is the one
+exception in [ADR 0073](0073-grimoire-reaches-antigravity-only-through-agy.md). Not tried: the links on macOS, Antigravity's on
+Linux, and an app that was closed.
 
 **Alternatives.** `start_member` makes a member, which is refused as a lead. `claude --bg` has no window to
 answer in or to close, and [ADR 0041](0041-claude-code-members-run-over-acp.md) dropped it. `/head-chef` as a first prompt would put the line on

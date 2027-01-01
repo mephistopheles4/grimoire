@@ -85,13 +85,21 @@ export function claudeRoots(home = homedir()): string[] {
   return [...listedByClaudeCode(process.env.CLAUDE_CONFIG_DIR || join(home, '.claude'), home), ...desktop.flatMap(inside).flatMap(inside).flatMap(inside)]
 }
 
+/** The roots where Codex and where Antigravity keep the plugin. An app that has moved its place has none. */
+const APP_ROOTS = {
+  codex: (home: string) => inside(join(process.env.CODEX_HOME || join(home, '.codex'), 'plugins', 'cache', 'mephistopheles4', 'grimoire')),
+  antigravity: (home: string) => [join(home, '.gemini', 'config', 'plugins', 'grimoire')],
+}
+
+/** Whether Codex or Antigravity has grimoire installed, from the disk alone: one that is turned off there counts too. */
+export const isInApp = (app: keyof typeof APP_ROOTS, home = homedir()): boolean => APP_ROOTS[app](home).some(root => versionAt(root) !== undefined)
+
 /**
  * The roots where the apps on this machine keep an installed copy of the plugin (GRIM-227): Claude Code, Codex,
  * Antigravity and the Claude desktop app. It reads the disk alone. A place an app has moved yields nothing.
  */
 export function installedRoots(home = homedir()): string[] {
-  const codex = join(process.env.CODEX_HOME || join(home, '.codex'), 'plugins', 'cache', 'mephistopheles4', 'grimoire')
-  return [...claudeRoots(home), ...inside(codex), join(home, '.gemini', 'config', 'plugins', 'grimoire')]
+  return [...claudeRoots(home), ...APP_ROOTS.codex(home), ...APP_ROOTS.antigravity(home)]
 }
 
 /**
