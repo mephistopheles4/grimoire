@@ -163,10 +163,10 @@ test('the command ends when its holder is killed, and the route comes back while
 });
 
 /** A program that runs, and what the system names it. */
-async function other(folder: string) {
+async function other(t: TestContext, folder: string) {
   const program = spawn(process.execPath, [FAKE, folder, 'stay'], { stdio: 'ignore' });
+  t.after(() => program.kill('SIGKILL'));
   const pid = program.pid!;
-  noted.push({ pid, at: Date.now() });
   const running = await until(async () => {
     const now = await runningAs(pid);
     return typeof now === 'object' && now;
@@ -174,9 +174,9 @@ async function other(folder: string) {
   return { pid, running };
 }
 
-test('a command that an ended service left has ended before a start runs anything', LIMIT, async () => {
+test('a command that an ended service left has ended before a start runs anything', LIMIT, async t => {
   const { folder, port, child } = await computer();
-  const left = await other(folder);
+  const left = await other(t, folder);
   writeFileSync(child, JSON.stringify(left.running));
   const seen: boolean[] = [];
   const route = openTailscale({
@@ -195,9 +195,9 @@ test('a command that an ended service left has ended before a start runs anythin
   await route.stop();
 });
 
-test('another program that has the id of the recorded command is not ended', LIMIT, async () => {
+test('another program that has the id of the recorded command is not ended', LIMIT, async t => {
   const { folder, route, inside, child } = await computer();
-  const { pid, running } = await other(folder);
+  const { pid, running } = await other(t, folder);
   writeFileSync(child, JSON.stringify({ ...running, startedAt: 1 }));
   route.start({ inside, name: NAME });
   await is(route, 'up');

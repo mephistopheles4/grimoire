@@ -195,8 +195,8 @@ export function browser(platform = 'win32') {
 
 /**
  * Ends what still runs of the programs these lines name, each with its `pid` and the time the line was written, `at`.
- * Windows soon gives an ended program's id to another one, which can be of a test that runs beside this one (GRIM-666,
- * GRIM-873), so an id is ended only while its program started before the line that names it.
+ * Windows soon gives an ended program's id to another one, which can be of a test that runs beside this one (GRIM-666), so
+ * an id is ended only while its program started before the line that names it.
  */
 export async function endNoted(lines: Iterable<{ pid?: number; at?: number }>) {
   for (const { pid, at } of lines) {
@@ -217,8 +217,11 @@ export async function endNoted(lines: Iterable<{ pid?: number; at?: number }>) {
 /** A main checkout of `owner/repo`, with no commit in it. */
 export function checkout(folder: string, origin = 'https://github.com/owner/repo.git') {
   mkdirSync(folder, { recursive: true });
-  execFileSync('git', ['init', '--quiet', folder], { timeout: HANG_MS });
-  execFileSync('git', ['-C', folder, 'remote', 'add', 'origin', origin], { timeout: HANG_MS });
+  // Git once exited 1 here and said nothing (GRIM-873). Its trace, which a failure shows, ends with an `exit` line only when
+  // git ended by itself: without one, another program ended it.
+  const git = (...args: string[]) => execFileSync('git', args, { timeout: HANG_MS, stdio: 'pipe', env: { ...process.env, GIT_TRACE2: '1' } });
+  git('init', '--quiet', folder);
+  git('-C', folder, 'remote', 'add', 'origin', origin);
   return folder;
 }
 
