@@ -145,6 +145,8 @@ export function openListener(program: Program): Listener {
     close() {
       program.stdin.end()
       const force = setTimeout(() => program.kill(), KILL_MS)
+      // A listener that still runs keeps this process open, so the force comes all the same.
+      force.unref()
       void ended.then(() => clearTimeout(force))
     },
   }

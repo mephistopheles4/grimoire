@@ -221,7 +221,9 @@ function appErrorResult(refused: string): ExtraToolCallResult {
   }
 }
 
-export type SkillPageToolsExtension = ToolRegistryExtension & {
+export type SkillPageToolsExtension = Omit<ToolRegistryExtension, 'close'> & {
+  /** Settles once each page's connection has closed. */
+  close(): Promise<void>
   pages: SkillPages
   held: (kind?: 'app' | 'all') => number
   letGo: () => void
@@ -544,7 +546,7 @@ export function openSkillPageTools(options: OpenSkillPageToolsOptions): SkillPag
     close() {
       for (const timer of allWaits) clearTimeout(timer)
       allWaits.clear()
-      void pages.close()
+      return pages.close()
     },
   }
 }
