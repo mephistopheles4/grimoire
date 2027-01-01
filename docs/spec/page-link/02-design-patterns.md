@@ -30,7 +30,8 @@ and a file size, and keeps one for the next file.
 
 `skill_page_open` with `skill: "page"` and `path`, the full path of an `.html`
 or `.htm` file, serves that file through the same host, policy, bridge and bar.
-It has no builder module: the worker reads the file when the page opens.
+No skill has a builder for it: the worker reads the file with
+`outside-page.ts` when the page opens.
 Its title is the call's `title`, or `Page`, and the call's answer holds nothing
 from the file.
 

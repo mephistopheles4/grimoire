@@ -25,7 +25,7 @@ import { PORT_FILES } from '../voice/page-port.ts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { openPageFiles } from './page-files.ts';
-import type { PageFiles } from './page-files.ts';
+import { filesOf, type Loaders } from './page-files-kit.mts';
 import { openSelfChecks } from './self-check.ts';
 import { startService } from './service.ts';
 import { openSkillPageTools, SKILL_PAGE_URI } from './skill-page-tools.ts';
@@ -67,7 +67,6 @@ type Kind = 'eagle-eye' | 'contract' | 'groundtrack';
 /** A line queued for a lead. */
 type Notice = { leadId: string; firstLine: string; text: string; folder?: string };
 type Given = { sourcePath?: string; data?: any; title?: string };
-type Loaders = Partial<Record<Kind, () => Promise<any>>>;
 function makeMockLoaders(overrides: Partial<Record<Kind, object>> = {}) {
   const mk = (kind: Kind, defaultTitle = `${kind} title`) => async () => ({
     async loadPageInput({ sourcePath, data, title }: Given) {
@@ -103,21 +102,6 @@ function makeMockLoaders(overrides: Partial<Record<Kind, object>> = {}) {
     'eagle-eye': mk('eagle-eye', 'Architecture Box'),
     contract: mk('contract', 'Hiring Interview'),
     groundtrack: mk('groundtrack', 'Flightpath Trace'),
-  };
-}
-
-/** Page files read by stand-in builders in this process. A kind with none goes to the real worker. */
-function filesOf(loaders: Loaders): PageFiles {
-  const real = openPageFiles({ depsDir: deps.dir });
-  return {
-    async load(skill, input) {
-      const builder = await loaders[skill as Kind]?.();
-      if (!builder) return real.load(skill, input);
-      const loaded = await builder.loadPageInput(input);
-      return loaded.ok ? { ...loaded, parts: partsOf(loaded.templateHtml, deps.html.parse), size: input.data === undefined ? 0 : Number((input.data as { size?: number }).size ?? 0) } : loaded;
-    },
-    checkAnswers: async input => (await loaders.contract!()).validateContractAnswers(input),
-    close: () => real.close(),
   };
 }
 
@@ -461,7 +445,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
     opener: url => {
       openedUrls.push(url);
     },
-    pageFiles: filesOf(makeMockLoaders()),
+    pageFiles: filesOf(makeMockLoaders(), deps),
     holdMs: NEVER_MS,
     ackTimeoutMs: NEVER_MS,
     waitTimeoutMs: NEVER_MS,
@@ -670,7 +654,7 @@ for (const kept of PORT_FILES) test(`neither host of the skill pages opens on th
   const opened: string[] = [];
   const port = await freePort();
   for (const name of [kept, 'skill-pages-port.json', 'outside-pages-port.json']) writeFileSync(join(dir, name), JSON.stringify({ port }));
-  const service = await startService({ place: { folder: dir, address: pipe }, version: '1.0.0', settings: DEFAULTS, harnesses: new Map(), skillPages: { pageFiles: filesOf(makeMockLoaders()), opener: url => void opened.push(url), holdMs: NEVER_MS, ackTimeoutMs: NEVER_MS, waitTimeoutMs: NEVER_MS } });
+  const service = await startService({ place: { folder: dir, address: pipe }, version: '1.0.0', settings: DEFAULTS, harnesses: new Map(), skillPages: { pageFiles: filesOf(makeMockLoaders(), deps), opener: url => void opened.push(url), holdMs: NEVER_MS, ackTimeoutMs: NEVER_MS, waitTimeoutMs: NEVER_MS } });
   cleanupTasks.push(() => service!.close());
   const client = await connect({ folder: dir, address: pipe }, { folder: dir });
   await client.ask('initialize', { clientInfo: { name: 'claude-code' } });
@@ -696,7 +680,7 @@ test('service.ts wires skill-page extension end-to-end: resource read, held app 
     settings: DEFAULTS,
     harnesses: new Map([['stand-in', harness]]),
     skillPages: {
-      pageFiles: filesOf(makeMockLoaders()),
+      pageFiles: filesOf(makeMockLoaders(), deps),
       opener: url => {
         opened.push(url);
       },
@@ -768,7 +752,7 @@ for (const [app, { hello, model, page }] of Object.entries(IN_APPS)) {
     const address = process.platform === 'win32' ? `\\\\.\\pipe\\grimoire-model-reads-${process.pid}-${seq}` : join(dir, 'service.sock');
     const service = await startService({
       place: { folder: dir, address }, version: '1.0.0', settings: DEFAULTS, harnesses: new Map([['stand-in', standIn()]]),
-      skillPages: { pageFiles: filesOf(makeMockLoaders()), opener: () => {}, holdMs: NEVER_MS, ackTimeoutMs: NEVER_MS, waitTimeoutMs: NEVER_MS, undrawnMs: NEVER_MS },
+      skillPages: { pageFiles: filesOf(makeMockLoaders(), deps), opener: () => {}, holdMs: NEVER_MS, ackTimeoutMs: NEVER_MS, waitTimeoutMs: NEVER_MS, undrawnMs: NEVER_MS },
     });
     cleanupTasks.push(() => service!.close());
     const client = await connect({ folder: dir, address }, { folder: dir });
@@ -870,7 +854,7 @@ test('Gate 2 repair invariants: skill_page_sync !hasPanel gate, >1 MiB state cap
     opener: () => {
       if (failOpener) throw new Error('spawn ENOENT');
     },
-    pageFiles: filesOf(makeMockLoaders()),
+    pageFiles: filesOf(makeMockLoaders(), deps),
   });
   cleanupTasks.push(async () => {
     await ext.close();
@@ -925,7 +909,7 @@ test('an opening names its page on a line of its own in a chat that draws pages,
     outsideWeb: outsideHost(dir),
     members: { enqueueLeadNotice: () => ({ takeBack: () => false }), leadIdOfCall: (_who, conv) => conv ?? 'lead-plain' },
     opener: () => {},
-    pageFiles: filesOf(makeMockLoaders()),
+    pageFiles: filesOf(makeMockLoaders(), deps),
   });
   cleanupTasks.push(async () => {
     await ext.close();
@@ -1050,7 +1034,7 @@ function pageTools({ opener = () => undefined, ...times }: { opener?: () => unkn
       leadIdOfCall: (_who, conv) => conv ?? 'lead-plain',
     },
     opener: url => { openedUrls.push(url); return opener() as boolean | undefined; },
-    pageFiles: filesOf(makeMockLoaders()),
+    pageFiles: filesOf(makeMockLoaders(), deps),
     holdMs: NEVER_MS,
     ackTimeoutMs: NEVER_MS,
     waitTimeoutMs: NEVER_MS,
@@ -2506,7 +2490,7 @@ function pagesWithGates() {
   const dir = nextDir();
   const gates: (() => void)[] = [];
   const gate = () => new Promise<void>(go => gates.push(go));
-  const mine = filesOf(makeMockLoaders());
+  const mine = filesOf(makeMockLoaders(), deps);
   const notices: string[] = [];
   const skillWeb = openSkillWeb({ portFile: join(dir, 'port.json'), ws: deps.ws });
   const pages = openSkillPages({
