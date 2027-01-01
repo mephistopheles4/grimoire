@@ -23,7 +23,7 @@ import { burnEnd, shiftBurn } from '../view.ts'
 import { createAntigravityState, createBurnReader, parseAntigravityLine } from './burn-reader.ts'
 import type { BurnEntry } from './burn-reader.ts'
 import { codexDiscovery, createCodexState, parseCodexLine } from './codex-burn.ts'
-import { checkoutRefusal, holdingWorktree, isInside } from './checkout.ts'
+import { holdingWorktree, isInside } from './checkout.ts'
 import { isPrint, memberCopyIsOld, olderCopy } from './copies.ts'
 import type { OlderCopy } from './copies.ts'
 import { KEPT_MS, isLive, isSession, JOB, MAX_INPUT, openFiles } from './files.ts'
@@ -41,7 +41,8 @@ import type { Settings } from './names.ts'
 import { ELSEWHERE, openOwnerList } from './owner-list.ts'
 import type { Entry } from './owner-list.ts'
 import { isOwnConfig, PLATFORM } from './ports.ts'
-import { endRecorded, isEnded, isGone, runningAs } from './processes.ts'
+import { PROCESSES } from './processes.ts'
+import type { Processes } from './processes.ts'
 import { HAND_OVER_SHAPE, MAX_CARRIED_TEXT, MAX_ITEMS, readHolding, takeHandOver, writeHandOver, writeHolding } from './hand-over.ts'
 import type { CarriedHeld, CarriedLead, CarriedMember, CarriedNews, HandOver, Holding, NotResumed, UnreadMark } from './hand-over.ts'
 import type { App } from '../apps.mjs'
@@ -58,7 +59,8 @@ import { readChannel } from './mic.ts'
 import type { Presser } from './phone-store.ts'
 import { HIDDEN as UNSEEN, MAX_SAID, nameIn, openRoom, VOICE_ROOM } from './room.ts'
 import type { RoomPorts, VoiceApp, VoiceItem } from './room.ts'
-import { lockWorktree, unlockWorktree } from './worktree.ts'
+import { WORKTREES } from './worktree.ts'
+import type { Worktrees } from './worktree.ts'
 import type { Wakes } from './wakes.ts'
 
 /** A permission request as an adapter reports it. */
@@ -587,8 +589,9 @@ export type MembersOptions = {
   rejoinSends?: boolean
   /** Injectable home folder for reading ~/.pact (GRIM-448). */
   home?: string
-  /** How the monitor asks the system about a member's program. Given by tests. */
-  processes?: { isGone: typeof isGone; isEnded: typeof isEnded }
+  /** What it does to members' programs and asks the system about them, and what it does with git. Given by tests. */
+  processes?: Processes
+  worktrees?: Worktrees
   /** Opens a terminal window (./opener.ts), and the command that its holder is. */
   terminals?: { open: Opener['openTerminal']; command: (ticket: string) => string[] }
   /** What the voice page calls each chat (./chat-names.ts): by its session, or for a lead with none by who it is. `id` is its Brigade id. */
@@ -734,7 +737,7 @@ const LEAD_BACK_MS = 10 * 60 * 1000
 const TERMINAL_LOOKS = 20
 const TERMINAL_LOOK_MS = 250
 
-export function openMembers({ folder, version, settings, harnesses, changed: onChanged, rejoinSends = LEAD_SENDS_TO_REJOINED, home, leadBackMs = LEAD_BACK_MS, processes = { isGone, isEnded }, terminals, names, voicePage }: MembersOptions): Members {
+export function openMembers({ folder, version, settings, harnesses, changed: onChanged, rejoinSends = LEAD_SENDS_TO_REJOINED, home, leadBackMs = LEAD_BACK_MS, processes = PROCESSES, worktrees = WORKTREES, terminals, names, voicePage }: MembersOptions): Members {
   let wakes: Wakes | undefined
   const files = openFiles(folder, id => members.get(id)?.hasHeard === true)
   const ownerList = openOwnerList(folder, files)
@@ -1235,8 +1238,8 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   function recover(member: Member): Promise<void> {
     const { record } = member
     return (member.stopping ??= (async () => {
-      const isGone = !record.child || (await endRecorded(record.child))
-      if (isGone) await unlockWorktree(folderOf(record), record.id, problem => files.error('unlock', problem, record.id))
+      const isGone = !record.child || (await processes.endRecorded(record.child))
+      if (isGone) await worktrees.unlockWorktree(folderOf(record), record.id, problem => files.error('unlock', problem, record.id))
       if (isLive(record)) fail(member, isGone ? 'crash' : 'stop', undefined)
       else if (isGone) move(member, 'stopped')
     })().catch(problem => files.error('recover', problem, record.id)))
@@ -1249,7 +1252,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   // then, without the wait for its heartbeat to go stale. One whose program still runs waits for that, or a resume.
   async function failIfEnded(member: Member): Promise<void> {
     const { child } = member.record
-    if (child && (await isEnded(child)) && isUnreached(member)) await recover(member)
+    if (child && (await processes.isEnded(child)) && isUnreached(member)) await recover(member)
   }
 
   // The worktree is <folder>/.claude/worktrees/<name>.
@@ -1269,7 +1272,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   function endBeforeAcp(member: Member): Promise<void> {
     const { record } = member
     return (member.stopping ??= (async () => {
-      await unlockWorktree(folderOf(record), record.id, problem => files.error('unlock', problem, record.id))
+      await worktrees.unlockWorktree(folderOf(record), record.id, problem => files.error('unlock', problem, record.id))
       move(member, 'failed', 'beforeAcp')
     })().catch(problem => files.error('recover', problem, record.id)))
   }
@@ -1434,7 +1437,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
 
   async function lose(member: Member): Promise<void> {
     const { record } = member
-    await unlockWorktree(folderOf(record), record.id, problem => files.error('unlock', problem, record.id))
+    await worktrees.unlockWorktree(folderOf(record), record.id, problem => files.error('unlock', problem, record.id))
     if (!isWatched(member) || isClosing) return
     const isTold = tellLead(member, INBOX_SAYS.lost(record.name))
     if (isTold) member.tellings.lost = { since: Date.now(), at: Date.now() }
@@ -1839,7 +1842,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       const fresh = facts ? nameKnown(input.name, now) : undefined
       return fresh && 'why' in fresh ? fresh.why : undefined
     }
-    const why = adapter.refusal ? await adapter.refusal(input, known()) : await checkoutRefusal(input.folder, input.repository)
+    const why = adapter.refusal ? await adapter.refusal(input, known()) : await worktrees.checkoutRefusal(input.folder, input.repository)
     if (why) return { refused: why }
     // The checks took a while.
     const waited = (): string | undefined => {
@@ -3643,14 +3646,14 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
       changed()
     }
     const run = await terminalRun(member)
-    const holder = Number.isSafeInteger(pid) && (pid as number) > 1 ? await runningAs(pid as number) : 'unknown'
+    const holder = Number.isSafeInteger(pid) && (pid as number) > 1 ? await processes.runningAs(pid as number) : 'unknown'
     // The member may have ended, or been asked for, while the system answered.
     const refused = terminalRefusal(member)
     if (refused) return refuse(refused)
     if ('refused' in run) return refuse(run.refused)
     if (!link.isOpen()) return void (member.terminal = undefined)
     const wasLive = isLive(record)
-    if (!wasLive && !(await lockWorktree(folderOf(record), record.worktree, record.id))) return refuse(REFUSALS.resumeLock)
+    if (!wasLive && !(await worktrees.lockWorktree(folderOf(record), record.worktree, record.id))) return refuse(REFUSALS.resumeLock)
     const late = wasLive === isLive(record) ? terminalRefusal(member) : REFUSALS.ended
     if (late) return refuse(late)
     Object.assign(terminal, { phase: 'held', openedAt: Date.now(), was: wasLive ? 'live' : 'stopped', ...(typeof holder === 'object' ? { holder } : {}) })
@@ -3702,7 +3705,7 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
   async function startedInTerminal(member: Member, terminal: Terminal, pid: unknown): Promise<void> {
     if (!Number.isSafeInteger(pid) || (pid as number) <= 1 || terminal.pid !== undefined) return
     terminal.pid = pid as number
-    const child = await runningAs(terminal.pid)
+    const child = await processes.runningAs(terminal.pid)
     if (member.terminal !== terminal || terminal.phase !== 'held') return
     if (typeof child === 'object') terminal.child = child
     // One that is not kept is ended by its holder, once this connection goes: the next service could not ask after one with no name.
@@ -3746,12 +3749,12 @@ export function openMembers({ folder, version, settings, harnesses, changed: onC
     if (isUnnamed() && link?.isOpen()) return { refused: REFUSALS.terminalRuns }
     const { child, pid, holder } = terminal
     let isOut = true
-    if (child) isOut = await endRecorded(child)
+    if (child) isOut = await processes.endRecorded(child)
     else if (pid !== undefined) {
       for (let look = 0; look < TERMINAL_LOOKS && !(isOut = processes.isGone(pid)); look++) await sleep(TERMINAL_LOOK_MS, undefined, { ref: false })
     }
     // No harness was ever named. Its holder ends one that it could not report, so the holder's end is what there is to know.
-    else if (holder) isOut = await endRecorded(holder)
+    else if (holder) isOut = await processes.endRecorded(holder)
     // It may have come back by itself meanwhile.
     const isStillHeld = member.terminal === terminal && terminal.phase === 'held'
     if (!isOut && isStillHeld) return { refused: REFUSALS.terminalRuns }

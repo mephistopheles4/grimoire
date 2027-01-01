@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openMembers } from '../brigade/service/members.ts';
+import { PROCESSES } from '../brigade/service/processes.ts';
 import type { Adapter, Ask, Caller, Events, Members } from '../brigade/service/members.ts';
 import { DEFAULTS } from '../brigade/service/names.ts';
 import { request, standIn } from '../brigade/service/stand-in.mts';
@@ -251,7 +252,7 @@ async function world(isSteering: boolean, salt: number) {
       return running;
     },
   });
-  const processes = { isGone: (child: { pid: number }) => gone.has(child.pid), isEnded: async (child: { pid: number }) => gone.has(child.pid) } as never;
+  const processes = { ...PROCESSES, isGone: (pid: number) => gone.has(pid), isEnded: async (child: { pid: number }) => gone.has(child.pid) };
   const open = (): Members => {
     mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now });
     return openMembers({ folder: join(home, 'data'), home, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness as unknown as Adapter]]), changed: () => {}, processes });

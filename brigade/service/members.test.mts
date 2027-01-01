@@ -18,7 +18,7 @@ import { digestOf, openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import type { Presser } from './phone-store.ts';
 import { ownConfig } from './ports.ts';
-import { runningAs } from './processes.ts';
+import { PROCESSES, runningAs } from './processes.ts';
 import { startService } from './service.ts';
 import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mts';
 import { until as wait } from './wait.mts';
@@ -1133,7 +1133,7 @@ test("GRIM-403: a member's message of another kind, or another lead's, wakes the
 const MINUTE = 60 * 1000;
 const QUARTER = 15 * MINUTE;
 /** The stand-in's program is none, so these say what the system would: that it runs, unless a test says otherwise. */
-const alive = { isGone: () => false, isEnded: async () => false };
+const alive = { ...PROCESSES, isGone: () => false, isEnded: async () => false };
 /** A lead and its member under a clock the test moves, with the monitor on it. */
 async function monitored(t: TestContext, { processes = alive, ...options }: Partial<MembersOptions> = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
@@ -1405,7 +1405,7 @@ test('GRIM-783: the lead whose message went into the turn hears that it may not 
 // Holds brigade-service C107.
 test('C107: another program under the same id is found by the full check every 5 minutes, and asked of again at the next look', async t => {
   let full = 0;
-  const processes = { isGone: () => false, isEnded: async () => (full++, false) };
+  const processes = { ...alive, isGone: () => false, isEnded: async () => (full++, false) };
   const { pass, becomes, told } = await monitored(t, { processes: processes as Processes });
   await pass(4 * MINUTE);
   assert.equal(full, 0, 'the light check alone');
@@ -1438,7 +1438,7 @@ test('C107: a member that its lead stops while the system is asked of its progra
   let asked = 0;
   let looks = 0;
   // The second question is of the peer, whose program runs.
-  const processes = { isGone: () => (looks++, false), isEnded: async () => ++asked !== 2 && new Promise<boolean>(done => (answer = done)) };
+  const processes = { ...alive, isGone: () => (looks++, false), isEnded: async () => ++asked !== 2 && new Promise<boolean>(done => (answer = done)) };
   const { members, lead, pass, told } = await monitored(t, { processes: processes as Processes });
   await members.call('start', lead, request({ folder, name: 'peer' }));
   await pass(5 * MINUTE);
@@ -1458,7 +1458,7 @@ test('C107: a member that its lead stops while the system is asked of its progra
 test('brigade-service C105: one look ends before the next begins', async t => {
   let asked = 0;
   let answer!: (isEnded: boolean) => void;
-  const processes = { isGone: () => (asked++, false), isEnded: () => (asked++, new Promise<boolean>(done => (answer = done))) };
+  const processes = { ...alive, isGone: () => (asked++, false), isEnded: () => (asked++, new Promise<boolean>(done => (answer = done))) };
   const { pass } = await monitored(t, { processes: processes as Processes });
   await pass(5 * MINUTE);
   assert.equal(asked, 6, 'five light checks, and the fifth look asks the system too');

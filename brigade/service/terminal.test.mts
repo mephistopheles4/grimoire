@@ -93,7 +93,7 @@ const temp = () => join(at.folder, 'tmp', recordOf().id);
 
 /** The fake agent as a harness that has a terminal program. It starts at `program` where a test gives one. */
 const harness = (own: Own = {}) =>
-  new Map([['fake', acpAdapter([process.execPath, join(import.meta.dirname, 'fake-agent.mts'), seat], {
+  new Map([['fake', acpAdapter([process.execPath, join(import.meta.dirname, 'fake-agent-program.mts'), seat], {
     ...own,
     temps: join(at.folder, 'tmp'),
     terminal: ({ session, choices }) => {

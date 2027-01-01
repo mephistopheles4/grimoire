@@ -4,7 +4,6 @@
 // in the settings file. Each runs as a child of the service, in a worktree of its own, and
 // gets and gives one JSON-RPC message a line, through the pinned `@agentclientprotocol/sdk` (GRIM-519).
 
-import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { rmdir } from 'node:fs/promises'
@@ -17,7 +16,7 @@ import { EFFORTS, MEMBER_CODE_TOOLS, MODEL, samePath, SHIM_ONLY, startPrompt } f
 import type { Inputs } from '../start.ts'
 import { adapterInstall, SHIPPED } from './adapters.ts'
 import type { AdapterInstall } from './adapters.ts'
-import { checkoutRefusal, isInside } from './checkout.ts'
+import { isInside } from './checkout.ts'
 import { isNewer } from './copies.ts'
 import { loadBrigadeDeps } from './deps.ts'
 import { openFiles } from './files.ts'
@@ -30,8 +29,8 @@ import type { LastTurn, LeftWindow } from './picks.ts'
 import type { ClaudeWindow } from './new-lead.ts'
 import type { npmCi } from './npm.ts'
 import { agentPath, codexHome, isFile, PLATFORM, programPath } from './ports.ts'
-import { endGroup, errorsOf, killTree, run, runningAs } from './processes.ts'
-import type { RunOptions } from './processes.ts'
+import { errorsOf, PROCESSES, run } from './processes.ts'
+import type { Processes, RunOptions } from './processes.ts'
 import { VOICE_ROOM } from './room.ts'
 import type { VoiceApp } from './room.ts'
 import type { AnyMessage, RequestPermissionResponse, Stream } from '@agentclientprotocol/sdk'
@@ -39,7 +38,8 @@ import type { AcpModule } from './mcp-types.ts'
 import { codexProjects, isTrusted, projectFolders, trustedWorkspaces } from './trust.ts'
 import { STARTED_ON } from '../view-model.mjs'
 import { CHOICES_SAY, codexOld, FIRST_LINES, NEW_LEAD_REFUSALS, REFUSALS, ResumeFailed, StartFailed } from './words.ts'
-import { install, lockWorktree, makeWorktree, nameRefusal, takeBack, unlockWorktree } from './worktree.ts'
+import { WORKTREES } from './worktree.ts'
+import type { Worktrees } from './worktree.ts'
 
 const PROTOCOL = 1
 /** How long an agent gets to start and open its session. */
@@ -105,9 +105,13 @@ const BRIGADE = 'brigade'
 
 /**
  * What a test gives in place of the machine's: the runner of `claude --version` and `codex --version`, how long Remote Control may take to
- * start, the folder the plugin's adapter files are in, and how long their install may take and how it runs.
+ * start, the folder the plugin's adapter files are in, how long their install may take and how it runs, and the programs and worktrees of members.
  */
-export type AcpOptions = { runs?: typeof run; remoteMs?: number; adapters?: string; installMs?: number; ci?: typeof npmCi }
+export type AcpOptions = { runs?: typeof run; remoteMs?: number; adapters?: string; installMs?: number; ci?: typeof npmCi; machine?: Machine }
+
+/** The machine under a member: its program and its worktree. */
+export type Machine = { processes: Processes; worktrees: Worktrees }
+const MACHINE: Machine = { processes: PROCESSES, worktrees: WORKTREES }
 
 /** The service log of the data folder, for a failed install's one line. */
 const notedIn = (data: string) => (line: Noted) => openFiles(data).noted(line)
@@ -116,26 +120,26 @@ const notedIn = (data: string) => (line: Noted) => openFiles(data).noted(line)
 const entryOf = (adapter: string) => join('node_modules', ...adapter.split('/'), 'dist', 'index.js')
 
 /** The harnesses the service can start a member on, by name. `data` is its data folder. */
-export function acpHarnesses({ agents }: Settings, data: string, home = homedir(), { runs = run, remoteMs = REMOTE_MS, adapters = SHIPPED, installMs, ci }: AcpOptions = {}): Map<string, Adapter> {
+export function acpHarnesses({ agents }: Settings, data: string, home = homedir(), { runs = run, remoteMs = REMOTE_MS, adapters = SHIPPED, installMs, ci, machine }: AcpOptions = {}): Map<string, Adapter> {
   const { codex: command = [], [CLAUDE_CODE]: claudeCommand = [], ...others } = agents
-  const named = Object.entries(others).map(([name, command]): [string, Adapter] => [name, acpAdapter(command)])
+  const named = Object.entries(others).map(([name, command]): [string, Adapter] => [name, acpAdapter(command, {}, machine)])
   // The service's end stops an install under way, whichever adapter's it is.
   const closing = new AbortController()
   const installOf = (harness: string, adapter: string) =>
     adapterInstall({ from: join(adapters, harness), to: join(data, 'adapters', harness), entry: entryOf(adapter), signal: closing.signal, noted: notedIn(data), ms: installMs, ci })
   const close = () => closing.abort()
   return new Map([
-    ['antigravity', antigravity(home)],
-    ['codex', { ...codex(home, command, runs, join(data, 'tmp'), installOf('codex', CODEX_ADAPTER)), close }],
-    [CLAUDE_CODE, { ...claudeCode(home, claudeCommand, runs, remoteMs, installOf(CLAUDE_CODE, CLAUDE_ADAPTER)), close }],
+    ['antigravity', antigravity(home, undefined, undefined, machine)],
+    ['codex', { ...codex(home, command, runs, join(data, 'tmp'), installOf('codex', CODEX_ADAPTER), machine), close }],
+    [CLAUDE_CODE, { ...claudeCode(home, claudeCommand, runs, remoteMs, installOf(CLAUDE_CODE, CLAUDE_ADAPTER), machine), close }],
     ...named,
   ])
 }
 
 // --- Antigravity ---
 
-/** `command` is for a test: a stand-in for Antigravity's own program. So is `pauseMs`. */
-export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp'], pauseMs = PAUSE_MS): Adapter =>
+/** `command` is for a test: a stand-in for Antigravity's own program. So are `pauseMs` and `machine`. */
+export const antigravity = (home: string, command: readonly string[] = ['agy', 'acp'], pauseMs = PAUSE_MS, machine?: Machine): Adapter =>
   acpAdapter(command, {
     closesSession: true,
     folderRefusal: folder => trustRefusal(folder, home),
@@ -150,7 +154,7 @@ export const antigravity = (home: string, command: readonly string[] = ['agy', '
     lastTurn: (session, window) => lastAntigravityTurn(session, window),
     // Chained shell commands miss the owner's prefix-based allow rules in Antigravity (GRIM-537).
     promptSuffix: 'Run one shell command per call, with no &&, ; or pipes.',
-  })
+  }, machine)
 
 // Over ACP, Antigravity does not look at its own list of trusted folders, and yet
 // it runs the hooks and MCP servers a repository's .agents folder names. So the
@@ -207,7 +211,7 @@ function fileRefusal(command: readonly string[], folder: string, says: FileRefus
 const OF_A_CHAT = /^CODEX_(THREAD_ID|SESSION_ID|TOOL_CALL_ID|CI|SHELL|INTERNAL_ORIGINATOR_OVERRIDE|PERMISSION_PROFILE|SANDBOX.*|NETWORK_.*)$/i
 
 /** `owner` is the owner's command for the adapter, and empty when they named none: then it is the plugin's own install, as Claude Code's is. */
-function codex(home: string, owner: readonly string[], runs: typeof run, temps: string, plugins: AdapterInstall): Adapter {
+function codex(home: string, owner: readonly string[], runs: typeof run, temps: string, plugins: AdapterInstall, machine?: Machine): Adapter {
   const command = owner.length > 0 ? owner : installedCommand(plugins)
   return acpAdapter(command, {
     folderRefusal: folder => codexTrustRefusal(folder, home),
@@ -237,7 +241,7 @@ function codex(home: string, owner: readonly string[], runs: typeof run, temps: 
     }),
     lastTurn: async (_session, _window, current) => (saysCodexTurn() ? current : undefined),
     temps,
-  })
+  }, machine)
 }
 
 /**
@@ -323,7 +327,7 @@ const EXECUTABLE = /^CLAUDE_CODE_EXECUTABLE$/i
  * step, after every check, the worktree's name and the service's own on the limits, the name and the note, so a start
  * that would be refused fetches nothing.
  */
-function claudeCode(home: string, owner: readonly string[], runs: typeof run, remoteMs: number, plugins: AdapterInstall): Adapter {
+function claudeCode(home: string, owner: readonly string[], runs: typeof run, remoteMs: number, plugins: AdapterInstall, machine?: Machine): Adapter {
   const command = owner.length > 0 ? owner : installedCommand(plugins)
   // A background session from before the move to ACP ends as `claude stop` ends it, by the job id the service kept.
   async function stopJob(job: string, folder: string): Promise<boolean> {
@@ -371,7 +375,7 @@ function claudeCode(home: string, owner: readonly string[], runs: typeof run, re
     // No code tool is allowed under an adapter the owner names (brigade-service C31): what
     // its requests carry is its own. Only the plugin's own install of the adapter gets that claim's allow (brigade-service C31).
     ...(owner.length > 0 ? {} : { allowsCodeTools: 'claudeCode' as const, voiceApp: CLAUDE_CODE }),
-  })
+  }, machine)
   return { ...adapter, stopJob }
 }
 
@@ -624,7 +628,8 @@ type Own = {
   maxLine?: number
 }
 
-export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
+export function acpAdapter(command: readonly string[], own: Own = {}, machine: Machine = MACHINE): Adapter {
+  const { worktrees } = machine
   function environment(folder: string, temp: string | undefined): NodeJS.ProcessEnv {
     const isKept = (name: string) => (own.keepsGit || !OF_GIT.test(name)) && !own.withheld?.test(name) && !(temp && TEMP_VARIABLES.includes(name.toUpperCase()))
     return {
@@ -651,14 +656,14 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
         return { program: run.program, args: run.args, cwd: worktree, env: { ...environment(folder, temp), ...given.env, [MEMBER_VARIABLE]: id, ...run.env } }
       },
       async leaveTerminal({ id, folder }) {
-        await unlockWorktree(folder, id, () => {})
+        await worktrees.unlockWorktree(folder, id, () => {})
         if (own.temps) await rmdir(join(own.temps, id)).catch(() => {})
       },
     } satisfies Partial<Adapter>),
     async refusal(input) {
       const { folder, name, repository } = input
       const commandRefusal = async () => (own.commandRefusal ? await own.commandRefusal(folder, input) : programOf(command, folder) ? undefined : REFUSALS.program)
-      return (await checkoutRefusal(folder, repository)) ?? own.folderRefusal?.(folder) ?? (await commandRefusal()) ?? (await nameRefusal(folder, name))
+      return (await worktrees.checkoutRefusal(folder, repository)) ?? own.folderRefusal?.(folder) ?? (await commandRefusal()) ?? (await worktrees.nameRefusal(folder, name))
     },
     ...(prepare && { prepare: (input: Inputs) => prepare(input.folder, input) }),
 
@@ -668,7 +673,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
       const given = await own.given?.(input.folder)
       const temp = own.temps && join(own.temps, id)
       const release = async () => {
-        await unlockWorktree(input.folder, id, problem => events.logged('unlock', problem))
+        await worktrees.unlockWorktree(input.folder, id, problem => events.logged('unlock', problem))
         // Only an empty one goes. Node deletes what is in a folder by its path, so a program that
         // outlived the member could swap a folder there for a link and lead the deletion outside.
         if (temp) await rmdir(temp).catch(() => {})
@@ -677,20 +682,20 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
       let base: string | undefined
       let isPrompted = false
       try {
-        const made = await makeWorktree(input, id, signal)
+        const made = await worktrees.makeWorktree(input, id, signal)
         base = made.base
-        const installed = await install(input, signal)
+        const installed = await worktrees.install(input, signal)
         signal.throwIfAborted()
         if (temp) mkdirSync(temp, { recursive: true })
         const env = { ...environment(input.folder, temp), ...given?.env }
-        const agent = await openAgent([program, ...command.slice(1)], { id, input, alternateModel, folder: input.folder, worktree, signal, own, env, runs: given?.runs, release, onPrompt: () => (isPrompted = true) }, events)
+        const agent = await openAgent([program, ...command.slice(1)], { id, input, alternateModel, folder: input.folder, worktree, signal, own, processes: machine.processes, env, runs: given?.runs, release, onPrompt: () => (isPrompted = true) }, events)
         return { ...agent, said: [own.said?.(input), made.said, installed, agent.said].filter(Boolean).join(' ') }
       } catch (problem) {
         // One that could not be ended may still work there.
         if (problem instanceof StartFailed && problem.reason === 'stop') throw problem
         await release()
         // A start that a stop or the service's end cut short keeps what it made.
-        if (base !== undefined) events.leftover(signal.aborted ? 'cut' : isPrompted ? 'prompted' : await takeBack(input, base))
+        if (base !== undefined) events.leftover(signal.aborted ? 'cut' : isPrompted ? 'prompted' : await worktrees.takeBack(input, base))
         throw problem
       }
     },
@@ -699,10 +704,10 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
     async resume({ id, name, folder, worktree, session, choices, window, signal }, events) {
       const program = programOf(command, folder)
       if (!program) throw new ResumeFailed('resumeProgram')
-      if (!(await lockWorktree(folder, worktree, id))) throw new ResumeFailed('resumeLock')
+      if (!(await worktrees.lockWorktree(folder, worktree, id))) throw new ResumeFailed('resumeLock')
       const temp = own.temps && join(own.temps, id)
       const release = async () => {
-        await unlockWorktree(folder, id, problem => events.logged('unlock', problem))
+        await worktrees.unlockWorktree(folder, id, problem => events.logged('unlock', problem))
         if (temp) await rmdir(temp).catch(() => {})
       }
       try {
@@ -712,7 +717,7 @@ export function acpAdapter(command: readonly string[], own: Own = {}): Adapter {
         })
         if (temp) mkdirSync(temp, { recursive: true })
         const env = { ...environment(folder, temp), ...given?.env }
-        return await openAgent([program, ...command.slice(1)], { id, name, folder, worktree, signal, own, env, runs: given?.runs, release, resume: session, choices, window }, events)
+        return await openAgent([program, ...command.slice(1)], { id, name, folder, worktree, signal, own, processes: machine.processes, env, runs: given?.runs, release, resume: session, choices, window }, events)
       } catch (problem) {
         if (!(problem instanceof StartFailed && problem.reason === 'stop')) await release()
         throw problem
@@ -757,6 +762,7 @@ type Started = {
   worktree: string
   signal: AbortSignal
   own: Own
+  processes: Processes
   env: NodeJS.ProcessEnv
   /** The program its adapter runs, by name and version. */
   runs?: string
@@ -766,17 +772,17 @@ type Started = {
   onPrompt?(): void
 }
 
-async function openAgent([program, ...args]: string[], { id, input, name = input?.name, alternateModel, resume, choices, window, folder, worktree, signal, own, env: passed, runs, release, onPrompt }: Started, events: Events): Promise<Running> {
+async function openAgent([program, ...args]: string[], { id, input, name = input?.name, alternateModel, resume, choices, window, folder, worktree, signal, own, processes, env: passed, runs, release, onPrompt }: Started, events: Events): Promise<Running> {
   // Before the program runs, so that packages which can't be loaded leave nothing running.
   const sdk = await acpSdk()
   const env = { ...passed, [MEMBER_VARIABLE]: id }
-  const child = spawn(program, args, { cwd: worktree, env, stdio: 'pipe', windowsHide: true, detached: PLATFORM === 'posix' })
+  const child = processes.open(program, args, { cwd: worktree, env })
   const withErrors = errorsOf(child)
   const ended = new Promise<AgentEnded>(resolve => {
     child.on('error', problem => child.pid === undefined && resolve(new AgentEnded((problem as NodeJS.ErrnoException).code)))
     child.on('exit', (code, by) => {
       isExiting = true
-      endGroup(child.pid as number)
+      processes.endGroup(child.pid as number)
       resolve(new AgentEnded(code ?? by))
     })
   })
@@ -839,7 +845,7 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
       // Claude Code ends such a turn at its result, whose usage alone carries the cost (R2, P3): one of the turn's middle has none.
       endOwnTurn()
     }
-  }, toolOf)
+  }, () => processes.killTree(child.pid as number), toolOf)
 
   /** The commands of its own that have not ended, by their calls. One still there once the turn is over runs in the background. */
   const openRuns = new Set<unknown>()
@@ -866,7 +872,7 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
       child.stdin.end()
       if (!(await endsWithin(END_MS))) {
         events.logged('killed', new Error('it did not exit once its input was closed'))
-        await killTree(child.pid)
+        await processes.killTree(child.pid)
         if (!(await endsWithin(END_MS))) throw new AgentEnded('STILL_RUNS')
       }
     }
@@ -951,7 +957,7 @@ async function openAgent([program, ...args]: string[], { id, input, name = input
   // leaves a record of what it ran.
   let running: Running = { send, stop, steer, cancel, status }
   const told = (async () => {
-    const facts = child.pid === undefined ? 'none' : await runningAs(child.pid)
+    const facts = child.pid === undefined ? 'none' : await processes.runningAs(child.pid)
     if (typeof facts === 'object') running = { child: facts, send, stop, steer, cancel, status }
     if (!isStopped) events.runs(running)
   })()
@@ -1589,7 +1595,7 @@ function messageBurn(events: Events): (told: Message) => void {
   }
 }
 
-function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, events: Events, maxLine: number, heard: Heard, toolOf: OwnToolRule = () => undefined): Agent {
+function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, events: Events, maxLine: number, heard: Heard, kill: () => Promise<void>, toolOf: OwnToolRule = () => undefined): Agent {
   const { stdin, stdout, stderr } = child as ChildProcess & { stdin: NodeJS.WritableStream; stdout: Readable; stderr: NodeJS.ReadableStream }
   /** The tool calls under way, by id: a permission request may name only its call and what is new in it. */
   const calls = new Map<unknown, Message>()
@@ -1699,7 +1705,7 @@ function talk(sdk: AcpModule, child: ChildProcess, ended: Promise<AgentEnded>, e
   stdout.once('end', () => (isOver = true))
   void ended.then(() => (isOver = true))
   void connection.closed.then(() => {
-    if (!isOver) void killTree(child.pid as number)
+    if (!isOver) void kill()
   })
 
   function update({ sessionId, update: given }: Message): void {
