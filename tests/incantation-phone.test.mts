@@ -804,6 +804,7 @@ test('GRIM-510 claim 2: 2 s of talk from a phone over a line stops it on every d
   r.phone(3163, 66); // 1.98 s from the phone: lowered only
   await s.heard();
   r.push(1000, 1);
+  await s.settled(); // a stop sent by now has come
   assert.equal(s.stops.includes(line()!.id), false);
   r.phone(3163, 1); // 2 s
   await until(() => s.stops.includes(line()!.id), 'the line stops on the phone');

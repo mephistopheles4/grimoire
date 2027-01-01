@@ -26,7 +26,7 @@ import type { Reading } from './pulls.ts';
 import { run } from './processes.ts';
 import { openReports } from './reports.ts';
 import { startService } from './service.ts';
-import { checkout, request, standIn } from './stand-in.mts';
+import { checkout, endNoted, request, standIn } from './stand-in.mts';
 import { HANG_MS, until as wait } from './wait.mts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -1027,7 +1027,8 @@ test('claim 10: a gh under way ends with the service, and that is no failure', a
     }
   };
   await waitFor(() => pids().length === 1);
-  t.after(() => void (isRunning() && process.kill(pids()[0]!, 'SIGKILL')));
+  const noted = { pid: pids()[0], at: Date.now() };
+  t.after(() => endNoted([noted]));
   assert.ok(isRunning());
   await service.close();
   // Its own limit here is far past the wait's, so nothing but the close ends it in time.
