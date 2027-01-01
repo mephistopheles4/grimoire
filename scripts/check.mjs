@@ -672,7 +672,9 @@ if (process.env.GRIMOIRE_IN_TEST) {
         ],
         {
           cwd: root,
-          env: { ...process.env, GRIMOIRE_IN_TEST: '1' },
+          // Every file runs here, so one that runs alone and no longer needs its line of tests/program-files.txt fails
+          // (GRIM-874). Elsewhere the lint or the browser may be missing, and a test that skips for it starts nothing.
+          env: { ...process.env, GRIMOIRE_IN_TEST: '1', GRIMOIRE_TEST_FULL: process.env.CI || process.env.GRIMOIRE_LINT_DIR ? '1' : '' },
           stdio: 'inherit',
         },
       );
