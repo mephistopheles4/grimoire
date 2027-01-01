@@ -8,10 +8,14 @@
   const HALF_SECOND = 500;
   const LOOKS_FOR = 5000;
   const WAKE_FLOOR_MS = 1000;
-  const SHOWN_FOR = 10_000; // how long a result stands beside its control
-  const UNDO_DISMISS = 8_000; // how long Undo stands where dismissed rows left
-  const UNDO_FOR = 30_000; // how long a ticked to-do stays
-  const MAX_KEPT = 100_000; // the most characters of a request the service keeps
+  // How long a result stands beside its control.
+  const SHOWN_FOR = 10_000;
+  // How long Undo stands where dismissed rows left.
+  const UNDO_DISMISS = 8_000;
+  // How long a ticked to-do stays.
+  const UNDO_FOR = 30_000;
+  // The most characters of a request the service keeps.
+  const MAX_KEPT = 100_000;
   // The view rules (view-model.mjs; brigade-panel C40).
   const { LEVEL_NAMES, LEVEL_LINES, ageText, canDismiss, elapsedText, IN_TERMINAL, isOffStart, openingAsks, rejoinSays, resetsIn, sessionsView, takingBackAsks } = viewModel;
   // The snapshot's shape, and the line for one this page cannot read (view-shape.mjs; docs/adr/0077).
@@ -44,25 +48,40 @@
   });
 
   let ui = fresh();
-  let snap; // the newest answer of panel_snapshot
+  // The newest answer of panel_snapshot.
+  let snap;
   let snapAt = 0;
-  let lead; // the lead that the page was opened for or the owner chose, in fallback mode alone
-  let mustPick = host.mustPick !== undefined; // until the sign-in says how the page came in
+  // The lead that the page was opened for or the owner chose, in fallback mode alone.
+  let lead;
+  // Until the sign-in says how the page came in.
+  let mustPick = host.mustPick !== undefined;
   let hasEnded = false;
-  let isOther = false; // whether the newest answer was of a shape this page does not read
-  let isDocked; // whether the page stands beside the chat, once it was told
-  let counts; // all that it holds while it stands in the chat, but for the two below
-  let waiting; // the sessions that wait on the owner, where the service names them
+  // Whether the newest answer was of a shape this page does not read.
+  let isOther = false;
+  // Whether the page stands beside the chat, once it was told.
+  let isDocked;
+  // All that it holds while it stands in the chat, but for the two below.
+  let counts;
+  // The sessions that wait on the owner, where the service names them.
+  let waiting;
   let countedAt = 0;
-  let isUnanswered = false; // its one question got no answer
-  let refusal; // why the newest question to the service was refused
+  // Its one question got no answer.
+  let isUnanswered = false;
+  // Why the newest question to the service was refused.
+  let refusal;
   let mic;
-  let micEndedAt = 0; // the newest question when Stop was answered
-  const untold = new Map(); // by lead: the level before a drop that the lead was not told of (A6)
-  const kept = new Map(); // by lead: the words not sent and the presses on their way, for when it is shown again (L4)
-  const unsure = new Map(); // by lead: the level before a press that got no answer or a refusal
-  let turned; // { isShut, after }: how a press here left the Autonomy part, until the service says it of a question newer than `after`
-  const openPlans = new Set(); // by key: the plans that are open, on this page alone and of no lead (U3)
+  // The newest question when Stop was answered.
+  let micEndedAt = 0;
+  // By lead: the level before a drop that the lead was not told of (A6).
+  const untold = new Map();
+  // By lead: the words not sent and the presses on their way, for when it is shown again (L4).
+  const kept = new Map();
+  // By lead: the level before a press that got no answer or a refusal.
+  const unsure = new Map();
+  // { isShut, after }: how a press here left the Autonomy part, until the service says it of a question newer than `after`.
+  let turned;
+  // By key: the plans that are open, on this page alone and of no lead (U3).
+  const openPlans = new Set();
   let uids = 0;
 
   let now = Date.now();
@@ -120,8 +139,10 @@
 
   // --- asking the service ---
 
-  let turn = 0; // the number of the newest question to the service
-  let drawnTurn = 0; // and of the one whose answer is drawn
+  // The number of the newest question to the service.
+  let turn = 0;
+  // And of the one whose answer is drawn.
+  let drawnTurn = 0;
   let misses = 0;
   let manualSending = 0;
   let manualSeq = 0;
@@ -137,7 +158,8 @@
   /** The least time between two questions, and the time before the next one when one failed. */
   const LEAST = host.least ?? 500;
   const AGAIN = 2500;
-  let loops = 0; // the newest run of the loop in `refresh`, which ends the one before
+  // The newest run of the loop in `refresh`, which ends the one before.
+  let loops = 0;
   let nextLook;
 
   /**
@@ -181,10 +203,12 @@
     misses = 0;
     if (data.unchanged) {
       snapAt = Date.now();
-      render(); // The ages and the times that are left go on.
+      // The ages and the times that are left go on.
+      render();
       return drawn;
     }
-    if (mine < drawnTurn) return undefined; // A newer answer is drawn already.
+    // A newer answer is drawn already.
+    if (mine < drawnTurn) return undefined;
     drawnTurn = mine;
     take(data, mine, isSearched);
     const { epoch, version } = data.header ?? data;
@@ -193,8 +217,10 @@
 
   /** Whether an owner's message may still change: one still held, or whose copy no lead has taken yet. */
   const isChanging = ({ from, delivery, leadSaw, noLead }) => from === 'owner' && delivery !== 'lost' && (delivery === 'held' || delivery === 'paused' || (leadSaw !== true && noLead !== true));
-  let reading = []; // the members whose messages are drawn
-  let watched = new Set(); // and those the newest question named, so that the service says when they write
+  // The members whose messages are drawn.
+  let reading = [];
+  // And those the newest question named, so that the service says when they write.
+  let watched = new Set();
   /**
    * Asks for what those members wrote since the last answer, and for the newest message again, because it may have
    * grown (C17). The snapshot says when there is more to read, also of a member that had ended and goes on.
@@ -210,14 +236,16 @@
       // An owner's message can still change its delivery or its lead's mark, so the answer starts there (GRIM-538).
       const from = its.messages.find(isChanging)?.n ?? its.messages.at(-1)?.n;
       host.call('panel_member_messages', { ...(lead === undefined ? {} : { lead }), member: id, ...(from === undefined ? {} : { from }) }, true).then(({ data, hasEnded: isOver }) => {
-        its.isAsking = !data; // After a failure nothing asks for it before the time below.
+        // After a failure nothing asks for it before the time below.
+        its.isAsking = !data;
         if (of !== ui || hasEnded) return;
         if (isOver) return end();
         its.isLost = !data;
         if (data) Object.assign(its, { messages: [...its.messages.filter(({ n }) => n < (from ?? 0)), ...data.messages].map(one => (data.unsure?.includes(one.n) ? { ...one, unsure: true } : one)), isCut: data.isCut, isRead: true, wrote });
         render();
         if (data) {
-          readWritten(); // It can have written more meanwhile.
+          // It can have written more meanwhile.
+          readWritten();
           if (its.messages.some(isChanging)) setTimeout(() => {
             its.isDue = true;
             if (of === ui && !document.hidden) readWritten();
@@ -249,7 +277,8 @@
   }
 
   let moves = 0;
-  let vouched; // the code of the sentence the owner sent here
+  // The code of the sentence the owner sent here.
+  let vouched;
   /** The page now knows where it stands, or stands elsewhere. What it held goes: a page in the chat stays there (R1). */
   function dock() {
     moves++;
@@ -309,7 +338,8 @@
       if (data.startingLead.state !== snap?.startingLead?.state) speak(START_SAYS[data.startingLead.state]);
     }
     listedAt = data.activeLead || !data.otherChats?.length ? undefined : (listedAt ?? Date.now());
-    if (mine <= micEndedAt) data.mic = undefined; // It was asked before the mic was closed.
+    // It was asked before the mic was closed.
+    if (mine <= micEndedAt) data.mic = undefined;
     mic = data.mic ?? undefined;
 
     const before = snap?.activeLead === data.activeLead ? snap : undefined;
@@ -344,7 +374,8 @@
     if (before) for (const { id, name } of rejoins()) if (!(before.rejoins ?? []).some(one => one.id === id)) speak(`A session asks to rejoin as ${name}`);
 
     const head = snap.decisions?.toReview?.entry;
-    if (ui.skipped.includes(head?.key)) ui.skipped = []; // All were skipped, so the service began again (D7).
+    // All were skipped, so the service began again (D7).
+    if (ui.skipped.includes(head?.key)) ui.skipped = [];
     if (ui.reviewed !== undefined && !ui.busy.has('review')) {
       if (head && head.key !== ui.reviewed) {
         isAtNewHead = true;
@@ -362,7 +393,8 @@
     render();
     if (host.trail) {
       isTrailed = true;
-      host.trail.scrollRestoration = 'manual'; // The page itself knows where each view was.
+      // The page itself knows where each view was.
+      host.trail.scrollRestoration = 'manual';
       mark('over');
     }
     readWritten();
@@ -372,7 +404,8 @@
 
   // A list that has stood for a while is being read, so a chat that starts to lead opens nothing by itself there. After a start
   // of the service the chats can come before the leads, hence the while.
-  let listedAt; // since when the list of leads and other chats is up
+  // Since when the list of leads and other chats is up.
+  let listedAt;
   const isReading = () => staysOnList || (listedAt !== undefined && Date.now() - listedAt >= LOOKS_FOR);
 
   function end() {
@@ -418,10 +451,13 @@
   // lead is chosen, which takes it over. On back and forward the browser is at the entry already, so the `mark` in `go`,
   // `choose` and the rest finds the same place there and writes nothing.
 
-  let isTrailed = false; // from the first answer on, and never in an app, whose history is its own
+  // From the first answer on, and never in an app, whose history is its own.
+  let isTrailed = false;
   let trailAt = host.trail?.state?.at ?? 0;
-  let trailTop = trailAt; // the furthest entry this page knows of
-  let isGoingBack = false; // whether the page itself has asked to go back, and is not there yet
+  // The furthest entry this page knows of.
+  let trailTop = trailAt;
+  // Whether the page itself has asked to go back, and is not there yet.
+  let isGoingBack = false;
 
   const placeNow = () => ({ lead: lead ?? null, view: ui.view, chat: (snap ? chatCard()?.member.id : ui.chat) ?? null });
   const isSame = (one, other) => ['lead', 'view', 'chat'].every(part => one?.[part] === other?.[part]);
@@ -467,13 +503,17 @@
     const by = at < trailAt ? -1 : 1;
     trailAt = at;
     trailTop = Math.max(trailTop, at);
-    if (isDocked === undefined) return; // The page is still signing in, and takes its place from the history after that.
+    // The page is still signing in, and takes its place from the history after that.
+    if (isDocked === undefined) return;
     if (isGoingBack) {
       isGoingBack = false;
-      mark('new'); // The owner may have gone on meanwhile.
+      // The owner may have gone on meanwhile.
+      mark('new');
     } else if (canGo(state?.place)) goTo(state.place);
-    else if (by < 0 ? at > 0 : at < trailTop) host.trail.go(by); // Gone, or the same as shown, so on to the next one that way.
-    else mark('over'); // Skipping never leaves the page.
+    // Gone, or the same as shown, so on to the next one that way.
+    else if (by < 0 ? at > 0 : at < trailTop) host.trail.go(by);
+    // Skipping never leaves the page.
+    else mark('over');
   });
 
   /** The lead a press names: the chosen one. In Claude's chat a cleared chat leads anew, so there it is the one the page drew. */
@@ -537,7 +577,8 @@
       return;
     }
     if (asked.kind === 'stop') {
-      if (!card?.member?.isLive) ui.question = undefined; // Another member makes it another card.
+      // Another member makes it another card.
+      if (!card?.member?.isLive) ui.question = undefined;
       return;
     }
     if (card?.quickAction?.quickDigest === asked.digest) return;
@@ -701,14 +742,16 @@
     render();
   }
 
-  let notice; // the newest one that the app has not answered
+  // The newest one that the app has not answered.
+  let notice;
   /** Tells a lead that its level fell, and puts up the warning when that fails. */
   async function tell(of, before, level) {
     // What an earlier notice left open still counts: the lead may not have heard of that fall either.
     const open = notice?.of === of ? notice.before : 0;
     const mine = (notice = { of, before: Math.max(before, untold.get(of) ?? 0, open) });
     const sent = canSend() ? await say(levelLine(level), of) : 'never';
-    if (mine !== notice) return; // The level fell again, and that notice decides, or it is back where it was.
+    // The level fell again, and that notice decides, or it is back where it was.
+    if (mine !== notice) return;
     notice = undefined;
     if (sent === 'taken' || sent === 'waiting') untold.delete(of);
     else {
@@ -720,7 +763,8 @@
 
   // --- after a drawing: the focus, the place on the page, and the half second ---
 
-  let wanted; // the id of what gets the focus next
+  // The id of what gets the focus next.
+  let wanted;
   let isAtNewHead = false;
   const show = id => {
     wanted = id;
@@ -731,7 +775,8 @@
   const still = new Map();
   function standing() {
     const places = new Map();
-    const foot = root.querySelector('footer')?.offsetHeight; // A lower foot uncovers buttons that did not move.
+    // A lower foot uncovers buttons that did not move.
+    const foot = root.querySelector('footer')?.offsetHeight;
     for (const node of root.querySelectorAll('[data-request]')) {
       const { left, top } = node.getBoundingClientRect();
       const id = node.getAttribute('data-request');
@@ -758,7 +803,8 @@
   }
 
   // The chat opens at its newest message, and stays there while the owner has not scrolled away (M3).
-  let chatEnd = false; // whether it stands at its end, so that a drawing keeps it there
+  // Whether it stands at its end, so that a drawing keeps it there.
+  let chatEnd = false;
   /** Whether a part has left the page, also while it is still seen going (X6). */
   const isGone = node => !node.isConnected || node.closest('[data-ghost]') !== null;
   const firstIn = (part, look) => [...part.querySelectorAll(look)].find(node => !isGone(node));
@@ -815,16 +861,19 @@
     if (target) {
       target.focus({ preventScroll: true });
       // The chat's line and its box are always in sight.
-      if (!target.closest('.chat-head') && !target.closest('.chat-box')) (target.closest('li') ?? target).scrollIntoView({ block: 'nearest' }); // F8
+      // Rule F8 of the design.
+      if (!target.closest('.chat-head') && !target.closest('.chat-box')) (target.closest('li') ?? target).scrollIntoView({ block: 'nearest' });
     } else if (focused && focused !== document.body && isGone(focused)) {
-      firstIn(group && !isGone(group) ? group : root, 'h3, h2')?.focus({ preventScroll: true }); // X3
+      // Rule X3 of the design.
+      firstIn(group && !isGone(group) ? group : root, 'h3, h2')?.focus({ preventScroll: true });
     }
     const head = isAtNewHead && document.getElementById('head');
     isAtNewHead = false;
     if (head && head.getBoundingClientRect().top < (root.querySelector('header')?.offsetHeight ?? 0)) head.scrollIntoView({ block: 'start' });
     const hasChatMoved = chatEnd && toChatEnd();
     if ((scrollY !== at || hasChatMoved) && still.size > 0) {
-      still.clear(); // The page moved without the owner's scrolling.
+      // The page moved without the owner's scrolling.
+      still.clear();
       wakeAt = now;
     }
     motion?.after();
@@ -899,8 +948,10 @@
   const linkIn = where => (place, url, look, ...kids) => {
     if (!host.isLink(url)) return h('span', { class: look }, kids);
     const openUrl = host.open ?? (snap?.inPane === true ? openFromPane : undefined);
-    const title = where && url; // A message's words can say less than its address carries (M3).
-    if (!openUrl) return h('a', { class: look, href: url, title, target: '_blank', rel: 'noopener noreferrer' }, kids); // B6
+    // A message's words can say less than its address carries (M3).
+    const title = where && url;
+    // Rule B6 of the design.
+    if (!openUrl) return h('a', { class: look, href: url, title, target: '_blank', rel: 'noopener noreferrer' }, kids);
     const open = async event => {
       event.preventDefault();
       const of = ui;
@@ -908,7 +959,8 @@
       if (of !== ui || (isOpened && host.open)) return;
       // Windows keeps the browser behind the app, as the service that opens it is not in front (GRIM-574).
       if (isOpened) note(place, 'Opened in your browser.');
-      else note(place, url, { stays: true }); // E6
+      // Rule E6 of the design.
+      else note(place, url, { stays: true });
       render();
     };
     return h('a', { class: look, href: url, title, onclick: open, onauxclick: event => event.preventDefault() }, kids);
@@ -982,7 +1034,8 @@
 
   // --- a permission request (P1 to P13) ---
 
-  const texts = new Map(); // by request, as a long one is drawn with every answer
+  // By request, as a long one is drawn with every answer.
+  const texts = new Map();
   /** A member's own words, with each hidden character as a red box (P8). */
   function plainly(id, part, text, isCut = false) {
     const given = isCut ? text.replace(/[\uD800-\uDBFF]$/, '') : text;
@@ -1001,7 +1054,8 @@
     const place = `request ${id}`;
     const loaded = ui.loaded.get(id);
     const input = loaded ?? one.input;
-    const isWhole = input.length >= fullLength; // what this page has, whatever `detailLoaded` says (P6)
+    // What this page has, whatever `detailLoaded` says (P6).
+    const isWhole = input.length >= fullLength;
     const isLost = fullLength > MAX_KEPT || (loaded !== undefined && !isWhole) || one.isCut === true || (isEntry && one.isKept === false);
     // The view was over its size, so less of each input came than an Allow should go by.
     const isShortened = !isWhole && snap.header.omitted.some(({ at, why }) => at === (isEntry ? 'ownerList.input' : 'requests.input') && why === 'cap');
@@ -1012,7 +1066,8 @@
     const doing = ui.busy.get(place)?.word;
 
     const answer = (decision, word) => () => {
-      if (standing().get(id)?.page !== still.get(id)?.page) return render(); // They moved after the last drawing.
+      // They moved after the last drawing.
+      if (standing().get(id)?.page !== still.get(id)?.page) return render();
       if (isEntry) {
         return press(place, word, 'panel_answer_entry', { entry: id, decision }, () => {
           if (decision === 'leave') leaves('requests', id, index, `Left. ${name} is not told.`);
@@ -1067,7 +1122,8 @@
     const isSet = isStill(id);
     const doing = ui.busy.get(place)?.word;
     const answer = (decision, word) => () => {
-      if (standing().get(id)?.page !== still.get(id)?.page) return render(); // They moved after the last drawing.
+      // They moved after the last drawing.
+      if (standing().get(id)?.page !== still.get(id)?.page) return render();
       press(place, word, 'panel_answer_rejoin', { request: id, decision }, () => {
         if (decision === 'refuse') leaves('requests', id, index, `Refused the session that asked to rejoin as ${name}.`);
         else speak(`Admitted the session that asked to rejoin as ${name}.`);
@@ -1093,7 +1149,8 @@
     const left = isTicked ? Math.max(0, Math.ceil((tickedAt + UNDO_FOR - now) / 1000)) : 0;
     if (left > 0) isAhead(now + 1000);
     const toggle = event => {
-      event.preventDefault(); // The box shows what the service answers.
+      // The box shows what the service answers.
+      event.preventDefault();
       if (!off && !(event.detail > 1)) press(place, undefined, 'panel_toggle_todo', { id, isTicked: !isTicked }, ({ isTicked: isSet }) => speak(isSet ? 'Done. It goes in 30 seconds.' : 'Kept.'));
     };
     return h('li', { key: id, class: isTicked ? 'todo ticked' : 'todo' },
@@ -1111,8 +1168,10 @@
   // --- a session's dial and figures (C13 to C16) ---
 
   const APPS = { 'Claude Code': 'of-claude', Codex: 'of-codex', Antigravity: 'of-antigravity' };
-  const appOf = ({ member }) => APPS[member?.harness ?? 'Claude Code']; // a card with figures and no member is a Claude Code session
-  const NEARLY = 90; // From this percent on, a context or a limit is amber.
+  // A card with figures and no member is a Claude Code session.
+  const appOf = ({ member }) => APPS[member?.harness ?? 'Claude Code'];
+  // From this percent on, a context or a limit is amber.
+  const NEARLY = 90;
   const percentOf = ({ used, full }) => Math.round((100 * used) / full);
   /** Whether a session's program said its context. A graph may hold only when its cache goes cold (GRIM-531). */
   const hasContext = graph => graph?.used !== undefined && graph.full !== undefined;
@@ -1125,7 +1184,8 @@
     if (left > 0) isAhead(graph.warmUntil - (left - 1) * MINUTE);
     return left;
   };
-  const LATE = 20; // Over the cache's last 20 minutes, its disc and an idle sign shade toward amber (GRIM-531).
+  // Over the cache's last 20 minutes, its disc and an idle sign shade toward amber (GRIM-531).
+  const LATE = 20;
   /** How far an idle session's cache is into its last minutes, from 0 to 100. */
   const lateness = one => Math.round((100 * Math.max(0, LATE - warmFor(one))) / LATE);
 
@@ -1401,7 +1461,8 @@
 
   /** The questions that take the place of the row's buttons. */
   const ASKS = ['stop', 'terminal', 'take_back'];
-  const TICKET_MS = 10 * MINUTE; // as long as the ticket of a terminal's command is good
+  // As long as the ticket of a terminal's command is good.
+  const TICKET_MS = 10 * MINUTE;
   /** With a member that turned idle meanwhile there is nothing to say of its work, so the question alone stands. */
   const terminalQuestion = (uid, words, yes, act, place) => h('div', { key: 'terminal', id: `question-${uid}`, class: 'question', tabindex: '-1' },
     h('p', { class: 'any' }, words ?? 'Open it in a terminal now?'),
@@ -1424,7 +1485,8 @@
 
   // --- a member's chat (GRIM-538 S2; DESIGN.md, "A member's chat") ---
 
-  const MAX_TEXT = 20_000; // as many characters as `send` takes
+  // As many characters as `send` takes.
+  const MAX_TEXT = 20_000;
   /** How the service passed on what the owner wrote, from the record's `delivery`. */
   const DELIVERY = {
     delivered: 'delivered', 'mid-work': 'read at its next step', held: 'held until it is idle',
@@ -1463,7 +1525,8 @@
     const text = drafts.get(member.id) ?? '';
     if (!member.isLive || text.trim() === '' || isWaiting(place)) return;
     press(place, 'Sending', 'panel_send_member', { member: member.id, text }, () => {
-      ui.drafts.delete(member.id); // A refusal keeps the text in the box (M5).
+      // A refusal keeps the text in the box (M5).
+      ui.drafts.delete(member.id);
       const its = ui.written.get(member.id);
       if (its) its.isDue = true;
       chatEnd = true;
@@ -1484,7 +1547,8 @@
     if (known?.text === text) return known.node;
     const asTyped = () => h('div', { class: 'written any' }, h('p', {}, text));
     if (Date.now() > readBy) {
-      isAhead(now + 1000); // The next drawing reads on.
+      // The next drawing reads on.
+      isAhead(now + 1000);
       return asTyped();
     }
     const parts = messageMarkdown.readMessage(Markdown, text, Date.now);
@@ -1556,8 +1620,10 @@
     const waits = snap.requests.filter(request => request.member === member.id);
     const keys = event => {
       if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
-      event.preventDefault(); // Shift+Enter makes a new line, as in the box itself.
-      if (!event.repeat) sendTo(member, title); // A key held down may come from the window before.
+      // Shift+Enter makes a new line, as in the box itself.
+      event.preventDefault();
+      // A key held down may come from the window before.
+      if (!event.repeat) sendTo(member, title);
     };
     const typed = ({ target }) => {
       ui.drafts.set(member.id, target.value);
@@ -1641,13 +1707,16 @@
   }
 
   const todoMarks = () => snap.todos.map(({ isDone, tickedAt }) => ({ done: isDone, ticked: tickedAt !== undefined }));
-  const entries = () => snap.ownerList ?? []; // an older service sends none
-  const rejoins = () => snap.rejoins ?? []; // a service from before GRIM-252 sends none
+  // An older service sends none.
+  const entries = () => snap.ownerList ?? [];
+  // A service from before GRIM-252 sends none.
+  const rejoins = () => snap.rejoins ?? [];
   const askedCount = () => snap.requests.length + entries().length + rejoins().length;
   const waitingOnYou = () => sessionsView({ rows: [], todos: todoMarks(), requests: askedCount() }).groups[0].count;
   const badge = count => count > 0 && h('span', { class: 'badge' }, String(count));
 
-  const openBrowser = () => press('browser', undefined, 'panel_open_browser', {}, ({ isOpen, said: text }) => note('browser', text, isOpen ? {} : { stays: true, tone: 'warn' })); // B1
+  // Rule B1 of the design.
+  const openBrowser = () => press('browser', undefined, 'panel_open_browser', {}, ({ isOpen, said: text }) => note('browser', text, isOpen ? {} : { stays: true, tone: 'warn' }));
 
   function sessions() {
     const { header: { errors, omitted }, requests, leftovers = [] } = snap;
@@ -1844,10 +1913,12 @@
     const { key, source, waiting, question, pick, work, mark, at } = entry;
     const id = `${list}-${key}`;
     const isOpen = ui.openEntries.has(id);
-    const isLevel = source === 'owner' || source === 'pane'; // A change of the level, which nobody reviews.
+    // A change of the level, which nobody reviews.
+    const isLevel = source === 'owner' || source === 'pane';
     const isUnread = mark === undefined && !isLevel;
     const isFlagged = list === 'flagged' || mark === 'flagged';
-    const answer = entry.answeredBy; // The answer itself may be on a later page of History, or cleared.
+    // The answer itself may be on a later page of History, or cleared.
+    const answer = entry.answeredBy;
     const picked = waiting ? answer && `Answered: ${answer.pick}` : pick;
     const title = question || picked || 'Asked you';
     const open = () => {
@@ -1878,7 +1949,8 @@
     searchTimer = setTimeout(async () => {
       await refresh();
       if (of !== ui || ui.search !== value || value.trim() === '' || misses > 0 || !snap.decisions) return;
-      const found = snap.decisions.counts.history; // History holds every decision that matches.
+      // History holds every decision that matches.
+      const found = snap.decisions.counts.history;
       speak(found === 0 ? 'Nothing matches.' : `${counted(found, 'decision')} found.`);
     }, 300);
     render();
@@ -1956,13 +2028,15 @@
       noteAt('mic'));
   }
 
-  const LIMITS = [ // From the outside in.
+  // From the outside in.
+  const LIMITS = [
     { id: 'week', name: 'Week', short: 'week', r: 15.5, lasts: 7 * 1440 * MINUTE },
     { id: 'hours', name: '5 hours', short: '5h', r: 9.5, lasts: 300 * MINUTE },
   ];
   const OLD = 15 * MINUTE;
 
-  const PACE_FROM = 0.1; // Before a tenth of the window has passed, the pace says too little.
+  // Before a tenth of the window has passed, the pace says too little.
+  const PACE_FROM = 0.1;
 
   /** Where the limit lands at its reset if it goes on as it has since its window began (U4):
    *  `percent` and, past 100%, `earlyMs`, how long before the reset it runs out. Undefined
@@ -2013,9 +2087,11 @@
       apps.set(key, [...(apps.get(key) ?? []), plan]);
     }
     const turnOver = key => event => {
-      if (event.detail > 1) return; // The second click of a double click would undo the first.
+      // The second click of a double click would undo the first.
+      if (event.detail > 1) return;
       if (!openPlans.delete(key)) openPlans.add(key);
-      wanted = `plan-${key}`; // The button that takes the pressed one's place.
+      // The button that takes the pressed one's place.
+      wanted = `plan-${key}`;
       render();
     };
     const row = ({ id, name, percent, isLow, resetsAt, pace }) => h('p', { key: id, class: isLow ? 'limit small warn' : 'limit small' },
@@ -2076,7 +2152,8 @@
     const isSaving = turned?.isSaving === true;
     turned = { isShut, isSaving: true, after: Infinity };
     render();
-    if (isSaving) return; // The save under way sends the newest choice when it ends.
+    // The save under way sends the newest choice when it ends.
+    if (isSaving) return;
     const { notes } = ui;
     notes.delete('fold');
     let sent, answer;
@@ -2090,12 +2167,14 @@
     turned = { isShut: sent, isSaving: false, after: answer.data ? turn : Infinity };
     if (answer.refused) note('fold', answer.refused, { stays: true, tone: 'warn', notes });
     render();
-    refresh(); // A question under way may be older than `after`, and its answer would not end the choice here.
+    // A question under way may be older than `after`, and its answer would not end the choice here.
+    refresh();
   }
 
   function autonomy() {
     const { level, setAt, goal, guest } = snap.autonomy;
-    const wasReset = level === 1 && snap.decisions?.levelSource === 'pane'; // A8
+    // Rule A8 of the design.
+    const wasReset = level === 1 && snap.decisions?.levelSource === 'pane';
     const off = isWaiting('level');
     // The second click of a double click on the closed part can land on a level.
     const pressLevel = one => event => {
@@ -2155,7 +2234,8 @@
     ui.chat = undefined;
     ui.scroll[ui.view] = scrollY;
     ui.view = view;
-    still.clear(); // The owner comes back to these buttons (P3).
+    // The owner comes back to these buttons (P3).
+    still.clear();
     render();
     scrollTo(0, ui.scroll[view] ?? 0);
     mark(isSeen ? 'over' : 'new');
@@ -2568,7 +2648,8 @@
       if (!asked.isSending && !isBusy(asked.kind === 'all' ? 'all' : `card ${asked.uid}`)) closeQuestion();
     } else if (ui.goal !== undefined && !isBusy('level')) closeGoal();
     else if (Object.values(ui.chosen).some(Boolean)) {
-      ui.chosen = {}; // Escape ends choosing, as Cancel does (C11).
+      // Escape ends choosing, as Cancel does (C11).
+      ui.chosen = {};
       render();
     } else if (form && !snap?.activeLead && !isBusy('start')) closeForm();
   });
