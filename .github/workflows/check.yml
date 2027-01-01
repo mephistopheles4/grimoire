@@ -752,6 +752,12 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
+      # The tests make many small files in the temp folder. The runner's own is on C:, the slower drive: on the
+      # checkout's drive this job's test step took 8.7 minutes in place of 11.7, medians of five runs (GRIM-872).
+      - name: Put the temp folder on the checkout's drive
+        run: |
+          mkdir -p "$RUNNER_TEMP/t"
+          for name in TEMP TMP; do echo "$name=$(cygpath -w "$RUNNER_TEMP/t")"; done >> "$GITHUB_ENV"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
@@ -845,6 +851,11 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
+      # As in `windows-service`.
+      - name: Put the temp folder on the checkout's drive
+        run: |
+          mkdir -p "$RUNNER_TEMP/t"
+          for name in TEMP TMP; do echo "$name=$(cygpath -w "$RUNNER_TEMP/t")"; done >> "$GITHUB_ENV"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
