@@ -17,7 +17,8 @@ export type World = {
   /** What the route serves TLS with. */
   pair?: { cert: string; key: string };
 };
-export type Call = { args: string[]; pid: number; holder: number; isCli: boolean };
+/** `at` is when the call was noted, by which `endNoted` knows its program from a later one with the same id. */
+export type Call = { args: string[]; pid: number; at: number; holder: number; isCli: boolean };
 
 function serve(world: World, args: string[]) {
   const port = Number(args.find(one => one.startsWith('--https='))?.slice('--https='.length));
@@ -41,7 +42,7 @@ function serve(world: World, args: string[]) {
 async function main(folder: string, args: string[]) {
   // A command that is stuck, and ends at no polite request.
   if (args[0] === 'stay') process.on('SIGTERM', () => {});
-  const call: Call = { args, pid: process.pid, holder: process.ppid, isCli: process.env.TAILSCALE_BE_CLI === '1' };
+  const call: Call = { args, pid: process.pid, at: Date.now(), holder: process.ppid, isCli: process.env.TAILSCALE_BE_CLI === '1' };
   appendFileSync(join(folder, 'calls.log'), `${JSON.stringify(call)}\n`);
   const world: World = JSON.parse(readFileSync(join(folder, 'world.json'), 'utf8'));
   if (args[0] === 'status') return console.log(JSON.stringify(world.status, null, 2));

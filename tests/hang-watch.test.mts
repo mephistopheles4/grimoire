@@ -4,11 +4,12 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { endLeft, untilEnded } from '../brigade/service/wait.mts';
+import { endNoted } from '../brigade/service/stand-in.mts';
+import { untilEnded } from '../brigade/service/wait.mts';
 import { QUIET_MS, rowsOf, under } from '../scripts/lib/hang-watch.mts';
 import { checkIn, tree } from './check-fixture.mts';
 import { root, run, runAsync } from './helpers.mts';
@@ -24,7 +25,12 @@ const LEAVES_CHILD = `const c = spawn(process.execPath, ['-e', "require('node:ne
 const HEAD = "import { spawn } from 'node:child_process';\nimport { writeFileSync } from 'node:fs';\nimport { createServer } from 'node:net';\nimport { join } from 'node:path';\nimport { test } from 'node:test';\n";
 
 /** Ends the children a planted file left in `dir`, should the watch not have. */
-const endsChild = (t: TestContext, dir: string) => t.after(() => existsSync(join(dir, 'pid')) && endLeft(readFileSync(join(dir, 'pid'), 'utf8').split(' ').map(Number)));
+const endsChild = (t: TestContext, dir: string) => t.after(async () => {
+  const file = join(dir, 'pid');
+  if (!existsSync(file)) return;
+  const at = statSync(file).mtimeMs;
+  await endNoted(readFileSync(file, 'utf8').split(' ').map(pid => ({ pid: Number(pid), at })));
+});
 
 /** Runs `files`, each a name and its body, and returns what the runner said. `first` is loaded before the watch. */
 async function watched(t: TestContext, files: Record<string, string>, first: string | undefined = undefined) {
