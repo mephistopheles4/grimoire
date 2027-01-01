@@ -32,7 +32,7 @@
   // Wisp settings: on every page, a phone's included (incantation C56).
   let multi;
   const wisp = typeof createWispSettings === 'function'
-    ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, isPhone: host.hasDoor === true, float: host.float, setup: () => setup, blocked: () => changeBlock(), stopVoice: () => stopForChange() })
+    ? createWispSettings({ h, fill, showHidden, call: host.call, render: () => render(), onOpen: () => multi?.close(), typed, isPhone: host.hasDoor === true, float: host.float, phone: host.settings, setup: () => setup, blocked: () => changeBlock(), stopVoice: () => stopForChange() })
     : undefined;
   const CHAT_IS = { answering: 'answering', busy: 'busy', gone: 'can’t be reached' };
   /** What a chat of the voice room does, in words. */
@@ -319,7 +319,9 @@
       if (chat === undefined && view.chats) return pick();
       // It is the press for the mic too, so voice started here is heard here.
       pageMic?.pressed();
+      host.pressStart?.();
       const isAsked = await press('start', 'voice_start', chat === undefined ? {} : { chat }, { taken: () => ASKED });
+      if (!isAsked) host.dropStart?.();
       // The page's chat has closed since the last look, which the look after the press knows.
       if (!isAsked && chat === undefined && view?.chats) pick();
       return;
@@ -499,7 +501,7 @@
 
   const MIC = { 'no sound': 'The mic gives no sound', starting: 'The mic is opening', stopping: 'The mic is off', 'no answer': 'The mic may be open', on: 'The mic may be open', muted: 'The mic is muted' };
   /** What a phone says of its own mic while it is not open to the room (incantation C168), by the host's `ownMic`. The page on the computer has none. */
-  const OWN_MIC = { off: "This phone's mic is off", muted: 'The mic is muted', 'no line': 'This phone is reconnecting' };
+  const OWN_MIC = { opening: "This phone's mic is opening", off: "This phone's mic is off", muted: 'The mic is muted', 'no line': 'This phone is reconnecting' };
   const HINTS = {
     'no sound': 'Talk, and it hears you again by itself. If it does not, another app may have the mic: close that app, then leave this page and come back.',
     starting: 'The voice warms up, which can take a minute. Wait for the greeting before you talk.',
@@ -589,7 +591,12 @@
     const off = isSilent() || busy.has('mutes');
     const own = host.ownMic?.();
     const isMuted = isMicMuted();
-    const isVoiceMuted = mic?.voice === 'muted';
+    // A phone that plays nothing yet, since a browser plays only after a press, shows its voice as off (incantation C168).
+    const isQuiet = host.isQuiet?.() === true;
+    const isVoiceMuted = mic?.voice === 'muted' || isQuiet;
+    const isVoiceOff = view.state === 'on' && !isSilent() && isVoiceMuted;
+    const isAllOff = isVoiceOff && own === 'off' && !host.micLine();
+    const whyOff = own === 'off' && !host.micLine() && host.whyOff?.();
     // The mic hears before the voice is ready, so the page says so and has its mute (incantation C173).
     const isWarming = word === 'starting' && view.state === 'on';
     const hint = isWarming ? (isMuted ? 'warming muted' : 'warming') : word;
@@ -602,20 +609,18 @@
         // GRIM-429 S3.3a: on every page in the room, a phone's included, so everyone in the room knows their words are kept.
         view.debug === true && h('span', { key: 'debug', class: 'debug-badge', title: 'Debug mode: the words heard are being kept on the host\'s computer.' }, 'Debug mode'),
         isInRow && speakers,
-        h('span', { key: 'mic-state', class: 'small soft' }, OWN_MIC[own] ?? MIC[micWord] ?? 'The mic is open', view.state === 'on' && !isSilent() && isVoiceMuted && '. The voice is muted', view.inPane === true && ' ', popOut())),
+        h('span', { key: 'mic-state', class: 'small soft' }, whyOff ? whyOff : isAllOff ? "This phone's mic and sound are off" : [OWN_MIC[(own === 'off' && host.micLine()) || own] ?? MIC[micWord] ?? 'The mic is open', isVoiceOff && '. The voice is muted'], view.inPane === true && ' ', popOut())),
       creature.hasPicture && h('div', { key: 'home', class: 'home' }, !isInRow && speakers),
       HINTS[hint] && h('p', { key: 'hint', class: 'soft' }, HINTS[hint]),
       word !== 'stopping' && h('div', { key: 'mutes', class: 'row mutes' },
         (word !== 'starting' || isWarming) && [
           own === 'off'
-            ? signButton('mic', "Use this phone's mic", host.openMic, { isMuted })
+            ? signButton('mic', "Use this phone's mic", host.openMic, { isMuted, off: host.isBusy?.() })
             : signButton('mic', `${isMuted ? 'Unmute' : 'Mute'} the mic`, mute(isMuted ? 'unmute' : 'mute'), { isMuted, off: host.ownMic ? busy.has('mutes') : off }),
-          signButton('voice', `${isVoiceMuted ? 'Unmute' : 'Mute'} the voice`, mute(isVoiceMuted ? 'unmute-voice' : 'mute-voice'), { isMuted: isVoiceMuted, off }),
+          signButton('voice', `${isVoiceMuted ? 'Unmute' : 'Mute'} the voice`, isQuiet ? host.listen : mute(isVoiceMuted ? 'unmute-voice' : 'mute-voice'), { isMuted: isVoiceMuted, off: off || host.isBusy?.() }),
           framePopOut()],
         multi?.button(),
         wisp?.button(),
-        // A phone's popover of its own mic and sharing, where the PC's page has its QR button (incantation C37).
-        host.button?.(h, () => render()),
         // On a phone the door leaves the room, and voice goes on for everyone else (incantation C37).
         host.hasDoor && signButton('door', 'Leave the room', host.leaveRoom, {}),
         signButton('stop', host.hasDoor ? 'Stop voice for everyone' : 'Stop voice', stop, {})),
@@ -739,10 +744,11 @@
   // --- before and after (I13 to I15) ---
 
   const STAYS_OPEN = host.hasDoor
-    ? 'Voice starts on the computer, for everyone in the room. Its mic stays open until someone stops voice.'
+    ? 'Voice starts on the computer, for everyone in the room, and this phone’s mic opens with it. They stay open until someone stops voice.'
     : 'The mic stays open until you stop it, also when you look at another chat. Closing this page does not stop the mic.';
+  const IT_HEARS = host.hasDoor ? 'What they hear' : 'What it hears';
   const OPEN_MIC = isBrowser
-    ? `${STAYS_OPEN} What it hears goes into the chat that started voice and to its model’s provider.`
+    ? `${STAYS_OPEN} ${IT_HEARS} goes into the chat that started voice and to its model’s provider.`
     : 'The mic stays open until you stop it, also when you look at another chat. Closing this tab stops it. What it hears goes into this chat and to its model’s provider.';
   const ASKED = 'The chat was asked to start voice. It starts when the chat is free. If nothing happens, look in the chat.';
   const WHY = {
@@ -819,7 +825,7 @@
   /** The installed app with voice off, and each page that knows no chat once Start listening is pressed. */
   const picker = () => (view.chats ?? []).length === 0
     ? whole('No chat is open', h('p', {}, 'Start one in Claude Code; it shows up here.'), noteAt('start'), OTHER_APPS, besideList())
-    : whole('Start voice in a chat', h('p', {}, `${view.byKey ? 'The mic stays open until you stop it, also when you close this window.' : STAYS_OPEN} What it hears goes into the chat you pick and to its model’s provider. It can also reach claude.ai and the devices signed in there, and a Brigade member’s lead.`), chatRows(), OTHER_APPS, besideList());
+    : whole('Start voice in a chat', h('p', {}, `${view.byKey ? 'The mic stays open until you stop it, also when you close this window.' : STAYS_OPEN} ${IT_HEARS} goes into the chat you pick and to its model’s provider. It can also reach claude.ai and the devices signed in there, and a Brigade member’s lead.`), chatRows(), OTHER_APPS, besideList());
   /** What stands beside Start listening, while the list is in its place. The app has it at Sign out. */
   const besideList = () => !view.byKey && wisp && h('div', { key: 'start-actions', class: 'start-actions' }, wisp.button(true), host.hasDoor && multi.button());
   const OTHER_APPS = h('p', { key: 'other-apps', class: 'soft' }, 'Codex and Antigravity chats start voice in their own page.');
@@ -910,6 +916,7 @@
   });
   host.onOpened(poll);
   host.onElsewhere?.(() => render());
+  host.onDraw?.(() => render());
   window.addEventListener('focus', () => (upSince = Date.now()));
   if (isBrowser) watch();
   document.addEventListener('visibilitychange', () => {

@@ -1851,10 +1851,10 @@ test('S8.3: a seventh phone mic is refused with its line; the cap is six', async
   const served = await serve({ home: join(work, `home-${places}`), wrapSound: sound => ({ ...sound, take: async () => 'full' }) });
   const maya = await phoneWithSocket(served.port, 'Maya', 'Pixel');
   t.after(() => maya.socket.destroy());
-  assert.deepEqual(await maya.call({ tool: 'phone_take' }), { refused: 'Six phones are talking already. Wait for one to close its mic, or press Listen.' });
+  assert.deepEqual(await maya.call({ tool: 'phone_take' }), { refused: 'Six phones are talking already. Wait for one to close its mic, then press again.' });
 });
 
-test('S6.1, claim 13: a guest who gives a name at Use this phone speaks under it; a name that is refused leaves them a guest', async t => {
+test('S6.1, claim 13: a guest who gives a name as the phone takes the mic speaks under it; a name that is refused leaves them a guest', async t => {
   const home = join(work, `home-${places}`);
   const { pipe, heard } = await fakeListener(home);
   t.after(() => pipe.close());
