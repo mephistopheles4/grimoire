@@ -676,10 +676,11 @@ export function openPanel({ folder, depsDir, markdown, leads, names, openChats, 
     if (Object.keys(more).length > 0 || !isLine(line)) return { refused: PANEL_REFUSALS.input }
     if (typeof lead !== 'string') return { refused: PANEL_REFUSALS.lead }
     const tell = (how: LineOutcome | 'waiting') => done({ how })
-    if (leads.callerOf(lead)) return tell(await ownerLines.give(lead, line, guest, signal))
+    const own = guest === undefined ? line : markHeadings(line)
+    if (leads.callerOf(lead)) return tell(await ownerLines.give(lead, own, guest, signal))
     const seat = seats.of(lead)
     if (!seat) return { refused: browserAsker(lead, new Map(), presser)?.isUnseated ? PANEL_REFUSALS.noSeat : PANEL_REFUSALS.lead }
-    const came = await seat.press(byGuest({ act: 'say', line: guest === undefined ? line : `${guestPressed(guest)}${line}` }, guest), signal)
+    const came = await seat.press(byGuest({ act: 'say', line: guest === undefined ? own : `${guestPressed(guest)}${own}` }, guest), signal)
     if (!came) return tell('silent')
     return tell('value' in came ? (came.value === 'waiting' ? 'waiting' : 'taken') : came.error === SEAT_REFUSALS.unheard ? 'unheard' : 'refused')
   }

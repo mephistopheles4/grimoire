@@ -47,24 +47,37 @@ const isRecordOf = (path: string, id: string, name: string) => path.replaceAll('
 // --- what is let in ---
 
 const OPENS = '<USER_REQUEST>'
+const CLOSES = '</USER_REQUEST>'
 /** The end of a request: what follows is nothing, or the app's own next part. The words of the request and that part can both hold the tag too. */
 const ENDS = /<\/USER_REQUEST>(?=\s*(?:$|<[A-Z_]+>))/
 
-/** How each line begins or ends that Brigade itself brings: an entry of the inbox, what a skill's page sent, and a wake. */
+/** How each line begins or ends that Brigade itself brings (an entry of the inbox, what a skill's page sent, a wake), and how a voice line ends, the room's or Incantation's. */
 const BRIGADES_OWN = /^\[brigade\] (?:Brigade inbox, message \d+\.|Skill page submission: )| · note \d+-[\w-]+$/
+const VOICES_OWN = /^\[voice[^\n]*(?: ·|\]) line \d+(?:-\w+)?$/m
 
 /**
  * One message in the person's place. Brigade's and Incantation's own lines stand there too. They have no code in this app, so any
- * page in the chat can copy one, and the lead takes its words for the owner's. Only the forms that are real hide their words
- * behind a notice here; another line that begins like one says that something else came.
+ * page in the chat can copy one, and the lead takes its words for the owner's. Only the forms that are real hide words here;
+ * another line that begins like one says that something else came. `isCut`: the record cut the text, and so the end of its form.
  */
-function ofPerson(content: string): Said[] {
+function ofPerson(content: string, isCut?: boolean): Said[] {
   const text = content.trim()
-  if (text.startsWith(FIRST_LINES.voice)) return delivery(text)!
-  if (!/^\[(?:brigade|voice|room)/.test(text)) return person(text)
+  const isVoice = text.startsWith('[voice') || text.startsWith(FIRST_LINES.voice)
+  if (isVoice) return isCut || VOICES_OWN.test(text) ? delivery(text)! : [OTHER]
+  if (!/^\[(?:brigade|room)/.test(text)) return person(text)
   const said = sortLine(text, true)
-  const isNotice = said[0]?.from === 'brigade'
-  return isNotice && (text.startsWith('[brigade') ? !BRIGADES_OWN.test(text) : !/^\[voice[^\]]*\] mic-(?:un)?muted\b/.test(text)) ? [OTHER] : said
+  return said[0]?.from === 'brigade' && !isCut && !BRIGADES_OWN.test(text) ? [OTHER] : said
+}
+
+/** What stands in a request, from the text after its opening tag. Undefined when it has no end and the record did not cut it. */
+function ofRequest(request: string, isCut?: boolean): Said[] | undefined {
+  const end = request.search(ENDS)
+  // In a cut text the app's next part may not be whole, so there any end tag ends the request.
+  const to = end < 0 && isCut ? request.indexOf(CLOSES) : end
+  if (to < 0 && !isCut) return undefined
+  // With a second end tag the first can be the person's own, and then there was more.
+  const isShort = end < 0 || request.includes(CLOSES, to + CLOSES.length)
+  return ofPerson(to < 0 ? request : request.slice(0, to), end < 0).map(one => (isShort && one.from !== 'brigade' ? { ...one, isCut: true } : one))
 }
 
 /** A text that the record cut has a line in its middle that says how much is gone. Only what stands before that line is kept. */
@@ -82,11 +95,8 @@ function letIn(row: Fields): Sorted {
   if (type === 'USER_INPUT') {
     // What stands beside the request, such as the open file, is the app's.
     const from = typeof content === 'string' ? content.indexOf(OPENS) : -1
-    const request = from < 0 ? '' : (content as string).slice(from + OPENS.length)
-    const to = request.search(ENDS)
-    if (from < 0 || (to < 0 && !isCut)) return { said: [OTHER], isKnown: false }
-    const said = ofPerson(to < 0 ? request : request.slice(0, to))
-    return { said: to < 0 ? said.map(one => (one.from === 'brigade' ? one : { ...one, isCut: true })) : said, isKnown: true }
+    const said = from < 0 ? undefined : ofRequest((content as string).slice(from + OPENS.length), isCut)
+    return { said: said ?? [OTHER], isKnown: said !== undefined }
   }
   if (type === 'PLANNER_RESPONSE') {
     if (content !== undefined && content !== null && typeof content !== 'string') return { said: [], isKnown: false }
@@ -217,7 +227,7 @@ export function openAgyTalk({ noted, isLive, worktrees }: Parts): AgyTalk {
       return one?.talked && messagesOf(one).find(message => message.mark === mark)?.text
     },
     shownAs(text) {
-      const [first] = ofPerson(text)
+      const [first] = ofRequest(`${text}${CLOSES}`) ?? []
       return first && cut(first.text).text
     },
     close() {
