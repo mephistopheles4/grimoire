@@ -2985,8 +2985,6 @@ test("GRIM-869: Chat in the lead's bar opens its own chat, with each message und
   await press('Chat with the lead');
   assert.deepEqual(asked(), [{}]);
   assert.match(seen(), new RegExp(`Leadidle.*You: Plan the tide tables\\.${AT_CLOCK}Lead${AT_CLOCK}Two sessions\\."Maya" on "Pixel 8".*Merge it\\.${AT_CLOCK}Brigade: tide-tables wrote · ${AT_CLOCK}Lead${AT_CLOCK}Long\\.Cut here\\. The rest is in Claude Code\\.`));
-  assert.match(seen(), /To write to the lead, use its chat in Claude Code\./);
-  assert.equal(root.querySelectorAll('textarea').length, 0);
   assert.equal(root.querySelectorAll('strong').length, 1, 'its Markdown is read');
   assert.equal(page.activeElement.id, 'chat-title');
   assert.equal(find('Chat with the lead'), undefined, 'the button is away while the chat is open');
@@ -3005,7 +3003,7 @@ test('GRIM-869: the page asks for what is new every 2.5 seconds, only while the 
   next = { messages: [told('b', 'Two.')], hasOlder: false, state: 'waiting' };
   await passed(2500);
   assert.deepEqual([asked(), shownOf(root)()], [[{}, { after: 'a' }], ['One.', 'Two.']]);
-  assert.match(seen(), /waits for an answer.*The lead waits for an answer or a permission\. Give it in Claude Code\./);
+  assert.match(seen(), /waits for an answer.*The lead waits for an answer or a permission in its own chat\. What you send here goes in after that\./);
   // What the owner rewound is gone.
   next = { messages: [told('a', 'One.'), told('c', 'Instead.')], hasOlder: false, isWhole: true, state: 'idle' };
   await passed(2500);
@@ -3105,6 +3103,168 @@ test("GRIM-869: from 900 px the lead's chat stands beside Sessions, a card's cha
   await press('Close the chat with the lead');
   assert.equal(root.querySelectorAll('.chat').length, 0);
   assert.equal(page.activeElement.id, 'lead-chat-open');
+});
+
+/** The lead's chat open, with a service that answers a sent message with `how`, or as `write` says. */
+async function writing(how: string | (() => object | string) = 'taken', options: Parameters<typeof withLeadChat>[1] = {}) {
+  const talk = { messages: [told('a', 'One.')] as Told[], state: 'idle' as string | undefined };
+  const opened = await withLeadChat(({ after }) => ({ messages: after === undefined ? talk.messages : talk.messages.slice(talk.messages.findIndex(({ mark }) => mark === after) + 1), hasOlder: false, state: talk.state }), options);
+  const service = { write: typeof how === 'string' ? (): object | string => ({ how, at: AT + 1000, shown: opened.app.calls.at(-1).text.trim() }) : how };
+  opened.app.tools.panel_write_lead = () => service.write();
+  const box = () => opened.root.querySelector('textarea');
+  const send = async (text: string) => {
+    await opened.type('chat-box', text);
+    await opened.press('Send');
+  };
+  const sent = () => opened.callsOf('panel_write_lead').map(({ text }: { text: string }) => text);
+  /** Chooses a lead in the list by its title. */
+  const pick = (title: string) => opened.press(opened.root.querySelectorAll('.pick').map((node: any) => node.textContent).find((text: string) => text.startsWith(title)));
+  await opened.press('Chat with the lead');
+  return { ...opened, talk, service, box, send, sent, pick };
+}
+
+// Holds brigade-panel C257, brigade-panel C260.
+test('GRIM-869: several lines go to the lead as one message, which leaves the box and shows as on its way until the conversation has it', async () => {
+  const { send, sent, box, seen, talk, passed, root, page } = await writing();
+  talk.state = 'working';
+  await passed(2500);
+  await send('Plan the tides.\r\n\tThen rest.\u0007');
+  assert.deepEqual([sent(), box().value], [['Plan the tides.\n    Then rest.'], '']);
+  assert.match(seen(), /You: Plan the tides\.\n {4}Then rest\.goes in when its step ends/);
+  assert.equal(page.activeElement.id, 'chat-box');
+  await send('And this.');
+  assert.equal(sent().length, 2, 'the second one waits for nothing');
+  // The same words from before it was sent are another message.
+  talk.messages.push(told('b', 'And this.', 'owner', { at: AT }), told('c', 'Plan the tides.\n    Then rest.', 'owner', { at: AT + 1500 }));
+  await passed(2500);
+  assert.equal(seen().split('goes in when its step ends').length - 1, 1);
+  talk.messages.push(told('d', 'And this.', 'owner', { at: AT + 1600 }));
+  await passed(2500);
+  assert.doesNotMatch(seen(), /goes in when|on its way/);
+  assert.deepEqual(shownOf(root)().length, 4);
+});
+
+// Holds brigade-panel C258.
+test('GRIM-869: a message that was not taken stays in the box, and each reason has its own words', async () => {
+  const { send, box, seen, service, talk, passed } = await writing();
+  const words: [string, RegExp][] = [
+    ['unheard', /Not sent\. The lead's chat did not answer\. Open it, then press Send again\. Your text stays in the box\./],
+    ['silent', /The app did not answer\. Look above before you send this again\./],
+    ['refused', /Not sent\. The app did not take the message\. Your text stays in the box\./],
+    ['unready', /Not sent\. The lead's chat is not ready\. Press Send again in a moment\. Your text stays in the box\./],
+    ['old', /Not sent\. This chat runs an older grimoire\. Update it, then open the chat again\./],
+  ];
+  for (const [how, said] of words) {
+    service.write = () => ({ how, at: AT + 1000, shown: 'Go on.' });
+    await send('Go on.');
+    assert.equal(box().value, 'Go on.', how);
+    assert.match(seen(), said);
+    assert.equal(words.filter(([, other]) => other.test(seen())).length, 1, how);
+    assert.doesNotMatch(seen(), /on its way/);
+  }
+  service.write = () => ({ how: 'refused', at: AT + 1000, shown: '/src is a folder.' });
+  await send(' /src is a folder.');
+  assert.equal(box().value, ' /src is a folder.');
+  assert.match(seen(), /Not sent\. The app takes no message from here that starts with a slash\. Put a word before it\./);
+  service.write = () => PANEL_REFUSALS.lead;
+  await send('Go on.');
+  assert.equal(box().value, 'Go on.');
+  assert.ok(seen().includes(PANEL_REFUSALS.lead));
+  // One that no answer came for clears once the conversation has it.
+  service.write = () => ({ how: 'silent', at: AT + 1000, shown: 'Go on.' });
+  await send('Go on.');
+  talk.messages.push(told('b', 'Go on.', 'owner', { at: AT + 1200 }));
+  await passed(2500);
+  assert.equal(box().value, '');
+  assert.doesNotMatch(seen(), /The app did not answer/);
+});
+
+// Holds brigade-panel C260.
+test('GRIM-869: a message that is not there after the lead was idle for a minute can be put back in the box', async () => {
+  const { send, box, seen, press, passed, talk } = await writing();
+  talk.state = 'working';
+  await send('Lost one.');
+  await passed(120_000);
+  assert.doesNotMatch(seen(), /Not seen/, 'a lead that works has not come to it');
+  talk.state = 'idle';
+  await passed(55_000);
+  assert.doesNotMatch(seen(), /Not seen/);
+  await passed(10_000);
+  assert.match(seen(), /Lost one\.Not seen in the lead's chat/);
+  await send('');
+  await press('Put it back in the box');
+  assert.equal(box().value, 'Lost one.');
+  assert.doesNotMatch(seen(), /Not seen/);
+});
+
+// Holds brigade-panel C260.
+test('GRIM-869: with no state known a message has ten minutes', async () => {
+  const { send, seen, passed, talk } = await writing();
+  talk.state = undefined;
+  await send('Lost one.');
+  await passed(590_000);
+  assert.doesNotMatch(seen(), /Not seen/);
+  await passed(15_000);
+  assert.match(seen(), /Not seen in the lead's chat/);
+});
+
+// Holds brigade-panel C260.
+test("GRIM-869: what was sent before the lead's chat was cleared can be put back in the next lead's, before what is typed there", async () => {
+  const { send, box, seen, press, pick, passed, snapshot, type } = await writing();
+  await send('Before the clear.');
+  snapshot.leads = [{ ...LIVE[0]!, lead: THIRD }, LIVE[1]!];
+  await passed(2500);
+  assert.match(seen(), /A message you sent was not seen in that lead's chat\./);
+  await pick('Tide tables');
+  await press('Chat with the lead');
+  assert.match(seen(), /Before the clear\.Not seen in the chat that it was for, which is gone/);
+  await type('chat-box', 'Typed.');
+  await press('Put it back in the box');
+  assert.equal(box().value, 'Before the clear.\n\nTyped.');
+  assert.doesNotMatch(seen(), /Not seen/);
+});
+
+// Holds brigade-panel C257.
+test('GRIM-869: a draft to the lead stays while the page shows another lead, and the box is shut while a message goes out', async () => {
+  const { box, press, pick, type, send, service } = await writing();
+  await type('chat-box', 'Half a thought');
+  await press('All sessions');
+  await press('Change');
+  await pick('Untitled chat');
+  await press('Change');
+  await pick('Tide tables');
+  await press('Chat with the lead');
+  assert.equal(box().value, 'Half a thought');
+  let letIn = (_: object) => {};
+  service.write = () => new Promise<object>(done => (letIn = done));
+  await send('Whole.');
+  assert.deepEqual([box().value, box().getAttribute('readonly')], ['Whole.', '']);
+  letIn({ how: 'taken', at: AT, shown: 'Whole.' });
+  await settle();
+  assert.deepEqual([box().value, box().getAttribute('readonly')], ['', null]);
+});
+
+// Holds brigade-panel C261.
+test("GRIM-869: where the lead's chat is on the page, its sentences and buttons point to it, and nothing is there to copy", async () => {
+  const line = 'What does "tide-tables" need from me?';
+  const { app, press, seen, find, root, page } = await withLeadChat(() => ({ messages: [], hasOlder: false }), { changes: { cards: [asks('tide-tables')] } });
+  app.tools.panel_send_line = () => ({ how: 'taken' });
+  await press('tide-tables');
+  await press('Ask');
+  assert.match(seen(), /Sent to the lead\. Chat/);
+  await press('Chat with the lead, where the answer shows');
+  assert.equal(page.activeElement.id, 'chat-title');
+  await press('All sessions');
+  app.tools.panel_send_line = () => ({ how: 'unheard' });
+  await press('Ask');
+  assert.match(seen(), /The lead's chat did not answer, so this was not sent\. Press Chat to send it there\./);
+  assert.ok(!find('Copy'));
+  await press('chat-line');
+  assert.equal(root.querySelector('textarea').value, line);
+  await press('All sessions');
+  app.tools.panel_send_line = () => ({ how: 'silent' });
+  await press('Ask');
+  assert.match(seen(), /Press Chat and look there before you send this again\./);
 });
 
 // --- Brigade as an app on this computer (ADR 0103) ---

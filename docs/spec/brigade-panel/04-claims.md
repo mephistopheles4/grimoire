@@ -211,7 +211,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C251.** The service reads that chat for a lead that is live at that call, and for no other. No app's tool list holds the call, and an app's call of it is refused with and without the mark of a page.
 
-**C252.** The lead's messages stand at the left and have their Markdown read, with the site's name after each link. The owner's stand in the bubble at the right, and a joined person's or a phone speaker's there under their name. What Brigade itself brought is one dim line. The head says `idle`, `working` or `waits for an answer`. There is no box and no **Stop**: a line says to write in the lead's own chat, and while the lead waits, that the answer goes there.
+**C252.** The lead's messages stand at the left and have their Markdown read, with the site's name after each link. The owner's stand in the bubble at the right, and a joined person's or a phone speaker's there under their name. What Brigade itself brought is one dim line. The head says `idle`, `working` or `waits for an answer`. There is no **Stop**.
 
 **C253.** The page asks for what is new 2.5 seconds after the last answer, only while the chat is open and the page is in view. What the owner rewound in the chat goes from the page too.
 
@@ -220,6 +220,18 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 **C255.** When the record can't be read, or its new rows are of no kind that the service knows, the page says `The conversation can't be read now. Look in Claude Code.` **Show older** stays. It keeps what it showed, and the line goes with the next good answer.
 
 **C256.** Below 900 px the lead's chat takes the page, and the way back is that of a member's chat. From 900 px it is the right-hand column, and a press on another session's row puts that member's chat in its place. The browser's Back and Forward go through it as through a member's chat.
+
+**C257.** The box under the lead's chat sends what is typed there, several lines too, as one message into that chat as the owner's words, between turns or into the turn that runs, and a joined person's under the line that names them, where each line of theirs that reads as one of Brigade's own gets `> ` before it. A tab goes as four spaces, and other control characters are left out. The box is shut while the message goes out, and empty once the app took it. A draft stays while the page shows another lead.
+
+**C258.** A message that was not taken stays in the box, with why: the chat did not answer in 5 seconds, its seat is not ready, its grimoire is older, the app refused it, or it starts with a slash, which the app would read as a command. With no answer in 15 seconds the page says to look above before it is sent again.
+
+**C259.** The mod answers a message within a second, also when it waits for a step to end, so a second one sent meanwhile goes in after it. It refuses a text with nothing in it, or with a control character other than the line break.
+
+**C260.** A message that was taken stands under the conversation, as on its way, until the conversation has it: `goes in when its step ends` while the lead works, and `goes in after the lead has its answer` while it waits, where a line over the box says the same. One that is not there after the lead was idle for a minute, after ten minutes with no state known, or when its chat was cleared, is marked as not seen, and **Put it back in the box** puts it before what is typed there, and **Forget it** drops it. The page keeps all this in its memory alone.
+
+**C261.** Where the page has the lead's own chat, what it says of a line for the lead (C129, C178) points to **Chat**, and **Chat** puts a line that was not taken in the box in place of a copy.
+
+**C262.** No app's tool list holds the call that sends it, an app's call of it is refused with and without the mark of a page, and the service logs no word of a message.
 
 **C223.** A chat that leads, a member's, live or ended, a helper agent's, the oracle's, and one not used for 24 hours are not among the recent ones. One that comes to lead moves to the leads. A Codex lead whose app shows no panel, as in a terminal, is not among the page's leads and so stays among the recent ones. A Codex chat that Codex names no more leaves at the next read.
 

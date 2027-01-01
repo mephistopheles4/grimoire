@@ -511,6 +511,47 @@ test("GRIM-869: a page reads a live Claude Code lead's own chat, and no app is o
   await until(async () => (await page.call('panel_lead_messages', { lead: LEAD })).refused === `Refused: ${PANEL_REFUSALS.lead}.`, 'a lead that has gone is read no more');
 });
 
+// Holds brigade-panel C257, brigade-panel C258, brigade-panel C262.
+test("GRIM-869: a message from a page goes to a Claude Code lead's mod as it was written, what comes of it is told, and no app is offered the call", async t => {
+  const { web, signIn } = linkCatcher();
+  await serve({ web });
+  const lead = await chat();
+  await open.at(-1)!.web.open('');
+  const page = await signIn();
+  const text = 'Plan the tide tables.\n\nThen, a-made-up-secret.';
+  const write = (inputs: object = {}) => page.call('panel_write_lead', { lead: LEAD, text, ...inputs });
+  assert.equal((await write()).refused, `Refused: ${PANEL_REFUSALS.lead}.`);
+  await lead.report();
+  assert.deepEqual((await write()).data, { how: 'unready' });
+  const { seat } = await lead.browser({ sit: { session: LEAD } });
+  const listen = (results: object[] = []) => lead.browser({ seat, listen: { results } });
+  for (const [result, how] of [['done', 'taken'], ['waiting', 'taken'], ['refused', 'refused']]) {
+    const written = write();
+    const [{ id, ...act }] = (await listen()).presses;
+    assert.deepEqual(act, { act: 'write', text });
+    const next = listen([{ id, result }]);
+    const { at: sentAt, ...given } = (await written).data;
+    assert.deepEqual(given, { how, shown: text });
+    assert.equal(typeof sentAt, 'number');
+    void next.catch(() => {});
+  }
+  for (const wrong of ['', ' \n', 'x'.repeat(20_001), 'a\tb', 'a\rb', 'a\u2028b', 'a\u2029b', 'a\u0000b', 7, undefined]) assert.equal((await write({ text: wrong })).refused, `Refused: ${PANEL_REFUSALS.input}.`, JSON.stringify(wrong)?.slice(0, 20));
+  assert.equal((await write({ path: 'x' })).refused, `Refused: ${PANEL_REFUSALS.input}.`);
+  for (const other of [OTHER, undefined, 7]) assert.equal((await write({ lead: other })).refused, `Refused: ${PANEL_REFUSALS.lead}.`);
+  // The longest still goes through the page's door and the lead's pipe.
+  const long = '\u{1F30A}'.repeat(10_000);
+  const written = write({ text: long });
+  const [{ id, ...act }] = (await listen()).presses;
+  assert.deepEqual(act, { act: 'write', text: long });
+  void listen([{ id, result: 'done' }]).catch(() => {});
+  assert.equal((await written).data.how, 'taken');
+
+  assert.ok(!(await lead.ask('tools/list')).tools.some(({ name }: { name: string }) => name === 'panel_write_lead'));
+  for (const mark of ['toolu_mcp_call_1', 'toolu_01AbC', null]) assert.match((await lead.ask('tools/call', { ...by(mark), name: 'panel_write_lead', arguments: { lead: LEAD, text } })).error?.message, /has no such tool/);
+  const logs = readdirSync(at.folder, { recursive: true, withFileTypes: true } as const).filter(one => one.isFile() && /\.(log|json|jsonl)$/.test(one.name)).map(one => readFileSync(join(one.parentPath, one.name), 'utf8'));
+  assert.ok(logs.length > 0 && !logs.some(log => log.includes('a-made-up-secret')), 'no file of the service has its text');
+});
+
 // Holds brigade-panel C203, brigade-panel C205.
 test('GRIM-859: Make lead tells that one chat to lead, and a press on any other id is refused with a next step', async () => {
   const { web, signIn } = linkCatcher();

@@ -359,6 +359,7 @@ header > .text-button { margin-left: calc(var(--side) - 6px); }
 .writer textarea::placeholder { color: var(--soft); opacity: 1; }
 .writer textarea[aria-disabled] { color: var(--soft); }
 .writer.over { padding: 12px; border-style: dashed; }
+.chat-box > .warn:first-child { margin-bottom: 6px; }
 .under { display: flex; align-items: flex-end; gap: 8px; margin-top: 4px; }
 .roomy { display: none; }
 @container (min-width: 440px) { .roomy { display: inline; } }

@@ -84,7 +84,7 @@ function wordsFor(asked: PressAct | GuestAct, result: Exclude<Came, 'done' | 'wa
   if (result === 'unsaved') return LEAD_REFUSALS.levelUnsaved
   if (result === 'no room') return LEAD_REFUSALS.marksFull
   if (result === 'refused') return SEAT_REFUSALS.refused
-  return { level: SEAT_REFUSALS.level, mark: LEAD_REFUSALS.entry, mark_all: LEAD_REFUSALS.changed, tick: LEAD_REFUSALS.todo, say: SEAT_REFUSALS.refused }[act]
+  return { level: SEAT_REFUSALS.level, mark: LEAD_REFUSALS.entry, mark_all: LEAD_REFUSALS.changed, tick: LEAD_REFUSALS.todo, say: SEAT_REFUSALS.refused, write: SEAT_REFUSALS.refused }[act]
 }
 
 /**

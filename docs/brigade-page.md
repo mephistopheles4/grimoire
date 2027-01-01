@@ -295,8 +295,9 @@ You can do there what you do in the Antigravity app's panel, for each of these l
 - **What you press for the lead** goes into its chat by way of the Brigade panel beside that chat, in the Antigravity and
   the Codex app, so leave that panel open; in Codex, send its sentence there first. A Claude Code lead needs no panel. When
   nothing takes the line, the page says so and gives it to you to copy.
-- **Chat**, beside **Change**, opens the conversation of a Claude Code lead: what you, people who joined and the lead wrote, without its steps. You can only
-  read there; write in the chat itself. A line that the lead writes just before a long step can show late.
+- **Chat**, beside **Change**, opens the conversation of a Claude Code lead: what you, people who joined and the lead wrote, without its steps. What
+  you write in the box goes into that chat as your own words, also while the lead works or waits for an answer: it then goes in
+  when the step ends, or after the answer. Answer a question or a permission in Claude Code. A message can't start with a slash. A line that the lead writes just before a long step can show late.
 - There is no line for voice, so the mic is neither shown nor switched there.
 
 The page goes on when you load it again. It ends when you press **Sign out**, open the panel again from the same chat, press the arrow again (for the page it opened before) or
@@ -322,7 +323,7 @@ anywhere: see [Brigade on your phone, away from home](phone-away-from-home.md).
   claude.ai and your model's provider get it.
 - **On the phone:** press **Join**. The names are optional. **Autonomy** starts closed there: press its line to open it, and the phone remembers how you left it.
 
-**Whoever joins can do everything you can**, under their own name: read a Claude Code lead's whole conversation, allow, make an open chat a lead, set the level, write to a lead or a member, and
+**Whoever joins can do everything you can**, under their own name: read a Claude Code lead's whole conversation and write in it, allow, make an open chat a lead, set the level, write to a lead or a member, and
 use Remote's popup to let others in, remove a phone or turn the room off. The link lets in anyone who has it and
 can reach your computer while the room is on. **Remove**, and turning the room on, make a new one. When the phone loses the network the page says that nothing
 answers, and goes on by itself once it is back.

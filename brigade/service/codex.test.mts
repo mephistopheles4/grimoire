@@ -591,6 +591,7 @@ test('GRIM-566: a line pressed in a browser goes into a Codex chat under the cod
   assert.equal(ofCodex.linePrefix, undefined, 'the service adds it for a page in a browser');
   assert.ok(!('canReadLead' in ofCodex), 'only a Claude Code lead has a chat that the page can open');
   assert.equal((await page.call('panel_lead_messages', { lead: A })).refused, `Refused: ${PANEL_REFUSALS.unreadLead}.`);
+  assert.equal((await page.call('panel_write_lead', { lead: A, text: 'Go on.' })).refused, `Refused: ${PANEL_REFUSALS.unwrittenLead}.`);
   const pressed = page.call('panel_send_line', { lead: A, line: 'Merge PR #7 in o/r.' });
   const { wake } = (await lead.press('panel_next_wake')).structuredContent;
   assert.equal(wake.text, `${linePrefix}Merge PR #7 in o/r.`);

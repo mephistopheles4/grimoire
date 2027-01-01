@@ -620,6 +620,13 @@ const markForged = (message: string) => message.replace(LINE, line => {
   const read = asRead(line).replace(TAG, '')
   return OWNER_LINES.some(start => read.startsWith(asRead(start))) ? FIRST_LINES.notOwner + line : line
 })
+/** What a line of Brigade's own begins with in a lead's chat, beside those. */
+const TAGS = ['[brigade', '[voice', '[room']
+/** What a guest wrote to a lead, where the sentence that names them stands before it: each line that reads as one of Brigade's own is marked, so none passes for the owner's. */
+export const markHeadings = (text: string) => text.replace(LINE, line => {
+  const read = asRead(line)
+  return [...TAGS, ...OWNER_LINES.map(asRead)].some(start => read.startsWith(start)) ? `> ${line}` : line
+})
 /** The guest who pressed, by name, or undefined for the owner and for a call that is no press. */
 export const guestOf = (presser: Presser | undefined) => (typeof presser === 'object' ? presser.guest : undefined)
 /** The first line of what was written to a member on the Brigade page. */
