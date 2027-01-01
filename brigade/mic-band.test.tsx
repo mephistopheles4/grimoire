@@ -2,7 +2,7 @@ import { describe, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { test } from './test-kit.ts'
-import { advanceLine, commandFile, fullWidth, joinedFile, levelsFile, spokenFile, voiceFile } from './mic-view.ts'
+import { advanceLine, commandFile, fullWidth, joinedFile, levelsFile, speakersFile, spokenFile, voiceFile } from './mic-view.ts'
 import { orbSvg, phase } from './mic-svg.ts'
 
 // The Incantation mic band, driven the way the person sees it: the listener's
@@ -112,6 +112,30 @@ describe('mic band', () => {
     await ui.unmount()
   })
 
+  for (const surface of ['terminal', 'desktop'] as const) {
+    // Holds incantation C26.
+    test(`GRIM-878: with the mic muted the band goes on with the room, its word, colour and wave, and says that the mic is muted (${surface})`, async ($, on) => {
+      const w = world(on)
+      const ui = await mount($, surface)
+      const room = (word: string) => w.files.set(speakersFile(HOME), JSON.stringify({ stamp: w.clock.now(), tags: [], room: word }))
+      for (const [word, hue] of [['hearing', '#7ec27e'], ['working', '#e09a5b'], ['speaking', '#b490e0']] as const) {
+        levels(w, 'muted')
+        room(word)
+        await w.clock.advance(2250)
+        expect(await ui.find({ type: 'Text', text: new RegExp(`^mic: muted · ${word}$`) })).toBeDefined()
+        expect(await ui.find({ key: 'mic-toggle', label: 'Unmute mic' })).toBeDefined()
+        if (surface === 'terminal') expect(await ui.find({ type: 'Text', text: /^[▁▂▃▄▅▆▇█]*█[▁▂▃▄▅▆▇█]*$/ })).toBeDefined()
+        else expect(String(((await ui.find({ type: 'Svg' } as any)) as any).props.source)).toContain(hue)
+      }
+      // Unmuted while the same line plays: the label and the button change at once.
+      levels(w, 'speaking')
+      await w.clock.advance(500)
+      expect(await ui.find({ type: 'Text', text: /^mic: speaking$/ })).toBeDefined()
+      expect(await ui.find({ key: 'mic-toggle', label: 'Mute mic' })).toBeDefined()
+      await ui.unmount()
+    })
+  }
+
   test('the button writes mute, and once muted unmute, to the listener\'s command file and nothing else', async ($, on) => {
     const w = world(on)
     const ui = await mount($, 'desktop')
@@ -124,7 +148,7 @@ describe('mic band', () => {
     expect(await ui.find({ type: 'Text', text: /mic: muted/ })).toBeDefined()
     expect(await ui.find({ key: 'mic-toggle', label: 'Unmute mic' })).toBeDefined()
     const svg: any = await ui.find({ type: 'Svg' } as any)
-    expect(String(svg.props.source)).toContain('#8a8f9c')
+    expect(String(svg.props.source)).toContain('#6f9bd1')
     await ui.press({ key: 'mic-toggle' })
     expect(w.writes).toEqual([[COMMAND, 'mute'], [COMMAND, 'unmute']])
     await ui.unmount()
@@ -342,25 +366,15 @@ describe('mic band', () => {
     expect(rings.length).toBeGreaterThanOrEqual(2)
     expect(rings.length).toBeLessThanOrEqual(3)
     expect(loud).toContain('<animate attributeName="r" from="2.0" to="77.0" dur="2200ms"')
-    // Muted: no ripple at all.
-    expect(orbSvg(LOUD, LOUD, 'muted', 250, 1000, 5000, 100).match(/<circle[^>]*stroke-opacity="0"/g)).toBeNull()
   })
 
-  test('a muted picture is a flat line: every point of the wave sits on the middle', async () => {
-    const src = orbSvg(LOUD, LOUD, 'muted', 250, 1000, 5000, 100)
-    const paths = [...src.matchAll(/<path d="([^"]+)"/g)].map(m => m[1])
-    expect(paths.length).toBe(2)
-    for (const d of paths) {
-      const ys = new Set([...d.matchAll(/,(-?[\d.]+)/g)].map(m => m[1]))
-      expect([...ys]).toEqual(['22.0'])
-    }
+  test('the wave swells with the loudness', async () => {
     const live = [...orbSvg(LOUD, LOUD, 'hearing', 250, 1000, 5000, 100).matchAll(/<path d="([^"]+)"/g)].map(m => m[1])
     expect(new Set([...live[0].matchAll(/,(-?[\d.]+)/g)].map(m => m[1])).size).toBeGreaterThan(5)
   })
 
-  test('the terminal draws a muted mic as a flat line, and rows past 400 columns stay full width', async () => {
-    expect(fullWidth(WAVE, 'muted', 10)).toEqual(['▁'.repeat(10), '▔'.repeat(10)])
-    expect(fullWidth(WAVE, 'hearing', 500)[0].length).toBe(500)
+  test('the terminal's rows past 400 columns stay full width', async () => {
+    expect(fullWidth(WAVE, 500)[0].length).toBe(500)
   })
 
   test('the reading clock steps by the shift the digits show, and resets to the stamp only past two readings of drift', async () => {

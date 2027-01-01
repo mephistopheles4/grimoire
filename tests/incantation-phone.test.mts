@@ -772,6 +772,30 @@ test('while this computer is muted, run/speakers holds the word for joined devic
   await until(() => shown().room === undefined, 'gone with the mute');
 });
 
+// Holds incantation C196.
+test('GRIM-878: while a phone is heard the digits are that phone\'s loudness, with this computer\'s mic muted or not, and they go quiet with it', async t => {
+  const { r } = await phoneRig(t, { engineOptions: { text: texts('From Ana.') } });
+  await r.opens();
+  const shown = () => readFileSync(join(runDir(r.home), 'levels'), 'utf8').trim().split(' ');
+  const room = () => JSON.parse(readFileSync(speakersPath(r.home), 'utf8')).room;
+  // Ana talks in a quiet room, and then it is the room alone.
+  const talks = async () => {
+    r.phone(3163, 20);
+    await until(() => (r.push(1, 9), /[1-8]{2}$/.test(shown()[2]!)), 'the digits move with Ana');
+  };
+  r.push(1, 300);
+  assert.match(shown()[2]!, /^0{24}$/, 'a quiet room');
+  await talks();
+  assert.equal(shown()[1], 'hearing');
+  assert.equal(await ask(readChannel(r.home), 'mute', HANG_MS), 'mic-muted\n');
+  await talks();
+  assert.equal(shown()[1], 'muted');
+  r.phone(1, 60);
+  await until(() => room() === 'listening', 'Ana stopped');
+  r.push(3163, 300);
+  assert.match(shown()[2]!, /^0{24}$/, 'talk at the muted mic moves nothing');
+});
+
 test("incantation C81: a line the PC's page plays says what share was heard: the time since it was sent, less the page's start, over its length", async t => {
   const home = mkdtempSync(join(shortTmp(), 'phone-share-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));

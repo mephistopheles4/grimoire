@@ -234,7 +234,7 @@ for (const name of APPS) {
 
     heardMic = mic('muted');
     await pass(500);
-    assert.match(page.seen(), /^MutedThe mic is muted/);
+    assert.match(page.seen(), /^ListeningThe mic is muted/);
     page.app.takes = () => ({});
     await page.press('Stop voice');
     heardMic = null;
@@ -263,7 +263,8 @@ const STATES: State[] = [
   [{ state: 'elsewhere' }, () => 'Voice is on in another chat or app. Stop it there first.Say “that’s all” to it, or press Stop voice if it has a page like this one. If its mic is muted, unmute it there before you speak.Check again'],
   [{ state: 'starting', mic: null, heard: '', said: [], missed: [], notices: [] }, () => 'StartingThe mic is openingThe voice warms up, which can take a minute. Wait for the greeting before you talk.RemoteWisp settingsStop voice'],
   ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map((word): State => [on({ mic: mic(word) }), () => `${word[0].toUpperCase()}${word.slice(1)}The mic is openMute the micMute the voiceOpen in your browserRemoteWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`]),
-  [on({ mic: mic('muted', 'muted') }), () => `MutedThe mic is muted. The voice is mutedUnmute the micUnmute the voiceOpen in your browserRemoteWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`],
+  ...['listening', 'hearing', 'thinking', 'working', 'speaking'].map((room): State => [on({ mic: { ...mic('muted'), room } }), () => `${room[0].toUpperCase()}${room.slice(1)}The mic is mutedUnmute the micMute the voiceOpen in your browserRemoteWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`]),
+  [on({ mic: mic('muted', 'muted') }), () => `ListeningThe mic is muted. The voice is mutedUnmute the micUnmute the voiceOpen in your browserRemoteWisp settingsStop voiceLast heardrename the fileWhat the chat saidHi. I am listening.`],
   [on({ heard: '', said: [] }), () => `ListeningThe mic is openMute the micMute the voiceOpen in your browserRemoteWisp settingsStop voiceLast heardNothing yet.`],
   [{ state: 'closing', why: 'phrase' }, () => 'StoppingThe mic is offThe last words are on their way to the chat.'],
   [over('sleep'), () => 'Voice is offThe computer slept, so the mic was closed.Start listeningWisp settings'],
@@ -461,7 +462,7 @@ test('claim 16: in Codex the page inside the chat has no button and no words, an
   assert.deepEqual(callsOf('voice_sent').map(({ line }: any) => line), ['2-q4tz', '3-aaaa']);
   app.messages.length = 0;
   assert.equal(await small(on({ sentence: SENTENCE })), 'Voice is on. ListeningPress Expand to use voice.');
-  assert.equal(await small(on({ mic: mic('muted') })), 'Voice is on. The mic is mutedPress Expand to use voice.');
+  assert.equal(await small(on({ mic: { ...mic('muted'), room: 'speaking' } })), 'Voice is on. Speaking. The mic is mutedPress Expand to use voice.');
   await server.give({ state: 'on', line: LINE });
   assert.deepEqual(app.messages, [LINE.text]);
   app.tools.voice_view = () => undefined;
@@ -838,12 +839,12 @@ test('incantation C173: a chat that has gone since is told with what to do next'
   assert.match(seen(), /That chat is not open any more\. Pick one that is on the list\./);
 });
 
-test('incantation C173: the app says Voice is starting until the voice is ready, and Muted when the mic is', async () => {
+test('incantation C173: the app says Voice is starting until the voice is ready, with its mic muted too', async () => {
   const { server, seen, passed } = await openApp(listening({ byKey: true, starting: true }));
   assert.match(seen(), /^Voice is startingThe mic is openThe voice warms up, which can take a minute\. What you say already goes to the chat\.Mute the micMute the voice/);
   server.view = listening({ byKey: true, starting: true, mic: mic('muted') });
   await passed(1000);
-  assert.match(seen(), /^Muted/);
+  assert.match(seen(), /^Voice is startingThe mic is mutedThe voice warms up, which can take a minute\.Unmute the micMute the voice/, 'and not that what is said goes to the chat');
   server.view = listening({ byKey: true });
   await passed(1000);
   assert.match(seen(), /^Listening/);
@@ -2760,7 +2761,10 @@ test('GRIM-846: a phone says how its own mic is, and never that it is open while
   assert.match(await told('listening', { isMine: true }), /^ListeningThe mic is openMute the mic/);
   assert.match(await told('muted', { isMine: true }), /^ListeningThe mic is openMute the mic/, 'the computer\'s mute is not the phone\'s');
   await page.press('Mute the mic');
-  assert.match(await told('listening', { isMine: true }), /^MutedThe mic is mutedUnmute the mic/);
+  for (const word of ['listening', 'hearing', 'thinking', 'working', 'speaking']) {
+    assert.match(await told(word, { isMine: true }), new RegExp(`^${word[0]!.toUpperCase()}${word.slice(1)}The mic is mutedUnmute the mic`), 'the word goes on with the room (GRIM-878)');
+    assert.equal(page.page.getElementById('creature').getAttribute('data-look'), word, 'and the creature too');
+  }
   await page.press('Unmute the mic');
   assert.match(await told('listening', { isMine: true }), /^ListeningThe mic is openMute the mic/);
   for (const act of page.page.getElementById('phone-sound').listeners.get('click')) act({});
@@ -3837,10 +3841,12 @@ test("incantation C28, GRIM-326: the pop-out link sits in the band beside the mi
   assert.deepEqual(calls, [{}]);
 });
 
-test('GRIM-342: on the PC\'s page the creature sleeps when the voice is muted, and stays awake when only the mic is (docs/spec/incantation/03-modules.md)', async () => {
-  const { page } = await openPage(on({ mic: mic('muted') }));
-  const look = () => page.getElementById('creature').getAttribute('data-look');
-  assert.equal(look(), 'listening', 'the mic muted alone leaves it awake');
+// Holds incantation C55.
+test('GRIM-342, GRIM-878: on the PC\'s page the creature sleeps when the voice is muted, and goes on with the room when only the mic is', async () => {
+  const lookOf = async (given: any) => (await openPage(on({ mic: given }))).page.getElementById('creature').getAttribute('data-look');
+  assert.equal(await lookOf(mic('muted')), 'listening', 'an older listener gives no word of the room\'s');
+  for (const room of ['listening', 'hearing', 'thinking', 'working', 'speaking']) assert.equal(await lookOf({ ...mic('muted'), room }), room);
+  assert.equal(await lookOf({ ...mic('muted', 'muted'), room: 'speaking' }), 'muted', 'both muted');
   const asleep = await openPage(on({ mic: mic('listening', 'muted') }));
   assert.equal(asleep.page.getElementById('creature').getAttribute('data-look'), 'muted', 'the voice muted puts it to sleep');
 });
@@ -4553,7 +4559,7 @@ test('GRIM-805: with the page hidden the window shows each state, drawn and aske
     seen.actions.get('togglemicrophone')();
     for (let i = 0; i < 4; i++) await settle();
     await say(page, 'beat', loud(900));
-    assert.equal(seen.words.at(-1), 'Muted');
+    assert.equal(seen.words.at(-1), 'Listening');
     assert.equal(seen.isMicOn, false);
     assert.ok(sentSamples(page.sockets[0]).at(-1).every((one: number) => one === 0));
     seen.actions.get('togglemicrophone')();

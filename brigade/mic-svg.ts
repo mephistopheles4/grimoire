@@ -2,7 +2,7 @@ import {
   HUES,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
-import type { MicWord } from './mic-view.ts'
+import type { RoomWord } from './mic-view.ts'
 
 // The desktop's mic picture: an orb in the middle, the loudness flowing out of
 // it both ways as a faint wave, and round ripples dropping out of it while the
@@ -53,7 +53,7 @@ const ORB_R = 2 // ripples are born at the orb's middle
  *  no earlier one), `ms` the time between readings, `stamp` the moment of the
  *  newest reading, `now` the picture's clock (the same for every redraw of one
  *  reading, plus the fixed lead) and `el` how long this reading has been showing. */
-export function orbSvg(prevDigits: string, digits: string, word: MicWord, ms: number, stamp: number, now: number, el: number): string {
+export function orbSvg(prevDigits: string, digits: string, word: RoomWord, ms: number, stamp: number, now: number, el: number): string {
   const prev = nums(prevDigits || digits)
   const cur = nums(digits)
   const fresh = prevDigits === '' && el < 350
@@ -62,7 +62,6 @@ export function orbSvg(prevDigits: string, digits: string, word: MicWord, ms: nu
   const n = cur.length
   const step = CX / (n - 1)
   const pxPerMs = step / ms
-  const muted = word === 'muted'
 
   // Loudness at an age (ms before the stamp), from the readings, newest last,
   // with a soft S-curve between readings so the wave swells with no corners.
@@ -90,7 +89,7 @@ export function orbSvg(prevDigits: string, digits: string, word: MicWord, ms: nu
       // starts flat at the orb and reaches full height two readings out.
       const u = Math.max(0, Math.min(1, x / (2 * step)))
       const ease = u * u * (3 - 2 * u)
-      const amp = muted ? 0 : Math.pow(loudAt(age) / 8, 1.4) * (MID - 1) * (0.75 + 0.25 * (1 - Math.max(0, x) / CX)) * ease
+      const amp = Math.pow(loudAt(age) / 8, 1.4) * (MID - 1) * (0.75 + 0.25 * (1 - Math.max(0, x) / CX)) * ease
       return [CX + dir * x, MID + amp * Math.sin((2 * Math.PI * tAbs) / CARRIER_MS)] as [number, number]
     })
     // A plain polyline: no curve fitting.
@@ -111,7 +110,7 @@ export function orbSvg(prevDigits: string, digits: string, word: MicWord, ms: nu
   if (word === 'speaking') {
     // One slow ripple, kept in phase across pictures.
     ring = ripple(`${Math.round(phase(now + el, RIP_MS))}ms`, 60, 0.3, true)
-  } else if (!muted) {
+  } else {
     // One ripple a second at most, on readings fixed in time (every fourth), as
     // loud as the loudest reading of that second, and none for soft sound. A
     // ripple is born when its reading first shows, so its age counts from the

@@ -2,10 +2,10 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On, Timer } from 'claude-code'
 
 import {
-  EASE_MS, EASE_STEPS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, WORDS, advanceLine, clickFile, clickText, colorAt, commandFile, fullWidth, hiddenFile, homeFrom, isTyped, joinedFile, labelOf, levelsFile, micFile, micNote, parseJoined, parseLevels, parseSpoken, roomLine, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor, voicesFile, voicesNote,
+  EASE_MS, EASE_STEPS, ROOM_WORDS, SLOW_EVERY, SPOKEN_STEP, TICK_MS, advanceLine, clickFile, clickText, colorAt, commandFile, fullWidth, hiddenFile, homeFrom, isTyped, joinedFile, labelOf, levelsFile, micFile, micNote, parseJoined, parseLevels, parseRoomWord, parseSpoken, roomLine, speakersFile, spokenFile, spokenWindow, toggleFor, typedFile, voiceFile, voiceToggleFor, voicesFile, voicesNote,
 // @ts-ignore TS5097: Node needs the extension.
 } from './mic-view.ts'
-import type { Line, MicFrame, MicWord, ShownChat } from './mic-view.ts'
+import type { Line, MicFrame, RoomWord, ShownChat } from './mic-view.ts'
 import {
   relayBound, relayResumed,
 // @ts-ignore TS5097: Node needs the extension.
@@ -153,7 +153,11 @@ async function lookForPage($: EngineInterface, dir: string, now: number) {
 
 const isGone = (e: unknown): boolean => /ENOENT|no such file|not found/i.test(String((e as Error)?.message ?? e))
 
-const wordOf = (v: unknown): MicWord => ((WORDS as readonly unknown[]).includes(v) ? (v as MicWord) : 'listening')
+const wordOf = (v: unknown): RoomWord => ((ROOM_WORDS as readonly unknown[]).includes(v) ? (v as RoomWord) : 'listening')
+
+/** A reading, and what the room does while this computer's mic is muted: its mute changes the label and the button alone (GRIM-878). */
+type Reading = MicFrame & { room?: RoomWord }
+const roomOf = ({ word, room }: Reading): RoomWord => wordOf(word === 'muted' ? room : word)
 
 const homeOf = async ($: EngineInterface): Promise<string | undefined> => homeFrom(await $.env.get('USERPROFILE'), await $.env.get('HOME'))
 
@@ -172,11 +176,19 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
   void leadBeat($, now).catch(() => undefined)
   // A file that is not there is no listener: null at once. Any other read
   // failure (a rename mid-write on Windows) is no new reading.
-  let next: MicFrame | null | undefined
+  let next: Reading | null | undefined
   try {
     next = parseLevels(String(await $.fs.read(path)), now)
   } catch (e) {
     next = isGone(e) ? null : undefined
+  }
+  if (next?.word === 'muted') {
+    try {
+      // The word alone: who is heard stays in the file.
+      next = { ...next, room: parseRoomWord(await $.fs.read(speakersFile(dir)), now) }
+    } catch {
+      // An older listener, or a rename mid-write: the room is listening.
+    }
   }
   if (!live()) return
   // The voice's own switch: a missing or unreadable file is a voice that is on.
@@ -219,7 +231,7 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
     chats = []
   }
   if (JSON.stringify(chats) !== JSON.stringify(await read($, joinedAtom))) await update($, joinedAtom, () => chats)
-  const was = (await read($, frameAtom)) as MicFrame | null
+  const was = (await read($, frameAtom)) as Reading | null
   if (next) seen = now
   if (next === undefined) next = was !== null && Math.abs(now - seen) <= 10_000 ? was : null
   quiet = next === null ? quiet + 1 : 0
@@ -230,20 +242,20 @@ async function tick($: EngineInterface, dir: string, live: () => boolean) {
     return takeStart($, dir, now)
   }
   if (next !== null && isHidden) void lookForPage($, dir, now).catch(() => undefined)
-  if (next !== null && was !== null && next.word === was.word && next.digits === was.digits) return
+  if (next !== null && was !== null && next.word === was.word && roomOf(next) === roomOf(was) && next.digits === was.digits) return
   // While Claude speaks the picture draws no loudness, so a new reading changes
   // nothing in it; redrawing it anyway restarted its ripple four times a second,
   // and a redraw that started late threw the ripple back.
-  if (next !== null && was !== null && next.word === 'speaking' && was.word === 'speaking') return
+  if (next !== null && was !== null && next.word === was.word && roomOf(next) === 'speaking' && roomOf(was) === 'speaking') return
   // Every new reading is drawn (four a second), and nothing between but the
   // colour ease: on a change of word the ease redraws the same reading at 75 ms
   // steps, and the picture's clock holds through those redraws. A change of word
   // draws at once, as any new reading does.
   await update($, prevAtom, () => (was === null ? '' : was.digits))
   await update($, frameAtom, () => next)
-  if (next !== null && (was === null || was.word !== next.word)) {
-    const from = was === null ? next.word : wordOf(was.word)
-    const to = next.word
+  if (next !== null && (was === null || roomOf(was) !== roomOf(next))) {
+    const to = roomOf(next)
+    const from = was === null ? to : roomOf(was)
     await update($, easeAtom, () => ({ from, to, step: 0 }))
     for (const t of eases) t.cancel()
     eases = []
@@ -333,12 +345,12 @@ export function registerMic(on: On) {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     // With nothing to draw the hook hands the chain on untouched, so a session
     // with no listener sees the band exactly as it was.
-    let frame: MicFrame | null = null
+    let frame: Reading | null = null
     try {
       await begin($)
       // A phone always draws it: the page is on the computer.
       const isHidden = e.surface !== 'mobile' && Boolean(await read($, hiddenAtom))
-      frame = e.props.hasSurvey || isHidden ? null : ((await read($, frameAtom)) as MicFrame | null)
+      frame = e.props.hasSurvey || isHidden ? null : ((await read($, frameAtom)) as Reading | null)
       if (frame !== null && parseLevels(`${frame.stamp} ${frame.word} ${frame.digits}`, frame.stamp) === null) frame = null
     } catch {
       frame = null
@@ -347,9 +359,10 @@ export function registerMic(on: On) {
     const beneath = await next(e)
     try {
       const ease = await read($, easeAtom)
-      const word = wordOf(frame.word)
+      const word = roomOf(frame)
+      const label = labelOf(word, frame.word === 'muted')
       const color = colorAt(wordOf(ease.from), wordOf(ease.to), Math.min(EASE_STEPS, Math.max(0, Math.trunc(Number(ease.step)) || 0)))
-      const toggle = toggleFor(word)
+      const toggle = toggleFor(frame.word)
       const voiceToggle = voiceToggleFor(Boolean(await read($, voiceAtom)))
       const note = String((await read($, noteAtom)) ?? '')
       const chats = (await read($, joinedAtom)) as ShownChat[]
@@ -391,7 +404,7 @@ export function registerMic(on: On) {
         <Box key="mic-band" flexDirection="column">
           <Box key="mic-row" flexDirection="row" alignItems={spoken !== null && beside ? 'flex-start' : 'center'} justifyContent="space-between" gap="md">
             <Text color={color} bold>
-              {labelOf(word)}
+              {label}
             </Text>
             {beside ? spoken : null}
             <Box key="mic-buttons" flexDirection="row" alignItems="center" gap="sm">
@@ -403,7 +416,7 @@ export function registerMic(on: On) {
                   const dir = await homeOf($)
                   const now = (await read($, frameAtom)) as MicFrame | null
                   if (dir === undefined || now === null) return
-                  await press($, dir, toggleFor(wordOf(now.word)).command)
+                  await press($, dir, toggleFor(now.word).command)
                 }}
               />
               <Button
@@ -459,7 +472,7 @@ export function registerMic(on: On) {
           {beside ? null : spoken}
           {!picture ? (
             <Box key="mic-wave" flexDirection="column" overflow="hidden">
-              {fullWidth(frame.digits, word, columns ?? 80).map((row, i) => (
+              {fullWidth(frame.digits, columns ?? 80).map((row, i) => (
                 <Text key={`wave-${i}`} color={color} wrap="truncate-end">
                   {row}
                 </Text>
@@ -467,7 +480,7 @@ export function registerMic(on: On) {
             </Box>
           ) : (
             <Box key="mic-wave" flexDirection="column" width="100%">
-              <Svg key="mic-svg" source={orbSvg(shown.prev, shown.digits, wordOf(shown.word), TICK_MS, shown.t, shown.at + LEAD_MS, el)} alt={labelOf(word)} height={44} isInteractive={false} />
+              <Svg key="mic-svg" source={orbSvg(shown.prev, shown.digits, wordOf(shown.word), TICK_MS, shown.t, shown.at + LEAD_MS, el)} alt={label} height={44} isInteractive={false} />
             </Box>
           )}
           {beneath}

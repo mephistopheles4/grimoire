@@ -16,6 +16,14 @@ export function makePhones(voice, parts) {
   const isNameGated = () => isGroupRoom() && state.settings.nameGatedCues !== false;
   const phonesHearing = () => [...phones.values()].some(phone => phone.gate.hearing);
 
+  // The loudest sound of the phones that are heard, since the last call. Their frames come in bursts, so a phone with no new
+  // frame keeps its last level.
+  const loudest = () => {
+    const heard = [...phones.values()].filter(phone => phone.gate.hearing).map(phone => phone.peak);
+    for (const phone of phones.values()) phone.peak = phone.gate.level;
+    return Math.max(...heard); // -Infinity with none
+  };
+
   // One frame of a device's voice (S8.7.2): it goes down while the device's speech detector hears speech, and
   // VOICE_HANG_MS after, so open mics do not add up their rooms' noise. With no detector, its gate's hearing says.
   // A phone's voice also plays on the PC's steady output, unless the PC's page is the PC's output: it plays them.
@@ -55,6 +63,7 @@ export function makePhones(voice, parts) {
     const isSpeech = phone.speech ? phone.speech(frame) : null;
     phone.gate.silenceMs = parts.mic.endWait();
     const events = phone.gate.frame(frame, clock(), null, isSpeech);
+    phone.peak = Math.max(phone.peak, phone.gate.level);
     const isSounded = phone.speech ? isSpeech : phone.gate.hearing;
     if (isSounded) parts.hear.noteSound(phone);
     voiceOut(phone, phone.n, frame, isSounded);
@@ -88,7 +97,7 @@ export function makePhones(voice, parts) {
   // A phone opened its mic (S8.2's `o`): its own gate and speech detector, beside the PC's mic and every other phone's.
   const phoneOpens = (n, tag) => {
     if (state.finished || !TAG.test(tag) || phones.has(n) || phones.size >= knobs.maxPhoneMics) return;
-    const phone = { n, opening: ++openings, tag, gate: new Gate({ silenceMs: state.settings.endOfSpeechMs, knobs: gateKnobs, playing: state.playing, t: clock() }), hold: null, speech: phoneSpeech(), carry: Buffer.alloc(0), quiet: null };
+    const phone = { n, opening: ++openings, tag, gate: new Gate({ silenceMs: state.settings.endOfSpeechMs, knobs: gateKnobs, playing: state.playing, t: clock() }), hold: null, speech: phoneSpeech(), peak: -Infinity, carry: Buffer.alloc(0), quiet: null };
     phone.hold = parts.hear.makeHold(phone);
     phone.gate.nearMiss = debugOn();
     phones.set(n, phone);
@@ -152,5 +161,5 @@ export function makePhones(voice, parts) {
     parts.askTurn.prepare();
   };
 
-  return { isGroupRoom, isNameGated, phonesHearing, voiceOut, phoneOpens, phoneRetags, phoneSamples, phoneCloses, phonesLost, takePeers };
+  return { isGroupRoom, isNameGated, phonesHearing, loudest, voiceOut, phoneOpens, phoneRetags, phoneSamples, phoneCloses, phonesLost, takePeers };
 }
