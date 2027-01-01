@@ -22,7 +22,7 @@ import { hostOf, protocolOf, showsPages } from '../service/wire.ts'
 import type { Host, Message } from '../service/wire.ts'
 import { LABEL } from '../voice-relay.ts'
 import { isJoinedName } from '../mic-view.ts'
-import { inRoom, namedLines, roomChange, speakersOf } from './browser.ts'
+import { inRoom, micOfRoom, namedLines, roomChange, speakersOf } from './browser.ts'
 import { askService, voiceChats } from './chats.ts'
 import { openListener, runGuard, runListener, SKILL } from './listener.ts'
 import { openRoom } from './room.ts'
@@ -500,7 +500,7 @@ export function openServer({ deps, isCodex, isMember, home = homedir(), listen =
     if (!room) return own
     const owner = room.ownerName()
     const lines = namedLines(own.lines ?? [], owner, readWispSettings(home).name)
-    const speakers = own.mic?.word === 'hearing' && room.joined() > 0 ? { speakers: speakersOf(readSpeakers(home), owner, undefined) } : {}
+    const speakers = own.mic && micOfRoom(own.mic).word === 'hearing' && room.joined() > 0 ? { speakers: speakersOf(readSpeakers(home), owner, undefined) } : {}
     // Whether the room is open, so the app's page lights its QR button with no call of its own (S4.6).
     return { ...own, lines, micFrom: readMicFrom(home), multiplayer: room.isOn(), ...speakers }
   }

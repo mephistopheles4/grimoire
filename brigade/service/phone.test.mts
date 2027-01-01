@@ -2345,9 +2345,9 @@ test('while it hears with a phone joined, every page gets who is heard, by name,
       const text = JSON.stringify(view.data.speakers);
       for (const held of ['Pixel', 'Desk', '[voice', 'owner']) assert.ok(!text.includes(held), `no ${held}`);
     }
-    // With the PC's mic muted, the phones still get who is heard, and the PC's page says muted alone.
+    // With the PC's mic muted, every page still gets who is heard (GRIM-878).
     listener('muted', [SAM], 'hearing');
-    assert.equal(await pc(), undefined);
+    assert.deepEqual(await pc(), [{ from: 'phone', who: 'Sam' }]);
     assert.deepEqual(await phoneView(lee), [{ from: 'phone', who: 'Sam' }]);
     // Only while the word is hearing.
     listener('thinking', [SAM]);

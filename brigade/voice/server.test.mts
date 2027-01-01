@@ -1470,6 +1470,29 @@ test('GRIM-724: a joined phone changes the Wisp settings and stops voice, which 
   }
 });
 
+// Holds incantation C55.
+test('GRIM-878: with this computer\'s mic muted the app\'s page gets who speaks, as the phones do', async () => {
+  mock.timers.reset();
+  const { joined, roomOptions: phone } = await import('../service/phone-kit.mts');
+  const { folder, room } = await roomOptions();
+  const run = join(folder, '.grimoire', 'incantation', 'run');
+  mkdirSync(run, { recursive: true });
+  let word: Mic['word'] = 'hearing';
+  const mic = () => ({ word, ...(word === 'muted' && { room: 'hearing' }), digits: '0'.repeat(24), voice: 'on' }) as Mic;
+  const { app, page } = await voiceOn({ hasRoom: true, home: folder, readMic: mic, room: { ...room, phone: { ...room.phone, ...phone } } });
+  try {
+    assert.equal((await page.multiplayer({ isOn: true })).isOn, true);
+    await joined(room.port!);
+    for (word of ['hearing', 'muted'] as const) {
+      writeFileSync(join(run, 'speakers'), `${JSON.stringify({ stamp: Date.now(), tags: ['[voice from Sam on "Pixel"]'], room: 'hearing' })}\n`);
+      assert.deepEqual((await page.view()).speakers, [{ from: 'phone', who: 'Sam' }], word);
+    }
+  } finally {
+    await app.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test('when voice closes with a guest\'s line queued, every speaker\'s words still reach the chat, and the end is told with the last of them', async () => {
   for (const [order, ends] of [
     [['one', 'guest talk', "don't do that", 'stop'], /^\[voice\] Heard: "don't do that" · plays 0 \| then: Heard: "stop" · plays 0 · voice ended: the owner said so · line /],
