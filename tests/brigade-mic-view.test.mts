@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EASE_STEPS, FRESH_MS, HUES, WORDS, colorAt, commandFile, hiddenFile, homeFrom, labelOf, levelsFile, micFile, micNote, mix, parseLevels, toggleFor, voicesFile, voicesNote } from '../brigade/mic-view.ts';
+import { EASE_STEPS, FRESH_MS, HUES, ROOM_WORDS, colorAt, commandFile, hiddenFile, homeFrom, labelOf, levelsFile, micFile, micNote, mix, parseLevels, toggleFor, voicesFile, voicesNote } from '../brigade/mic-view.ts';
 import { hiddenPath } from '../skills/incantation/scripts/lib.mjs';
 import { micPath, voicesPath } from '../skills/incantation/scripts/phone.mjs';
 
@@ -42,7 +42,7 @@ test('the state word changes colour in steps from the old word\'s colour to the 
   assert.equal(mix('#000000', '#ffffff', 0.5), '#808080');
   assert.equal(mix('#102030', '#102030', 0.3), '#102030');
   assert.equal(mix('#000000', '#ffffff', 7), '#ffffff', 'k is held to 0..1');
-  for (const w of WORDS) assert.match(HUES[w], /^#[0-9a-f]{6}$/);
+  for (const w of ROOM_WORDS) assert.match(HUES[w], /^#[0-9a-f]{6}$/);
 });
 
 test('the button says what it will do, and a click writes one word: mute, or unmute while muted', () => {
@@ -50,7 +50,8 @@ test('the button says what it will do, and a click writes one word: mute, or unm
   assert.deepEqual(toggleFor('hearing'), toggleFor('listening'));
   assert.equal(toggleFor('muted').command, 'unmute');
   assert.notEqual(toggleFor('muted').label, toggleFor('listening').label, 'the button says which it will do');
-  assert.ok(labelOf('thinking').includes('thinking'));
+  assert.equal(labelOf('thinking', false), 'mic: thinking');
+  assert.equal(labelOf('thinking', true), 'mic: muted · thinking', 'a mute says so, and hides nothing of the room');
 });
 
 test('the two files are in the listener\'s run folder under the person\'s home, spelled the way the home is', () => {

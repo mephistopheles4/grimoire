@@ -261,7 +261,7 @@ export function namedLines(kept: readonly Line[], owner: string | undefined, cha
   })
 }
 
-/** The mic as a joined device sees it: the room's word in place of this computer's own mute (incantation C55). */
+/** The mic with the room's word in place of this computer's own mute, as joined devices get it (incantation C55). */
 export const micOfRoom = (mic: Mic): Mic => (mic.word === 'muted' && mic.room ? { ...mic, word: mic.room } : mic)
 
 /**
@@ -511,7 +511,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     // The listener's pipe version is not this service's (docs/spec/incantation/03-modules.md): every page says so.
     const versions = versionsDiffer(home ?? homedir()) ? { versions: true } : {}
     // Who is heard now, while it hears and a phone is joined (incantation C55): on every page, a phone's included (S4).
-    const speakers = mic.word === 'hearing' && joined() > 0 ? { speakers: speakersNow(me) } : {}
+    const speakers = micOfRoom(mic).word === 'hearing' && joined() > 0 ? { speakers: speakersNow(me) } : {}
     return { data: { state: 'on', mic, heard: '', said: readSpoken(home).map(({ text }) => text), ...(isHolders && { lines: named(lines, isPhone), ...inRoom('claude-code', home) }), ...(lost && { lost: lost.chat }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane, ...byKey, ...(page?.isByKey && readStarting(home) && { starting: true }), ...debug } }
   }
 

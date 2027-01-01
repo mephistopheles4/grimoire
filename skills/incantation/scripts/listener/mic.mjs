@@ -77,6 +77,17 @@ export function makeMic(voice, parts) {
     if (!lostChains.delete(chain) && !parts.phones.isNameGated()) parts.cues.armChainCue(chain, null);
     parts.deliver.endChain(chain, null);
   };
+  // The loudness the digits show, for the same one that the state word names (brigade/voice/DESIGN.md): whoever is heard, else
+  // the line that plays, else this computer's mic at `own`. Its mute takes that mic alone out of it (GRIM-878). The mic's
+  // frames count the line off. The digits run a little ahead of the speaker, and readers see the file about as much later, so
+  // nothing corrects for either.
+  const loudness = own => {
+    const line = state.lineLevels.shift() ?? -Infinity;
+    const phone = parts.phones.loudest();
+    const mic = parts.mutes.silenced() ? -Infinity : own;
+    if (parts.phones.phonesHearing()) return gate.hearing ? Math.max(phone, mic) : phone;
+    return state.playing && (!gate.hearing || parts.mutes.silenced()) ? line : mic;
+  };
   // A frame of pure silence from the page. This computer's own mute does not make one: the page goes on sending
   // sound. The player and the reference go on, and the gate is not fed, so the room's level it keeps is not dragged down to nothing.
   const quietFrame = () => {
@@ -84,8 +95,7 @@ export function makeMic(voice, parts) {
     const over = gate.cutOver(clock());
     if (over !== null) endTalk(over);
     beat();
-    const lineLevel = state.lineLevels.shift() ?? -Infinity;
-    meter.add(state.playing ? lineLevel : -100, clock(), parts.mutes.silenced());
+    meter.add(loudness(-Infinity), clock());
     parts.show.writeVoices();
     parts.speak.raiseWhenDecided();
     parts.show.writeStatus();
@@ -126,11 +136,7 @@ export function makeMic(voice, parts) {
       }
     }
     beat();
-    // While a line plays the digits are the line's own loudness (brigade/voice/DESIGN.md). The mic's
-    // frames count it off. The digits run a little ahead of the speaker, and readers see the file
-    // about as much later, so nothing corrects for either.
-    const lineLevel = state.lineLevels.shift() ?? -Infinity;
-    meter.add(state.playing && !gate.hearing ? lineLevel : gate.level, clock(), parts.mutes.silenced());
+    meter.add(loudness(gate.level), clock());
     parts.speak.raiseWhenDecided();
     parts.show.writeStatus();
   };

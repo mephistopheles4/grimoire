@@ -1,6 +1,6 @@
 // The leads' inboxes (./lead-inbox.ts) on a clock the test moves, with no service: the limits, the waits and the hand-overs.
 // One test opens the member rules, which tell the inboxes whose connection is open. What a session sees of them through
-// the service is in members.test.mts, wakes.test.mts and acp.test.mts.
+// the service is in members.test.mts, wakes.test.mts and acp-resumes.test.mts.
 
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';

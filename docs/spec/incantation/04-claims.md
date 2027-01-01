@@ -151,7 +151,9 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C177.** Only the window that holds a chat now answers a press on **Start listening** for it. A window that held it before, as before a clear, lets the press pass. A page that knew the chat which the window held before asks for the one it holds now, unless the earlier one is open in another window: then it asks for that one.
 
-**C55.** While a phone is joined, the voice page identifies who is speaking while it hears, and clears those names when it leaves Hearing. While the PC's mic is muted, joined devices still show the room's state and who is speaking, the muted mic is not named, and the PC's page says it is muted.
+**C55.** While a phone is joined, the voice page identifies who is speaking while it hears, and clears those names when it leaves Hearing. A muted mic changes the state word and the creature on no device: while the PC's mic or a phone's own is muted, every page, the floating window and the band go on with the room's state, and the pages with who is speaking. The muted mic is not named. That device's mic button says it is muted, and so does its mic's line, or the label in the band. Only a muted speaker puts a page's creature to sleep.
+
+**C196.** The loudness row holds the sound of whoever the state word is about: a phone or the PC's mic while it is heard, else Claude's line while it plays, else the PC's mic. With the PC's mic muted, nothing of that mic's sound is in the row, and the rest is as before.
 
 ## Page apps
 

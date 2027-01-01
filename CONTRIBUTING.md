@@ -133,8 +133,8 @@ have read (see the last bullet): athanor runs
 the check in a fresh Linux container, and caps how many runs go at once on the machine, so several
 sessions can check without breaking each other through files, ports or
 temporary folders. When athanor cannot run, start Docker if it is down, or leave the check to CI on a
-draft pull request. An agent never runs the whole check on the host; a person may, with
-`node scripts/check.mjs`. That runs neither `validate` nor any of the mod's tests.
+draft pull request. An agent never runs the check or a test on the host, a single file included; a person may run
+the check there with `node scripts/check.mjs`. That runs neither `validate` nor any of the mod's tests.
 
 athanor's configuration lives in the root `athanor.json`, saved as UTF-8 with
 no byte-order mark. The root `package.json` holds scripts only (`private: true`,
@@ -157,8 +157,8 @@ that counts. When that passes, it also runs `validate` and one short file of the
 tests, about 8 seconds in all, so a pass means that the mod loads (GRIM-544). It leaves out
 the rest of the mod's tests, which take minutes, and its last line says so. `fast` runs every test file except `tests/check-*`, in
 about a third of the time of `check`, and skips the check's rules, so a pass
-there is not a contract pass. Its saving comes from the subset: the same files
-run on the host with `node --test`. `validate` runs `claude plugin validate
+there is not a contract pass. Its saving comes from the subset, not from the container. A person may run the
+same files on the host with `node --test`. `validate` runs `claude plugin validate
 --strict` on the same three targets as CI, in a copy without `tests/`, at the same pinned Claude Code,
 which the image fetches when athanor builds it. `plugin-test` runs the mod's
 tests, `claude plugin test .`, with the same Claude Code. On Linux the case
@@ -204,9 +204,8 @@ such a package without asking when no one is at a terminal.
   free slot and building the image do not count. An athanor older than 0.2.0 refuses every command
   here, with "must be an array of strings" or with an unknown key
   `commands.check.base`, exit 125: install 0.6.0 or later, and leave the check to CI until you have. With Docker
-  down, start it and run again. If that fails, leave the check to CI. An agent may run one test file
-  on the host meanwhile, and says so in its report, with the reason in its own
-  words (no path, token or pasted error text).
+  down, start it and run again. If that fails, wait for Docker or leave the run to CI, for one test
+  file too.
   A hash mismatch in the image build, Claude Code's sha512, npm's or pip's, also exits
   125; it is not a Docker fault, so stop and tell the owner.
 - The cap on concurrent runs is athanor's machine setting `maxRuns`, 2 unless
@@ -312,7 +311,7 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.mjs" "t
 
 **The suite never reaches the network.** eagle-eye's edge audit is the one
 script in the tree that sends anything, apart from Incantation's installer, Brigade's `gh` calls,
-which the mod's tests answer with a fake, the Brigade service's own `gh` call, which its tests answer with a fake too, and the service's npm install (for the pinned Claude Code and Codex adapters and `brigade/deps/` runtime packages), which its tests answer with a registry on `127.0.0.1` or `GRIMOIRE_DEPS_DIR`. `tests/audit.test.mts` runs the audit
+which the mod's tests answer with a fake, the Brigade service's own `gh` call, which its tests answer with a fake too, and the service's npm install (for the pinned Claude Code and Codex adapters and `brigade/deps/` runtime packages), which its tests answer with a stand-in in their own process, a registry on `127.0.0.1` or `GRIMOIRE_DEPS_DIR`. `tests/audit.test.mts` runs the audit
 against a fake service bound to `127.0.0.1` inside the test process. It clears
 any real key from the child's environment first, so a key in your shell is
 never used. CI never calls the provider. A test that did would spend money and
@@ -491,13 +490,15 @@ It also imports `startService`, `ownPlace`, `isNewer`, `ownOptions`,
 against the harness in `brigade/service/stand-in.mts`, and reads the files the
 service keeps. It also calls `openMembers` directly, for the cases that need a fake clock or a look inside the service.
 `brigade/service/lead-inbox.test.mts`, beside it, calls the leads' inboxes directly, on a clock it moves.
-`brigade/service/acp-starts.test.mts` and `brigade/service/acp-turns.test.mts` start members on
-`brigade/service/fake-agent.mts`, an agent that speaks ACP, in the test's own process: `brigade/service/fake-machine.mts`
-stands in for the system's programs and for git, through the interfaces `Processes` and `Worktrees` that the service takes.
-A test of what the service itself decides belongs there: of a start or a stop in the first, of a turn in the second.
+`brigade/service/acp-starts.test.mts`, `brigade/service/acp-turns.test.mts`, `brigade/service/acp-resumes.test.mts` and
+`brigade/service/acp-installs.test.mts` start members on `brigade/service/fake-agent.mts`, an agent that speaks ACP, in the test's own process:
+`brigade/service/fake-machine.mts` stands in for the system's programs and for git, through the interfaces `Processes` and
+`Worktrees` that the service takes. A test of what the service itself decides belongs there: of a start or a stop in the
+first, of a turn in the second, of a resume or a restart of the service in the third, of an install of an adapter in the
+fourth, where `brigade/service/fake-npm.mts` stands in for npm and its registry.
 `brigade/service/acp.test.mts` starts members on the same agent as a program, `brigade/service/fake-agent-program.mts`, in real
-worktrees of a checkout whose origin is a folder: a test of how a program starts or ends, of what it leaves behind or of git
-belongs there. All three share `brigade/service/acp-kit.mts`.
+worktrees of a checkout whose origin is a folder: a test of how a program starts or ends, of what it leaves behind, of git or of
+npm itself belongs there. All five share `brigade/service/acp-kit.mts`.
 They start Claude Code members too, on the same fake agent in place of the adapter, and call the service as the mod does.
 The checkout's checks are `brigade/start-run.ts`, which `brigade/tool-start-stop.test.ts` also runs, as its stand-in
 for the service, over the files and programs of its own world.
@@ -568,11 +569,10 @@ pull request that touches `brigade/`, run it on Windows and say so in the pull
 request. Off Windows, say that the recording gate could not run there:
 
 ```bash
-claude plugin test .
 node scripts/record-brigade-stats.mts
 ```
 
-The first runs every `brigade/*.test.ts` and `brigade/*.test.tsx`
+The first, `claude plugin test .`, runs every `brigade/*.test.ts` and `brigade/*.test.tsx`
 under the engine's own plugin test runner, which drives each tool the way the
 model calls it. A test file that does not load fails it, as a failing test
 does. That runner gives a
