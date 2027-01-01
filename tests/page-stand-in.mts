@@ -54,7 +54,9 @@ class Element {
     if (!this.page.activeElement.isConnected) this.page.activeElement = this.page.body;
   }
   all() { return this.kids.flatMap(kid => (kid.all ? [kid, ...kid.all()] : [])); }
-  is(selector: string) {
+  is(selector: string): boolean {
+    const within = selector.lastIndexOf(' ');
+    if (within > 0) return this.is(selector.slice(within + 1)) && (this.parent?.closest(selector.slice(0, within)) ?? null) !== null;
     if (selector.startsWith('.')) return (this.getAttribute('class') ?? '').split(' ').includes(selector.slice(1));
     return selector.startsWith('[') ? this.attributes.has(selector.slice(1, -1)) : this.tag === selector;
   }

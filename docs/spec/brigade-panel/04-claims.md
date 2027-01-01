@@ -183,7 +183,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C237.** On the list of leads, **Start a new head chef** stands right under the leads, and before the other open chats. The recent chats (C222) are one closed line with how many there are, and what is said about them is behind it too. When Codex's chats could not be read, a message under the line says so, whether the line is closed or open.
 
-**C238.** The list of leads, and every page that stands in place of a lead, fills a screen up to 640 px wide and is 640 px wide in the middle of a wider one. Its sentences are at most `60ch` wide. Its foot has **Remote**, **Install Brigade** and **Sign out** under a line, and they start where the text starts.
+**C238.** The list of leads, and every page that stands in place of a lead, fills a screen up to 640 px wide and is 640 px wide in the middle of a wider one. Its sentences are at most `60ch` wide. Its foot has **Remote**, **Install Brigade** and **Sign out** under a line, and they start where the text starts. No test holds it.
 
 **C239.** With no lead and no other open chat the page says what a lead is. In a browser and on a joined phone **Start a new head chef** is the solid button under it, and why a chat may be missing is behind the closed line `A chat of yours is missing here?`. In an app the page says how that chat comes to lead.
 
@@ -363,7 +363,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C118.** A card press shows the card's details and no message. Chat on an opened card opens the member's whole conversation, oldest first, and below 900 px it takes the list's place, where All sessions or Esc goes back to the list, as does the member leaving the list. A rule marks the first message the page had not drawn before.
 
-**C119.** From 900 px the list and the chat sit side by side, the card whose chat is open is the one selected card and has no Chat button, a row press switches the chat, and Esc puts the focus back on that row. The chat opens at its newest message, with a permission it waits on and the box in sight, and nothing scrolls sideways from 300 px.
+**C119.** From 900 px the list and the chat sit side by side, the card whose chat is open is the one selected card and has no Chat button, a row press switches the chat, and Esc puts the focus back on that row. The chat opens at its newest message, with a permission it waits on and the box in sight, and nothing scrolls sideways from 300 px. No test holds what is in sight, or that nothing scrolls sideways.
 
 **C120.** In an app's panel and in a browser the box says `Your lead sees it too`, takes at most 20,000 characters, and lends no spelling or writing service its text. Enter sends through `panel_send_member`, Shift+Enter makes a new line, the box and Send are off while the call runs, and a refused send keeps its text with the reason under the box.
 
@@ -375,7 +375,7 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C178.** A line for the lead (C129) that nothing takes in 5 seconds is withdrawn; one that a panel took just as it closed is given up after 25 seconds, and the page says to look in the chat. While a Claude Code lead is in the middle of a step, the page says that the line goes in when the step ends, with nothing to copy. A line that was not taken stays on the page to copy, with why; on a page with the lead's own chat, C261 holds.
 
-**C131.** The chat on the panel, in an app and in a browser, draws a message's Markdown, the member's and the owner's: paragraphs, headings, lists, quotes, code, tables and links. A message brings no HTML, script, image or style of its own: HTML stays the letters that were typed, and an image becomes a link. A link opens only an `https` address with a named host, no user and no port, and its site stands after it unless its words are that very address; any other address is text. A wide code block or table scrolls inside itself. A message over 20,000 characters, one that takes too long to read, or one it cannot read, is drawn as it was typed. One drawing of a chat reads for a tenth of a second, and the next one reads on.
+**C131.** The chat on the panel, in an app and in a browser, draws a message's Markdown, the member's and the owner's: paragraphs, headings, lists, quotes, code, tables and links. A message brings no HTML, script, image or style of its own: HTML stays the letters that were typed, and an image becomes a link. A link opens only an `https` address with a named host, no user and no port, and its site stands after it unless its words are that very address; any other address is text. A wide code block or table scrolls inside itself. A message over 20,000 characters, one that takes too long to read, or one it cannot read, is drawn as it was typed. One drawing of a chat reads for a tenth of a second, and the next one reads on. No test holds that a wide part scrolls inside itself.
 
 **C132.** On the panel, in an app and in a browser, a press on the top line of the Autonomy part closes it to one line, and opens it again. The line names the level and since when, and at Turbo says when no goal is set. The level cannot change while it is closed, and the second click of a double click sets none. A warning about the level still shows, and an open goal box keeps the part open. The focus stays on the line and the page where it was scrolled, also at a press while the part still moves. The part turns at the press, and a late or failed answer does not turn it back (GRIM-800). The service keeps the choice, for every page on the computer and every lead, and also when it starts again. On a joined phone the part starts closed, and the phone keeps its own choice.
 
@@ -383,23 +383,23 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C234.** No text on the page, and nothing its live region says, has the mark `NEXT:` of a refusal: the next step reads as a sentence after what failed.
 
-**C236.** With touch, a press reaches at least 44 px around a to-do's box, a link in a to-do, a pull request's number on a card and the sign that dismisses a failed session. With a mouse the areas are as large as they look.
+**C236.** With touch, a press reaches at least 44 px around a to-do's box, a link in a to-do, a pull request's number on a card and the sign that dismisses a failed session. With a mouse the areas are as large as they look. No test holds it.
 
 ## Motion and the scroll bar (GRIM-586)
 
-**C142.** On the panel, in an app and in a browser, each change moves for its time (DESIGN.md, X6), and nothing that left is still in the page after it, also when changes follow each other fast. A redraw with no change starts no motion. A card's row of buttons is never seen cut while the card opens or closes (GRIM-787). Where the system asks for less motion, nothing travels and nothing is cut: what enters fades in.
+**C142.** On the panel, in an app and in a browser, each change moves for its time (DESIGN.md, X6), and nothing that left is still in the page after it, also when changes follow each other fast. A redraw with no change starts no motion. A card's row of buttons is never seen cut while the card opens or closes (GRIM-787). Where the system asks for less motion, nothing travels and nothing is cut: what enters fades in. No test holds that no button is seen cut.
 
-**C144.** While a chat opens, gives its place to another and closes, the page is never wider than its window. The chat stands at its newest message and follows the next ones, and its line and box stand still as messages come.
+**C144.** While a chat opens, gives its place to another and closes, the page is never wider than its window. The chat stands at its newest message and follows the next ones, and its line and box stand still as messages come. No test holds the page's width, or that the line and box stand still.
 
-**C145.** The panel's scroll bar always takes its place, so nothing that opens or closes moves the panel to the side.
+**C145.** The panel's scroll bar always takes its place, so nothing that opens or closes moves the panel to the side. No test holds it.
 
-**C147.** The words, the focus and the caret in the message box stay as a message comes. When cards change places, the focus stays on a card's button, and the page stays where it was scrolled (GRIM-832). A row on its way out takes no focus and no press, and a focus in it goes to its group's heading.
+**C147.** The words, the focus and the caret in the message box stay as a message comes. When cards change places, the focus stays on a card's button, and the page stays where it was scrolled (GRIM-832). A row on its way out takes no focus and no press, and a focus in it goes to its group's heading. No test holds the page's place.
 
 **C180.** On the panel, in an app and in a browser, every plan's usage is closed when the page loads, also where an older version kept some open (GRIM-785). One that a press opens stays open until a press closes it or the page loads again. The service keeps none of it.
 
 **C235.** Antigravity's quota groups share one button, which shows the most used limit of any group. A press opens every group, and a press on any of them closes all.
 
-**C174.** Under 900 px, the opened plans have 12 px on both sides and one width, whether they scroll or not, and also where a scroll bar takes no room (GRIM-720).
+**C174.** Under 900 px, the opened plans have 12 px on both sides and one width, whether they scroll or not, and also where a scroll bar takes no room (GRIM-720). No test holds it.
 
 ## Back and forward in a browser (GRIM-598)
 
@@ -461,11 +461,11 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C172.** **Remote** on every page, on the computer, in an app and on a joined phone, opens the room's one popup. While someone can join, and at the computer before the room is turned on, it says that anyone with the link can join and do everything you can, commands on the computer included. It holds the switch, the QR code, the link that joins, with **Copy** but for an app's frame, and who joined with **Remove**. On a phone the QR code and the link are under **Share this room**, and the popup opens the voice page with **Open Voice**. Under **About this room**, on every page, are the rest of what there is to know, on a phone also where one's words go, and the presses that few need. Nothing of the room is asked before that.
 
-**C187.** Every text field of the Brigade page on a phone has text of 16 px or more, so Safari does not zoom in when one is pressed, and every line keeps its size when the phone is on its side. Nothing stops a zoom with two fingers (GRIM-845).
+**C187.** Every text field of the Brigade page on a phone has text of 16 px or more, so Safari does not zoom in when one is pressed, and every line keeps its size when the phone is on its side. Nothing stops a zoom with two fingers (GRIM-845). No test holds it.
 
-**C188.** On a phone on its side, the message box of a chat stands over Autonomy from the start, also while the browser shows its own bars. While the box has the focus it stands alone at the foot of the page, so Autonomy does not push it out of the room that the keyboard leaves. Once the focus leaves it, it stands over Autonomy again at once (GRIM-846).
+**C188.** On a phone on its side, the message box of a chat stands over Autonomy from the start, also while the browser shows its own bars. While the box has the focus it stands alone at the foot of the page, so Autonomy does not push it out of the room that the keyboard leaves. Once the focus leaves it, it stands over Autonomy again at once (GRIM-846). No test holds it.
 
-**C189.** On a phone, the row with **Close** in the phone room's popup on the Brigade page stays in view while the rest scrolls, and the popup does not scroll sideways at 320 px (GRIM-846).
+**C189.** On a phone, the row with **Close** in the phone room's popup on the Brigade page stays in view while the rest scrolls, and the popup does not scroll sideways at 320 px (GRIM-846). No test holds it.
 
 **C181.** The phone room's popup stays where the reader scrolled it when a new answer comes, when a phone joins or leaves, and when the window changes its size (GRIM-788).
 
@@ -477,8 +477,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C175.** The panel in the chat has one button, **Expand**, only while the app says that it can put the page beside the chat. It asks the app for that, and when the app keeps the page in the chat, the panel says so and what to press (GRIM-718). Whether the real Codex app says it was not tried.
 
-**C177.** In a Claude Code chat whose app says that it draws pages, `open_brigade` shows the panel of the lead that the chat's own mod reported, and of no other (GRIM-767). The service takes a call of the panel's tools there only with the mark that Claude puts on a page's call. In the chat the page asks once, for the counts and the names of who waits on the owner, and says when it asked. Beside the chat it is the whole panel, fills its pane, holds one question at a time and starts them at least 5 s apart. It has no **Expand**, phone room or microphone, and puts no line of the lead's queue into the chat.
+**C177.** In a Claude Code chat whose app says that it draws pages, `open_brigade` shows the panel of the lead that the chat's own mod reported, and of no other (GRIM-767). The service takes a call of the panel's tools there only with the mark that Claude puts on a page's call. In the chat the page asks once, for the counts and the names of who waits on the owner, and says when it asked. Beside the chat it is the whole panel, fills its pane, holds one question at a time and starts them at least 5 s apart. It has no **Expand**, phone room or microphone, and puts no line of the lead's queue into the chat. No test holds that it fills its pane.
 
 **C179.** A press on the panel beside a Claude Code chat (C177) acts as on the panel in a browser; what the mod does goes through its seat, which it takes once the panel has asked and which lasts while the panel asks and for 30 s after. With no seat such a press is refused and changes nothing.
 
-**C176.** An opened card's buttons are icons with a short word under each, on one row from 340 px up, on every screen (GRIM-744, GRIM-758). The six that can show at once stand three and three on a page under about 340 px. On a wide card a button is at most 88 px wide. Words made larger than normal can still leave **Dismiss** alone on a second line. A press on its way shows its word there and moves no button. The accessible name has the full words, and during a press its word. Where the full words say more than the short one, they are also the tooltip.
+**C176.** An opened card's buttons are icons with a short word under each, on one row from 340 px up, on every screen (GRIM-744, GRIM-758). The six that can show at once stand three and three on a page under about 340 px. On a wide card a button is at most 88 px wide. Words made larger than normal can still leave **Dismiss** alone on a second line. A press on its way shows its word there and moves no button. The accessible name has the full words, and during a press its word. Where the full words say more than the short one, they are also the tooltip. No test holds the rows and the widths.

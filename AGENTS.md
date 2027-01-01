@@ -52,6 +52,10 @@ After a heading change in a doc that has a table of contents, run `npm run toc`,
 
 `lint/check.mts` holds the tests to waiting for events and to running the code, with Oxlint pinned in `tests/container/lint/`; `tests/test-hygiene.test.mts` runs it. Read changes to `lint/pact-selectors.mjs` closely: it is a vendored copy, and to update it, copy the lists from `gates/testlint/oxlint.config.mts` in `mephistopheles4/the-pact` and set that commit in its Source line. A new pair in `lint/reads-source.mts` needs the owner's yes to it by name.
 
+## How a page looks
+
+No test checks it. Look at each change to how a page looks, at phone and desktop size, light and dark, and put the pictures in the pull request.
+
 ## Refusals
 
 - **Every refusal names its way out.** Each refusal a tool, script or hook here prints says what failed and then, on a `NEXT:` line, what to do instead, as the pact cleaner's `REFUSED` and `NEXT:` lines do; a `NOTE:` line may sit between them. A hook's deny reason, which the harness shows as one text, says both in it. A new refusal comes with its next step, or the refusal test fails.

@@ -538,13 +538,13 @@ into a throwaway data folder, with an npm cache of its own, and call `code_diagn
 `tests/brigade-apps.test.mts` calls `brigade/apps.mjs`, the table of what each app can do, which the mod, the service, the voice server and the pages share.
 `tests/brigade-progress.test.mts` calls `brigade/progress.ts`, the words of a progress line, which the mod and the voice server share.
 `tests/brigade-panel.test.mts` runs the panel's page on a stand-in document with a fake clock, and reads what it draws and
-sends, for the page in the app and the one in a browser. One of its tests runs the page in headless Chrome, to see its policy stop markup from a string and an added script.
-That one is skipped where there is no Chrome, and fails in CI when Chrome is missing. The container has Chromium, so it runs there.
+sends, for the page in the app and the one in a browser. Some of its tests run the page in headless Chrome, to see its policy stop markup from a string and an added script, and which motion each change starts.
+Those are skipped where there is no Chrome, and fail in CI when Chrome is missing. The container has Chromium, so they run there.
 `tests/incantation-page.test.mts` does the same for the voice page, and once on the voice server itself with its made-up listener.
 Its Chrome test has the page in a sandboxed frame, with a stand-in app round it, and lets the processor draw the creature there.
 `tests/incantation-creature.test.mts` runs the creature on a graphics card that only notes what it is given. All three files use the document, the app and the clock in `tests/page-stand-in.mts`.
 `brigade/service/web.test.mts` starts a service with a stand-in for the program that opens the browser, and asks its web server over real connections. Two of its
-tests run the page in headless Chrome, and are skipped or fail where the one above does.
+tests run the page in headless Chrome, and are skipped or fail where those above do.
 `brigade/service/pane-keys.test.mts` drives the pane key (brigade-service C29) over the pipe: the key's ask, the list, a report and an ask for the snapshot, each signed or not, as the mod and a model would send them. It also drives the renewal after a restart (brigade-service C30) with a stand-in for the lead's shim's check; the shim's own part, and a renewal through a real shim and real services, are tested in `brigade/service/service.test.mts`. What the mod does with it, through `brigade/owner-waits.ts` and `brigade/pane-key.ts`, is tested in `brigade/pane-watches.test.ts`.
 `tests/brigade-service-*.test.mts` import them all, so the one command runs them, and CI
 runs them again on Windows and macOS, where the pipe and paths differ. Keep the service and the
