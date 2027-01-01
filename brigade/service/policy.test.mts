@@ -1,7 +1,7 @@
 // One permission-prompt policy for every Brigade member (ADR 0036),
 // the service's part, through its pipe against a harness that is a stand-in: the lead denies or passes
 // a request and never allows, the time denies one nobody answers, and the owner's list with its
-// one-time passes. The claim numbers are spec 0033's, which Git keeps (docs/spec/README.md). Claim 3 with real ACP agents is in acp.test.mts.
+// one-time passes. The claim numbers are spec 0033's, which Git keeps (docs/spec/README.md). With ACP agents the lead's denial is in acp-turns.test.mts, "claims 6 and 7".
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';

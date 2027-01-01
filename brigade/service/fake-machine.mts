@@ -5,6 +5,7 @@
 
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { NAME_REASONS, worktreeFolder } from '../start.ts';
@@ -12,6 +13,9 @@ import type { Machine } from './acp.ts';
 import { fakeAgent } from './fake-agent.mts';
 import { PLATFORM } from './ports.ts';
 import type { Running } from './processes.ts';
+
+/** The fake agent's own file, which a command can name. An adapter's file that becomes the agent is in the agent's folder. */
+const AGENT = join(import.meta.dirname, 'fake-agent-program.mts');
 
 /** Over every id a system gives a program, so that no check or kill by id can meet a real one. */
 const FIRST_PID = 2 ** 30;
@@ -37,7 +41,7 @@ export function fakeMachine(seat: string): FakeMachine {
   const locks = new Map<string, string>();
   let last = FIRST_PID;
 
-  function open(program: string, [, ...given]: readonly string[], { cwd, env }: { cwd: string; env: NodeJS.ProcessEnv }) {
+  function open(program: string, [file, ...given]: readonly string[], { cwd, env }: { cwd: string; env: NodeJS.ProcessEnv }) {
     const pid = ++last;
     // An adapter's own file puts the folder in by itself.
     const args = given[0] === seat ? given.slice(1) : given;
@@ -56,6 +60,8 @@ export function fakeMachine(seat: string): FakeMachine {
     // A program answers nothing in the turn of the loop that starts it.
     setImmediate(() => {
       if (isOver()) return;
+      // Node ends at once on a file that is not there, and another file is no agent.
+      if (!existsSync(file) || (file !== AGENT && dirname(file) !== seat)) return end(1, null);
       fakeAgent({
         folder: seat, args, pid, cwd, env, input: stdin, isOver,
         write: text => isOver() || stdout.write(text),
@@ -93,7 +99,13 @@ export function fakeMachine(seat: string): FakeMachine {
           return { said: 'Fetched origin.', base: '0'.repeat(40) };
         }),
       install: () => soon(() => `Base: ${'0'.repeat(12)}.`),
-      takeBack: ({ folder, name }) => soon(() => void rmSync(worktreeFolder(folder, name, PLATFORM), { recursive: true })),
+      takeBack: ({ folder, name }) =>
+        soon(() => {
+          const worktree = worktreeFolder(folder, name, PLATFORM);
+          // Git removes no worktree that is locked.
+          if (locks.has(worktree)) return 'git';
+          rmSync(worktree, { recursive: true });
+        }),
       lockWorktree: (_folder, worktree, id) =>
         soon(() => {
           if (!existsSync(worktree)) return false;

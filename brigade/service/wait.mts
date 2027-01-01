@@ -216,6 +216,12 @@ export async function passing<T>(mock: TestContext['mock'], promise: Promise<T>,
 }
 
 /**
+ * Node's own sleep, which each test puts back at its end. The one a helper found can be another helper's of the same test, and
+ * that one may wait for an event that no longer comes.
+ */
+const ownSleep = sleeps.setTimeout;
+
+/**
  * The first sleep of `ms` that the product takes from here on is over at once. For a product limit on an answer or an end
  * that never comes: nothing races it, so waiting it out shows nothing more. Later ones of the same length are real.
  * When the test reads what the other side got in that time, `seen` says that it came, and the sleep is over only then.
@@ -233,7 +239,7 @@ export function cutShort(t: Pick<TestContext, 'after'>, ms: number, seen: () => 
     put(real);
     return until(seen, what).then(() => real(0, ...more));
   });
-  t.after(() => put(real));
+  t.after(() => put(ownSleep));
 }
 
 /** The length of each sleep the product takes from here on, in the order asked. For a test that shows a path takes none. */
@@ -241,7 +247,7 @@ export function sleepsAsked(t: Pick<TestContext, 'after'>) {
   const { setTimeout: real } = sleeps;
   const asked: (number | undefined)[] = [];
   putSleep((ms: number | undefined, ...more: any[]) => (asked.push(ms), real(ms, ...more)));
-  t.after(() => putSleep(real));
+  t.after(() => putSleep(ownSleep));
   return asked;
 }
 

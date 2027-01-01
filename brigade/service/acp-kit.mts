@@ -1,11 +1,12 @@
 // What the tests of members on ACP agents share: each test's folders, its service, its fake agent (./fake-agent.mts) and the
-// harnesses' settings. ./acp.test.mts runs them on real programs and a real checkout, ./acp-turns.test.mts on a stand-in.
+// harnesses' settings. ./acp.test.mts runs them on real programs and a real checkout, ./acp-starts.test.mts and
+// ./acp-turns.test.mts on a stand-in.
 
 import { after, afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { delimiter, dirname, join, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { acpHarnesses, antigravity } from './acp.ts';
 import { DEFAULTS } from './names.ts';
@@ -23,6 +24,7 @@ import type { AcpOptions } from './acp.ts';
 import type { Adapter, Args, Events } from './members.ts';
 import type { StartFields } from './stand-in.mts';
 import type { Ran } from './processes.ts';
+import type { DispatchRecord } from './files.ts';
 
 export const WINDOWS = process.platform === 'win32';
 export const LIMIT = { timeout: 120000 };
@@ -44,9 +46,10 @@ export let machine: FakeMachine | undefined;
 
 /**
  * The folders each test of a file has to itself, and the end of its services. `makeFolder` makes the main checkout, of the
- * name it is given. With `isFake` the members run on a stand-in for the system's programs and git (./fake-machine.mts).
+ * name it is given. Without `makeFolder`, the members run on a stand-in for the system's programs and git
+ * (./fake-machine.mts), and the checkout is a plain folder.
  */
-export function setUp(makeFolder: (name: string) => string, isFake = false) {
+export function setUp(makeFolder?: (name: string) => string) {
   beforeEach(() => {
     const name = `t${count++}`;
     const data = join(work, `${name}-data`);
@@ -55,26 +58,40 @@ export function setUp(makeFolder: (name: string) => string, isFake = false) {
     mkdirSync(data);
     mkdirSync(seat);
     mkdirSync(dirname(antigravitySettings(home)), { recursive: true });
-    folder = makeFolder(name);
-    if (isFake) machine = fakeMachine(seat);
+    folder = makeFolder ? makeFolder(name) : join(work, name);
+    if (!makeFolder) {
+      mkdirSync(folder);
+      machine = fakeMachine(seat);
+    }
     at = { folder: data, address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-acp-${process.pid}-${count}` : join(data, 's') };
   });
 
   // A service ends its agents as it closes. Kept until the end of the file, the agents of all its tests together met the limit of
-  // programs a container or a runner sets, and tests of other files could start none (GRIM-491). The next test does not wait for it.
-  afterEach(() => {
+  // programs a container or a runner sets, and tests of other files could start none (GRIM-491). The next test does not wait for
+  // real programs. On the stand-in it does: else a limit that the closing service sets could use up the next test's `cutShort`.
+  afterEach(async () => {
     const ended = Promise.all(open.splice(0).map(service => service.close()));
     ended.catch(() => {});
     closing.push(ended);
+    if (!makeFolder) await ended;
   });
 
   after(async () => {
     await Promise.all(closing);
     // A test that failed may have left its agents.
-    if (!isFake) await endNoted([...agents].map(([pid, at]) => ({ pid, at })));
+    if (makeFolder) await endNoted([...agents].map(([pid, at]) => ({ pid, at })));
     rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
 }
+
+/** Whether a member's worktree is locked, on the stand-in. */
+export const isLocked = (name = 'worker') => [...machine!.locks.keys()].some(worktree => basename(worktree) === name);
+
+/** Whether an agent on the stand-in has ended. An id that is none would count as one that has. */
+export const hasEnded = (pid: number) => {
+  assert.ok(Number.isSafeInteger(pid) && pid > 0, `not a program's id: ${pid}`);
+  return machine!.processes.isGone(pid);
+};
 
 export const command = () => [process.execPath, AGENT, seat, SECRET];
 /** What the fake agent does, as `fake-agent.mts` reads it from plan.json. */
@@ -306,3 +323,15 @@ export async function asksVoice(t: TestContext, lead: Client, harness: string, a
 /** What a fake runner answers: a run with no error text. */
 export type FakeRan = Omit<Ran, 'stderr'> | undefined;
 export type Runs = AcpOptions['runs'];
+
+export const leadIdOf = async (lead: Who) => /You are Brigade lead ([0-9a-f]{32})/.exec(await lead.call('status'))?.[1];
+export const tempOf = (name?: string) => join(at.folder, 'tmp', recordOf(name).id);
+export const keep = (record: DispatchRecord) => writeFileSync(join(at.folder, 'records', `${record.id}.json`), JSON.stringify(record));
+export const refusedAs = (why: string) => `Refused: ${why}.`;
+
+export const RC_TEXT = 'Remote Control is active.';
+export const STATES = { emitRawSDKMessages: [{ type: 'system', subtype: 'session_state_changed' }, { type: 'system', subtype: 'background_tasks_changed' }, { type: 'assistant' }, { type: 'result' }] };
+export const NO_SKIP = { claudeCode: { options: { allowDangerouslySkipPermissions: false }, ...STATES } };
+/** A folder's settings of `.mcp.json` servers in Claude Code's own list. */
+export type Mcp = { [Name in 'enabledMcpjsonServers' | 'disabledMcpjsonServers' | 'enableAllProjectMcpServers' | 'hasTrustDialogAccepted']?: unknown };
+export const INSTALLED_FIRST = "The plugin's adapter was installed first.";

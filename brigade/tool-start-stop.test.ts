@@ -217,7 +217,7 @@ test('543 C1/C4, brigade-service C14, brigade-panel C47: a start answers with th
   const r = await startTool($)
   expect(r.ok).toBe(true)
   expect(r.text).toBe(startedAs('delta'))
-  // What the service runs for it, and in what order, is in brigade/service/acp.test.mts.
+  // What the service runs for it, and in what order, is in brigade/service/acp.test.mts and acp-starts.test.mts.
   expect(w.started).toEqual([{ name: 'delta', repository: 'mephistopheles4/grimoire', issue: '543', model: 'sonnet', effort: 'high', folder: REPO_DIR, leadId: LEAD_ID }])
   expect(sets).toEqual([])
 })
