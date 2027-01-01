@@ -1,10 +1,11 @@
 // What the tests of members on ACP agents share: each test's folders, its service, its fake agent (./fake-agent.mts) and the
-// harnesses' settings. ./acp.test.mts runs them on real programs and a real checkout, ./acp-starts.test.mts and
-// ./acp-turns.test.mts on a stand-in.
+// harnesses' settings. ./acp.test.mts runs them on real programs and a real checkout, ./acp-resumes.test.mts,
+// ./acp-starts.test.mts and ./acp-turns.test.mts on a stand-in.
 
 import { after, afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -335,3 +336,19 @@ export const NO_SKIP = { claudeCode: { options: { allowDangerouslySkipPermission
 /** A folder's settings of `.mcp.json` servers in Claude Code's own list. */
 export type Mcp = { [Name in 'enabledMcpjsonServers' | 'disabledMcpjsonServers' | 'enableAllProjectMcpServers' | 'hasTrustDialogAccepted']?: unknown };
 export const INSTALLED_FIRST = "The plugin's adapter was installed first.";
+
+/** Whether a service takes connections on the pipe. It says so once the service has closed this one, so no test takes it for a later one. */
+export const pipeAnswers = () => new Promise<boolean>(done => net.connect(at.address, function (this: net.Socket) { this.end(); }).on('error', () => done(false)).on('close', hadError => done(!hadError)).resume());
+export const RESUMED = /^Resumed worker: member [0-9a-f]{32}\. It is idle: send it a message to go on\.$/;
+export const resumeOf = (who: Who, member = 'worker') => who.call('resume', { member });
+/** A lead with a member that started, said its first turn, was read, and was stopped. */
+export async function stoppedWorker(planned: Plan = {}, harnesses?: ReturnType<typeof harnessesOf>) {
+  plan({ capabilities: RESUMES, ...planned });
+  const service = await serve(harnesses);
+  const lead = await connect(at, { folder });
+  assert.match(await run(lead), /^Started worker/);
+  await becomes('idle');
+  await lead.call('read', { member: 'worker' });
+  assert.equal(await lead.call('stop', { member: 'worker' }), 'worker is stopped.');
+  return { service, lead };
+}
