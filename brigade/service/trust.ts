@@ -13,10 +13,13 @@ import { localPath } from './local-files.ts'
 import { codexHome, PLATFORM } from './ports.ts'
 import type { TomlModule } from './mcp-types.ts'
 
+/** The settings of Antigravity's terminal, which hold its list of trusted folders. */
+export const antigravitySettings = (home: string): string => join(home, '.gemini', 'antigravity-cli', 'settings.json')
+
 /** The folders the owner trusted in Antigravity's terminal, or undefined when the list can't be read. */
 export function trustedWorkspaces(home: string): string[] | undefined {
   try {
-    const { trustedWorkspaces: trusted } = JSON.parse(readFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'))
+    const { trustedWorkspaces: trusted } = JSON.parse(readFileSync(antigravitySettings(home), 'utf8'))
     return Array.isArray(trusted) && trusted.every(entry => typeof entry === 'string') ? trusted : undefined
   } catch {
     return undefined
