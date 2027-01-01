@@ -1714,7 +1714,7 @@ test('GRIM-866 X7: with no lead the page says what a lead is and starts one, wit
   const { root, seen, press, passed } = await openInBrowser({ leads: [], otherChats: [] });
   await passed(2500);
   assert.match(seen(), new RegExp(`^No lead is open${LEADS}Start a new head chefA chat of yours is missing here\\?`));
-  assert.ok(root.querySelector('.starts .main'), 'the one solid button');
+  assert.deepEqual(root.querySelectorAll('.main').map((node: any) => node.textContent), ['Start a new head chef'], 'the one solid button');
   assert.doesNotMatch(seen(), /shows here/);
   await press('A chat of yours is missing here?');
   assert.match(seen(), /A conversation in the Antigravity or the Codex app shows here.*An open Claude Code chat shows here by itself/);
