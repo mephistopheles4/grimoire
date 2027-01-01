@@ -115,18 +115,20 @@ function delivery(given: string): Said[] | undefined {
 }
 
 /** The tags in which an editor or the engine puts something beside what a person typed: the open file's path, the selected lines, a reminder. */
-const BESIDE = ['ide_opened_file', 'ide_selection', 'ide_diagnostics', 'system-reminder']
+const BESIDE = /<(\/?)(?:ide_[a-z_]+|system-reminder)>/g
 const LEFT_OUT = '[left out]'
 
-/** The text without what stands in those tags, up to the last end of each, since what is in one can hold the tag itself. A person could type them too, so a word says that something is gone. */
+/**
+ * The text without what stands from the first such tag to the last end of one, since what is in them can hold such tags
+ * itself. A person could type them too, so a word at the end says that something is gone: how the rest begins still tells what it is.
+ */
 function typed(text: string): string {
-  let rest = text
-  for (const tag of BESIDE) {
-    const from = rest.indexOf(`<${tag}>`)
-    const end = rest.lastIndexOf(`</${tag}>`)
-    if (from >= 0 && end > from) rest = `${rest.slice(0, from)}${LEFT_OUT}${rest.slice(end + tag.length + 3)}`
-  }
-  return rest
+  const tags = [...text.matchAll(BESIDE)]
+  const start = tags.find(tag => tag[1] === '')
+  const end = tags.findLast(tag => tag[1] === '/')
+  if (!start || !end || end.index < start.index) return text
+  const rest = `${text.slice(0, start.index)}${text.slice(end.index + end[0].length)}`.trimStart()
+  return `${rest}${rest === '' || rest.endsWith('\n') ? '' : '\n'}${LEFT_OUT}`
 }
 
 /** The text of a message's content, with a word for each picture and file. Undefined for a tool's result. */
@@ -135,7 +137,7 @@ function contentText(content: unknown): string | undefined {
   if (!Array.isArray(content)) return undefined
   const blocks = content.map(fieldsOf)
   if (blocks.some(({ type }) => type === 'tool_result')) return undefined
-  return blocks.flatMap(({ type, text }) => (type === 'text' && typeof text === 'string' ? [typed(text)].filter(rest => rest.trim() !== LEFT_OUT) : type === 'image' ? ['[image]'] : type === 'document' ? ['[file]'] : [])).join('\n')
+  return blocks.flatMap(({ type, text }) => (type === 'text' && typeof text === 'string' ? [typed(text)].filter(rest => rest !== LEFT_OUT) : type === 'image' ? ['[image]'] : type === 'document' ? ['[file]'] : [])).join('\n')
 }
 
 const isGrimoires = (origin: Fields) => origin.kind === 'plugin' && origin.name === 'grimoire'
