@@ -114,16 +114,28 @@ function delivery(given: string): Said[] | undefined {
   return text.startsWith('[brigade] ') || text.startsWith('Brigade (plugin note): ') ? wake(text) : undefined
 }
 
-/** What an editor or the engine puts beside what a person typed: the open file's path, the selected lines, a reminder. */
-const BESIDE = /<(ide_[a-z_]+|system-reminder)>(?:(?!<\1>)[\s\S])*?<\/\1>\s*/g
+/** The tags in which an editor or the engine puts something beside what a person typed: the open file's path, the selected lines, a reminder. */
+const BESIDE = ['ide_opened_file', 'ide_selection', 'ide_diagnostics', 'system-reminder']
+const LEFT_OUT = '[left out]'
+
+/** The text without what stands in those tags, up to the last end of each, since what is in one can hold the tag itself. A person could type them too, so a word says that something is gone. */
+function typed(text: string): string {
+  let rest = text
+  for (const tag of BESIDE) {
+    const from = rest.indexOf(`<${tag}>`)
+    const end = rest.lastIndexOf(`</${tag}>`)
+    if (from >= 0 && end > from) rest = `${rest.slice(0, from)}${LEFT_OUT}${rest.slice(end + tag.length + 3)}`
+  }
+  return rest
+}
 
 /** The text of a message's content, with a word for each picture and file. Undefined for a tool's result. */
 function contentText(content: unknown): string | undefined {
-  if (typeof content === 'string') return content.replace(BESIDE, '')
+  if (typeof content === 'string') return typed(content)
   if (!Array.isArray(content)) return undefined
   const blocks = content.map(fieldsOf)
   if (blocks.some(({ type }) => type === 'tool_result')) return undefined
-  return blocks.flatMap(({ type, text }) => (type === 'text' && typeof text === 'string' ? [text.replace(BESIDE, '')].filter(rest => rest !== '') : type === 'image' ? ['[image]'] : type === 'document' ? ['[file]'] : [])).join('\n')
+  return blocks.flatMap(({ type, text }) => (type === 'text' && typeof text === 'string' ? [typed(text)].filter(rest => rest.trim() !== LEFT_OUT) : type === 'image' ? ['[image]'] : type === 'document' ? ['[file]'] : [])).join('\n')
 }
 
 const isGrimoires = (origin: Fields) => origin.kind === 'plugin' && origin.name === 'grimoire'
