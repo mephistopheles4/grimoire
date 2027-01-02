@@ -185,7 +185,7 @@ export type ServersHere = {
 
 /**
  * The fake servers in the test's own process, one for each program the service would start. It knows a server that
- * `installFakes` or `plantTypescript` wrote by its file, and any other program ends at once. Ending a group ends nothing
+ * `installFakes` or `plantTypescript` wrote by its file. Any other file that Node is given ends at once. Ending a group ends nothing
  * here, as on Windows, so a server that is not killed itself is left and `ended` fails.
  */
 export function serversHere(): ServersHere {
