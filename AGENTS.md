@@ -71,6 +71,7 @@ Out of the `NEXT:` line shape, each for a reason:
 
 - Incantation's guard line: the voice page reads it whole, and it names its step in that line.
 - The listener's `listener error <reason>` words: the relay matches each as one line, and incantation's `SKILL.md` stops on it and shows it.
+- The `guard <key>` line of Incantation's `press.mjs check`: the mod alone reads it, and the voice page has the sentence and the step for each key.
 - The Python workers' pipe messages: no person or model reads them.
 
 ## Head-chef and the rules it runs under

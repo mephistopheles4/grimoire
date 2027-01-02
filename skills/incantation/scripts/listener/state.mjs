@@ -27,6 +27,11 @@ export function makeState() {
     // No wait connects within relayWaitMs of ready: the mod that relays heard turns is not running (S4.7).
     relayTimer: null,
     everWaited: false,
+    // A press started this listener before the chat has read the skill: what it hears waits here until `release` (incantation C203).
+    isHolding: false,
+    releasedAt: -Infinity, // the clock time of that release: words from before it are never a yes
+    unwaitedMs: 0, // the time with no wait, for such a listener
+    heldMs: 0, // and the time it has held its turns
     joinTimer: null,
     // When a turn that is a request was last delivered. A line written before that was written without it (GRIM-602).
     turnGivenAt: -Infinity,

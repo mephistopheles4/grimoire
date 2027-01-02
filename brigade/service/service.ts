@@ -648,6 +648,7 @@ export async function startService({ place, version, settings, harnesses = new M
     home: home ?? homedir(),
     sound,
     answerPage: (body, tag, after, id) => voice.page(body, tag, after, id),
+    gone: ids => voice.phonesGone(ids),
     brigade: { page: phonePanelPage(deps.dir), answer: (body, caller, { after, id, ...from }) => (body as { tool?: unknown }).tool === ROOM_TOOL ? roomCall((body as { inputs?: unknown }).inputs, { hasControls: true, after, phone: id }) : panel.callInBrowser(body, caller, from) },
     failed: openFiles(place.folder).error,
     // The chat that holds voice learns from this file that the switch is on.

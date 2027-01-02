@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import { LINES, runGuard } from '../skills/incantation/scripts/guard.mjs';
+import { checkPressed } from '../skills/incantation/scripts/press.mjs';
 import { ensureState, settingsPath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
 import { ARCHIVES, FILES } from '../skills/incantation/scripts/runtime/pins.mjs';
 import { HANG_MS } from '../brigade/service/wait.mts';
@@ -50,6 +51,8 @@ test('ok with valid settings, a healthy sherpa engine and a fake recorder', asyn
   const f = fixture();
   t.after(f.remove);
   assert.equal(await guard(f), 'ok');
+  const given = { home: f.home, projectDir: f.projectDir, pathValue: BIN, startDir: f.projectDir, fs: fakeFs, engine: engine(), checkRuntime: () => ({ damaged: [], ok: true, states: {} }) };
+  assert.equal(await checkPressed(given), 'ok', 'and for a press');
 });
 
 // Holds incantation C46.
