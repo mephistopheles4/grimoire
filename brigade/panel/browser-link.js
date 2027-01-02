@@ -33,7 +33,9 @@ function connectHost(page) {
     if (isKept) await workers?.register(workerAddress);
     else await (await workers?.getRegistration())?.unregister();
   }).catch(() => {})); // Without it the browser's own error page shows.
-  function dropKey() {
+  /** Another window may have kept a newer one since, which stays. */
+  async function dropKey(key) {
+    if (keptKey() !== key) return;
     localStorage.removeItem(KEY);
     return setWorker(false);
   }
@@ -46,8 +48,9 @@ function connectHost(page) {
     headers: { 'Content-Type': 'application/json', ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }) },
   });
 
-  /** A sign-in waits for its answer as long as a call in ./browser.js. A sign-out has no limit, as one that was cut off would never count. */
-  const signInWith = body => post('/sign-in', body, { signal: AbortSignal.timeout(30_000) });
+  /** How long the page waits for a sign-in or a sign-out: as long as for a call in ./browser.js. */
+  const PATIENCE = 30_000;
+  const signInWith = body => post('/sign-in', body, { signal: AbortSignal.timeout(PATIENCE) });
 
   function forget() {
     const wasLinked = isLinked();
@@ -88,7 +91,7 @@ function connectHost(page) {
       try {
         const answer = await signInWith({ key, take });
         // It has ended: another key took its place, it was signed out, or nobody used it for 90 days.
-        if (answer.status === 401) dropKey();
+        if (answer.status === 401) dropKey(key);
         if (!answer.ok) return;
         given = await answer.json();
       } catch {
@@ -106,9 +109,32 @@ function connectHost(page) {
       hearElsewhere();
     }
   }
+  let leaving;
+  /**
+   * Answers whether it is done. The browser's key goes only once the service has ended its own side, or knows it no more.
+   * The page stops waiting after `PATIENCE` and the request goes on, as one that was cut off would never count: `confirmedLate` hears of it.
+   */
+  async function signOut(confirmedLate) {
+    const key = keptKey();
+    if (token === undefined && key === undefined) return true;
+    let isLate = false;
+    const sent = post('/sign-out', { key }, { keepalive: true }).then(({ ok, status }) => ok || status === 401, () => false);
+    sent.then(async isDone => {
+      if (!isDone || !isLate || keptKey() !== key) return;
+      forget(); // the service has ended a page that this key signed in meanwhile, too
+      await dropKey(key);
+      confirmedLate();
+    });
+    forget();
+    const isDone = await Promise.race([sent, new Promise(done => setTimeout(() => done(!(isLate = true)), PATIENCE))]);
+    if (isDone) await dropKey(key);
+    return isDone;
+  }
+
   let signingIn;
   /** Answers false when its key did not sign the page in: a call could only be refused then. */
   const ready = async () => {
+    await leaving; // else the page would sign in again behind its own sign-out
     if (token === undefined && ownKey() !== undefined) await (signingIn ??= signInByKey().finally(() => (signingIn = undefined)));
     return token !== undefined || ownKey() === undefined;
   };
@@ -140,16 +166,7 @@ function connectHost(page) {
     },
     ended: () => {},
     opened: signIn(),
-    // Answers whether it is done. The browser's key goes only once the service has ended its own side, or knows it no more.
-    leave: async () => {
-      const key = keptKey();
-      if (token === undefined && key === undefined) return true;
-      const sent = post('/sign-out', { key }, { keepalive: true }).then(({ ok, status }) => ok || status === 401, () => false);
-      forget();
-      const isDone = await sent;
-      if (isDone && key !== undefined) await dropKey();
-      return isDone || key === undefined;
-    },
+    leave: confirmedLate => (leaving ??= signOut(confirmedLate).finally(() => (leaving = undefined))),
   });
   if (!keepsSignIn) return host;
   if (isBeside) {

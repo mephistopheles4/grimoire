@@ -928,15 +928,20 @@
     })),
     noteAt('start'),
   ];
+  let isLeaving = false;
+  /** What a Sign out that was not confirmed leaves to say, whatever is pressed next. */
+  let unconfirmed;
+  const unconfirmedLine = () => unconfirmed && h('p', { key: 'unconfirmed', class: 'note small any warn' }, unconfirmed);
   async function signOut() {
-    busy.add('leave');
     note = undefined;
+    unconfirmed = undefined;
+    isLeaving = true;
     render();
-    const isDone = await host.leave();
-    busy.delete('leave');
+    const isDone = await host.leave(end);
+    isLeaving = false;
     if (isDone) return end();
-    note = { place: 'leave', text: `The Brigade service did not confirm it, so this sign-in may still count. Type ${typed} browser sign-out in a chat.` };
-    speak(note.text);
+    unconfirmed = `The Brigade service did not confirm the sign-out, so this sign-in may still count. Type ${typed} browser sign-out in a chat.`;
+    speak(unconfirmed);
     render();
   }
   /** Under the page while voice is off: the app to install or to sign in again, and the way out of a kept sign-in. */
@@ -952,8 +957,8 @@
       isKept && h('div', { key: 'app-actions', class: 'start-actions' },
         // Elsewhere it stands beside Start listening, and here each chat has one.
         view.state === 'ready' && view.byKey && wisp?.button(true),
-        button('Sign out', signOut, { key: 'leave', off: busy.has('leave'), look: 'text-button' })),
-      noteAt('leave'));
+        button('Sign out', signOut, { key: 'leave', look: 'text-button' })),
+      unconfirmedLine());
   }
   const step = (number, ...inner) => h('li', {}, h('span', { class: 'strong' }, number), h('div', {}, inner));
   const againButton = () => [button('Check again', checkAgain, { off: busy.has('check') }), noteAt('check')];
@@ -1011,10 +1016,11 @@
 
   function page() {
     const server = isBrowser ? 'Brigade service' : 'voice server';
+    if (isLeaving) return whole('Signing out', h('p', { class: 'soft' }, 'This takes half a minute at most.'));
     if (isEnded && (host.isSignedOut?.() || install?.isApp())) return whole('This app is signed out', h('p', {}, `Type ${typed} browser default in a chat, then press Keep the app signed in on the page that opens.`));
     if (isEnded) return whole('This page has ended', h('p', {}, 'Press Open page in the chat’s mic band, or type /incantation browser default. If voice is on, it stays on.'));
-    if (host.isElsewhere?.()) return whole('Voice is open in another window.', button('Use it here', () => isJustUp() || host.useHere(), { key: 'here', look: 'button main' }));
-    if (isGone()) return whole('Brigade is not running', h('p', {}, 'It starts with your next chat, and this page goes on by itself.'), h('p', { class: 'soft' }, `If a chat is open and this stays, type ${typed} browser default there, then press Keep the app signed in.`));
+    if (host.isElsewhere?.()) return whole('Voice is open in another window.', button('Use it here', () => isJustUp() || host.useHere(), { key: 'here', look: 'button main' }), unconfirmedLine());
+    if (isGone()) return whole('Brigade is not running', h('p', {}, 'It starts with your next chat, and this page goes on by itself.'), h('p', { class: 'soft' }, `If a chat is open and this stays, type ${typed} browser default there, then press Keep the app signed in.`), unconfirmedLine());
     if (!view) {
       if (misses > 0) return whole(host.noView?.().title ?? `The ${server} does not answer`, againButton());
       return !isAhead(openedAt + HALF_SECOND) && whole('Incantation', h('p', { class: 'soft' }, `Connecting to the ${server}.`));
