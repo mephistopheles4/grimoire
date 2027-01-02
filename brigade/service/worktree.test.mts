@@ -10,11 +10,11 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkoutRefusal, originRepository } from './checkout.ts';
 import { setGitHome } from './member-git.ts';
+import { repositoryBy } from './reports.ts';
 import { checkout } from './stand-in.mts';
 import { HANG_MS } from './wait.mts';
-import { lockWorktree, unlockWith, unlockWorktree } from './worktree.ts';
+import { lockWorktree, unlockWith, unlockWorktree, WORKTREES } from './worktree.ts';
 
 const ID = 'a'.repeat(32);
 const unlock = (path: string) => ['worktree', 'unlock', path];
@@ -162,20 +162,26 @@ function checkouts(t: TestContext) {
 // Holds brigade-service C12.
 test('GRIM-631: a member may start from a checkout, also from one below another repository, and git answers for no other folder', async t => {
   const { folder, hollow, link, inner, other } = checkouts(t);
-  const asked = async (at: string) => (await checkoutRefusal(at, 'owner/repo')) ?? 'may start';
+  const asked = async (at: string) => (await WORKTREES.checkoutRefusal(at, 'owner/repo')) ?? 'may start';
   assert.deepEqual([await asked(folder), await asked(inner)], ['may start', 'may start']);
   assert.match(await asked(hollow), /^folder: the checkout could not be read/);
   assert.match(await asked(link), /^folder: not a main checkout of this repository/);
   assert.match(await asked(other), /^folder: its origin names another repository/);
 });
 
+// Claim 5 is spec 0020's, as in ./leads.test.mts.
 test('claim 5: the repository of a folder is that of its own origin, whatever the session that started the service set for git', async t => {
   const { work, folder, hollow, link, other } = checkouts(t);
+  const { originRepository } = WORKTREES;
   // As the service does at its start: without it no git is asked.
   setGitHome(work);
   const elsewhere = checkout(join(work, 'elsewhere'), 'https://example.com/owner/repo.git');
-  for (const none of [hollow, link, join(work, 'missing'), elsewhere]) assert.equal(await originRepository(none), undefined, none);
+  const inside = join(folder, 'inside');
+  mkdirSync(inside);
+  for (const none of [inside, hollow, link, join(work, 'missing'), elsewhere]) assert.equal(await originRepository(none), undefined, none);
   assert.equal(await originRepository(other), 'Other/other.repo');
+  // A lead of Claude Code may be opened below its checkout.
+  assert.equal(await repositoryBy(originRepository)(inside), 'owner/repo');
   process.env.GIT_DIR = join(other, '.git');
   t.after(() => delete process.env.GIT_DIR);
   assert.equal(await originRepository(folder), 'owner/repo');

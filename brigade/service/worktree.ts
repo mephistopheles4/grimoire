@@ -254,7 +254,7 @@ export async function install(input: Inputs, signal: AbortSignal): Promise<strin
   return `${baseSentence(base)} ${sentence}`
 }
 
-/** What the service does with git for a member's start, resume and end, and for the repository of a lead's folder. A test gives its own, which starts no git. */
+/** What the service does with git for a member's start, resume and end, and for the repository of a lead's folder. A test gives its own. */
 export type Worktrees = {
   originRepository: typeof originRepository
   checkoutRefusal: typeof checkoutRefusal

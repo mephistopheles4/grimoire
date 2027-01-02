@@ -4,7 +4,7 @@
 
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FULL, LEVEL_REPLIES, MAX_ENTRIES, ownerEntry, TODO_WAIT_RULE } from '../decisions.ts';
@@ -47,7 +47,7 @@ after(async () => {
 /** The store with each answer's two sides open to read: a test that reads the side that is not there fails on it. */
 type Opened<R> = R extends Promise<infer P> ? Promise<Opened<P>> : [R] extends [Checked<unknown>] ? { value: NonNullable<Extract<R, { value: unknown }>['value']>; error: string } : R;
 type OpenLeads = { [K in keyof Leads]: Leads[K] extends (...given: infer A) => infer R ? (...given: A) => Opened<R> : Leads[K] };
-const leadsIn = (data = at.folder) => openLeads({ folder: data, prune: () => {}, repositoryOf: GIT_BY_FILES.originRepository }) as OpenLeads;
+const leadsIn = (data = at.folder) => openLeads({ folder: data, prune: () => {}, originOf: GIT_BY_FILES.originRepository }) as OpenLeads;
 const path = (lead: string, file: string) => join(at.folder, 'leads', lead, `${file}.json`);
 const stored = (lead: string, file: string) => JSON.parse(readFileSync(path(lead, file), 'utf8'));
 function plant(lead: string, file: string, content: unknown) {
@@ -101,21 +101,13 @@ test('claim 5: a lead\'s files are its own', async () => {
   for (const name of ['..', A.toUpperCase(), `${A}/../${B}`]) assert.throws(() => leads.roster(name));
 });
 
-test('claim 5: the main checkout\'s origin is pinned once, and only from a folder that is a repository itself', async () => {
+test('claim 5: the main checkout\'s origin is pinned once, and not from a folder with no repository', async () => {
   const leads = leadsIn();
   const set = (lead: string, workspace: string) => leads.setRoster(lead, { cards: [], todos: [], workspace });
-  const inside = join(folder, 'inside');
-  const empty = join(folder, 'empty');
-  mkdirSync(inside, { recursive: true });
-  mkdirSync(join(empty, '.git'), { recursive: true });
-  for (const workspace of [inside, empty, join(work, 'missing')]) {
-    assert.deepEqual(await set(A, workspace), { value: { cards: 0, todos: 0 } });
-    assert.equal(leads.meta(A)!.pinnedRepo, undefined, workspace);
-    assert.equal(leads.meta(A)!.workspace, workspace);
-  }
-  const elsewhere = checkoutFiles(join(work, 'elsewhere'), 'https://example.com/owner/repo.git');
-  await set(A, elsewhere);
-  assert.equal(leads.meta(A)!.pinnedRepo, undefined);
+  // Which folders have none is real git's to say: ./worktree.test.mts.
+  const missing = join(work, 'missing');
+  assert.deepEqual(await set(A, missing), { value: { cards: 0, todos: 0 } });
+  assert.deepEqual([leads.meta(A)!.pinnedRepo, leads.meta(A)!.workspace], [undefined, missing]);
 
   const other = checkoutFiles(join(work, 'other'), 'git@github.com:Other/other.repo.git');
   await set(A, folder);
@@ -587,7 +579,7 @@ test('claim 7: a connection that ends or starts over leaves every level as it is
 test('claim 5: a lead\'s folder is never pruned, and a call on it prunes the old records and logs', async t => {
   const begun = Date.now();
   const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions);
-  const leads = openLeads({ folder: at.folder, prune: members.prune, repositoryOf: GIT_BY_FILES.originRepository }) as OpenLeads;
+  const leads = openLeads({ folder: at.folder, prune: members.prune, originOf: GIT_BY_FILES.originRepository }) as OpenLeads;
   leads.logDecision(A, entry());
   const old = new Date(begun - 400 * DAY);
   utimesSync(path(A, 'decisions'), old, old);

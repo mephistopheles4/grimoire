@@ -18,7 +18,7 @@ import { digestOf, openMembers } from './members.ts';
 import { DEFAULTS } from './names.ts';
 import type { Presser } from './phone-store.ts';
 import { ownConfig } from './ports.ts';
-import { PROCESSES, runningAs } from './processes.ts';
+import { PROCESSES } from './processes.ts';
 import { startService } from './service.ts';
 import { browser, checkoutFiles, connect, GIT_BY_FILES, request, standIn, whyOf } from './stand-in.mts';
 import { until as wait } from './wait.mts';
@@ -119,7 +119,7 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
   const linked = join(work, 'linked');
   mkdirSync(linked, { recursive: true });
   writeFileSync(join(linked, '.git'), `gitdir: ${join(folder, '.git')}\n`);
-  // A `.git` that holds no repository. That git does not answer for the checkout above is in ./worktree.test.mts.
+  // A `.git` that holds no repository. ./worktree.test.mts tests that real git does not answer for the checkout above it.
   const hollow = join(folder, 'hollow');
   mkdirSync(join(hollow, '.git'), { recursive: true });
   const cases = [
@@ -140,7 +140,8 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
   assert.equal(harness.members.size, 0);
   assert.deepEqual(records(), []);
 
-  assert.match(await run(lead, 'worker', { note }), /^Started worker: member [0-9a-f]{32}\./);
+  // A checkout of its own below another one may be started from (GRIM-631).
+  assert.match(await run(lead, 'worker', { note, folder: checkoutFiles(join(folder, 'inner')) }), /^Started worker: member [0-9a-f]{32}\./);
   const lines = log('start.log');
   assert.equal(lines.length, cases.length + 1);
   assert.ok(!JSON.stringify(lines).includes('Plant'));
@@ -148,7 +149,7 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
   const { at: when, connection, ...last } = lines.at(-1);
   assert.ok(Date.now() - Date.parse(when) < HOUR);
   assert.equal(connection, recordOf('worker').starter);
-  assert.deepEqual(last, { act: 'start', harness: 'stand-in', repository: 'owner/repo', folder: 'repo', outcome: 'started' });
+  assert.deepEqual(last, { act: 'start', harness: 'stand-in', repository: 'owner/repo', folder: 'inner', outcome: 'started' });
 });
 
 // Holds brigade-service C12.
@@ -1331,8 +1332,7 @@ test('C106: neither a sleep of the computer nor what an earlier run of the servi
   const record = recordOf('worker');
   const data = join(work, `left-${count}`);
   mkdirSync(join(data, 'records'), { recursive: true });
-  const { pid, startedAt, program } = await runningAs(process.pid) as Exclude<Awaited<ReturnType<typeof runningAs>>, string>;
-  writeFileSync(join(data, 'records', `${record.id}.json`), JSON.stringify({ ...record, child: { pid, startedAt, program }, heartbeat: Date.now(), stateAt: Date.now() - HOUR }));
+  writeFileSync(join(data, 'records', `${record.id}.json`), JSON.stringify({ ...record, child: { pid: process.pid, startedAt: 2, program: 'stand-in' }, heartbeat: Date.now(), stateAt: Date.now() - HOUR }));
   // One that ended 31 days ago, whose folder is no longer in use (brigade-panel C212).
   const oldId = 'f'.repeat(record.id.length);
   writeFileSync(join(data, 'records', `${oldId}.json`), JSON.stringify({ ...record, id: oldId, name: 'older', state: 'stopped', stateAt: Date.now() - 31 * 24 * HOUR }));

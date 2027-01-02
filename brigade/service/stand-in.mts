@@ -237,8 +237,9 @@ async function originRead(folder: string) {
 }
 
 /**
- * The service's own checks of a folder, over `checkoutFiles` and with no git. What git itself reads of a folder, such as a
- * `.git` that holds no repository or a variable that names another, is in ./worktree.test.mts and ./acp.test.mts.
+ * The service's own checks of a main checkout, over `checkoutFiles` and with no git. It replaces the two calls that read a
+ * folder's origin. The others run real git, so a test that makes, locks or removes a worktree takes `fakeMachine` of
+ * ./fake-machine.mts. What git itself reads of a folder is in ./worktree.test.mts and ./acp.test.mts.
  */
 export const GIT_BY_FILES: Worktrees = {
   ...WORKTREES,

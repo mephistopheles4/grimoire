@@ -536,7 +536,7 @@ export async function startService({ place, version, settings, harnesses = new M
       return { ...chat, session: own ?? id, ...(at !== undefined && { folder: at }) }
     })),
   }, voicePage: { shown: turn => voice.heardForJoined(turn), notShown: n => voice.lostForJoined(n) }, ...(terminals && { terminals }) })
-  leads = openLeads({ folder: place.folder, prune: members.prune, repositoryOf: worktrees.originRepository })
+  leads = openLeads({ folder: place.folder, prune: members.prune, originOf: worktrees.originRepository })
   names = openChatNames()
   leadTalk = openLeadTalk({ noted: what => openFiles(place.folder).noted({ what }) })
   codexTalk = openCodexTalk({ codex: keepCodex({ program: codexProgram, folder: place.folder }), noted: what => openFiles(place.folder).noted({ what }) })

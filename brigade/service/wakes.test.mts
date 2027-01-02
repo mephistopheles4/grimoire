@@ -717,7 +717,7 @@ const ticking = (t: TestContext) => async (ms: number) => {
 function wakesOn(t: TestContext, github: Github, options: Parameters<typeof openWakes>[0]['options'] = {}, dismissedOf?: Parameters<typeof openWakes>[0]['dismissedOf']) {
   withGhPath(t);
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });
-  const leads = openLeads({ folder: at.folder, prune: () => {}, repositoryOf: GIT_BY_FILES.originRepository });
+  const leads = openLeads({ folder: at.folder, prune: () => {}, originOf: GIT_BY_FILES.originRepository });
   const { runs, asked } = fakeGithub(github);
   const pulls = openPullRequests({ folder: at.folder, leads, members: { of: () => [] }, runs, everyMs: options.prPollMs });
   const wakes = openWakes({ leads, pulls, dismissedOf, options: { idleDebounceMs: 100, memberSettleMs: 20, nextMs: 90_000, silentMs: 35_000, pageGoneMs: 120_000, retryMs: 50, maxTries: 2, ...options } });
