@@ -528,7 +528,8 @@ home folder of its own, and watches that the service's file calls take local pat
 `code_symbol` and `code_find` answer, and asks `problems.ts` for a file's problems as data. `brigade/service/code-change.test.mts` does it for the fixes that
 `code_diagnostics` lists and for what `code_fix` and `code_move` write, with each step of a write failing once. `brigade/service/code-typescript.test.mts` does it for which
 TypeScript answers, and for Node's types, with planted ones that leave a file when they run; on Windows it builds a small `.exe` for a planted TypeScript 7 that is a program, with the C# compiler that Windows has.
-`brigade/service/edits-check.test.mts` calls `errors_since_edit` as each app's hooks do, and runs the role `edited` of `main.ts` as Antigravity does. No test
+`brigade/service/edits-check.test.mts` calls `errors_since_edit` as each app's hooks do, and runs the role `edited` that Antigravity's hook starts: in the test's own process
+(`edited`), and as a program (`editedByHook`) for what it reads and prints, its limit and its end. No test
 runs an app: when you change a hooks file or what a hook gets back, make an edit that brings an error, one that brings none and one with the service stopped in each app's
 command line, with the real language servers.
 In `code.test.mts`, `code-look.test.mts`, `code-change.test.mts`, `code-typescript.test.mts` and `edits-check.test.mts`, `fake-language-server.mts` runs in the
@@ -545,8 +546,8 @@ run for the same client in another checkout or, on macOS and Linux, with `sandbo
 Antigravity client or any other. Ask for the errors, the uses, a rename, a fix and a move with a project's own TypeScript 5, 6 and 7 too. Ask for the errors of a file that imports `node:fs`, with one real error that must still show, in a project with no `@types/node` and `"types": []` and in one that has the types, and of one for the browser that keeps what `setTimeout` gives as a number. No process but a
 project's own TypeScript 7 may leave this machine's local disks: repeat the cases of `local-files.test.mts` with the real servers.
 Check too that a second Python project, with a `.venv` of its own and a `pyrightconfig.json` that names another
-environment with a different version of the same package, gets that other one's. `code.test.mts` also tests `install_language_server`, with the
-real npm, which asks `brigade/service/fake-registry.mts`, a registry on the same machine. When you
+environment with a different version of the same package, gets that other one's. `code.test.mts` also tests `install_language_server`: what the service does around an install, with
+`fakeInstall` of `brigade/service/fake-npm.mts`, and what npm itself does, with the real npm, which asks `brigade/service/fake-registry.mts`, a registry on the same machine. When you
 change how npm is run or what it is asked for, also install both languages from the real registry
 into a throwaway data folder, with an npm cache of its own, and call `code_diagnostics` on each.
 `brigade/service/leadership.test.mts` imports `leadership.ts` for the lead key and the query for a lead's members.

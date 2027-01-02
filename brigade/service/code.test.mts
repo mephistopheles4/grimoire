@@ -10,6 +10,7 @@ import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, 
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fakeGithub } from './fake-github.mts';
+import { fakeInstall } from './fake-npm.mts';
 import { installFakes, serversHere, type ServersHere } from './fake-language-server.mts';
 import { MARK, openRegistry } from './fake-registry.mts';
 import { DEFAULTS, readSettings, type Settings } from './names.ts';
@@ -18,6 +19,7 @@ import { checkoutFiles, connect, endNoted, GIT_BY_FILES, request, standIn } from
 import { HANG_MS, isRunning, until as wait } from './wait.mts';
 import { CODE_REFUSALS } from './words.ts';
 import type { Service } from './service.ts';
+import type { npmInstall } from './npm.ts';
 import { PROCESSES } from './processes.ts';
 import type { Place } from './names.ts';
 
@@ -48,11 +50,11 @@ after(async () => {
 /** The servers of this test are programs, for what only those show. Call it before `serve`. */
 const asPrograms = () => void (fakes = { processes: PROCESSES, runs: isRunning });
 
-async function serve(settings: Partial<Settings> = {}) {
+async function serve(settings: Partial<Settings> = {}, npm?: typeof npmInstall) {
   const harness = standIn() as ReturnType<typeof standIn> & { settings: Settings };
   // The service reads them at each use, so a test may change one.
   harness.settings = { ...DEFAULTS, ...settings };
-  const service = await startService({ place: at, version: '0.0.1', settings: harness.settings, harnesses: new Map([['stand-in', harness]]), processes: fakes.processes, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs });
+  const service = await startService({ place: at, version: '0.0.1', settings: harness.settings, harnesses: new Map([['stand-in', harness]]), processes: fakes.processes, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs, npm });
   open.push(service!);
   return harness;
 }
@@ -586,7 +588,7 @@ test('a rename the server refuses, an edit that fits no text and a bad name chan
   assert.equal(read('b.ts'), 'else\n');
 });
 
-// The installs run the real npm. It asks a registry of the test's own, and these
+// For the installs that run the real npm: it asks a registry of the test's own, and these
 // settings keep it off the machine's npm settings and cache.
 async function openNpm(t: TestContext) {
   const registry = await openRegistry(work);
@@ -701,13 +703,14 @@ function endNpm() {
   execFileSync(process.execPath, ['-e', `process.kill(${npm!.pid}, 'SIGKILL')`], { timeout: HANG_MS });
 }
 
-test('while npm works, its language waits and no second install starts; one that is stopped leaves no half of a package', async t => {
-  const registry = await openNpm(t);
-  registry.publish('typescript-language-server', '6.1.0');
-  registry.publish('typescript', '6.0.3');
-  registry.publish('@types/node', '26.6.11');
-  registry.publish('pyright', '1.1.414');
-  const { settings } = await serve({ installMs: HANG_MS });
+test('while npm works, its language waits and no second install starts; one that is stopped leaves no half of a package', async () => {
+  rmSync(tools, { recursive: true });
+  const npm = fakeInstall(work);
+  npm.publish('typescript-language-server', '6.1.0');
+  npm.publish('typescript', '6.0.3');
+  npm.publish('@types/node', '26.6.11');
+  npm.publish('pyright', '1.1.414');
+  await serve({}, npm.install);
   write(repo, { ...TS, ...PY });
   const lead = await connect(at, { folder: repo });
   const install = (language: string) => lead.call('install_language_server', { language });
@@ -715,11 +718,11 @@ test('while npm works, its language waits and no second install starts; one that
   // A server that runs does not go on answering during the install.
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
 
-  registry.publish('pyright', '1.1.415');
-  let release;
-  registry.held = new Promise(done => (release = done));
+  npm.publish('pyright', '1.1.415');
+  let release: (() => void) | undefined;
+  npm.held = new Promise<void>(done => (release = done));
   const stopped = install('python');
-  await waitFor(() => registry.asked.some(path => path === '/pyright/-/1.1.415.tgz'));
+  await waitFor(() => npm.asked.includes('pyright@1.1.415'));
   // The mark is there before npm is done, for a service that dies now.
   assert.ok(existsSync(join(tools, 'unfinished-python')));
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^Refused: a language server is being installed/);
@@ -727,34 +730,46 @@ test('while npm works, its language waits and no second install starts; one that
   assert.match(await lead.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
   // As if npm had written the package's entry file and not yet the rest.
   installFakes(tools);
-  endNpm();
+  npm.end();
   assert.match(await stopped, /^Refused: npm was stopped before it was done/);
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^Refused: no language server for Python is installed/);
-  // The registry still holds its answer, so this one is ended by its own time.
-  settings.installMs = 1;
-  assert.match(await install('python'), /^Refused: npm was stopped before it was done/);
-
-  settings.installMs = HANG_MS;
   release!();
   assert.equal(await install('python'), 'Installed for Python: pyright 1.1.415.');
   assert.match(await lead.call('code_diagnostics', { file: 'a.py' }), /^a\.py has 1 problem/);
 });
 
-test('npm that is ended from outside was cut short, whatever it had written', async t => {
+test('npm that is ended from outside was cut short, whatever it had written, and the next npm mends what it left', async t => {
   const registry = await openNpm(t);
   registry.publish('pyright', '1.1.414');
-  registry.held = new Promise(() => {});
   // Node warns of a file that is not there, so npm's error output is not empty.
   const before = process.env.NODE_EXTRA_CA_CERTS;
   process.env.NODE_EXTRA_CA_CERTS = join(work, 'no-certificates');
   t.after(() => (before === undefined ? delete process.env.NODE_EXTRA_CA_CERTS : (process.env.NODE_EXTRA_CA_CERTS = before)));
-  await serve();
+  const { settings } = await serve({ installMs: HANG_MS });
   const lead = await connect(at, { folder: repo });
-  const stopped = lead.call('install_language_server', { language: 'python' });
-  await waitFor(() => registry.asked.some(path => path!.endsWith('.tgz')));
+  const install = () => lead.call('install_language_server', { language: 'python' });
+  assert.equal(await install(), 'Installed for Python: pyright 1.1.414.');
+  // This one is cut short while it replaces a package.
+  registry.publish('pyright', '1.1.415');
+  let release: (() => void) | undefined;
+  registry.held = new Promise<void>(done => (release = done));
+  const stopped = install();
+  await waitFor(() => registry.asked.some(path => path!.endsWith('/1.1.415.tgz')));
   endNpm();
   assert.match(await stopped, /^Refused: npm was stopped before it was done/);
   assert.ok(existsSync(join(tools, 'unfinished-python')));
+  // The registry still holds its answer, so this one is ended by its own time.
+  settings.installMs = 1;
+  assert.match(await install(), /^Refused: npm was stopped before it was done/);
+  settings.installMs = HANG_MS;
+  release!();
+  assert.equal(await install(), 'Installed for Python: pyright 1.1.415.');
+  // npm alone takes a package with a file missing for whole.
+  const lost = join(tools, 'node_modules', 'pyright', 'mark.js');
+  rmSync(lost);
+  write(tools, { 'unfinished-python': '' });
+  assert.equal(await install(), 'Installed for Python: pyright 1.1.415.');
+  assert.ok(existsSync(lost));
 });
 
 test('an install ends with the service', async t => {
@@ -771,17 +786,18 @@ test('an install ends with the service', async t => {
   assert.ok(existsSync(join(tools, 'unfinished-python')));
 });
 
-test('what an install that died with the service left is not run, and the next install mends it', async t => {
-  const registry = await openNpm(t);
-  registry.publish('typescript-language-server', '6.1.0');
-  registry.publish('typescript', '6.0.3');
-  registry.publish('@types/node', '26.6.11');
-  await serve();
+test('what an install that died with the service left is not run, and the next install mends it', async () => {
+  rmSync(tools, { recursive: true });
+  const npm = fakeInstall(work);
+  npm.publish('typescript-language-server', '6.1.0');
+  npm.publish('typescript', '6.0.3');
+  npm.publish('@types/node', '26.6.11');
+  await serve({}, npm.install);
   write(repo, TS);
   const lead = await connect(at, { folder: repo });
   const install = () => lead.call('install_language_server', { language: 'typescript' });
   assert.match(await install(), /^Installed/);
-  // A file the service doesn't look for, so that only the mark of an unfinished install tells. npm alone takes the package for whole.
+  // A file the service doesn't look for, so that only the mark of an unfinished install tells. The stand-in alone takes the package for whole, as npm does.
   const lost = join(tools, 'node_modules', 'typescript', 'mark.js');
   rmSync(lost);
   write(tools, { 'unfinished-typescript': '' });

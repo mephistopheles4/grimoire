@@ -10,6 +10,7 @@ brigade/service/code-scope.test.mts: real links, pipes and git folders decide wh
 brigade/service/code-typescript.test.mts: a project's own TypeScript 7 as a program, one that does not start, and git's own worktrees
 brigade/service/code.test.mts: a language server's start, its hang, its end, the Python it asks, and npm's install of it
 brigade/service/codex.test.mts: what the shim that Codex starts says and answers, and git's own folders
+brigade/service/edits-check.test.mts: the role that Antigravity's hook starts: what it reads and prints, its limit and its end
 brigade/service/free-port.test.mts: several processes that ask for ports at once
 brigade/service/hook-burn.test.mts: the hook's command, as Antigravity starts it
 brigade/service/local-files.test.mts: a module loaded before the service's own, in a process of its own, watches its file calls
@@ -90,7 +91,6 @@ tests/spec-claims.test.mts: the claims' check on a copy, in real git
 brigade/service/burn-reader.test.mts: real git makes the checkout
 brigade/service/codex-burn.test.mts: real git makes the checkout
 brigade/service/codex-talk.test.mts: Codex's stand-in is a program
-brigade/service/edits-check.test.mts: the role that Antigravity's hook starts is still run as a program
 brigade/service/panel.test.mts: Codex's stand-in is a program
 brigade/service/phone-voice-host.test.mts: Node's test runner runs the phone's tests again, as the voice server holds the rules
 brigade/service/pulls.test.mts: the program found as gh is Node, and real git makes the checkouts
