@@ -51,7 +51,7 @@ import { openMcpConnection } from './tools.ts'
 import type { McpConnection, McpService, ToolRegistryExtension } from './tools.ts'
 import { openPaneKeys } from './pane-keys.ts'
 import type { PaneKeys } from './pane-keys.ts'
-import { openReports } from './reports.ts'
+import { openReports, repositoryBy } from './reports.ts'
 import { openSeats } from './seats.ts'
 import type { Seats } from './seats.ts'
 import { openSkillPageTools, type OpenSkillPageToolsOptions, type SkillPageToolsExtension } from './skill-page-tools.ts'
@@ -86,6 +86,7 @@ import { makeOpener } from './opener.ts'
 import type { HolderEnd, HolderLink } from './terminal.ts'
 import { KEEP_TOOL, ROOM_TOOL } from './phone-brigade.ts'
 import { KEEP_REFUSALS, KEEP_REFUSAL_NEXTS, NEXT_LINE, nextOf, PHONE_BRIGADE_SAYS, refusalText, REFUSALS, WEB_SAYS } from './words.ts'
+import { WORKTREES } from './worktree.ts'
 import { useToml } from './trust.ts'
 import type { OpenerOptions } from './opener.ts'
 import { BrigadeTransport, onLines, parse, send } from './wire.ts'
@@ -141,7 +142,7 @@ export type ServiceOptions = {
   /** Pre-loaded runtime packages, or additive MCP tool/resource extensions. */
   deps?: BrigadeDeps | Promise<BrigadeDeps>
   extensions?: readonly ToolRegistryExtension[]
-  /** Here for the tests: stand-ins for the programs and the worktrees of members, as the members take them. */
+  /** Here for the tests: stand-ins for the programs and the worktrees of members, as the members take them, and for git's answer on a lead's folder. */
   processes?: MembersOptions['processes']
   worktrees?: MembersOptions['worktrees']
   /** Here for the tests: skill builder/timing overrides for hosted skill pages. */
@@ -185,7 +186,7 @@ const MOST_PAGES = 8
 /** How long a confirmed restart waits for the calls under way (GRIM-559 D7). */
 const DRAIN_MS = 10 * 1000
 
-export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, recentApps, codexProgram = () => undefined, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, asksWait, newLeadWait, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions, leadBackMs, processes, worktrees }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, recentApps, codexProgram = () => undefined, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, asksWait, newLeadWait, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions, leadBackMs, processes, worktrees = WORKTREES }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   /** Each caller's own socket, for the pane key's control lines to its shim. */
   const callers = new WeakMap<Caller, net.Socket>()
@@ -535,7 +536,7 @@ export async function startService({ place, version, settings, harnesses = new M
       return { ...chat, session: own ?? id, ...(at !== undefined && { folder: at }) }
     })),
   }, voicePage: { shown: turn => voice.heardForJoined(turn), notShown: n => voice.lostForJoined(n) }, ...(terminals && { terminals }) })
-  leads = openLeads({ folder: place.folder, prune: members.prune })
+  leads = openLeads({ folder: place.folder, prune: members.prune, originOf: worktrees.originRepository })
   names = openChatNames()
   leadTalk = openLeadTalk({ noted: what => openFiles(place.folder).noted({ what }) })
   codexTalk = openCodexTalk({ codex: keepCodex({ program: codexProgram, folder: place.folder }), noted: what => openFiles(place.folder).noted({ what }) })
@@ -583,7 +584,7 @@ export async function startService({ place, version, settings, harnesses = new M
   // A page that signs in by a kept key opens with no link, so its port is there from the start.
   void web.stand()
   sessions = openSessions()
-  const reports = openReports({ members, pullRequests, sessions })
+  const reports = openReports({ members, pullRequests, sessions, repositoryOf: repositoryBy(worktrees.originRepository) })
   const isLeading = (chat: string) => reports.newest().some(({ report }) => report.session === chat)
   leadAsks = openLeadAsks({ folder: place.folder, chats: openChats, isLeading, failed: openFiles(place.folder).error, ...asksWait })
   newLeads = openNewLeads({

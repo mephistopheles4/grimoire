@@ -104,10 +104,10 @@ function shownOf(text: string): Shown | undefined {
   }
 }
 
-/** The repository of the checkout a folder is in, by its origin. */
-async function repositoryAt(folder: string): Promise<string | undefined> {
+/** Answers the repository of the checkout a folder is in, by its origin. */
+export const repositoryBy = (originOf: typeof originRepository) => async (folder: string): Promise<string | undefined> => {
   const worktree = holdingWorktree(folder)
-  return worktree === undefined ? undefined : originRepository(worktree)
+  return worktree === undefined ? undefined : originOf(worktree)
 }
 
 /** A search finds an entry by the lead's own name too, as the log's writer. */
@@ -119,7 +119,7 @@ function reviewOf(lead: string, writer: string, log: LeadState['log'] | undefine
 /** A reported lead as the panel's list has it, with the folder of the connection it came on. */
 export const listed = ({ session, name, at }: Report, who: Caller): Listed => ({ lead: session, updatedAt: at, app: 'claude-code', name, who, ...(who.folder !== undefined && { folder: who.folder }) })
 
-export function openReports({ members, pullRequests, sessions, repositoryOf = repositoryAt }: { sessions?: Pick<Sessions, 'look' | 'first'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins' | 'terminal' | 'isInVoiceRoom'>; pullRequests: Pick<PullRequests, 'look'> & Partial<Pick<PullRequests, 'watched'>>; repositoryOf?: typeof repositoryAt }): Reports {
+export function openReports({ members, pullRequests, sessions, repositoryOf = repositoryBy(originRepository) }: { sessions?: Pick<Sessions, 'look' | 'first'>; members: Pick<Members, 'of' | 'leftovers' | 'figures' | 'rejoins' | 'terminal' | 'isInVoiceRoom'>; pullRequests: Pick<PullRequests, 'look'> & Partial<Pick<PullRequests, 'watched'>>; repositoryOf?: ReturnType<typeof repositoryBy> }): Reports {
   const reports = new Map<Caller, Report>()
   /** The repository of each lead's folder, asked of git once and undefined until it answers. */
   const pinned = new WeakMap<Caller, { repository?: string; done?: Promise<void> }>()

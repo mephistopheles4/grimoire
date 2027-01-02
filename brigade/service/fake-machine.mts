@@ -112,6 +112,7 @@ export function fakeMachine(seat: string): FakeMachine {
       endRecorded: async ({ pid }) => (kill(pid), true),
     },
     worktrees: {
+      originRepository: () => soon(() => undefined),
       checkoutRefusal: () => soon(() => undefined),
       nameRefusal: (folder, name) => soon(() => (existsSync(worktreeFolder(folder, name, PLATFORM)) ? NAME_REASONS.worktree : undefined)),
       makeWorktree: ({ folder, name }, id) =>

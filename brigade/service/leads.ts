@@ -175,7 +175,7 @@ const held = <T>(isShape: (v: unknown) => boolean) => (body: string): Checked<T>
 }
 
 /** `prune` drops the service's old records and log lines, once a day at most. A call on a lead's state asks for it as a member's does. */
-export function openLeads({ folder, prune }: { folder: string; prune: () => void }): Leads {
+export function openLeads({ folder, prune, originOf = originRepository }: { folder: string; prune: () => void; originOf?: typeof originRepository }): Leads {
   // The pin reads a workspace's origin with git, whose empty hooks folder lives in this same folder (GRIM-547).
   setGitHome(folder)
   const files = openFiles(folder)
@@ -296,7 +296,7 @@ export function openLeads({ folder, prune }: { folder: string; prune: () => void
 
   async function pin(lead: string, workspace: string): Promise<void> {
     if (meta(lead)?.pinnedRepo !== undefined) return
-    const pinnedRepo = await originRepository(workspace)
+    const pinnedRepo = await originOf(workspace)
     // Another call may have pinned one, or named another folder, meanwhile.
     const now = meta(lead)
     if (pinnedRepo !== undefined && now?.workspace === workspace && now.pinnedRepo === undefined) saveMeta(lead, { pinnedRepo })

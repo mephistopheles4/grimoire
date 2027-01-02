@@ -15,7 +15,7 @@ import { fakeGithub, pull } from './fake-github.mts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { startService } from './service.ts';
-import { checkout, connect, request, standIn } from './stand-in.mts';
+import { checkoutFiles, connect, GIT_BY_FILES, request, standIn } from './stand-in.mts';
 import { comes, until } from './wait.mts';
 import { PANE_KEY_REFUSALS, REFUSALS, SEAT_REFUSALS } from './words.ts';
 import type { Place } from './names.ts';
@@ -27,7 +27,7 @@ const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbk-')));
 // The mod proves it is one by naming Claude Code's config folder, as it does for the browser panel:
 // the one the service sees when called, which another suite in the same run may have set.
 const config = () => ownConfig();
-const folder = checkout(join(work, 'repo'));
+const folder = checkoutFiles(join(work, 'repo'));
 /** What the mod sends on its lead's connection. A test sends wrong values on purpose, so only the names are held. */
 type PaneInput = {
   renew?: { nonce?: unknown; mac?: unknown } | string; report?: { state?: unknown; mac?: unknown }; look?: { asked?: unknown; mac?: unknown };
@@ -51,7 +51,7 @@ after(() => {
 });
 
 async function serve(options: Partial<ServiceOptions> = {}) {
-  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), ...options });
+  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs, harnesses: new Map([['stand-in', harness]]), ...options });
   open.push(service!);
   return service;
 }
