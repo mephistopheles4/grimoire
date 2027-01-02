@@ -775,7 +775,9 @@ async function startChrome(t: TestContext, path = chrome) {
   // Chrome gives a tab behind another the lowest priority, and on a busy macOS runner one never answered (GRIM-661).
   const alike = ['--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling'];
   // On a Mac, `--use-mock-keychain` keeps Chrome from waiting on a keychain dialog that nobody sees. That this is what silenced one is not shown (GRIM-694).
-  const child = spawn(path, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--use-mock-keychain', ...alike, '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  const child = spawn(path, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--use-mock-keychain', ...alike, '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--log-net-log=${join(profile, 'net.json')}`, '--net-log-capture-mode=Default', 'about:blank'], { stdio: 'ignore' });
+  (globalThis as any).g892 = [];
+  (globalThis as any).g892file = join(profile, 'net.json');
   // A Chrome that never started sends no exit, and waiting for one would hang the run (GRIM-491).
   await once(child, 'spawn');
   const gone = new Promise(done => child.once('exit', done));
@@ -802,6 +804,7 @@ async function browser(t: TestContext, path?: string) {
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
     // So that the page's crash, its dialog and its last events reach chromeTold.
     await tell('Page.enable', {}, sessionId);
+    await tell('Network.enable', {}, sessionId);
     const run = async (expression: string) => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
     return {
       run,
@@ -889,7 +892,7 @@ test('claim 5: in Chrome the page signs in, goes on when its tab is loaded again
 });
 
 // Holds brigade-panel C106.
-test('GRIM-850: in Chrome a press is answered while 4 pages of links and the page of a key each hold a look on the kept port', IN_CHROME, async t => {
+for (let turn = 0; turn < Number(process.env.G892 ?? 1); turn++) test('GRIM-850: in Chrome a press is answered while 4 pages of links and the page of a key each hold a look on the kept port', IN_CHROME, async t => {
   const looks = new Set<object>();
   const pressed: object[] = [];
   const answer = async (body: unknown, caller: object) => {
@@ -911,7 +914,21 @@ test('GRIM-850: in Chrome a press is answered while 4 pages of links and the pag
   // The browser fetches the last page's icon on a connection of its own, which closes by itself.
   await until(() => sidesAt(kept).length === 5, 'each look is still held, and nothing else is');
   // None ever gets an answer, so the press had a connection of its own.
-  for (const tab of tabs) assert.equal(await tab.run(press), true);
+  try {
+    for (const [at, tab] of tabs.entries()) {
+      (globalThis as any).g892.push(`${Date.now()} PRESS ${at}`);
+      assert.equal(await tab.run(press), true);
+    }
+  } catch (problem) {
+    await new Promise(done => setTimeout(done, 1500));
+    console.log(`G892 FAILED ${(problem as Error).message}\n${(globalThis as any).g892.slice(-90).join('\n')}`);
+    const lines = readFileSync((globalThis as any).g892file, 'utf8').split('\n');
+    console.log(`G892 CONSTANTS ${lines[0].slice(0, 60000)}`);
+    const bad = lines.map((line, i) => (/"net_error":-/.test(line) ? i : -1)).filter(i => i >= 0);
+    const sources = new Set(bad.map(i => /"source":\{"id":(\d+)/.exec(lines[i])?.[1] ?? /"source":\{[^}]*"id":(\d+)/.exec(lines[i])?.[1]));
+    console.log(`G892 NETLOG\n${lines.filter(line => sources.has(/"source":\{[^}]*"id":(\d+)/.exec(line)?.[1])).slice(-150).map(line => line.slice(0, 500)).join('\n')}`);
+    throw problem;
+  }
   assert.equal(new Set(pressed).size, 5);
 });
 

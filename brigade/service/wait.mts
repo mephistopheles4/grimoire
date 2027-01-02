@@ -84,6 +84,7 @@ export function chromeTold(socket: WebSocket, t: Pick<TestContext, 'signal' | 'd
   /** How many commands each page has answered, in the order the pages were first asked. */
   const answered = new Map<string, number>();
   const hear = (method: string, params: any, sessionId = '') => {
+    if (method.startsWith('Network.')) ((globalThis as any).g892 ??= []).push([Date.now(), sessionId.slice(0, 4), method.slice(8), params.requestId, params.request?.method, params.request?.url?.replace(/#.*/, ''), params.errorText, params.blockedReason, params.canceled, params.response && [params.response.status, params.response.connectionId, params.response.connectionReused, params.response.remotePort]].filter(one => one !== undefined).join(' '));
     if (method.startsWith('Page.')) told.set(sessionId, [...(told.get(sessionId) ?? []), method].slice(-6));
     const session = method === 'Target.detachedFromTarget' ? params.sessionId : sessionId;
     const why = { 'Inspector.targetCrashed': 'its page crashed', 'Target.detachedFromTarget': 'its page was closed', 'Page.javascriptDialogOpening': 'its page shows a dialog' }[method];

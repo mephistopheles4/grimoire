@@ -31,6 +31,11 @@ const sides = new Set<Side>();
 subscribe('net.server.socket', ({ socket }: any) => {
   const side: Side = { socket, address: socket.server?.address(), port: socket.localPort, from: socket.remotePort };
   sides.add(side);
+  const say = (what: string) => ((globalThis as any).g892 ??= []).push(`${Date.now()} SERVER ${socket.localPort} from ${side.from} ${what}`);
+  say('open');
+  socket.on('error', (error: Error) => say(`error ${error.message}`));
+  socket.once('end', () => say('the browser ended its side'));
+  socket.once('close', (bad: boolean) => say(`close bad=${bad} read=${socket.bytesRead} wrote=${socket.bytesWritten}`));
   socket.once('close', () => sides.delete(side));
 });
 
