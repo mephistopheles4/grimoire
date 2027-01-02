@@ -138,7 +138,7 @@ replacing the retired per-skill `page-link.mjs` scripts ([ADR 0081](../adr/0081-
 The static file emitted by `render.mjs --out` on disk stays untouched and
 makes zero network requests. Its [part documents](../spec/page-link/01-philosophy.md)
 have the design, and `brigade/service/skill-pages.test.mts`,
-`tests/skill-page-builders.test.mts`, `tests/skill-page-bridge.test.mts`,
+`tests/skill-page-builders.test.mts`, `tests/skill-page-bridge.test.mts`, `tests/skill-page-start.test.mts`,
 `tests/contract-page.test.mts` and `tests/skill-pages-browser.test.mts` hold what this section says.
 
 The kind `page` is any self-contained `.html` file, which another plugin may
