@@ -96,7 +96,7 @@ container image has Chromium.
 
 **C46.** In Codex and Antigravity, if the chat changes a page while **Open in browser** is on its way, the browser gets the answers saved for the new data. If there are none, the page carries over the answers that still fit. This holds even when the pane finishes reloading before the press reaches the service.
 
-**C47.** Hosted groundtrack tells the person where it saves the note. The note follows the view through a reload and **Open in browser**. **Reset** restores the starting view and clears the saved note.
+**C47.** Hosted groundtrack tells the person where it saves the note. The note follows the view through a reload and **Open in browser**. **Reset** restores the starting view and clears the saved note, and does the same in another open copy of the page when that one takes the page back.
 
 **C48.** In an app that is dark and gives the page a colour scheme of its own, all text in sight when `eagle-eye` and `groundtrack` open, and on `contract` after **Show everything** and with every schedule open, reads at 4.5 to 1 or better, in dark and after a press of the page's own button in light (GRIM-838). The real Codex app was not tried after the change. No test holds it.
 

@@ -2016,6 +2016,8 @@ function start() {
     }
   }
 
+  /* The view that Reset goes back to. */
+  let start = null;
   function mountHostedSend() {
     if (!window.pageLink?.on) return;
     const headEnd = document.querySelector('.head-end');
@@ -2059,9 +2061,9 @@ function start() {
         statusEl.textContent = 'Could not send right now.';
       }
     });
-    const start = getHostState();
+    start = getHostState();
     resetEl.addEventListener('click', () => {
-      setHostState({ ...start, note: '' });
+      setHostState(G.stateToTake(null, 'back', start));
       statusEl.textContent = '';
       window.pageLink.saveState(null, { reset: true });
     });
@@ -2073,7 +2075,7 @@ function start() {
     getState: getHostState,
     setState: setHostState,
     onReload: applyReload,
-    onHydrateState: setHostState,
+    onHydrateState: (given, handover) => setHostState(G.stateToTake(given, handover, start)),
   };
 
   mountHostedSend();

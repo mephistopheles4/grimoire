@@ -35,6 +35,20 @@ const greet = view(exampleFlightpath);
 const layered = view(layeredFlightpath);
 const runNamed = (prog: Program, name: string) => prog.presets.find((p: any) => p.name === name);
 
+/* -- a state from the host ----------------------------------------------- */
+
+// Holds page-link C47.
+test('a state from another copy is taken, an empty one that comes back is a Reset, and any other empty one changes nothing', () => {
+  const start = { move: 0, view: 'plan', note: 'typed before the page was ready' };
+  const given = { move: 3, note: 'mine' };
+  const reset = { move: 0, view: 'plan', note: '' };
+  for (const [state, handover, taken] of [
+    [given, undefined, given], [given, 'new', given], [given, 'back', given],
+    [null, 'back', reset], [undefined, 'back', reset],
+    [null, undefined, null], [null, 'new', null], ['text', 'new', null],
+  ]) assert.deepEqual(G.stateToTake(state, handover, start), taken, JSON.stringify([state, handover]));
+});
+
 /* -- the escape ----------------------------------------------------------- */
 
 test('esc turns a tag into text', () => {

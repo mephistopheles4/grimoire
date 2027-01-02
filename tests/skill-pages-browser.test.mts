@@ -589,6 +589,18 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   const moveAfter = await tab.js(`(() => { const host = window.__skillPageHost; host.onHydrateState({ ...host.getState(), move: 0 }, 'back'); return host.getState().move; })()`);
   assert.equal(moveAfter, 0);
 
+  // A Reset in the other copy holds here too (page-link C47).
+  const afterReset = await tab.js(`(() => {
+    const host = window.__skillPageHost;
+    const before = host.getState();
+    host.setState({ move: 1, note: 'mine' });
+    host.onHydrateState(null, 'back');
+    const after = host.getState();
+    host.setState(before);
+    return [after.move, after.view, after.note, document.querySelector('[data-send-note]').value];
+  })()`);
+  assert.deepEqual(afterReset, [0, 'plan', '', '']);
+
   // Hot reload updates title while keeping connection alive
   const fp = JSON.parse(readFileSync(EXAMPLE_FLIGHTPATH, 'utf8'));
   fp.title = `${fp.title} (Reloaded)`;
