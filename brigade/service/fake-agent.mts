@@ -19,7 +19,7 @@
 // folder, a `commit`, a `detach` of its head, a `lock` that is not the service's, or a `program` that outlives it there.
 // `steering` offers the steering extension: `true` takes a message at once, `'next'` and `'now'` as Claude Code's adapter does
 // from 0.117.0 on and before it (ADR 0084), seen in a turn of `calls`;
-// `'never'` leaves it unanswered. `cancels` ends a turn under way at `session/cancel`.
+// `'never'` leaves it unanswered. `cancels` ends a turn under way at `session/cancel`, as Claude Code's adapter always does.
 // `promptSteers` takes a second prompt as Antigravity does (ADR 0047): it answers the one before at once and works on under
 // the new one, or refuses the new one while a permission request waits.
 // `'late'` does so only once the test makes `calls-end`, in a turn of `calls`.
@@ -158,6 +158,8 @@ export function fakeAgent(io: AgentIo) {
   let isInTurn = false;
   /** The request of `acts.ask` waits for its answer. */
   let isAsking = false;
+  /** A cancel came while that request waits. */
+  let isCancelled = false;
   /** One assistant message as the adapter passes it on; its `session` stands for another session's. */
   const assistant = ({ session = sessionId, ...message }) => write({ method: '_claude/sdkMessage', params: { sessionId: session, message: { type: 'assistant', ...message } } });
   /** Claude Code's result of a turn, with its running output total; its `session` stands for another session's. */
@@ -187,6 +189,12 @@ export function fakeAgent(io: AgentIo) {
     costs('human');
     write({ id: turn, result: { stopReason, usage: plan.usage } });
     state('idle');
+  };
+  /** Ends a turn that was cancelled. Claude Code's adapter ends the calls under way first, in the user's name. */
+  const endCancelled = () => {
+    if (!isStateAsked) return endTurn();
+    for (const toolCallId of openCalls) update({ sessionUpdate: 'tool_call_update', toolCallId, status: 'failed', content: [{ type: 'content', content: { type: 'text', text: "The user doesn't want to proceed with this tool use." } }] });
+    endTurn('cancelled');
   };
   /** Calls `then` once a test has made `<folder>/<name>`. */
   const whenMade = (name: string, then: () => void) => void until(() => io.isOver() || existsSync(join(folder, name)), `the test makes ${name}`).then(() => io.isOver() || then());
@@ -461,21 +469,21 @@ export function fakeAgent(io: AgentIo) {
     }
     // `plan.holdsCancel` answers a cancelled turn only once a test has made `<folder>/cancel-end`, and notes when.
     if (method === 'session/cancel' && lateOff) return lateOff();
-    if (method === 'session/cancel' && plan.holdsCancel && isInTurn) return whenMade('cancel-end', () => (note({ method: 'cancel/answered' }), endTurn()));
+    if (method === 'session/cancel' && plan.holdsCancel && isInTurn) return whenMade('cancel-end', () => (note({ method: 'cancel/answered' }), endCancelled()));
     // `plan.asksAtCancel` asks as the cancel is on its way, as `p9`, and its turn ends with the answer.
     if (method === 'session/cancel' && plan.asksAtCancel && isInTurn) return asks('p9', { toolCallId: 'c9', ...plan.ask.call }, plan.ask.options);
-    if (method === undefined && id === 'p9') return endTurn();
+    if (method === undefined && id === 'p9') return endCancelled();
     // `plan.holdsClose` answers only once a test has made `<folder>/close-end`, and notes when the answer and the input's end came.
     if (method === 'session/close' && plan.holdsClose) return whenMade('close-end', () => (note({ method: 'close/answered' }), write({ id, result: {} })));
     if (method === 'session/close') return write({ id, result: {} });
+    if (method === 'session/cancel' && isStateAsked && isInTurn) {
+      // Claude Code's adapter waits for the answer to a request that is open.
+      if (isAsking) return void (isCancelled = true);
+      return endCancelled();
+    }
     if (method === 'session/cancel' && plan.cancels && isInTurn) {
-      if (!isStateAsked) {
-        isInTurn = false;
-        return write({ id: turn, result: { stopReason: 'cancelled' } });
-      }
-      // Claude Code's adapter ends the calls under way first, in the user's name.
-      for (const toolCallId of openCalls) update({ sessionUpdate: 'tool_call_update', toolCallId, status: 'failed', content: [{ type: 'content', content: { type: 'text', text: "The user doesn't want to proceed with this tool use." } }] });
-      return endTurn('cancelled');
+      isInTurn = false;
+      return write({ id: turn, result: { stopReason: 'cancelled' } });
     }
     if (method === 'session/new' || method === 'session/load' || method === 'session/resume') {
       isStateAsked = (params._meta?.claudeCode?.emitRawSDKMessages ?? []).some((one: any) => one.type === 'system' && one.subtype === 'session_state_changed');
@@ -509,10 +517,7 @@ export function fakeAgent(io: AgentIo) {
     }
     if (method === 'session/new') return write({ id, result: { sessionId, modes: plan.modes, configOptions: configOptions() } });
     if (method === 'session/set_config_option') return setOption(id, params);
-    if (method === 'session/set_mode') {
-      if (isStateAsked && effortsOf) update({ sessionUpdate: 'config_option_update', configOptions: configOptions() });
-      return write({ id, result: {} });
-    }
+    if (method === 'session/set_mode') return write({ id, result: {} });
     if (method === 'session/prompt') {
       if (plan.refuses && params.prompt[0].text.includes(plan.refuses)) return write({ id, error: { code: -32603, message: 'refused' } });
       const [, named] = /^\/remote-control (.+)$/.exec(params.prompt[0].text) ?? [];
@@ -559,6 +564,10 @@ export function fakeAgent(io: AgentIo) {
     }
     if (method === undefined && id === 'p1') isAsking = false;
     if (method === undefined && isInTurn) state('running');
+    if (method === undefined && isCancelled) {
+      isCancelled = false;
+      return endCancelled();
+    }
     // The answer to the permission request.
     // Under `cancels`, a request the client answered as cancelled ends nothing more: its turn was cancelled (brigade-service C22).
     if (method === undefined && id === 'p1' && !isAskingIdle && !(plan.cancels && message.result?.outcome?.outcome === 'cancelled')) acts.say(`chose ${message.result.outcome.optionId}`);

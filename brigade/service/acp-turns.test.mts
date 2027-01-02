@@ -517,7 +517,7 @@ test("GRIM-452: a compaction that the adapter runs in an idle member makes it wo
   assert.equal(recordOf().state, 'idle');
 });
 
-// Holds brigade-service C199.
+// Holds brigade-service C93, C199.
 test('GRIM-840: an idle Claude Code member waits on its run until the run ends, it works, it is stopped or its program is new', LIMIT, async t => {
   const { lead } = await claudeReady(t, { capabilities: RESUMES });
   await runClaude(lead);
