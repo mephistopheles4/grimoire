@@ -86,6 +86,8 @@ export type VoiceInput = {
   }
   /** How far the chat has got with a press on Start listening (incantation C199). */
   step?: StepReport
+  /** Whether the press of that time on Start listening still stands. With `take` the chat takes it, which one chat can do once (incantation C202). */
+  press?: { session: string; at: number; take?: true }
   /** Ends every sign-in that a browser keeps for the page, and a page that is open (ADR 0101). */
   signOut?: { session: string }
 }
@@ -136,7 +138,7 @@ export const isWritten = (v: unknown): v is string => typeof v === 'string' && /
 export type PressResult = { id: string; result: 'done' | 'waiting' | 'changed' | 'no room' | 'unwritten' | 'unsaved' | 'refused' }
 
 /** What the service answers the mod, as JSON. `said` is for the owner, and `isOver` ends the seat. `link`, `isThere` and `pageKey` are the Incantation page's. */
-export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[]; link?: string; isThere?: boolean; pageKey?: string; /** Make this chat a lead, with `args` for head-chef: someone pressed for it (GRIM-859). */ lead?: true; args?: string }
+export type BrowserAnswer = { said?: string; seat?: string; isOver?: true; presses?: unknown[]; link?: string; isThere?: boolean; pageKey?: string; /** Whether a press on Start listening still stands. */ stands?: boolean; /** Make this chat a lead, with `args` for head-chef: someone pressed for it (GRIM-859). */ lead?: true; args?: string }
 
 /** What one answer of the service tells the mod of a page: an empty one is an older service's, and undefined a failure. */
 export function browserAnswer(answer: ServiceAnswer): BrowserAnswer | { refused: string; next?: string } | undefined {
@@ -145,7 +147,7 @@ export function browserAnswer(answer: ServiceAnswer): BrowserAnswer | { refused:
     // The step of a call that reached no service is written for the lead.
     return { refused: answer.refused, ...(answer.failed === 'refused' && answer.next !== undefined ? { next: answer.next } : {}) }
   }
-  const { said, seat, isOver, presses, link, isThere, pageKey, lead, args } = answer.data
+  const { said, seat, isOver, presses, link, isThere, pageKey, stands, lead, args } = answer.data
   return {
     ...(typeof said === 'string' ? { said } : {}),
     ...(typeof seat === 'string' ? { seat } : {}),
@@ -154,6 +156,7 @@ export function browserAnswer(answer: ServiceAnswer): BrowserAnswer | { refused:
     ...(typeof link === 'string' ? { link } : {}),
     ...(typeof isThere === 'boolean' ? { isThere } : {}),
     ...(typeof pageKey === 'string' ? { pageKey } : {}),
+    ...(typeof stands === 'boolean' ? { stands } : {}),
     ...(lead === true ? { lead, ...(typeof args === 'string' ? { args } : {}) } : {}),
   }
 }

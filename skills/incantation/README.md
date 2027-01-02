@@ -754,9 +754,9 @@ Windows (TraceLogging); nothing here turns it off.
   between your turns as a user-role prompt, or while working on the next tool
   result ending `(heard while you worked)`. The session never runs `listen.mjs
   wait` itself. Without the mod, no waiter connects within `60 s` of `ready` and
-  the listener stops with `listener error relay`. The mod refuses no
-  start. A command in the session's main conversation that begins with
-  `node <skill base>/scripts/listen.mjs start` binds that session, unless another listener is alive, no home folder is found, or the call
+  the listener stops with `listener error relay`. The mod refuses one
+  start: that of a press on **Start listening** which was taken back meanwhile. Any other command in the session's main conversation that begins with
+  `node <skill base>/scripts/listen.mjs start` binds that session, unless another listener is alive or starting, no home folder is found, or the call
   comes back refused or failed. A subagent's start binds nothing, and in a session
   that is not bound the mod spawns nothing. A start with other shell text
   in front of it does not bind, so it ends with `listener error relay` too. A
@@ -850,6 +850,10 @@ deletes. With other chats in the voice room it also reads `run/joined` (each one
 `hidden` to `run/hidden`, which the band of every chat reads. It becomes `shown` when the page is gone, and the next voice start removes the file. While no listener runs, each band also reads
 `run/start`: a press on **Start listening** writes the time and the chat's id there, and
 the window that holds that chat now starts voice. A request counts once, and for 10 seconds.
+The press opens the mic itself, and the chat reads the skill meanwhile. What you say until then
+is kept for the chat, for 5 minutes at most. A deny or ask rule of yours for `listen.mjs start`
+still counts: a deny opens no mic, and an ask lets the chat ask first. While a listener starts,
+`run/claim` holds its process id, so that two starts at once open one mic.
 Anyone with access to the run folder can click for you (as they could
 via the channel token in the same folder).
 
@@ -884,7 +888,7 @@ yourself; Incantation adds none:
 
 Never allow a wider path in that folder: a session could otherwise change your
 settings or eval set without prompting you. Never add an allow rule for
-`listen.mjs start` or `stop`, or for `setup.mjs`.
+`listen.mjs start` or `stop`, for `press.mjs`, or for `setup.mjs`.
 
 </details>
 

@@ -24,6 +24,8 @@ import {
 // @ts-ignore TS5097: Node needs the extension.
 import { registerRelay, relayTurnStart } from './voice-relay.ts'
 // @ts-ignore TS5097: Node needs the extension.
+import { registerChatMode } from './press-rules.ts'
+// @ts-ignore TS5097: Node needs the extension.
 import { registerWarning } from './warning.tsx'
 // @ts-ignore TS5097: Node needs the extension.
 import { shared } from './mod/state.ts'
@@ -87,6 +89,8 @@ export const register: Register = on => {
   registerMic(on)
   // `/incantation browser`, which opens the Incantation page in a browser.
   registerVoicePage(on)
+  // The chat's mode, for a press on Start listening that opens the mic itself.
+  registerChatMode(on)
   // `/incantation phone` and `/incantation phones`, which switch phone access at this computer.
   on('command.run', { command: 'grimoire:incantation' }, async ($, e, next) => phoneTyped($, e, next)).catch(($, e, next) => (phoneCommand(e.args) === undefined ? next(e) : { text: PHONE_COMMAND_SAYS.failed }))
   // The one note that multiplayer is on, in the chat that holds voice.

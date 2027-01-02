@@ -38,6 +38,8 @@ function viewOf(page: any, shown: unknown[][]) {
       const parts = new Set(page.body.children.filter((one: { id: string }) => one.id !== 'sp-hosted-dock').map((one: { inert?: boolean }) => one.inert === true));
       return parts.size === 1 ? parts.has(true) : 'in part';
     },
+    /** Whether the bar offers Open in browser. */
+    canLeave: () => !page.body.querySelectorAll('button').find((button: { textContent: string }) => /^(Open|Reopen) in browser$/.test(button.textContent)).hidden,
     press: async (words: string) => {
       page.body.querySelectorAll('button').find((button: { textContent: string }) => button.textContent === words).click();
       await settle();
@@ -57,12 +59,12 @@ const hostOf = (shown: unknown[][]) => ({ __skillMounts: { groundtrack() {} }, _
  * call in the service's place. A card with no place of its own is
  * told so, a poll with no answer is held, and any other call is taken.
  */
-async function openCard(answers: (asked: Asked) => Answer | Promise<Answer> | undefined) {
+async function openCard(answers: (asked: Asked) => Answer | Promise<Answer> | undefined, context = {}) {
   const shown: unknown[][] = [];
   let views = 0;
   const given = (more = {}) => ({ ...PAGE, data: {}, rev: 1, view: `view-${++views}`, ...more });
   const opened = await openDocument({
-    script, roots: ['skill-mount', 'sp-opening', 'skill-tpl-groundtrack'], data: {},
+    script, roots: ['skill-mount', 'sp-opening', 'skill-tpl-groundtrack'], data: {}, context,
     around: window => Object.assign(window, hostOf(shown)),
     tools: { skill_page_sync: (asked: Asked) => answers(asked) ?? (asked.op === 'init' ? given() : asked.op !== 'poll' ? { ok: true } : asked.view ? NEVER : TAKEN) },
   });
@@ -78,10 +80,17 @@ test('in the app a card whose page another card takes shows it, takes no input a
   const card = await openCard(asked => (asked.take ? { ...card.given(), savedState } : asked.op === 'poll' && asked.view ? poll.promise : undefined));
   assert.equal(card.status(), 'Live');
   assert.equal(card.isPaused(), false);
+  assert.equal(card.canLeave(), true);
 
+  // A dialog that is open lies over the bar.
+  let isClosed = false;
+  const { querySelectorAll } = card.page;
+  card.page.querySelectorAll = (selectors: string) => (selectors === 'dialog[open]' ? [{ close: () => { isClosed = true; } }] : querySelectorAll(selectors));
   poll.resolve(TAKEN);
   await settle();
   assert.equal(card.status(), 'Open elsewhere');
+  assert.equal(isClosed, true);
+  assert.equal(card.canLeave(), false, 'a paused card offers Open in browser');
   assert.match(card.elsewhere(), /^This page is open in another card of this chat\. This copy is paused/);
   assert.equal(card.isPaused(), true);
   assert.equal(card.page.getElementById('sp-hosted-dock').inert, undefined, 'its bar takes the press');
@@ -245,7 +254,12 @@ test('in the app a card that has the page takes a late save of the card before, 
     const { ok, code } = card.asked('ack').at(-1)!;
     return [ok, code, card.shown.at(-1)];
   };
+  // A page may save as it takes the state, and that is no change of the person.
+  const host = card.page.window.__skillPageHost;
+  const { onHydrateState } = host;
+  host.onHydrateState = (...given: unknown[]) => { onHydrateState(...given); void card.page.window.pageLink.saveState(given[0]); };
   assert.deepEqual(await late('late-1'), [true, undefined, [{ note: 'late-1' }, 'back']]);
+  assert.deepEqual(card.asked('state'), []);
   void card.page.window.pageLink.saveState({ note: 'mine' });
   await settle();
   assert.deepEqual(await late('late-2'), [false, 'newer', [{ note: 'late-1' }, 'back']], 'its own change is the newer one');
@@ -538,6 +552,193 @@ test('in a Claude chat whose app keeps no draft the page says so, and a send tha
   assert.equal(card.notice(), 'Sent to chat.');
 });
 
+/** What the service says when the browser did not start. The page is in the browser for it all the same. */
+const NOT_STARTED = { ok: false, poppedOut: true, url: 'http://127.0.0.1:1/p/page-1', openedByHost: false, error: 'Could not open the skill page in a browser.', next: 'Open the link manually or try Open in browser again.' };
+const OPENED = { ok: true, poppedOut: true, openedByHost: true };
+const LEAVING = 'Opening in your browser. This page takes no changes until then. NEXT: Allow it if the app asks.';
+const NOT_OPENED = 'Could not open in browser. NEXT: Ask in the chat to open the page there.';
+
+/** A card whose presses of Open in browser the test answers, each in `presses`. `answers` may answer any other call. */
+async function cardThatLeaves(isClaude: boolean, answers: (asked: any) => Answer | Promise<Answer> | undefined = () => undefined) {
+  const presses: PromiseWithResolvers<Answer>[] = [];
+  const answer = (asked: any) => {
+    if (asked.op !== 'popout') return answers(asked);
+    presses.push(heldAnswer());
+    return presses.at(-1)!.promise;
+  };
+  const card = await (isClaude ? openInChat({ answers: answer }) : openCard(answer, { toolInfo: { id: CARD, tool: { name: 'skill_page_open', inputSchema: { type: 'object' } } } }));
+  const host = card.page.window.__skillPageHost;
+  let now: unknown = {};
+  if (!isClaude) host.getState = () => now;
+  return {
+    ...card, presses, host,
+    change: async (state: unknown) => { now = state; return await card.change(state); },
+    leave: async (words = 'Open in browser') => { await card.press(words); return card.app.calls.filter((call: Asked) => call.op === 'popout').at(-1); },
+    answer: async (nth: number, given: Answer) => { presses[nth]!.resolve(given); await settle(); },
+  };
+}
+
+for (const isClaude of [true, false]) {
+  const what = isClaude ? 'in a Claude chat' : 'in the app';
+
+  // Holds page-link C43.
+  test(`${what} a page on its way to the browser takes no change, goes with all that was done, and goes on when it did not open`, async () => {
+    const act = heldAnswer();
+    const polls = [act.promise];
+    const card = await cardThatLeaves(isClaude, asked => (asked.op === 'poll' ? polls.shift() ?? NEVER : undefined));
+    await card.change(MINE);
+    await card.passed(2_000);
+    const { state, rev, view } = await card.leave();
+    assert.deepEqual([state, rev], [MINE, 1]);
+    assert.equal(card.isPaused(), true);
+    assert.equal(card.notice(), LEAVING);
+    if (!isClaude) {
+      act.resolve({ commands: [{ id: 'act-1', kind: 'act', action: { op: 'press', index: 0 } }] });
+      await settle();
+      assert.match(view, /^view-\d+$/, 'the service knows by it which card left');
+      const { requestId, ok, code } = card.app.calls.find((call: Asked) => call.op === 'ack');
+      assert.deepEqual([requestId, ok, code], ['act-1', false, 'pageDisconnected'], 'the agent changes nothing either');
+      assert.equal(card.app.calls.find((call: Asked) => call.op === 'state').rev, 1, 'the service can tell a save of older data by it');
+    }
+
+    await card.answer(0, HELD);
+    assert.equal(card.notice(), NOT_OPENED);
+    assert.equal(card.isPaused(), false);
+    await card.change(LATER);
+    const second = await card.leave();
+    assert.deepEqual(second.state, LATER);
+    await card.answer(1, { ok: true, poppedOut: true, url: 'http://127.0.0.1:1/p/page-1', openedByHost: false });
+    assert.equal(card.status(), 'Popped out');
+    assert.equal(card.notice(), '');
+    assert.deepEqual(card.app.links, ['http://127.0.0.1:1/p/page-1'], 'the app opens the link when the service could not');
+    await card.passed(2_000);
+    if (isClaude) {
+      assert.ok(second.at > START);
+      assert.equal((card as Awaited<ReturnType<typeof openInChat>>).drafts.at(-1), null, 'the browser has it now, and what the app keeps only gets older');
+      assert.equal((card as Awaited<ReturnType<typeof openInChat>>).keptWhere(), '', 'nothing is stored in the account any more');
+    }
+    await card.leave('Open in browser again');
+    assert.equal(card.presses.length, 3);
+  });
+
+  // Holds page-link C43.
+  test(`${what} the page takes input again only when no press is left that may still open it, and a late answer changes nothing`, async () => {
+    const card = await cardThatLeaves(isClaude);
+    await card.leave();
+    await card.answer(0, NOT_STARTED);
+    assert.equal(card.notice(), NOT_STARTED.error);
+    assert.equal(card.isPaused(), false);
+    await card.change(MINE);
+    assert.deepEqual((await card.leave()).state, MINE, 'what was done since the browser did not start goes along');
+    await card.leave();
+    await card.answer(1, HELD);
+    assert.deepEqual([card.isPaused(), card.notice()], [true, LEAVING], 'the other press may still open it');
+    await card.leave();
+    await card.answer(3, OPENED);
+    assert.deepEqual([card.status(), card.notice()], ['Popped out', '']);
+    await card.answer(2, HELD);
+    assert.deepEqual([card.status(), card.notice()], ['Popped out', ''], 'the answer to an older press comes last');
+
+    const refused = await cardThatLeaves(isClaude);
+    await refused.leave();
+    await refused.leave();
+    await refused.answer(1, HELD);
+    assert.equal(refused.isPaused(), true, 'the first press may still open it');
+    await refused.answer(0, OPENED);
+    assert.equal(refused.status(), 'Popped out');
+  });
+
+  // Holds page-link C43.
+  test(`${what} a card that is not drawn yet leaves for the browser without a word of answers`, async () => {
+    const card = await cardThatLeaves(isClaude, asked => (asked.op === 'init' ? NEVER : undefined));
+    const asked = await card.leave();
+    assert.deepEqual([asked.pageId, 'state' in asked], [PAGE.pageId, false]);
+    await card.answer(0, OPENED);
+    assert.equal(card.page.getElementById('sp-popout-card').hidden, false, 'it says where the page is');
+  });
+}
+
+// Holds page-link C43.
+test('in the app a save that was on its way when the page left says nothing in the card, for the browser has that change', async () => {
+  const save = heldAnswer();
+  const card = await cardThatLeaves(false, asked => (asked.op === 'state' ? save.promise : undefined));
+  const isKept = card.change(MINE);
+  await settle();
+  assert.deepEqual((await card.leave()).state, MINE);
+  await card.answer(0, OPENED);
+  save.resolve({ ok: false, poppedOut: true });
+  assert.equal(await isKept, false);
+  assert.deepEqual([card.status(), card.notice()], ['Popped out', '']);
+});
+
+// Holds page-link C46.
+test('in the app a press that meets newer data of the chat waits for that, and then goes with what the page carried over', async () => {
+  for (const isReloadFirst of [true, false]) {
+    const polls = [heldAnswer(), heldAnswer()];
+    let polled = 0;
+    const card = await cardThatLeaves(false, asked => (asked.op === 'poll' ? polls[polled++]?.promise ?? NEVER : undefined));
+    await card.change(MINE);
+    // The page keeps what still fits, and saves as it redraws.
+    card.host.onReload = () => void card.change({ note: 'carried over' });
+    const before = card.app.calls.filter((call: Asked) => call.op === 'state').length;
+    await card.leave();
+    const reload = async () => { polls[0]!.resolve({ commands: [{ id: 'reload-1', kind: 'reload', rev: 2, title: 'Changed', data: {} }] }); await settle(); };
+    if (isReloadFirst) await reload();
+    await card.answer(0, { retryAfterReload: 2 });
+    assert.equal(card.isPaused(), true);
+    if (!isReloadFirst) {
+      assert.equal(card.presses.length, 1, 'it waits for the newer data');
+      await reload();
+    }
+    assert.equal(card.presses.length, 2);
+    assert.equal(card.app.calls.find((call: Asked) => call.op === 'ack').requestId, 'reload-1');
+    const { state, rev } = card.app.calls.filter((call: Asked) => call.op === 'popout').at(-1);
+    assert.deepEqual([state, rev], [{ note: 'carried over' }, 2]);
+    assert.equal(card.app.calls.filter((call: Asked) => call.op === 'state').length, before, 'a save of the redraw would go over what is kept for the newer data');
+    await card.answer(1, OPENED);
+    assert.equal(card.status(), 'Popped out');
+  }
+});
+
+// Holds page-link C43.
+test('in a Claude chat a card that loads again after a press that opened nothing takes its draft along at the next one', async () => {
+  const kept = { key: 'key-1', at: START - 1_000, state: MINE };
+  const card = await openInChat({ kept, answers: asked => (asked.op === 'init' ? { ...PAGE, data: {}, rev: 1, ...IN_CHAT, savedState: null, now: START, poppedOut: true } : asked.op === 'popout' ? OPENED : undefined) });
+  assert.equal(card.status(), 'Popped out');
+  await card.press('Open in browser again');
+  const { key, at, state } = card.last('popout');
+  assert.deepEqual({ key, at, state }, kept);
+});
+
+// Holds page-link C39.
+test('in a Claude chat a page whose first call the app held goes on once a press of Open in browser got through', async () => {
+  let isHeld = true;
+  const card = await cardThatLeaves(true, asked => (asked.op !== 'init' ? undefined : isHeld ? HELD : { ...PAGE, data: {}, rev: 1, ...IN_CHAT, savedState: null, now: START, poppedOut: true }));
+  assert.equal(card.status(), 'Not connected');
+  isHeld = false;
+  await card.leave();
+  await card.answer(0, OPENED);
+  assert.deepEqual(card.app.calls.map((call: Asked) => call.op), ['init', 'popout', 'init']);
+  assert.equal(card.status(), 'Popped out');
+});
+
+// Holds page-link C44.
+test('in a Claude chat a page that is gone at a press of Open in browser gives its draft to the next opening, and takes no change meanwhile', async () => {
+  for (const isKept of [true, false]) {
+    const given = heldAnswer();
+    const card = await cardThatLeaves(true, asked => (asked.op === 'init' && asked.state ? given.promise : undefined));
+    await card.change(MINE);
+    await card.leave();
+    await card.answer(0, { refused: 'Refused: No skill page with that id is open. NEXT: Call skill_page_open.' });
+    const { pageId, key, state } = card.app.calls.at(-1);
+    assert.deepEqual([pageId, key, state], [PAGE.pageId, 'key-1', MINE]);
+    assert.equal(card.isPaused(), true, 'a change now would be in neither place');
+    given.resolve({ closed: true, isKept });
+    await settle();
+    assert.deepEqual([card.status(), card.notice()], ['Closed', isKept ? KEEPS : `${GONE}.`]);
+  }
+});
+
 const SECRET = 'a'.repeat(64);
 /** How a copy signs in. The service closes one with another key for good. */
 const hello = (resume: boolean) => ({ type: 'hello', pageId: PAGE.pageId, secret: SECRET, resume });
@@ -562,10 +763,10 @@ async function openTab() {
     }),
   });
   /** The newest connection opens, and the service gives it the page. */
+  const hear = async (message: object) => { sockets.at(-1).acts.get('message')({ data: JSON.stringify(message) }); await settle(); };
   const takePage = async (answer = {}) => {
     sockets.at(-1).acts.get('open')({});
-    sockets.at(-1).acts.get('message')({ data: JSON.stringify({ type: 'hello-ok', savedState: null, ...answer }) });
-    await settle();
+    await hear({ type: 'hello-ok', savedState: null, ...answer });
     return sockets.at(-1).sent[0];
   };
   const drop = async (code: number) => {
@@ -573,7 +774,7 @@ async function openTab() {
     sockets.at(-1).acts.get('close')({ code });
     await settle();
   };
-  return { ...opened, ...viewOf(opened.page, shown), sockets, takePage, drop };
+  return { ...opened, ...viewOf(opened.page, shown), sockets, hear, takePage, drop };
 }
 
 // Holds page-link C17.
@@ -609,4 +810,39 @@ test('in a browser the copy that another one takes the page from pauses and stay
   await tab.press('Use it here');
   await tab.takePage({ tookOver: true });
   assert.deepEqual(tab.shown.at(-1), [null, 'back']);
+});
+
+// Holds page-link C17, page-link C18.
+test('in a browser the icon asks once for a copy in the default browser, says when none opened, and the copy it left goes quiet', async () => {
+  const tab = await openTab();
+  const icon = tab.page.body.querySelectorAll('button').find((button: any) => button.getAttribute('aria-label') === 'Open in your browser');
+  const isOff = () => icon.getAttribute('aria-disabled') === 'true';
+  const press = async () => { icon.click(); await settle(); };
+  const asks = () => tab.sockets.flatMap(socket => socket.sent).filter(({ type }) => type === 'open_in_browser').length;
+  assert.equal(isOff(), true, 'it has no connection yet');
+  await press();
+  await tab.takePage();
+  assert.deepEqual([isOff(), asks()], [false, 0]);
+
+  await press();
+  await press();
+  assert.deepEqual([isOff(), asks()], [true, 1], 'a second press meanwhile opens nothing more');
+  await tab.hear({ type: 'open_failed', error: 'It did not open.', next: 'Press again.' });
+  assert.deepEqual([tab.notice(), tab.status(), tab.isPaused(), isOff()], ['It did not open. NEXT: Press again.', 'Live', false, false]);
+
+  // The answer to a press is lost with the connection.
+  await press();
+  await tab.drop(1006);
+  assert.equal(tab.notice(), '');
+  await tab.passed(5_000);
+  await tab.takePage();
+  assert.equal(isOff(), false);
+
+  await press();
+  await tab.drop(4409);
+  assert.match(tab.elsewhere(), /^This page is now open in your browser\. This copy is paused/);
+  assert.deepEqual([icon.hidden, tab.isPaused()], [true, true]);
+  const { length } = tab.sockets;
+  await tab.passed(600_000);
+  assert.deepEqual([tab.sockets.length, asks()], [length, 3]);
 });

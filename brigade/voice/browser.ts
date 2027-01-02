@@ -60,6 +60,8 @@ export type VoiceBrowser = {
   /** A turn that went to a joined chat of a voice room, for the page's list, and one that did not get there after all (GRIM-624). */
   heardForJoined(turn: ShownTurn): void
   lostForJoined(n: number): void
+  /** Phones were removed, or all of them cut off: a press that one of them made counts no more (incantation C202). */
+  phonesGone(ids?: readonly string[]): void
   /** A connection closed: the list of chats (incantation C124) is off if it held voice, until that chat starts voice again, and no page lists that chat any more. */
   left(connection: string): void
   /** How many lines the list holds. Here for the tests. */
@@ -524,7 +526,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       emptyLines()
       return { data: { state: 'ready', ...offPort, ...host, ...wisp, ...pane, ...asked, ...byKey, ...(knownChat(isPhone, page) === undefined && { chats: chatsHere() }), ...startShown(isPhone, page), ...debug } }
     }
-    starting.over()
+    starting.voiceCameOn()
     sound?.syncRoom()
     // The page that the holder opened, or was picked on, gets the list (incantation C48, C175), and so do every joined phone and the installed app: the
     // same chat everywhere, by the owner's ask (docs/spec/incantation/03-modules.md, C173).
@@ -537,7 +539,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
     const versions = versionsDiffer(home ?? homedir()) ? { versions: true } : {}
     // Who is heard now, while it hears and a phone is joined (incantation C55): on every page, a phone's included (S4).
     const speakers = micOfRoom(mic).word === 'hearing' && joined() > 0 ? { speakers: speakersNow(me) } : {}
-    return { data: { state: 'on', mic, heard: '', said: readSpoken(home).map(({ text }) => text), ...(isHolders && { lines: named(lines, isPhone), ...inRoom('claude-code', home) }), ...(lost && { lost: lost.chat }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane, ...byKey, ...(readStarting(home) && { starting: true }), ...(phone !== undefined && !isOver && !hasLeft && askedBy.has(phone) && { isAsked: true }), ...debug } }
+    return { data: { state: 'on', mic, heard: '', said: readSpoken(home).map(({ text }) => text), ...(isHolders && { lines: named(lines, isPhone), ...inRoom('claude-code', home) }), ...(lost && { lost: lost.chat }), missed: [], notices: [], ...host, ...own, ...versions, ...speakers, ...wisp, ...pane, ...byKey, ...(readStarting(home) && { starting: true }), ...startShown(isPhone, page), ...(phone !== undefined && !isOver && !hasLeft && askedBy.has(phone) && { isAsked: true }), ...debug } }
   }
 
   /** A refusal of the page's mic, with its next step (incantation C28). */
@@ -571,8 +573,17 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       case 'voice_mute':
         // The listener does it a moment later, and the page sees that at a next look.
         return 'refused' in writeMicCommand(act, home) ? { refused: VOICE_PAGE_SAYS.unmuted } : { data: {} }
-      case 'voice_stop':
-        return 'refused' in (await stopMic(home)) ? { refused: VOICE_PAGE_SAYS.unstopped } : { data: {} }
+      case 'voice_stop': {
+        // Also Cancel: the press is taken back first, so the chat's mod opens no mic by it, and ends one that it opened meanwhile (incantation C202).
+        const pressed = starting.withdraw()
+        if (pressed !== undefined) {
+          dropAsked(pressed)
+          startChanged()
+        }
+        // Also for one that is not on yet. With none there, taking the press back was all there was to do.
+        const isRefused = 'refused' in (await stopMic(home))
+        return isRefused && (pressed === undefined || isOnNow()) ? { refused: VOICE_PAGE_SAYS.unstopped } : { data: {} }
+      }
       case 'voice_chats': {
         const at = holder?.connection
         // A listener that Codex or Antigravity holds has its own page, and another chat's page shows nobody.
@@ -601,7 +612,7 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
         if (asked === undefined) return { refused: picked !== undefined || own?.isByKey ? VOICE_PAGE_SAYS.notListed : VOICE_PAGE_SAYS.noChat }
         const at = askStart(asked, home)
         if (at === undefined) return { refused: VOICE_PAGE_SAYS.notSetUp }
-        starting.pressed(asked, at, here.all().some(one => one.chat === asked && one.canTell))
+        starting.pressed(asked, at, here.all().some(one => one.chat === asked && one.canTell), phone)
         startChanged()
         if (phone !== undefined) startsAsked.set(phone, asked)
         // A page of a link now gets the picked chat's lines, and no other's. The installed app and a phone get any chat's, so nothing is set for them.
@@ -755,12 +766,13 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
   async function answerMod(who: Caller, engine: Args, meta: unknown): Promise<BrowserAnswer | object> {
     const why = refusalOf(who, engine, meta, true)
     if (why) return { refused: why }
-    const { open: wanted, started, isThere, heard, signOut, here: isHere, step } = (engine.voice ?? {}) as VoiceInput
-    const session = (wanted ?? started ?? isThere ?? heard ?? signOut ?? isHere ?? step)?.session
+    const { open: wanted, started, isThere, heard, signOut, here: isHere, step, press } = (engine.voice ?? {}) as VoiceInput
+    const session = (wanted ?? started ?? isThere ?? heard ?? signOut ?? isHere ?? step ?? press)?.session
     if (typeof session !== 'string' || !SESSION_ID.test(session)) return { refused: SEAT_REFUSALS.session }
     const asker = { connection: who.connection, chat: session }
     here.note(who, session, { canLead: isHere?.canLead === true, canTell: isHere?.canTell === true })
     if (isHere) return answerHere(who, session, isHere)
+    if (press) return { stands: starting.stands(who.connection, press) }
     if (step) {
       if (!starting.told(who.connection, step)) return {}
       // That press is over, so a voice started later in this chat opens no phone's mic by it (incantation C197).
@@ -781,6 +793,8 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       // The chat never answered the press, so this voice is not its.
       const last = starting.now()
       if (last?.chat === session && last.step === 'silent') dropAsked(session)
+      // Nor do the steps of another chat's start stand over this voice.
+      if (last !== undefined && last.chat !== session) starting.over()
       askedBy = new Set([...startsAsked].filter(([, chat]) => chat === session).map(([id]) => id))
       startsAsked.clear()
       // The page that this chat opened on an earlier connection is still its own.
@@ -821,6 +835,15 @@ export function openVoiceBrowser({ opener, depsDir, ws, answered, failed, home, 
       if (holder?.connection === connection) hasLeft = true
       if (starting.left(connection)) startChanged()
       here.left(connection)
+    },
+    phonesGone(ids) {
+      const phone = starting.phone()
+      if (phone === undefined || !(ids === undefined || ids.includes(phone))) return
+      // This computer's mic may be open by that press, with no chat behind it yet: then it closes too.
+      const isHeld = starting.now()?.isOpen === true
+      dropAsked(starting.withdraw()!)
+      if (isHeld) void stopMic(home)
+      startChanged()
     },
     heardCount: () => lines.length,
     heardForJoined,

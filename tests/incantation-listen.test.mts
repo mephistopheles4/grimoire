@@ -13,7 +13,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
-import { ask, readChannel, say, sendProgress, waitLines } from '../skills/incantation/scripts/listen.mjs';
+import { chatOf, ask, readChannel, say, sendProgress, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { CLICK_BYTES } from '../skills/incantation/scripts/listener/channel.mjs';
 import { observeDir, oldTracePath, patchSettings, runDir, settingsPath, speakersPath, tracePath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
@@ -243,10 +243,10 @@ test('incantation C173: run/speakers says that the voice is starting until it is
 });
 
 // Holds incantation C41.
-test('the channel binds 127.0.0.1 only and listen.json holds no more than the port and token', async t => {
+test('the channel binds 127.0.0.1 only and listen.json holds no more than the port, the token and the process that listens', async t => {
   const { r } = await listening(t);
   const channel = readChannel(r.home);
-  assert.deepEqual(Object.keys(channel).sort(), ['port', 'token']);
+  assert.deepEqual(Object.keys(channel).sort(), ['pid', 'port', 'token']);
   const other = Object.values(networkInterfaces()).flat().find(a => a && !a.internal && a.family === 'IPv4');
   if (other) {
     const refused = await new Promise(res => {
@@ -1762,4 +1762,204 @@ test('GRIM-510 claim 6: while Smart Turn runs a finished turn goes 1200 ms after
     await still(1);
     assert.match(await wait(r.home), new RegExp(`^timing: wait ${wait_} stt \\d+$`, 'm'));
   }
+});
+
+// Holds incantation C203.
+test('a listener that a press started hands nothing over before the release, then all of it in order, each turn marked as said early', async t => {
+  const { r } = await listening(t, { press: true, engineOptions: { text: texts('run the tests', 'yes', 'wait', 'now the build') } });
+  const pending = wait(r.home);
+  await asked(r.home);
+  for (const n of [1, 2, 3]) {
+    r.turn();
+    await written(r, n);
+  }
+  assert.equal(await byNow(pending), 'pending', 'neither the words nor ready have gone out');
+  assert.equal(await cli(r.home, 'work-on'), 'held\n');
+  assert.equal(await byNow(pending), 'pending', 'and no other ask lets them out');
+  assert.equal(await cli(r.home, 'release'), 'released\n');
+  const out = await comes(pending, 'the held turns go');
+  assert.deepEqual(out.split('\n').filter((l: string) => /^(Heard|said early)/.test(l)), ['run the tests', 'yes', 'wait'].flatMap(text => ['said early: never a yes', `Heard: "${text}"`]));
+  assert.match(out, /^ready /m);
+  assert.equal(waitLines(out), out, 'a waiter prints every line of it');
+  r.turn();
+  const later = await wait(r.home);
+  assert.match(later, /^Heard: "now the build"$/m);
+  assert.doesNotMatch(later, /said early/);
+});
+
+// Holds incantation C203: the turn began before the release and its text came after it.
+test('a turn that was spoken before the release is marked, also when its text comes later', async t => {
+  let write!: (text: string) => void;
+  const { r } = await listening(t, { press: true, engineOptions: { text: () => new Promise(done => (write = done)) } });
+  r.turn();
+  await until(() => r.engine.calls === 1, 'the turn is being written out');
+  await cli(r.home, 'release');
+  assert.match(await wait(r.home), /^ready /m);
+  write('yes');
+  assert.match(await wait(r.home), /^said early: never a yes\nHeard: "yes"$/m);
+});
+
+// Holds incantation C204.
+test('a listener that holds its turns ends by itself on each closing phrase, and hands none of them on', async () => {
+  for (const phrase of ['Stop.', "That's all.", 'Goodbye!', "We're done."]) {
+    const r = rig({ press: true, engineOptions: { text: texts('run the tests', phrase) } });
+    const l = await r.start();
+    try {
+      const pending = wait(r.home);
+      await asked(r.home);
+      r.turn();
+      await written(r, 1);
+      r.turn();
+      assert.equal(await comes(l.done, `it ends at ${phrase}`), 'stopped');
+      assert.equal(await pending, 'stopped\n');
+      assert.ok(r.recorder.killed, 'its mic is closed');
+    } finally {
+      await l.stop();
+      r.cleanup();
+    }
+  }
+  const r = rig({ press: true, engineOptions: { text: 'stop' } });
+  const l = await r.start();
+  await cli(r.home, 'release');
+  assert.match(await wait(r.home), /^ready /m);
+  r.turn();
+  assert.match(await wait(r.home), /^Heard: "stop"$/m, 'once the skill is loaded the chat ends voice');
+  await l.stop();
+  r.cleanup();
+});
+
+// Holds incantation C205. The computer's sleep is a jump of both clocks with one beat after it.
+// Node's mocked Date would make up every beat of the night, so the date is moved apart from the timers.
+test('a laptop\'s sleep does not count toward the time with no wait, and 60 seconds awake do', async t => {
+  let date = Date.now();
+  t.mock.method(Date, 'now', () => date);
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const awake = (ms: number) => {
+    date += ms;
+    t.mock.timers.tick(ms);
+  };
+  const r = rig({ press: true, knobs: { parentPollMs: 500 } });
+  const l = await r.start();
+  t.after(async () => {
+    await l.stop();
+    r.cleanup();
+  });
+  const held = wait(r.home);
+  await asked(r.home);
+  awake(90_000);
+  assert.equal(await cli(r.home, 'ping'), 'alive\n', 'with a wait there it goes on');
+  await cli(r.home, 'release');
+  await held; // the ready line took the wait, and the time starts again
+  awake(59_000);
+  r.t += 8 * 3_600_000;
+  date += 8 * 3_600_000;
+  awake(500);
+  assert.ok(existsSync(join(runDir(r.home), 'status')), 'a night asleep is one beat');
+  assert.equal(await cli(r.home, 'ping'), 'alive\n');
+  awake(500);
+  assert.ok(!existsSync(join(runDir(r.home), 'status')), 'an end takes its status file away at once');
+  assert.equal(await comes(l.done, 'it ends'), 'ended');
+});
+
+// Holds incantation C206. The mod's limit comes first; this one is for a mod that is gone or that lost count.
+test('a listener that holds its turns for 330 seconds ends by itself, also with a wait there, and a released one goes on', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+  const starts = async () => {
+    const r = rig({ press: true, knobs: { parentPollMs: 500 } });
+    t.after(r.cleanup);
+    return { r, l: await r.start() };
+  };
+  const held = await starts();
+  const waiting = wait(held.r.home);
+  await asked(held.r.home);
+  const released = await starts();
+  await cli(released.r.home, 'release');
+  await wait(released.r.home);
+  const next = wait(released.r.home);
+  await asked(released.r.home);
+  t.mock.timers.tick(329_500);
+  assert.equal(await cli(held.r.home, 'ping'), 'alive\n');
+  t.mock.timers.tick(500);
+  assert.equal(await comes(held.l.done, 'it ends'), 'ended');
+  assert.ok(held.r.recorder.killed, 'its mic is closed');
+  await waiting;
+  assert.equal(await cli(released.r.home, 'ping'), 'alive\n');
+  await released.l.stop();
+  await next;
+});
+
+// Holds incantation C201.
+test('a listener that a press started ends when the chat\'s process does', async t => {
+  let isThere = true;
+  const { l } = await listening(t, { press: true, parentAlive: () => isThere });
+  isThere = false;
+  assert.equal(await comes(l.done, 'it ends'), 'ended');
+});
+
+// Holds incantation C202.
+test('a stop or a wait that a chat\'s mod sends never ends or hears a listener that another chat or app started', async t => {
+  const run = (word: string, home: string, args: string[], chat: string) => new Promise<string>(done =>
+    execFile(process.execPath, [LISTEN, word, ...args], { env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_PID: chat }, encoding: 'utf8', timeout: HANG_MS, windowsHide: true }, (_error, out) => done(out)));
+  const stop = (home: string, args: string[], chat: string) => run('stop', home, args, chat);
+  const at = async (chat?: number | null) => {
+    const { r } = await listening(t, { chat });
+    return r.home;
+  };
+  const [own, app, old, nameless] = [await at(4321), await at(null), await at(), await at(4321)];
+  assert.deepEqual(await Promise.all([stop(own, ['chat'], '1234'), stop(app, ['chat'], '1234')]), Array(2).fill('listener: another chat\'s\n'));
+  assert.deepEqual([await cli(own, 'ping'), await cli(app, 'ping')], ['alive\n', 'alive\n']);
+  assert.equal(await run('wait', own, ['chat'], '1234'), 'listener error ended\n', 'and leaves the place of the one that waits free');
+  assert.match(await run('wait', own, ['chat'], '4321'), /^ready /m);
+  // Where either side is not known the mic closes, and a stop with no `chat` ends any listener.
+  assert.deepEqual(await Promise.all([stop(own, ['chat'], '4321'), stop(app, [], '1234'), stop(old, ['chat'], '1234'), stop(nameless, ['chat'], '')]), Array(4).fill('listener stopped\n'));
+});
+
+// Holds incantation C202.
+test('a listener is its chat\'s by the process that Claude Code names, nobody\'s with no name, and no chat\'s when an app holds it', t => {
+  const before = process.env.CLAUDE_PID;
+  t.after(() => (before === undefined ? delete process.env.CLAUDE_PID : (process.env.CLAUDE_PID = before)));
+  process.env.CLAUDE_PID = '4321';
+  assert.deepEqual([chatOf(false), chatOf(true)], [4321, null]);
+  process.env.CLAUDE_PID = '';
+  assert.deepEqual([chatOf(false), chatOf(true)], [undefined, null]);
+});
+
+// Holds incantation C201.
+test('a start takes its place before it lists the mics', async t => {
+  let lists!: () => void;
+  const recorder = fakeRecorder();
+  const list = recorder.list;
+  recorder.list = () => new Promise(done => (lists = () => done(list())));
+  const first = rig({ recorder, press: true });
+  t.after(first.cleanup);
+  const starting = first.start();
+  await until(() => lists !== undefined, 'the first lists the mics');
+  const second = rig({ home: first.home });
+  await assert.rejects(second.start(), { reason: 'busy' });
+  assert.equal(second.recorder.listed, 0);
+  lists();
+  await (await starting).stop();
+});
+
+// Holds incantation C201.
+test('of two starts at one moment the later opens no mic, and a start that was killed blocks none', async () => {
+  let warm!: () => void;
+  const health = new Promise<boolean>(done => (warm = () => done(true)));
+  const first = rig({ engine: Object.assign(fakeEngine(), { health: () => health }) });
+  const second = rig({ home: first.home, press: true });
+  const starting = first.start();
+  const claim = join(runDir(first.home), 'claim');
+  await until(() => existsSync(claim), 'the first has its place');
+  await assert.rejects(second.start(), { reason: 'busy' });
+  assert.ok(existsSync(claim), 'and leaves the first its place');
+  assert.equal(second.recorder.spawned.length, 0);
+  warm();
+  const l = await starting;
+  assert.ok(!existsSync(claim), 'the place is free once it can be reached');
+  await assert.rejects(second.start(), { reason: 'busy' });
+  await l.stop();
+  writeFileSync(claim, '999999999');
+  const third = rig({ home: first.home });
+  await (await third.start()).stop();
+  first.cleanup();
 });

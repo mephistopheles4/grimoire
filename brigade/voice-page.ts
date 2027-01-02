@@ -19,9 +19,13 @@ import {
   SESSION_ID, dataPlace,
 // @ts-ignore TS5097: Node needs the extension.
 } from './roster.ts'
+import {
+  pressWay,
+// @ts-ignore TS5097: Node needs the extension.
+} from './press-rules.ts'
 import type { VoiceInput } from './start-run.ts'
 import {
-  keepPageKey, startLoaded, startLost, startTaken, startedInput,
+  bindPressed, endPressed, keepPageKey, openingOver, pressScript, pressStands, pressedRan, relayBound, startDropped, startLoaded, startLost, startOpening, startSettled, startTaken, startedInput,
 // @ts-ignore TS5097: Node needs the extension.
 } from './voice-relay.ts'
 
@@ -31,8 +35,9 @@ import {
 // types /incantation browser. The mod gives the page's one-time link to the app's own tool for the
 // Browser pane, and keeps it nowhere.
 //
-// A press on Start listening comes as a file that names one chat. That chat's mod then runs the
-// skill's own command, as if the owner had typed it. No lead tool reads any of this.
+// A press on Start listening comes as a file that names one chat, and the service keeps the press itself. That chat's mod takes
+// it there, asks what the owner's rules say, and opens the mic; then it runs the skill's own command, as if the owner had typed
+// it. No lead tool reads any of this.
 
 /** What the mod answers the owner, beside what it says of every page in a browser. */
 export const VOICE_SAYS = {
@@ -154,16 +159,51 @@ export async function isPageThere($: EngineInterface): Promise<boolean | undefin
 /** The time of the last request that was taken. */
 let taken = 0
 
-/** While no listener runs: a press on Start listening for the chat that this window holds now runs the skill's command, once (incantation C177). */
+const SKILL = 'grimoire:incantation'
+/** What the skill is told when the mod has opened the mic already. */
+const PRESSED = 'pressed'
+
+// Runs the skill's starter (press.mjs) in the chat's own folder. Answers its one line.
+async function runPress($: EngineInterface, word: 'check' | 'start', timeoutMs: number): Promise<string> {
+  const ran = await $.process.run(['node', pressScript(String($.plugin.root)), word], { env: await $.process.hookEnv(), timeoutMs })
+  return ran.stdout.trim()
+}
+
+// Opens the mic for a press that the rules let through, and then has the chat read the skill (incantation C201).
+async function openMic($: EngineInterface, press: { at: number; session: string }): Promise<void> {
+  startOpening($, press)
+  const checked = await runPress($, 'check', 15_000).catch(() => '')
+  if (checked !== 'ok') return startLost($, /^guard [a-z]+$/.test(checked) ? checked.replace(' ', '-') : undefined)
+  if ((await pressStands($, press)) !== true) return startDropped()
+  if (relayBound()) return startSettled($)
+  const started = await runPress($, 'start', 45_000).catch(() => '')
+  if (started !== 'listening') return startLost($, /^listener error ([a-z]+)$/.exec(started)?.[1])
+  await bindPressed($, press)
+  // Taken back while the mic opened.
+  if ((await pressStands($, press)) !== true) return endPressed($)
+  // Not waited for: behind a busy turn it takes minutes, and the band has to show the open mic meanwhile.
+  void $.command.run({ command: SKILL, args: PRESSED }).then(({ text }) => pressedRan($, text), () => endPressed($)).catch(() => undefined)
+}
+
+/** While no listener runs: a press on Start listening for the chat that this window holds now starts voice here, once (incantation C177). */
 export async function takeStart($: EngineInterface, home: string, now: number): Promise<void> {
   const asked = parseStart(await $.fs.read(startFile(home)).then(String, () => ''), now)
   if (asked === null || asked.stamp === taken || asked.chat !== (await $.session.id())) return
   taken = asked.stamp
-  startTaken($, { at: asked.stamp, session: asked.chat })
-  await $.command.run({ command: 'grimoire:incantation' }).catch(problem => {
+  const press = { at: asked.stamp, session: asked.chat }
+  // The file is only the bell: a press that the service does not hand out starts nothing.
+  const stands = await pressStands($, press, true)
+  if (stands !== true && stands !== 'older') return
+  // An older service could not take a press back, so the chat starts voice its own way.
+  const way = stands === 'older' ? 'chat' : await pressWay($)
+  if (way === 'press') return openMic($, press).finally(() => openingOver($))
+  startTaken($, press)
+  if (way === 'deny') return startLost($, 'rule')
+  const { text } = await $.command.run({ command: SKILL }).catch(problem => {
     startLost($)
     throw problem
   })
+  if (text) return startLost($)
   startLoaded($)
 }
 
@@ -212,6 +252,11 @@ export function registerVoicePage(on: On): void {
       return next(e)
     }
     const asked = voicePageCommand(e.args)
-    return asked === undefined ? next(e) : { text: await reply($, asked, e.origin) }
+    if (asked !== undefined) return { text: await reply($, asked, e.origin) }
+    const ran = await next(e)
+    // Also for a command that waited over a reload, whose `openMic` is gone.
+    if (e.args === PRESSED) await pressedRan($, ran?.text)
+    else if (e.origin?.kind === 'plugin' && !ran?.text) startLoaded($)
+    return ran
   }).catch(($, e, next) => (voicePageCommand(e.args) === undefined ? next(e) : { text: VOICE_SAYS.failed }))
 }
