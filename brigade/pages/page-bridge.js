@@ -827,7 +827,7 @@
       state.connected = false;
       var lostSubmits = Object.keys(state.submitPending);
       if (lostSubmits.length > 0) {
-        setBarNotice('Disconnected before submission was acknowledged.');
+        setBarNotice(NO_ANSWER);
         for (var si = 0; si < lostSubmits.length; si++) {
           var subKey = lostSubmits[si];
           var subEntry = state.submitPending[subKey];
@@ -931,6 +931,8 @@
   var MAX_IN_CHAT_PX = 640;
   /* How long a card with an id waits for the opening's result, which may say that the page is in the browser. */
   var OPENING_WAIT_MS = 1000;
+  var NO_ANSWER = 'This send got no answer. NEXT: Look in the chat. If it is not there, send it again.';
+  var HELD_SEND = 'The app did not let this send through. NEXT: Send it again, and allow it if the app asks.';
   /* For a change that came to the service after the page had moved, and after a newer change in the card that has it. */
   var NO_DRAFT = 'The app could not keep what you did here. NEXT: Send it before you leave this card.';
   var NOT_EMPTIED = 'The app may still have what you did here. NEXT: ';
@@ -1080,7 +1082,7 @@
       try {
         mounts[skill](payload.data, payload.extra || {});
       } catch (err) {
-        setBarNotice('View error: ' + String(err && err.message || err));
+        setBarNotice('View error: ' + String(err && err.message || err) + '. NEXT: Tell the agent in the chat what this line says, so that it can open the page again.');
       }
     }
     if (state.savedState !== null && state.savedState !== undefined) {
@@ -1604,7 +1606,7 @@
         state.submitPending[submitId] = { resolve: resolve };
         if (!sendWs({ type: 'submit', id: submitId, text: txt, payload: payload })) {
           delete state.submitPending[submitId];
-          setBarNotice('Not connected to the Brigade service yet.');
+          setBarNotice('Not connected to the Brigade service yet. NEXT: Send it again when this bar says Live. If it does not, ask in the chat to open the page again.');
           resolve(false);
         }
       });
@@ -1627,10 +1629,11 @@
         }
         return false;
       }
-      if (res && (res.refused || res.ok === false)) {
-        sayRefused(res.refused || res.error || 'Submission refused.');
+      if (res && res.refused) {
+        sayRefused(isHeldByApp(res.refused) ? HELD_SEND : res.refused);
         return false;
       }
+      if (res && res.ok === false) return sayOfSend(res);
       if (res && res.wakeText) {
         return sendToChat(res.wakeText).then(function (taken) {
           if (!taken) return sayOfSend({ ok: false, error: res.ifRefused.error, next: res.ifRefused.next, isKept: true });
@@ -1643,7 +1646,7 @@
       if (state.isLed) stopHolding();
       return saySent(mark);
     }, function () {
-      setBarNotice('Failed to send.');
+      setBarNotice(NO_ANSWER);
       return false;
     });
   }
@@ -1753,7 +1756,7 @@
             endAsGone(isKept);
           });
         }
-        else sayRefused(res.refused || res.error);
+        else sayRefused(res.refused || res.error + ' NEXT: ' + res.next);
       }
     }, function () {
       if (stays(presses, false)) setBarNotice(NOT_OPENED);

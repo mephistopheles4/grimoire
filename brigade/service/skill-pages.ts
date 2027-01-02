@@ -1443,7 +1443,7 @@ export function openSkillPages(options: SkillPagesOptions) {
               url,
               openedByHost: false,
               error: 'Could not open the skill page in a browser.',
-              next: 'Open the link manually or try Open in browser again.',
+              next: 'Press Open in browser again, or ask in the chat for the link of the page.',
             }
           }
         }

@@ -1182,7 +1182,7 @@ test('Open in browser says so when the browser does not start, with the link, an
   const said = (await pane({ op: 'popout', pageId, state: { sel: 'kept' } })).structuredContent;
   assert.deepEqual(said, {
     ok: false, poppedOut: true, url: openedUrls[0], openedByHost: false,
-    error: 'Could not open the skill page in a browser.', next: 'Open the link manually or try Open in browser again.',
+    error: 'Could not open the skill page in a browser.', next: 'Press Open in browser again, or ask in the chat for the link of the page.',
   });
   assert.deepEqual((await signIn(openedUrls[0]!)).hello.savedState, { sel: 'kept' });
 });

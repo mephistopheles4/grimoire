@@ -554,7 +554,7 @@ test('in a Claude chat whose app keeps no draft the page says so, and a send tha
   assert.equal(card.notice(), 'The app could not keep what you did here. NEXT: Send it before you leave this card.');
   assert.equal(card.keptWhere(), '', 'it says that something is stored');
   assert.equal(await card.send(), false);
-  assert.equal(card.notice(), HELD.refused);
+  assert.equal(card.notice(), 'The app did not let this send through. NEXT: Send it again, and allow it if the app asks.');
   assert.equal(card.isPaused(), false);
   answer = undefined;
   assert.equal(await card.send(), true);
@@ -562,7 +562,7 @@ test('in a Claude chat whose app keeps no draft the page says so, and a send tha
 });
 
 /** What the service says when the browser did not start. The page is in the browser for it all the same. */
-const NOT_STARTED = { ok: false, poppedOut: true, url: 'http://127.0.0.1:1/p/page-1', openedByHost: false, error: 'Could not open the skill page in a browser.', next: 'Open the link manually or try Open in browser again.' };
+const NOT_STARTED = { ok: false, poppedOut: true, url: 'http://127.0.0.1:1/p/page-1', openedByHost: false, error: 'Could not open the skill page in a browser.', next: 'Press Open in browser again, or ask in the chat for the link of the page.' };
 const OPENED = { ok: true, poppedOut: true, openedByHost: true };
 const LEAVING = 'Opening in your browser. This page takes no changes until then. NEXT: Allow it if the app asks.';
 const NOT_OPENED = 'Could not open in browser. NEXT: Ask in the chat to open the page there.';
@@ -635,7 +635,7 @@ for (const isClaude of [true, false]) {
     const card = await cardThatLeaves(isClaude);
     await card.leave();
     await card.answer(0, NOT_STARTED);
-    assert.equal(card.notice(), NOT_STARTED.error);
+    assert.equal(card.notice(), wordsOf(NOT_STARTED));
     assert.equal(card.isPaused(), false);
     await card.change(MINE);
     assert.deepEqual((await card.leave()).state, MINE, 'what was done since the browser did not start goes along');
@@ -860,6 +860,7 @@ test('in a browser the icon asks once for a copy in the default browser, says wh
 const saidAs = (key: 'chatRefused' | 'chatWaits') => ({ error: SKILL_PAGE_REFUSALS[key], next: SKILL_PAGE_REFUSAL_NEXTS[key] });
 const wordsOf = ({ error, next }: { error: string; next: string }) => `${error} NEXT: ${next}`;
 const SENT = 'Sent to chat.';
+const NO_ANSWER = 'This send got no answer. NEXT: Look in the chat. If it is not there, send it again.';
 /** How the service answers a send that the card is to put in the chat, and what it says once the app took it. */
 const TO_CHAT = { ok: true, wakeText: 'What the person sent', submission: 7, ifRefused: saidAs('chatRefused') };
 /** The app refuses a message with an answer that says so, or with an error. */
@@ -896,8 +897,9 @@ test('in the app a page says that its send is in the chat only when it was taken
     ...APP_SAYS_NO.map(no => [TO_CHAT, no, wordsOf(saidAs('chatRefused')), true] as const),
     // The agent already waited for it, so nothing goes to the chat.
     [{ ok: true }, undefined, SENT, false],
-    [{ ok: false, error: 'These answers are of another draft.', next: 'Ask for the page again.' }, undefined, 'These answers are of another draft.', false],
+    [{ ok: false, error: 'These answers are of another draft.', next: 'Ask for the page again.' }, undefined, 'These answers are of another draft. NEXT: Ask for the page again.', false],
     [{ refused: 'Refused: Not now. NEXT: Press again.' }, undefined, 'Refused: Not now. NEXT: Press again.', false],
+    [{ error: { code: -32000, message: 'Timed out' } }, undefined, NO_ANSWER, false],
   ] as const) {
     const card = await openSender({ answer });
     card.app.takes = () => taken;
@@ -910,14 +912,17 @@ test('in the app a page says that its send is in the chat only when it was taken
     card.app.release();
     assert.equal(await sent, words === SENT);
     await settle();
-    // GRIM-896: the page leaves out the next step that the service gives with this one.
-    if ('next' in answer) assert.ok(card.notice().startsWith(words), card.notice());
-    else assert.equal(card.notice(), words);
+    assert.equal(card.notice(), words);
     assert.equal(card.isKept(), isKept, 'whether the page may offer its own copy');
     const [asked] = card.asked('submit');
     assert.deepEqual([asked!.pageId, asked!.view, asked!.text], [PAGE.pageId, 'view-1', 'What I chose']);
     assert.deepEqual(card.asked('sent').map(({ pageId, view, submission }) => ({ pageId, view, submission })), isForChat && words === SENT ? [{ pageId: PAGE.pageId, view: 'view-1', submission: TO_CHAT.submission }] : []);
   }
+});
+
+test('a page that could not be drawn says why, and what to do', async () => {
+  const card = await openCard(() => undefined, {}, { __skillMounts: { [PAGE.skill]: () => { throw new Error('no such step'); } } });
+  assert.equal(card.notice(), 'View error: no such step. NEXT: Tell the agent in the chat what this line says, so that it can open the page again.');
 });
 
 // Holds page-link C34.
@@ -1053,7 +1058,7 @@ test('in a browser a page says what became of each of its sends, and why one was
   };
   tab.sockets[0].readyState = 0;
   assert.equal(await pageLink.send('too early'), false);
-  assert.equal(tab.notice(), 'Not connected to the Brigade service yet.');
+  assert.equal(tab.notice(), 'Not connected to the Brigade service yet. NEXT: Send it again when this bar says Live. If it does not, ask in the chat to open the page again.');
   tab.sockets[0].readyState = 1;
   await tab.takePage();
   for (const [answer, words, isKept] of [
@@ -1075,7 +1080,7 @@ test('in a browser a page says what became of each of its sends, and why one was
   const lost = await send('lost');
   await tab.drop(1006);
   assert.equal(await lost.done, false);
-  assert.equal(tab.notice(), 'Disconnected before submission was acknowledged.');
+  assert.equal(tab.notice(), NO_ANSWER);
 });
 
 // Holds page-link C9, page-link C24, page-link C25.
