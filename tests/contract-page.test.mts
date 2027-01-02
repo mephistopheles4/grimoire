@@ -663,6 +663,27 @@ test('the answers follow the page from copy to copy, and a Reset in one holds in
   assert.deepEqual([second.answers(), second.saved()], [[], null], 'a Reset in one copy left the answers in the other');
 });
 
+// Holds page-link C46.
+test('a new draft of the same contract comes into the open page with the answers that still fit it', () => {
+  const saves: any[] = [];
+  const page = loadPage({ pageLink: { on: true, surface: 'mcp-app', saveState: (saved: unknown) => void saves.push(structuredClone(saved)) } });
+  page.click(page.key('blank:job'));
+  page.fire(page.key('opt:job-b'), 'change');
+  const { D } = page;
+  const answers = () => Array.from(page.host.getState().answers, ([id, one]) => [id, one.option]);
+  const redraft = (title: string, from: string, to: string, change = (_: any) => {}) => {
+    const draft = { ...structuredClone(D.draft), title, previous: { type: D.draft.type, name: D.draft.name, hash: from } };
+    change(draft.questions.flatMap((one: any) => one.options ?? []).find((one: any) => one.id === 'job-b'));
+    page.host.onReload({ data: { ...D, draft, hashes: { ...D.hashes, draft: to } } });
+  };
+  redraft('Revised', D.hashes.draft, 'c'.repeat(64));
+  assert.match(page.text(), /Revised/);
+  assert.deepEqual(answers(), [['job', 'job-b']]);
+  redraft('Reworded', 'c'.repeat(64), 'd'.repeat(64), option => { option.fields.does = 'something else'; });
+  assert.match(page.text(), /Reworded/);
+  assert.deepEqual(answers(), [], 'the option that was picked says something else now');
+});
+
 // Holds page-link C44.
 test('in a Claude chat the next opening shows the answers that a send brought along, and Reset says that the card forgets them', () => {
   const saves: unknown[][] = [];

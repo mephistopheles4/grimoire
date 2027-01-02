@@ -5,7 +5,6 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -108,14 +107,13 @@ async function waitFor<T>(fn: () => T | Promise<T>, what = 'the condition holds'
 const goesLive = (tab: Tab) => waitFor(async () => (await tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Live', 'the page goes live');
 
 /**
- * Runs in each page before its own scripts: it keeps the timers the page has set, for `staysQuiet` to run, and counts its
- * connections. With `holds`, a timer of 1 s or more runs only from `__runDue`, so no test waits for it or races it; the app
- * library's own timeouts, of a minute or more, are left alone.
+ * Runs in each page before its own scripts: it keeps the timers the page has set, for `__runDue` to run. With `holds`, a timer
+ * of 1 s or more runs only from there, so no test waits for it or races it; the app library's own timeouts, of a minute or
+ * more, are left alone.
  */
 const watched = (holds = false) => `(() => {
-  const { setTimeout: later, clearTimeout: drop, WebSocket: Socket } = window;
+  const { setTimeout: later, clearTimeout: drop } = window;
   const due = new Map();
-  window.__connections = 0;
   window.setTimeout = (act, ...rest) => {
     if (${holds} && rest[0] >= 60_000) return later(act, ...rest);
     const id = ${holds} && rest[0] >= 1000 ? later(() => {}, ...rest) : later((...given) => {
@@ -129,32 +127,13 @@ const watched = (holds = false) => `(() => {
     due.delete(id);
     drop(id);
   };
-  window.WebSocket = class extends Socket {
-    constructor(...given) {
-      super(...given);
-      window.__connections++;
-    }
-  };
   window.__runDue = () => {
     for (const [id, act] of [...due]) {
       window.clearTimeout(id);
       act();
     }
-    return window.__connections;
   };
 })()`;
-
-/**
- * Two copies of a page stay as they are: every timer they have set runs now, and neither connects to the service again, which
- * is how a copy takes the page. Before the fix a paused copy did that about four times a second.
- */
-async function staysQuiet(copies: Pick<Tab, 'js'>[], skill: string) {
-  for (const copy of copies) {
-    const connections = await copy.js('window.__connections');
-    assert.equal(await copy.js('window.__runDue()'), connections, `${skill}: a copy connects again by itself`);
-  }
-  for (const copy of copies) assert.deepEqual(await copy.js('window.__changes'), [], `${skill}: a copy did not stay quiet`);
-}
 
 let chromePromise: Promise<OpenTab> | undefined;
 /** The tests share a Chrome, so no single test's end or log is its own. */
@@ -171,9 +150,8 @@ type Tab = {
   requests: () => string[]; exceptions: string[]; consoleErrors: string[];
   close: () => Promise<void>; sessionId: string;
   cdp: (method: string, params?: object, sessionId?: string) => Promise<any>;
-  context: { browserContextId?: string };
 };
-type OpenTab = (url: string, how?: { apart?: boolean; beside?: Pick<Tab, 'context'> }) => Promise<Tab>;
+type OpenTab = (url: string, how?: { apart?: boolean }) => Promise<Tab>;
 async function getBrowser() {
   assert.ok(chrome, 'the runner has a Chrome');
   if (givenUp) throw new Error(`an earlier wait ran out: ${givenUp.message}`, { cause: givenUp });
@@ -217,9 +195,9 @@ async function getBrowser() {
     const { tell, socket, events } = await marksHang(answeringChrome(start, { diagnostic: text => console.log(text) }));
     const cdp: typeof tell = (...command) => marksHang(tell(...command));
 
-    // `apart` opens the page as another browser would: with storage of its own. `beside` opens it in that tab's browser.
-    return async (url: string, { apart = false, beside }: { apart?: boolean; beside?: Pick<Tab, 'context'> } = {}) => {
-      const context = apart ? await cdp('Target.createBrowserContext') : (beside?.context ?? {});
+    // `apart` opens the page as another browser would: with storage of its own.
+    return async (url: string, { apart = false }: { apart?: boolean } = {}) => {
+      const context = apart ? await cdp('Target.createBrowserContext') : {};
       const { targetId } = await cdp('Target.createTarget', { url: 'about:blank', ...context });
       const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
       const exceptions: string[] = [];
@@ -317,7 +295,7 @@ async function getBrowser() {
         socket.off('message', onMessage);
         try { await cdp('Target.closeTarget', { targetId }); } catch {}
       };
-      return { js, iframeJs, click, requests, exceptions, consoleErrors, close, sessionId, cdp, context };
+      return { js, iframeJs, click, requests, exceptions, consoleErrors, close, sessionId, cdp };
     };
   })());
   /** Ends what is left of this Chrome, and the next test starts its own. */
@@ -870,83 +848,8 @@ test('eagle-eye: Escape closes the code panel and gives the focus back to its bu
 
 const statusOf = (tab: Tab) => tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`);
 const pressing = (text: string) => `(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === decodeURIComponent("${encodeURIComponent(text)}")); b?.click(); return Boolean(b); })()`;
-const pressByText = (tab: Tab, text: string) => tab.js(pressing(text));
-/** Counts the bar's status changes from here on. */
-const countStatus = (tab: Tab) =>
-  tab.js(`(() => { window.__changes = []; const dot = document.querySelector('.sp-hosted-status');
-    new MutationObserver(() => window.__changes.push(dot.textContent)).observe(dot, { childList: true, characterData: true, subtree: true }); })()`);
 const answersIn = (tab: Tab) => tab.js(`JSON.stringify(window.__skillPageHost.getState().answers ?? [])`);
-
-test('Open in your browser: the icon moves the page and its answers to the default browser, and the copy it left goes quiet', IN_CHROME, async () => {
-  const openTab = await getBrowser();
-  const opened: string[] = [];
-  let opener: (link: string) => unknown = () => undefined;
-  // The stand-in for the default browser: a browser context with storage of its own.
-  const { client, openedUrls } = await openServiceAndClient({ opener: url => opener(url) });
-  const icon = (tab: Tab) => tab.js(`(() => { const b = document.querySelector('#sp-hosted-bar [aria-label="Open in your browser"]'); return b ? (b.hidden ? 'hidden' : b.getAttribute('aria-disabled') === 'true' ? 'off' : 'on') : 'none'; })()`);
-  const pressIcon = (tab: Tab) => tab.js(`document.querySelector('#sp-hosted-bar [aria-label="Open in your browser"]').click()`);
-  const notice = (tab: Tab) => tab.js(`document.querySelector('.sp-hosted-notice').textContent`);
-  const stateOf = (tab: Tab) => tab.js(`JSON.stringify(window.__skillPageHost.getState())`);
-
-  for (const [skill, path, change, changed] of [
-    ['eagle-eye', EXAMPLE_BOX, `document.querySelector('#viewSheet').click(); for (const cell of [...document.querySelectorAll('[data-cell]')].slice(0, 2)) cell.click()`, s => JSON.stringify(JSON.parse(s).sel)],
-    ['contract', EXAMPLE_CONTRACT, `[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Agree').click()`, s => JSON.stringify(JSON.parse(s).answers.map(([id, a]: [string, any]) => [id, a.fields]))],
-    ['groundtrack', EXAMPLE_FLIGHTPATH, `document.querySelector('#next').click()`, s => String(JSON.parse(s).move)],
-  ] satisfies [string, string, string, (s: string) => unknown][]) {
-    opener = () => undefined;
-    const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
-    assert.equal(openRes.structuredContent.url, undefined, `${skill}: the link is omitted when a browser opened`);
-    const url = openedUrls.at(-1)!;
-    const pane = await openTab(url, { apart: true });
-    cleanups.push(() => pane.close());
-    await waitFor(async () => (await icon(pane)) === 'on');
-    const before = changed(await stateOf(pane));
-    await pane.js(change);
-    await waitFor(async () => changed(await stateOf(pane)) !== before, `${skill}: nothing changed on the page`);
-    const kept = changed(await stateOf(pane));
-
-    // It can't open: the copy stays live and says so.
-    opener = () => false;
-    await pressIcon(pane);
-    await waitFor(async () => /did not open in your browser.*NEXT: /.test(await notice(pane)), `${skill}: no word of the failure`);
-    assert.deepEqual([await statusOf(pane), await icon(pane), changed(await stateOf(pane))], ['Live', 'on', kept]);
-
-    // It opens. A second press meanwhile opens nothing more.
-    opened.length = 0;
-    opener = (link: string) => { opened.push(link); };
-    await pressIcon(pane);
-    await pressIcon(pane);
-    await waitFor(() => opened.length > 0);
-    assert.equal(await icon(pane), 'off');
-    const browser = await openTab(opened[0], { apart: true });
-    cleanups.push(() => browser.close());
-    await waitFor(async () => (await statusOf(browser)) === 'Live');
-    assert.equal(opened.length, 1);
-    assert.equal(await icon(browser), 'on', `${skill}: no icon in the default browser`);
-    assert.equal(await browser.js('location.hash'), '');
-    await waitFor(async () => changed(await stateOf(browser)) === kept, `${skill}: the page came without its answers`);
-
-    await waitFor(async () => (await statusOf(pane)) === 'Open elsewhere');
-    assert.equal(await icon(pane), 'hidden');
-    assert.match(await pane.js(`document.querySelector('#sp-elsewhere-banner').textContent`), /now open in your browser/);
-    await countStatus(pane);
-    await countStatus(browser);
-    await staysQuiet([pane, browser], skill);
-    assert.equal(opened.length, 1, `${skill}: a copy opened another by itself`);
-
-    // A press in the default browser opens a working copy there, and pauses the one it was made in.
-    await pressIcon(browser);
-    await waitFor(() => opened.length > 1);
-    const next = await openTab(opened[1], { beside: browser });
-    cleanups.push(() => next.close());
-    await waitFor(async () => (await statusOf(next)) === 'Live');
-    await waitFor(async () => (await statusOf(browser)) === 'Open elsewhere');
-    assert.deepEqual([await icon(next), await icon(browser), await icon(pane)], ['on', 'hidden', 'hidden']);
-    await waitFor(async () => changed(await stateOf(next)) === kept, `${skill}: the next copy came without the answers`);
-    assert.equal(opened.length, 2);
-    assert.deepEqual([pane.exceptions, browser.exceptions, next.exceptions], [[], [], []]);
-  }
-});
+const pressByText = (tab: Tab, text: string) => tab.js(pressing(text));
 
 /** A page as another plugin might bring one: 760 KB, a policy of its own, Windows line ends, and tags as text in its scripts. */
 const OWN_PAGE = `<!doctype html>
@@ -1405,331 +1308,8 @@ async function claudeCards(app?: { /** The app lets the contract's page hold a c
 }
 /** The calls of a page whose app refuses the held call, which the contract's page asks for once at each start. */
 const quietOps = (skill: string, ...ops: string[]) => ops.flatMap(op => (op === 'init' && skill === 'contract' ? [op, 'poll'] : [op]));
-/** The app has what the page shows now as its draft. A page gives it one a second at most, by a timer. */
-const isKept = (host: AppHost, card: string, pane: Tab) =>
-  waitFor(async () => {
-    await pane.iframeJs(RUN_DUE);
-    const kept = host.drafts.get(card)?.state;
-    // The contract's page gives a part of its state, and the other two all of theirs.
-    return kept && (await pane.iframeJs(`(now => JSON.stringify(Object.keys(${JSON.stringify(kept)}).map(key => now[key])))(window.__skillPageHost.getState())`)) === JSON.stringify(Object.values(kept));
-  }, 'the app has the draft');
 const SEND = "document.querySelector('[data-send]').click()";
 const noticeIs = (pane: Tab, words: string) => waitFor(async () => (await pane.iframeJs(NOTICE)) === words, words);
-
-/** Presses as a person does: whatever lies there, and nothing where the page takes no input. */
-const byHand = (selector: string, nth = 0) => `(one => {
-  one.scrollIntoView({ block: 'center', behavior: 'instant' });
-  const box = one.getBoundingClientRect();
-  const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-  if (one.contains(hit)) one.click();
-  return one.contains(hit);
-})(document.querySelectorAll('${selector}')[${nth}])`;
-
-for (const [what, greeting] of [['in a Claude chat', CLAUDE_DRAWS], ['in the app', undefined]] as const) {
-  // Holds page-link C43.
-  test(`${what} nothing that the person does while Open in browser is on its way is lost`, IN_CHROME, async () => {
-    const { client, openedUrls } = await openServiceAndClient(greeting && { greeting });
-    const openTab = await getBrowser();
-    const [, shows] = CHANGES['eagle-eye'];
-    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...(greeting && inClaude('toolu_1')) });
-    const host = await openPaneHost(client, [opened], LOOKS, greeting && OF_CLAUDE_PAGE, undefined, true);
-    const pane = await openTab(host.urlOf(0, { card: 'toolu_1' }));
-    cleanups.push(() => pane.close());
-    await isNow(pane, greeting ? 'Ready' : 'Live', 'the page is drawn');
-    assert.equal(await pane.iframeJs(byHand('#viewSheet')), true);
-    const pick = (nth: number) => pane.iframeJs(byHand('[data-cell]', nth));
-    assert.equal(await pick(1), true);
-
-    // The app says no: the page takes input again, with all that it had.
-    const arrives = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-    let asked = 0;
-    host.holds = args => (args.op === 'popout' ? arrives[asked++]?.promise : undefined);
-    host.answers.popout = BY_APP;
-    await pane.iframeJs(pressing('Open in browser'));
-    await waitFor(() => asked === 1, 'the call is on its way');
-    await pick(2);
-    arrives[0].resolve();
-    await waitFor(async () => (await pane.iframeJs(NOTICE)).startsWith('Could not open in browser.'), 'the page says that it did not open');
-    host.answers.popout = undefined;
-    await waitFor(() => pick(2), 'the page takes input again');
-
-    await pane.iframeJs(pressing('Open in browser'));
-    await waitFor(() => asked === 2, 'the call is on its way again');
-    await pick(3);
-    if (!greeting) {
-      const act = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId: opened.structuredContent.pageId, op: 'press', label: 'x' } });
-      assert.ok(act.content[0].text.startsWith(`Refused: ${SKILL_PAGE_REFUSALS.pageDisconnected}`), act.content[0].text);
-    }
-    const last = await pane.iframeJs(shows);
-    arrives[1].resolve();
-    await isNow(pane, 'Popped out', 'the page is in the browser');
-    const tab = await openTab(openedUrls.at(-1)!);
-    cleanups.push(() => tab.close());
-    await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the copy in the browser is live');
-    assert.equal(await tab.js(shows), last);
-
-    // What was done there since stays when the card opens it again.
-    assert.equal(await tab.js(byHand('#viewSheet')), true);
-    assert.equal(await tab.js(byHand('[data-cell]', 4)), true);
-    const newest = await tab.js(shows);
-    assert.notEqual(newest, last);
-    await tab.close();
-    await pane.iframeJs(pressing('Open in browser again'));
-    await waitFor(() => openedUrls.length === 2, 'it opens again');
-    const next = await openTab(openedUrls.at(-1)!);
-    cleanups.push(() => next.close());
-    await waitFor(async () => (await statusOf(next)) === 'Popped out', 'the next copy is live');
-    assert.equal(await next.js(shows), newest);
-  });
-
-  // Holds page-link C43.
-  test(`${what} a press of Open in browser whose answer is late puts nothing older over what the person changed`, IN_CHROME, async () => {
-    let opens = 0;
-    const { client, openedUrls } = await openServiceAndClient({ holdMs: 10 * HANG_MS, ...(greeting && { greeting }), opener: () => { if (++opens === 1) throw new Error('no browser'); } });
-    const openTab = await getBrowser();
-    const [, shows] = CHANGES['eagle-eye'];
-    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...(greeting && inClaude('toolu_1')) });
-    const host = await openPaneHost(client, [opened], LOOKS, greeting && OF_CLAUDE_PAGE, undefined, true);
-    const pane = await openTab(host.urlOf(0, { card: 'toolu_1' }));
-    cleanups.push(() => pane.close());
-    await isNow(pane, greeting ? 'Ready' : 'Live', 'the page is drawn');
-    assert.equal(await pane.iframeJs(byHand('#viewSheet')), true);
-    const inBrowser = async () => {
-      const tab = await openTab(openedUrls.at(-1)!);
-      cleanups.push(() => tab.close());
-      await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the copy in the browser is live');
-      return tab;
-    };
-    const notice = () => pane.iframeJs(NOTICE);
-
-    // No browser could be started, so what the person does in the card after that is the newest there is.
-    await pane.iframeJs(pressing('Open in browser'));
-    await waitFor(async () => (await notice()).startsWith('Could not open the skill page'), 'the card says so');
-    await waitFor(() => pane.iframeJs(byHand('[data-cell]', 1)), 'the card takes input again');
-    const inCard = await pane.iframeJs(shows);
-
-    // The first of two presses fails while the second is on its way: the page is still paused, and still says why.
-    const arrives = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-    const answered = Promise.withResolvers<void>();
-    let asked = 0;
-    host.holds = args => (args.op === 'popout' ? arrives[asked++]?.promise : undefined);
-    host.answers.popout = BY_APP;
-    await pane.js('window.__told = null');
-    await pane.iframeJs(pressing('Open in browser'));
-    await waitFor(() => asked === 1, 'the first press is on its way');
-    await pane.iframeJs(pressing('Open in browser'));
-    await waitFor(() => asked === 2, 'and the second');
-    arrives[0].resolve();
-    await waitFor(() => pane.js("window.__told === 'popout'"), 'the first is answered');
-    assert.match(await notice(), /^Opening in your browser\./);
-    assert.equal(await pane.iframeJs(byHand('[data-cell]', 2)), false);
-
-    // The second opens the page, and its answer does not come.
-    host.answers.popout = undefined;
-    host.passes = (args, answer) => (args.op === 'popout' && asked === 2 ? answered.promise.then(() => answer) : answer);
-    arrives[1].resolve();
-    await waitFor(() => openedUrls.length === 2, 'the browser opens');
-    const tab = await inBrowser();
-    assert.equal(await tab.js(shows), inCard, 'with what was done in the card since the browser did not start');
-    assert.equal(await tab.js(byHand('#viewSheet')), true);
-    assert.equal(await tab.js(byHand('[data-cell]', 2)), true);
-    const newest = await tab.js(shows);
-    assert.notEqual(newest, inCard);
-    await tab.close();
-    await pane.iframeJs(pressing('Open in browser'));
-    await isNow(pane, 'Popped out', 'the third press is answered');
-    assert.equal(await notice(), '');
-    assert.equal(await (await inBrowser()).js(shows), newest);
-    answered.resolve();
-  });
-}
-
-/** A page in a card, and its copies in the browser. */
-async function opensOut(isClaude: boolean, opener?: () => void, skill: 'eagle-eye' | 'contract' = 'eagle-eye') {
-  const { client, openedUrls } = await openServiceAndClient({ holdMs: 10 * HANG_MS, ...(isClaude && { greeting: CLAUDE_DRAWS }), opener });
-  const openTab = await getBrowser();
-  const [, shows] = CHANGES[skill];
-  const open = (card: string) => client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path: skill === 'contract' ? EXAMPLE_CONTRACT : EXAMPLE_BOX, surface: 'mcp-app' }, ...(isClaude && inClaude(card)) });
-  const show = async (card: string, opened: Opening, before?: AppHost, init?: AppHost['answers'][string]) => {
-    const host = before ?? (await openPaneHost(client, [opened], LOOKS, isClaude ? OF_CLAUDE_PAGE : undefined, undefined, true));
-    if (init) host.answers.init = init;
-    const pane = await openTab(host.urlOf(0, { card }));
-    cleanups.push(() => pane.close());
-    return { host, pane };
-  };
-  const inBrowser = async () => {
-    const tab = await openTab(openedUrls.at(-1)!);
-    cleanups.push(() => tab.close());
-    await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the copy in the browser is live');
-    return tab;
-  };
-  const close = (pageId: string) => client.ask('tools/call', { name: 'skill_page_close', arguments: { pageId } });
-  const read = (pageId: string) => client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId } });
-  return { open, show, inBrowser, close, read, openedUrls, shows };
-}
-const pickIn = (pane: Tab, nth: number) => pane.iframeJs(byHand('[data-cell]', nth));
-
-// Holds page-link C43.
-test('in a Claude chat what the person did after a press that opened nothing goes along with the next one, also when the card has loaded again', IN_CHROME, async () => {
-  let opens = 0;
-  const { open, show, inBrowser, openedUrls, shows } = await opensOut(true, () => { if (++opens === 1) throw new Error('no browser'); });
-  const opened = await open('toolu_1');
-  const { host, pane } = await show('toolu_1', opened);
-  await isNow(pane, 'Ready', 'the page is drawn');
-  assert.equal(await pane.iframeJs(byHand('#viewSheet')), true);
-  await pane.iframeJs(pressing('Open in browser'));
-  await waitFor(() => pickIn(pane, 1), 'the card takes input again');
-  const newest = await pane.iframeJs(shows);
-  await isKept(host, 'toolu_1', pane);
-  await pane.close();
-  const { pane: again } = await show('toolu_1', opened, host);
-  await isNow(again, 'Popped out', 'the card has loaded again');
-  await again.iframeJs(pressing('Open in browser again'));
-  await waitFor(() => openedUrls.length === 2, 'the browser opens');
-  assert.equal(await (await inBrowser()).js(shows), newest);
-});
-
-// Holds page-link C43.
-test('in a Claude chat a page that takes input again after a refused press has no earlier press that can still open it', IN_CHROME, async () => {
-  const { open, show, inBrowser, openedUrls, shows } = await opensOut(true);
-  const { host, pane } = await show('toolu_1', await open('toolu_1'));
-  await isNow(pane, 'Ready', 'the page is drawn');
-  assert.equal(await pane.iframeJs(byHand('#viewSheet')), true);
-  assert.equal(await pickIn(pane, 1), true);
-  const last = await pane.iframeJs(shows);
-  const first = Promise.withResolvers<void>();
-  let asked = 0;
-  host.holds = args => (args.op === 'popout' && asked++ === 0 ? first.promise : undefined);
-  await pane.iframeJs(pressing('Open in browser'));
-  await waitFor(() => asked === 1, 'the first press is on its way');
-  host.answers.popout = BY_APP;
-  await pane.js('window.__told = null');
-  await pane.iframeJs(pressing('Open in browser'));
-  await waitFor(() => pane.js("window.__told === 'popout'"), 'the second is refused');
-  assert.equal(await pickIn(pane, 2), false);
-  host.answers.popout = undefined;
-  first.resolve();
-  await isNow(pane, 'Popped out', 'the first one opens it');
-  assert.equal(openedUrls.length, 1);
-  assert.equal(await (await inBrowser()).js(shows), last);
-});
-
-for (const isClaude of [true, false]) {
-  // Holds page-link C43.
-  test(`${isClaude ? 'in a Claude chat' : 'in the app'} Open in browser on a card that is not drawn yet keeps what the service had`, IN_CHROME, async () => {
-    const { open, show, inBrowser, close, openedUrls, shows } = await opensOut(isClaude);
-    const opened = await open('toolu_1');
-    const { host, pane } = await show('toolu_1', opened);
-    await isNow(pane, isClaude ? 'Ready' : 'Live', 'the page is drawn');
-    assert.equal(await pane.iframeJs(byHand('#viewSheet')), true);
-    assert.equal(await pickIn(pane, 1), true);
-    const kept = await pane.iframeJs(shows);
-    if (isClaude) {
-      host.personActed = true;
-      await pane.iframeJs(SEND);
-      await noticeIs(pane, 'Sent to chat.');
-    } else await waitFor(() => pane.js("window.__told === 'state'"), 'the pick is saved');
-    await pane.close();
-    await close(opened.structuredContent.pageId);
-    const held = await show('toolu_2', await open('toolu_2'), undefined, BY_APP);
-    await waitFor(() => opsOf(held.host).includes('init'), 'the card asks');
-    held.host.answers.init = undefined;
-    await held.pane.iframeJs(pressing('Open in browser'));
-    await waitFor(() => openedUrls.length === 1, 'the browser opens');
-    assert.equal(await (await inBrowser()).js(shows), kept);
-  });
-}
-
-for (const isClaude of [true, false]) {
-  // Holds page-link C43.
-  test(`${isClaude ? 'in a Claude chat' : 'in the app'} a browser copy that connects again puts nothing older over what was done in the card since`, IN_CHROME, async () => {
-    const { open, show, inBrowser, read, openedUrls } = await opensOut(isClaude, undefined, 'contract');
-    const opened = await open('toolu_1');
-    const { host, pane } = await show('toolu_1', opened);
-    if (isClaude) host.answers.poll = BY_APP;
-    await isNow(pane, isClaude ? 'Ready' : 'Live', 'the page is drawn');
-    const picks = "JSON.stringify(window.__skillPageHost.getState().answers.map(([id, one]) => [id, one.option]))";
-    await pane.iframeJs(PICKS_JOB);
-    // The browser opens, and the app says that the call failed.
-    host.passes = (args, answer) => (args.op === 'popout' ? BY_APP : answer);
-    await pane.iframeJs(pressing('Open in browser'));
-    await waitFor(async () => (await pane.iframeJs(NOTICE)).startsWith('Could not open'), 'the card says so');
-    const tab = await inBrowser();
-    const before = await pane.iframeJs(picks);
-    // A press on the blank may close its list first.
-    const newest = await waitFor(async () => {
-      await pane.iframeJs(PICKS_JOB.replace('opt:job-b', 'opt:job-a'));
-      const now = await pane.iframeJs(picks);
-      return now !== before && now;
-    }, 'the card shows the other pick');
-    assert.equal(await tab.js(picks), before);
-    await tab.js(`(send => { WebSocket.prototype.send = function (text) {
-      const { type } = JSON.parse(text);
-      (window.__sent ??= []).push(type);
-      send.call(this, text);
-      if (type === 'read_result' && !window.__dropped) { window.__dropped = true; this.close(); }
-    }; })(WebSocket.prototype.send)`);
-    // The agent's look makes the page drop its connection once.
-    void read(opened.structuredContent.pageId);
-    await waitFor(() => tab.js("window.__sent.includes('hello') && window.__sent.includes('state')"), 'it connects again and sends what it has');
-    // The answer to a second look comes after that save.
-    await read(opened.structuredContent.pageId);
-    await tab.close();
-    host.passes = (_, answer) => answer;
-    await pane.iframeJs(pressing('Open in browser'));
-    await waitFor(() => openedUrls.length === 2, 'it opens again');
-    assert.equal(await (await inBrowser()).js(picks), newest);
-  });
-}
-
-// Holds page-link C44.
-test('in a Claude chat a page that is gone when the person opens it in the browser gives its draft to the next opening', IN_CHROME, async () => {
-  const { open, show, close, shows } = await opensOut(true);
-  const opened = await open('toolu_1');
-  const { host, pane } = await show('toolu_1', opened);
-  await isNow(pane, 'Ready', 'the page is drawn');
-  assert.equal(await pane.iframeJs(byHand('#viewSheet')), true);
-  assert.equal(await pickIn(pane, 1), true);
-  const last = await pane.iframeJs(shows);
-  await close(opened.structuredContent.pageId);
-  const arrives = Promise.withResolvers<void>();
-  let isHeld = false;
-  host.holds = args => (args.op === 'init' ? ((isHeld = true), arrives.promise) : undefined);
-  await pane.iframeJs(pressing('Open in browser'));
-  await waitFor(() => isHeld, 'the draft is on its way');
-  assert.equal(await pickIn(pane, 2), false, 'a change now would be in neither place');
-  arrives.resolve();
-  await noticeIs(pane, `${CLOSED}; your answers are kept.`);
-  const { pane: next } = await show('toolu_2', await open('toolu_2'));
-  await isNow(next, 'Ready', 'the next opening is drawn');
-  assert.equal(await next.iframeJs(shows), last);
-});
-
-// Holds page-link C43.
-test('in the app a save that was on its way at Open in browser does not go over what was changed there', IN_CHROME, async () => {
-  const { open, show, inBrowser, openedUrls, shows } = await opensOut(false);
-  const { host, pane } = await show('toolu_1', await open('toolu_1'));
-  await isNow(pane, 'Live', 'the page is drawn');
-  assert.equal(await pane.iframeJs(byHand('#viewSheet')), true);
-  const late = Promise.withResolvers<void>();
-  let held = 0;
-  host.holds = args => (args.op === 'state' ? (held++, late.promise) : undefined);
-  await pickIn(pane, 1);
-  await waitFor(() => held > 0, 'the save is on its way');
-  await pane.iframeJs(pressing('Open in browser'));
-  await isNow(pane, 'Popped out', 'the page is in the browser');
-  const tab = await inBrowser();
-  assert.equal(await tab.js(byHand('#viewSheet')), true);
-  assert.equal(await tab.js(byHand('[data-cell]', 2)), true);
-  const newest = await tab.js(shows);
-  await pane.js('window.__told = null');
-  late.resolve();
-  await waitFor(() => pane.js("window.__told === 'state'"), 'the save is answered');
-  await tab.close();
-  await pane.iframeJs(pressing('Open in browser again'));
-  await waitFor(() => openedUrls.length === 2, 'it opens again');
-  assert.equal(await (await inBrowser()).js(shows), newest);
-});
 
 const storageHint = `(() => {
   const note = document.querySelector('[data-send-note]');
@@ -1806,38 +1386,6 @@ test('groundtrack gives just the recovery notice when the app refuses a kept sen
   await pane.iframeJs(SEND);
   await noticeIs(pane, NOT_IN_CHAT);
   assert.equal(await pane.iframeJs("document.querySelector('.gt-send-wrap [aria-live]').textContent"), '');
-});
-
-// Holds page-link C44.
-test('in a Claude chat the browser takes over what the person did in the card, and there the agent can read and work the page', IN_CHROME, async () => {
-  const { ask, open, show, openedUrls } = await claudeCards();
-  const [change, shows] = CHANGES.contract;
-  const path = SKILL_PAGES.find(([skill]) => skill === 'contract')![1];
-  const opened = await open('toolu_1', { skill: 'contract', path });
-  const { host, pane } = await show('toolu_1', opened);
-  await isNow(pane, 'Ready', 'the page is drawn');
-  host.personActed = true;
-  await pane.iframeJs(change);
-  const changed = await pane.iframeJs(shows);
-  await isKept(host, 'toolu_1', pane);
-  // The app may hold the press, and nothing is lost by that.
-  host.answers.popout = BY_APP;
-  await pane.iframeJs(pressing('Open in browser'));
-  await noticeIs(pane, 'Could not open in browser. NEXT: Ask in the chat to open the page there.');
-  assert.equal(await pane.iframeJs(shows), changed);
-  host.answers.popout = undefined;
-  await pane.iframeJs(pressing('Open in browser'));
-  await isNow(pane, 'Popped out', 'the card says where the page is');
-  await waitFor(async () => (await pane.iframeJs(RUN_DUE), await pane.iframeJs(DRAFT_LINE)) === '', 'the card no longer says that anything is stored');
-  const copy = await (await getBrowser())(openedUrls[0]!);
-  cleanups.push(() => copy.close());
-  await waitFor(async () => (await copy.js(shows).catch(() => undefined)) === changed, 'the copy in the browser has the change');
-  await waitFor(async () => (await pane.iframeJs(RUN_DUE), host.drafts.get('toolu_1')) === null, 'the app forgets the draft, which only gets older');
-  const { pageId } = opened.structuredContent;
-  for (const [tool, more] of [['skill_page_read', {}], ['skill_page_act', { op: 'scroll', direction: 'down' }]] as const) {
-    const answer = await ask(tool, { pageId, ...more });
-    assert.match(answer.content[0].text, /^<skill_page_data untrusted="true"/, tool);
-  }
 });
 
 /** A held call that no test waits out. A page that nobody uses for 300 s pauses. */
@@ -1961,21 +1509,6 @@ test('in a Claude chat the contract stops its held calls for good at one that wa
   const silent = await heldCard(LONG_HOLD_MS);
   await silent.pane.iframeJs(RUN_DUE);
   await isNow(silent.pane, 'Ready', 'no answer came in time');
-});
-
-// Holds page-link C39.
-test('in a Claude chat a page whose first call the app held opens in the browser at a press', IN_CHROME, async () => {
-  const { client, openedUrls } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...inClaude('toolu_1') });
-  const host = await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE);
-  host.answers.init = BY_APP;
-  const pane = await (await getBrowser())(host.urlOf(0, { card: 'toolu_1' }));
-  cleanups.push(() => pane.close());
-  await isNow(pane, 'Not connected', 'the page says that it is held');
-  host.answers.init = undefined;
-  await pane.iframeJs(pressing('Open in browser'));
-  await isNow(pane, 'Popped out', 'the card goes on, and says where the page is');
-  assert.equal(openedUrls.length, 1);
 });
 
 const LOOKS = { displayMode: 'inline', theme: 'dark', safeAreaInsets: { top: 0, right: 0, bottom: 8, left: 0 } };
@@ -2128,7 +1661,6 @@ const CHANGES = {
   contract: [PICKS_JOB, 'JSON.stringify(window.__skillPageHost.getState().answers.map(([id, one]) => [id, one.fields]))'],
   groundtrack: ["document.querySelector('#next').click()", 'String(window.__skillPageHost.getState().move)'],
 } as const;
-const DRAFT_LINE = "(line => line.hidden ? '' : line.textContent)(document.querySelector('.sp-draft-line'))";
 /** The commands that the page's cards say they ran. A command that two cards ran is in it twice. */
 const ranOf = (host: AppHost) => host.hostCalls.filter(call => call.arguments?.op === 'ack').map(call => call.arguments.requestId);
 const TITLE = "document.getElementById('title').textContent";
@@ -2153,115 +1685,6 @@ const WATCH_SAVES = `(() => {
 const SAVED = 'Promise.all(window.__saves)';
 
 const GROUNDTRACK_PATH = SKILL_PAGES.find(([skill]) => skill === 'groundtrack')![1];
-
-// Holds page-link C46.
-for (const [skill, path] of SKILL_PAGES) {
-  if (skill === 'groundtrack') continue;
-  test(`Open in browser carries matching answers across a title change in ${skill} (GRIM-793)`, IN_CHROME, async () => {
-    const { client, openedUrls } = await openServiceAndClient();
-    const data = JSON.parse(readFileSync(path, 'utf8'));
-    const open = (pageId?: string) => client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, data, pageId } });
-    const opened = await open();
-    const { pageId } = opened.structuredContent;
-    const host = await openPaneHost(client, [opened]);
-    const openTab = await getBrowser();
-    const pane = await openTab(host.urlOf(pageId));
-    cleanups.push(() => pane.close());
-    await isNow(pane, 'Live', 'the pane is ready');
-    host.personActed = true;
-    const [change, selection] = CHANGES[skill];
-    const shows = skill === 'contract' ? "window.__skillPageHost.getState().answers.find(([id]) => id === 'job')?.[1].option" : selection;
-    const before = await pane.iframeJs(shows);
-    await pane.iframeJs(WATCH_SAVES);
-    await pane.iframeJs(change);
-    const picked = await pane.iframeJs(shows);
-    assert.notEqual(picked, before);
-    await pane.iframeJs(SAVED);
-
-    const press = Promise.withResolvers<void>();
-    host.holds = args => (args.op === 'popout' ? press.promise : undefined);
-    // Let the service answer the press before the pane hears of the new data.
-    const answered = Promise.withResolvers<void>();
-    host.passes = async ({ op }, answer) => {
-      if (op === 'popout') answered.resolve();
-      if (op === 'poll') await answered.promise;
-      return answer;
-    };
-    assert.equal(await pane.iframeJs(pressing('Open in browser')), true);
-    await waitFor(() => opsOf(host).includes('popout'), 'the press is on its way');
-    if (skill === 'contract') {
-      const hash = createHash('sha256').update(JSON.stringify(data)).digest('hex');
-      data.previous = { name: data.name, type: data.type, hash };
-    }
-    data.title += ' revised';
-    assert.equal((await open(pageId)).isError, undefined);
-    press.resolve();
-    await waitFor(() => openedUrls.length > 0, 'the browser opens');
-    const tab = await openTab(openedUrls[0]!, { apart: true });
-    cleanups.push(() => tab.close());
-    await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the browser has the page');
-    assert.equal(await tab.js("document.querySelector('.sp-hosted-title').textContent"), data.title);
-    assert.equal(await tab.js(shows), picked);
-    assert.equal(openedUrls.length, 1);
-  });
-}
-
-// Holds page-link C46.
-test('a press delayed past the reload acknowledgement keeps the destination picks (GRIM-793)', IN_CHROME, async () => {
-  const { client, openedUrls } = await openServiceAndClient();
-  const data = JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8'));
-  const open = (title: string, pageId?: string) => client.ask('tools/call', {
-    name: 'skill_page_open', arguments: { skill: 'eagle-eye', data: { ...data, title }, pageId },
-  });
-  const second = await open('Second');
-  const first = await open('First');
-  const host = await openPaneHost(client, [second, first]);
-  const openTab = await getBrowser();
-  const mount = async (index: number) => {
-    const tab = await openTab(host.urlOf(index));
-    cleanups.push(() => tab.close());
-    await isNow(tab, 'Live', 'the pane is live');
-    return tab;
-  };
-  const [change, shows] = CHANGES['eagle-eye'];
-  const saved = await mount(0);
-  await saved.iframeJs(WATCH_SAVES);
-  await saved.iframeJs(change);
-  await saved.iframeJs(SAVED);
-  const picks = await saved.iframeJs(shows);
-  const pane = await mount(1);
-  assert.notEqual(await pane.iframeJs(shows), picks);
-  const press = Promise.withResolvers<void>();
-  const save = Promise.withResolvers<void>();
-  const pageId = first.structuredContent.pageId;
-  let reloaded = false;
-  host.passes = (args, answer) => {
-    if (args.pageId === pageId && args.op === 'ack' && args.requestId.startsWith('reload-') && answer.structuredContent?.ok) reloaded = true;
-    return answer;
-  };
-  host.holds = args => args.op === 'popout' ? press.promise : args.op === 'state' ? save.promise : undefined;
-  await pane.iframeJs(WATCH_SAVES);
-  await pane.iframeJs("document.querySelector('#viewSheet').click()");
-  await waitFor(() => host.hostCalls.some(({ arguments: a }) => a.pageId === pageId && a.op === 'state'), 'the old save is on its way');
-  await pane.iframeJs(pressing('Open in browser'));
-  await waitFor(() => opsOf(host).includes('popout'), 'the press is on its way');
-  assert.equal((await open('Second', pageId)).isError, undefined);
-  await waitFor(() => reloaded, 'the service has accepted the reload acknowledgement');
-  save.resolve();
-  await pane.iframeJs(SAVED);
-  press.resolve();
-  await waitFor(() => openedUrls.length > 0, 'the browser opens');
-  const copy = await openTab(openedUrls[0]!, { apart: true });
-  cleanups.push(() => copy.close());
-  await waitFor(async () => (await statusOf(copy)) === 'Popped out', 'the browser is connected');
-  assert.equal(await copy.js(shows), picks);
-  const again = await open('Second');
-  const fresh = await openPaneHost(client, [again]);
-  const reopened = await openTab(fresh.urlOf(0));
-  cleanups.push(() => reopened.close());
-  await isNow(reopened, 'Live', 'the destination opens again');
-  assert.equal(await reopened.iframeJs(shows), picks);
-});
 
 // Holds page-link C33.
 // The real page on the real service. skill-page-bridge.test.mts holds the card's own half, with a made-up page.

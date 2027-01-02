@@ -1141,6 +1141,53 @@ test('Open in browser from the previous data leaves the new data’s saved answe
   assert.deepEqual((await init(await open('Second'))).savedState, saved);
 });
 
+// Holds page-link C46.
+test('Open in browser from the previous data waits when nothing is saved for the new data, and then brings what the page carried over (GRIM-793)', async () => {
+  const { codex, pane, openedUrls } = pageTools();
+  const open = async (title: string, pageId?: string) => (await codex('skill_page_open', { skill: 'eagle-eye', data: { title }, pageId })).structuredContent!.pageId;
+  const pageId = await open('First');
+  const { view, rev } = (await pane({ op: 'init', pageId })).structuredContent!;
+  await open('Second', pageId);
+  const leave = async (withRev: number, state: unknown) => (await pane({ op: 'popout', pageId, view, rev: withRev, state })).structuredContent;
+  assert.deepEqual(await leave(rev, { sel: 'of the first' }), { retryAfterReload: rev + 1 });
+  assert.equal(openedUrls.length, 0);
+  assert.equal((await leave(rev + 1, { sel: 'carried over' }))!.ok, true);
+  assert.equal(openedUrls.length, 1);
+  assert.deepEqual((await signIn(openedUrls[0]!)).hello.savedState, { sel: 'carried over' });
+});
+
+// Holds page-link C43.
+test('nothing older goes over what is newer on either side of Open in browser: a card not drawn yet, a copy that connects again, a save on its way', async () => {
+  const { codex, pane, openedUrls } = pageTools();
+  const { pageId } = (await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } })).structuredContent!;
+  const ask = async (args: Args) => (await pane({ pageId, ...args })).structuredContent!;
+  const { view } = await ask({ op: 'init' });
+  const kept = async () => (await ask({ op: 'init' })).savedState;
+  await ask({ op: 'state', view, state: { sel: 'kept' } });
+  await ask({ op: 'popout', view });
+  assert.deepEqual(await kept(), { sel: 'kept' }, 'a card that is not drawn yet has no state to give');
+
+  // The app said that the press failed, so the card goes on while the copy in the browser is there.
+  const now = (await ask({ op: 'init' })).view;
+  const { ws, hello } = await signIn(openedUrls[0]!);
+  assert.deepEqual(hello.savedState, { sel: 'kept' });
+  const hears = async (state: unknown) => {
+    ws.send(JSON.stringify({ type: 'state', state }));
+    const heard = Promise.withResolvers<void>();
+    ws.once('pong', () => heard.resolve());
+    ws.ping();
+    await heard.promise;
+  };
+  assert.deepEqual(await ask({ op: 'state', view: now, state: { sel: 'of the card' } }), { ok: true });
+  await hears({ sel: 'kept' });
+  assert.deepEqual(await kept(), { sel: 'of the card' }, 'a copy that connects again sends what it had');
+
+  const last = (await ask({ op: 'init' })).view;
+  await hears({ sel: 'of the browser' });
+  assert.deepEqual(await ask({ op: 'state', view: last, state: { sel: 'on its way' } }), { ok: false, poppedOut: true });
+  assert.deepEqual(await kept(), { sel: 'of the browser' });
+});
+
 // Holds page-link C43.
 test('a save that comes after the page moved is kept, from the card that had the page just before and until the new one saves (GRIM-755)', async () => {
   const { codex, pane } = pageTools();
@@ -1477,6 +1524,11 @@ test('what a card brings along to the browser counts only when it is newer than 
   assert.equal(await popout('of other data', time + 60_000, 'another-key'), 'of the browser');
   time += 1_000;
   assert.equal(await popout('of another card, newer', time), 'of another card, newer');
+
+  // In the browser the agent can read the page, which it can't in the card.
+  const asked = nextMessage(ws);
+  const refused = call('skill_page_read', { pageId }, 'toolu_model');
+  assert.partialDeepStrictEqual(await Promise.race([asked, refused]), { type: 'read' });
 });
 
 // Holds page-link C44.
