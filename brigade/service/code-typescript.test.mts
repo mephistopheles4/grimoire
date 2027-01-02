@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fakeGithub } from './fake-github.mts';
-import { installFakes, plantTypescript, PROGRAM, serversEnded, serversHere } from './fake-language-server.mts';
+import { installFakes, plantTypescript, PROGRAM, serversEnded, serversHere, type ServersHere } from './fake-language-server.mts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, checkoutFiles, connect, GIT_BY_FILES, ofChat, request, standIn } from './stand-in.mts';
@@ -27,7 +27,8 @@ const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbt-')));
 /** A connection to the service, as `connect` opens it. */
 type Client = Awaited<ReturnType<typeof connect>>;
 const open: Service[] = [];
-const fakes = serversHere();
+/** The language servers of one test. */
+let fakes: ServersHere;
 /** Whether the servers of this test are programs, for what only those show. */
 let arePrograms = false;
 let at: Place, home: string, repo: string, ran: string, count = 0;
@@ -39,6 +40,7 @@ beforeEach(() => {
   ran = join(work, `ran-${count}`);
   installFakes(join(data, 'tools'));
   repo = checkoutFiles(join(work, `repo-${count}`));
+  fakes = serversHere();
   arePrograms = false;
   write(repo, TS);
 });
@@ -83,7 +85,7 @@ const typescripts = () => started().map(({ native, given }) => native ?? given.t
 const serverOf = (folder: string) => join(folder, 'node_modules', 'typescript', 'lib', 'tsserver.js');
 const services = () => serverOf(join(at.folder, 'tools'));
 const ours = () => ({ name: 'grimoire-node-types', location: join(at.folder, 'tools', 'plugins') });
-const { runs } = fakes;
+const runs = (pid: number) => fakes.runs(pid);
 /** The checkout is real git's from here on, for a test that makes a worktree of it. */
 function inGit() {
   rmSync(join(repo, '.git'), { recursive: true });

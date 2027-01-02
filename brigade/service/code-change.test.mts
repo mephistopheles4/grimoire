@@ -11,14 +11,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { fakeGithub } from './fake-github.mts';
-import { installFakes, plantTypescript, serversHere } from './fake-language-server.mts';
+import { installFakes, plantTypescript, serversHere, type ServersHere } from './fake-language-server.mts';
 import { DEFAULTS, type Place } from './names.ts';
 import { startService } from './service.ts';
 import { checkoutFiles, connect, GIT_BY_FILES, ofChat, standIn } from './stand-in.mts';
 import { CODE_REFUSALS } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
-const fakes = serversHere();
+/** The language servers of one test. */
+let fakes: ServersHere;
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbw-')));
 let at: Place, home: string, repo: string, lead: Awaited<ReturnType<typeof connect>>, count = 0;
 
@@ -34,6 +35,7 @@ const test = (name: string, run: (t: TestContext) => Promise<void>) =>
     home = join(work, `home-${count}`);
     installFakes(join(data, 'tools'));
     repo = checkoutFiles(join(work, `repo-${count}`));
+    fakes = serversHere();
     const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', standIn()]]), home, processes: fakes.processes, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs });
     try {
       lead = await connect(at, { folder: repo });
