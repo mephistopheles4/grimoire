@@ -14,6 +14,8 @@
 
 import { basename } from 'node:path';
 import { isMainThread, Worker } from 'node:worker_threads';
+// Here, so that every `node --test` has it: a test file off tests/program-files.txt starts no program (GRIM-874).
+import './program-starts.mts';
 
 /**
  * How long a test file may go with no test starting or ending: half a minute past the 300 s of `--test-timeout`, by which a

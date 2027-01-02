@@ -306,7 +306,7 @@ not take, and `SECURITY.md` explains why that matters more than it looks.
 run only the suite while you work on it (agents: `athanor run --` in front):
 
 ```bash
-node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.mjs" "tests/*.test.mts"
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import=./scripts/lib/hang-watch.mts --test "tests/*.test.mjs" "tests/*.test.mts"
 ```
 
 **The suite never reaches the network.** eagle-eye's edge audit is the one
@@ -374,6 +374,17 @@ check, CI's jobs and athanor's commands also load `scripts/lib/hang-watch.mts`, 
 file once no test in it has started or ended for 330 seconds. The log's `HUNG:` lines name
 the file, its last test and what is still open (GRIM-651). A new `node --test` in a workflow
 or in `athanor.json` loads it too, or `tests/hang-watch.test.mts` fails.
+
+**A test starts no program.** A test of our own decision hands the code a stand-in in the test's own process, as
+`brigade/service/fake-machine.mts` is for a member's program and for git: it needs no wait, and it ends with the test.
+Real programs stay where the program is the point: how it starts and ends, what it leaves behind, what real git keeps
+safe, a command line, a browser. `tests/program-files.txt` lists the test files that may start one, each with its
+reason. In any other, `scripts/lib/program-starts.mts`, which the watch above loads, refuses the start and fails the
+file, even when the code under test catches the error. A file on the list that starts none fails a full run where it runs
+alone, so take its line out when you move it. A new line needs its reason in the pull request. The hook does not see what
+a worker thread or a started program starts. When one of several files in a process is on the list, a start by any of them
+is allowed: CI's macOS and Windows jobs run each of Brigade's files alone. The mod's tests (`brigade/*.test.ts`) run in
+Claude Code and do not load the hook.
 
 **Test what the code does, not how it is written.** A test runs the code and checks what comes of it. It does not
 search our own source, a skill's prompt, or a page built from them, for a name, a statement or a phrase: such a test
