@@ -510,12 +510,13 @@ fourth, where `brigade/service/fake-npm.mts` stands in for npm and its registry.
 `brigade/service/acp.test.mts` starts members on the same agent as a program, `brigade/service/fake-agent-program.mts`, in real
 worktrees of a checkout whose origin is a folder: a test of how a program starts or ends, of what it leaves behind, of git or of
 npm itself belongs there. All five share `brigade/service/acp-kit.mts`.
-`brigade/service/terminal.test.mts` takes a member into the owner's terminal and back on the same stand-in, with the window's
-holder and its harness in the test's own process. `brigade/service/terminal-programs.test.mts` runs the real holder, for what
-only programs can show: their order, their end and what outlives the service. Both share `brigade/service/terminal-kit.mts`.
 They start Claude Code members too, on the same fake agent in place of the adapter, and call the service as the mod does.
 The checkout's checks are `brigade/start-run.ts`, which `brigade/tool-start-stop.test.ts` also runs, as its stand-in
 for the service, over the files and programs of its own world.
+`brigade/service/terminal.test.mts` takes a member into the owner's terminal and back on `brigade/service/fake-machine.mts`,
+with the window's holder and its harness in the test's own process. `brigade/service/terminal-programs.test.mts` runs the real
+holder, for what only programs can show: their order, their end and what outlives the service. Both share
+`brigade/service/terminal-kit.mts`, which takes one of them in a process.
 `brigade/service/code.test.mts` drives the code tools through the pipe, against
 `brigade/service/fake-language-server.mts`, which it installs in each test's own tools
 folder. `brigade/service/code-scope.test.mts` does the same for who may name which file and whose list of trusted folders counts, with lists in a

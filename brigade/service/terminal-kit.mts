@@ -56,9 +56,15 @@ let machine: FakeMachine | undefined;
 /** What takes the stand-in's place where the programs are real: the checkout, the holder of a window, its end, and what is left to end after a test. */
 type Real = { makeFolder(name: string): void; startHolder(words: string[]): void; close(): void; cleanUp(): Promise<void> };
 let real: Real | undefined;
+let isSetUp = false;
 
-/** The folders each test of a file has to itself, and the end of its services. Without `programs` its tests run on the stand-in. */
+/**
+ * The folders each test of a file has to itself, and the end of its services. Without `programs` its tests run on the stand-in.
+ * One file in a process: a second would put its own programs, or the stand-in, under the tests of the first.
+ */
 export function setUp(programs?: Real) {
+  if (isSetUp) throw new Error('two test files of terminal-kit.mts run in one process.\nNEXT: Import each from a file of its own in tests/.');
+  isSetUp = true;
   real = programs;
   beforeEach(() => {
     const name = `t${count++}`;
@@ -96,7 +102,7 @@ export const isRunning = (pid: number) => {
   assert.ok(Number.isSafeInteger(pid) && pid > 0, `not a program's id: ${pid}`);
   return !machine!.processes.isGone(pid);
 };
-/** A program of the stand-in that does nothing but run, and hears of its end. */
+/** A program of the stand-in that does nothing but run. `ended` hears of its end. */
 export const runOne = (ended: () => void) => machine!.add('program', ended);
 
 /** The fake agent as a harness that has a terminal program. It starts at `program` where a test gives one. */
@@ -112,12 +118,14 @@ export const harness = (own: Own = {}) =>
 
 /**
  * The holder of a window's command in the test's own process, as `runHolder` of ./terminal.ts is in the window: it speaks to
- * the service over its real socket, and runs the harness on the stand-in.
+ * the service over its real socket, and runs the harness on the stand-in. Of the window's words it keeps a refusal alone, and of
+ * the harness its id alone. What else the window says, how the harness is started, and one that cannot start, are in
+ * ./terminal-programs.test.mts.
  */
 function holdHere(words: string[]) {
   const socket = net.connect(at.address);
   const holder = machine!.add(words[0], () => {});
-  let harness: Running | undefined;
+  let child: Running | undefined;
   let isKept = false;
   let isOver = false;
   const write = (line: object) => void (socket.destroyed || socket.write(`${JSON.stringify(line)}\n`));
@@ -126,24 +134,29 @@ function holdHere(words: string[]) {
     socket.end();
     machine!.kill(holder.pid);
   };
-  const end = () => harness && machine!.kill(harness.pid);
+  const end = () => child && machine!.kill(child.pid);
   socket.on('error', () => {});
   socket.on('connect', () => write({ brigade: 'terminal', ticket: words[3], pid: holder.pid }));
-  // Nobody knows of a harness that is not kept, so it does not go on.
-  socket.on('close', () => isOver || isKept || end());
+  socket.on('close', () => {
+    if (isOver || isKept) return;
+    // Nobody knows of a harness that is not kept, so it does not go on.
+    if (child) end();
+    else over();
+  });
   onLines(socket, line => {
+    if (isOver) return;
     const told = JSON.parse(line) as ToHolder;
     if (told.brigade === 'refused') {
       windows.said = told.message;
       over();
     } else if (told.brigade === 'run') {
-      harness = machine!.add(told.program, () => {
+      child = machine!.add(told.program, () => {
         write({ brigade: 'ended' });
         over();
       });
       windows.close = end;
-      appendFileSync(join(seat, 'terminal.jsonl'), `${JSON.stringify({ pid: harness.pid })}\n`);
-      write({ brigade: 'started', pid: harness.pid });
+      appendFileSync(join(seat, 'terminal.jsonl'), `${JSON.stringify({ pid: child.pid })}\n`);
+      write({ brigade: 'started', pid: child.pid });
     } else if (told.brigade === 'kept') isKept = true;
     else if (told.brigade === 'end') end();
   });

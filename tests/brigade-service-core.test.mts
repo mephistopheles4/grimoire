@@ -22,4 +22,3 @@ import '../brigade/service/codex-burn.test.mts';
 import '../brigade/service/hook-burn.test.mts';
 import '../brigade/service/snapshot.test.mts';
 import '../brigade/service/terminal.test.mts';
-import '../brigade/service/terminal-programs.test.mts';

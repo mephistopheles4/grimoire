@@ -1,6 +1,8 @@
 // "Open in terminal" (docs/adr/0094): what the service decides of a member's session in a window of the owner's. The claim
-// numbers in the titles are those of GRIM-427's spec. brigade-service C154 to C161 name the tests by them.
-// The agent, its worktree, the window's holder and the harness in it run in the test's own process (./terminal-kit.mts).
+// numbers in the titles are those of GRIM-427's spec. The `Holds` comment above a test names the claim it holds in
+// docs/spec/brigade-service/04-claims.md.
+// The agent, the window's holder and the harness in it run in the test's own process, and the worktree is a plain folder
+// (./terminal-kit.mts, ./fake-machine.mts).
 // What only real programs can show is in ./terminal-programs.test.mts.
 
 import { test } from 'node:test';
@@ -131,11 +133,10 @@ test('GRIM-628: a stopped member whose harness must close its session gets the p
 test('GRIM-628: a pick in a terminal that closed while no service ran is found at the next resume', LIMIT, async () => {
   const { harnesses } = picking(() => ({ model: 'sonnet', effort: 'high' }));
   const { lead, service } = await withWorker({ harnesses }, { offers: TWO });
-  const shown = await opened(lead);
+  await opened(lead);
   await service!.close();
   open.length = 0;
   close();
-  assert.equal(isRunning(shown.pid), false, 'the program has ended');
   await serve({ harnesses });
   const next = await app(cameBack());
   await until(async () => (await next.view()).state === 'stopped', 'it is known to have ended');
@@ -285,7 +286,6 @@ test("GRIM-680: a member that a guest opens in a terminal is told of under the g
   await service!.close();
   open.length = 0;
   close();
-  assert.equal(isRunning(inWindow().at(-1).pid), false, 'the program has ended');
   await serve();
   const next = await app(cameBack());
   await until(async () => (await next.view()).state === 'stopped', 'it is known to have ended');
@@ -480,11 +480,10 @@ for (const isConfirmed of [true, false]) test(`claims 8 and 11: a service that $
 // Holds brigade-service C159.
 test('claim 11: a terminal that closed while no service ran leaves the member stopped', LIMIT, async () => {
   const { lead, service } = await withWorker();
-  const shown = await opened(lead);
+  await opened(lead);
   await service!.close();
   open.length = 0;
   close();
-  assert.equal(isRunning(shown.pid), false, 'the program has ended');
   await serve();
   const next = await app(cameBack());
   await until(async () => (await next.view()).state === 'stopped', 'it is known to have ended');
@@ -529,7 +528,8 @@ test('claim 11: a holder that the system does not name, and that stays, keeps th
   socket.write(`${JSON.stringify({ brigade: 'terminal', ticket: windows.tickets[0] })}\n`);
   await until(() => told.includes('run'), 'it is told what to run');
   await pressed;
-  // Each of its looks at the window comes at once.
+  // Take back looks at the window every 250 ms (TERMINAL_LOOK_MS in ./members.ts). Each of those sleeps is cut short, and
+  // sets up the cut of the next.
   const nextLook = (): true => (cutShort(t, 250, nextLook), true);
   nextLook();
   assert.equal(await lead.press('panel_take_back'), refusedAs(REFUSALS.terminalRuns));

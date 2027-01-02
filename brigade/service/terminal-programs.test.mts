@@ -42,7 +42,7 @@ setUp({
     git('-C', folder, 'remote', 'set-url', 'origin', 'https://github.com/owner/repo.git');
     appendFileSync(join(folder, '.git', 'config'), `[url "${upstream.replaceAll('\\', '/')}/"]\n\tinsteadOf = https://github.com/owner/\n`);
   },
-  /** As the window would, with what it says kept. */
+  /** Starts the holder as the window would, and keeps what it says in `windows.said`. */
   startHolder(words) {
     const started = spawn(words[0], words.slice(1), { stdio: ['pipe', 'pipe', 'ignore'] });
     programs.add(started);
