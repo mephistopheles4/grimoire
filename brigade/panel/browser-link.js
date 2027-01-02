@@ -107,8 +107,10 @@ function connectHost(page) {
     }
   }
   let signingIn;
+  /** Answers false when its key did not sign the page in: a call could only be refused then. */
   const ready = async () => {
     if (token === undefined && ownKey() !== undefined) await (signingIn ??= signInByKey().finally(() => (signingIn = undefined)));
+    return token !== undefined || ownKey() === undefined;
   };
 
   // A window that closes says so, and the app's next window then signs in at once. One that loads again goes on with its token.

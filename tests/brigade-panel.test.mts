@@ -3803,6 +3803,14 @@ test('GRIM-895: a sign-in by a kept key that gets no answer is asked again after
   assert.equal(inBrowser.get('key'), APP_KEY);
 });
 
+// Holds brigade-panel C193, brigade-panel C267.
+test('GRIM-895: where nothing at all is answered, a page with a kept key says so after its second sign-in, and makes no call in between', async () => {
+  const { app, seen, passed } = await openInBrowser({}, () => 'held', { isOnKeptPort: true, hash: '', inBrowser: new Map([['key', APP_KEY]]) });
+  await passed(65_000);
+  assert.match(seen(), /^The Brigade service does not answer\. The panel keeps trying\./);
+  assert.deepEqual(app.posts.map(({ path }: { path: string }) => path), ['/sign-in', '/sign-in', '/sign-in']);
+});
+
 // Holds brigade-panel C120.
 test("C120: in a browser a member's chat has the same box, and a send names the lead that the page shows", async () => {
   const { kept, tools } = writer(wrote('Ready.'));
