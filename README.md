@@ -514,7 +514,7 @@ sends or writes:
   long as voice is on, and its sound goes only to your chat's listener on this
   computer. To stop that, say no when the browser asks, or take the
   permission back in its settings. The page also shows and switches the listener, and its
-  **Start listening** runs `/incantation` in that chat.
+  **Start listening** opens the microphone and runs `/incantation` in that chat.
   `/incantation browser off` stops it from opening.
 - It turns speech into text, and text into speech, on your own machine with Parakeet,
   or Cohere Transcribe when you choose it, and Phonon (`uv` Python). It keeps its runtime, settings and state under

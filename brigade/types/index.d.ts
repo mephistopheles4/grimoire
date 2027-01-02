@@ -147,8 +147,15 @@ declare module 'claude-code' {
       /** Whether the owner has hidden the mic band in this chat: a flag. */
       micHidden: boolean
       /** The session that started the voice listener and when, so that a
-       *  reload goes on with it; an empty id for none. Nothing that was said. */
-      voiceBound: { session: string; at: number }
+       *  reload goes on with it; an empty id for none. Whether a press started it,
+       *  whether it still holds what it hears, and in `press` the time of a press that can still
+       *  be taken back. Nothing that was said. */
+      voiceBound: { session: string; at: number; isPressed?: boolean; isHolding?: boolean; press?: number }
+      /** The press whose start goes the chat's own way, kept over a reload, and whether the
+       *  engine ran its command; an empty id for none. */
+      chatPress: { session: string; at: number; isLoaded?: boolean }
+      /** The permission mode of the chat, as its last prompt or turn end told it. */
+      chatMode: string
       /** The key of the Incantation page that a session opened last, which outlives a reload (incantation C48). */
       voicePageKey: { session: string; pageKey: string }
     }

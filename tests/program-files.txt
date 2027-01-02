@@ -72,6 +72,7 @@ tests/incantation-guard.test.mts: the guard's command line
 tests/incantation-listen-live.test.mts: the listener's command line
 tests/incantation-listen.test.mts: the listener's command line, and a recorder that is a program
 tests/incantation-nudge.test.mts: the nudge's command line
+tests/incantation-press.test.mts: the starter's command line, and the reason of a real listener that it started
 tests/incantation-room-link.test.mts: the say and listen commands on the room's link
 tests/incantation-sheets.test.mts: the command that draws the pictures
 tests/incantation-stale-answer.test.mts: the say command

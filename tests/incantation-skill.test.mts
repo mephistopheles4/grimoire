@@ -37,6 +37,8 @@ const ALLOWED = [
   // Reads run/network and nothing else (incantation C101).
   /^setup\.mjs phone-link$/,
   /^guard\.mjs$/,
+  // Prints one fixed word for how the listener stands, when a press opened the mic (incantation C201).
+  /^listen\.mjs status$/,
   /^listen\.mjs (start|stop|idle|working|mute|unmute|mute-voice|unmute-voice|dip-off|dip-on)$/,
   /^listen\.mjs (say|ask) <8 hex>$/,
   /^listen\.mjs (pass|remove)( <name>)?$/,

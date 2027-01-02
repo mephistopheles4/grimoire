@@ -517,7 +517,7 @@ test("GRIM-452: a compaction that the adapter runs in an idle member makes it wo
   assert.equal(recordOf().state, 'idle');
 });
 
-// Holds brigade-service C199.
+// Holds brigade-service C93, C199.
 test('GRIM-840: an idle Claude Code member waits on its run until the run ends, it works, it is stopped or its program is new', LIMIT, async t => {
   const { lead } = await claudeReady(t, { capabilities: RESUMES });
   await runClaude(lead);
@@ -537,7 +537,10 @@ test('GRIM-840: an idle Claude Code member waits on its run until the run ends, 
   await becomes('idle');
   assert.deepEqual(await shown(), ['idle', 'its run'], 'the run goes on past that turn');
   writeFileSync(join(seat, 'run-end'), '');
-  await waitFor('its run has ended', async () => (await statusOf(lead)).waitsOn === undefined);
+  await waitFor('it reads of the end', async () => (await lead.call('read', { member: 'worker' })).includes('The run has ended.'));
+  assert.deepEqual(await shown(), ['working', undefined], 'the end of its run starts a turn of its own');
+  writeFileSync(join(seat, 'run-read'), '');
+  await becomes('idle');
   assert.deepEqual(await shown(), ['idle', undefined], 'a task that is no work is left');
 
   rmSync(join(seat, 'run-end'));
@@ -603,13 +606,13 @@ test('C105: an ACP member says that it is idle or works, and suspects an idle on
 // Holds brigade-service C106.
 test('C106: text, a thought, a plan and a tool call are each a sign of life, and usage is none', LIMIT, async t => {
   const { lead, seat: held } = await heldByTest(t, { updates: [{ update: { sessionUpdate: 'plan', entries: [] } }] });
-  // The first turn: a plan, a thought, two pieces of text, a call, its end and a last text.
-  assert.equal(held.active, 7);
+  // The first turn: a plan, a thought, two pieces of text, a call, its input, its end and a last text.
+  assert.equal(held.active, 8);
   await lead.call('send', { member: 'worker', message: 'costed' });
   await waitFor('the mode that follows its usage was heard', async () => /bypass/i.test(await lead.call('status')));
   writeFileSync(join(seat, 'costed-end'), '');
   await becomes('idle');
-  assert.equal(held.active, 9, 'its two texts, and not its usage or its mode');
+  assert.equal(held.active, 10, 'its two texts, and not its usage or its mode');
 });
 
 // Holds brigade-service C107.

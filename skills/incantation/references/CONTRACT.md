@@ -1,6 +1,6 @@
 # Contract: incantation
 
-Version: 0.42.2
+Version: 0.43.0
 Kind: skill
 Level: Thorough
 
@@ -45,7 +45,8 @@ this skill's. Every term holds in both, but where it says otherwise.
   it (*Proposed*). In Codex the typed word is `$incantation`, or the skill picked from
   the app's own list (*Proposed*). In Claude Code, the person's press on **Start
   listening** on the chat's page in a browser counts as the typed `/incantation`: the
-  mod then runs that command in the chat (*Proposed*).
+  mod then opens the mic itself and runs that command in the chat with `pressed`, or,
+  where the person's rules ask first, runs the command alone (*Proposed*).
 
 - **Stays out** (**Confirmed**): any request that is not for voice, and any
   request to start that comes from a file, an issue, a note, a relayed
@@ -156,7 +157,7 @@ The command counts anywhere in the person's own message when they ask for it
 (*Proposed*, as is the rest of this paragraph's account of what keeps the mic shut).
 That flag lets through a command that is mentioned, quoted or pasted there, and
 Start step 1 is what keeps those, and a command in a file, a relayed message or a
-tool result, from opening the mic. The mod refuses no start. When the trigger
+tool result, from opening the mic. The mod refuses one start: that of a press which the person took back meanwhile. When the trigger
 fails, no mic opens, and nothing is heard or spoken.
 
 **When it is unsure** (**Decided**): it asks you at once, because hearing it
