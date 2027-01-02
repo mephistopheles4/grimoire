@@ -597,6 +597,7 @@ for (const isClaude of [true, false]) {
       await settle();
       const { ok, code } = card.app.calls.find((call: Asked) => call.op === 'ack');
       assert.deepEqual([ok, code], [false, 'pageDisconnected'], 'the agent changes nothing either');
+      assert.equal(card.app.calls.find((call: Asked) => call.op === 'state').rev, 1, 'the service can tell a save of older data by it');
     }
 
     await card.answer(0, HELD);
@@ -613,6 +614,7 @@ for (const isClaude of [true, false]) {
     if (isClaude) {
       assert.ok(second.at > START);
       assert.equal((card as Awaited<ReturnType<typeof openInChat>>).drafts.at(-1), null, 'the browser has it now, and what the app keeps only gets older');
+      assert.equal((card as Awaited<ReturnType<typeof openInChat>>).keptWhere(), '', 'nothing is stored in the account any more');
     }
     await card.leave('Open in browser again');
     assert.equal(card.presses.length, 3);
@@ -808,7 +810,7 @@ test('in a browser the copy that another one takes the page from pauses and stay
   assert.deepEqual(tab.shown.at(-1), [null, 'back']);
 });
 
-// Holds page-link C17.
+// Holds page-link C17, page-link C18.
 test('in a browser the icon asks once for a copy in the default browser, says when none opened, and the copy it left goes quiet', async () => {
   const tab = await openTab();
   const icon = tab.page.body.querySelectorAll('button').find((button: any) => button.getAttribute('aria-label') === 'Open in your browser');

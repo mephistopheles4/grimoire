@@ -1133,12 +1133,21 @@ test('Open in browser from the previous data leaves the new data’s saved answe
   const shown = await init(second);
   assert.deepEqual((await pane({ op: 'state', pageId: second, view: shown.view, state: saved })).structuredContent, { ok: true });
 
-  const pageId = await open('First');
-  const { view } = await init(pageId);
-  assert.equal(await open('Second', pageId), pageId);
-  const press = await pane({ op: 'popout', pageId, view, state: { sel: { colour: 'blue' } } });
-  assert.equal(press.isError, undefined);
-  assert.deepEqual((await init(await open('Second'))).savedState, saved);
+  for (const isDrawn of [false, true]) {
+    const pageId = await open('First');
+    const { view, rev } = await init(pageId);
+    assert.equal(await open('Second', pageId), pageId);
+    const older = { pageId, view, state: { sel: { colour: 'blue' } }, ...(isDrawn ? { rev } : {}) };
+    if (isDrawn) {
+      // The page shows the new data by now, and what it did before that comes only after.
+      const { commands } = (await pane({ op: 'poll', pageId, view })).structuredContent!;
+      assert.deepEqual(commands.map(({ kind }: { kind: string }) => kind), ['reload']);
+      await pane({ op: 'ack', pageId, view, requestId: commands[0].id, ok: true });
+      assert.deepEqual((await pane({ op: 'state', ...older })).structuredContent, { ok: false });
+    }
+    assert.equal((await pane({ op: 'popout', ...older })).structuredContent!.ok, true);
+    assert.deepEqual((await init(await open('Second'))).savedState, saved);
+  }
 });
 
 // Holds page-link C46.
@@ -1156,21 +1165,41 @@ test('Open in browser from the previous data waits when nothing is saved for the
   assert.deepEqual((await signIn(openedUrls[0]!)).hello.savedState, { sel: 'carried over' });
 });
 
+// Holds page-link C18.
+test('the icon of a page in the browser opens the link of that page again, and the new copy takes the page', async () => {
+  const { codex, openedUrls } = pageTools();
+  await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'browser' });
+  const { ws } = await signIn(openedUrls[0]!);
+  const heard: string[] = [];
+  ws.on('message', said => void heard.push(JSON.parse(String(said)).type));
+  const left = waitClose(ws);
+  ws.send(JSON.stringify({ type: 'open_in_browser' }));
+  await until(() => openedUrls.length === 2, 'the press opens the page');
+  assert.equal(openedUrls[1], openedUrls[0]);
+  await signIn(openedUrls[1]!);
+  await left;
+  assert.deepEqual(heard, [], 'it says that the page did not open');
+});
+
 // Holds page-link C43.
 test('nothing older goes over what is newer on either side of Open in browser: a card not drawn yet, a copy that connects again, a save on its way', async () => {
   const { codex, pane, openedUrls } = pageTools();
-  const { pageId } = (await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } })).structuredContent!;
+  const open = async () => (await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } })).structuredContent!.pageId;
+  const pageId = await open();
   const ask = async (args: Args) => (await pane({ pageId, ...args })).structuredContent!;
   const { view } = await ask({ op: 'init' });
   const kept = async () => (await ask({ op: 'init' })).savedState;
-  await ask({ op: 'state', view, state: { sel: 'kept' } });
+  const all = { sel: 'kept', view: 'sheet' };
+  await ask({ op: 'state', view, state: all });
+  // A card that is not drawn yet has asked for nothing, so it has no view and no state to give.
+  assert.equal((await ask({ op: 'popout', pageId: await open() })).ok, true);
+  assert.deepEqual((await signIn(openedUrls.pop()!)).hello.savedState, all);
   await ask({ op: 'popout', view });
-  assert.deepEqual(await kept(), { sel: 'kept' }, 'a card that is not drawn yet has no state to give');
 
   // The app said that the press failed, so the card goes on while the copy in the browser is there.
   const now = (await ask({ op: 'init' })).view;
   const { ws, hello } = await signIn(openedUrls[0]!);
-  assert.deepEqual(hello.savedState, { sel: 'kept' });
+  assert.deepEqual(hello.savedState, all);
   const hears = async (state: unknown) => {
     ws.send(JSON.stringify({ type: 'state', state }));
     const heard = Promise.withResolvers<void>();
@@ -1180,7 +1209,7 @@ test('nothing older goes over what is newer on either side of Open in browser: a
   };
   assert.deepEqual(await ask({ op: 'state', view: now, state: { sel: 'of the card' } }), { ok: true });
   await hears({ sel: 'kept' });
-  assert.deepEqual(await kept(), { sel: 'of the card' }, 'a copy that connects again sends what it had');
+  assert.deepEqual(await kept(), { sel: 'of the card' }, 'a copy that connects again sends a part of what it had');
 
   const last = (await ask({ op: 'init' })).view;
   await hears({ sel: 'of the browser' });
@@ -1508,7 +1537,7 @@ test('what a card brings along to the browser counts only when it is newer than 
   let time = Date.now();
   const { call, page, openedUrls } = claudeTools({ now: () => time });
   const { pageId } = (await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'mcp-app' }, 'toolu_1')).structuredContent!;
-  const { view, rev } = (await page({ op: 'init', pageId, quiet: true })).structuredContent!;
+  const { view, rev, key: own } = (await page({ op: 'init', pageId, quiet: true })).structuredContent!;
   const kept = async () => (await page({ op: 'init', pageId, quiet: true })).structuredContent!.savedState;
   const popout = async (pick: string, at?: number, key?: string) => {
     await page({ op: 'popout', pageId, view, rev, at, key, state: { pick } });
@@ -1523,7 +1552,7 @@ test('what a card brings along to the browser counts only when it is newer than 
   assert.equal(await popout('of no known time'), 'of the browser');
   assert.equal(await popout('of other data', time + 60_000, 'another-key'), 'of the browser');
   time += 1_000;
-  assert.equal(await popout('of another card, newer', time), 'of another card, newer');
+  assert.equal(await popout('of another card, newer', time, own), 'of another card, newer');
 
   // In the browser the agent can read the page, which it can't in the card.
   const asked = nextMessage(ws);

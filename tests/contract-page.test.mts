@@ -548,7 +548,7 @@ function standIn() {
  *  inlines, under the page's own hashes. */
 const pages = new Map<string, string>();
 /** `pageLink` is what the bridge of a hosted page gives it. */
-function loadPage({ flags = [], seed, source = example, tweak, pageLink }: { flags?: string[]; seed?: object; source?: string; tweak?: (html: string) => string; pageLink?: object } = {}) {
+function loadPage({ flags = [], seed, source = example, tweak, pageLink, hasStorage = true }: { flags?: string[]; seed?: object; source?: string; tweak?: (html: string) => string; pageLink?: object; hasStorage?: boolean } = {}) {
   const at = `${flags.join(' ')}|${source}`;
   if (!pages.has(at)) pages.set(at, render(source, join(work, `logic-${n++}.html`), ...flags));
   const html = tweak ? tweak(pages.get(at)!) : pages.get(at);
@@ -567,7 +567,8 @@ function loadPage({ flags = [], seed, source = example, tweak, pageLink }: { fla
   let isNarrow = false;
   const sandbox: Record<string, unknown> = {
     document: doc,
-    localStorage: store,
+    // A page in an app is sandboxed, and there even a look at it throws.
+    get localStorage() { if (!hasStorage) throw new Error('SecurityError'); return store; },
     matchMedia: (q: string) => (q.includes('max-width')
       ? { get matches() { return isNarrow; }, addEventListener: (_: string, act: () => void) => { widthActs.add(act); }, removeEventListener: (_: string, act: () => void) => { widthActs.delete(act); } }
       : { matches: q.includes('reduced-motion'), addEventListener() {}, removeEventListener() {} }),
@@ -665,8 +666,7 @@ test('the answers follow the page from copy to copy, and a Reset in one holds in
 
 // Holds page-link C46.
 test('a new draft of the same contract comes into the open page with the answers that still fit it', () => {
-  const saves: any[] = [];
-  const page = loadPage({ pageLink: { on: true, surface: 'mcp-app', saveState: (saved: unknown) => void saves.push(structuredClone(saved)) } });
+  const page = loadPage({ hasStorage: false, pageLink: { on: true, surface: 'mcp-app', saveState() {} } });
   page.click(page.key('blank:job'));
   page.fire(page.key('opt:job-b'), 'change');
   const { D } = page;
