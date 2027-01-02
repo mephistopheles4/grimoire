@@ -46,6 +46,9 @@ function connectHost(page) {
     headers: { 'Content-Type': 'application/json', ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }) },
   });
 
+  /** A sign-in waits for its answer as long as a call in ./browser.js. A sign-out has no limit, as one that was cut off would never count. */
+  const signInWith = body => post('/sign-in', body, { signal: AbortSignal.timeout(30_000) });
+
   function forget() {
     const wasLinked = isLinked();
     token = undefined;
@@ -61,13 +64,13 @@ function connectHost(page) {
   async function signIn() {
     if (code !== '') {
       try {
-        const answer = await post('/sign-in', { code });
+        const answer = await signInWith({ code });
         if (answer.ok) {
           keepToken(await answer.json());
           if (isBeside) sessionStorage.setItem(LET_IN, 'yes');
         } else if (isBeside) sessionStorage.removeItem(LET_IN);
       } catch {
-        // The port is closed, so the link has ended.
+        // The port is closed, or no answer came. The code works once and may be spent, so the link has ended.
       }
       token = sessionStorage.getItem('token') ?? undefined;
     }
@@ -83,13 +86,13 @@ function connectHost(page) {
       if (key === undefined) return;
       let given;
       try {
-        const answer = await post('/sign-in', { key, take });
+        const answer = await signInWith({ key, take });
         // It has ended: another key took its place, it was signed out, or nobody used it for 90 days.
         if (answer.status === 401) dropKey();
         if (!answer.ok) return;
         given = await answer.json();
       } catch {
-        // The service is not there, and the page asks again.
+        // The service is not there or does not answer, and the page asks again.
         return;
       }
       if (given.elsewhere !== true) {
@@ -104,8 +107,10 @@ function connectHost(page) {
     }
   }
   let signingIn;
+  /** Answers false when its key did not sign the page in: a call could only be refused then. */
   const ready = async () => {
     if (token === undefined && ownKey() !== undefined) await (signingIn ??= signInByKey().finally(() => (signingIn = undefined)));
+    return token !== undefined || ownKey() === undefined;
   };
 
   // A window that closes says so, and the app's next window then signs in at once. One that loads again goes on with its token.

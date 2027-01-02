@@ -12,7 +12,7 @@
 //   opened, leave()             a promise of the id of the lead that the page was opened for, and
 //                               what signs the page out.
 // `door` is what the two differ in: the path of a call and what it carries, how many go at once, whether the page is signed
-// in, what a call waits for (`ready`), what an answer's status ends, whether
+// in, what a call waits for (`ready`, false when the call can't go), what an answer's status ends, whether
 // it goes on however many calls fail (`isPatient`), what goes when the page has ended, and `opened`, `leave` and the words.
 function connectPage(door) {
   'use strict';
@@ -47,7 +47,7 @@ function connectPage(door) {
   };
 
   async function ask(tool, inputs, isPoll) {
-    await door.ready?.();
+    if ((await door.ready?.()) === false) return {};
     if (!door.isIn()) return { hasEnded: true };
     try {
       const answer = await door.post(door.path, { tool, inputs }, { signal: AbortSignal.timeout(PATIENCE) });

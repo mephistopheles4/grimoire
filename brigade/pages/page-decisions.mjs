@@ -13,7 +13,7 @@ export const SENT = 'Sent to chat.';
  */
 export function afterSend(answer) {
   if (answer.ok !== false) return { notice: SENT, isTaken: true, isKept: false };
-  const notice = (answer.error || 'Submission refused.') + (answer.next ? ' NEXT: ' + answer.next : '');
+  const notice = answer.error ? answer.error + (answer.next ? ' NEXT: ' + answer.next : '') : 'The send was refused, and no reason was given. NEXT: Send it again. If that fails too, tell the agent in the chat.';
   return { notice, isTaken: false, isKept: answer.isKept === true };
 }
 
