@@ -453,6 +453,7 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   await goesLive(tab);
   assert.deepEqual(tab.exceptions, [], `groundtrack Chrome exceptions: ${tab.exceptions.join('; ')}`);
   assert.ok(await tab.js(`Boolean(document.querySelector('[data-send]'))`), 'hosted groundtrack mounts [data-send]');
+  assert.match(await tab.js("document.getElementById('gt-storage').textContent"), /on this computer/, 'the page says where the note is kept');
   const began = await tab.js('window.__skillPageHost.getState()');
 
   // skill_page_act set_state updates view & tab & move cleanly
@@ -477,6 +478,8 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   // A card that takes the page back shows where the other one left it, though it stood elsewhere itself.
   const moveAfter = await tab.js(`(() => { const host = window.__skillPageHost; host.onHydrateState({ ...host.getState(), move: 0 }, 'back'); return host.getState().move; })()`);
   assert.equal(moveAfter, 0);
+  // So does a page that opens again, which no other copy gave the page to.
+  assert.deepEqual(await tab.js(`(() => { const host = window.__skillPageHost; host.onHydrateState({ ...host.getState(), move: 1, note: 'mine' }); return [host.getState().move, host.getState().note]; })()`), [1, 'mine']);
 
   // A Reset in the other copy holds here too, and is not saved once more. Any other empty state changes nothing (page-link C47).
   const [stays, goesBack, savedMeanwhile] = await tab.js(`(async () => {
@@ -514,6 +517,8 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   assert.equal(reloadRes.isError, undefined);
   await waitFor(async () => (await tab.js(`document.getElementById('title')?.textContent`)) === fp.title);
   assert.deepEqual(await tab.js('[window.__saved?.move, window.__saved?.note]'), [1, 'mine']);
+  await tab.click('#next');
+  await waitFor(async () => (await tab.js('window.__saved.move')) === 2, 'a step through the run is saved');
   // It saves nothing over what is kept for the new data, and nothing when the data is the same.
   const savesOf = (data: object, savedState: unknown) => tab.js(`(() => {
     window.__saved = undefined;

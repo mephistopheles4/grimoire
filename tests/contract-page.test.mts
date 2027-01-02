@@ -764,6 +764,7 @@ test('Reset holds against a second press; its own Undo button brings the answers
   assert.ok(!page.key('undo-reset'), 'Undo is offered before any Reset');
   page.press(page.key('reset'));
   assert.equal(page.saved(), null, 'Reset left the answers in the store');
+  assert.match(page.text(), /and from what this browser keeps for its address\./);
   assert.equal(page.key('undo-reset').textContent, 'Undo reset');
   assert.ok(page.key('undo-reset').classList.contains('reset'), "Undo lost the class that keeps an agent's press off it");
   // A double-click, or a second Enter, on Reset undoes nothing and keeps Undo on offer.
@@ -798,6 +799,10 @@ test('Reset holds against a second press; its own Undo button brings the answers
   assert.equal((again.saved() || { answers: [] }).answers[0]?.id, 'job', 'Undo within ten seconds did not put the answers back');
   assert.match(again.text(), /Undone: your answers are back\./);
   assert.doesNotMatch(again.text(), /Undo reset/, 'Undo is still offered after it was used');
+  // In an app, Brigade keeps the answers.
+  const inApp = loadPage({ pageLink: { on: true, surface: 'mcp-app', saveState() {} } });
+  inApp.press(inApp.key('reset'));
+  assert.match(inApp.text(), /and from what Brigade keeps\./);
   // A new answer after Reset withdraws Undo, so it never puts the cleared answers over newer work.
   const newer = loadPage({ seed: seed() });
   newer.press(newer.key('reset'));
