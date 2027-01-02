@@ -1141,7 +1141,7 @@ test('Open in browser from the previous data leaves the new data’s saved answe
     if (isDrawn) {
       // The page shows the new data by now, and what it did before that comes only after.
       const { commands } = (await pane({ op: 'poll', pageId, view })).structuredContent!;
-      assert.deepEqual(commands.map(({ kind }: { kind: string }) => kind), ['reload']);
+      assert.deepEqual(commands.map((one: any) => [one.kind, one.rev]), [['reload', rev + 1]]);
       await pane({ op: 'ack', pageId, view, requestId: commands[0].id, ok: true });
       assert.deepEqual((await pane({ op: 'state', ...older })).structuredContent, { ok: false });
     }
@@ -1162,7 +1162,23 @@ test('Open in browser from the previous data waits when nothing is saved for the
   assert.equal(openedUrls.length, 0);
   assert.equal((await leave(rev + 1, { sel: 'carried over' }))!.ok, true);
   assert.equal(openedUrls.length, 1);
+  const page = await (await fetch(openedUrls[0]!)).text();
+  const { title, poppedOut, savedState } = JSON.parse(/<script id="skill-page-config"[^>]*>(.*?)<\/script>/.exec(page)![1]!);
+  assert.deepEqual([title, poppedOut, savedState], ['Second', true, { sel: 'carried over' }]);
   assert.deepEqual((await signIn(openedUrls[0]!)).hello.savedState, { sel: 'carried over' });
+});
+
+// Holds page-link C43.
+test('Open in browser says so when the browser does not start, with the link, and the page is there all the same', async () => {
+  const { codex, pane, openedUrls } = pageTools({ opener: () => { throw new Error('no browser'); } });
+  const { pageId } = (await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } })).structuredContent!;
+  await pane({ op: 'init', pageId });
+  const said = (await pane({ op: 'popout', pageId, state: { sel: 'kept' } })).structuredContent;
+  assert.deepEqual(said, {
+    ok: false, poppedOut: true, url: openedUrls[0], openedByHost: false,
+    error: 'Could not open the skill page in a browser.', next: 'Open the link manually or try Open in browser again.',
+  });
+  assert.deepEqual((await signIn(openedUrls[0]!)).hello.savedState, { sel: 'kept' });
 });
 
 // Holds page-link C18.

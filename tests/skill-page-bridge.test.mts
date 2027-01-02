@@ -588,15 +588,16 @@ for (const isClaude of [true, false]) {
     const card = await cardThatLeaves(isClaude, asked => (asked.op === 'poll' ? polls.shift() ?? NEVER : undefined));
     await card.change(MINE);
     await card.passed(2_000);
-    const { state, rev } = await card.leave();
+    const { state, rev, view } = await card.leave();
     assert.deepEqual([state, rev], [MINE, 1]);
     assert.equal(card.isPaused(), true);
     assert.equal(card.notice(), LEAVING);
     if (!isClaude) {
       act.resolve({ commands: [{ id: 'act-1', kind: 'act', action: { op: 'press', index: 0 } }] });
       await settle();
-      const { ok, code } = card.app.calls.find((call: Asked) => call.op === 'ack');
-      assert.deepEqual([ok, code], [false, 'pageDisconnected'], 'the agent changes nothing either');
+      assert.match(view, /^view-\d+$/, 'the service knows by it which card left');
+      const { requestId, ok, code } = card.app.calls.find((call: Asked) => call.op === 'ack');
+      assert.deepEqual([requestId, ok, code], ['act-1', false, 'pageDisconnected'], 'the agent changes nothing either');
       assert.equal(card.app.calls.find((call: Asked) => call.op === 'state').rev, 1, 'the service can tell a save of older data by it');
     }
 
@@ -690,6 +691,7 @@ test('in the app a press that meets newer data of the chat waits for that, and t
       await reload();
     }
     assert.equal(card.presses.length, 2);
+    assert.equal(card.app.calls.find((call: Asked) => call.op === 'ack').requestId, 'reload-1');
     const { state, rev } = card.app.calls.filter((call: Asked) => call.op === 'popout').at(-1);
     assert.deepEqual([state, rev], [{ note: 'carried over' }, 2]);
     assert.equal(card.app.calls.filter((call: Asked) => call.op === 'state').length, before, 'a save of the redraw would go over what is kept for the newer data');
