@@ -91,6 +91,9 @@ function world(on: On, { hasPane = false } = {}) {
     statusAt: undefined as undefined | number, // when a listener last touched its status file
     claimedAt: undefined as undefined | number, // when a start took its place, by its file
     runsSkill: undefined as undefined | (() => Promise<unknown>), // what the engine does for the skill's command
+    // Moves the time on with no beat between. To run each beat of 5 minutes takes most of the 10 real seconds that the engine
+    // gives a held hook.
+    ahead: 0,
     order: [] as string[], // heard and started calls, in the order the service got them
     submits: [] as string[],
     room: ROOM as object, // what the service says of the phone room
@@ -98,7 +101,8 @@ function world(on: On, { hasPane = false } = {}) {
     beside: undefined as string | undefined, // what the service says beside a link for the pane
     paneKey: undefined as string | undefined, // the key the service gives this connection
   }
-  w.clock = mock.clock(on)
+  w.clock = mock.clock(((event: string, hook: any) =>
+    (on as any)(event, event === 'clock.now' ? async (...given: unknown[]) => ({ value: (await hook(...given)).value + w.ahead }) : hook)) as any)
   on('env.get', (_$, e: any) => ({ value: e.name === 'USERPROFILE' || e.name === 'HOME' ? HOME : e.name === 'PATH' ? SAFE_PATH : undefined }))
   on('session.id', () => ({ value: w.sid }) as any)
   on('classic.SessionStart', () => ({}))
@@ -917,7 +921,6 @@ describe('the Incantation page', () => {
   })
 
   // Holds incantation C206.
-  // The clock only advances here: each step waits a real second while the skill's command is held, and the engine gives a held hook 10.
   test('GRIM-877: an open mic behind a busy chat shows its band, and closes after 5 minutes', async ($, on) => {
     const w = world(on)
     w.hasShell = true
@@ -930,7 +933,8 @@ describe('the Incantation page', () => {
     await w.clock.advance(2250)
     expect(await band.find({ key: 'mic-toggle' })).toBeDefined()
     w.files.delete(LEVELS)
-    await w.clock.advance(287_000)
+    w.ahead += 284_000
+    await w.clock.advance(3_000)
     expect(w.scripts.length).toBe(2)
     await w.clock.advance(12_000)
     expect(w.scripts.slice(2)).toEqual(['listen stop chat'])
@@ -950,9 +954,12 @@ describe('the Incantation page', () => {
     const loads = held(w)
     await $.turn.start({ turnId: 'before' } as any)
     await pressed(w)
-    await w.clock.advance(100_000)
+    w.ahead += 97_000
+    await w.clock.advance(3_000)
     await $.turn.complete({ turnId: 'before', answer: 'Done.' } as any)
-    await w.clock.advance(55_000)
+    await w.clock.advance(2_000)
+    w.ahead += 50_000
+    await w.clock.advance(3_000)
     expect(w.scripts).toEqual(['press check', 'press start'])
     await w.clock.advance(7_000)
     expect(w.scripts.slice(2)).toEqual(['listen stop chat'])
@@ -998,10 +1005,12 @@ describe('the Incantation page', () => {
     const loads = held(w)
     await $.turn.start({ turnId: 'before' } as any)
     await pressed(w)
-    await w.clock.advance(200_000)
+    w.ahead += 197_000
+    await w.clock.advance(3_000)
     await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
     await $.turn.start({ turnId: 'again' } as any)
-    await w.clock.advance(90_000)
+    w.ahead += 87_000
+    await w.clock.advance(3_000)
     expect(w.scripts).not.toContain('listen stop chat')
     await w.clock.advance(12_000)
     expect(w.scripts).toContain('listen stop chat')

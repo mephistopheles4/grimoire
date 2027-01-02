@@ -1829,24 +1829,36 @@ test('a listener that holds its turns ends by itself on each closing phrase, and
 });
 
 // Holds incantation C205. The computer's sleep is a jump of both clocks with one beat after it.
+// Node's mocked Date would make up every beat of the night, so the date is moved apart from the timers.
 test('a laptop\'s sleep does not count toward the time with no wait, and 60 seconds awake do', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+  let date = Date.now();
+  t.mock.method(Date, 'now', () => date);
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const awake = (ms: number) => {
+    date += ms;
+    t.mock.timers.tick(ms);
+  };
   const r = rig({ press: true, knobs: { parentPollMs: 500 } });
   const l = await r.start();
+  t.after(async () => {
+    await l.stop();
+    r.cleanup();
+  });
   const held = wait(r.home);
   await asked(r.home);
-  t.mock.timers.tick(90_000);
+  awake(90_000);
   assert.equal(await cli(r.home, 'ping'), 'alive\n', 'with a wait there it goes on');
   await cli(r.home, 'release');
   await held; // the ready line took the wait, and the time starts again
-  t.mock.timers.tick(59_000);
+  awake(59_000);
   r.t += 8 * 3_600_000;
-  t.mock.timers.setTime(Date.now() + 8 * 3_600_000);
-  t.mock.timers.tick(500);
-  assert.equal(await cli(r.home, 'ping'), 'alive\n', 'a night asleep is one beat');
-  t.mock.timers.tick(500);
+  date += 8 * 3_600_000;
+  awake(500);
+  assert.ok(existsSync(join(runDir(r.home), 'status')), 'a night asleep is one beat');
+  assert.equal(await cli(r.home, 'ping'), 'alive\n');
+  awake(500);
+  assert.ok(!existsSync(join(runDir(r.home), 'status')), 'an end takes its status file away at once');
   assert.equal(await comes(l.done, 'it ends'), 'ended');
-  r.cleanup();
 });
 
 // Holds incantation C206. The mod's limit comes first; this one is for a mod that is gone or that lost count.
