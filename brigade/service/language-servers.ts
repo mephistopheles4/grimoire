@@ -217,7 +217,7 @@ const idOf = ({ folder, version, stamp }: Typescript) => [folder, version, stamp
 /** A project's own TypeScript as it is installed now. One that was tried in the middle of an install is another one after it. */
 const installOf = ({ root, worktree }: Project, own: Typescript) => [idOf(own), installsOf(modulesOf(root, worktree))].join('\0')
 
-export function openLanguageServers({ tools, settings, failed, rpc, processes }: { tools: string; settings: Settings; failed: (what: string, problem: unknown) => void; rpc: JsonRpcModule; processes?: ClientOptions['processes'] }): LanguageServers {
+export function openLanguageServers({ tools, settings, failed, rpc, processes, npm = npmInstall }: { tools: string; settings: Settings; failed: (what: string, problem: unknown) => void; rpc: JsonRpcModule; processes?: ClientOptions['processes']; npm?: typeof npmInstall }): LanguageServers {
   const servers = new Map<string, Server>()
   let uses = 0
   /** The projects' own TypeScripts that did not start, or ended before they answered. */
@@ -494,7 +494,7 @@ export function openLanguageServers({ tools, settings, failed, rpc, processes }:
         // npm takes a package that is half there, after a run that was cut short, for whole.
         if (isMissing()) for (const name of names) rmSync(join(tools, 'node_modules', name), { recursive: true, force: true, maxRetries: 5 })
         writeFileSync(unfinished(tools, language), '')
-        const ran = await npmInstall(tools, names.map(name => `${name}@${install[name]}`), settings.installMs, closing.signal)
+        const ran = await npm(tools, names.map(name => `${name}@${install[name]}`), settings.installMs, closing.signal)
         if ('problem' in ran) failed(`npm ${language}`, ran.problem)
         if (ran.end === 'stopped') return { not: 'npmStopped' }
         rmSync(unfinished(tools, language))

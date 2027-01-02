@@ -19,6 +19,10 @@ type Registry = {
   publishFiles: (name: string, version: string, files: Record<string, string>, fields?: object) => { version: string; resolved: string; integrity: string; hasInstallScript: true };
   close: () => Promise<unknown>;
 };
+/** The files of a folder, by their paths in it. */
+export const filesOf = (root: string): Record<string, Buffer> =>
+  Object.fromEntries((readdirSync(root, { recursive: true }) as string[]).filter(path => statSync(join(root, path)).isFile()).map(path => [path.replaceAll('\\', '/'), readFileSync(join(root, path))]));
+
 /** Starts a registry. `folder` is one to make the packages in. */
 export async function openRegistry(folder: string) {
   const packages = new Map<string, Map<string, { manifest: object; file: Buffer }>>();
@@ -34,10 +38,10 @@ export async function openRegistry(folder: string) {
     publish(name: string, version: string) {
       const made = mkdtempSync(join(folder, 'made-'));
       installFakes(made);
-      const root = join(made, 'node_modules', name);
-      const manifest = { ...JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')), name, version, scripts: { postinstall: 'node mark.js' } };
+      const own = filesOf(join(made, 'node_modules', name));
+      const manifest = { ...JSON.parse(String(own['package.json'])), name, version, scripts: { postinstall: 'node mark.js' } };
       const files = {
-        ...Object.fromEntries((readdirSync(root, { recursive: true }) as string[]).filter(path => statSync(join(root, path)).isFile()).map(path => [path.replaceAll('\\', '/'), readFileSync(join(root, path))])),
+        ...own,
         'package.json': Buffer.from(JSON.stringify(manifest)),
         'mark.js': Buffer.from(`require('node:fs').writeFileSync(require('node:path').join(__dirname, '..', '..', '${MARK}'), '')`),
       };

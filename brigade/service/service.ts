@@ -26,6 +26,7 @@ import type { Panel } from './panel.ts'
 import { openPullRequests } from './pulls.ts'
 import type { PullRequests } from './pulls.ts'
 import { run } from './processes.ts'
+import type { npmInstall } from './npm.ts'
 import { openChatNames } from './chat-names.ts'
 import { openLeadAsks } from './lead-asks.ts'
 import type { LeadAsks, LeadAsksOptions } from './lead-asks.ts'
@@ -145,6 +146,8 @@ export type ServiceOptions = {
   /** Here for the tests: stand-ins for the programs and the worktrees of members, as the members take them, for the language servers' programs, and for git's answer on a lead's folder. */
   processes?: MembersOptions['processes']
   worktrees?: MembersOptions['worktrees']
+  /** Here for the tests: a stand-in for npm's install of a language server. */
+  npm?: typeof npmInstall
   /** Here for the tests: skill builder/timing overrides for hosted skill pages. */
   skillPages?: Pick<SkillPagesOptions, 'pageFiles' | 'opener' | 'holdMs' | 'ackTimeoutMs' | 'ledWaitMs' | 'waitTimeoutMs' | 'selfCheckHoldMs'> & Pick<OpenSkillPageToolsOptions, 'undrawnMs'> & Pick<SkillWebOptions, 'authTimeoutMs'>
 }
@@ -186,7 +189,7 @@ const MOST_PAGES = 8
 /** How long a confirmed restart waits for the calls under way (GRIM-559 D7). */
 const DRAIN_MS = 10 * 1000
 
-export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, recentApps, codexProgram = () => undefined, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, asksWait, newLeadWait, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions, leadBackMs, processes, worktrees = WORKTREES }: ServiceOptions): Promise<Service | null> {
+export async function startService({ place, version, settings, harnesses = new Map(), readAgy, readCodex, recentApps, codexProgram = () => undefined, web: { platform, start, windowsFolder, serviceEnv, ...webOptions } = {}, home, phone: phoneOptions, rejoinSends, copy = { print: () => copyPrint(OWN_COPY) }, installed = !isTestCopy() && { home: homedir() }, wake, asksWait, newLeadWait, runs, deps: givenDeps, extensions = [], skillPages: skillPagesOptions, leadBackMs, processes, worktrees = WORKTREES, npm }: ServiceOptions): Promise<Service | null> {
   const connections = new Set<net.Socket>()
   /** Each caller's own socket, for the pane key's control lines to its shim. */
   const callers = new WeakMap<Caller, net.Socket>()
@@ -703,7 +706,7 @@ export async function startService({ place, version, settings, harnesses = new M
     ...(skillPagesOptions?.selfCheckHoldMs !== undefined ? { selfCheckHoldMs: skillPagesOptions.selfCheckHoldMs } : {}),
     ...(skillPagesOptions?.waitTimeoutMs !== undefined ? { waitTimeoutMs: skillPagesOptions.waitTimeoutMs } : {}),
   })
-  code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, rpc: deps.jsonrpc, home, processes })
+  code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, rpc: deps.jsonrpc, home, processes, npm })
   edits = openEditsCheck({ code, settings, failed: openFiles(place.folder).error })
   server.on('error', () => {})
   // An app may rewrite this copy in place at the same version, so no newer shim asks for the restart: the service

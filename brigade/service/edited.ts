@@ -5,6 +5,7 @@
 
 import { isAbsolute, join } from 'node:path'
 import { text } from 'node:stream/consumers'
+import type { Readable, Writable } from 'node:stream'
 import { DEFAULTS, ERRORS_SINCE_EDIT, MEMBER_VARIABLE, ownPlace } from './names.ts'
 import type { Place } from './names.ts'
 import { callOnce } from './once.ts'
@@ -33,18 +34,27 @@ function editOf(input: Message): Call | undefined {
 }
 
 /** The errors that the edit brought, as the service says them, or undefined when there are none or it does not say. */
-async function ask({ file, session, made }: Call, place: Place, member: string | undefined, end: number): Promise<string | undefined> {
+async function ask({ file, session, made }: Call, place: Place, member: string | undefined, end: number, now: () => number): Promise<string | undefined> {
   const answer = await callOnce(place, {
-    name: ERRORS_SINCE_EDIT, member, ms: end + GRACE_MS - performance.now(),
-    args: () => ({ step: 'after', session, file, made, ms: end - performance.now() }),
+    name: ERRORS_SINCE_EDIT, member, ms: end + GRACE_MS - now(),
+    args: () => ({ step: 'after', session, file, made, ms: end - now() }),
   })
   return 'text' in answer && answer.text !== '' ? answer.text : undefined
 }
 
+type Options = {
+  place?: Place
+  env: NodeJS.ProcessEnv
+  /** Here for the tests: what the hook is given, where its answer goes, and its clock. */
+  input?: Readable
+  output?: Writable
+  now?: () => number
+}
+
 /** `performance.now()` counts from the start of this process, and so does the time. */
-export async function runEdited({ place = ownPlace(), env }: { place?: Place; env: NodeJS.ProcessEnv }): Promise<void> {
-  const edit = editOf(parse(await text(process.stdin)) ?? {})
-  const errors = edit && (await ask(edit, place, env[MEMBER_VARIABLE], DEFAULTS.errorsAfterEditMs))
+export async function runEdited({ place = ownPlace(), env, input = process.stdin, output = process.stdout, now = () => performance.now() }: Options): Promise<void> {
+  const edit = editOf(parse(await text(input)) ?? {})
+  const errors = edit && (await ask(edit, place, env[MEMBER_VARIABLE], DEFAULTS.errorsAfterEditMs, now))
   const answer = JSON.stringify(errors ? { overwriteResult: `${edit.result}\n\n${errors}` } : {})
-  await new Promise<void>(done => process.stdout.write(answer, () => done()))
+  await new Promise<void>(done => output.write(answer, () => done()))
 }

@@ -11,6 +11,8 @@ import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { PassThrough, Readable } from 'node:stream';
+import { runEdited } from './edited.ts';
 import { newProblems } from './edits-check.ts';
 import { fakeGithub } from './fake-github.mts';
 import { installFakes, plantTypescript, serversHere, type ServersHere } from './fake-language-server.mts';
@@ -366,8 +368,24 @@ const replaced = (file: string, target: string, replacement: string, more?: Made
 const written = (file: string, args: { Overwrite?: boolean; Append?: boolean } = {}, more: MadeFields = {}) => made('write_file', { Path: path(file), Content: 'x', ...args }, 'Created file.', more);
 
 type Ran = { out: string; code: number | null };
-/** Runs the role as the hook does, against the test's own place. `first` is code that its process runs before it. */
-function edited(input: string | object, place = at, env: NodeJS.ProcessEnv = {}, first = '') {
+/**
+ * Runs the role in the test's own process, against the test's own place. Its clock stands an hour before its start, so that
+ * its 2.5 seconds are not up on a slow machine.
+ */
+async function edited(input: string | object, place = at): Promise<string> {
+  const output = new PassThrough();
+  const cwd = process.cwd();
+  // The hook's folder is none of a checkout's.
+  process.chdir(work);
+  try {
+    await runEdited({ place, env: {}, input: Readable.from([typeof input === 'string' ? input : JSON.stringify(input)]), output, now: () => -HOUR });
+  } finally {
+    process.chdir(cwd);
+  }
+  return String(output.read());
+}
+/** Runs the role as the hook does, as a program. `first` is code that its process runs before it. */
+function editedByHook(input: string | object, place = at, env: NodeJS.ProcessEnv = {}, first = '') {
   const code = `import { runEdited } from ${JSON.stringify(NAMES)}; ${first} await runEdited({ place: ${JSON.stringify(place)}, env: process.env }); process.exit(0);`;
   return run(['--input-type=module', '-e', code], input, env);
 }
@@ -382,11 +400,12 @@ function run(args: string[], input: string | object, env: NodeJS.ProcessEnv = {}
   });
 }
 const NOTHING = '{}';
-/** Puts the role's start an hour ahead, so that its 2.5 seconds are not up on a slow machine. */
+/** The same clock for the role as a program. */
 const AHEAD = `performance.now = () => -${HOUR};`;
-async function overwritten(input: { result: string; [more: string]: unknown }) {
-  const { out, code } = await edited(input, at, {}, AHEAD);
-  assert.equal(code, 0);
+type Input = { result: string; [more: string]: unknown };
+const overwritten = async (input: Input) => addedTo(input, await edited(input));
+/** What the role's answer puts after the edit's own result, or undefined when it leaves that as it is. */
+function addedTo(input: Input, out: string) {
   if (out === NOTHING) return undefined;
   const { overwriteResult, ...rest } = JSON.parse(out);
   assert.deepEqual(rest, {});
@@ -399,6 +418,10 @@ test('claims 11 and 12: in Antigravity the old text is undone where that is cert
     write({ 'a.ts': `const old = BAD${end}const two =${end}  BAD${end}` });
     assert.equal(await overwritten(replaced('a.ts', 'const two =\n  1', 'const two =\n  BAD')), said(bad(shown('a.ts'), 3, 3)));
   }
+  // The same from the hook's own program, with its input, its output and its end.
+  const hooked = replaced('a.ts', 'const two =\n  1', 'const two =\n  BAD');
+  const { out, code } = await editedByHook(hooked, at, {}, AHEAD);
+  assert.deepEqual([addedTo(hooked, out), code], [said(bad(shown('a.ts'), 3, 3)), 0]);
   // With a list of edits, each is undone.
   write({ 'b.ts': 'const x = BAD\nconst y = BAD\nconst z = BAD\n' });
   const Edits = [{ Target: 'y = 1', Replacement: 'y = BAD' }, { Target: 'z = 1', Replacement: 'z = BAD' }];
@@ -416,15 +439,15 @@ test('claims 11 and 12: the same with the two lines that the Antigravity app put
   assert.equal(await overwritten(app(written('b.ts'))), said(bad(shown('b.ts'), 1, 11)));
   // An edit that was not made has them too.
   write({ 'c.ts': 'const x = BAD\n' });
-  for (const result of ['', 'Refused by the user.', 'Not made.\nMade 1 replacement in c.ts']) assert.equal((await edited(app(replaced('c.ts', 'x = 1', 'x = BAD', { result })))).out, NOTHING);
+  for (const result of ['', 'Refused by the user.', 'Not made.\nMade 1 replacement in c.ts']) assert.equal(await edited(app(replaced('c.ts', 'x = 1', 'x = BAD', { result }))), NOTHING);
 });
 
 test('claim 11: an edit in Antigravity that was not made answers nothing', async () => {
   write({ 'a.ts': 'const x = BAD\n' });
   const failed = { result: '', error: 'target content not found in the file' };
-  assert.equal((await edited(replaced('a.ts', 'x = 1', 'x = BAD', failed))).out, NOTHING);
-  assert.equal((await edited(replaced('a.ts', 'x = 1', 'x = BAD', { result: 'Refused by the user.' }))).out, NOTHING);
-  assert.equal((await edited(written('a.ts', {}, failed))).out, NOTHING);
+  assert.equal(await edited(replaced('a.ts', 'x = 1', 'x = BAD', failed)), NOTHING);
+  assert.equal(await edited(replaced('a.ts', 'x = 1', 'x = BAD', { result: 'Refused by the user.' })), NOTHING);
+  assert.equal(await edited(written('a.ts', {}, failed)), NOTHING);
 });
 
 test('claim 11: where the old text is not certain, Antigravity gets a comparison with the last check, and with none it gets nothing', async () => {
@@ -470,7 +493,7 @@ test("claim 11: the hook's own limit ends a late check, and a second edit of tha
 test('claim 12: with no service, a broken input and nothing new, the role prints {} and exits with 0', async () => {
   write({ 'a.ts': 'const x = BAD\n' });
   const none = { folder: join(work, 'no-service'), address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-none-${process.pid}` : join(work, 'no-service', 's') };
-  for (const ran of [await edited(replaced('a.ts', 'x = 1', 'x = BAD'), none), await edited('{"result": '), await edited(''), await edited({}), await edited(made('edit_file', { Path: path('a.ts'), Edits: [null] }, MADE(1))), await edited(replaced('a.ts', 'x', 'const')), await edited(replaced('a.txt', 'x', 'const'))]) assert.deepEqual([ran.out, ran.code], [NOTHING, 0]);
+  for (const ran of [await edited(replaced('a.ts', 'x = 1', 'x = BAD'), none), await edited('{"result": '), await edited(''), await edited({}), await edited(made('edit_file', { Path: path('a.ts'), Edits: [null] }, MADE(1))), await edited(replaced('a.ts', 'x', 'const')), await edited(replaced('a.txt', 'x', 'const'))]) assert.equal(ran, NOTHING);
   assert.ok(!existsSync(none.folder));
   // The entry file has the role.
   const ran = await run([MAIN, 'edited'], 'not JSON');
@@ -511,7 +534,7 @@ nodeTest('claim 12: a service that does not answer is left after 2.5 seconds, an
   repo = work;
   const input = replaced('a.ts', 'x', 'y');
   let mute: Ran | undefined;
-  void edited(input, { folder: work, address }, { GRIMOIRE_BRIGADE_MEMBER: 'a-member' }, STILL).then(ran => (mute = ran));
+  void editedByHook(input, { folder: work, address }, { GRIMOIRE_BRIGADE_MEMBER: 'a-member' }, STILL).then(ran => (mute = ran));
   await until(() => lines.length === 3, 'the service is asked');
   // Of the 2.5 seconds 100 ms are gone, and the answer has 200 ms more to get here.
   assert.equal(readFileSync(join(work, 'limit'), 'utf8'), '2600');
@@ -526,7 +549,7 @@ nodeTest('claim 12: a service that does not answer is left after 2.5 seconds, an
   // An older service has no such tool, and says so.
   answers = message => (message.brigade === 'hello' ? { brigade: 'welcome', version: '0.0.1' } : message.id ? { jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'The Brigade service has no such tool.' } } : undefined);
   // Its limit is never up here, so it is the refusal that ends the role.
-  const older = await edited(input, { folder: work, address }, {}, STILL);
+  const older = await editedByHook(input, { folder: work, address }, {}, STILL);
   assert.deepEqual([older.out, older.code], [NOTHING, 0]);
 });
 
