@@ -957,7 +957,7 @@ for (const [what, planned, cut] of [
   ['is refused in ordinary text', { remoteOff: { text: REFUSED_OFF } }],
   ['gets no answer in time', { remoteOff: { hangs: true } }, { ms: 5000, seen: () => prompts().includes(OFF) }],
   ['is answered only after that time', { remoteOff: { isLate: true } }, { ms: 5000, seen: () => prompts().includes(OFF) }],
-  ['comes in a turn that never ends', {}, { ms: 10000, seen: () => got('session/cancel').length > 0, isInTurn: true }],
+  ['comes in a turn that never ends', { holdsCancel: true }, { ms: 10000, seen: () => got('session/cancel').length > 0, isInTurn: true }],
 ] satisfies [string, Off, Cut?][]) {
   // Holds brigade-service C173.
   test(`GRIM-669: a stop whose Remote Control off ${what} ends the member all the same, and the service log says so`, LIMIT, async t => {
