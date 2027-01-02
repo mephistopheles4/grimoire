@@ -188,7 +188,7 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
     if (method === 'ui/initialize') app.modes = params.appCapabilities?.availableDisplayModes;
     if (method === 'ui/initialize') give(method, answer({ protocolVersion: '2026-01-26', hostInfo: { name: 'stand-in', version: '1' }, hostCapabilities: abilities, hostContext: context }));
     if (method === 'ui/open-link') { app.links.push(params.url); give(method, answer({})); }
-    if (method === 'ui/message') { app.messages.push(params.content[0].text); give(method, async () => answer(await app.takes(params.content[0].text))()); }
+    if (method === 'ui/message') { app.messages.push(params.content[0].text); give(method, async () => { const taken = await app.takes(params.content[0].text); if (taken.error) app.deliver({ jsonrpc: '2.0', id, error: taken.error }); else answer(taken)(); }); }
     if (method === 'ui/set-view-state') give(method, () => { const kept = app.keeps(params.state); if (kept.error) app.deliver({ jsonrpc: '2.0', id, error: kept.error }); else answer(kept)(); });
     if (method === 'ui/request-display-mode') give(method, () => {
       const moved = app.moves(params);

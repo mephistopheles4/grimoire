@@ -20,6 +20,7 @@ import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import { markdownLibrary } from '../brigade/panel/markdown-library.ts';
 import { contractModule, contractRender, measurementDraft, root, run, scriptBlocks } from './helpers.mts';
+import { settle } from './page-stand-in.mts';
 
 const work = mkdtempSync(join(tmpdir(), 'grimoire-contract-page-'));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -548,7 +549,7 @@ function standIn() {
  *  inlines, under the page's own hashes. */
 const pages = new Map<string, string>();
 /** `pageLink` is what the bridge of a hosted page gives it. */
-function loadPage({ flags = [], seed, source = example, tweak, pageLink, hasStorage = true }: { flags?: string[]; seed?: object; source?: string; tweak?: (html: string) => string; pageLink?: object; hasStorage?: boolean } = {}) {
+function loadPage({ flags = [], seed, source = example, tweak, pageLink, hasStorage = true, scheme }: { flags?: string[]; seed?: object; source?: string; tweak?: (html: string) => string; pageLink?: object; hasStorage?: boolean; scheme?: string } = {}) {
   const at = `${flags.join(' ')}|${source}`;
   if (!pages.has(at)) pages.set(at, render(source, join(work, `logic-${n++}.html`), ...flags));
   const html = tweak ? tweak(pages.get(at)!) : pages.get(at);
@@ -561,6 +562,7 @@ function loadPage({ flags = [], seed, source = example, tweak, pageLink, hasStor
     key: (i: number) => [...map.keys()][i] ?? null,
     get length() { return map.size; },
   };
+  if (scheme) map.set('vellum-scheme', scheme);
   if (seed) Interview.save(store, D.draft, D.kinds, D.hashes, seed);
   const { doc, clock, fire } = standIn();
   const widthActs = new Set<() => void>();
@@ -664,6 +666,16 @@ test('the answers follow the page from copy to copy, and a Reset in one holds in
   assert.deepEqual([second.answers(), second.saved()], [[], null], 'a Reset in one copy left the answers in the other');
 });
 
+// Holds page-link C24.
+test('a page that loads again in the same browser keeps its own answers, and gives them to the service', () => {
+  const saves: any[] = [];
+  const page = loadPage({ seed: { answers: new Map([['job', { option: 'job-b' }]]), edits: [] }, pageLink: { on: true, surface: 'browser', saveState: (saved: unknown) => void saves.push(structuredClone(saved)) } });
+  const entriesOf = () => saves.at(-1)?.entries;
+  page.host.onHydrateState(null);
+  assert.deepEqual(Array.from(page.host.getState().answers, ([id, one]) => [id, one.option]), [['job', 'job-b']]);
+  assert.match(JSON.stringify(entriesOf()), /job-b/);
+});
+
 // Holds page-link C46.
 test('a new draft of the same contract comes into the open page with the answers that still fit it', () => {
   const page = loadPage({ hasStorage: false, pageLink: { on: true, surface: 'mcp-app', saveState() {} } });
@@ -701,6 +713,38 @@ test('in a Claude chat the next opening shows the answers that a send brought al
   assert.match(next.text(), /cleared from this page, and from what this card keeps\./);
 });
 
+// Holds page-link C26.
+test('a send says that it is with the agent only when it was taken, and the page offers a copy only when Brigade did not keep it', async () => {
+  for (const [isTaken, wasKept, words] of [[true, false, 'Sent to your agent.'], [false, true, ''], [false, false, 'Copied. Paste it in the chat.']] as const) {
+    const sent: any[] = [];
+    const page = loadPage({ pageLink: { on: true, surface: 'mcp-app', saveState() {}, wasKept, send: async (...given: unknown[]) => { sent.push(given); return isTaken; } } });
+    page.click(page.key('blank:job'));
+    page.fire(page.key('opt:job-b'), 'change');
+    page.press(page.key('sign'));
+    Object.assign(page.key('block'), { select() {} });
+    page.doc.execCommand = () => true;
+    page.press(page.key('send'));
+    await settle();
+    const [text, payload] = sent[0];
+    assert.match(text, /"id": "job",\s+"option": "job-b"/);
+    assert.deepEqual([payload.kind, payload.block], ['contract', text]);
+    assert.equal(page.doc.querySelector('.status').textContent, words);
+  }
+});
+
+// Holds page-link C27.
+test('the theme button turns the page, and the choice is there when the page loads again', () => {
+  const page = loadPage();
+  const schemeOf = (one: typeof page) => one.doc.documentElement.getAttribute('data-vl-scheme') ?? 'light';
+  assert.equal(schemeOf(page), 'light');
+  page.press(page.key('scheme'));
+  assert.deepEqual([schemeOf(page), page.map.get('vellum-scheme')], ['dark', 'dark']);
+  assert.equal(schemeOf(loadPage({ scheme: 'dark' })), 'dark');
+  // Light is kept too: with no choice the page would follow a dark system.
+  page.press(page.key('scheme'));
+  assert.deepEqual([schemeOf(page), page.map.get('vellum-scheme')], ['light', 'light']);
+});
+
 test('the top bar holds no note about where the answers are kept, on a page from disk and on the published example', () => {
   for (const flags of [[], ['--site']]) {
     const page = loadPage({ flags });
@@ -720,6 +764,7 @@ test('Reset holds against a second press; its own Undo button brings the answers
   assert.ok(!page.key('undo-reset'), 'Undo is offered before any Reset');
   page.press(page.key('reset'));
   assert.equal(page.saved(), null, 'Reset left the answers in the store');
+  assert.match(page.text(), /and from what this browser keeps for its address\./);
   assert.equal(page.key('undo-reset').textContent, 'Undo reset');
   assert.ok(page.key('undo-reset').classList.contains('reset'), "Undo lost the class that keeps an agent's press off it");
   // A double-click, or a second Enter, on Reset undoes nothing and keeps Undo on offer.
@@ -754,6 +799,10 @@ test('Reset holds against a second press; its own Undo button brings the answers
   assert.equal((again.saved() || { answers: [] }).answers[0]?.id, 'job', 'Undo within ten seconds did not put the answers back');
   assert.match(again.text(), /Undone: your answers are back\./);
   assert.doesNotMatch(again.text(), /Undo reset/, 'Undo is still offered after it was used');
+  // In an app, Brigade keeps the answers.
+  const inApp = loadPage({ pageLink: { on: true, surface: 'mcp-app', saveState() {} } });
+  inApp.press(inApp.key('reset'));
+  assert.match(inApp.text(), /and from what Brigade keeps\./);
   // A new answer after Reset withdraws Undo, so it never puts the cleared answers over newer work.
   const newer = loadPage({ seed: seed() });
   newer.press(newer.key('reset'));
