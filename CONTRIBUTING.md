@@ -500,6 +500,8 @@ It also imports `startService`, `ownPlace`, `isNewer`, `ownOptions`,
 `brigade/service/members.test.mts` drives the steering tools through the pipe,
 against the harness in `brigade/service/stand-in.mts`, and reads the files the
 service keeps. It also calls `openMembers` directly, for the cases that need a fake clock or a look inside the service.
+A test that needs a main checkout makes one with `checkoutFiles` of `stand-in.mts` and hands the service `GIT_BY_FILES`, which
+reads it with no git. A test of what real git says of a folder belongs in `brigade/service/worktree.test.mts`.
 `brigade/service/lead-inbox.test.mts`, beside it, calls the leads' inboxes directly, on a clock it moves.
 `brigade/service/acp-starts.test.mts`, `brigade/service/acp-turns.test.mts`, `brigade/service/acp-resumes.test.mts` and
 `brigade/service/acp-installs.test.mts` start members on `brigade/service/fake-agent.mts`, an agent that speaks ACP, in the test's own process:

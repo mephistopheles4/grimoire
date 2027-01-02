@@ -20,7 +20,7 @@ import type { Presser } from './phone-store.ts';
 import { ownConfig } from './ports.ts';
 import { PROCESSES, runningAs } from './processes.ts';
 import { startService } from './service.ts';
-import { browser, checkout, connect, request, standIn, whyOf } from './stand-in.mts';
+import { browser, checkoutFiles, connect, GIT_BY_FILES, request, standIn, whyOf } from './stand-in.mts';
 import { until as wait } from './wait.mts';
 import { freePort } from './free-port.mts';
 import { guestThrough, roomOptions } from './phone-kit.mts';
@@ -62,7 +62,7 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const SECRET = 'sk-ant-planted-0123456789';
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbm-')));
-const folder = checkout(join(work, 'repo'));
+const folder = checkoutFiles(join(work, 'repo'));
 const home = join(work, 'home');
 mkdirSync(home);
 const open: Service[] = [];
@@ -83,7 +83,7 @@ after(async () => {
 
 async function serve(settings: Partial<Settings> = {}, options: Partial<ServiceOptions> = {}) {
   // An empty home: a start reads the pact's settings there, and the machine's own could refuse it (GRIM-610).
-  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses, home, ...options });
+  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses, home, worktrees: GIT_BY_FILES, ...options });
   open.push(service!);
   return service!;
 }
@@ -119,7 +119,7 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
   const linked = join(work, 'linked');
   mkdirSync(linked, { recursive: true });
   writeFileSync(join(linked, '.git'), `gitdir: ${join(folder, '.git')}\n`);
-  // A `.git` that holds no repository, inside the checkout: git must not answer for the one above.
+  // A `.git` that holds no repository. That git does not answer for the checkout above is in ./worktree.test.mts.
   const hollow = join(folder, 'hollow');
   mkdirSync(join(hollow, '.git'), { recursive: true });
   const cases = [
@@ -149,13 +149,6 @@ test('claim 3: a start on an unknown harness or from a folder that fails its che
   assert.ok(Date.now() - Date.parse(when) < HOUR);
   assert.equal(connection, recordOf('worker').starter);
   assert.deepEqual(last, { act: 'start', harness: 'stand-in', repository: 'owner/repo', folder: 'repo', outcome: 'started' });
-});
-
-// Holds brigade-service C12.
-test('GRIM-631: a checkout below another repository, as in a home folder that is one, starts a member', async () => {
-  await serve();
-  const lead = await asLead();
-  assert.match(await run(lead, 'worker', { folder: checkout(join(folder, 'inner')) }), /^Started worker: member [0-9a-f]{32}\./);
 });
 
 // Holds brigade-service C12.
@@ -313,7 +306,7 @@ test('S3.5: a worktree is its live member\'s before that of an older one that co
 
 test('S3.8 and claim 31: the heartbeat of a member the service holds goes on, and one whose heartbeat stops later is failed then', async t => {
   t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   await members.call('start', members.caller({ folder }), request({ folder, name: 'worker' }));
   const { heartbeat } = recordOf('worker');
   t.mock.timers.tick(60000);
@@ -322,7 +315,7 @@ test('S3.8 and claim 31: the heartbeat of a member the service holds goes on, an
 
   const left = { ...recordOf('worker'), state: 'idle', child: undefined, heartbeat: Date.now() };
   writeFileSync(join(at.folder, 'records', `${left.id}.json`), JSON.stringify(left));
-  const next = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const next = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   t.mock.timers.tick(90000);
   assert.equal(recordOf('worker').state, 'idle');
   t.mock.timers.tick(60000);
@@ -902,7 +895,7 @@ test('brigade-service C53: wait with no member answers a message that comes, and
 });
 
 test('brigade-service C53: wait with no member and nothing in the inbox answers within 10 seconds', { timeout: 120_000 }, async t => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const lead = members.caller({ folder });
   await members.call('status', lead, {});
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
@@ -917,7 +910,7 @@ test('brigade-service C53: wait with no member and nothing in the inbox answers 
 
 /** A lead with a member `worker`, on a clock that stands still, and what `wait` answers it by then: undefined while it waits. */
 async function onStillClock(t: TestContext, settings = DEFAULTS) {
-  const members = openMembers({ folder: at.folder, settings, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const lead = members.caller({ folder });
   await members.call('start', lead, request({ folder, name: 'worker' }));
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
@@ -1028,7 +1021,7 @@ test("brigade-service C54: the mod's queue call answers the entries numbered and
 });
 
 test("brigade-service C54: an entry the mod never acknowledges is offered again after 30 seconds, and after three tries goes to the pull", { timeout: 120_000 }, async t => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const [lead, other] = [members.caller({ folder }), members.caller({ folder })];
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)![1]!;
   await members.call('send', other, { member: id, message: 'Hello.' });
@@ -1043,7 +1036,7 @@ test("brigade-service C54: an entry the mod never acknowledges is offered again 
 });
 
 test('brigade-service C51: an entry handed out by pull leaves only once the answer that carries it is written, and one whose write failed goes again', async () => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const [lead, other] = [members.caller({ folder }), members.caller({ folder })];
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)![1]!;
   const answer = () => new AbortController().signal;
@@ -1066,7 +1059,7 @@ test('brigade-service C51: an entry handed out by pull leaves only once the answ
 
 /** A lead and one member of it, on the service's own interface, for the timer tests. */
 async function leadAndWorker(options: Partial<MembersOptions> = {}) {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {}, ...options } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {}, ...options } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const lead = members.caller({ folder });
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)![1]!;
   await members.call('start', lead, request({ folder, name: 'worker' }));
@@ -1343,7 +1336,7 @@ test('C106: neither a sleep of the computer nor what an earlier run of the servi
   // One that ended 31 days ago, whose folder is no longer in use (brigade-panel C212).
   const oldId = 'f'.repeat(record.id.length);
   writeFileSync(join(data, 'records', `${oldId}.json`), JSON.stringify({ ...record, id: oldId, name: 'older', state: 'stopped', stateAt: Date.now() - 31 * 24 * HOUR }));
-  const next = openMembers({ folder: data, settings: DEFAULTS, harnesses, home, changed: () => {}, processes: alive } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const next = openMembers({ worktrees: GIT_BY_FILES, folder: data, settings: DEFAULTS, harnesses, home, changed: () => {}, processes: alive } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   assert.deepEqual(next.usedFolders(), [{ folder, at: Date.now() - HOUR }]);
   t.after(() => next.close());
   const lead = next.caller({ folder });
@@ -2362,7 +2355,7 @@ test('claim 14: wait returns at once on a change', { timeout: 120_000 }, async (
 
 // Holds brigade-service C23.
 test('claim 14: with no change, a lead\'s wait on a member returns within 10 seconds and a member\'s within 50', { timeout: 120_000 }, async t => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const lead = members.caller({ folder });
   const started = members.call('start', lead, request({ folder, name: 'worker' }));
   assert.equal(members.held(), 1, 'a start under way keeps the service');
@@ -3601,7 +3594,7 @@ test('brigade-service C34: only the steering lead sees a request, unverified, wi
 });
 
 test('a wait on an ended member waits while a request is open, and a second request within 10 minutes wakes none', { timeout: 120_000 }, async t => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const lead = members.caller({ folder });
   await members.call('start', lead, request({ folder, name: 'worker' }));
   await members.call('stop', lead, { member: 'worker' });
@@ -3673,7 +3666,7 @@ test("brigade-service C34: admit is the steering lead's, never the asker's, and 
 });
 
 test("brigade-service C174: a guest's press admits as the owner's does, and the start log says a guest did, with no name", async () => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const signal = new AbortController().signal;
   const call = (who: Caller, tool: string, args: Args, by?: Presser) => members.call(tool, who, args, signal, undefined, by);
   const lead = members.caller({ folder });
@@ -3688,7 +3681,7 @@ test("brigade-service C174: a guest's press admits as the owner's does, and the 
 });
 
 test("brigade-service C152: the owner's press admits where the lead may not, refuses the member's other requests, and keeps `by: owner`", async () => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const signal = new AbortController().signal;
   const call = (who: Caller, tool: string, args: Args, by?: 'owner') => members.call(tool, who, args, signal, undefined, by);
   const caller = () => members.caller({ folder: work });
@@ -3729,7 +3722,7 @@ test("brigade-service C152: the owner's press admits where the lead may not, ref
 });
 
 test('brigade-service C5: the restart preview counts open requests and names tied members and those with unread report text, with no text or fact of an asker', async () => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: DEFAULTS, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const call = (who: Caller, tool: string, args: Args) => members.call(tool, who, args, new AbortController().signal);
   const lead = members.caller({ folder });
   for (const name of ['worker', 'other']) {
@@ -3925,7 +3918,7 @@ test("GRIM-425: a message to a lead from a session the service runs no member fo
   const lead = await asLead();
   await run(lead, 'worker');
   const id = idOf(await lead.call('status'));
-  const elsewhere = checkout(join(work, 'other'));
+  const elsewhere = checkoutFiles(join(work, 'other'));
   const session = await connect(at, { folder: elsewhere });
   const member = await connect(at, { folder, member: harness.members.get('worker')!.id });
   await session.call('send', { member: id, message: 'Blocked: from a session file.' });
@@ -4087,7 +4080,7 @@ test('GRIM-526: take_over tells working (steered), non-steering, and idle member
 
 /** A lead with `n` members and another lead, on the service's own interface. */
 async function busyLead(n: number, settings: Partial<Settings> = {}) {
-  const members = openMembers({ folder: at.folder, settings: { ...DEFAULTS, ...settings }, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: { ...DEFAULTS, ...settings }, harnesses, home, changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions) as TestMembers;
   const lead = members.caller({ folder });
   const other = members.caller({ folder });
   const id = /lead ([0-9a-f]{32})/.exec((await members.call('status', lead, {})).text)![1]!;

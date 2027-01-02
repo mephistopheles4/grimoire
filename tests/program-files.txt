@@ -17,7 +17,7 @@ brigade/service/phone.test.mts (windows): Windows' own commands for the network,
 brigade/service/service.test.mts: the service, its shim and its launcher: their start, restart and end
 brigade/service/tailscale.test.mts: the real holder of Tailscale's command, and what is left when it ends
 brigade/service/terminal.test.mts: a member's session that changes hands between the service and a program in a window
-brigade/service/worktree.test.mts: git's own locks on a worktree
+brigade/service/worktree.test.mts: git's own locks on a worktree, and whose checkout git takes a folder for
 brigade/service/x509.test.mts: a client in another process checks the certificate that Node made
 brigade/voice/server.test.mts: the voice server as an app starts it, until its input ends, and the skill's listener under it
 tests/agent-check-guard.test.mts: the hook's command, as each harness starts it
@@ -85,7 +85,6 @@ tests/spec-claims.test.mts: the claims' check on a copy, in real git
 
 # Not moved yet: our own decisions, tested with real git, or with a stand-in that is still a program (GRIM-874).
 brigade/service/burn-reader.test.mts: real git makes the checkout
-brigade/service/claude-panel.test.mts: real git makes the checkouts
 brigade/service/code-change.test.mts: the language server's stand-in is a program
 brigade/service/code-look.test.mts: the language server's stand-in is a program
 brigade/service/code-typescript.test.mts: the language server's stand-in is a program
@@ -93,14 +92,8 @@ brigade/service/code.test.mts: the language server's stand-in is a program
 brigade/service/codex-burn.test.mts: real git makes the checkout
 brigade/service/codex-talk.test.mts: Codex's stand-in is a program
 brigade/service/edits-check.test.mts: the language server's stand-in is a program
-brigade/service/leads.test.mts: real git makes the checkouts
-brigade/service/members.test.mts: real git makes the checkouts
-brigade/service/pane-keys.test.mts: real git makes the checkouts
-brigade/service/panel.test.mts: real git makes the checkouts, and Codex's stand-in is a program
+brigade/service/panel.test.mts: Codex's stand-in is a program
 brigade/service/phone-voice-host.test.mts: Node's test runner runs the phone's tests again, as the voice server holds the rules
-brigade/service/policy.test.mts: real git makes the checkouts
 brigade/service/pulls.test.mts: the program found as gh is Node, and real git makes the checkouts
 brigade/service/recent-chats.test.mts: Codex's stand-in is a program
 brigade/service/skill-pages.test.mts: the worker process that reads a page's file
-brigade/service/voice-room.test.mts: real git makes the checkouts
-brigade/service/wakes.test.mts: real git makes the checkouts

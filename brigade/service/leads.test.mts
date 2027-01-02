@@ -12,7 +12,7 @@ import { conversationOf, openLeads, type Checked, type Leads } from './leads.ts'
 import { openMembers, type MembersOptions } from './members.ts';
 import { DEFAULTS, type Place } from './names.ts';
 import { startService, type Service } from './service.ts';
-import { checkout, connect, request, standIn } from './stand-in.mts';
+import { checkoutFiles, connect, GIT_BY_FILES, request, standIn } from './stand-in.mts';
 import { until as wait } from './wait.mts';
 import { LEAD_REFUSALS } from './words.ts';
 import type { Args } from './members.ts';
@@ -23,7 +23,7 @@ const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const B = '0a1b2c3d-0000-4000-8000-00000000000b';
 const DAY = 24 * 60 * 60 * 1000;
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbl-')));
-const folder = checkout(join(work, 'repo'));
+const folder = checkoutFiles(join(work, 'repo'));
 /** A connection to the service, as `connect` opens it. */
 type Unversioned = Omit<MembersOptions, 'version'>;
 type Client = Awaited<ReturnType<typeof connect>>;
@@ -47,7 +47,7 @@ after(async () => {
 /** The store with each answer's two sides open to read: a test that reads the side that is not there fails on it. */
 type Opened<R> = R extends Promise<infer P> ? Promise<Opened<P>> : [R] extends [Checked<unknown>] ? { value: NonNullable<Extract<R, { value: unknown }>['value']>; error: string } : R;
 type OpenLeads = { [K in keyof Leads]: Leads[K] extends (...given: infer A) => infer R ? (...given: A) => Opened<R> : Leads[K] };
-const leadsIn = (data = at.folder) => openLeads({ folder: data, prune: () => {} }) as OpenLeads;
+const leadsIn = (data = at.folder) => openLeads({ folder: data, prune: () => {}, repositoryOf: GIT_BY_FILES.originRepository }) as OpenLeads;
 const path = (lead: string, file: string) => join(at.folder, 'leads', lead, `${file}.json`);
 const stored = (lead: string, file: string) => JSON.parse(readFileSync(path(lead, file), 'utf8'));
 function plant(lead: string, file: string, content: unknown) {
@@ -108,24 +108,17 @@ test('claim 5: the main checkout\'s origin is pinned once, and only from a folde
   const empty = join(folder, 'empty');
   mkdirSync(inside, { recursive: true });
   mkdirSync(join(empty, '.git'), { recursive: true });
-  symlinkSync(folder, join(work, 'linked-repo'), 'junction');
-  for (const workspace of [inside, empty, join(work, 'linked-repo'), join(work, 'missing')]) {
+  for (const workspace of [inside, empty, join(work, 'missing')]) {
     assert.deepEqual(await set(A, workspace), { value: { cards: 0, todos: 0 } });
     assert.equal(leads.meta(A)!.pinnedRepo, undefined, workspace);
     assert.equal(leads.meta(A)!.workspace, workspace);
   }
-  const elsewhere = checkout(join(work, 'elsewhere'), 'https://example.com/owner/repo.git');
+  const elsewhere = checkoutFiles(join(work, 'elsewhere'), 'https://example.com/owner/repo.git');
   await set(A, elsewhere);
   assert.equal(leads.meta(A)!.pinnedRepo, undefined);
 
-  // A git setting of the session that started the service does not choose the repository.
-  const other = checkout(join(work, 'other'), 'git@github.com:Other/other.repo.git');
-  process.env.GIT_DIR = join(other, '.git');
-  try {
-    await set(A, folder);
-  } finally {
-    delete process.env.GIT_DIR;
-  }
+  const other = checkoutFiles(join(work, 'other'), 'git@github.com:Other/other.repo.git');
+  await set(A, folder);
   assert.equal(leads.meta(A)!.pinnedRepo, 'owner/repo');
   const { createdAt } = leads.meta(A)!;
   await set(A, other);
@@ -474,7 +467,7 @@ const ROOT = 'antigravity.google/root_conversation_id';
 const from = (id: string, root = id) => ({ _meta: { [CONVERSATION]: id, [ROOT]: root } });
 
 async function serve() {
-  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]) });
+  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, worktrees: GIT_BY_FILES, harnesses: new Map([['stand-in', harness]]) });
   open.push(service);
   return service;
 }
@@ -547,7 +540,7 @@ test('claim 6: two conversations on one connection steer their own members alone
 
 // Holds brigade-service C63.
 test('claim 6: the members a conversation left behind are found by its id', async () => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions);
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions);
   const app = members.caller({ folder });
   const call = (tool: string, args: Args, id: string, who?: 'owner') => members.call(tool, app, args, new AbortController().signal, from(id)._meta, who);
   await call('start', request({ folder, name: 'ofa' }), A);
@@ -560,7 +553,7 @@ test('claim 6: the members a conversation left behind are found by its id', asyn
 });
 
 test('claim 9: an answer the owner gives is recorded as the owner\'s, and a lead\'s as the lead\'s', async () => {
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions);
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions);
   const app = members.caller({ folder });
   const call = (tool: string, args: Args, who?: 'owner') => members.call(tool, app, args, new AbortController().signal, from(A)._meta, who);
   await call('start', request({ folder, name: 'ofa' }));
@@ -593,8 +586,8 @@ test('claim 7: a connection that ends or starts over leaves every level as it is
 
 test('claim 5: a lead\'s folder is never pruned, and a call on it prunes the old records and logs', async t => {
   const begun = Date.now();
-  const members = openMembers({ folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions);
-  const leads = openLeads({ folder: at.folder, prune: members.prune }) as OpenLeads;
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} } satisfies Unversioned as Unversioned as MembersOptions);
+  const leads = openLeads({ folder: at.folder, prune: members.prune, repositoryOf: GIT_BY_FILES.originRepository }) as OpenLeads;
   leads.logDecision(A, entry());
   const old = new Date(begun - 400 * DAY);
   utimesSync(path(A, 'decisions'), old, old);

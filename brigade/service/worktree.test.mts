@@ -1,5 +1,7 @@
 // What an unlock reads and runs, and what it says when a worktree stays locked, for the service log (GRIM-533). In the first
 // tests the lock files are real and a scripted git stands in for the real one, so each failure comes when the test says.
+// The last tests ask the real git whose checkout a folder is. What the service does with the answer is tested on
+// GIT_BY_FILES of ./stand-in.mts.
 
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
@@ -8,6 +10,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { checkoutRefusal, originRepository } from './checkout.ts';
+import { setGitHome } from './member-git.ts';
+import { checkout } from './stand-in.mts';
 import { HANG_MS } from './wait.mts';
 import { lockWorktree, unlockWith, unlockWorktree } from './worktree.ts';
 
@@ -141,4 +146,37 @@ test('GRIM-665: a resume finds its own lock still on while another worktree\'s l
   const { main } = checkoutWith(t, { another: 'b'.repeat(32), mine: ID, third: 'c'.repeat(32) });
   assert.equal(await lockWorktree(main, join(main, 'w', 'mine'), ID), true);
   assert.equal(await lockWorktree(main, join(main, 'w', 'third'), ID), false);
+});
+
+/** A checkout of `owner/repo`, and below it a folder whose `.git` holds no repository, a checkout of its own, and a link to the first. */
+function checkouts(t: TestContext) {
+  const work = place(t);
+  const folder = checkout(join(work, 'repo'));
+  const hollow = join(folder, 'hollow');
+  mkdirSync(join(hollow, '.git'), { recursive: true });
+  const link = join(work, 'link');
+  symlinkSync(folder, link, 'junction');
+  return { work, folder, hollow, link, inner: checkout(join(folder, 'inner')), other: checkout(join(work, 'other'), 'git@github.com:Other/other.repo.git') };
+}
+
+// Holds brigade-service C12.
+test('GRIM-631: a member may start from a checkout, also from one below another repository, and git answers for no other folder', async t => {
+  const { folder, hollow, link, inner, other } = checkouts(t);
+  const asked = async (at: string) => (await checkoutRefusal(at, 'owner/repo')) ?? 'may start';
+  assert.deepEqual([await asked(folder), await asked(inner)], ['may start', 'may start']);
+  assert.match(await asked(hollow), /^folder: the checkout could not be read/);
+  assert.match(await asked(link), /^folder: not a main checkout of this repository/);
+  assert.match(await asked(other), /^folder: its origin names another repository/);
+});
+
+test('claim 5: the repository of a folder is that of its own origin, whatever the session that started the service set for git', async t => {
+  const { work, folder, hollow, link, other } = checkouts(t);
+  // As the service does at its start: without it no git is asked.
+  setGitHome(work);
+  const elsewhere = checkout(join(work, 'elsewhere'), 'https://example.com/owner/repo.git');
+  for (const none of [hollow, link, join(work, 'missing'), elsewhere]) assert.equal(await originRepository(none), undefined, none);
+  assert.equal(await originRepository(other), 'Other/other.repo');
+  process.env.GIT_DIR = join(other, '.git');
+  t.after(() => delete process.env.GIT_DIR);
+  assert.equal(await originRepository(folder), 'owner/repo');
 });

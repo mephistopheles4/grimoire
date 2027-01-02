@@ -6,23 +6,28 @@ import { execFileSync } from 'node:child_process';
 import { subscribe } from 'node:diagnostics_channel';
 import { EventEmitter } from 'node:events';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type http from 'node:http';
 import type https from 'node:https';
 import net from 'node:net';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { createInterface } from 'node:readline';
+import { REPO } from '../roster.ts';
+import { folderRefusal, originRefusal } from '../start-run.ts';
 import { systemFolder } from './opener.ts';
 import type { OpenerOptions } from './opener.ts';
 import type { Adapter, Events, HarnessStatus, Steered } from './members.ts';
 import type { PhoneInput } from './phone-calls.ts';
 import type { Place } from './names.ts';
 import type { PhoneProvenAct } from '../pane-key.ts';
+import { nodePorts, PLATFORM } from './ports.ts';
 import { runningAs } from './processes.ts';
 import type { Running } from './processes.ts';
 import { HANG_MS, comes, until } from './wait.mts';
 import { NEXT_LINE, NEXT_UNNAMED } from './words.ts';
+import { WORKTREES } from './worktree.ts';
+import type { Worktrees } from './worktree.ts';
 
 /** The server's side of one connection. */
 export type Side = { socket: net.Socket; address: string | net.AddressInfo | null | undefined; port: number | undefined; from: number | undefined };
@@ -214,7 +219,38 @@ export async function endNoted(lines: Iterable<{ pid?: number; at?: number }>) {
   }
 }
 
-/** A main checkout of `owner/repo`, with no commit in it. */
+/** A main checkout as files alone, made without git. GIT_BY_FILES reads its origin. */
+export function checkoutFiles(folder: string, origin = 'https://github.com/owner/repo.git') {
+  mkdirSync(join(folder, '.git'), { recursive: true });
+  writeFileSync(join(folder, '.git', 'config'), `[remote "origin"]\n\turl = ${origin}\n`);
+  return folder;
+}
+
+/** What git answers when it is asked for the origin of a folder, read from the file that `checkoutFiles` wrote. */
+async function originRead(folder: string) {
+  try {
+    const url = /^\turl = (.+)$/m.exec(readFileSync(join(folder, '.git', 'config'), 'utf8'))![1];
+    return { exitCode: 0, stdout: `${url}\n`, stderr: '', isStdoutTruncated: false };
+  } catch {
+    return { exitCode: 128, stdout: '', stderr: 'fatal: not in a git directory', isStdoutTruncated: false };
+  }
+}
+
+/**
+ * The service's own checks of a folder, over `checkoutFiles` and with no git. What git itself reads of a folder, such as a
+ * `.git` that holds no repository or a variable that names another, is in ./worktree.test.mts and ./acp.test.mts.
+ */
+export const GIT_BY_FILES: Worktrees = {
+  ...WORKTREES,
+  originRepository: async folder => {
+    const named = /github\.com[/:](.+?)(?:\.git)?$/.exec((await originRead(folder)).stdout.trim())?.[1];
+    return named !== undefined && REPO.test(named) ? named : undefined;
+  },
+  checkoutRefusal: async (folder, repository) =>
+    (await folderRefusal(nodePorts(folder, new AbortController().signal), folder, PLATFORM)) ?? originRefusal({ run: () => originRead(folder) }, 'git', folder, repository),
+};
+
+/** A main checkout of `owner/repo` in real git, with no commit in it. */
 export function checkout(folder: string, origin = 'https://github.com/owner/repo.git') {
   mkdirSync(folder, { recursive: true });
   // Git once exited 1 here and said nothing (GRIM-873). Its trace, which a failure shows, ends with an `exit` line only when
