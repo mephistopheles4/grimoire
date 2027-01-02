@@ -134,7 +134,8 @@ function dismissIn(snapshot: Snapshot, { cards, isDismissed }: Dismiss) {
 }
 
 /** An answer in the server's place, `'held'` for one that never comes, or none to leave the request to the stand-in. */
-type Answers = (path: string, body?: unknown) => { status?: number; body?: unknown } | 'held' | undefined;
+type Answer = { status?: number; body?: unknown } | 'held' | undefined;
+type Answers = (path: string, body?: unknown) => Answer | Promise<Answer>;
 /** How a test opens the page, beside what the stand-in takes. */
 type PageOptions = Omit<Partial<Parameters<typeof openDocument>[0]>, 'script' | 'roots' | 'data'> & {
   host?: string; isSilent?: boolean; isText?: boolean; answers?: Answers; copied?: string[]; hash?: string; kept?: Map<string, string>; inBrowser?: Map<string, string>; trail?: Trail;
@@ -167,7 +168,7 @@ async function openPage(changes: Partial<Snapshot> = {}, { host = 'antigravity',
         app.posts.push({ path, token: headers.Authorization, body: JSON.parse(body), keepalive: options.keepalive });
         if (path === '/call') assert.equal(options.signal.patience, 30_000);
         if (path === '/sign-out') assert.equal(options.signal, undefined, 'one that is cut off would never count');
-        const answer = answers!(path, JSON.parse(body));
+        const answer = await answers!(path, JSON.parse(body));
         // As in a browser, only the request's own time limit ends one that is never answered.
         if (answer === 'held') return new Promise((_, fail) => void (options.signal && window.setTimeout(() => fail(Object.assign(new Error('timed out'), { name: 'TimeoutError' })), options.signal.patience)));
         const { status = 200, body: given } = answer ?? (path === '/sign-out' ? { status: 204 } : { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : await call(JSON.parse(body)) });
@@ -3485,15 +3486,15 @@ test("GRIM-869: where the lead's chat is on the page, its sentences and buttons 
 // --- Brigade as an app on this computer (ADR 0103) ---
 
 const APP_KEY = 'k'.repeat(43);
-const UNCONFIRMED = /did not confirm it, so this sign-in may still count/;
+const UNCONFIRMED = /did not confirm the sign-out, so this sign-in may still count/;
 /** What the service answers the app's sign-ins and its Sign out. */
-type AppServer = { isElsewhere: boolean; signOut: number | 'held'; isGone: boolean; isHeld: boolean; refusesKey: boolean; signIns: { key?: string; code?: string; take?: boolean }[] };
+type AppServer = { isElsewhere: boolean; signOut: number | Promise<number>; isGone: boolean; isHeld: boolean; refusesKey: boolean; signIns: { key?: string; code?: string; take?: boolean }[] };
 /** The page on the kept port, which this browser's key signs in, as from the app's icon. */
 async function openApp(changes: Partial<Snapshot> = {}, { is = {}, inBrowser = new Map([['key', APP_KEY]]), hash = '', ...options }: PageOptions & { is?: Partial<AppServer> } = {}) {
   const server: AppServer = { isElsewhere: false, signOut: 204, isGone: false, isHeld: false, refusesKey: false, signIns: [], ...is };
   const answers: Answers = (path, body) => {
     if (server.isGone) throw new TypeError('Failed to fetch');
-    if (path === '/sign-out') return server.signOut === 'held' ? 'held' : { status: server.signOut };
+    if (path === '/sign-out') return server.signOut instanceof Promise ? server.signOut.then(status => ({ status })) : { status: server.signOut };
     if (path !== '/sign-in') return server.refusesKey ? { status: 401 } : undefined;
     const asked = body as AppServer['signIns'][number];
     server.signIns.push(asked);
@@ -3692,7 +3693,7 @@ test('GRIM-866: a sign-in that was not kept says so on a lead too, with the butt
 test('GRIM-850: Sign out in the app ends it once the service says so, and a refused key is signed out too', async () => {
   const { seen, press, server, inBrowser } = await openApp({}, { is: { signOut: 500 } });
   await press('Sign out');
-  assert.match(seen(), /did not confirm it, so this sign-in may still count\. Type \/brigade browser sign-out in the chat of a Claude Code lead\./);
+  assert.match(seen(), /did not confirm the sign-out, so this sign-in may still count\. Type \/brigade browser sign-out in the chat of a Claude Code lead\./);
   assert.equal(inBrowser.get('key'), APP_KEY);
   server.signOut = 204;
   await press('Sign out');
@@ -3813,50 +3814,85 @@ test('GRIM-895: where nothing at all is answered, a page with a kept key says so
   assert.deepEqual(app.posts.map(({ path }: { path: string }) => path), ['/sign-in', '/sign-in', '/sign-in']);
 });
 
-// Holds brigade-panel C268.
-test('GRIM-897: a Sign out that gets no answer says so after half a minute, makes no call in between, and ends the page when it came late', async () => {
-  const { app, seen, press, passed, server, inBrowser } = await openApp({}, { is: { signOut: 'held' } });
-  await press('Sign out');
-  const sent = app.posts.length;
-  await passed(29_000);
-  assert.match(seen(), /^Which lead\?.*Signing out/);
-  assert.doesNotMatch(seen(), /did not confirm/);
-  assert.equal(app.posts.length, sent, 'the page does not sign in again behind it');
-  await passed(2_000);
-  assert.match(seen(), UNCONFIRMED);
-  assert.equal(inBrowser.get('key'), APP_KEY);
-  server.refusesKey = true;
-  await passed(5_000);
-  assert.match(seen(), /^This app is signed out/);
-  assert.doesNotMatch(seen(), UNCONFIRMED);
-  assert.equal(inBrowser.has('key'), false);
-});
+const WAITS = 'Signing outThis takes half a minute at most.';
 
 // Holds brigade-panel C268.
-test("GRIM-897: a link's page says that it has ended once its Sign out is answered, and what is not known when it was not confirmed", async () => {
-  for (const { answer, waits, isConfirmed } of [{ answer: 'held', waits: 31_000, isConfirmed: false }, { answer: { status: 500 }, waits: 0, isConfirmed: false }, { answer: { status: 401 }, waits: 0, isConfirmed: true }] as const) {
-    const { app, seen, press, passed } = await openInBrowser({}, path => (path === '/sign-out' ? answer : undefined));
-    await press('Change');
+test('GRIM-897: a Sign out that gets no answer says so after half a minute, makes no call in between, and ends the page when its answer comes late', async () => {
+  // The page may be on its list, on a lead, or open in another window by then, as the service still counts its old sign-in.
+  for (const where of ['list', 'lead', 'elsewhere']) {
+    const { promise, resolve } = Promise.withResolvers<number>();
+    const opened = await openApp({}, { is: { signOut: promise } });
+    const { app, seen, press, passed, server, inBrowser } = opened;
     await press('Sign out');
     const sent = app.posts.length;
-    if (waits > 0) {
-      await passed(29_000);
-      assert.match(seen(), /^Which lead\?.*Signing out/);
-      await passed(2_000);
-    }
-    assert.match(seen(), isConfirmed ? ENDED : /^This page has ended\.To go on, open the panel again from your lead\.The Brigade service did not confirm the sign-out, so this page’s sign-in may still count\. Opening the panel again from the same chat ends it\.$/);
-    await passed(10_000);
-    assert.equal(app.posts.length, sent);
+    await passed(29_000);
+    assert.equal(seen(), WAITS);
+    assert.equal(app.posts.length, sent, 'the page does not sign in again behind it');
+    server.isElsewhere = where === 'elsewhere';
+    await passed(5_000);
+    if (where === 'lead') await pickFirst(opened);
+    assert.match(seen(), { list: /^Which lead\?/, lead: /^Tide tables/, elsewhere: /^Brigade is open in another window\.Use it here/ }[where]!);
+    assert.match(seen(), UNCONFIRMED);
+    assert.equal(inBrowser.get('key'), APP_KEY);
+    resolve(204);
+    await settle();
+    assert.match(seen(), /^This app is signed out/);
+    assert.equal(inBrowser.has('key'), false);
   }
 });
 
 // Holds brigade-panel C268.
-test('GRIM-897: the page that is open in another window goes on saying that its Sign out was not confirmed', async () => {
-  const { seen, press, passed, server } = await openApp({}, { is: { signOut: 500 } });
-  server.isElsewhere = true;
+test('GRIM-897: a late answer to a Sign out leaves a sign-in that the browser kept since', async () => {
+  const { promise, resolve } = Promise.withResolvers<number>();
+  const { seen, press, passed, inBrowser } = await openApp({}, { is: { signOut: promise } });
   await press('Sign out');
+  await passed(31_000);
+  inBrowser.set('key', 'n'.repeat(43));
+  resolve(204);
+  await settle();
+  assert.match(seen(), /^Which lead\?/);
+  assert.equal(inBrowser.get('key'), 'n'.repeat(43));
+});
+
+// Holds brigade-panel C268.
+test('GRIM-897: a page whose Sign out was not confirmed is signed out once the service refuses its key', async () => {
+  const { seen, press, passed, server } = await openApp({}, { is: { signOut: 500 } });
+  await press('Sign out');
+  assert.match(seen(), UNCONFIRMED);
+  server.refusesKey = true;
   await passed(5_000);
-  assert.match(seen(), /^Brigade is open in another window\.Use it here.*this sign-in may still count/);
+  assert.match(seen(), /^This app is signed out/);
+});
+
+// Holds brigade-panel C268.
+test("GRIM-897: a link's page says that it has ended once its Sign out is answered, and what is not known when it was not confirmed", async () => {
+  const NOT_KNOWN = /^This page has ended\.To go on, open the panel again from your lead\.The Brigade service did not confirm the sign-out, so this page’s sign-in may still count\. Opening the panel again from the same chat ends it\.$/;
+  for (const [status, says] of [[500, NOT_KNOWN], [401, ENDED]] as const) {
+    const { seen, press } = await openInBrowser({}, path => (path === '/sign-out' ? { status } : undefined));
+    await press('Change');
+    await press('Sign out');
+    assert.match(seen(), says);
+  }
+  const { promise, resolve } = Promise.withResolvers<{ status: number }>();
+  const { app, seen, press, passed } = await openInBrowser({}, path => (path === '/sign-out' ? promise : undefined));
+  await press('Change');
+  await press('Sign out');
+  const sent = app.posts.length;
+  await passed(29_000);
+  assert.equal(seen(), WAITS);
+  await passed(10_000);
+  assert.match(seen(), NOT_KNOWN);
+  assert.equal(app.posts.length, sent);
+  resolve({ status: 204 });
+  await settle();
+  assert.match(seen(), ENDED);
+});
+
+// Holds brigade-panel C268.
+test("GRIM-897: a link's page in a window of its own does not say that the app is signed out while the browser keeps a sign-in", async () => {
+  const { seen, passed } = await openInBrowser({}, () => ({ status: 401 }), { isOnKeptPort: true, isInstalled: true, inBrowser: new Map([['key', APP_KEY]]) });
+  await passed(3_000);
+  assert.match(seen(), ENDED);
 });
 
 // Holds brigade-panel C120.

@@ -2576,27 +2576,30 @@
   const phoneRoom = () => host.hasRoom !== false && room?.button();
 
   /** Where the page has signed in, it can sign out, from the list of leads (B5). */
-  const signOut = () => {
-    const leave = async () => {
-      // A sign-in has ended only once the service says so, the browser's own too.
-      const isKept = host.hasKey?.() === true;
-      isLeaving = true;
-      render();
-      const isDone = await host.leave();
-      isLeaving = false;
-      if (isDone) {
-        ui.notes.delete('leave');
-        return end();
-      }
-      note('leave', isKept
-        ? 'The Brigade service did not confirm it, so this sign-in may still count. Type /brigade browser sign-out in the chat of a Claude Code lead.'
-        : 'The Brigade service did not confirm the sign-out, so this page’s sign-in may still count. Opening the panel again from the same chat ends it.', { stays: true, tone: 'warn' });
-      if (!isKept) return end();
-      render();
+  const signOut = () => host.leave && button('Sign out', async () => {
+    unconfirmed = undefined;
+    isLeaving = true;
+    render();
+    // A sign-in has ended only once the service says so, the browser's own too.
+    const confirmed = () => {
+      unconfirmed = undefined;
+      end();
     };
-    return host.leave && button(isLeaving ? 'Signing out' : 'Sign out', leave, { key: 'leave', look: 'text-button', off: isLeaving });
-  };
+    const isDone = await host.leave(confirmed);
+    isLeaving = false;
+    if (isDone) return confirmed();
+    const isKept = host.hasKey?.() === true;
+    unconfirmed = isKept
+      ? 'The Brigade service did not confirm the sign-out, so this sign-in may still count. Type /brigade browser sign-out in the chat of a Claude Code lead.'
+      : 'The Brigade service did not confirm the sign-out, so this page’s sign-in may still count. Opening the panel again from the same chat ends it.';
+    if (!isKept) end();
+    speak(unconfirmed);
+    render();
+  }, { look: 'text-button' });
   let isLeaving = false;
+  /** What a Sign out that was not confirmed leaves to say. It is about the page, so it stays whichever lead is open. */
+  let unconfirmed;
+  const unconfirmedLine = () => unconfirmed && h('p', { key: 'unconfirmed', class: 'note small any warn' }, unconfirmed);
 
   /** The page as an app: on the kept port of this computer alone, whose page can be one (ADR 0103). */
   const install = host.hasKey && typeof createInstall === 'function' ? createInstall({ host, name: 'Brigade', tool: 'panel_keep', render: () => render() }) : undefined;
@@ -2607,10 +2610,10 @@
   /** What stands under the install button and Sign out, or under the first alone on a lead. */
   function appLines() {
     const offer = install?.now();
-    return (offer || ui.notes.has('leave')) && h('div', { key: 'app-lines', class: 'app-lines' },
+    return (offer || unconfirmed) && h('div', { key: 'app-lines', class: 'app-lines' },
       offer && small(offer.says),
       offer?.failed && h('p', { class: 'note small any warn', role: 'status' }, offer.failed),
-      noteAt('leave'));
+      unconfirmedLine());
   }
   /** What is about the page and not about a lead, at the foot of a page that shows no lead. */
   const foot = () => [h('div', { key: 'foot', class: 'foot' }, phoneRoom(), installButton(), signOut()), appLines()];
@@ -2870,9 +2873,10 @@
 
   function page() {
     if (isDocked === false) return [inChat()];
-    if (hasEnded && (host.isSignedOut?.() || (install?.isApp() && !ui.notes.has('leave')))) return whole(passage({ title: 'This app is signed out', says: ['Open the Brigade page from a lead’s chat in your browser, then press Keep the app signed in.'] }));
-    if (hasEnded) return whole(passage(host.words.end), noteAt('leave'));
-    if (host.isElsewhere?.()) return whole(h('h2', { tabindex: '-1' }, 'Brigade is open in another window.'), button('Use it here', host.useHere, { key: 'here' }), noteAt('leave'));
+    if (isLeaving) return whole(passage({ title: 'Signing out', says: ['This takes half a minute at most.'] }));
+    if (hasEnded && (host.isSignedOut?.() || (!unconfirmed && install?.isApp() && !host.hasKey()))) return whole(passage({ title: 'This app is signed out', says: ['Open the Brigade page from a lead’s chat in your browser, then press Keep the app signed in.'] }));
+    if (hasEnded) return whole(passage(host.words.end), unconfirmedLine());
+    if (host.isElsewhere?.()) return whole(h('h2', { tabindex: '-1' }, 'Brigade is open in another window.'), button('Use it here', host.useHere, { key: 'here' }), unconfirmedLine());
     if (isOther) return whole(h('p', { class: 'any' }, OTHER_VERSION));
     if (!snap) {
       if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'), (wayOut() ?? host.words.lost) && h('p', { class: 'soft any' }, wayOut() ?? host.words.lost));
@@ -2896,6 +2900,7 @@
         roomLines(),
         untold.has(snap.activeLead) && notTold(),
         snap.sentence && !snap.fallbackMode && !isVouched() && vouch(),
+        unconfirmed && h('div', { key: 'sign-out', class: 'notice warn' }, icon('warning'), unconfirmedLine()),
         ui.notes.has('wake') && h('div', { key: 'wake', class: 'notice warn' }, icon('warning'), noteAt('wake')),
         !wide.matches && !(talking && !medium.matches) && tabs()),
       talking && !medium.matches

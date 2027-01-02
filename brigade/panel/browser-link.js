@@ -33,7 +33,9 @@ function connectHost(page) {
     if (isKept) await workers?.register(workerAddress);
     else await (await workers?.getRegistration())?.unregister();
   }).catch(() => {})); // Without it the browser's own error page shows.
-  function dropKey() {
+  /** Another window may have kept a newer one since, which stays. */
+  async function dropKey(key) {
+    if (keptKey() !== key) return;
     localStorage.removeItem(KEY);
     return setWorker(false);
   }
@@ -89,7 +91,7 @@ function connectHost(page) {
       try {
         const answer = await signInWith({ key, take });
         // It has ended: another key took its place, it was signed out, or nobody used it for 90 days.
-        if (answer.status === 401) dropKey();
+        if (answer.status === 401) dropKey(key);
         if (!answer.ok) return;
         given = await answer.json();
       } catch {
@@ -108,16 +110,26 @@ function connectHost(page) {
     }
   }
   let leaving;
-  /** Answers whether it is done. The browser's key goes only once the service has ended its own side, or knows it no more. */
-  async function signOut() {
+  /**
+   * Answers whether it is done. The browser's key goes only once the service has ended its own side, or knows it no more.
+   * The page stops waiting after `PATIENCE` and the request goes on, as one that was cut off would never count: `confirmedLate` hears of it.
+   */
+  async function signOut(confirmedLate) {
     const key = keptKey();
     if (token === undefined && key === undefined) return true;
+    let isLate = false;
     const sent = post('/sign-out', { key }, { keepalive: true }).then(({ ok, status }) => ok || status === 401, () => false);
+    sent.then(async isDone => {
+      if (!isDone || !isLate || keptKey() !== key) return;
+      forget(); // the service has ended a page that this key signed in meanwhile, too
+      await dropKey(key);
+      confirmedLate();
+    });
     forget();
-    // The page stops waiting and the request goes on, as one that was cut off would never count. When it came late, the key is refused at the next sign-in.
-    const isDone = await Promise.race([sent, new Promise(done => setTimeout(done, PATIENCE, false))]);
-    if (isDone && key !== undefined) await dropKey();
-    return isDone;
+    const isDone = await Promise.race([sent, new Promise(done => setTimeout(() => done(!(isLate = true)), PATIENCE))]);
+    if (isDone) await dropKey(key);
+    // An earlier one may have been confirmed meanwhile.
+    return isDone || (key !== undefined && keptKey() === undefined);
   }
 
   let signingIn;
@@ -155,7 +167,7 @@ function connectHost(page) {
     },
     ended: () => {},
     opened: signIn(),
-    leave: () => (leaving ??= signOut().finally(() => (leaving = undefined))),
+    leave: confirmedLate => (leaving ??= signOut(confirmedLate).finally(() => (leaving = undefined))),
   });
   if (!keepsSignIn) return host;
   if (isBeside) {
