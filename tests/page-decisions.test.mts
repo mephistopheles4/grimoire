@@ -8,7 +8,7 @@ test('a page says that its send is in the chat only when it was taken, and else 
   assert.deepEqual(afterSend({ ok: true }), { notice: 'Sent to chat.', isTaken: true, isKept: false });
   const refused = { ok: false, error: 'The chat refused it.', next: 'Send it again.' };
   assert.deepEqual(afterSend(refused), { notice: 'The chat refused it. NEXT: Send it again.', isTaken: false, isKept: false });
-  assert.deepEqual(afterSend({ ok: false }), { notice: 'Submission refused.', isTaken: false, isKept: false });
+  assert.deepEqual(afterSend({ ok: false }), { notice: 'The send was refused, and no reason was given. NEXT: Send it again. If that fails too, tell the agent in the chat.', isTaken: false, isKept: false });
 });
 
 test('a refused send counts as kept only when the answer says so', () => {
