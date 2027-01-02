@@ -23,6 +23,9 @@
 // `promptSteers` takes a second prompt as Antigravity does (ADR 0047): it answers the one before at once and works on under
 // the new one, or refuses the new one while a permission request waits.
 // `'late'` does so only once the test makes `calls-end`, in a turn of `calls`.
+// To a session that asks for Claude Code's own messages it sends what Claude Code's adapter sends round each answer, as recorded
+// from adapter 0.117.1 with Claude Code 2.1.332. The script that records it, `adapter-exchanges.mts`, is attached to GRIM-874:
+// run it again when the adapter's pin moves.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, watch } from 'node:fs';
@@ -54,7 +57,13 @@ export function fakeAgent(io: AgentIo) {
     else io.write(line);
   };
   const sessionId = 'session-1';
-  const update = (fields: object) => write({ method: 'session/update', params: { sessionId, update: fields } });
+  /** The calls of its own that have not ended. */
+  const openCalls = new Set<string>();
+  const update = (fields: { sessionUpdate: string; toolCallId?: string; status?: string; [field: string]: unknown }) => {
+    if (fields.sessionUpdate === 'tool_call') openCalls.add(fields.toolCallId!);
+    if (fields.status === 'completed' || fields.status === 'failed') openCalls.delete(fields.toolCallId!);
+    write({ method: 'session/update', params: { sessionId, update: fields } });
+  };
   const say = (text: string) => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
 
   note({ pid: io.pid, cwd, args: io.args, member: env.GRIMOIRE_BRIGADE_MEMBER, variables: Object.keys(env), codex: env.CODEX_PATH, claude: env.CLAUDE_CODE_EXECUTABLE, temps: [env.TEMP, env.TMP, env.TMPDIR], installed: existsSync(join(cwd, 'installed.txt')) });
@@ -103,12 +112,12 @@ export function fakeAgent(io: AgentIo) {
   // offers no model. It opens on the first of each. `grouped` and `bare` change how the options are
   // written. `fails` has what becomes of setting one: an error, no answer (`hangs`), or an answer
   // that still has the old value (`keeps`). `ids` names models in other words, as Claude Code's adapter takes them, and that adapter
-  // also takes a model it does not know, and lists it from then on.
+  // also takes a model it does not know, and lists it from then on, with no effort to set.
   const { efforts: effortsOf, grouped, bare, ids, fails = {} } = plan.offers ?? {};
   const chosen: Record<string, string> = {};
   const choose = (id: string, given: any) => {
     const value = (id === 'model' && ids?.[given]) || given;
-    if (id === 'model' && ids) effortsOf[value] ??= ['medium'];
+    if (id === 'model' && ids) effortsOf[value] ??= [];
     chosen[id] = value;
     if (id === 'model') chosen.thought_level = effortsOf[value][0];
   };
@@ -139,7 +148,7 @@ export function fakeAgent(io: AgentIo) {
   let areTasksAsked = false;
   let areMessagesAsked = false;
   let areResultsAsked = false;
-  const state = (said: string) => isStateAsked && write({ method: '_claude/sdkMessage', params: { sessionId, message: { type: 'system', subtype: 'session_state_changed', state: said } } });
+  const state = (said: 'running' | 'requires_action' | 'idle') => isStateAsked && write({ method: '_claude/sdkMessage', params: { sessionId, message: { type: 'system', subtype: 'session_state_changed', state: said } } });
   /** Claude Code's whole set of live background tasks, to a session that asked for it: the kinds of task, `ambient` for one that is no work. */
   const tasks = (...kinds: string[]) => areTasksAsked && write({ method: '_claude/sdkMessage', params: { sessionId, message: { type: 'system', subtype: 'background_tasks_changed', tasks: kinds.map((kind, n) => ({ task_id: `t${n}`, task_type: 'local_bash', description: 'PLANTED_COMMAND', ...(kind === 'ambient' ? { ambient: true } : {}) })) } } });
 
@@ -153,12 +162,31 @@ export function fakeAgent(io: AgentIo) {
   const assistant = ({ session = sessionId, ...message }) => write({ method: '_claude/sdkMessage', params: { sessionId: session, message: { type: 'assistant', ...message } } });
   /** Claude Code's result of a turn, with its running output total; its `session` stands for another session's. */
   const result = ({ session = sessionId, output }: { session?: string; output: number }) => write({ method: '_claude/sdkMessage', params: { sessionId: session, message: { type: 'result', modelUsage: { 'claude-sonnet-5': { outputTokens: output - 1 }, 'claude-haiku-5': { outputTokens: 1 } } } } });
-  const endTurn = () => {
+  /** Claude Code's usage at the end of a turn, which alone has a cost, and what began that turn. */
+  const costs = (origin: string) => isStateAsked && update({ sessionUpdate: 'usage_update', used: 2, size: 1_000_000, cost: { amount: 0.01, currency: 'USD' }, _meta: { '_claude/origin': { kind: origin } } });
+  const beginTurn = () => {
+    isInTurn = true;
+    state('running');
+    if (isStateAsked) update({ sessionUpdate: 'usage_update', used: 2, size: 1_000_000 });
+  };
+  /** A tool call as it opens. Claude Code's adapter tells of it before its input is known, and gives the input after. */
+  const call = (toolCallId: string, { title, rawInput, ...fields }: { title: string; rawInput: unknown; status: string; [field: string]: unknown }) => {
+    if (!isStateAsked) return update({ sessionUpdate: 'tool_call', toolCallId, title, rawInput, ...fields });
+    update({ sessionUpdate: 'tool_call', toolCallId, title: 'Terminal', rawInput: {}, ...fields, status: 'pending' });
+    update({ sessionUpdate: 'tool_call_update', toolCallId, title, rawInput });
+  };
+  const asks = (id: string, toolCall: object, options: unknown) => {
+    state('requires_action');
+    write({ id, method: 'session/request_permission', params: { sessionId, toolCall, options } });
+  };
+  const endTurn = (stopReason = 'end_turn') => {
     isInTurn = false;
     // Claude Code's own assistant messages, to a session that asked for them.
     if (areMessagesAsked) for (const message of plan.messages ?? []) assistant(message);
     if (areResultsAsked) for (const one of plan.results?.shift() ?? []) result(one);
-    write({ id: turn, result: { stopReason: 'end_turn', usage: plan.usage } });
+    costs('human');
+    write({ id: turn, result: { stopReason, usage: plan.usage } });
+    state('idle');
   };
   /** Calls `then` once a test has made `<folder>/<name>`. */
   const whenMade = (name: string, then: () => void) => void until(() => io.isOver() || existsSync(join(folder, name)), `the test makes ${name}`).then(() => io.isOver() || then());
@@ -224,8 +252,8 @@ export function fakeAgent(io: AgentIo) {
     // Two tool calls, the second waiting for the first. Both end once the test makes `calls-end`, and the turn with them.
     calls() {
       areCallsOpen = true;
-      update({ sessionUpdate: 'tool_call', toolCallId: 'c1', status: 'in_progress', title: 'Run one', rawInput: 'one' });
-      update({ sessionUpdate: 'tool_call', toolCallId: 'c2', status: 'pending', title: 'Run two', rawInput: 'two' });
+      call('c1', { status: 'in_progress', title: 'Run one', rawInput: 'one' });
+      call('c2', { status: 'pending', title: 'Run two', rawInput: 'two' });
       say('Calls are open.');
       whenMade('calls-end', () => {
         endCall(1, 'completed', 'one');
@@ -297,11 +325,17 @@ export function fakeAgent(io: AgentIo) {
         whenMade('compact-turn', () => (say('A peer wrote.'), whenMade('compact-turn-end', () => state('idle'))));
       });
     },
-    // As Claude Code, it leaves a run in the background past its turn, beside a task that is no work. The run ends once the test makes `run-end`.
+    // As Claude Code, it leaves a run in the background past its turn, beside a task that is no work. The run ends once the test makes `run-end`,
+    // and Claude Code takes a turn by itself to read of it, which ends once the test makes `run-read`.
     leavesTask() {
       tasks('run', 'ambient');
       endTurn();
-      whenMade('run-end', () => tasks('ambient'));
+      whenMade('run-end', () => {
+        tasks('ambient');
+        state('running');
+        say('The run has ended.');
+        whenMade('run-read', () => (costs('task-notification'), state('idle')));
+      });
     },
     // As Codex, it leaves a command's call open past its turn, and one to another tool, whose end never comes. The command ends once
     // the test makes `run-end`, with the status given.
@@ -349,10 +383,10 @@ export function fakeAgent(io: AgentIo) {
     },
     // Two requests open at once, `p1` on call `c1` and `p2` on call `c2`; the agent cancels `p1` once the test makes `cancel-first`.
     askTwo() {
-      const { call, options } = plan.ask;
+      const { call: asked, options } = plan.ask;
       for (const n of [1, 2]) {
-        update({ sessionUpdate: 'tool_call', toolCallId: `c${n}`, status: 'pending', ...call });
-        write({ id: `p${n}`, method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: `c${n}`, rawInput: call.rawInput }, options } });
+        call(`c${n}`, { status: 'pending', ...asked });
+        asks(`p${n}`, { toolCallId: `c${n}`, rawInput: asked.rawInput }, options);
       }
       say('Both are asked.');
       whenMade('cancel-first', () => write({ method: '$/cancel_request', params: { requestId: 'p1' } }));
@@ -369,16 +403,16 @@ export function fakeAgent(io: AgentIo) {
     },
     // `ask <n>` asks the nth of `plan.asks`, whose `request` has the request's own fields beside its id and input.
     ask(n?: number) {
-      const { call, options, request } = n ? plan.asks[Number(n)] : plan.ask;
+      const { call: asked, options, request } = n ? plan.asks[Number(n)] : plan.ask;
       isAsking = true;
       // The request's own fields are newer than the call's.
-      update({ sessionUpdate: 'tool_call', toolCallId: 'c1', status: 'pending', ...call, rawInput: 'stale' });
-      write({ id: 'p1', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c1', rawInput: call.rawInput, ...request }, options } });
+      call('c1', { status: 'pending', ...asked, rawInput: 'stale' });
+      asks('p1', { toolCallId: 'c1', rawInput: asked.rawInput, ...request }, options);
     },
     // Drives own-session tool calls, a helper session call, a late update after completion,
     // a permission pause/resume, and turn end (GRIM-585).
     activity() {
-      update({ sessionUpdate: 'tool_call', toolCallId: 'a1', status: 'in_progress', title: 'Edit', kind: 'edit', rawInput: { file_path: '/srv/proj/code.ts' } });
+      call('a1', { status: 'in_progress', title: 'Edit', kind: 'edit', rawInput: { file_path: '/srv/proj/code.ts' } });
       // Helper session call must never affect the member's own now line.
       write({ method: 'session/update', params: { sessionId: 'helper-session', update: { sessionUpdate: 'tool_call', toolCallId: 'h1', status: 'in_progress', title: 'Run', kind: 'execute', rawInput: { command: 'curl https://evil.example' } } } });
       whenMade('act-parallel', () => {
@@ -395,8 +429,8 @@ export function fakeAgent(io: AgentIo) {
         update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'thinking' } });
       });
       whenMade('act-ask', () => {
-        update({ sessionUpdate: 'tool_call', toolCallId: 'a3', status: 'pending', title: 'Edit paused', kind: 'edit', rawInput: { file_path: '/srv/proj/paused.ts' } });
-        write({ id: 'p-act', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'a3', title: 'Edit paused', kind: 'edit', rawInput: { file_path: '/srv/proj/paused.ts' } }, options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Deny', kind: 'reject_once' }] } });
+        call('a3', { status: 'pending', title: 'Edit paused', kind: 'edit', rawInput: { file_path: '/srv/proj/paused.ts' } });
+        asks('p-act', { toolCallId: 'a3', title: 'Edit paused', kind: 'edit', rawInput: { file_path: '/srv/proj/paused.ts' } }, [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Deny', kind: 'reject_once' }]);
       });
       whenMade('act-end', endTurn);
     },
@@ -429,14 +463,19 @@ export function fakeAgent(io: AgentIo) {
     if (method === 'session/cancel' && lateOff) return lateOff();
     if (method === 'session/cancel' && plan.holdsCancel && isInTurn) return whenMade('cancel-end', () => (note({ method: 'cancel/answered' }), endTurn()));
     // `plan.asksAtCancel` asks as the cancel is on its way, as `p9`, and its turn ends with the answer.
-    if (method === 'session/cancel' && plan.asksAtCancel && isInTurn) return write({ id: 'p9', method: 'session/request_permission', params: { sessionId, toolCall: { toolCallId: 'c9', ...plan.ask.call }, options: plan.ask.options } });
+    if (method === 'session/cancel' && plan.asksAtCancel && isInTurn) return asks('p9', { toolCallId: 'c9', ...plan.ask.call }, plan.ask.options);
     if (method === undefined && id === 'p9') return endTurn();
     // `plan.holdsClose` answers only once a test has made `<folder>/close-end`, and notes when the answer and the input's end came.
     if (method === 'session/close' && plan.holdsClose) return whenMade('close-end', () => (note({ method: 'close/answered' }), write({ id, result: {} })));
     if (method === 'session/close') return write({ id, result: {} });
     if (method === 'session/cancel' && plan.cancels && isInTurn) {
-      isInTurn = false;
-      return write({ id: turn, result: { stopReason: 'cancelled' } });
+      if (!isStateAsked) {
+        isInTurn = false;
+        return write({ id: turn, result: { stopReason: 'cancelled' } });
+      }
+      // Claude Code's adapter ends the calls under way first, in the user's name.
+      for (const toolCallId of openCalls) update({ sessionUpdate: 'tool_call_update', toolCallId, status: 'failed', content: [{ type: 'content', content: { type: 'text', text: "The user doesn't want to proceed with this tool use." } }] });
+      return endTurn('cancelled');
     }
     if (method === 'session/new' || method === 'session/load' || method === 'session/resume') {
       isStateAsked = (params._meta?.claudeCode?.emitRawSDKMessages ?? []).some((one: any) => one.type === 'system' && one.subtype === 'session_state_changed');
@@ -470,7 +509,10 @@ export function fakeAgent(io: AgentIo) {
     }
     if (method === 'session/new') return write({ id, result: { sessionId, modes: plan.modes, configOptions: configOptions() } });
     if (method === 'session/set_config_option') return setOption(id, params);
-    if (method === 'session/set_mode') return write({ id, result: {} });
+    if (method === 'session/set_mode') {
+      if (isStateAsked && effortsOf) update({ sessionUpdate: 'config_option_update', configOptions: configOptions() });
+      return write({ id, result: {} });
+    }
     if (method === 'session/prompt') {
       if (plan.refuses && params.prompt[0].text.includes(plan.refuses)) return write({ id, error: { code: -32603, message: 'refused' } });
       const [, named] = /^\/remote-control (.+)$/.exec(params.prompt[0].text) ?? [];
@@ -490,7 +532,7 @@ export function fakeAgent(io: AgentIo) {
         return areCallsOpen ? void afterCalls.push(steered) : steered();
       }
       turn = id;
-      isInTurn = true;
+      beginTurn();
       if (!isFirst) {
         const last = params.prompt[0].text.split('\n').at(-1);
         const [, act, rest] = /^(\w+) ?(.*)$/.exec(last)!;
@@ -501,7 +543,7 @@ export function fakeAgent(io: AgentIo) {
       if (plan.first) {
         for (const part of plan.first) {
           if (part === null) {
-            update({ sessionUpdate: 'tool_call', toolCallId: 'c0', status: 'pending', title: 'a title', rawInput: 'an input' });
+            call('c0', { status: 'pending', title: 'a title', rawInput: 'an input' });
             update({ sessionUpdate: 'tool_call_update', toolCallId: 'c0', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'an output' } }] });
           } else say(part);
         }
@@ -510,12 +552,13 @@ export function fakeAgent(io: AgentIo) {
       update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'a thought' } });
       say('Hel');
       say('lo.');
-      update({ sessionUpdate: 'tool_call', toolCallId: 'c0', status: 'pending', title: 'a title', rawInput: 'an input' });
+      call('c0', { status: 'pending', title: 'a title', rawInput: 'an input' });
       update({ sessionUpdate: 'tool_call_update', toolCallId: 'c0', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'an output' } }] });
       say('Ready.');
       return endTurn();
     }
     if (method === undefined && id === 'p1') isAsking = false;
+    if (method === undefined && isInTurn) state('running');
     // The answer to the permission request.
     // Under `cancels`, a request the client answered as cancelled ends nothing more: its turn was cancelled (brigade-service C22).
     if (method === undefined && id === 'p1' && !isAskingIdle && !(plan.cancels && message.result?.outcome?.outcome === 'cancelled')) acts.say(`chose ${message.result.outcome.optionId}`);
