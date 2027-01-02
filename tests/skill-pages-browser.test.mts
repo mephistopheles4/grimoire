@@ -662,14 +662,14 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   });
   assert.equal(eeRead.isError, undefined, JSON.stringify(eeRead));
   assert.ok(eeRead.content[0].text.includes('Findings'));
-  host.answers.submit = { isError: true, content: [{ type: 'text', text: 'Refused: Blocked in test.' }] };
+  host.answers.submit = { isError: true, content: [{ type: 'text', text: 'Refused: Blocked in test. NEXT: Press again.' }] };
   host.personActed = true;
   await eeTab.iframeJs(`(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) }, configurable: true });
     document.querySelector('[data-send]')?.click();
   })()`);
   await waitFor(async () => await eeTab.iframeJs(`Boolean(!document.getElementById('exportBox')?.hidden && document.getElementById('exportDetails')?.open)`));
-  assert.equal(await eeTab.iframeJs("document.querySelector('.sp-hosted-notice').textContent"), 'Refused: Blocked in test.');
+  assert.equal(await eeTab.iframeJs("document.querySelector('.sp-hosted-notice').textContent"), 'Refused: Blocked in test. NEXT: Press again.');
   host.answers.submit = { structuredContent: { ok: false, error: 'Not taken in test.' } };
   await eeTab.iframeJs("document.querySelector('[data-send]').click()");
   await waitFor(async () => (await eeTab.iframeJs("document.querySelector('.sp-hosted-notice').textContent")) === 'Not taken in test.', 'the bar says why the send was not taken');

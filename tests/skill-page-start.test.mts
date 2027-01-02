@@ -34,7 +34,7 @@ const IN_BROWSER = 'This page is open in your browser.';
 const NOT_SHOWN = 'No browser shows this page now. NEXT: Ask in the chat for its link.';
 /** The app asks the person about a call, and they say no. */
 const BY_APP = { refused: 'The user does not want to run this tool.' };
-const BLOCKED = { refused: 'Refused: Blocked in test.' };
+const BLOCKED = { refused: 'Refused: Blocked in test. NEXT: Press again.' };
 const refusal = (key: keyof typeof SKILL_PAGE_REFUSALS) => ({ refused: `Refused: ${SKILL_PAGE_REFUSALS[key]}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS[key]}` });
 const heldAnswer = () => Promise.withResolvers<Answer>();
 const NEVER = new Promise<Answer>(() => {});

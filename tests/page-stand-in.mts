@@ -199,6 +199,7 @@ export async function openDocument({ script, roots, data, tools, abilities = { m
     app.calls.push({ tool: params.name, ...params.arguments });
     give(params.name, async () => {
       const given = await app.tools[params.name](params.arguments);
+      if (typeof given?.error === 'object') return app.deliver({ jsonrpc: '2.0', id, error: given.error });
       const refused = typeof given === 'string' ? `Refused: ${given}.` : given?.refused;
       answer(refused === undefined ? (isText ? { content: [{ type: 'text', text: JSON.stringify(given) }] } : { content: [], structuredContent: given }) : { isError: true, content: [{ type: 'text', text: refused }] })();
     });

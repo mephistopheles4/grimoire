@@ -623,7 +623,8 @@ export function openSkillPages(options: SkillPagesOptions) {
         return {
           ok: false,
           error: verdict.error ?? SKILL_PAGE_REFUSALS.validationFailed,
-          next: verdict.next ?? SKILL_PAGE_REFUSAL_NEXTS.validationFailed,
+          // The validator's own next step is for who runs it from the command line, and this is read on the page.
+          next: SKILL_PAGE_REFUSAL_NEXTS.validationFailed,
         }
       }
       if (session.closed) return { ok: false, error: SKILL_PAGE_REFUSALS.closedForPerson, next: SKILL_PAGE_REFUSAL_NEXTS.closedForPerson }
@@ -1443,7 +1444,7 @@ export function openSkillPages(options: SkillPagesOptions) {
               url,
               openedByHost: false,
               error: 'Could not open the skill page in a browser.',
-              next: 'Open the link manually or try Open in browser again.',
+              next: 'Press Open in browser again, or ask in the chat for the link of the page.',
             }
           }
         }
