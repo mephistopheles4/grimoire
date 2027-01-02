@@ -547,7 +547,8 @@ function standIn() {
  *  document. Its store holds `seed` when given, saved by the module the page
  *  inlines, under the page's own hashes. */
 const pages = new Map<string, string>();
-function loadPage({ flags = [], seed, source = example, tweak }: { flags?: string[]; seed?: object; source?: string; tweak?: (html: string) => string } = {}) {
+/** `pageLink` is what the bridge of a hosted page gives it. */
+function loadPage({ flags = [], seed, source = example, tweak, pageLink }: { flags?: string[]; seed?: object; source?: string; tweak?: (html: string) => string; pageLink?: object } = {}) {
   const at = `${flags.join(' ')}|${source}`;
   if (!pages.has(at)) pages.set(at, render(source, join(work, `logic-${n++}.html`), ...flags));
   const html = tweak ? tweak(pages.get(at)!) : pages.get(at);
@@ -573,6 +574,7 @@ function loadPage({ flags = [], seed, source = example, tweak }: { flags?: strin
     navigator: {},
     innerHeight: 800,
     addEventListener() {},
+    ...(pageLink ? { pageLink } : {}),
     setTimeout: clock.setTimeout,
     clearTimeout: clock.clearTimeout,
     CustomEvent: class CustomEvent {
@@ -595,6 +597,7 @@ function loadPage({ flags = [], seed, source = example, tweak }: { flags?: strin
   const prefix = `contract-interview:${D.draft.type}:${D.draft.name}:`;
   return {
     D, map, clock, doc,
+    host: sandbox.__skillPageHost as { getState(): { answers: [string, { option?: string; restored?: boolean }][] }; onHydrateState(saved: unknown, handover?: 'new' | 'back'): void; onReload(opened: { data: unknown }): void },
     key: (k: any) => all().find((el: any) => el.pageKey === k) || null,
     keys: (start: string) => all().filter((el: any) => typeof el.pageKey === 'string' && el.pageKey.startsWith(start)),
     text: () => doc.documentElement.textContent,
@@ -631,6 +634,33 @@ test('a page whose store holds an edit of every kind loads, and names each chang
   assert.match(text, /Changed the kind of [^.]*\(duty-group\)/);
   assert.match(text, /Agreed where its trigger lives in roles holds none/);
   assert.doesNotMatch(text, /Forget/, 'the page still names Forget');
+});
+
+// Holds page-link C17.
+test('the answers follow the page from copy to copy, and a Reset in one holds in the other', () => {
+  const copy = () => {
+    const saves: unknown[] = [];
+    const page = loadPage({ pageLink: { on: true, surface: 'browser', saveState: (saved: unknown) => void saves.push(structuredClone(saved)) } });
+    return { ...page, last: () => saves.at(-1), answers: () => Array.from(page.host.getState().answers, ([id, one]) => [id, one.option]), pick: (id: string, option: string) => { page.click(page.key(`blank:${id}`)); page.fire(page.key(`opt:${option}`), 'change'); } };
+  };
+  const [first, second] = [copy(), copy()];
+  first.pick('job', 'job-b');
+  assert.deepEqual(first.answers(), [['job', 'job-b']]);
+
+  second.host.onHydrateState(first.last(), 'new');
+  assert.deepEqual(second.answers(), [['job', 'job-b']]);
+  assert.equal(second.host.getState().answers[0]![1].restored, true, 'it shows them as brought over');
+  second.pick('job', 'job-c');
+
+  // A card in an app draws the page again first.
+  first.host.onReload({ data: first.D });
+  first.host.onHydrateState(second.last(), 'back');
+  assert.deepEqual(first.answers(), [['job', 'job-c']], 'the copy that came back shows its old answer');
+
+  first.press(first.key('reset'));
+  assert.deepEqual([first.answers(), first.last()], [[], null]);
+  second.host.onHydrateState(first.last(), 'back');
+  assert.deepEqual([second.answers(), second.saved()], [[], null], 'a Reset in one copy left the answers in the other');
 });
 
 test('the top bar holds no note about where the answers are kept, on a page from disk and on the published example', () => {
