@@ -1,7 +1,8 @@
 // A stand-in for `npm ci` and the registry behind it (./npm.ts), in the test's own process: it installs what a folder's lockfile
 // names from what the test published, checks each hash, leaves optional packages out and runs no script. What only the real npm
 // can show, such as its settings or a run past its time, is tested with that one (./acp.test.mts, on ./fake-registry.mts).
-// `fakeInstall` is the same for `npm install` of the language servers, whose real one ./code.test.mts runs.
+// `fakeInstall` stands in for `npm install` of the language servers: it takes the latest version that fits what was asked, and
+// skips one that is there already. It reads and writes no lockfile and checks no hash. ./code.test.mts runs the real one too.
 
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
@@ -51,7 +52,10 @@ export function fakeNpm() {
   return npm;
 }
 
-/** `folder` is one to make the packages in. Each is a fake of ./fake-language-server.mts, with a file `mark.js` that the service does not look for. */
+/**
+ * `folder` is one to make the packages in. Each is a fake of ./fake-language-server.mts, with an empty file `mark.js` that the service does not
+ * look for: a test takes it away to see whether an install puts it back.
+ */
 export function fakeInstall(folder: string) {
   const published = new Map<string, Map<string, Record<string, string | Buffer>>>();
   let cut = new AbortController();

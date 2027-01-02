@@ -375,7 +375,7 @@ type Ran = { out: string; code: number | null };
 async function edited(input: string | object, place = at): Promise<string> {
   const output = new PassThrough();
   const cwd = process.cwd();
-  // The hook's folder is none of a checkout's.
+  // As `run` does for the program: the role starts in a folder that is in no checkout.
   process.chdir(work);
   try {
     await runEdited({ place, env: {}, input: Readable.from([typeof input === 'string' ? input : JSON.stringify(input)]), output, now: () => -HOUR });
@@ -400,7 +400,7 @@ function run(args: string[], input: string | object, env: NodeJS.ProcessEnv = {}
   });
 }
 const NOTHING = '{}';
-/** The same clock for the role as a program. */
+/** The clock of `edited`, for the role as a program: its start is an hour ahead. */
 const AHEAD = `performance.now = () => -${HOUR};`;
 type Input = { result: string; [more: string]: unknown };
 const overwritten = async (input: Input) => addedTo(input, await edited(input));
@@ -490,7 +490,7 @@ test("claim 11: the hook's own limit ends a late check, and a second edit of tha
   assert.equal(text, said(bad('a.ts', 3, 11), bad('a.ts', 4, 11)));
 });
 
-test('claim 12: with no service, a broken input and nothing new, the role prints {} and exits with 0', async () => {
+test('claim 12: with no service, a broken input and nothing new, the role answers {}, and its program exits with 0', async () => {
   write({ 'a.ts': 'const x = BAD\n' });
   const none = { folder: join(work, 'no-service'), address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-none-${process.pid}` : join(work, 'no-service', 's') };
   for (const ran of [await edited(replaced('a.ts', 'x = 1', 'x = BAD'), none), await edited('{"result": '), await edited(''), await edited({}), await edited(made('edit_file', { Path: path('a.ts'), Edits: [null] }, MADE(1))), await edited(replaced('a.ts', 'x', 'const')), await edited(replaced('a.txt', 'x', 'const'))]) assert.equal(ran, NOTHING);
