@@ -80,7 +80,7 @@ async function serve({ wake = {}, isInRealTime = false, ...options }: { isInReal
   // Before the service starts: a mocked clearTimeout leaves a real timer set, which would keep this program alive.
   if (!isInRealTime) mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   const service = await startService({
-    place: at, version: '0.0.1', settings: DEFAULTS, worktrees: GIT_BY_FILES,
+    place: at, version: '0.0.1', settings: DEFAULTS, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs,
     harnesses: new Map([['stand-in', harness], ['codex', harness]]) as unknown as ReadonlyMap<string, Adapter>,
     wake: { ...WAKE_DEFAULTS, ...wake },
     ...options,

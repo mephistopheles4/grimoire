@@ -8,6 +8,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FULL, LEVEL_REPLIES, MAX_ENTRIES, ownerEntry, TODO_WAIT_RULE } from '../decisions.ts';
+import { fakeGithub } from './fake-github.mts';
 import { conversationOf, openLeads, type Checked, type Leads } from './leads.ts';
 import { openMembers, type MembersOptions } from './members.ts';
 import { DEFAULTS, type Place } from './names.ts';
@@ -459,7 +460,7 @@ const ROOT = 'antigravity.google/root_conversation_id';
 const from = (id: string, root = id) => ({ _meta: { [CONVERSATION]: id, [ROOT]: root } });
 
 async function serve() {
-  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, worktrees: GIT_BY_FILES, harnesses: new Map([['stand-in', harness]]) });
+  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs, harnesses: new Map([['stand-in', harness]]) });
   open.push(service);
   return service;
 }

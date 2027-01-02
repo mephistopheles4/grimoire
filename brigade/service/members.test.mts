@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { hmacSha256Hex, keyOf, lookMessage, reportMessage } from '../pane-key.ts';
 import { SAID_WHILE_WORKING, SPOKEN_WHILE_WORKING, WAKE_HEAD } from '../lead-relay.ts';
 import { NOTE_PREFIX } from '../reminder.ts';
+import { fakeGithub } from './fake-github.mts';
 import { LOOK_MS } from './holds.ts';
 import { metaOf, metaOfChat } from './hosts.ts';
 import { LEAD_IDS_SET_ASIDE, openLeadIds } from './lead-ids.ts';
@@ -83,7 +84,7 @@ after(async () => {
 
 async function serve(settings: Partial<Settings> = {}, options: Partial<ServiceOptions> = {}) {
   // An empty home: a start reads the pact's settings there, and the machine's own could refuse it (GRIM-610).
-  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses, home, worktrees: GIT_BY_FILES, ...options });
+  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses, home, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs, ...options });
   open.push(service!);
   return service!;
 }

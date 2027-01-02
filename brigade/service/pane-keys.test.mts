@@ -51,7 +51,7 @@ after(() => {
 });
 
 async function serve(options: Partial<ServiceOptions> = {}) {
-  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, worktrees: GIT_BY_FILES, harnesses: new Map([['stand-in', harness]]), ...options });
+  const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs, harnesses: new Map([['stand-in', harness]]), ...options });
   open.push(service!);
   return service;
 }

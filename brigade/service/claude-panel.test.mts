@@ -10,6 +10,7 @@ import net from 'node:net';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { fakeGithub } from './fake-github.mts';
 import { DEFAULTS } from './names.ts';
 import type { Place } from './names.ts';
 import { APP_TOOLS } from './panel-tools.ts';
@@ -54,7 +55,7 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-const serve = async (options: Partial<Parameters<typeof startService>[0]> = {}) => void open.push((await startService({ place: at, version: '0.0.1', settings: DEFAULTS, worktrees: GIT_BY_FILES, harnesses: new Map([['stand-in', harness]]), ...options }))!);
+const serve = async (options: Partial<Parameters<typeof startService>[0]> = {}) => void open.push((await startService({ place: at, version: '0.0.1', settings: DEFAULTS, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs, harnesses: new Map([['stand-in', harness]]), ...options }))!);
 
 const by = (id: unknown) => ({ _meta: { 'claudecode/toolUseId': id } });
 type Given = { isError?: boolean; content: { text: string }[]; structuredContent?: any };

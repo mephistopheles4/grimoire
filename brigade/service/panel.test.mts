@@ -95,7 +95,7 @@ type Given = { isError?: boolean; content: { text: string }[] };
 type Look = Omit<Looked, 'loose'>;
 
 async function serve(options?: Partial<ServiceOptions>) {
-  const service = (await startService({ place: at, version: '0.0.1', settings: DEFAULTS, worktrees: GIT_BY_FILES, harnesses: new Map([['stand-in', harness], ['codex', harness]]) as unknown as ReadonlyMap<string, Adapter>, ...options }))!;
+  const service = (await startService({ place: at, version: '0.0.1', settings: DEFAULTS, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs, harnesses: new Map([['stand-in', harness], ['codex', harness]]) as unknown as ReadonlyMap<string, Adapter>, ...options }))!;
   open.push(service);
   return service;
 }

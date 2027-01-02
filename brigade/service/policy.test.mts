@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Answered } from './files.ts';
+import { fakeGithub } from './fake-github.mts';
 import { openMembers, type Answer, type Args, type Caller, type Events } from './members.ts';
 import { DEFAULTS, type Place } from './names.ts';
 import type { Presser } from './phone-store.ts';
@@ -44,7 +45,7 @@ after(async () => {
 });
 
 async function serve(settings: Partial<typeof DEFAULTS> = {}) {
-  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, worktrees: GIT_BY_FILES, harnesses: new Map([['stand-in', harness]]) });
+  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs, harnesses: new Map([['stand-in', harness]]) });
   open.push(service);
   return service;
 }
