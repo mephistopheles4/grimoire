@@ -10,6 +10,7 @@ import net from 'node:net';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { fakeGithub } from './fake-github.mts';
 import { DEFAULTS } from './names.ts';
 import type { Place } from './names.ts';
 import { APP_TOOLS } from './panel-tools.ts';
@@ -24,7 +25,7 @@ import type { Report } from './reports.ts';
 import { openSeats } from './seats.ts';
 import { projectFolder } from '../roster.ts';
 import type { Service } from './service.ts';
-import { browser as linkCatcher, checkout, connect, request, standIn, whyOf } from './stand-in.mts';
+import { browser as linkCatcher, checkoutFiles, connect, GIT_BY_FILES, request, standIn, whyOf } from './stand-in.mts';
 import { APP_WORDS, PANEL_REFUSAL_NEXTS, PANEL_REFUSALS, REFUSALS, SEAT_REFUSALS, WEB_SAYS } from './words.ts';
 
 const LEAD = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -39,7 +40,7 @@ const PRESSES = [
 const DRAWS = { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }, clientInfo: { name: 'claude-code', version: '2.1.358' } };
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbc-')));
-const folder = checkout(join(work, 'repo'));
+const folder = checkoutFiles(join(work, 'repo'));
 const open: Service[] = [];
 let at: Place, harness: ReturnType<typeof standIn>, count = 0;
 
@@ -54,7 +55,7 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-const serve = async (options: Partial<Parameters<typeof startService>[0]> = {}) => void open.push((await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), ...options }))!);
+const serve = async (options: Partial<Parameters<typeof startService>[0]> = {}) => void open.push((await startService({ place: at, version: '0.0.1', settings: DEFAULTS, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs, harnesses: new Map([['stand-in', harness]]), ...options }))!);
 
 const by = (id: unknown) => ({ _meta: { 'claudecode/toolUseId': id } });
 type Given = { isError?: boolean; content: { text: string }[]; structuredContent?: any };

@@ -8,11 +8,12 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { fakeGithub } from './fake-github.mts';
 import { DEFAULTS } from './names.ts';
 import { ownConfig } from './ports.ts';
 import { deliveryText } from './room.ts';
 import { startService } from './service.ts';
-import { checkout, connect, request, standIn, voiceListener } from './stand-in.mts';
+import { checkoutFiles, connect, GIT_BY_FILES, request, standIn, voiceListener } from './stand-in.mts';
 import { comes, until } from './wait.mts';
 import { FIRST_LINES, VOICE_ROOM_REFUSALS, VOICE_ROOM_SAYS, voiceListRefusal } from './words.ts';
 import { askService } from '../voice/chats.ts';
@@ -34,7 +35,7 @@ const ofModel = { _meta: { 'antigravity.google/conversation_id': A, 'antigravity
 const ofPanel = { _meta: { 'antigravity.google/conversation_id': A } };
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gvs-')));
-const folder = checkout(join(work, 'repo'));
+const folder = checkoutFiles(join(work, 'repo'));
 type Listener = Awaited<ReturnType<typeof voiceListener>>;
 type ServeOptions = Parameters<typeof voiceListener>[1] & { listens?: boolean };
 /** A connection to the service, as `connect` opens it. */
@@ -61,7 +62,7 @@ async function serve(settings: Partial<Settings> = {}, { listens = true, ...opti
     listener = await voiceListener(home, options);
     ends.push(listener.close);
   }
-  service = (await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses: new Map([['stand-in', harness], ['named', standIn()]]), home }))!;
+  service = (await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs, harnesses: new Map([['stand-in', harness], ['named', standIn()]]), home }))!;
   ends.push(service.close);
   return connect(at, { folder });
 }

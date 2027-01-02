@@ -16,7 +16,7 @@ import { DEFAULTS } from './names.ts';
 import { openPanel } from './panel.ts';
 import { openPullRequests } from './pulls.ts';
 import { startService } from './service.ts';
-import { checkout, connect, ofChat, request, standIn, whyOf } from './stand-in.mts';
+import { checkoutFiles, connect, GIT_BY_FILES, ofChat, request, standIn, whyOf } from './stand-in.mts';
 import { until } from './wait.mts';
 import { openWakes } from './wakes.ts';
 import { PANEL_REFUSALS, REFUSALS } from './words.ts';
@@ -31,7 +31,7 @@ const PROGRAM = process.platform === 'win32' ? 'gh.exe' : 'gh';
 const WAKE_DEFAULTS = { idleDebounceMs: 80, memberSettleMs: 30, nextMs: 350, silentMs: 120, pageGoneMs: 140, retryMs: 25, maxTries: 3, prPollMs: 80 };
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbw-')));
-const folder = checkout(join(work, 'repo'));
+const folder = checkoutFiles(join(work, 'repo'));
 const bin = join(work, 'bin');
 mkdirSync(bin, { recursive: true });
 try {
@@ -80,7 +80,7 @@ async function serve({ wake = {}, isInRealTime = false, ...options }: { isInReal
   // Before the service starts: a mocked clearTimeout leaves a real timer set, which would keep this program alive.
   if (!isInRealTime) mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   const service = await startService({
-    place: at, version: '0.0.1', settings: DEFAULTS,
+    place: at, version: '0.0.1', settings: DEFAULTS, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs,
     harnesses: new Map([['stand-in', harness], ['codex', harness]]) as unknown as ReadonlyMap<string, Adapter>,
     wake: { ...WAKE_DEFAULTS, ...wake },
     ...options,
@@ -717,7 +717,7 @@ const ticking = (t: TestContext) => async (ms: number) => {
 function wakesOn(t: TestContext, github: Github, options: Parameters<typeof openWakes>[0]['options'] = {}, dismissedOf?: Parameters<typeof openWakes>[0]['dismissedOf']) {
   withGhPath(t);
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });
-  const leads = openLeads({ folder: at.folder, prune: () => {} });
+  const leads = openLeads({ folder: at.folder, prune: () => {}, originOf: GIT_BY_FILES.originRepository });
   const { runs, asked } = fakeGithub(github);
   const pulls = openPullRequests({ folder: at.folder, leads, members: { of: () => [] }, runs, everyMs: options.prPollMs });
   const wakes = openWakes({ leads, pulls, dismissedOf, options: { idleDebounceMs: 100, memberSettleMs: 20, nextMs: 90_000, silentMs: 35_000, pageGoneMs: 120_000, retryMs: 50, maxTries: 2, ...options } });

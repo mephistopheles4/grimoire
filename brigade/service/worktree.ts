@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { baseSentence, fetchArgv, fetchSentence, FETCH_INIT, installAfterStart, NAME_REASONS, samePath, worktreeBranch, worktreeFolder } from '../start.ts'
 import type { Inputs } from '../start.ts'
-import { checkoutRefusal } from './checkout.ts'
+import { checkoutRefusal, originRepository } from './checkout.ts'
 import { hooksOff, isOwnFolder, memberGitArgs, recordedWorktree } from './member-git.ts'
 import { nodePorts, PLATFORM, programPath } from './ports.ts'
 import { run } from './processes.ts'
@@ -254,8 +254,9 @@ export async function install(input: Inputs, signal: AbortSignal): Promise<strin
   return `${baseSentence(base)} ${sentence}`
 }
 
-/** What the service does with git for a member's start, resume and end. A test gives its own, which starts no git. */
+/** What the service does with git for a member's start, resume and end, and for the repository of a lead's folder. A test gives its own. */
 export type Worktrees = {
+  originRepository: typeof originRepository
   checkoutRefusal: typeof checkoutRefusal
   nameRefusal: typeof nameRefusal
   makeWorktree: typeof makeWorktree
@@ -265,4 +266,4 @@ export type Worktrees = {
   unlockWorktree: typeof unlockWorktree
 }
 
-export const WORKTREES: Worktrees = { checkoutRefusal, nameRefusal, makeWorktree, install, takeBack, lockWorktree, unlockWorktree }
+export const WORKTREES: Worktrees = { originRepository, checkoutRefusal, nameRefusal, makeWorktree, install, takeBack, lockWorktree, unlockWorktree }

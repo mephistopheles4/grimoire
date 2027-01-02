@@ -10,11 +10,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Answered } from './files.ts';
+import { fakeGithub } from './fake-github.mts';
 import { openMembers, type Answer, type Args, type Caller, type Events } from './members.ts';
 import { DEFAULTS, type Place } from './names.ts';
 import type { Presser } from './phone-store.ts';
 import { startService, type Service } from './service.ts';
-import { checkout, connect, request, standIn, whyOf } from './stand-in.mts';
+import { checkoutFiles, connect, GIT_BY_FILES, request, standIn, whyOf } from './stand-in.mts';
 import { FIRST_LINES, guestPressed, POLICY_SAYS, REFUSAL_NEXTS, REFUSALS } from './words.ts';
 
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
@@ -27,7 +28,7 @@ const ONLY_THE_OWNER = `Refused: ${REFUSALS.leadAllows}.`;
 const DAY = 24 * 60 * 60 * 1000;
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbp-')));
-const folder = checkout(join(work, 'repo'));
+const folder = checkoutFiles(join(work, 'repo'));
 const open: (Service|null)[] = [];
 let at: Place, harness: ReturnType<typeof standIn>, count = 0;
 
@@ -44,7 +45,7 @@ after(async () => {
 });
 
 async function serve(settings: Partial<typeof DEFAULTS> = {}) {
-  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses: new Map([['stand-in', harness]]) });
+  const service = await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs, harnesses: new Map([['stand-in', harness]]) });
   open.push(service);
   return service;
 }
@@ -438,7 +439,7 @@ const said = (answer: Answer) => ({ text: '', refused: '', ...answer });
 
 /** A lead with an idle member, whose calls name who presses, as the panel's do. */
 async function pressing() {
-  const members = openMembers({ folder: at.folder, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} });
+  const members = openMembers({ worktrees: GIT_BY_FILES, folder: at.folder, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness]]), changed: () => {} });
   const lead = members.caller({ folder });
   const call = async (tool: string, args: Args, by?: Presser, who: Caller = lead) => said(await members.call(tool, who, args, new AbortController().signal, undefined, by));
   await call('start', request({ folder, name: 'worker' }));

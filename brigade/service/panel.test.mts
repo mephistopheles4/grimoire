@@ -36,7 +36,7 @@ import { LOOK_MS } from './holds.ts';
 import { FILE_RULE } from './panel-tools.ts';
 import { guestThrough, roomOptions } from './phone-kit.mts';
 import { startService } from './service.ts';
-import { browser, checkout, connect, request, seenByHook, standIn, whyOf, WINDOWS_FOLDER } from './stand-in.mts';
+import { browser, checkoutFiles, connect, GIT_BY_FILES, request, seenByHook, standIn, whyOf, WINDOWS_FOLDER } from './stand-in.mts';
 import { UNFETCHED_MS } from './owner-lines.ts';
 import { cutShort, until as wait, untilEnded } from './wait.mts';
 import { ownConfig } from './ports.ts';
@@ -58,7 +58,7 @@ const OF_PAGE = ['panel_snapshot', 'panel_request_detail', 'panel_member_message
 const OF_SKILL_PAGE = ['skill_page_open', 'skill_page_read', 'skill_page_act', 'skill_page_wait', 'skill_page_close'];
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbu-')));
-const folder = checkout(join(work, 'repo'));
+const folder = checkoutFiles(join(work, 'repo'));
 const open: Service[] = [];
 // The owner's own setting is not part of what is tested.
 delete process.env.GRIMOIRE_LINEAR_SLUG;
@@ -95,7 +95,7 @@ type Given = { isError?: boolean; content: { text: string }[] };
 type Look = Omit<Looked, 'loose'>;
 
 async function serve(options?: Partial<ServiceOptions>) {
-  const service = (await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', harness], ['codex', harness]]) as unknown as ReadonlyMap<string, Adapter>, ...options }))!;
+  const service = (await startService({ place: at, version: '0.0.1', settings: DEFAULTS, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs, harnesses: new Map([['stand-in', harness], ['codex', harness]]) as unknown as ReadonlyMap<string, Adapter>, ...options }))!;
   open.push(service);
   return service;
 }
