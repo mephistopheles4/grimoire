@@ -259,7 +259,8 @@ test('claim 6: only the owner opens a terminal or takes a member back', LIMIT, a
 // Holds brigade-service C158.
 test("GRIM-680: a member that a guest opens in a terminal is told of under the guest's name, there and back", LIMIT, async () => {
   const port = await freePort();
-  const { lead, web, service } = await withWorker({ settings: { ...DEFAULTS, phonePort: port }, phone: roomOptions });
+  const room = { settings: { ...DEFAULTS, phonePort: port }, phone: roomOptions };
+  const { lead, web, service } = await withWorker(room);
   await lead.tool('panel_open_browser', {}, OF_PAGE);
   const page = await web.signIn();
   const { guest, call } = await guestThrough(page, port);
@@ -286,7 +287,8 @@ test("GRIM-680: a member that a guest opens in a terminal is told of under the g
   await service!.close();
   open.length = 0;
   close();
-  await serve();
+  // The room is still on, and with its own options the next service would read the computer's network.
+  await serve(room);
   const next = await app(cameBack());
   await until(async () => (await next.view()).state === 'stopped', 'it is known to have ended');
   await next.call('read');
