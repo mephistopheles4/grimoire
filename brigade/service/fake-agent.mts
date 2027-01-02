@@ -28,7 +28,7 @@
 // run it again when the adapter's pin moves.
 
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, watch } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
@@ -500,20 +500,12 @@ export function fakeAgent(io: AgentIo) {
       }
       const resumed = () => write({ id, result: { modes: 'resumeModes' in plan ? plan.resumeModes : plan.modes, configOptions: configOptions() } });
       if (!plan.holdsResume) return resumed();
-      // Answered once the test writes <folder>/release: with an error when it says `refuse`.
-      const release = join(folder, 'release');
-      let watcher: any;
-      const answer = () => {
-        const said = existsSync(release) ? readFileSync(release, 'utf8') : '';
-        if (said === '' || !watcher) return;
-        watcher.close();
-        watcher = undefined;
-        if (said === 'refuse') write({ id, error: { code: -32602, message: 'no such session' } });
+      // Answered once the test writes <folder>/release: with an error when it says `refuse`. It looks at the file, as on macOS
+      // a watch of the folder can miss one that is written just after the watch began.
+      return whenMade('release', () => {
+        if (readFileSync(join(folder, 'release'), 'utf8') === 'refuse') write({ id, error: { code: -32602, message: 'no such session' } });
         else resumed();
-      };
-      watcher = watch(folder, answer);
-      answer();
-      return;
+      });
     }
     if (method === 'session/new') return write({ id, result: { sessionId, modes: plan.modes, configOptions: configOptions() } });
     if (method === 'session/set_config_option') return setOption(id, params);
