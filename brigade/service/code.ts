@@ -17,7 +17,7 @@ import { isCovered, isLanguage, languageOf, lineEndsOf, openLanguageServers, pro
 import type { Language, NotRun, Ready } from './language-servers.ts'
 import { isLocal, isNetwork, localPath } from './local-files.ts'
 import { NoAnswer, pathOf } from './lsp.ts'
-import type { Location, Position, Range } from './lsp.ts'
+import type { ClientOptions, Location, Position, Range } from './lsp.ts'
 import type { JsonRpcModule } from './mcp-types.ts'
 import type { Answer, Args, Caller, Members } from './members.ts'
 import { CLAUDE_CODE } from './names.ts'
@@ -247,10 +247,10 @@ async function fromRoots(who: Caller, args: Args, own: string | undefined): Prom
   return { ...args, file, ...(isMoved ? { new_path: join(root!, wayDown(args.new_path as string, CODE_REFUSALS.newPath)) } : {}) }
 }
 
-/** `rpc` is the pinned vscode-jsonrpc the language servers are spoken to with. `home` is for a test: the folder that holds the apps' lists of trusted folders. */
-export function openCode({ folder, settings, reachOf, rpc, home = homedir() }: { folder: string; settings: Settings; reachOf: Members['reachOf']; rpc: JsonRpcModule; home?: string }): Code {
+/** `rpc` is the pinned vscode-jsonrpc the language servers are spoken to with. `home` is for a test: the folder that holds the apps' lists of trusted folders. So is `processes`, which stands in for the servers' programs. */
+export function openCode({ folder, settings, reachOf, rpc, home = homedir(), processes }: { folder: string; settings: Settings; reachOf: Members['reachOf']; rpc: JsonRpcModule; home?: string; processes?: ClientOptions['processes'] }): Code {
   const files = openFiles(folder)
-  const servers = openLanguageServers({ tools: join(folder, 'tools'), settings, failed: files.error, rpc })
+  const servers = openLanguageServers({ tools: join(folder, 'tools'), settings, failed: files.error, rpc, processes })
 
   function check(tool: string, who: Caller, args: Args): Asked {
     if (!settings.languageServers) return refuse(CODE_REFUSALS.off)

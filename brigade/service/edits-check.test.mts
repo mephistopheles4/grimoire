@@ -12,14 +12,19 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { newProblems } from './edits-check.ts';
-import { installFakes, plantTypescript, serversEnded } from './fake-language-server.mts';
+import { fakeGithub } from './fake-github.mts';
+import { installFakes, plantTypescript, serversHere, type ServersHere } from './fake-language-server.mts';
 import { DEFAULTS, readSettings, VERSION, type Place } from './names.ts';
 import { startService, type Service } from './service.ts';
-import { checkout, connect, ofChat, request, standIn } from './stand-in.mts';
+import { checkoutFiles, connect, GIT_BY_FILES, ofChat, request, standIn } from './stand-in.mts';
 import { until } from './wait.mts';
 import type { Settings } from './names.ts';
 
 const WINDOWS = process.platform === 'win32';
+/** The language servers of one test. */
+let fakes: ServersHere;
+/** What the service takes in place of each program it would start. */
+const here = () => ({ processes: fakes.processes, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs });
 const A = '0a1b2c3d-0000-4000-8000-00000000000a';
 const B = '0a1b2c3d-0000-4000-8000-00000000000b';
 const CODEX = { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }, clientInfo: { name: 'codex-mcp-client' } };
@@ -50,22 +55,22 @@ const test = (name: string, run: (t: TestContext) => unknown, settings: Partial<
     tools = join(data, 'tools');
     home = join(work, `home-${count}`);
     installFakes(tools);
-    repo = checkout(join(work, `repo-${count}`));
+    repo = checkoutFiles(join(work, `repo-${count}`));
+    fakes = serversHere();
     write({ 'tsconfig.json': '{}' });
     harness = standIn();
     // Before the service starts: a mocked clearTimeout leaves a real timer set, which would keep this program alive.
     if (settings.errorsAfterEditMs === LATE_MS) mock.timers.enable({ apis: ['setTimeout'] });
-    service = await startService({ place: at, version: VERSION, settings: { ...DEFAULTS, errorsAfterEditMs: HOUR, ...settings }, harnesses: new Map([['stand-in', harness]]), home });
+    service = await startService({ place: at, version: VERSION, settings: { ...DEFAULTS, errorsAfterEditMs: HOUR, ...settings }, harnesses: new Map([['stand-in', harness]]), home, ...here() });
     try {
       claude = await connect(at, { folder: repo });
       await claude.ask('initialize', { capabilities: {}, clientInfo: { name: 'claude-code' } });
       await run(t);
     } finally {
-      // Each has language servers, and together they need more memory than the container has.
       await service!.close();
       mock.timers.reset();
       if (before !== undefined) process.env.CLAUDE_CONFIG_DIR = before;
-      await serversEnded(join(at.folder, 'tools'));
+      await fakes.ended();
     }
   });
 
@@ -271,7 +276,7 @@ test('claim 8: with no language server, one that ends, a path that is refused or
   rmSync(join(tools, 'node_modules'), { recursive: true });
   // A server that runs goes on without its files.
   await service!.close();
-  service = await startService({ place: at, version: VERSION, settings: DEFAULTS, home });
+  service = await startService({ place: at, version: VERSION, settings: DEFAULTS, home, ...here() });
   claude = await connect(at, { folder: repo });
   assert.equal(await edit('a.ts', 'const x = BAD\n'), undefined);
 });
@@ -282,11 +287,12 @@ for (const setting of ['languageServers', 'errorsAfterEdits'])
     const place = { folder: data, address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-edits-${process.pid}-${setting}` : join(data, 's') };
     installFakes(join(data, 'tools'));
     writeFileSync(join(data, 'settings.json'), JSON.stringify({ [setting]: false }));
-    const off = checkout(join(work, `repo-${setting}`));
+    fakes = serversHere();
+    const off = checkoutFiles(join(work, `repo-${setting}`));
     const file = join(off, 'a.ts');
     writeFileSync(join(off, 'tsconfig.json'), '{}');
     writeFileSync(file, OLD);
-    const service = await startService({ place, version: VERSION, settings: readSettings(data), home: join(work, 'none') });
+    const service = await startService({ place, version: VERSION, settings: readSettings(data), home: join(work, 'none'), ...here() });
     const read: string[] = [];
     const { readFileSync: real } = fs;
     (fs as { readFileSync: unknown }).readFileSync = (path: string, ...rest: []) => (read.push(String(path)), real(path, ...rest));
