@@ -190,10 +190,13 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
   assert.ok(app.cspMeta.includes("connect-src 'none'"));
   assert.ok(app.cspMeta.includes("require-trusted-types-for 'script'"));
   assert.ok(!/script-src[^;]*'unsafe-inline'/.test(app.cspMeta));
-  for (const kind of ['eagle-eye', 'contract', 'groundtrack']) {
+  for (const kind of ['eagle-eye', 'contract', 'groundtrack', 'self-check']) {
     assert.ok(app.html.includes(`id="skill-tpl-${kind}"`), `missing template ${kind}`);
     assert.ok(app.html.includes(`window.__skillMounts['${kind}']`), `missing mount ${kind}`);
   }
+  // The bridge writes into these by their ids.
+  assert.match(app.html, /<main id="skill-mount"[^>]*><p id="sp-opening"[^>]*>Opening the page…<\/p><\/main>/);
+  assert.match(app.html, /id="self-check-says"/);
   // A Windows checkout ends lines in CRLF, and a browser hashes a script with each line end made an LF.
   const fromWindows = assembleSkillPageApp(deps.dir, deps.html.parse, { views: [{ kind: 'contract', styleCss: '', bodyHtml: '', mountScript: 'window.__A = 1;\r\nwindow.__B = 2;\r\n' }] });
   for (const { html: page, cspMeta: policy } of [app, fromWindows]) {
@@ -1012,7 +1015,7 @@ const NO_SIGNAL = () => new AbortController().signal;
 const PAGE_TEXT = 'Words of the page.\nMore of its words.';
 
 /** The page tools for one Codex chat with a pane, and one chat with none, over real page hosts. */
-function pageTools({ opener = () => undefined, ...times }: { opener?: () => unknown; holdMs?: number; ackTimeoutMs?: number; ledWaitMs?: number; waitTimeoutMs?: number; undrawnMs?: number | undefined; now?: () => number } = {}) {
+function pageTools({ opener = () => undefined, ...times }: { opener?: () => unknown; holdMs?: number; ackTimeoutMs?: number; ledWaitMs?: number; waitTimeoutMs?: number; undrawnMs?: number | undefined; now?: () => number; version?: string } = {}) {
   const dir = nextDir();
   const notices: Notice[] = [];
   const openedUrls: string[] = [];
@@ -1085,7 +1088,8 @@ async function signIn(url: string) {
 test('one card has the page: the newest, or the one the person takes it to; the calls of any other change nothing (GRIM-719)', async () => {
   const { codex, pane } = pageTools();
   const ask = async (args: Args) => (await pane(args)).structuredContent!;
-  assert.deepEqual(await ask({ op: 'init', card: 'card-1' }), { unknown: true });
+  const unknown = await pane({ op: 'init', card: 'card-1' });
+  assert.deepEqual([JSON.parse(unknown.content[0].text), unknown.structuredContent], [{ unknown: true }, { unknown: true }], 'an app may pass on the text alone');
   const { pageId } = (await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } }, 'card-1')).structuredContent!;
   const first = await ask({ op: 'init', card: 'card-1' });
   assert.deepEqual([first.pageId, first.elsewhere], [pageId, undefined]);
@@ -1380,6 +1384,7 @@ test('a Claude chat that draws is offered the page with its tool, and one that d
   assert.deepEqual([{ ...open, description, inputSchema }, ...others], [{ ...opens, description, inputSchema }, ...before.slice(1)]);
   assert.ok(open!.description.startsWith(`${description} In this chat the page opens in the chat, but a page of the kind \`page\` in the browser. `));
   assert.match(open!.description, /Pass `surface` `browser` when the person asks for the browser, and in plan mode/);
+  assert.match((ext.readResource!(who, SKILL_PAGE_URI)![0] as { text: string }).text, /<html [^>]*data-sp-in-chat /, 'the page knows by it where it is');
   const choices = (tools: any[], name: string, prop: string) => (tools.find(tool => tool.name === name)!.inputSchema as any).properties[prop].enum;
   assert.deepEqual(choices(drawn, 'skill_page_open', 'skill'), [...choices(before, 'skill_page_open', 'skill'), 'self-check']);
   const codex = ext.tools({ ...who, host: 'codex', client: undefined });
@@ -1443,12 +1448,13 @@ test('a Claude chat opens a page in the chat unless the call names the browser, 
     const what = JSON.stringify(args);
     const before = openedUrls.length;
     const opened = await call('skill_page_open', args, 'toolu_' + before + opens);
-    const { pageId, surface, inBrowser } = opened.structuredContent!;
-    assert.deepEqual([surface, inBrowser, openedUrls.length - before], opens ? ['browser', true, 1] : ['mcp-app', undefined, 0], what);
+    const { pageId, surface, inBrowser, isShown } = opened.structuredContent!;
+    assert.deepEqual([surface, inBrowser, isShown, openedUrls.length - before], opens ? ['browser', true, true, 1] : ['mcp-app', undefined, undefined, 0], what);
     assert.equal(opened.content[0].text.split('\n').at(-1), `page_id: ${pageId}${opens ? ' surface=browser' : ''}`);
     holdsNothing(opened, what);
     if (args.skill === 'page') continue;
     const first = (await page({ op: 'init', pageId })).structuredContent!;
+    if (!opens) assert.deepEqual([first.skill, first.data.title], [args.skill, 'Box'], what);
     if (!opens) await page({ op: 'state', pageId, view: first.view, state: { answers: 'ANSWER-ON-PAGE' } });
     else assert.deepEqual(first, { ok: true, pageId, inBrowser: true, isShown: true });
     holdsNothing(await call('skill_page_open', { ...args, pageId }, 'toolu_again' + before + opens), `${what}, again`);
@@ -1797,6 +1803,7 @@ test('in Claude the card of a page in the browser leaves the browser copy the li
   const unopened = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'browser' }, 'toolu_3');
   assert.match(unopened.content[0].text, /\npage_id: \S+ surface=browser not_shown$/);
   assert.match(unopened.structuredContent!.url, /^http:\/\/127\.0\.0\.1:/);
+  assert.deepEqual((await page({ op: 'init', card: 'toolu_3' })).structuredContent, { ok: true, pageId: unopened.structuredContent!.pageId, inBrowser: true, isShown: false });
   opens = () => { throw new Error('spawn ENOENT'); };
   assert.match((await popout()).url, /^http:\/\/127\.0\.0\.1:/);
 });
@@ -1943,14 +1950,15 @@ test('the self-check ends at once when Claude never asked for its page, and open
 
 test('the self-check is for a Claude chat that draws alone, and a step that never comes fails when the time is up (GRIM-719)', async () => {
   let time = 0;
-  const { dir, openedUrls, codex, claude, call, page } = claudeTools({ now: () => time });
+  const { dir, openedUrls, codex, claude, who, call, page } = claudeTools({ now: () => time, version: '1.0.0' });
+  who.clientVersion = '9.8.7';
   for (const other of [codex, claude]) assert.match((await other('skill_page_open', { skill: 'self-check' })).content[0].text, /^Refused: Unknown skill page kind\./);
 
-  const open = async (card: string) => (await call('skill_page_open', { skill: 'self-check', surface: 'browser', path: '/no/such' }, card)).structuredContent!;
+  const open = async (card: string) => (await call('skill_page_open', { skill: 'self-check', surface: 'browser', path: '/no/such', title: 'Mine', data: { title: 'Mine' } }, card)).structuredContent!;
   const { pageId, surface } = await open('toolu_1');
   assert.deepEqual([surface, openedUrls], ['mcp-app', []]);
-  const { view, extra } = (await page({ op: 'init', card: 'toolu_1' })).structuredContent!;
-  assert.deepEqual(extra, { hasRun: false });
+  const { view, extra, title, data, ...first } = (await page({ op: 'init', card: 'toolu_1', quiet: true })).structuredContent!;
+  assert.deepEqual([extra, title, data, 'quiet' in first, 'key' in first], [{ hasRun: false }, 'Self-check', null, false, false]);
   const tell = async (payload: unknown) => (await page({ op: 'check', pageId, view, payload })).structuredContent!;
   assert.deepEqual(await tell({ step: 'versions', app: '1.2; rm' }), { ok: true });
   assert.deepEqual(await tell({ step: 'look', mode: 'inline', theme: 'dark', width: 10, height: 0, side: 'fullscreen' }), { ok: true });
@@ -1982,6 +1990,18 @@ test('the self-check is for a Claude chat that draws alone, and a step that neve
   const byId = (await page({ op: 'init', pageId: third })).structuredContent!;
   await page({ op: 'check', pageId: third, view: byId.view, payload: { step: 'found', by: 'a guess' } });
   assert.deepEqual((await call('skill_page_wait', { pageId: third, timeoutMs: 1 })).structuredContent!.steps[1], { step: 'found', result: 'fail', facts: { by: 'nothing' } });
+
+  const fourth = (await open('toolu_4')).pageId;
+  const byCard = (await page({ op: 'init', card: 'toolu_4' })).structuredContent!;
+  let result: any;
+  const wait = call('skill_page_wait', { pageId: fourth }).then(answer => { result = answer.structuredContent; });
+  for (const payload of [{ step: 'versions', app: '1.0' }, { step: 'found' }, { step: 'end' }]) await page({ op: 'check', pageId: fourth, view: byCard.view, payload });
+  await until(() => result, 'the end of the check answers the chat that waits for it');
+  await wait;
+  assert.deepEqual(result.steps.slice(0, 2), [
+    { step: 'versions', result: 'pass', facts: { grimoire: '1.0.0', 'Claude Code': '9.8.7', app: '1.0' } },
+    { step: 'found', result: 'pass', facts: { by: 'card' } },
+  ]);
 });
 
 test('the self-check judges each step by its own numbers, and its log keeps the newer half and only known words (GRIM-719)', async t => {
