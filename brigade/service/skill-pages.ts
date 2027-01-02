@@ -885,6 +885,8 @@ export function openSkillPages(options: SkillPagesOptions) {
         existing.shared = isShared
         existing.savedState = loadPersistedState(loaded.stateKey)
         existing.stateAt = savedAt(loaded.stateKey)
+        // Nothing is kept for this data, so the same state that the browser saved for the last data counts as new.
+        if (existing.savedState == null) existing.inBrowser = undefined
         if (isInBrowser) {
           options.skillWeb.sendReload(existing.pageId, {
             title: existing.title,

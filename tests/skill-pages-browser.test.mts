@@ -626,6 +626,15 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   assert.equal(reloadRes.isError, undefined);
   await waitFor(async () => (await tab.js(`document.getElementById('title')?.textContent`)) === fp.title);
   assert.deepEqual(await tab.js('[window.__saved?.move, window.__saved?.note]'), [1, 'mine']);
+  // It saves nothing over what is kept for the new data, and nothing when the data is the same.
+  const savesOf = (data: object, savedState: unknown) => tab.js(`(() => {
+    window.__saved = undefined;
+    window.__skillPageHost.onReload(${JSON.stringify({ data, savedState })});
+    return window.__saved?.note ?? null;
+  })()`);
+  assert.equal(await savesOf({ ...fp, title: 'Kept' }, { move: 0, note: 'kept' }), null);
+  assert.equal(await savesOf({ ...fp, title: 'Kept' }, null), null);
+  assert.equal(await savesOf(fp, null), 'mine');
 
   // Select a node cleanly, enter optional note & press [data-send] -> skill_page_wait receives activeNodeId + view + note
   const expectedNodeId = await tab.js(`(() => {

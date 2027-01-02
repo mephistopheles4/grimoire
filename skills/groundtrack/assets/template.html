@@ -1968,6 +1968,7 @@ function start() {
     const nextRefusals = holdToGraph(nextProg);
     if (nextRefusals.length) return;
     const prev = getHostState();
+    const isNew = JSON.stringify(nextProg) !== JSON.stringify(PROG);
     hydrating = true;
     try {
       stopPlaying();
@@ -2014,8 +2015,8 @@ function start() {
     } finally {
       hydrating = false;
     }
-    /* The service keeps nothing yet for the new data. Without this, a copy that takes the page back would take that for a Reset. */
-    window.pageLink?.saveState?.(getHostState());
+    /* With nothing kept for the new data, a copy that takes the page back would take that for a Reset. What is kept already stays. */
+    if (isNew && arg.savedState == null) window.pageLink?.saveState?.(getHostState());
   }
 
   /* Puts the page back to how it began, here and for a Reset in another copy. */
