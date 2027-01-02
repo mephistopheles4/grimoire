@@ -2578,11 +2578,8 @@
   /** Where the page has signed in, it can sign out, from the list of leads (B5). */
   const signOut = () => {
     const leave = async () => {
-      if (!host.hasKey?.()) {
-        host.leave();
-        return end();
-      }
-      // The browser's own sign-in ends too, and has ended only once the service says so.
+      // A sign-in has ended only once the service says so, the browser's own too.
+      const isKept = host.hasKey?.() === true;
       isLeaving = true;
       render();
       const isDone = await host.leave();
@@ -2591,10 +2588,13 @@
         ui.notes.delete('leave');
         return end();
       }
-      note('leave', 'The Brigade service did not confirm it, so this sign-in may still count. Type /brigade browser sign-out in the chat of a Claude Code lead.', { stays: true, tone: 'warn' });
+      note('leave', isKept
+        ? 'The Brigade service did not confirm it, so this sign-in may still count. Type /brigade browser sign-out in the chat of a Claude Code lead.'
+        : 'The Brigade service did not confirm the sign-out, so this page’s sign-in may still count. Opening the panel again from the same chat ends it.', { stays: true, tone: 'warn' });
+      if (!isKept) return end();
       render();
     };
-    return host.leave && button('Sign out', leave, { look: 'text-button', off: isLeaving });
+    return host.leave && button(isLeaving ? 'Signing out' : 'Sign out', leave, { key: 'leave', look: 'text-button', off: isLeaving });
   };
   let isLeaving = false;
 
@@ -2870,9 +2870,9 @@
 
   function page() {
     if (isDocked === false) return [inChat()];
-    if (hasEnded && !ui.notes.has('leave') && (host.isSignedOut?.() || install?.isApp())) return whole(passage({ title: 'This app is signed out', says: ['Open the Brigade page from a lead’s chat in your browser, then press Keep the app signed in.'] }));
+    if (hasEnded && (host.isSignedOut?.() || (install?.isApp() && !ui.notes.has('leave')))) return whole(passage({ title: 'This app is signed out', says: ['Open the Brigade page from a lead’s chat in your browser, then press Keep the app signed in.'] }));
     if (hasEnded) return whole(passage(host.words.end), noteAt('leave'));
-    if (host.isElsewhere?.()) return whole(h('h2', { tabindex: '-1' }, 'Brigade is open in another window.'), button('Use it here', host.useHere, { key: 'here' }));
+    if (host.isElsewhere?.()) return whole(h('h2', { tabindex: '-1' }, 'Brigade is open in another window.'), button('Use it here', host.useHere, { key: 'here' }), noteAt('leave'));
     if (isOther) return whole(h('p', { class: 'any' }, OTHER_VERSION));
     if (!snap) {
       if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'), (wayOut() ?? host.words.lost) && h('p', { class: 'soft any' }, wayOut() ?? host.words.lost));

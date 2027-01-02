@@ -612,7 +612,7 @@ test('an app that takes no messages gets no Start listening', async () => {
 /** The browser's side of the page: what the Brigade service answers, and what the page left behind. */
 type FakeBrowser = {
   view: any; status: number; waiting: ((answer?: unknown) => void)[]; hear: (isOn?: boolean) => Promise<void>;
-  multi?: any; chats?: any; kept: Map<string, string>; signOut?: number; reloads?: number; removing?: () => void; workers: string[]; copied?: string; isClipboardShut?: boolean;
+  multi?: any; chats?: any; kept: Map<string, string>; isElsewhere?: boolean; /** Its status, or 0 for none that ever comes. */ signOut?: number; reloads?: number; removing?: () => void; workers: string[]; copied?: string; isClipboardShut?: boolean;
 };
 /** The page in a browser, signed in. `server.view` is what the Brigade service answers, and `server.status` the HTTP status it does that with. */
 async function openInBrowser(view: any, options: Partial<Parameters<typeof openDocument>[0]> = {}, { key, isApp = false, isInstalled = false, isRefused = false, registering }: { key?: string; isApp?: boolean; isInstalled?: boolean; isRefused?: boolean; registering?: Promise<unknown> } = {}) {
@@ -651,10 +651,11 @@ async function openInBrowser(view: any, options: Partial<Parameters<typeof openD
     location: { hash: key === undefined ? '#the-code' : '', reload: () => (server.reloads = (server.reloads ?? 0) + 1) }, history: { replaceState() {} }, AbortSignal: { timeout: () => undefined },
     navigator: { platform: 'Win32', serviceWorker: { register: async (path: string) => { await registering; server.workers.push(path); }, getRegistration: async () => server.workers.at(-1) && { unregister: async () => (server.workers = []).length === 0 } }, clipboard: { writeText: async (text: string) => { if (server.isClipboardShut) throw new Error('NotAllowedError'); server.copied = text; } } },
     fetch: async (path: string, { body }: { body: string }) => {
+      if (path === '/sign-out' && server.signOut === 0) return new Promise(() => {});
       if (path === '/sign-out') return { status: server.signOut ?? 204, ok: (server.signOut ?? 204) === 204 };
       if (isRefused && path === '/sign-in') return { status: 401, ok: false };
       const { tool, inputs } = JSON.parse(body);
-      const given = path === '/sign-in' ? { token: 'the-token', lead: '' } : await (app.calls.push({ tool, ...inputs }), (app.tools[tool] ?? answers[tool])(inputs));
+      const given = path === '/sign-in' ? (server.isElsewhere ? { elsewhere: true } : { token: 'the-token', lead: '' }) : await (app.calls.push({ tool, ...inputs }), (app.tools[tool] ?? answers[tool])(inputs));
       return { status: server.status, ok: server.status === 200, json: async () => structuredClone(given) };
     },
   });
@@ -1056,6 +1057,21 @@ test('incantation C171: Sign out in the app ends it, and says so when the servic
   assert.match(seen(), /^This app is signed outType \/incantation browser default in a chat, then press Keep the app signed in on the page that opens\.$/);
   await send('storage', { key: 'key', newValue: APP_KEY });
   assert.equal(server.reloads, 1, 'another window of this browser signed in again');
+});
+
+// Holds incantation C171.
+test('GRIM-897: a Sign out of the app that gets no answer says so after half a minute, also where voice is open in another window', async () => {
+  const { server, seen, press, passed } = await openApp(appReady([HARBOUR]));
+  server.signOut = 0;
+  await press('Sign out');
+  await passed(29_000);
+  assert.match(seen(), /Signing out$/);
+  server.isElsewhere = true;
+  await passed(2_000);
+  await server.hear(false);
+  await passed(5_000);
+  assert.match(seen(), /^Voice is open in another window\.Use it here.*this sign-in may still count\. Type \/incantation browser sign-out in a chat\.$/);
+  assert.equal(server.kept.get('key'), APP_KEY);
 });
 
 test('incantation C173: Install shows once the browser can, asks it at the press, and the installed app is then signed in', async () => {

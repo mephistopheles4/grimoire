@@ -952,7 +952,7 @@
       isKept && h('div', { key: 'app-actions', class: 'start-actions' },
         // Elsewhere it stands beside Start listening, and here each chat has one.
         view.state === 'ready' && view.byKey && wisp?.button(true),
-        button('Sign out', signOut, { key: 'leave', off: busy.has('leave'), look: 'text-button' })),
+        button(busy.has('leave') ? 'Signing out' : 'Sign out', signOut, { key: 'leave', off: busy.has('leave'), look: 'text-button' })),
       noteAt('leave'));
   }
   const step = (number, ...inner) => h('li', {}, h('span', { class: 'strong' }, number), h('div', {}, inner));
@@ -1013,7 +1013,7 @@
     const server = isBrowser ? 'Brigade service' : 'voice server';
     if (isEnded && (host.isSignedOut?.() || install?.isApp())) return whole('This app is signed out', h('p', {}, `Type ${typed} browser default in a chat, then press Keep the app signed in on the page that opens.`));
     if (isEnded) return whole('This page has ended', h('p', {}, 'Press Open page in the chat’s mic band, or type /incantation browser default. If voice is on, it stays on.'));
-    if (host.isElsewhere?.()) return whole('Voice is open in another window.', button('Use it here', () => isJustUp() || host.useHere(), { key: 'here', look: 'button main' }));
+    if (host.isElsewhere?.()) return whole('Voice is open in another window.', button('Use it here', () => isJustUp() || host.useHere(), { key: 'here', look: 'button main' }), noteAt('leave'));
     if (isGone()) return whole('Brigade is not running', h('p', {}, 'It starts with your next chat, and this page goes on by itself.'), h('p', { class: 'soft' }, `If a chat is open and this stays, type ${typed} browser default there, then press Keep the app signed in.`));
     if (!view) {
       if (misses > 0) return whole(host.noView?.().title ?? `The ${server} does not answer`, againButton());
