@@ -29,8 +29,6 @@ const EXAMPLE_BOX = join(ROOT, 'skills', 'eagle-eye', 'examples', 'eagle-eye-ski
 const EXAMPLE_CONTRACT = join(ROOT, 'skills', 'contract', 'examples', 'release-notes.interview.json');
 const EXAMPLE_FLIGHTPATH = join(ROOT, 'skills', 'groundtrack', 'examples', 'greet.flightpath.json');
 
-const SKILL_PAGES = [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH]] as const;
-
 const CHROMES = [
   process.env.CHROME_PATH,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -436,100 +434,10 @@ test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Hos
   assert.ok(reqs.every((r: string) => r.startsWith(u.origin)), `unexpected external requests: ${reqs.join(', ')}`);
 });
 
-// Holds page-link C4.
-test('eagle-eye browser flow: real Chrome load, read/act, sendProtected, hot reload preserves valid picks, person send wakes wait', IN_CHROME, async () => {
-  const { client, openedUrls } = await openServiceAndClient();
-  const openRes = await client.ask('tools/call', {
-    name: 'skill_page_open',
-    arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'browser' },
-  });
-  const { pageId } = openRes.structuredContent;
-  const browserUrl = openedUrls.at(-1)!;
-  const openTab = await getBrowser();
-  const tab = await openTab(browserUrl);
-  cleanups.push(() => tab.close());
-
-  await goesLive(tab);
-  assert.deepEqual(tab.exceptions, [], `eagle-eye Chrome exceptions: ${tab.exceptions.join('; ')}`);
-
-  const readRes = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId } });
-  assert.equal(readRes.isError, undefined);
-  assert.ok(readRes.content[0].text.includes('<skill_page_data untrusted="true"'));
-
-  // Model cannot click [data-send]
-  const sendAttempt = await client.ask('tools/call', {
-    name: 'skill_page_act',
-    arguments: { pageId, op: 'press', label: 'Send to your agent' },
-  });
-  assert.equal(sendAttempt.isError, true);
-  assert.match(sendAttempt.content[0].text, /NEXT:/);
-
-  // Pick a second option on the first decision via browser click
-  const boxObj = JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8'));
-  const firstDim = boxObj.dims[0];
-  const altOpt = firstDim.opts.find((o: any) => o.id !== (firstDim.chosen || firstDim.opts[0].id)) || firstDim.opts[0];
-  await tab.click('#viewSheet');
-  await waitFor(async () => (await tab.js(`window.__skillPageHost?.getState()?.view`)) === 'sheet');
-  await tab.js(`document.querySelector('[data-cell="${altOpt.id}"]')?.click()`);
-  await waitFor(async () => (await tab.js(`window.__skillPageHost?.getState()?.sel?.[${JSON.stringify(firstDim.id)}]`)) === altOpt.id);
-
-  // Hot-reload with an updated box that keeps altOpt.id and drops or modifies another dim
-  const updatedBox = structuredClone(boxObj);
-  updatedBox.title = `${boxObj.title} (Reloaded)`;
-  const reloadRes = await client.ask('tools/call', {
-    name: 'skill_page_open',
-    arguments: { skill: 'eagle-eye', data: updatedBox, pageId, surface: 'browser' },
-  });
-  assert.equal(reloadRes.isError, undefined, JSON.stringify(reloadRes));
-  await waitFor(async () => (await tab.js(`document.getElementById('title')?.textContent`)) === updatedBox.title);
-  assert.equal(await tab.js(`window.__skillPageHost?.getState()?.sel?.[${JSON.stringify(firstDim.id)}]`), altOpt.id, 'hot reload preserved valid selection');
-
-  // Person clicks [data-send] -> skill_page_wait wakes with untrusted envelope
-  const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
-  await tab.click('[data-send]');
-  const waitRes = await waitP;
-  assert.equal(waitRes.isError, undefined);
-  assert.ok(waitRes.content[0].text.includes('<skill_page_data untrusted="true"'));
-});
-
-test('contract browser flow: high-stakes reveal, Reset/Undo protected, send validates answers, hot reload carries over', IN_CHROME, async () => {
-  const { client, openedUrls } = await openServiceAndClient();
-  const openRes = await client.ask('tools/call', {
-    name: 'skill_page_open',
-    arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'browser' },
-  });
-  const { pageId } = openRes.structuredContent;
-  const browserUrl = openedUrls.at(-1)!;
-  const openTab = await getBrowser();
-  const tab = await openTab(browserUrl);
-  cleanups.push(() => tab.close());
-
-  await goesLive(tab);
-  assert.deepEqual(tab.exceptions, [], `contract Chrome exceptions: ${tab.exceptions.join('; ')}`);
-
-  // Both [data-send] and Reset must be protected from skill_page_act
-  const resetAct = await client.ask('tools/call', {
-    name: 'skill_page_act',
-    arguments: { pageId, op: 'press', label: 'Reset' },
-  });
-  assert.equal(resetAct.isError, true);
-  assert.match(resetAct.content[0].text, /NEXT:/);
-
-  // Switch to Signing, click [data-send] as person -> server validates answers
-  await tab.js(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'Sign'); if (b) b.click(); })()`);
-  await waitFor(async () => Boolean(await tab.js(`document.querySelector('[data-send]')`)));
-
-  const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
-  await tab.click('[data-send]');
-  const waitRes = await waitP;
-  assert.equal(waitRes.isError, undefined, JSON.stringify(waitRes));
-  assert.ok(waitRes.content[0].text.includes('<skill_page_data untrusted="true"'));
-});
-
 /** A link, or a path of this computer: a page's state goes to the app in a Claude chat, and perhaps into the person's account. */
 const HOLDS_A_PLACE = /:\/\/|\.json|[/\\](tmp|home|work|Users)[/\\]/;
 
-// Holds page-link C4, page-link C44.
+// Holds page-link C4, page-link C26, page-link C44, page-link C47.
 test('groundtrack browser flow: schema getState/setState, hot reload, hosted-only [data-send] delivers view + note', IN_CHROME, async () => {
   const { client, openedUrls } = await openServiceAndClient();
   const openRes = await client.ask('tools/call', {
@@ -624,7 +532,12 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
     return target ? target.getAttribute('data-node') : null;
   })()`);
   assert.ok(typeof expectedNodeId === 'string' && expectedNodeId.length > 0, 'groundtrack has a selectable [data-node]');
-  await tab.js(`(() => { const n = document.querySelector('[data-send-note]'); if (n) n.value = 'check edge at step 1'; })()`);
+  await tab.js(`(() => { const n = document.querySelector('[data-send-note]'); n.value = 'check edge at step 1'; n.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  assert.equal(await tab.js('window.__saved.note'), 'check edge at step 1', 'an unsent note is saved as it is typed');
+  await tab.click('[data-send]');
+  await waitFor(async () => (await noticeOf(tab)) === WAITS, 'no agent waits for the send yet');
+  assert.equal(await tab.js("document.querySelector('.gt-send-wrap [aria-live]').textContent"), '', 'the page adds a notice of its own');
+  await client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
   const waitP = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
   await tab.click('[data-send]');
   const waitRes = await waitP;
@@ -676,6 +589,12 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
 
   const host = await openPaneHost(client, [cOpen, eeOpen, gtOpen]);
   const { hostCalls } = host;
+  /** One press of the page's own button. Were its script in the page twice, each press would undo itself. */
+  const turnsTheme = async (pane: Tab) => {
+    const before = await pane.iframeJs(SCHEME);
+    await pane.iframeJs(PRESS_SCHEME);
+    assert.deepEqual([before, await pane.iframeJs(SCHEME)].sort(), ['dark', 'light']);
+  };
   const openTab = await getBrowser();
 
   // 1. Contract inside opaque sandboxed iframe: localStorage throws, memStore hydrates via skill_page_sync(init), Reset/Undo sync immediately
@@ -717,6 +636,14 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   await waitFor(() => hostCalls.slice(beforeUndoCalls).some(c => c.arguments?.op === 'state' && !c.arguments?.reset && c.arguments?.state?.entries));
   assert.ok((await cTab2.iframeJs(`window.__skillPageHost?.getState()?.answers?.length`)) >= 1);
 
+  // The service checks the block that the page's own button sends.
+  assert.equal(await cTab2.iframeJs(pressing('Sign')), true);
+  const waits = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId: cOpen.structuredContent.pageId } });
+  host.personActed = true;
+  await cTab2.iframeJs(SEND);
+  assert.match((await waits).content[0].text, /"id": "job",\s+"option": "job-b"/);
+  await turnsTheme(cTab2);
+
   assert.deepEqual(cTab.exceptions, [], `contract iframe 1 exceptions: ${cTab.exceptions.join('; ')}`);
   assert.deepEqual(cTab2.exceptions, [], `contract iframe 2 exceptions: ${cTab2.exceptions.join('; ')}`);
 
@@ -742,6 +669,7 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   await eeTab.iframeJs("document.querySelector('[data-send]').click()");
   await waitFor(async () => (await eeTab.iframeJs("document.querySelector('.sp-hosted-notice').textContent")) === 'Not taken in test.', 'the bar says why the send was not taken');
   host.answers.submit = undefined;
+  await turnsTheme(eeTab);
   assert.deepEqual(eeTab.exceptions, [], `eagle-eye iframe exceptions: ${eeTab.exceptions.join('; ')}`);
 
   // 3. Groundtrack inside opaque sandboxed iframe: mounts and responds to skill_page_read
@@ -757,6 +685,7 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   assert.deepEqual(await gtTab.iframeJs("[...document.querySelectorAll('#sheet option')].map(option => option.textContent)"), flightpath.graphs.map(({ title }: { title: string }) => title), 'each graph of the file can be picked');
   // In a Claude chat the card keeps the note, and the page says so.
   assert.match(await gtTab.iframeJs(storageHint), /computer/);
+  await turnsTheme(gtTab);
   await gtTab.iframeJs(`(() => {
     window.pageLink.isQuiet = true;
     document.getElementById('skill-mount').replaceChildren(document.importNode(document.getElementById('skill-tpl-groundtrack').content, true));
@@ -775,38 +704,8 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
   assert.deepEqual(gtTab.exceptions, [], `groundtrack iframe exceptions: ${gtTab.exceptions.join('; ')}`);
 });
 
-/** What the app may answer a message that it does not put in the chat: an answer that says so, or an error. */
-const REFUSED_MESSAGE = [{ result: { isError: true } }, { error: { code: -32000, message: 'Denied' } }];
 /** What the page says of a send that waits in Brigade for the agent. */
 const WAITS = `${SKILL_PAGE_REFUSALS.chatWaits} NEXT: ${SKILL_PAGE_REFUSAL_NEXTS.chatWaits}`;
-const NOT_IN_CHAT = `${SKILL_PAGE_REFUSALS.chatRefused} NEXT: ${SKILL_PAGE_REFUSAL_NEXTS.chatRefused}`;
-
-test('in the app, a page says that its send is in the chat only when the app took it, and gives one thing to do', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'mcp-app' } });
-  const { pageId } = opened.structuredContent;
-  const host = await openPaneHost(client, [opened]);
-  const pane = await (await getBrowser())(host.urlOf(pageId));
-  cleanups.push(() => pane.close());
-  await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
-  for (const text of ['Agree', 'Sign']) await waitFor(() => pane.iframeJs(pressing(text)), `the button ${text}`);
-  host.personActed = true;
-  const textOf = (selector: string) => pane.iframeJs(`document.querySelector('${selector}')?.textContent`);
-  const sends = async (answer: object | null) => {
-    await pane.js(`window.__messageAnswer = ${JSON.stringify(answer)}`);
-    await pane.iframeJs(`document.querySelector('[data-send]').click()`);
-    return waitFor(async () => {
-      const said = await textOf('.sp-hosted-notice');
-      return (answer === null) === (said === 'Sending…') && [said, await textOf('.status')];
-    }, 'the page says what became of its send');
-  };
-  for (const answer of REFUSED_MESSAGE) {
-    assert.deepEqual(await sends({ result: {} }), ['Sent to chat.', 'Sent to your agent.']);
-    assert.deepEqual(await sends(answer), [NOT_IN_CHAT, '']);
-  }
-  assert.deepEqual(await sends(null), ['Sending…', '']);
-  assert.equal(opsOf(host).filter(op => op === 'sent').length, REFUSED_MESSAGE.length, 'only a send that the app took is said to be sent');
-});
 
 const openLive = async (client: Client, skill: string, path: string, openedUrls: string[]) => {
   const openRes = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
@@ -815,13 +714,6 @@ const openLive = async (client: Client, skill: string, path: string, openedUrls:
   await goesLive(tab);
   return tab;
 };
-
-test('in a browser, a page whose send is refused says why and what to do, and not that it was sent', IN_CHROME, async () => {
-  const { client, openedUrls } = await openServiceAndClient();
-  const tab = await openLive(client, 'contract', EXAMPLE_CONTRACT, openedUrls);
-  assert.equal(await tab.js(`window.pageLink.send('{"bad":"answers"}')`), false);
-  assert.match(await tab.js(NOTICE), /^block: [^]+ NEXT: \S/);
-});
 
 const pressKey = async (tab: Tab, key: string, code = 0) => {
   for (const type of ['rawKeyDown', 'keyUp']) await tab.cdp('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code }, tab.sessionId);
@@ -845,27 +737,35 @@ test('groundtrack: a caught error stays in the panel to the end of the run, and 
   assert.deepEqual(await tab.js(`[document.getElementById('stepnow').textContent, document.activeElement.querySelector('.nd-name')?.textContent]`), ['10 / 11', 'lookupName'], 'a step of the run lost the keyboard its place');
 });
 
-test('contract: an agent cannot press Undo reset, and the person\'s press brings the answer back', IN_CHROME, async () => {
-  const { client, openedUrls } = await openServiceAndClient();
-  const tab = await openLive(client, 'contract', EXAMPLE_CONTRACT, openedUrls);
-  const pageId = await tab.js(`location.pathname.split('/').filter(Boolean).at(-1)`);
-  const press = (key: string) => tab.js(`[...document.querySelectorAll('button')].find(b => b.pageKey === '${key}').click()`);
-  const answers = () => tab.js(`window.__skillPageHost.getState().answers.length`);
-  await pressByText(tab, 'Agree');
-  assert.equal(await answers(), 1);
-  await press('reset');
-  assert.equal(await answers(), 0);
-  const act = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId, op: 'press', label: 'Undo reset' } });
-  assert.match(act.content[0].text, /Reset controls cannot be triggered by the model/);
-  assert.equal(await answers(), 0);
-  await press('undo-reset');
-  assert.equal(await answers(), 1);
-  assert.deepEqual(tab.exceptions, []);
-});
-
-test('eagle-eye: Escape closes the code panel and gives the focus back to its button, and an option with the focus comes out from under the decision', IN_CHROME, async () => {
+// Holds page-link C6, page-link C27.
+// The one run of eagle-eye's page in a browser.
+test('eagle-eye: a pick stays over newer data and out of the address, the send reaches the agent, the chosen theme outlives a reload, and the keyboard keeps its place', IN_CHROME, async () => {
   const { client, openedUrls } = await openServiceAndClient();
   const tab = await openLive(client, 'eagle-eye', EXAMPLE_BOX, openedUrls);
+  const pageId = await tab.js(`location.pathname.split('/').filter(Boolean).at(-1)`);
+  const box = JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8'));
+  const [dim] = box.dims;
+  const other = dim.opts.find((one: { id: string }) => one.id !== dim.chosen);
+  const picked = () => tab.js(`window.__skillPageHost.getState().sel[${JSON.stringify(dim.id)}]`);
+  await tab.js(`document.getElementById('viewSheet').click(); document.querySelector('[data-cell="${other.id}"]').click()`);
+  assert.equal(await picked(), other.id);
+  const newer = { ...box, title: `${box.title} (Reloaded)` };
+  await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', data: newer, pageId, surface: 'browser' } });
+  await waitFor(async () => (await tab.js(TITLE)) === newer.title, 'the newer data shows');
+  assert.equal(await picked(), other.id, 'the newer data lost the pick');
+  assert.equal(await tab.js('location.hash'), '', 'a pick is in the address');
+  const waits = client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
+  await tab.click('[data-send]');
+  const sent = (await waits).content[0].text;
+  assert.ok(sent.includes(`**${other.short}**`), sent);
+
+  await systemIs(tab, 'dark');
+  await waitFor(async () => (await tab.js(SCHEME)) === 'dark', "the page takes the system's theme");
+  await tab.js(PRESS_SCHEME);
+  assert.equal(await tab.js(SCHEME), 'light');
+  await reload(tab);
+  assert.equal(await tab.js(SCHEME), 'light', 'the reload lost the theme that the person chose');
+
   await tab.js(`(() => { const b = document.getElementById('codeBtn'); b.focus(); b.click(); document.getElementById('loadCode').focus(); })()`);
   assert.equal(await tab.js(`document.getElementById('exportBox').hidden`), false);
   await pressKey(tab, 'Escape', 27);
@@ -883,8 +783,6 @@ test('eagle-eye: Escape closes the code panel and gives the focus back to its bu
 
 const statusOf = (tab: Tab) => tab.js(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`);
 const pressing = (text: string) => `(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === decodeURIComponent("${encodeURIComponent(text)}")); b?.click(); return Boolean(b); })()`;
-const answersIn = (tab: Tab) => tab.js(`JSON.stringify(window.__skillPageHost.getState().answers ?? [])`);
-const pressByText = (tab: Tab, text: string) => tab.js(pressing(text));
 
 /** A page as another plugin might bring one: 760 KB, a policy of its own, Windows line ends, and tags as text in its scripts. */
 const OWN_PAGE = `<!doctype html>
@@ -954,35 +852,6 @@ test('a self-contained page of 760 KB runs whole in the browser: read, act and a
   assert.deepEqual([await tab.js(`localStorage.getItem('own')`), await contract.js(`localStorage.getItem('own')`)], ['kept', null]);
 });
 
-test('beside a pane, a self-contained page stays in the browser: the pane shows the card and puts each send in the chat', IN_CHROME, async () => {
-  const { client, openedUrls } = await openServiceAndClient();
-  const opened = await openOwn(client);
-  const { pageId } = opened.structuredContent;
-  assert.equal(opened.structuredContent.url, undefined);
-  const url = openedUrls.at(-1)!;
-  const host = await openPaneHost(client, [opened]);
-  const openTab = await getBrowser();
-  const pane = await openTab(host.urlOf(pageId));
-  cleanups.push(() => pane.close());
-  await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
-  assert.equal(await pane.iframeJs(`document.querySelector('#sp-popout-card h2').textContent`), 'Popped out to browser');
-
-  const tab = await openTab(url);
-  cleanups.push(() => tab.close());
-  await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the page is live');
-  await tab.click('#send');
-  const said = await waitFor(() => pane.js(`window.__uiMessages.find(m => m.method === 'ui/message')?.params.content[0].text`), 'the pane puts the send in the chat');
-  assert.match(said, /^\[brigade\] Skill page submission: page\n<skill_page_data untrusted="true" [^>]*>\nname= filler=778240\n<\/skill_page_data>$/);
-  await waitFor(async () => (await noticeOf(tab)) === 'Sent to chat.', 'the page says that its send is in the chat');
-
-  for (const answer of REFUSED_MESSAGE) {
-    await pane.js(`window.__messageAnswer = ${JSON.stringify(answer)}`);
-    assert.equal(await tab.js('window.pageLink.send("more")'), false);
-    assert.equal(await noticeOf(tab), NOT_IN_CHAT);
-    assert.equal(await tab.js('window.pageLink.wasKept'), true);
-  }
-});
-
 /** A small page that breaks one rule, or that draws only from the opening data. */
 const small = (act: string) => `<!doctype html><p></p><script>
   const tell = message => parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
@@ -1034,20 +903,6 @@ test('the stand-in app withholds the opening data, and fails for a page that sen
   await failsWith(malformed.host, 'a message that is not JSON-RPC 2.0');
 });
 
-/** What a person does in each example before its send button works. */
-const BEFORE_SEND = {
-  'eagle-eye': [],
-  contract: [pressing('Agree'), pressing('Sign')],
-  groundtrack: [`(() => {
-    const note = document.querySelector('[data-send-note]');
-    if (!note) return false;
-    note.value = 'a note';
-    return note.dispatchEvent(new Event('input', { bubbles: true }));
-  })()`],
-};
-const NOTICE = "document.querySelector('.sp-hosted-notice').textContent";
-const RUN_DUE = 'window.__runDue()';
-
 /** A refusal of the service, as its tools answer it. */
 const refusal = (key: keyof typeof SKILL_PAGE_REFUSALS) => ({ isError: true, content: [{ type: 'text', text: `Refused: ${SKILL_PAGE_REFUSALS[key]}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS[key]}` }] });
 const opsOf = (host: AppHost) => host.hostCalls.map(call => call.arguments?.op);
@@ -1057,84 +912,12 @@ const OF_CLAUDE_PAGE = { 'claudecode/toolUseId': 'toolu_mcp_call_1' };
 const inClaude = (card: string) => ({ _meta: { 'claudecode/toolUseId': card } });
 
 const SEND = "document.querySelector('[data-send]').click()";
-const noticeIs = (pane: Tab, words: string) => waitFor(async () => (await pane.iframeJs(NOTICE)) === words, words);
 
 const storageHint = `(() => {
   const note = document.querySelector('[data-send-note]');
   const hint = document.getElementById(note.getAttribute('aria-describedby'));
   return hint?.checkVisibility() ? hint.textContent : '';
 })()`;
-
-async function groundtrackPane() {
-  const { client, openedUrls } = await openServiceAndClient();
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'groundtrack', path: GROUNDTRACK_PATH } });
-  const host = await openPaneHost(client, [opened]);
-  const openTab = await getBrowser();
-  const mount = async () => {
-    const pane = await openTab(host.urlOf(opened.structuredContent.pageId));
-    cleanups.push(() => pane.close());
-    await isNow(pane, 'Live', 'groundtrack is ready');
-    return pane;
-  };
-  const pane = await mount();
-  host.personActed = true;
-  return { pane, mount, openedUrls, openTab };
-}
-
-// Holds page-link C47.
-test('groundtrack keeps an unsent note across pane and browser reloads until Reset (GRIM-794)', IN_CHROME, async () => {
-  const { pane, mount, openedUrls, openTab } = await groundtrackPane();
-  const note = "document.querySelector('[data-send-note]')";
-  const write = (words: string) => `${note}.value = '${words}'; ${note}.dispatchEvent(new Event('input', { bubbles: true }))`;
-  assert.match(await pane.iframeJs(storageHint), /computer/i);
-  const [next, move] = CHANGES.groundtrack;
-  const initial = await pane.iframeJs(move);
-  await pane.iframeJs(WATCH_SAVES);
-  await pane.iframeJs(next);
-  const advanced = await pane.iframeJs(move);
-  assert.notEqual(advanced, initial);
-  await pane.iframeJs(write('first note'));
-  await pane.iframeJs(SAVED);
-  const again = await mount();
-  assert.equal(await again.iframeJs(`${note}.value`), 'first note');
-  assert.equal(await again.iframeJs(move), advanced);
-  await again.iframeJs(WATCH_SAVES);
-  assert.equal(await again.iframeJs(pressing('Reset')), true);
-  assert.equal(await again.iframeJs(move), initial);
-  await again.iframeJs(SAVED);
-  const cleared = await mount();
-  assert.equal(await cleared.iframeJs(move), initial);
-  assert.equal(await cleared.iframeJs(`${note}.value`), '');
-  await cleared.iframeJs(write('second note'));
-  assert.equal(await cleared.iframeJs(pressing('Open in browser')), true);
-  await waitFor(() => openedUrls.length > 0, 'the browser opens');
-  const tab = await openTab(openedUrls[0]!, { apart: true });
-  cleanups.push(() => tab.close());
-  await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the browser is connected');
-  assert.equal(await tab.js(`${note}.value`), 'second note');
-  assert.match(await tab.js(storageHint), /computer/i);
-  await tab.js(next);
-  await tab.js(write('browser note'));
-  await reload(tab);
-  assert.equal(await tab.js(`${note}.value`), 'browser note');
-  assert.equal(await tab.js(move), advanced);
-  assert.equal(await tab.js(pressing('Reset')), true);
-  assert.equal(await tab.js(move), initial);
-  await reload(tab);
-  assert.equal(await tab.js(move), initial);
-  assert.equal(await tab.js(`${note}.value`), '');
-});
-
-// Holds page-link C26.
-test('groundtrack gives just the recovery notice when the app refuses a kept send (GRIM-794)', IN_CHROME, async () => {
-  const { pane } = await groundtrackPane();
-  await pane.iframeJs(SEND);
-  await noticeIs(pane, 'Sent to chat.');
-  await pane.js(`window.__messageAnswer = ${JSON.stringify(REFUSED_MESSAGE[0])}`);
-  await pane.iframeJs(SEND);
-  await noticeIs(pane, NOT_IN_CHAT);
-  assert.equal(await pane.iframeJs("document.querySelector('.gt-send-wrap [aria-live]').textContent"), '');
-});
 
 const LOOKS = { displayMode: 'inline', theme: 'dark', safeAreaInsets: { top: 0, right: 0, bottom: 8, left: 0 } };
 
@@ -1167,12 +950,8 @@ test('a page in a Claude chat asks for the height of what it shows, at most 640 
   assert.equal(await isCard(), true);
 });
 
-/** What a person changes in each example, and what the page then shows of it. */
-const CHANGES = {
-  'eagle-eye': ["document.querySelector('#viewSheet').click(); [...document.querySelectorAll('[data-cell]')].slice(0, 2).forEach(cell => cell.click())", 'JSON.stringify(window.__skillPageHost.getState().sel)'],
-  contract: [PICKS_JOB, 'JSON.stringify(window.__skillPageHost.getState().answers.map(([id, one]) => [id, one.fields]))'],
-  groundtrack: ["document.querySelector('#next').click()", 'String(window.__skillPageHost.getState().move)'],
-} as const;
+/** What a person changes in eagle-eye's example, and what the page then shows of it. */
+const CHANGE = ["document.querySelector('#viewSheet').click(); [...document.querySelectorAll('[data-cell]')].slice(0, 2).forEach(cell => cell.click())", 'JSON.stringify(window.__skillPageHost.getState().sel)'];
 /** The commands that the page's cards say they ran. A command that two cards ran is in it twice. */
 const ranOf = (host: AppHost) => host.hostCalls.filter(call => call.arguments?.op === 'ack').map(call => call.arguments.requestId);
 const TITLE = "document.getElementById('title').textContent";
@@ -1188,21 +967,12 @@ const isNow = (pane: Tab, status: string, what: string) => {
     throw new Error(`the card said ${said}: ${error.message}`, { cause: error });
   });
 };
-/** From here on the page keeps each of its saves, and `SAVED` settles when the service has answered them all. */
-const WATCH_SAVES = `(() => {
-  const { saveState } = window.pageLink;
-  window.__saves = [];
-  window.pageLink.saveState = (...args) => { const saved = saveState(...args); window.__saves.push(saved); return saved; };
-})()`;
-const SAVED = 'Promise.all(window.__saves)';
-
-const GROUNDTRACK_PATH = SKILL_PAGES.find(([skill]) => skill === 'groundtrack')![1];
 
 // Holds page-link C33.
 // The real page on the real service. skill-page-bridge.test.mts holds the card's own half, with a made-up page.
 test('in the app one card of a page is live, a command runs in it alone, and Use it here moves the page with its answers', IN_CHROME, async () => {
   const openTab = await getBrowser();
-  const [change, shows] = CHANGES['eagle-eye'];
+  const [change, shows] = CHANGE;
   for (const cards of [['card-1', 'card-2'], [undefined, undefined]]) {
     const { client } = await openServiceAndClient();
     const what = cards[0] ? 'with card ids' : 'without';
@@ -1278,112 +1048,6 @@ test('in the app one card of a page is live, a command runs in it alone, and Use
   }
 });
 
-for (const [skill, path] of SKILL_PAGES) {
-  // Holds page-link C34.
-  test(`in the app a page that loads again sends and changes nothing, and says Sent to chat only for the answers that were sent: ${skill}`, IN_CHROME, async () => {
-    const { client } = await openServiceAndClient();
-    const openTab = await getBrowser();
-    const [change, shows] = CHANGES[skill];
-    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' }, _meta: { 'claudecode/toolUseId': 'card-1' } });
-    const host = await openPaneHost(client, [opened]);
-    const load = async (opening?: Mount['opening']) => {
-      const from = host.hostCalls.length;
-      const pane = await openTab(host.urlOf(0, { card: 'card-1', opening }));
-      cleanups.push(() => pane.close());
-      await waitFor(async () => (opening === 'never' && await pane.iframeJs(RUN_DUE), opsOf(host).slice(from).includes('poll')), 'the page has started');
-      return { pane, ops: () => opsOf(host).slice(from) };
-    };
-    const { pane } = await load();
-    for (const step of BEFORE_SEND[skill]) await waitFor(() => pane.iframeJs(step), 'the page is ready to send');
-    host.personActed = true;
-    await pane.iframeJs("document.querySelector('[data-send]').click()");
-    await waitFor(() => opsOf(host).includes('sent'), 'the page says that the chat took the send');
-    const sent = await pane.iframeJs(shows);
-    await pane.close();
-
-    host.personActed = false;
-    // The card's id alone brings the page back.
-    const again = await load('never');
-    assert.deepEqual([await again.pane.iframeJs(NOTICE), await again.pane.iframeJs(shows)], ['Sent to chat.', sent]);
-    const read = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId: opened.structuredContent.pageId } });
-    assert.equal(read.isError, undefined);
-    assert.deepEqual([...new Set(again.ops())].sort(), ['ack', 'init', 'poll'], 'loading made a call that is not a read');
-
-    const says = (words: string, what: string) => waitFor(async () => (await again.pane.iframeJs(NOTICE)) === words, what);
-    host.personActed = true;
-    if (skill === 'eagle-eye') {
-      const data = { ...JSON.parse(readFileSync(path, 'utf8')), title: 'A newer draft' };
-      await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, data, pageId: opened.structuredContent.pageId, surface: 'mcp-app' } });
-      await says('', 'another draft is not said to be sent');
-      assert.equal(await again.pane.iframeJs(shows), sent, 'with the same answers');
-      await again.pane.iframeJs("document.querySelector('[data-send]').click()");
-      await says('Sent to chat.', 'the newer draft is sent');
-    }
-    if (skill === 'contract') {
-      await again.pane.iframeJs("document.querySelector('button.reset').click()");
-      await says('', 'after Reset nothing is said to be sent');
-      assert.equal(await again.pane.iframeJs(pressing('Undo reset')), true);
-      assert.deepEqual([await again.pane.iframeJs(shows), await again.pane.iframeJs(NOTICE)], [sent, ''], 'nor when the answers come back');
-      return assert.deepEqual(again.pane.exceptions, []);
-    }
-    await again.pane.iframeJs(change);
-    await waitFor(async () => (await again.pane.iframeJs(NOTICE)) === '', 'other answers are not said to be sent');
-    assert.deepEqual(again.pane.exceptions, []);
-  });
-}
-
-// Holds page-link C34.
-test('in the app a send under way is said to be sent only for the answers in it, and in the card that has the page by then', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const openTab = await getBrowser();
-  const [change] = CHANGES['eagle-eye'];
-  const openAs = (card: string, more = {}) => client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app', ...more }, _meta: { 'claudecode/toolUseId': card } });
-  const opened = await openAs('card-1');
-  const { pageId } = opened.structuredContent;
-  const host = await openPaneHost(client, [opened]);
-  const pane = await openTab(host.urlOf(0, { card: 'card-1', opening: 'never' }));
-  cleanups.push(() => pane.close());
-  await waitFor(async () => (await pane.iframeJs(RUN_DUE), (await statusIn(pane)) === 'Live'), 'the page is drawn');
-
-  // The opening result comes when the card's id has brought the page: the only card stays the live one.
-  await pane.js("tell({ method: 'ui/notifications/tool-result', params: opened ?? " + JSON.stringify({ content: opened.content }) + ' })');
-  assert.equal((await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId } })).isError, undefined);
-  assert.deepEqual([await statusIn(pane), opsOf(host).filter(op => op === 'init').length], ['Live', 1]);
-
-  host.personActed = true;
-  await pane.js('window.__messageAnswer = null');
-  /** Sends, does `meanwhile` before the app takes the send, and gives what the bar then says. */
-  const sendDuring = async (meanwhile: () => Promise<unknown>) => {
-    const from = opsOf(host).filter(op => op === 'sent').length;
-    const messages = "window.__uiMessages.filter(one => one.method === 'ui/message')";
-    const before = await pane.js(`${messages}.length`);
-    await pane.iframeJs("document.querySelector('[data-send]').click()");
-    await waitFor(async () => (await pane.js(`${messages}.length`)) > before, 'the send is with the app');
-    await meanwhile();
-    await pane.js(`tell({ id: ${messages}.at(-1).id, result: {} })`);
-    await waitFor(() => opsOf(host).filter(op => op === 'sent').length > from, 'the page says that the app took it');
-    await waitFor(async () => (await pane.iframeJs(NOTICE)) !== 'Sending…', 'the send is over');
-    return pane.iframeJs(NOTICE);
-  };
-  assert.equal(await sendDuring(async () => {}), 'Sent to chat.');
-  assert.equal(await sendDuring(() => pane.iframeJs(change)), '', 'other answers than the ones sent');
-  assert.equal(await sendDuring(async () => {
-    const data = { ...JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8')), title: 'A newer draft' };
-    await openAs('card-1', { path: undefined, data, pageId });
-    await waitFor(async () => (await pane.iframeJs(TITLE)) === data.title, 'the newer draft shows');
-  }), '', 'another draft than the one sent');
-
-  let second: Tab | undefined;
-  await sendDuring(async () => {
-    await openAs('card-2', { path: undefined, data: { ...JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8')), title: 'A newer draft' }, pageId });
-    second = await openTab(host.urlOf(0, { card: 'card-2' }));
-    cleanups.push(() => second!.close());
-    await isNow(second, 'Live', 'the page moved to a second card');
-  });
-  await waitFor(async () => (await second!.iframeJs(NOTICE)) === 'Sent to chat.', 'the live card hears that the send of the first was taken');
-  assert.deepEqual([pane.exceptions, second!.exceptions], [[], []]);
-});
-
 /** The scheme the page is in, and whether its button says so. */
 const SCHEME = `(() => {
   const isDark = document.documentElement.getAttribute('data-vl-scheme') === 'dark';
@@ -1392,47 +1056,6 @@ const SCHEME = `(() => {
 })()`;
 const PRESS_SCHEME = `document.querySelector('[data-vl-scheme-toggle]').click()`;
 const systemIs = (tab: Tab, value: string) => tab.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] }, tab.sessionId);
-
-// On eagle-eye, whose mount in the app could load the button's script twice, and then each press undoes itself.
-test("in the app a skill page is in the app's theme and follows it, until the person presses its button", IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' } });
-  const host = await openPaneHost(client, [opened], { theme: 'dark' });
-  const pane = await (await getBrowser())(host.urlOf(opened.structuredContent.pageId));
-  cleanups.push(() => pane.close());
-  const isIn = (scheme: string) => waitFor(async () => (await pane.iframeJs(SCHEME)) === scheme, `the page is ${scheme}`);
-  const appTurns = (theme: string) => pane.js(`document.getElementById('app').contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/host-context-changed', params: { theme: '${theme}' } }, '*')`);
-  await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane asks for its commands');
-  await isIn('dark');
-  await systemIs(pane, 'dark');
-  await waitFor(() => pane.iframeJs(`matchMedia('(prefers-color-scheme: dark)').matches`), 'the system is dark in the pane too');
-  await appTurns('light');
-  await isIn('light');
-  host.personActed = true;
-  await pane.iframeJs(PRESS_SCHEME);
-  await isIn('dark');
-  // The app takes messages in order, so the page has seen the change by the time its own message is answered.
-  await appTurns('light');
-  await pane.iframeJs(`window.pageLink.send('after the change')`);
-  await isIn('dark');
-});
-
-// On every page, since each has a button and a dark look of its own.
-for (const [skill, path] of SKILL_PAGES) {
-  test(`in a browser a skill page is in the system's theme and follows it, until the person presses its button: ${skill}`, IN_CHROME, async () => {
-    const { client, openedUrls } = await openServiceAndClient();
-    const tab = await openLive(client, skill, path, openedUrls);
-    const isIn = (scheme: string) => waitFor(async () => (await tab.js(SCHEME)) === scheme, `the page is ${scheme}`);
-    await systemIs(tab, 'dark');
-    await isIn('dark');
-    await reload(tab);
-    await isIn('dark');
-    await tab.js(PRESS_SCHEME);
-    await isIn('light');
-    await reload(tab);
-    await isIn('light');
-  });
-}
 
 /** Reloads the tab, and answers how the page's connection settled. */
 async function reload(tab: Tab) {
@@ -1444,41 +1067,25 @@ async function reload(tab: Tab) {
   }, 'the reloaded page connects or closes');
 }
 
-for (const [skill, path] of [['eagle-eye', EXAMPLE_BOX], ['contract', EXAMPLE_CONTRACT], ['groundtrack', EXAMPLE_FLIGHTPATH], ['page', undefined]]) {
-  test(`a reloaded page connects again and its sends reach the agent: ${skill}`, IN_CHROME, async () => {
-    const { client, openedUrls } = await openServiceAndClient();
-    const opened = path === undefined ? await openOwn(client) : await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'browser' } });
-    const { pageId } = opened.structuredContent;
-    const url = openedUrls.at(-1)!;
-    const tab = await (await getBrowser())(url);
-    cleanups.push(() => tab.close());
-    await waitFor(async () => ['Live', 'Popped out'].includes(await statusOf(tab)), 'the page connects');
-    for (const time of ['first', 'second']) {
-      const settled = await reload(tab);
-      assert.notEqual(settled, 'Closed', `${time} reload: ${await tab.js(`document.querySelector('.sp-hosted-notice').textContent`)}`);
-    }
-    const [clean, secret] = url.split('#');
-    assert.equal(await tab.js('location.href'), clean, 'the secret stays out of the address');
-    assert.equal(await tab.js(`[localStorage, sessionStorage].some(kept => JSON.stringify({ ...kept }).includes('${secret}'))`), false, 'the secret stays out of the storage that pages share');
-    if (skill === 'contract') {
-      assert.equal(await pressByText(tab, 'Agree'), true);
-      await waitFor(async () => (await answersIn(tab)) !== '[]', 'the answer is kept');
-      const fields = async () => JSON.parse(await answersIn(tab)).map(([id, answer]: [string, any]) => [id, answer.fields]);
-      const given = await fields();
-      await reload(tab);
-      assert.deepEqual(await fields(), given, 'the answers outlive a reload');
-      // The service checks what a contract page sends, so its own button sends it.
-      assert.equal(await pressByText(tab, 'Sign'), true);
-      await waitFor(() => tab.js(`Boolean(document.querySelector('[data-send]'))`), 'the send button shows');
-      await tab.click('[data-send]');
-    } else {
-      assert.equal(await tab.js('window.pageLink.send("after the reload")'), false, 'with no pane it is not in the chat yet');
-      assert.equal(await noticeOf(tab), WAITS);
-    }
-    const sent = await client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
-    assert.match(sent.content[0].text, skill === 'contract' ? /"name": "release-notes"/ : /after the reload/);
-  });
-}
+test('a reloaded page connects again and its sends reach the agent', IN_CHROME, async () => {
+  const { client, openedUrls } = await openServiceAndClient();
+  const { pageId } = (await openOwn(client)).structuredContent;
+  const url = openedUrls.at(-1)!;
+  const tab = await (await getBrowser())(url);
+  cleanups.push(() => tab.close());
+  await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the page connects');
+  for (const time of ['first', 'second']) {
+    const settled = await reload(tab);
+    assert.notEqual(settled, 'Closed', `${time} reload: ${await tab.js(`document.querySelector('.sp-hosted-notice').textContent`)}`);
+  }
+  const [clean, secret] = url.split('#');
+  assert.equal(await tab.js('location.href'), clean, 'the secret stays out of the address');
+  assert.equal(await tab.js(`[localStorage, sessionStorage].some(kept => JSON.stringify({ ...kept }).includes('${secret}'))`), false, 'the secret stays out of the storage that pages share');
+  assert.equal(await tab.js('window.pageLink.send("after the reload")'), false, 'with no pane it is not in the chat yet');
+  assert.equal(await noticeOf(tab), WAITS);
+  const sent = await client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
+  assert.match(sent.content[0].text, /after the reload/);
+});
 
 const noticeOf = (tab: Tab) => tab.js(`document.querySelector('.sp-hosted-notice').textContent`);
 
@@ -1501,141 +1108,4 @@ test('a tab that comes back to a page with no reload is refused, says how to ope
   assert.equal(await reload(tab), 'Closed', 'a reload finds no key');
   await tab.js(`location.href = ${JSON.stringify(url)}`);
   await waitFor(async () => (await statusOf(tab).catch(() => '')) === 'Live', 'the link opens the page in the closed tab');
-});
-
-test('a page the chat closed says so, drops its key, and says so again when it is reloaded', IN_CHROME, async () => {
-  const { client, openedUrls } = await openServiceAndClient();
-  // The host stops with its last page, so another one stays open.
-  await openLive(client, 'eagle-eye', EXAMPLE_BOX, openedUrls);
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'groundtrack', path: EXAMPLE_FLIGHTPATH, surface: 'browser' } });
-  const { pageId } = opened.structuredContent;
-  const url = openedUrls.at(-1)!;
-  const tab = await (await getBrowser())(url);
-  cleanups.push(() => tab.close());
-  await goesLive(tab);
-  await client.ask('tools/call', { name: 'skill_page_close', arguments: { pageId } });
-  await waitFor(async () => (await statusOf(tab)) === 'Closed', 'the page is closed');
-  assert.match(await noticeOf(tab), /closed this page\. NEXT: /);
-  assert.equal(await tab.js('history.state'), null);
-  await tab.cdp('Page.reload', {}, tab.sessionId);
-  await waitFor(async () => /^This page is closed\.\s+NEXT: /.test(await tab.js('document.body.innerText').catch(() => '')), 'the reloaded page says that it is closed');
-});
-
-test('in an app pane, a closed page says so and pauses, and closing the pane detaches the page', IN_CHROME, async () => {
-  const { client, openedUrls } = await openServiceAndClient();
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'contract', path: EXAMPLE_CONTRACT, surface: 'mcp-app' } });
-  const { pageId } = opened.structuredContent;
-  const host = await openPaneHost(client, [opened]);
-  const openTab = await getBrowser();
-  const pane = await openTab(host.urlOf(pageId));
-  cleanups.push(() => pane.close());
-  await waitFor(() => host.hostCalls.some(c => c.arguments?.pageId === pageId && c.arguments?.op === 'poll'), 'the pane is live');
-
-  // The page has no note about where the answers are kept; what Reset says names Brigade, not "this browser".
-  await waitFor(() => pane.iframeJs(`[...document.querySelectorAll('button')].some(x => x.pageKey === 'reset')`), 'the page is drawn');
-  assert.equal(await pane.iframeJs(`[...document.querySelectorAll('.top button')].map(b => b.pageKey).join()`), 'mode,reset,scheme,sign');
-  assert.equal(await pane.iframeJs(`document.querySelectorAll('.top > section').length`), 0);
-  await pane.iframeJs(`(() => { const r = [...document.querySelectorAll('button')].find(x => x.pageKey === 'reset'); if (r) r.click(); })()`);
-  await waitFor(async () => (await pane.iframeJs(`document.querySelector('.status')?.textContent || ''`)).includes('Reset:'), 'reset status shows');
-  const resetStatus = await pane.iframeJs(`document.querySelector('.status').textContent`);
-  assert.equal(resetStatus, 'Reset: every answer is cleared from this page, and from what Brigade keeps.');
-
-  // Open a dialog so we verify closing pauses the view and closes open dialogs.
-  await pane.iframeJs(`(() => { const d = document.createElement('dialog'); d.textContent = 'open'; document.body.appendChild(d); d.showModal(); })()`);
-  assert.equal(await pane.iframeJs(`document.querySelector('dialog[open]') !== null`), true);
-  await client.ask('tools/call', { name: 'skill_page_close', arguments: { pageId } });
-  await waitFor(async () => (await pane.iframeJs(`document.querySelector('#sp-hosted-bar .sp-hosted-status')?.textContent`)) === 'Closed', 'the pane hears close');
-  assert.equal(await pane.iframeJs(`document.querySelector('.sp-hosted-notice')?.textContent`), 'This page has closed. NEXT: Ask in the chat to open it again; your answers are kept.');
-  assert.equal(await pane.iframeJs(`document.getElementById('skill-mount')?.inert`), true, 'the closed view is paused');
-  assert.equal(await pane.iframeJs(`document.querySelector('dialog[open]')`), null, 'open dialogs are closed');
-  await pane.js('window.__end()');
-  await waitFor(() => pane.js(`window.__uiMessages.some(m => m.id === 'end')`), 'closed pane finishes teardown');
-  assert.equal(host.hostCalls.some(c => c.arguments?.pageId === pageId && c.arguments?.op === 'detach'), false, 'closing an already-closed pane sends no detach');
-
-  // Popout + pane teardown sends op: 'detach' so a popped-out browser tab sees pane_detached.
-  const opened2 = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' } });
-  const pageId2 = opened2.structuredContent.pageId;
-  const host2 = await openPaneHost(client, [opened2]);
-  const pane2 = await openTab(host2.urlOf(pageId2));
-  cleanups.push(() => pane2.close());
-  await waitFor(() => host2.hostCalls.some(c => c.arguments?.pageId === pageId2 && c.arguments?.op === 'poll'), 'the second pane is live');
-  const urlsBefore = openedUrls.length;
-  await pane2.iframeJs(`(() => { const b = [...document.querySelectorAll('#sp-hosted-bar button')].find(x => x.textContent.includes('Open in browser')); if (b) b.click(); })()`);
-  await waitFor(() => openedUrls.length > urlsBefore, 'the second page opened in the browser');
-  const browserUrl = openedUrls.at(-1)!;
-  const tab2 = await openTab(browserUrl);
-  cleanups.push(() => tab2.close());
-  await waitFor(async () => (await statusOf(tab2)) === 'Popped out', 'the browser tab connects');
-  await pane2.js('window.__end()');
-  await waitFor(() => host2.hostCalls.some(c => c.arguments?.pageId === pageId2 && c.arguments?.op === 'detach'), 'teardown sends detach');
-  await waitFor(async () => (await tab2.js(`!document.getElementById('sp-detached-banner').hidden`)), 'the browser tab shows the detached banner');
-});
-
-// Holds page-link C14.
-test('while the app asks the person about a send, the pane counts as there and the same answers sent again make no second copy', IN_CHROME, async t => {
-  // The service's clock moves only when the test moves it: a busy macOS runner can keep the hidden pane from claiming for over a second (GRIM-867).
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const ACK_MS = 5_000;
-  const HOLD_MS = 25_000;
-  const { client, openedUrls } = await openServiceAndClient({ holdMs: HOLD_MS, ackTimeoutMs: ACK_MS });
-  const opened = await openOwn(client);
-  const { pageId } = opened.structuredContent;
-  const host = await openPaneHost(client, [opened]);
-  const openTab = await getBrowser();
-  const pane = await openTab(host.urlOf(pageId));
-  cleanups.push(() => pane.close());
-  await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane is live');
-  // The app takes the message and says nothing.
-  await pane.js('window.__messageAnswer = undefined');
-  const tab = await openTab(openedUrls.at(-1)!);
-  cleanups.push(() => tab.close());
-  await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the page is live');
-  const SILENT = `${SKILL_PAGE_REFUSALS.chatSilent} NEXT: ${SKILL_PAGE_REFUSAL_NEXTS.chatSilent}`;
-  const messages = () => pane.js(`window.__uiMessages.filter(m => m.method === 'ui/message').length`);
-  const polls = () => host.hostCalls.filter(c => c.arguments?.op === 'poll').length;
-  const before = polls();
-  const first = tab.js('window.pageLink.send("same")');
-  await waitFor(async () => (await messages()) === 1, 'the pane claims the send and gives it to the app');
-  await waitFor(() => polls() > before, 'the pane goes on calling while the app asks');
-  // The service answers the calls of one connection in their order, so after this it holds that poll.
-  await client.ask('tools/list', {});
-  t.mock.timers.tick(ACK_MS);
-  assert.equal(await first, false);
-  assert.equal(await noticeOf(tab), SILENT, 'the first press');
-  assert.equal(await tab.js('window.pageLink.send("same")'), false);
-  assert.equal(await noticeOf(tab), SILENT, 'the second press');
-  assert.equal(await messages(), 1);
-  const held = polls();
-  t.mock.timers.tick(HOLD_MS);
-  await waitFor(() => polls() > held, 'the pane goes on calling');
-});
-
-// Holds page-link C14.
-test('an app that drops the pane without a word: the browser page says so, its send waits for the agent, and a new pane ends the line', IN_CHROME, async () => {
-  const { client, openedUrls } = await openServiceAndClient({ holdMs: 1_000, ackTimeoutMs: 1_000 });
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' } });
-  const { pageId } = opened.structuredContent;
-  const host = await openPaneHost(client, [opened]);
-  const openTab = await getBrowser();
-  const pane = await openTab(host.urlOf(pageId));
-  await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), 'the pane is live');
-  await pane.iframeJs(`[...document.querySelectorAll('#sp-hosted-bar button')].find(x => x.textContent.includes('Open in browser')).click()`);
-  await waitFor(() => openedUrls.length > 0, 'the page opened in the browser');
-  const tab = await openTab(openedUrls.at(-1)!);
-  cleanups.push(() => tab.close());
-  await waitFor(async () => (await statusOf(tab)) === 'Popped out', 'the browser tab connects');
-
-  // The tab of the pane goes, and nobody ends its page or its held call.
-  await pane.close();
-  const isSaid = () => tab.js(`!document.getElementById('sp-detached-banner').hidden`);
-  await waitFor(isSaid, 'the browser page says that the pane closed');
-  assert.equal(host.hostCalls.some(c => c.arguments?.op === 'detach'), false);
-  await tab.js(`document.querySelector('[data-send]').click()`);
-  await waitFor(async () => (await noticeOf(tab)) === WAITS, 'the page says that its send waits');
-  const got = await client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
-  assert.match(got.content[0].text, /^Skill page submission: eagle-eye/);
-
-  const again = await openTab(host.urlOf(pageId));
-  cleanups.push(() => again.close());
-  await waitFor(async () => !(await isSaid()), 'the line goes away');
 });

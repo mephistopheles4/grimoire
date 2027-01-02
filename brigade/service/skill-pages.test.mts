@@ -2501,6 +2501,21 @@ test('skill-web.ts acknowledges a send', async () => {
   }
 });
 
+test('a page that the chat closes hears so, and its address says from then on that it is closed and what to do', async () => {
+  const web = outsideHost(nextDir());
+  cleanupTasks.push(() => web.close());
+  const page = { skill: 'page', title: 'T', kind: 'page', getHtml: () => '<!doctype html>', getParts: () => partsOf('<!doctype html>', deps.html.parse), getState: () => null, poppedOut: true, paneDetached: false, onState: () => {}, onSubmit: () => ({ ok: true }) };
+  // The host stops with its last page, so another one stays open.
+  await web.openPage({ ...page, pageId: 'page-open-1' });
+  const { url } = await web.openPage({ ...page, pageId: 'page-closed-1' });
+  const { ws } = await signIn(url);
+  const last = nextMessage(ws);
+  await web.closePage('page-closed-1');
+  assert.deepEqual(await last, { type: 'close' });
+  const answer = await fetch(url);
+  assert.deepEqual([answer.status, await answer.text()], [404, `${SKILL_PAGE_REFUSALS.closedForPerson}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS.closedForPerson}`]);
+});
+
 test('a page of the kind page has an origin apart from the other pages, is not reused, and leaves no state on disk', async () => {
   const { dir, claude } = pageTools();
   const path = writePage(dir);

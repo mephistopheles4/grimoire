@@ -548,7 +548,7 @@ function standIn() {
  *  inlines, under the page's own hashes. */
 const pages = new Map<string, string>();
 /** `pageLink` is what the bridge of a hosted page gives it. */
-function loadPage({ flags = [], seed, source = example, tweak, pageLink, hasStorage = true }: { flags?: string[]; seed?: object; source?: string; tweak?: (html: string) => string; pageLink?: object; hasStorage?: boolean } = {}) {
+function loadPage({ flags = [], seed, source = example, tweak, pageLink, hasStorage = true, scheme }: { flags?: string[]; seed?: object; source?: string; tweak?: (html: string) => string; pageLink?: object; hasStorage?: boolean; scheme?: string } = {}) {
   const at = `${flags.join(' ')}|${source}`;
   if (!pages.has(at)) pages.set(at, render(source, join(work, `logic-${n++}.html`), ...flags));
   const html = tweak ? tweak(pages.get(at)!) : pages.get(at);
@@ -561,6 +561,7 @@ function loadPage({ flags = [], seed, source = example, tweak, pageLink, hasStor
     key: (i: number) => [...map.keys()][i] ?? null,
     get length() { return map.size; },
   };
+  if (scheme) map.set('vellum-scheme', scheme);
   if (seed) Interview.save(store, D.draft, D.kinds, D.hashes, seed);
   const { doc, clock, fire } = standIn();
   const widthActs = new Set<() => void>();
@@ -699,6 +700,36 @@ test('in a Claude chat the next opening shows the answers that a send brought al
   next.press(next.key('reset'));
   assert.deepEqual(saves.at(-1), [null, { reset: true, cleared: true }]);
   assert.match(next.text(), /cleared from this page, and from what this card keeps\./);
+});
+
+// Holds page-link C26.
+test('a send says that it is with the agent only when it was taken, and the page offers a copy only when Brigade did not keep it', async () => {
+  for (const [isTaken, wasKept, words] of [[true, false, 'Sent to your agent.'], [false, true, ''], [false, false, 'Copied. Paste it in the chat.']] as const) {
+    const sent: any[] = [];
+    const page = loadPage({ pageLink: { on: true, surface: 'mcp-app', saveState() {}, wasKept, send: async (...given: unknown[]) => { sent.push(given); return isTaken; } } });
+    page.click(page.key('blank:job'));
+    page.fire(page.key('opt:job-b'), 'change');
+    page.press(page.key('sign'));
+    Object.assign(page.key('block'), { select() {} });
+    page.doc.execCommand = () => true;
+    page.press(page.key('send'));
+    for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+    const [text, payload] = sent[0];
+    assert.match(text, /"id": "job",\s+"option": "job-b"/);
+    assert.deepEqual([payload.kind, payload.block], ['contract', text]);
+    assert.equal(page.doc.querySelector('.status').textContent, words);
+  }
+});
+
+// Holds page-link C27.
+test('the theme button turns the page, and the choice is there when the page loads again', () => {
+  const page = loadPage();
+  const schemeOf = (one: typeof page) => one.doc.documentElement.getAttribute('data-vl-scheme') ?? 'light';
+  assert.equal(schemeOf(page), 'light');
+  page.press(page.key('scheme'));
+  assert.deepEqual([schemeOf(page), page.map.get('vellum-scheme')], ['dark', 'dark']);
+  assert.equal(schemeOf(loadPage({ scheme: 'dark' })), 'dark');
+  assert.equal(schemeOf(loadPage({ scheme: 'light' })), 'light');
 });
 
 test('the top bar holds no note about where the answers are kept, on a page from disk and on the published example', () => {
