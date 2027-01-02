@@ -1968,6 +1968,7 @@ function start() {
     const nextRefusals = holdToGraph(nextProg);
     if (nextRefusals.length) return;
     const prev = getHostState();
+    const isNew = JSON.stringify(nextProg) !== JSON.stringify(PROG);
     hydrating = true;
     try {
       stopPlaying();
@@ -2014,8 +2015,12 @@ function start() {
     } finally {
       hydrating = false;
     }
+    /* With nothing kept for the new data, a copy that takes the page back would take that for a Reset. What is kept already stays. */
+    if (isNew && arg.savedState == null) window.pageLink?.saveState?.(getHostState());
   }
 
+  /* Puts the page back to how it began, here and for a Reset in another copy. */
+  let backToStart = () => {};
   function mountHostedSend() {
     if (!window.pageLink?.on) return;
     const headEnd = document.querySelector('.head-end');
@@ -2060,9 +2065,12 @@ function start() {
       }
     });
     const start = getHostState();
-    resetEl.addEventListener('click', () => {
+    backToStart = () => {
       setHostState({ ...start, note: '' });
       statusEl.textContent = '';
+    };
+    resetEl.addEventListener('click', () => {
+      backToStart();
       window.pageLink.saveState(null, { reset: true });
     });
     headEnd.classList.add('head-end--send');
@@ -2073,7 +2081,7 @@ function start() {
     getState: getHostState,
     setState: setHostState,
     onReload: applyReload,
-    onHydrateState: setHostState,
+    onHydrateState: (given, handover) => (G.isResetElsewhere(given, handover) ? backToStart() : setHostState(given)),
   };
 
   mountHostedSend();

@@ -547,6 +547,7 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   await goesLive(tab);
   assert.deepEqual(tab.exceptions, [], `groundtrack Chrome exceptions: ${tab.exceptions.join('; ')}`);
   assert.ok(await tab.js(`Boolean(document.querySelector('[data-send]'))`), 'hosted groundtrack mounts [data-send]');
+  const began = await tab.js('window.__skillPageHost.getState()');
 
   // skill_page_act set_state updates view & tab & move cleanly
   const actRes = await client.ask('tools/call', {
@@ -571,7 +572,33 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   const moveAfter = await tab.js(`(() => { const host = window.__skillPageHost; host.onHydrateState({ ...host.getState(), move: 0 }, 'back'); return host.getState().move; })()`);
   assert.equal(moveAfter, 0);
 
-  // Hot reload updates title while keeping connection alive
+  // A Reset in the other copy holds here too, and is not saved once more. Any other empty state changes nothing (page-link C47).
+  const [stays, goesBack, savedMeanwhile] = await tab.js(`(async () => {
+    const host = window.__skillPageHost;
+    const { saveState } = window.pageLink;
+    let saves = 0;
+    window.pageLink.saveState = (...given) => (saves++, saveState(...given));
+    host.setState({ move: 1, note: 'mine' });
+    host.onHydrateState(null);
+    const stays = host.getState();
+    document.querySelector('.gt-send-wrap [aria-live]').textContent = 'Sent.';
+    host.onHydrateState(null, 'back');
+    const goesBack = { ...host.getState(), said: document.querySelector('.gt-send-wrap [aria-live]').textContent };
+    await new Promise(requestAnimationFrame);
+    window.pageLink.saveState = saveState;
+    return [stays, goesBack, saves];
+  })()`);
+  assert.deepEqual([stays.move, stays.note, stays.tab], [1, 'mine', 'files']);
+  assert.deepEqual(goesBack, { ...began, said: '' }, 'the page is as it began');
+  assert.equal(savedMeanwhile, 0);
+
+  // Hot reload updates title while keeping connection alive. What the person did goes along, and the service hears of it: with
+  // nothing kept for the new data, another copy that takes the page back would take that for a Reset.
+  await tab.js(`(() => {
+    const { saveState } = window.pageLink;
+    window.pageLink.saveState = (...given) => (window.__saved = given[0], saveState(...given));
+    window.__skillPageHost.setState({ move: 1, note: 'mine' });
+  })()`);
   const fp = JSON.parse(readFileSync(EXAMPLE_FLIGHTPATH, 'utf8'));
   fp.title = `${fp.title} (Reloaded)`;
   const reloadRes = await client.ask('tools/call', {
@@ -580,6 +607,16 @@ test('groundtrack browser flow: schema getState/setState, hot reload, hosted-onl
   });
   assert.equal(reloadRes.isError, undefined);
   await waitFor(async () => (await tab.js(`document.getElementById('title')?.textContent`)) === fp.title);
+  assert.deepEqual(await tab.js('[window.__saved?.move, window.__saved?.note]'), [1, 'mine']);
+  // It saves nothing over what is kept for the new data, and nothing when the data is the same.
+  const savesOf = (data: object, savedState: unknown) => tab.js(`(() => {
+    window.__saved = undefined;
+    window.__skillPageHost.onReload(${JSON.stringify({ data, savedState })});
+    return window.__saved?.note ?? null;
+  })()`);
+  assert.equal(await savesOf({ ...fp, title: 'Kept' }, { move: 0, note: 'kept' }), null);
+  assert.equal(await savesOf({ ...fp, title: 'Kept' }, null), null);
+  assert.equal(await savesOf(fp, null), 'mine');
 
   // Select a node cleanly, enter optional note & press [data-send] -> skill_page_wait receives activeNodeId + view + note
   const expectedNodeId = await tab.js(`(() => {
