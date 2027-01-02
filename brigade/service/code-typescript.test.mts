@@ -11,10 +11,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { installFakes, plantTypescript, PROGRAM, serversEnded } from './fake-language-server.mts';
+import { fakeGithub } from './fake-github.mts';
+import { installFakes, plantTypescript, PROGRAM, serversEnded, serversHere } from './fake-language-server.mts';
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
-import { checkout, connect, ofChat, request, standIn } from './stand-in.mts';
+import { checkout, checkoutFiles, connect, GIT_BY_FILES, ofChat, request, standIn } from './stand-in.mts';
 import { HANG_MS, until as wait } from './wait.mts';
 import type { Place, Settings } from './names.ts';
 import type { Service } from './service.ts';
@@ -26,6 +27,9 @@ const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbt-')));
 /** A connection to the service, as `connect` opens it. */
 type Client = Awaited<ReturnType<typeof connect>>;
 const open: Service[] = [];
+const fakes = serversHere();
+/** Whether the servers of this test are programs, for what only those show. */
+let arePrograms = false;
 let at: Place, home: string, repo: string, ran: string, count = 0;
 
 beforeEach(() => {
@@ -34,7 +38,8 @@ beforeEach(() => {
   home = join(work, `home-${count}`);
   ran = join(work, `ran-${count}`);
   installFakes(join(data, 'tools'));
-  repo = checkout(join(work, `repo-${count}`));
+  repo = checkoutFiles(join(work, `repo-${count}`));
+  arePrograms = false;
   write(repo, TS);
 });
 
@@ -51,13 +56,13 @@ const test = (name: string, run: (t: TestContext) => unknown) =>
       await Promise.all(open.splice(0).map(service => service.close()));
       if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR;
       else process.env.CLAUDE_CONFIG_DIR = before;
-      await serversEnded(join(at.folder, 'tools'));
+      await (arePrograms ? serversEnded(join(at.folder, 'tools')) : fakes.ended());
     }
   });
 
 async function serve(settings: Partial<Settings> = {}) {
   const harness = standIn();
-  open.push((await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses: new Map([['stand-in', harness], [CLAUDE, harness]]), home }))!);
+  open.push((await startService({ place: at, version: '0.0.1', settings: { ...DEFAULTS, ...settings }, harnesses: new Map([['stand-in', harness], [CLAUDE, harness]]), home, runs: fakeGithub({}).runs, worktrees: GIT_BY_FILES, ...(!arePrograms && { processes: fakes.processes }) }))!);
   return harness;
 }
 
@@ -68,7 +73,7 @@ function write(folder: string, files: Record<string, string>) {
   }
 }
 const TS = { 'tsconfig.json': '{}', 'a.ts': 'export const foo = 1\nconst b = foo + BAD\n', 'lib/b.ts': "import { foo } from '../a'\n" };
-const plant = (version: string, folder = repo, how: Partial<Parameters<typeof plantTypescript>[2]> = {}) => plantTypescript(join(folder, 'node_modules'), version, { ran, scratch: work, ...how });
+const plant = (version: string, folder = repo, how: Partial<Parameters<typeof plantTypescript>[2]> = {}) => plantTypescript(join(folder, 'node_modules'), version, { ran, scratch: work, isProgram: arePrograms, ...how });
 const trust = (...folders: string[]) => write(home, { '.claude.json': JSON.stringify({ projects: Object.fromEntries(folders.map(folder => [folder.replaceAll('\\', '/'), { hasTrustDialogAccepted: true }])) }) });
 
 const log = () => (existsSync(join(at.folder, 'tools', 'servers.log')) ? readFileSync(join(at.folder, 'tools', 'servers.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []);
@@ -78,13 +83,12 @@ const typescripts = () => started().map(({ native, given }) => native ?? given.t
 const serverOf = (folder: string) => join(folder, 'node_modules', 'typescript', 'lib', 'tsserver.js');
 const services = () => serverOf(join(at.folder, 'tools'));
 const ours = () => ({ name: 'grimoire-node-types', location: join(at.folder, 'tools', 'plugins') });
-const runs = (pid: number) => {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-};
+const { runs } = fakes;
+/** The checkout is real git's from here on, for a test that makes a worktree of it. */
+function inGit() {
+  rmSync(join(repo, '.git'), { recursive: true });
+  checkout(repo);
+}
 const waitFor = (holds: () => unknown) => wait(holds, 'condition holds');
 
 /** A lead or a member whose client gives itself this name, launched in `folder`. */
@@ -99,6 +103,7 @@ const instead = (version: string, more = '') => `\nAnswered by the service's Typ
 
 // Holds brigade-service C43.
 test("claims 12 and 14: in a checkout that Claude Code's list trusts, the project's own TypeScript answers Claude Code, from version 5 on", async () => {
+  arePrograms = true;
   await serve();
   trust(repo);
   const lead = await session(CLAUDE);
@@ -151,6 +156,7 @@ test("claim 12: the TypeScript is the nearest one from the project up to the che
 });
 
 test("claim 12: a Claude Code member and a worktree of a trusted checkout get the project's own too", async () => {
+  inGit();
   const harness = await serve();
   const git = (...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { timeout: HANG_MS });
   git('commit', '--quiet', '--allow-empty', '-m', 'x');
@@ -213,6 +219,7 @@ test("claim 13: no TypeScript of a checkout that Claude Code's list does not nam
 
 // Holds brigade-service C43.
 test("claim 13: on macOS and Linux, none runs for a caller whose settings turn Claude Code's sandbox on, or can't be read", async () => {
+  inGit();
   await serve();
   const git = (...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { timeout: HANG_MS });
   git('commit', '--quiet', '--allow-empty', '-m', 'x');
@@ -221,7 +228,7 @@ test("claim 13: on macOS and Linux, none runs for a caller whose settings turn C
   const launch = join(worktree, 'lib');
   mkdirSync(launch);
   // The checkout that is asked about is another one, so each place here is the caller's own.
-  const other = checkout(join(work, `other-${count}`));
+  const other = checkoutFiles(join(work, `other-${count}`));
   write(other, TS);
   const lead = await session(CLAUDE, launch);
   const places = [[home, 'settings.json'], ...[launch, worktree, repo].flatMap(folder => ['settings.json', 'settings.local.json'].map(name => [folder, name]))];
@@ -340,6 +347,7 @@ test("claim 18: a project's own version 7 ends after its short time with no call
 });
 
 test("claim 18: one that does not start, or that ends before its first answer, is not tried again until it or the project's packages change", async () => {
+  arePrograms = true;
   await serve();
   trust(repo);
   const lead = await session(CLAUDE);

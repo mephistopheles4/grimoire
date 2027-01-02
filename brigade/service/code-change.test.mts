@@ -10,13 +10,15 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { installFakes, plantTypescript, serversEnded } from './fake-language-server.mts';
+import { fakeGithub } from './fake-github.mts';
+import { installFakes, plantTypescript, serversHere } from './fake-language-server.mts';
 import { DEFAULTS, type Place } from './names.ts';
 import { startService } from './service.ts';
-import { checkout, connect, ofChat, standIn } from './stand-in.mts';
+import { checkoutFiles, connect, GIT_BY_FILES, ofChat, standIn } from './stand-in.mts';
 import { CODE_REFUSALS } from './words.ts';
 
 const WINDOWS = process.platform === 'win32';
+const fakes = serversHere();
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbw-')));
 let at: Place, home: string, repo: string, lead: Awaited<ReturnType<typeof connect>>, count = 0;
 
@@ -31,17 +33,16 @@ const test = (name: string, run: (t: TestContext) => Promise<void>) =>
     at = { folder: data, address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-change-${process.pid}-${count}` : join(data, 's') };
     home = join(work, `home-${count}`);
     installFakes(join(data, 'tools'));
-    repo = checkout(join(work, `repo-${count}`));
-    const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', standIn()]]), home });
+    repo = checkoutFiles(join(work, `repo-${count}`));
+    const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', standIn()]]), home, processes: fakes.processes, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs });
     try {
       lead = await connect(at, { folder: repo });
       await lead.ask('initialize', { capabilities: {}, clientInfo: { name: 'claude-code' } });
       await run(t);
     } finally {
-      // Each has language servers, and together they need more memory than the container has.
       await service!.close();
       for (const [one, value] of Object.entries(before)) if (value !== undefined) process.env[one] = value;
-      await serversEnded(join(at.folder, 'tools'));
+      await fakes.ended();
     }
   });
 
@@ -404,7 +405,7 @@ test('one answer may name one file twice, in two spellings of its address', asyn
 
 // Holds brigade-service C41.
 test("claims 2, 3 and 8 for a fix and a move: outside the caller's own worktree they need an entry of the caller's own app", async () => {
-  const other = checkout(join(work, `other-${count}`));
+  const other = checkoutFiles(join(work, `other-${count}`));
   const FILES = { 'tsconfig.json': '{}', 'a.ts': `BAD //fix ${json([{ title: 'Do', put: 'x' }])}` };
   write(FILES, other);
   const codex = await connect(at, { folder: repo });
@@ -428,7 +429,7 @@ test("claims 2, 3 and 8 for a fix and a move: outside the caller's own worktree 
 
 // Holds brigade-service C39.
 test('claim 34: a chat whose client names its folders moves a file by short paths, the new one from the folder that holds the file', async () => {
-  const other = checkout(join(work, `other-${count}`));
+  const other = checkoutFiles(join(work, `other-${count}`));
   write({ 'tsconfig.json': '{}', 'a.ts': 'export const a = 1\n' }, other);
   write({ '.gemini/antigravity-cli/settings.json': json({ trustedWorkspaces: [other] }) }, home);
   const agy = await connect(at, { folder: work }, { roots: [pathToFileURL(work).href, pathToFileURL(other).href] });

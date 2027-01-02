@@ -9,14 +9,16 @@ import { execFileSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { installFakes } from './fake-language-server.mts';
+import { fakeGithub } from './fake-github.mts';
+import { installFakes, serversHere, type ServersHere } from './fake-language-server.mts';
 import { MARK, openRegistry } from './fake-registry.mts';
 import { DEFAULTS, readSettings, type Settings } from './names.ts';
 import { startService } from './service.ts';
-import { checkout, connect, endNoted, request, standIn } from './stand-in.mts';
-import { HANG_MS, until as wait } from './wait.mts';
+import { checkoutFiles, connect, endNoted, GIT_BY_FILES, request, standIn } from './stand-in.mts';
+import { HANG_MS, isRunning, until as wait } from './wait.mts';
 import { CODE_REFUSALS } from './words.ts';
 import type { Service } from './service.ts';
+import { PROCESSES } from './processes.ts';
 import type { Place } from './names.ts';
 
 const WINDOWS = process.platform === 'win32';
@@ -25,7 +27,7 @@ delete process.env.NoDefaultCurrentDirectoryInExePath;
 
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbc-')));
 const open: Service[] = [];
-let at: Place, tools: string, repo: string, count = 0;
+let at: Place, tools: string, repo: string, fakes: Pick<ServersHere, 'processes' | 'runs'>, count = 0;
 
 beforeEach(async () => {
   // Each has language servers, and those of all tests together need more memory than the container has.
@@ -34,7 +36,8 @@ beforeEach(async () => {
   at = { folder: data, address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-code-${process.pid}-${count}` : join(data, 's') };
   tools = join(data, 'tools');
   installFakes(tools);
-  repo = checkout(join(work, `repo-${count}`));
+  repo = checkoutFiles(join(work, `repo-${count}`));
+  fakes = serversHere();
 });
 
 after(async () => {
@@ -42,11 +45,14 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
+/** The servers of this test are programs, for what only those show. */
+const asPrograms = () => void (fakes = { processes: PROCESSES, runs: isRunning });
+
 async function serve(settings: Partial<Settings> = {}) {
   const harness = standIn() as ReturnType<typeof standIn> & { settings: Settings };
   // The service reads them at each use, so a test may change one.
   harness.settings = { ...DEFAULTS, ...settings };
-  const service = await startService({ place: at, version: '0.0.1', settings: harness.settings, harnesses: new Map([['stand-in', harness]]) });
+  const service = await startService({ place: at, version: '0.0.1', settings: harness.settings, harnesses: new Map([['stand-in', harness]]), processes: fakes.processes, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs });
   open.push(service!);
   return harness;
 }
@@ -62,13 +68,7 @@ const read = (path: string) => readFileSync(join(repo, path), 'utf8');
 const log = () => (existsSync(join(tools, 'servers.log')) ? readFileSync(join(tools, 'servers.log'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []);
 /** The servers that were started, in order. */
 const started = () => log().filter(line => line.root);
-const runs = (pid: number) => {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-};
+const runs = (pid: number) => fakes.runs(pid);
 const waitFor = (holds: () => unknown) => wait(holds, 'condition holds');
 
 const TS = { 'tsconfig.json': '{}', 'a.ts': 'export const foo = 1\nconst b = foo + BAD\n', 'lib/b.ts': "import { foo } from '../a'\n" };
@@ -78,6 +78,8 @@ const VENV = { '.venv/pyvenv.cfg': '', [join(SITE, 'inst.py')]: '' };
 const NOT_A_FILE = /^Refused: file: no file is there\.$/;
 
 test('claim 26: diagnostics and references answer for a TypeScript and a Python file', async () => {
+  // The one start of each server over real pipes.
+  asPrograms();
   await serve();
   write(repo, { ...TS, ...PY, 's.ts': 'WORSE BAD' });
   const lead = await connect(at, { folder: join(repo, 'lib') });
@@ -96,7 +98,7 @@ test('claim 26: diagnostics and references answer for a TypeScript and a Python 
     await lead.call('code_references', { file: 'lib/b.py', line: 1, symbol: 'foo' }),
     `foo has 3 references in the project at the top of the worktree.\na.py:1:1 foo = 1\na.py:2:5 b = foo + BAD\nlib/b.py:1:15 from a import foo${NONE_SET}`,
   );
-  assert.deepEqual(started().map(({ language, cwd, root }) => [language, cwd, root]), [['typescript', tools, repo], ['python', tools, repo]]);
+  assert.deepEqual(started().map(({ language, cwd, root, keepsLocal }) => [language, cwd, root, keepsLocal]), [['typescript', tools, repo, true], ['python', tools, repo, true]]);
 });
 
 test('a call finds the symbol as a whole word, the first on the line or the occurrence named', async () => {
@@ -199,7 +201,7 @@ test("claim 21: a code tool takes a file of any checkout from a member and from 
   }
   assert.equal(started().length, 0);
   assert.match(await member.call('code_diagnostics', { file: 'a.ts' }), /^a\.ts has 1 problem/);
-  assert.deepEqual([started()[0].root, started()[0].keepsLocal], [worktree, true]);
+  assert.equal(started()[0].root, worktree);
   assert.match(await member.call('code_rename', { file: join(worktree, 'a.ts'), line: 1, symbol: 'foo', new_name: 'bar' }), /^Renamed foo to bar: 3 edits in 2 files/);
   const inner = join(worktree, 'other');
   assert.ok((await member.call('code_diagnostics', { file: 'other/c.ts' })).startsWith(`Paths are from the top of the worktree ${inner}.\n`));
@@ -245,6 +247,7 @@ function plant(folder: string, name: string) {
 
 // Holds brigade-service C43.
 test("claim 24: no code and no interpreter of the worktree's runs", async () => {
+  asPrograms();
   const path = process.env.PATH;
   // The worst case: the first `python` there is.
   process.env.PATH = `${repo}${delimiter}${path}`;
@@ -294,6 +297,7 @@ test("claim 24: a server whose own TypeScript is missing is not started", async 
 });
 
 test('S6.5: pyright gets the interpreter the settings name, and only a full path', async () => {
+  asPrograms();
   write(at.folder, { 'settings.json': JSON.stringify({ pythonInterpreter: process.execPath }) });
   await serve(readSettings(at.folder));
   write(repo, PY);
@@ -312,6 +316,7 @@ const UNKNOWN = '\nNo Python interpreter is set in the settings, so packages out
 const ends = (answer: string, line: string) => assert.ok(answer.endsWith(line), answer);
 
 test("claim 47: pyright is told of the packages in the project's own virtual environment", async () => {
+  asPrograms();
   await serve();
   const other = SITE.replace('.venv', 'venv');
   write(repo, { ...PY, ...VENV, 'other/pyproject.toml': '', 'other/a.py': '', 'other/venv/pyvenv.cfg': '', [join('other', other, 'x.py')]: '' });
@@ -357,6 +362,7 @@ test('claim 47: an environment made, or a package installed, after the server st
 });
 
 test('claim 47: an environment is taken through a link, and none from a folder with no pyvenv.cfg, nor beside an interpreter the settings name', async () => {
+  asPrograms();
   const away = join(work, `away-${count}`);
   write(away, VENV);
   write(repo, PY);
@@ -437,6 +443,7 @@ function hung(t: TestContext) {
 }
 
 test('a program that a language server started ends with it, even one that hangs', async t => {
+  asPrograms();
   await serve();
   write(repo, { 'tsconfig.json': '{}', 'a.ts': 'HANG' });
   const lead = await connect(at, { folder: repo });
@@ -448,6 +455,7 @@ test('a program that a language server started ends with it, even one that hangs
 });
 
 test('a server that ends by itself is refused in fixed words, the service log has what it wrote last, and the next call starts another', async t => {
+  asPrograms();
   await serve();
   write(repo, { ...TS, 'crash.ts': 'HANG\nCRASH why' });
   const lead = await connect(at, { folder: repo });

@@ -142,7 +142,7 @@ export type ServiceOptions = {
   /** Pre-loaded runtime packages, or additive MCP tool/resource extensions. */
   deps?: BrigadeDeps | Promise<BrigadeDeps>
   extensions?: readonly ToolRegistryExtension[]
-  /** Here for the tests: stand-ins for the programs and the worktrees of members, as the members take them, and for git's answer on a lead's folder. */
+  /** Here for the tests: stand-ins for the programs and the worktrees of members, as the members take them, for the language servers' programs, and for git's answer on a lead's folder. */
   processes?: MembersOptions['processes']
   worktrees?: MembersOptions['worktrees']
   /** Here for the tests: skill builder/timing overrides for hosted skill pages. */
@@ -702,7 +702,7 @@ export async function startService({ place, version, settings, harnesses = new M
     ...(skillPagesOptions?.selfCheckHoldMs !== undefined ? { selfCheckHoldMs: skillPagesOptions.selfCheckHoldMs } : {}),
     ...(skillPagesOptions?.waitTimeoutMs !== undefined ? { waitTimeoutMs: skillPagesOptions.waitTimeoutMs } : {}),
   })
-  code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, rpc: deps.jsonrpc, home })
+  code = openCode({ folder: place.folder, settings, reachOf: members.reachOf, rpc: deps.jsonrpc, home, processes })
   edits = openEditsCheck({ code, settings, failed: openFiles(place.folder).error })
   server.on('error', () => {})
   // An app may rewrite this copy in place at the same version, so no newer shim asks for the restart: the service

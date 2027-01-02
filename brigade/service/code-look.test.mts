@@ -9,16 +9,18 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { loadBrigadeDeps } from './deps.ts';
-import { installFakes, plantTypescript, serversEnded } from './fake-language-server.mts';
+import { fakeGithub } from './fake-github.mts';
+import { installFakes, plantTypescript, serversHere } from './fake-language-server.mts';
 import { openLanguageServers } from './language-servers.ts';
 import { DEFAULTS, type Place } from './names.ts';
 import { problemsOf } from './problems.ts';
 import { startService } from './service.ts';
-import { checkout, connect, standIn } from './stand-in.mts';
+import { checkoutFiles, connect, GIT_BY_FILES, standIn } from './stand-in.mts';
 import { typescriptOf, type Typescript } from './typescript.ts';
 import type { Language } from './language-servers.ts';
 
 const WINDOWS = process.platform === 'win32';
+const fakes = serversHere();
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gbl-')));
 let at: Place, home: string, repo: string, lead: Awaited<ReturnType<typeof connect>>, count = 0;
 
@@ -33,17 +35,16 @@ const test = (name: string, run: (t: TestContext) => Promise<void>) =>
     at = { folder: data, address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-look-${process.pid}-${count}` : join(data, 's') };
     home = join(work, `home-${count}`);
     installFakes(join(data, 'tools'));
-    repo = checkout(join(work, `repo-${count}`));
-    const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', standIn()]]), home });
+    repo = checkoutFiles(join(work, `repo-${count}`));
+    const service = await startService({ place: at, version: '0.0.1', settings: DEFAULTS, harnesses: new Map([['stand-in', standIn()]]), home, processes: fakes.processes, worktrees: GIT_BY_FILES, runs: fakeGithub({}).runs });
     try {
       lead = await connect(at, { folder: repo });
       await lead.ask('initialize', { capabilities: {}, clientInfo: { name: 'claude-code' } });
       await run(t);
     } finally {
-      // Each has language servers, and together they need more memory than the container has.
       await service!.close();
       if (before !== undefined) process.env.CLAUDE_CONFIG_DIR = before;
-      await serversEnded(join(at.folder, 'tools'));
+      await fakes.ended();
     }
   });
 
@@ -175,7 +176,7 @@ test("claim 23: a file's problems are there as data, with their first and last p
   write({ ...PY, 'tsconfig.json': '{}', 'bad.ts': 'ok\nBAD WORSE BAD LONG HINT\nok', 'bad.py': 'ok\nBAD ok BAD LONG HINT\nok' });
   // The service has installed its runtime packages there already.
   const { jsonrpc } = await loadBrigadeDeps({ folder: at.folder });
-  const servers = openLanguageServers({ tools: join(at.folder, 'tools'), settings: DEFAULTS, failed: () => {}, rpc: jsonrpc });
+  const servers = openLanguageServers({ tools: join(at.folder, 'tools'), settings: DEFAULTS, failed: () => {}, rpc: jsonrpc, processes: fakes.processes });
   try {
     const find = async (file: string, language: Language, own?: Typescript|undefined) => (await servers.use({ worktree: repo, root: repo, language, own }, join(repo, file), server => problemsOf(join(repo, file), language, server)) as { value: unknown }).value;
     const one = (from: number, length: number, code: string | number) => ({ start: { line: 2, column: from }, end: { line: 2, column: from + length }, severity: 'error', code, text: 'This is\nBAD.' });

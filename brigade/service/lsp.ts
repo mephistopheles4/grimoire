@@ -2,11 +2,11 @@
 // server as a child process, and vscode-jsonrpc's messages with a length header on
 // its standard input and output.
 
-import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { isLocal, onLocalFiles } from './local-files.ts'
 import type { JsonRpcModule } from './mcp-types.ts'
-import { endGroup, errorsOf } from './processes.ts'
+import { errorsOf, PROCESSES } from './processes.ts'
+import type { Processes } from './processes.ts'
 
 export type Position = { line: number; character: number }
 export type Range = { start: Position; end: Position }
@@ -48,15 +48,17 @@ export type ClientOptions = {
   ended: (problem: unknown) => void
   /** The pinned vscode-jsonrpc, from the service's runtime packages. */
   rpc: JsonRpcModule
+  /** What starts the server's program and ends its group. A test gives its own. */
+  processes?: Pick<Processes, 'open' | 'endGroup'>
 }
 
 /** A server that does not answer one request for this long hangs, and is ended. */
 const HUNG_MS = 5 * 60000
 
 /** Throws when the system can't run the program, or calls `ended`: that differs by the problem. */
-export function startClient({ command: [program, ...args], folder, configuration, ended, rpc }: ClientOptions): Client {
+export function startClient({ command: [program, ...args], folder, configuration, ended, rpc, processes = PROCESSES }: ClientOptions): Client {
   // It leads a process group of its own, so that the programs it starts can be ended with it.
-  const child = spawn(program, args, { cwd: folder, env: { ...process.env, ...onLocalFiles(process.env) }, stdio: 'pipe', windowsHide: true, detached: process.platform !== 'win32' })
+  const child = processes.open(program, args, { cwd: folder, env: { ...process.env, ...onLocalFiles(process.env) } })
   const withErrors = errorsOf(child)
   const reader = new rpc.StreamMessageReader(child.stdout)
   const connection = rpc.createMessageConnection(reader, new rpc.StreamMessageWriter(child.stdin))
@@ -67,7 +69,7 @@ export function startClient({ command: [program, ...args], folder, configuration
     hasEnded = true
     // A program it started that hangs, such as tsserver, does not see it end. On
     // Windows such a program was measured to end with it.
-    if (child.pid !== undefined) endGroup(child.pid)
+    if (child.pid !== undefined) processes.endGroup(child.pid)
     child.kill('SIGKILL')
     // Every request still waiting fails, as one the server never answered.
     connection.dispose()

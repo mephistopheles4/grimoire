@@ -523,10 +523,13 @@ folder. `brigade/service/code-scope.test.mts` does the same for who may name whi
 home folder of its own, and watches that the service's file calls take local paths alone. `brigade/service/code-look.test.mts` does it for what
 `code_symbol` and `code_find` answer, and asks `problems.ts` for a file's problems as data. `brigade/service/code-change.test.mts` does it for the fixes that
 `code_diagnostics` lists and for what `code_fix` and `code_move` write, with each step of a write failing once. `brigade/service/code-typescript.test.mts` does it for which
-TypeScript answers, and for Node's types, with planted ones that leave a file when they run; on Windows it builds a small `.exe` with the C# compiler that Windows has.
+TypeScript answers, and for Node's types, with planted ones that leave a file when they run; on Windows it builds a small `.exe` for a planted TypeScript 7 that is a program, with the C# compiler that Windows has.
 `brigade/service/edits-check.test.mts` calls `errors_since_edit` as each app's hooks do, and runs the role `edited` of `main.ts` as Antigravity does. No test
 runs an app: when you change a hooks file or what a hook gets back, make an edit that brings an error, one that brings none and one with the service stopped in each app's
 command line, with the real language servers.
+In all of these but `code-scope.test.mts` that stand-in runs in the test's own process (`serversHere`), through the interface `Processes` that the service
+takes. A test of how a server's program starts, hangs or ends, of what it leaves running, or of the Python it asks runs it as a program: in `code.test.mts`
+after `asPrograms()`, in `code-typescript.test.mts` with `arePrograms` set.
 `brigade/service/local-files.test.mts` makes each file call
 there is in a process that has the module every language server loads first. When you change how a language server is started or asked, run the real ones by hand:
 install typescript-language-server 6.1.0, typescript 6.0.3 and pyright 1.1.414, the versions tried so on Windows and Linux, into the `tools` folder of a throwaway data folder, call
