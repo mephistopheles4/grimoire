@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        part: [net1, net2, load1, load2, load3, load4]
     defaults:
       run:
         shell: bash
@@ -52,7 +52,15 @@ jobs:
 
       - name: Repeat
         env:
-          G892: '60'
+          G892: '30'
+          PART: ${{ matrix.part }}
         run: |
-          for lane in 1 2 3; do ( node --test --test-reporter=tap --test-name-pattern='a press is answered while 4 pages' brigade/service/web.test.mts > "lane$lane.txt" 2>&1 ) & done; wait
-          for lane in 1 2 3; do echo "== lane $lane"; grep -E '^# (tests|pass|fail|duration)' "lane$lane.txt"; grep -A400 'G892 FAILED' "lane$lane.txt" | head -700 || true; grep -B2 -A12 "^ *error:" "lane$lane.txt" | head -60 || true; done
+          if [[ "$PART" == net* ]]; then
+            # An address of this throwaway machine's loopback comes and goes, which Windows tells every program as a change of its network.
+            powershell -NoProfile -Command "while (\$true) { New-NetIPAddress -InterfaceAlias 'Loopback Pseudo-Interface 1' -IPAddress 10.99.0.1 -PrefixLength 32 | Out-Null; Start-Sleep -Milliseconds 150; Remove-NetIPAddress -IPAddress 10.99.0.1 -Confirm:\$false; Start-Sleep -Milliseconds 150 }" > net.txt 2>&1 & other=$!
+          else
+            ( while :; do node --test --test-timeout=300000 brigade/service/members.test.mts brigade/service/acp.test.mts brigade/service/phone.test.mts brigade/service/skill-pages.test.mts brigade/voice/server.test.mts brigade/voice/browser.test.mts > load.txt 2>&1; done ) & other=$!
+          fi
+          lanes=(); for lane in 1 2 3; do node --test --test-reporter=tap --test-name-pattern='a press is answered while 4 pages' brigade/service/web.test.mts > "lane$lane.txt" 2>&1 & lanes+=($!); done; for one in "${lanes[@]}"; do wait $one || true; done; kill $other || true
+          [[ -f net.txt ]] && head -20 net.txt
+          for lane in 1 2 3; do echo "== lane $lane"; grep -E '^# (tests|pass|fail|duration)' "lane$lane.txt"; grep -A600 -m1 'G892 FAILED' "lane$lane.txt" | cut -c1-3000 || true; grep -A1 "^ *error:" "lane$lane.txt" | cut -c1-300 | sort | uniq -c || true; done
