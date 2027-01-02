@@ -2014,10 +2014,12 @@ function start() {
     } finally {
       hydrating = false;
     }
+    /* The service keeps nothing yet for the new data. Without this, a copy that takes the page back would take that for a Reset. */
+    window.pageLink?.saveState?.(getHostState());
   }
 
-  /* The view that Reset goes back to. */
-  let start = null;
+  /* Puts the page back to how it began, here and for a Reset in another copy. */
+  let backToStart = () => {};
   function mountHostedSend() {
     if (!window.pageLink?.on) return;
     const headEnd = document.querySelector('.head-end');
@@ -2061,10 +2063,13 @@ function start() {
         statusEl.textContent = 'Could not send right now.';
       }
     });
-    start = getHostState();
-    resetEl.addEventListener('click', () => {
-      setHostState(G.stateToTake(null, 'back', start));
+    const start = getHostState();
+    backToStart = () => {
+      setHostState({ ...start, note: '' });
       statusEl.textContent = '';
+    };
+    resetEl.addEventListener('click', () => {
+      backToStart();
       window.pageLink.saveState(null, { reset: true });
     });
     headEnd.classList.add('head-end--send');
@@ -2075,7 +2080,7 @@ function start() {
     getState: getHostState,
     setState: setHostState,
     onReload: applyReload,
-    onHydrateState: (given, handover) => setHostState(G.stateToTake(given, handover, start)),
+    onHydrateState: (given, handover) => (G.isResetElsewhere(given, handover) ? backToStart() : setHostState(given)),
   };
 
   mountHostedSend();

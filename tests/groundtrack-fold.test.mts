@@ -38,15 +38,13 @@ const runNamed = (prog: Program, name: string) => prog.presets.find((p: any) => 
 /* -- a state from the host ----------------------------------------------- */
 
 // Holds page-link C47.
-test('a state from another copy is taken, an empty one that comes back is a Reset, and any other empty one changes nothing', () => {
-  const start = { move: 0, view: 'plan', note: 'typed before the page was ready' };
+test('an empty state that comes back from another copy is a Reset, and no other state is', () => {
   const given = { move: 3, note: 'mine' };
-  const reset = { move: 0, view: 'plan', note: '' };
-  for (const [state, handover, taken] of [
-    [given, undefined, given], [given, 'new', given], [given, 'back', given],
-    [null, 'back', reset], [undefined, 'back', reset],
-    [null, undefined, null], [null, 'new', null], ['text', 'new', null],
-  ]) assert.deepEqual(G.stateToTake(state, handover, start), taken, JSON.stringify([state, handover]));
+  for (const [state, handover, isReset] of [
+    [null, 'back', true], [undefined, 'back', true],
+    [given, 'back', false], [given, 'new', false], [given, undefined, false],
+    [null, 'new', false], [null, undefined, false],
+  ]) assert.equal(G.isResetElsewhere(state, handover), isReset, JSON.stringify([state, handover]));
 });
 
 /* -- the escape ----------------------------------------------------------- */

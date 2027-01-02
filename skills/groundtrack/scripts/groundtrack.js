@@ -1847,14 +1847,13 @@ const Groundtrack = (() => {
     return best;
   }
 
-  /** What the page shows when its host hands it a state: that state, or null to stay as it is. An empty one that comes
-   *  `back` from another copy of the page was reset there, and then it is the view the page began with. */
-  function stateToTake(given, handover, start) {
-    if (given && typeof given === 'object') return given;
-    return handover === 'back' ? { ...start, note: '' } : null;
+  /** Whether what the page's host hands it is a Reset: an empty state that comes `back` from another copy of the page.
+   *  Any other empty one says only that nothing is kept yet. */
+  function isResetElsewhere(given, handover) {
+    return handover === 'back' && !(given && typeof given === 'object');
   }
 
   return { esc, ID, bare, hardenKeys, KINDS, ERROR_POSITION, graphView, sheetState, sheetPickerMarkup, sheetFactsMarkup,
-    TOUR_REGIONS, TOUR_TABS, TOUR_VIEWS, tourRegion, tourStops, tourButtonMarkup, tourCardAt, stepTokens, reachable, boundedGraphWalk, labelsOf, callSites, calleesOf, effectsOf, failureKinds, tagFate, complexityOf, fold, back, layerTokens, cutEdges, cutEdgesWork, layout, wireLive, wireFlow, countMark, callCounts, walkState, nodeState, treeRows, unaccountedFiles, filesOf, fileTree, filesMarkup, suggestRun, renamedToken, stateToTake };
+    TOUR_REGIONS, TOUR_TABS, TOUR_VIEWS, tourRegion, tourStops, tourButtonMarkup, tourCardAt, stepTokens, reachable, boundedGraphWalk, labelsOf, callSites, calleesOf, effectsOf, failureKinds, tagFate, complexityOf, fold, back, layerTokens, cutEdges, cutEdgesWork, layout, wireLive, wireFlow, countMark, callCounts, walkState, nodeState, treeRows, unaccountedFiles, filesOf, fileTree, filesMarkup, suggestRun, renamedToken, isResetElsewhere };
 })();
 if (typeof module !== 'undefined') module.exports = Groundtrack;
