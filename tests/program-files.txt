@@ -1,0 +1,106 @@
+# The test files that may start a program (GRIM-874), one a line: "<path>: <reason>", by the path from the repository's root,
+# or "<path> (windows): <reason>" when it starts one on that system alone (linux, windows, macos; "(windows, macos)" for two).
+# In any other file, scripts/lib/program-starts.mts refuses the start. On a full run a line whose file runs alone and starts no
+# program fails, so the list shrinks as tests move to a stand-in. A new line needs its reason in the pull request. See CONTRIBUTING.md, "A
+# test starts no program". A file in tests/ that only brings in Brigade's tests goes by their lines.
+
+# The program itself is what the test is about.
+brigade/service/acp.test.mts: an agent's start, its end, what it leaves running, npm's install for it, and the safety of its worktree in real git
+brigade/service/code-scope.test.mts: real links, pipes and git folders decide which files a chat may ask about, as the service's own process sees them
+brigade/service/codex.test.mts: what the shim that Codex starts says and answers, and git's own folders
+brigade/service/free-port.test.mts: several processes that ask for ports at once
+brigade/service/hook-burn.test.mts: the hook's command, as Antigravity starts it
+brigade/service/local-files.test.mts: a module loaded before the service's own, in a process of its own, watches its file calls
+brigade/service/page-files.test.mts: the worker process that reads a page's file, ended when it reaches a limit
+brigade/service/phone-place.test.mts (windows, macos): the system's own command for the network
+brigade/service/phone.test.mts (windows): Windows' own commands for the network, and the store that wraps the certificate
+brigade/service/service.test.mts: the service, its shim and its launcher: their start, restart and end
+brigade/service/tailscale.test.mts: the real holder of Tailscale's command, and what is left when it ends
+brigade/service/terminal.test.mts: a member's session that changes hands between the service and a program in a window
+brigade/service/worktree.test.mts: git's own locks on a worktree
+brigade/service/x509.test.mts: a client in another process checks the certificate that Node made
+brigade/voice/server.test.mts: the voice server as an app starts it, until its input ends, and the skill's listener under it
+tests/agent-check-guard.test.mts: the hook's command, as each harness starts it
+tests/brigade-voice.test.mts: the voice server's command, as each app's manifest gives it
+tests/check-gate.test.mts: the gate's shell script, as CI runs it
+tests/claude-page-check.test.mts: the script that starts a real Claude Code where there is one
+tests/engine-types.test.mts: the script's command line
+tests/hang-watch.test.mts: Node's test runner, and a test file that never exits
+tests/incantation-dip.test.mts: the real Python worker's passes
+tests/incantation-pocket.test.mts: the real Python worker's cuts of a long line, and the id of a program that has ended
+tests/incantation-recorder.test.mts: a real recorder's start and end, which differ by system
+tests/incantation-runtime.test.mts: Node reads its proxy switch as it starts, so the installer's request runs in a process started with it
+tests/incantation-sherpa.test.mts: the real Python worker's own functions
+tests/make-lead-check.test.mts: the script that starts a real Claude Code where there is one
+tests/npm-audit.test.mts: git's list of the lockfiles
+tests/old-scripts.test.mts: git's list of the tracked files
+tests/program-starts.test.mts: Node's test runner, with files that start a program and may not
+tests/record-brigade-stats.test.mts (windows): the recorder's command, when a fixture cannot be made
+tests/repeat-changed-tests.test.mts: git's list of the changed tests, and Node's test runner on them
+tests/test-hygiene.test.mts: Oxlint, over every test file
+
+# A real browser draws the page.
+brigade/service/phone-tailscale.test.mts: Chromium opens the phone's page, and a service of its own answers
+brigade/service/web.test.mts: Chromium opens the page from a service of its own
+brigade/voice/browser.test.mts: Chromium opens the voice page from a service of its own
+tests/brigade-panel.test.mts: Chromium runs the panel under its policy, with its motion, focus and presses
+tests/incantation-page.test.mts: Chromium opens the voice page
+tests/skill-pages-browser.test.mts: Chromium opens the skills' pages from a real service
+
+# The command line is what people, agents and CI use, and the test starts it. Most of its cases could call a module.
+tests/audit.test.mts: the audit's command line, against a service that the test plays
+tests/brigade-allow.test.mts: the command that writes a person's allow rules, in a made-up home
+tests/brigade-start.test.mts: the install wrapper, which runs a package manager and notes how it ended
+tests/build-pages.test.mts: the command that builds the site
+tests/check-agent-guard.test.mts: scripts/check.mjs on a broken copy
+tests/check-allowances.test.mts: scripts/check.mjs on a broken copy, in real git
+tests/check-baselines.test.mts: scripts/check.mjs on a broken copy
+tests/check-ci-routes.test.mts: scripts/check.mjs on a broken copy
+tests/check-manifests.test.mts: scripts/check.mjs on a broken copy
+tests/check-paths.test.mts: scripts/check.mjs on a broken copy
+tests/check-plugins.test.mts: scripts/check.mjs on a broken copy, in real git
+tests/check-test-step.test.mts: scripts/check.mjs runs a planted test suite
+tests/check-tracked.test.mts: scripts/check.mjs on what real git tracks
+tests/check-tree.test.mts: scripts/check.mjs on a broken copy
+tests/check-version.test.mts: scripts/check.mjs on real git history
+tests/contract-page.test.mts: the interview script's command line writes the page
+tests/contract-render.test.mts: the interview script's command line
+tests/eagle-eye-sheets.test.mts: the command that draws the sheets
+tests/groundtrack-render.test.mts: the renderer's command line
+tests/groundtrack-sheets.test.mts: the command that draws the sheets
+tests/incantation-guard.test.mts: the guard's command line
+tests/incantation-listen-live.test.mts: the listener's command line
+tests/incantation-listen.test.mts: the listener's command line, and a recorder that is a program
+tests/incantation-nudge.test.mts: the nudge's command line
+tests/incantation-room-link.test.mts: the say and listen commands on the room's link
+tests/incantation-sheets.test.mts: the command that draws the pictures
+tests/incantation-stale-answer.test.mts: the say command
+tests/refusal-next.test.mts: a refusal of each skill script, through its command line
+tests/registry.test.mts: the two root scripts' command lines
+tests/render.test.mts: the renderer's command line
+tests/skillspector-gate.test.mts: the gate's command line, as the workflow calls it
+tests/skillspector-probe.test.mts: the probe's command line, as the workflow calls it
+tests/skillspector-strip-suppressed.test.mts: the command line, as the workflow calls it
+tests/spec-claims.test.mts: the claims' check on a copy, in real git
+
+# Not moved yet: our own decisions, tested with real git, or with a stand-in that is still a program (GRIM-874).
+brigade/service/burn-reader.test.mts: real git makes the checkout
+brigade/service/claude-panel.test.mts: real git makes the checkouts
+brigade/service/code-change.test.mts: the language server's stand-in is a program
+brigade/service/code-look.test.mts: the language server's stand-in is a program
+brigade/service/code-typescript.test.mts: the language server's stand-in is a program
+brigade/service/code.test.mts: the language server's stand-in is a program
+brigade/service/codex-burn.test.mts: real git makes the checkout
+brigade/service/codex-talk.test.mts: Codex's stand-in is a program
+brigade/service/edits-check.test.mts: the language server's stand-in is a program
+brigade/service/leads.test.mts: real git makes the checkouts
+brigade/service/members.test.mts: real git makes the checkouts
+brigade/service/pane-keys.test.mts: real git makes the checkouts
+brigade/service/panel.test.mts: real git makes the checkouts, and Codex's stand-in is a program
+brigade/service/phone-voice-host.test.mts: Node's test runner runs the phone's tests again, as the voice server holds the rules
+brigade/service/policy.test.mts: real git makes the checkouts
+brigade/service/pulls.test.mts: the program found as gh is Node, and real git makes the checkouts
+brigade/service/recent-chats.test.mts: Codex's stand-in is a program
+brigade/service/skill-pages.test.mts: the worker process that reads a page's file
+brigade/service/voice-room.test.mts: real git makes the checkouts
+brigade/service/wakes.test.mts: real git makes the checkouts

@@ -43,6 +43,10 @@ test('every Node test file under brigade/ is named in the macOS and the Windows 
   const held = names('brigade').filter(isNodeTest);
   const missing = Object.fromEntries(['macos', 'windows-service'].map(job => [job, unnamed(workflow, job, held)]));
   assert.deepEqual(missing, { macos: [], 'windows-service': [] }, `${JSON.stringify(missing)}\nNEXT: name each of these in the Brigade test step of its job in check.yml`);
+  // There each file runs alone, so there an unused line of program-files.txt shows (GRIM-874).
+  const steps = workflow.split(/^      - /m).filter(step => testsRunBy(step).tests.some(one => one.path === 'brigade/service/service.test.mts'));
+  assert.equal(steps.length, 2);
+  for (const step of steps) assert.match(step, /^          GRIMOIRE_TEST_FULL: '1'$/m, "NEXT: give the step GRIMOIRE_TEST_FULL: '1'");
 });
 
 test('every test file that check.yml names exists, for node --test runs the others and says nothing of one that is gone', () => {
