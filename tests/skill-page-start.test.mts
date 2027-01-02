@@ -105,8 +105,8 @@ for (const isClaude of [false, true]) {
       card.answers.poll = undefined;
       ask.resolve({ commands: [{ id: 'read-1', kind: 'read' }] });
       await settle();
-      const { op, requestId, ok, result } = card.calls()[2];
-      assert.deepEqual([op, requestId, ok, result.state], ['ack', 'read-1', true, STATE], 'the agent can read it');
+      const [, poll, { op, pageId, requestId, ok, result }] = card.calls();
+      assert.deepEqual([poll.pageId, op, pageId, requestId, ok, result.state], [ID, 'ack', ID, 'read-1', true, STATE], 'the agent can read it');
     }
   });
 }
@@ -376,7 +376,7 @@ test('in a Claude chat the contract stops its held calls for good at one that wa
 const LOOKS = { displayMode: 'inline', theme: 'dark', safeAreaInsets: { top: 0, right: 0, bottom: 8, left: 0 } };
 type Asked = { step: string };
 /** The self-check in an app where one thing is broken, and the step that then fails. `passes` may change the answer to a step. */
-const SELF_CHECKS: { what: string; fails?: string; opening?: Opening; looks?: object; version?: string; passes?: (asked: Asked, answer: Answer, nth: number) => Answer; isOneByOne?: boolean; slow?: string }[] = [
+const SELF_CHECKS: { what: string; fails?: string; opening?: Opening; looks?: object; version?: string; passes?: (asked: Asked, answer: Answer, nth: number) => Answer; isOneByOne?: boolean; slow?: string; /** The app refuses the page the side panel. */ isHeldInline?: boolean }[] = [
   { what: 'nothing is broken' },
   { what: 'the opening and the answers come as text', opening: 'text' },
   { what: 'the opening never comes', opening: 'never' },
@@ -385,6 +385,7 @@ const SELF_CHECKS: { what: string; fails?: string; opening?: Opening; looks?: ob
   { what: 'the app gives up on a long call', fails: 'waits', passes: ({ step }, answer) => (step === 'hold' ? { refused: 'Timed out.' } : answer) },
   { what: 'the app makes one call at a time', fails: 'waits', isOneByOne: true },
   { what: 'the app tells no theme', fails: 'look', looks: { ...LOOKS, theme: undefined } },
+  { what: 'the app gives no side panel', isHeldInline: true },
   { what: 'a call waits for somebody', slow: 'versions' },
   { what: 'the app refuses a short call', fails: 'times', passes: ({ step }, answer, nth) => (step === 'beside' && nth === 1 ? BY_APP : answer) },
 ];
@@ -398,12 +399,12 @@ test('the self-check passes in an app where all works, and fails the one step th
   const { signal } = new AbortController();
   const whole = scriptOf(assembleSkillPageApp(deps.dir, deps.html.parse));
 
-  const mount = async (pageId: string, { opening = 'data', looks = LOOKS, version = '1.0', passes = (_, answer) => answer, isOneByOne, slow }: Partial<(typeof SELF_CHECKS)[number]>) => {
+  const mount = async (pageId: string, { opening = 'data', looks = LOOKS, version = '1.0', passes = (_, answer) => answer, isOneByOne, slow, isHeldInline }: Partial<(typeof SELF_CHECKS)[number]>) => {
     const counts = new Map<string, number>();
     let before: Promise<unknown> = Promise.resolve();
     let clock = 0;
     const answer = async ({ op, payload, card, ...of }: { op: string; payload: Asked; card?: string; pageId?: string; view?: string }) => {
-      if (op === 'init') return { skill: 'self-check', pageId, title: 'Self-check', kind: 'self-check', data: {}, rev: 1, view: 'view-1', extra: checks.opened(pageId, card !== undefined) };
+      if (op === 'init') return { skill: 'self-check', pageId, title: 'Self-check', kind: 'self-check', data: null, rev: 1, view: 'view-1', extra: checks.opened(pageId, card !== undefined) };
       // As the service does: no other call is for this page, and one without the page's mark is for another card.
       if (op !== 'check') return refusal('noPage');
       if (of.pageId !== pageId || of.view !== 'view-1') return { elsewhere: true };
@@ -418,6 +419,7 @@ test('the self-check passes in an app where all works, and fails the one step th
       around: (window, app) => {
         Object.assign(window, { performance: { now: () => clock } });
         window.document.documentElement.setAttribute('data-sp-in-chat', '');
+        if (isHeldInline) app.moves = () => ({ error: { code: -32000, message: 'Not here.' } });
         const { deliver } = app;
         app.deliver = (said: any, ...more: unknown[]) => { if (said.result?.hostInfo) said.result.hostInfo.version = version; deliver(said, ...more); };
       },
@@ -454,7 +456,7 @@ test('the self-check passes in an app where all works, and fails the one step th
   }
   assert.match(results[0]!.text, /^Self-check: pass, 6 of 6 steps passed\.\n1\. Versions: pass \(grimoire: 1\.0\.0, Claude Code: 9\.8\.7, app: 1\.0\)\n2\. .*: pass \(by: card and data\)/);
   assert.deepEqual(results.slice(0, 2).map(({ steps }) => steps[2]!.facts), ['data', 'text'].map(as => ({ bytes: 1_048_576, as })));
-  assert.equal(results[8]!.steps[5]!.facts['slowest in ms'], 11_000, 'a slow call is told, and fails nothing');
+  assert.equal(results[9]!.steps[5]!.facts['slowest in ms'], 11_000, 'a slow call is told, and fails nothing');
 
   // The app may hold each later call of a card that it draws again, so the first answer has to bring the result (GRIM-796).
   const again = await mount('page-0', {});
