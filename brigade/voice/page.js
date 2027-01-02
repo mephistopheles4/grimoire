@@ -75,6 +75,7 @@
   let note; // { place, text }: what came of a press (I21)
   let isPicking = false; // Start listening was pressed on a page that knows no chat, so the list stands in its place (I48)
   let isOfPress = false; // the start that runs began with a press whose chat tells its steps
+  let isDirect = false; // and that press opened the mic, with the chat behind it
   let saidSteps = { at: 0, steps: new Set() }; // the steps of that start that were spoken
   const busy = new Set(); // the places of presses that have no answer yet (X7)
   const openedAt = Date.now();
@@ -263,15 +264,27 @@
   function tellStep() {
     const { at, step } = view.start ?? {};
     if (!isActive()) isOfPress = view.start !== undefined;
-    else if (isOfPress && isLoadingVoice() && !saidSteps.steps.has('loading')) {
+    if (view.start) isDirect = isDirectStart(view.start);
+    else if (!isActive()) isDirect = false;
+    if (isActive() && view.start?.isOpen) {
+      // The voice loads and the chat gets ready side by side, so the chat's own line is said beside the voice's.
+      const said = `open ${step}`;
+      if (saidSteps.at !== at) saidSteps = { at, steps: new Set() };
+      if (!saidSteps.steps.has(said)) {
+        saidSteps.steps.add(said);
+        speak(EARLY_WHYS[step] ?? EARLY);
+      }
+      return;
+    }
+    if (isActive() && isOfPress && isLoadingVoice() && !saidSteps.steps.has('loading')) {
       saidSteps.steps.add('loading');
-      return speak(STEP_NAMES[3]);
+      return speak(CHAT_STEPS[3]);
     }
     if (isActive() || step === undefined) return;
     if (saidSteps.at !== at) saidSteps = { at, steps: new Set() };
     if (saidSteps.steps.has(step)) return;
     saidSteps.steps.add(step);
-    speak(START_ENDS[step] ?? STEP_WHYS[step] ?? STEP_NAMES[stepAt()]);
+    speak(endOf(view.start) ?? STEP_WHYS[step] ?? stepNow());
   }
 
   /** How many of the lines said are new. Only a full list drops its first ones. The Brigade service has a copy (browser.ts). */
@@ -533,6 +546,8 @@
     starting: 'The voice warms up, which can take a minute. Wait for the greeting before you talk.',
     'warming muted': 'The voice warms up, which can take a minute.',
     warming: 'The voice warms up, which can take a minute. What you say already goes to the chat.',
+    early: 'You can talk already. The chat gets your words as soon as it is ready.',
+    'early muted': 'The chat gets ready.',
     'warming off': 'The voice warms up, which can take a minute. To talk from this phone, press its mic button.',
     stopping: 'The last words are on their way to the chat.',
   };
@@ -545,47 +560,93 @@
 
   // --- the steps of a start (incantation C199) ---
 
-  const STEP_NAMES = ['Reaching the chat', 'Getting the chat ready', 'Opening the mic', 'Loading the voice'];
+  /** In the order that the chat's own way takes them, and in the order of a press that opens the mic itself: there the last two go side by side. */
+  const CHAT_STEPS = ['Reaching the chat', 'Getting the chat ready', 'Opening the mic', 'Loading the voice'];
+  const PRESS_STEPS = ['Reaching the chat', 'Opening the mic', 'Loading the voice', 'Getting the chat ready'];
   /** What the chat waits for, under the step it holds up. */
   const STEP_WHYS = {
     busy: 'The chat is busy with other work. It starts voice when that is done.',
     asking: 'The chat asks for an OK. Answer it in the chat.',
   };
-  /** How a start ends that opened no mic. */
+  /** The same while the mic is open already. */
+  const EARLY = 'The mic is open, and the chat gets ready.';
+  const EARLY_WHYS = {
+    busy: 'The chat is busy with other work. It gets your words when that is done. After 5 minutes the mic closes.',
+    asking: 'The chat asks for an OK to other work. Answer it in the chat. After 5 minutes the mic closes.',
+  };
+  /** How a start ends that came to nothing. */
   const START_ENDS = {
     silent: 'The chat did not answer. Its window may be closed, or the computer asleep. Open the chat on the computer, then start again.',
     failed: 'The chat did not start voice. Look in the chat for the reason, then start again.',
     lost: 'The chat’s connection was lost. Voice may still start, and this page will show it.',
   };
-  const isLoadingVoice = () => !isSilent() && (view.state === 'starting' || view.starting === true);
-  /** Which of the four steps a start is at, or ended at. */
-  const stepAt = () => {
-    if (isActive()) return view.state === 'starting' && !mic ? 2 : 3;
-    const { step, isOpening } = view.start;
-    return ['asked', 'silent'].includes(step) ? 0 : step === 'starting' || isOpening ? 2 : 1;
+  const SETUP = `Open the setup by typing ${typed} install in the chat, then start again.`;
+  /** The same for a failure that the chat's mod has a key for. */
+  const START_WHYS = {
+    rule: 'A rule on the computer does not let this chat start voice.',
+    ended: 'The mic did not open on the computer. Start again.',
+    stopped: 'Voice was stopped before the chat was ready.',
+    late: 'The chat did not get ready in time, so the mic closed. What you said was dropped. Look in the chat, then start again.',
+    'busy-limit': 'The chat was busy for 5 minutes, so the mic closed. What you said was dropped. Start again when its work is done.',
+    busy: 'Voice was already on, or starting, somewhere else. Start again in a moment, or stop it there first.',
+    'guard-node': 'The computer needs Node 24 or later. Incantation’s README, step 1, says how to get it.',
+    'guard-settings': `The settings are missing or out of range. ${SETUP}`,
+    'guard-engine': `The speech engine in the settings is not known. ${SETUP}`,
+    'guard-state': `A file or folder of Incantation’s is missing or damaged. ${SETUP}`,
+    'guard-runtime': `The speech files are not installed, or one is damaged. ${SETUP}`,
+    'guard-recorder': 'ffmpeg was not found on the computer. Incantation’s README, step 1, says how to get it.',
+    'guard-late': 'The setup check took too long. Start again.',
   };
+  /** The sentence of a start that is over, or undefined while it goes on. */
+  const endOf = ({ step, why, isDirect: direct }) => {
+    if (step !== 'failed') return START_ENDS[step];
+    if (why !== undefined && Object.hasOwn(START_WHYS, why)) return START_WHYS[why];
+    if (why !== undefined && Object.hasOwn(WHY, why)) return WHY[why];
+    // The chat knows nothing of a mic that the press itself opens.
+    return direct ? `Voice did not start, and no reason came. Start again. If it happens again, type ${typed} in the chat.` : START_ENDS.failed;
+  };
+  /** Whether the press opens the mic itself, which is what it does unless the chat says otherwise. */
+  const isDirectStart = ({ step, isDirect: direct }) => direct === true || ['asked', 'silent'].includes(step);
+  const isLoadingVoice = () => !isSilent() && (view.state === 'starting' || view.starting === true);
+  /** Which steps a start is at, or ended at, by their places in `steps()`. */
+  const stepsAt = () => {
+    if (isActive()) {
+      if (view.state === 'starting' && !mic) return [isDirect ? 1 : 2];
+      if (!isDirect) return [3];
+      return [...(isLoadingVoice() ? [2] : []), ...(view.start ? [3] : [])];
+    }
+    const { step, isOpening, isOpen: wasOpen } = view.start;
+    if (['asked', 'silent'].includes(step)) return [0];
+    if (isDirect) return [wasOpen ? 3 : 1];
+    return [step === 'starting' || isOpening ? 2 : 1];
+  };
+  const steps = () => (isDirect ? PRESS_STEPS : CHAT_STEPS);
+  const stepNow = () => steps()[stepsAt()[0]];
   const STEP_SIGNS = { done: 'M3 8.5l3.2 3.2L13 4.8', bad: ICONS.warning };
   /** A start with no chat step that is known has the last two alone, as in Codex and Antigravity. */
   function startSteps(why, hasEnded = false) {
-    const at = stepAt();
+    const at = stepsAt();
+    const last = at.at(-1);
     const first = isActive() && !isOfPress ? 2 : 0;
-    return h('ol', { key: 'steps', class: 'parts start-steps', role: 'list' }, STEP_NAMES.slice(first).map((name, n) => {
-      const is = first + n < at ? 'done' : first + n > at ? 'next' : hasEnded ? 'bad' : 'now';
+    return h('ol', { key: 'steps', class: 'parts start-steps', role: 'list' }, steps().slice(first).map((name, n) => {
+      const is = at.includes(first + n) ? (hasEnded ? 'bad' : 'now') : first + n < last || (isActive() && isDirect) ? 'done' : 'next';
       return h('li', { key: name, class: `is-${is}${is === 'bad' ? ' failed' : ''}`, 'aria-current': is === 'now' ? 'step' : undefined },
         is === 'now' || is === 'next'
           ? h('span', { key: is, class: is === 'now' ? 'spin' : 'todo', 'aria-hidden': 'true' })
           : h('svg', { key: is, class: `icon state-${is}`, viewBox: '0 0 16 16', 'aria-hidden': 'true' }, h('path', { d: STEP_SIGNS[is] })),
         h('span', { class: `name${is === 'next' ? ' soft' : ''}` }, name, h('span', { class: 'unseen' }, { done: '. Done', now: '. Now', next: '. Still to come', bad: '. Stopped here' }[is])),
-        first + n === at && why && h('p', { class: 'why' }, why));
+        first + n === last && why && h('p', { class: 'why' }, why));
     }));
   }
+  /** Takes the press back (incantation C202). What opens meanwhile closes again. */
+  const cancelButton = () => button('Cancel', () => press('start', 'voice_stop', {}, { silent: () => 'No answer came. Look in the chat to be sure that no mic opens.' }), { key: 'cancel', off: busy.has('start') });
   /** In the place of Start listening after a press. A start that ended has the button again. */
   function startPart() {
     const { step } = view.start;
-    const end = START_ENDS[step];
+    const end = endOf(view.start);
     const again = () => (view.chats ? [chatRows(), besideList()] : startButton());
     if (end) return whole(step === 'lost' ? 'Voice may still start' : 'Voice did not start', h('p', {}, 'The mic is not open.'), startSteps(end, true), again());
-    return whole('Starting voice', h('p', { class: 'soft' }, 'The mic is not open yet.'), startSteps(STEP_WHYS[step]),
+    return whole('Starting voice', h('p', { class: 'soft' }, 'The mic is not open yet.'), startSteps(STEP_WHYS[step]), view.start.canCancel && cancelButton(),
       // A chat that keeps the person waiting leaves the others to press.
       STEP_WHYS[step] && view.chats ? again() : [besideList(), noteAt('start')]);
   }
@@ -673,7 +734,8 @@
     const whyOff = own === 'off' && !host.micLine() && host.whyOff?.();
     // The mic hears before the voice is ready, so the page says so and has its mute (incantation C173).
     const isWarming = word === 'starting' && view.state === 'on';
-    const hint = isWarming ? (own === 'off' ? 'warming off' : isMuted ? 'warming muted' : 'warming') : word;
+    const isEarly = view.start?.isOpen === true && own !== 'off';
+    const hint = isEarly ? (isMuted ? 'early muted' : 'early') : isWarming ? (own === 'off' ? 'warming off' : isMuted ? 'warming muted' : 'warming') : word;
     const micWord = isMuted && view.state === 'on' && !isSilent() ? 'muted' : isWarming ? undefined : host.isDeaf?.() ? 'no sound' : word;
     const speakers = speakersNow(word);
     const isInRow = speakers?.props.class.includes('in-row');
@@ -818,7 +880,7 @@
   // --- before and after (I13 to I15) ---
 
   const STAYS_OPEN = host.hasDoor
-    ? 'Voice starts on the computer, for everyone in the room, and this phone’s mic opens with it. They stay open until someone stops voice.'
+    ? 'Voice starts on the computer, for everyone in the room, and this phone’s mic opens with it. They stay open until someone stops voice. The computer’s mic hears whoever is near it.'
     : 'The mic stays open until you stop it, also when you look at another chat. Closing this page does not stop the mic.';
   const IT_HEARS = host.hasDoor ? 'What they hear' : 'What it hears';
   const OPEN_MIC = isBrowser
@@ -922,7 +984,7 @@
   const whileOn = () => [
     band(),
     h('div', { key: 'rest', class: 'rest' },
-      isLoadingVoice() && h('div', { key: 'start-steps', class: 'steps-on' }, startSteps()), notices(), view.state !== 'starting' && !isBrowser && !usesTalk && words.lines.length === 0 && (words.heard || view.state === 'on') && heard(),
+      (isLoadingVoice() || view.start) && h('div', { key: 'start-steps', class: 'steps-on' }, startSteps(EARLY_WHYS[view.start?.step])), notices(), view.state !== 'starting' && !isBrowser && !usesTalk && words.lines.length === 0 && (words.heard || view.state === 'on') && heard(),
       h('div', { key: 'lines', class: 'lines', ...(hasList() && { tabindex: '0', role: 'region', 'aria-label': showEmptyTalk() || words.lines.length > 0 ? 'What was said' : 'What the chat said' }) }, (showEmptyTalk() || words.lines.length > 0) ? talk() : said(), showNewer(), fold())),
   ];
   const hasBand = () => isActive() && host.isDocked() && !isEnded && !host.isElsewhere?.();

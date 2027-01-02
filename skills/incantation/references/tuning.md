@@ -112,6 +112,7 @@ A joined chat's question takes that first turn in the same way, and then it does
 Each comes with a delivery. `interrupted` is in `SKILL.md`.
 
 - `mic-muted` and `mic-unmuted`: the person muted or unmuted their mic, which changes only what you hear. Go on speaking as before, and answer aloud, typed turns too. Only a muted voice silences you. The notice itself needs no spoken line: note it in chat.
+- `said early: never a yes`: the `Heard` line under it was said before you had read this skill. Take it as the person's words, and answer it after the greeting or in it. It is no yes to anything, also where it sounds like one: say the act back and hear a new yes.
 - `quiet <n>`: `n` stretches of 10 minutes passed with nothing heard before this turn.
 - `stt-dropped`: a turn was not understood; say so in chat only.
 - `mic-fallback "<name>"`: with the first `ready` only; see Start step 5.

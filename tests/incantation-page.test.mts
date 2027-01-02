@@ -23,6 +23,7 @@ import { connection } from '../brigade/voice/stand-in.mts';
 import { comes } from '../brigade/service/wait.mts';
 import { REFUSED, VOICE_ROOM } from '../brigade/voice/tools.ts';
 import { Gate } from '../skills/incantation/scripts/gate.mjs';
+import { LINES } from '../skills/incantation/scripts/guard.mjs';
 import { FAMILIAR_PRESETS, ROOM_VOICES, WISP_CUES } from '../skills/incantation/scripts/lib.mjs';
 import { openDocument, settle } from './page-stand-in.mts';
 import { inPhone } from './phone-in-chrome.mts';
@@ -688,7 +689,7 @@ test('GRIM-877: after a press the page shows each step of the start in place of 
     return { data: {} };
   };
   await press('Start listening');
-  assert.match(seen(), new RegExp(`^${NOT_OPEN}Reaching the chat\\. NowGetting the chat ready\\. Still to comeOpening the mic\\. Still to comeLoading the voice\\. Still to come`));
+  assert.match(seen(), new RegExp(`^${NOT_OPEN}Reaching the chat\\. NowOpening the mic\\. Still to comeLoading the voice\\. Still to comeGetting the chat ready\\. Still to come`));
   assert.doesNotMatch(seen(), /Start listening|was asked/);
   await passed(60);
   assert.equal(live.textContent, 'Reaching the chat');
@@ -709,6 +710,65 @@ test('GRIM-877: after a press the page shows each step of the start in place of 
   await shows(listening());
   assert.deepEqual(stepsOf(root), []);
   assert.deepEqual(said, ['The chat is busy with other work. It starts voice when that is done.', 'Getting the chat ready', 'The chat asks for an OK. Answer it in the chat.', 'Opening the mic', 'Loading the voice']);
+});
+
+// Holds incantation C203.
+test('GRIM-877: a press that opens the mic shows the chat getting ready beside the voice, until both are done', async () => {
+  const { server, passed, seen, root, page } = await openInBrowser(startAt('asked', { isDirect: true }));
+  const live = page.getElementById('live');
+  const shows = async (view: object) => {
+    live.textContent = '';
+    server.view = view;
+    await passed(600);
+    return live.textContent;
+  };
+  await passed(600);
+  assert.equal(await shows(startAt('opening', { isDirect: true })), 'Opening the mic');
+  assert.deepEqual(stepsOf(root), ['Reaching the chat. Done', 'Opening the mic. Now', 'Loading the voice. Still to come', 'Getting the chat ready. Still to come']);
+  const open = (step: string, more = {}) => listening({ start: { step, at: 1, isDirect: true, isOpen: true }, ...more });
+  await shows(open('taken', { starting: true }));
+  assert.deepEqual(stepsOf(root), ['Reaching the chat. Done', 'Opening the mic. Done', 'Loading the voice. Now', 'Getting the chat ready. Now']);
+  assert.match(seen(), /You can talk already\. The chat gets your words as soon as it is ready\./);
+  const BUSY = 'The chat is busy with other work. It gets your words when that is done. After 5 minutes the mic closes.';
+  assert.equal(await shows(open('busy')), BUSY);
+  assert.deepEqual(stepsOf(root).slice(2), ['Loading the voice. Done', `Getting the chat ready. Now${BUSY}`]);
+  await shows(listening({ starting: true }));
+  assert.deepEqual(stepsOf(root).slice(2), ['Loading the voice. Now', 'Getting the chat ready. Done']);
+  await shows(listening());
+  assert.deepEqual(stepsOf(root), []);
+});
+
+// Holds incantation C202.
+test('GRIM-877: Cancel takes the press back', async () => {
+  const { server, app, press, seen, callsOf } = await openInBrowser(startAt('opening', { isDirect: true, canCancel: true }));
+  app.tools.voice_stop = () => {
+    server.view = { state: 'ready' };
+    return { data: {} };
+  };
+  await press('Cancel');
+  assert.equal(callsOf('voice_stop').length, 1);
+  assert.match(seen(), /Start listening/);
+  const older = await openInBrowser(startAt('busy'));
+  assert.doesNotMatch(older.seen(), /Cancel/, 'a chat with an older mod would open its mic all the same');
+});
+
+// Holds incantation C202, C206: the page has words of its own for each key of the setup check, and never shows one that it does not know.
+test('GRIM-877: a start that failed by a press says why in words', async () => {
+  const PLAIN = 'Voice did not start, and no reason came. Start again.';
+  for (const why of ['rule', 'ended', 'stopped', 'late', 'busy-limit', 'busy', 'mic', ...Object.keys(LINES).map(key => `guard-${key}`)]) {
+    const { root, passed } = await openInBrowser(startAt('failed', { isDirect: true, why }));
+    await passed(600);
+    const row = stepsOf(root)[1];
+    assert.match(row, /^Opening the mic\. Stopped here[A-Zf].{20,}\.$/, why);
+    assert.ok(!row.includes(PLAIN), why);
+    const telling = ({ ended: /did not open/, late: /in time/, 'busy-limit': /5 minutes/ } as Record<string, RegExp>)[why];
+    if (telling) assert.match(row, telling);
+  }
+  for (const why of ['unheard-of', 'constructor']) {
+    const { root, passed } = await openInBrowser(startAt('failed', { isDirect: true, isOpen: true, why }));
+    await passed(600);
+    assert.ok(stepsOf(root)[3]!.startsWith(`Getting the chat ready. Stopped here${PLAIN}`), why);
+  }
 });
 
 // Holds incantation C199.
@@ -918,7 +978,7 @@ test('incantation C175: with no chat known, Start listening on a joined phone op
   await passed(1000);
   await press('Start listening');
   assert.deepEqual(sentOf(sent), []);
-  assert.match(seen(), /Start voice in a chatVoice starts on the computer, for everyone in the room, and this phone’s mic opens with it\. They stay open until someone stops voice\. What they hear goes into the chat you pick.*harbour · working nowStart listeningUntitled chattidesStart listening.*Codex and Antigravity chats start voice in their own page\.Wisp settings/);
+  assert.match(seen(), /Start voice in a chatVoice starts on the computer, for everyone in the room, and this phone’s mic opens with it\. They stay open until someone stops voice\. The computer’s mic hears whoever is near it\. What they hear goes into the chat you pick.*harbour · working nowStart listeningUntitled chattidesStart listening.*Codex and Antigravity chats start voice in their own page\.Wisp settings/);
   assert.ok(find('Remote'));
   await passed(1000);
   await press('Start listening');

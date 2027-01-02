@@ -5,6 +5,9 @@ import { heardLines } from '../gate.mjs';
 import { spokenLine } from '../lib.mjs';
 import { backgroundLines } from '../room.mjs';
 
+/** Stands before words said before the chat had read the skill (incantation C203). */
+export const SAID_EARLY = 'said early: never a yes';
+
 // `voice` holds what is never replaced, so it may be taken apart; `state` in it may not. `parts` is not full yet when this
 // runs: write `parts.<part>.<function>()` where it is used, and never take one out up here.
 export function makeDeliver(voice, parts) {
@@ -18,12 +21,13 @@ export function makeDeliver(voice, parts) {
   const isWorking = () => state.workingUntil !== null && clock() < state.workingUntil;
 
   const armNoWaiter = () => {
+    if (voice.isPressed) return void (state.unwaitedMs = 0);
     clearTimeout(state.noWaiterTimer);
     state.noWaiterTimer = setTimeout(() => finish('ended'), knobs.noWaiterMs);
   };
 
   const serve = () => {
-    if (state.finished) return;
+    if (state.finished || state.isHolding) return;
     parts.joined.placeTurns();
     if (!state.waiter) return;
     const now = Date.now();
@@ -69,7 +73,7 @@ export function makeDeliver(voice, parts) {
         state.turnGivenAt = now;
         state.turnGiven = given + 1;
       }
-      for (const t of taken.turns) lines.push(...heardLines(t.text, t.afterReply, knobs.maxText), ...(t.marks ?? []));
+      for (const t of taken.turns) lines.push(...(t.early ? [SAID_EARLY] : []), ...heardLines(t.text, t.afterReply, knobs.maxText), ...(t.marks ?? []));
       lines.push(...backgroundLines(room.takeBackground(), knobs.maxText));
       for (const name of state.leftNames.splice(0)) lines.push(`left the room: ${name}`);
       for (const { name, app } of room.joined.values()) lines.push(`in the room: ${name} on ${app}`);
@@ -197,6 +201,25 @@ export function makeDeliver(voice, parts) {
     return 'working\n';
   };
 
+  // The chat has read the skill, so what was held goes to it now.
+  const release = () => {
+    if (state.isHolding) {
+      state.isHolding = false;
+      state.releasedAt = clock();
+      releaseTurns();
+    }
+    return 'released\n';
+  };
+
+  // One beat of a listener that a press started. It counts its beats and reads no clock, so the time that the computer slept
+  // is not counted (incantation C205).
+  const countUnwaited = () => {
+    if (state.isHolding && (state.heldMs += knobs.parentPollMs) >= knobs.pressHoldMs) return void finish('ended');
+    if (state.waiter) return;
+    state.unwaitedMs += knobs.parentPollMs;
+    if (state.unwaitedMs >= knobs.pressNoWaiterMs) finish('ended');
+  };
+
   // The one that waits for the next delivery, from the channel or the holder.
   const takeWait = socket => {
     // A second wait while one is live is not the listener failing: it says a wait is already running (T13).
@@ -215,6 +238,6 @@ export function makeDeliver(voice, parts) {
   };
 
   return {
-    isWorking, armNoWaiter, serve, armIdle, armJoin, releaseHeld, endChain, checkProgress, hearingTurn, hasWords, releaseTurns, setWorking, workOn, takeWait,
+    isWorking, armNoWaiter, serve, armIdle, armJoin, releaseHeld, endChain, checkProgress, hearingTurn, hasWords, releaseTurns, release, countUnwaited, setWorking, workOn, takeWait,
   };
 }

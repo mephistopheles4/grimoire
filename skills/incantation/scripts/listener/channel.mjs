@@ -242,7 +242,7 @@ export function makeChannel(voice, parts) {
         }
         return void parts.cues.previewCue(msg.preview).then(ans => socket.end(ans));
       }
-      const m = /^(wait|stop|ping|mute|unmute|idle|status|working|work-on|mute-voice|unmute-voice|reload|pass|remove) ([0-9a-f]{64})(?: ([^\r]+))?\r?$/.exec(firstLine);
+      const m = /^(wait|stop|ping|release|mute|unmute|idle|status|working|work-on|mute-voice|unmute-voice|reload|pass|remove) ([0-9a-f]{64})(?: ([^\r]+))?\r?$/.exec(firstLine);
       if (!m || !sameToken(m[2], token) || (m[3] !== undefined && !['pass', 'remove'].includes(m[1]))) return socket.destroy();
       const name = m[3] === undefined ? undefined : Buffer.from(m[3], 'latin1').toString('utf8');
       if (m[1] === 'ping') return void socket.end('alive\n');
@@ -253,6 +253,7 @@ export function makeChannel(voice, parts) {
       }
       if (Object.hasOwn(MUTES, m[1])) return void socket.end(takeMute(m[1]));
       if (m[1] === 'remove') return void socket.end(parts.joined.remove(name));
+      if (m[1] === 'release') return void socket.end(parts.deliver.release());
       if (m[1] === 'stop') return void finish('stopped').then(() => socket.end('stopped\n'));
       if (holder) return void socket.end({ wait: 'listener error waiting\n', idle: 'idle-timeout\n', working: '', 'work-on': '', pass: 'refused\n' }[m[1]]);
       if (m[1] === 'pass') return void socket.end(parts.joined.pass(name));

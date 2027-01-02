@@ -30,6 +30,8 @@ export type VoiceRoomOptions = {
   /** Answers one call of the voice page, as for the page on this computer. */
   /** `tag` is the calling phone's own, so its view can mark it among those heard (incantation C55), and `id` its store id, for its own row in the list of phones. */
   answerPage(body: unknown, tag: string, after: After, id: string): Promise<object>
+  /** Those phones were removed, or cut off with the room; with none named, every phone. */
+  gone?(ids?: readonly string[]): void
   /** Here for the tests: fewer bytes a phone may leave unread. */
   limits?: { unread?: number }
   /** Here for the tests: wraps the mic's pipe, so a test can hold a take while it joins. */
@@ -116,6 +118,7 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
   }
 
   function cut(ids?: readonly string[]): void {
+    options.gone?.(ids)
     for (const id of sound?.holders() ?? []) if (isAmong(ids, id)) sound?.leave(id)
     for (const [id, set] of sockets) {
       if (!isAmong(ids, id)) continue
@@ -129,6 +132,7 @@ function openVoiceRoom(options: VoiceRoomOptions, door: DoorSide): DoorRoom {
   }
 
   function dropPhone(id: string): void {
+    options.gone?.([id])
     sound?.leave(id)
     for (const socket of sockets.get(id) ?? []) {
       closedHere.add(socket)

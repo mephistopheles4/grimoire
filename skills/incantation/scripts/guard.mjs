@@ -66,6 +66,9 @@ async function check(o) {
   return 'ok';
 }
 
+/** Which of LINES a line is, for the page, which has its own words for each. Any other line is `settings`. */
+export const keyOf = line => Object.keys(LINES).find(key => LINES[key] === line) ?? 'settings';
+
 // The one line the guard prints. Every error, a parse error included, becomes a fixed line.
 export async function runGuard(options = {}) {
   let timer;

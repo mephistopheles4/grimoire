@@ -662,11 +662,13 @@ test('S6.4: a phones.json that does not read is set aside, and everyone joins ag
 // --- claim 9: disconnect, off and erase ---
 
 test('claim 9: a disconnected phone\'s key is refused at once and its socket closes; its person can join again', async () => {
-  const { access, port } = await serve();
+  const gone: unknown[] = [];
+  const { access, port } = await serve({ gone: ids => gone.push(ids) });
   const phone = await joined(port);
   const { socket } = await socketOf(port, phone);
   const [{ id }] = access.status().phones;
   assert.equal(access.disconnect(id), true);
+  assert.deepEqual(gone, [[id]], 'a press from it is taken back');
   await closed(socket);
   assert.equal((await ask(port, '/call', { ...phone, body: JSON.stringify({ tool: 'voice_view' }) })).status, 401);
   assert.equal((await ask(port, '/ticket', phone)).status, 401);
@@ -675,10 +677,12 @@ test('claim 9: a disconnected phone\'s key is refused at once and its socket clo
 });
 
 test('claim 9: after off nothing listens and the phones that joined are kept; after erase nothing of the feature is on the PC', async () => {
-  const { access, port, folder, held } = await serve();
+  const gone: unknown[] = [];
+  const { access, port, folder, held } = await serve({ gone: ids => gone.push(ids) });
   const phone = await joined(port);
   const { socket } = await socketOf(port, phone);
   await access.off();
+  assert.deepEqual(gone, [undefined], 'every press from a phone is taken back');
   await closed(socket);
   assert.deepEqual(access.status().phones.map(({ person }) => person), ['Maya']);
   assert.equal(access.status().isOn, false);

@@ -61,7 +61,7 @@ const CHATS = [
 ];
 
 /** And while a press on Start listening goes on. */
-const step = is => ({ state: 'ready', start: { step: is, at: 1 } });
+const step = (is, more = {}) => ({ state: 'ready', start: { step: is, at: 1, ...(['asked', 'opening', 'busy', 'asking', 'starting'].includes(is) && { canCancel: true }), ...more } });
 /** What the server answers while voice is on. */
 const on = (word, { voice = 'on', ...more } = {}) => ({ state: 'on', mic: { stamp: 1, word, digits: '0'.repeat(24), voice }, heard: HEARD, said: SAID, missed: [], notices: [], ...more });
 /** The same with the mic muted: the word of the room comes beside the mute. */
@@ -95,6 +95,13 @@ const STATES = {
   silent: on('listening'),
   // The steps of a start (incantation C199, C200).
   asked: step('asked'),
+  // And of a press that opens the mic itself (C201).
+  direct: step('opening', { isDirect: true }),
+  early: on('listening', { starting: true, heard: '', said: [], start: step('taken', { isDirect: true, isOpen: true }).start }),
+  earlybusy: on('listening', { heard: '', said: [], start: step('busy', { isDirect: true, isOpen: true }).start }),
+  ruled: step('failed', { isDirect: true, why: 'rule' }),
+  nosetup: step('failed', { isDirect: true, why: 'guard-runtime' }),
+  toolate: step('failed', { isDirect: true, isOpen: true, why: 'busy-limit' }),
   busy: step('busy'),
   asking: step('asking'),
   opening: step('starting'),
@@ -224,6 +231,9 @@ const GROUPS = [
     pair('asked', 'The press goes to the chat', '&app=browser', 460), pair('busy', 'The chat is busy', '&app=browser', 460), pair('asking', 'The chat asks for an OK', '&app=browser', 460),
     pair('opening', 'The mic opens', '&app=browser', 460), pair('loading', 'The voice loads', '&app=browser'), pair('appbusy', 'A busy chat, in the installed app', '&app=browser'),
     pair('silentchat', 'No answer', '&app=browser', 520), pair('failed', 'It did not start', '&app=browser', 520), pair('lostchat', 'The chat left', '&app=browser', 520)],
+  ['A press that opens the mic itself', 'The mic is open before the chat is ready, so the last two steps go side by side.',
+    pair('direct', 'The mic opens', '&app=browser', 460), pair('early', 'The voice loads and the chat gets ready', '&app=browser'), pair('earlybusy', 'The chat is busy, and the mic is open', '&app=browser'),
+    pair('ruled', 'A rule stands in the way', '&app=browser', 520), pair('nosetup', 'The setup is not done', '&app=browser', 520), pair('toolate', 'The chat was busy too long', '&app=browser', 520)],
   ['The mutes, and what can go wrong', '',
     pair('voice', 'The voice is muted'), pair('both', 'Both are muted'), pair('fresh', 'Nothing heard yet'), pair('lost', 'A line that may be lost'),
     pair('wrong', 'Another mic than the one set up'), pair('silent', 'The server does not answer'), pair('closing', 'Stopping')],

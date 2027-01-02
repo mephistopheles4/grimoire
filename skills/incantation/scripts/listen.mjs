@@ -3,8 +3,12 @@
 //   node listen.mjs start   holds the mic open until its session ends or it is stopped
 //   node listen.mjs start pipe   the same, held by the program that ran it: that program alone hears and speaks, over the listener's own input and output (holder.mjs)
 //   node listen.mjs start pipe phone   the same, and the phone pipe opens, its token given to the holder alone (docs/spec/incantation/03-modules.md)
+//   node listen.mjs start press   the same, started by a press through press.mjs: it follows the chat's process, and hands nothing over until `release`
+//   node listen.mjs release    the chat has read the skill: hands over what was held since the press
 //   node listen.mjs wait    prints what was heard, once a turn is waiting
+//   node listen.mjs wait chat   the same, but never what another chat's listener heard
 //   node listen.mjs stop    stops the running listener, through its own channel
+//   node listen.mjs stop chat   the same, but never one that another chat started
 //   node listen.mjs mute    the person's mic mute (T11); unmute undoes it
 //   node listen.mjs working the session is acting now: the status word shows working until the session's next line is spoken or a turn is heard
 //   node listen.mjs work-on the same, said by the mod for the session: answers working, or held with words waiting, or waiting after a question
@@ -30,7 +34,7 @@
 
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { lstatSync, readFileSync, rmSync } from 'node:fs';
+import { lstatSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -45,7 +49,7 @@ import { openHolder } from './holder.mjs';
 import { makeAskTurn } from './listener/ask-turn.mjs';
 import { makeChannel } from './listener/channel.mjs';
 import { makeCues } from './listener/cues.mjs';
-import { makeDeliver } from './listener/deliver.mjs';
+import { SAID_EARLY, makeDeliver } from './listener/deliver.mjs';
 import { makeHear } from './listener/hear.mjs';
 import { makeLanguages } from './listener/languages.mjs';
 import { makeJoined } from './listener/joined.mjs';
@@ -81,6 +85,49 @@ const stop = reason => {
 export const REASONS = ['recorder', 'device', 'mic', 'engine', 'settings', 'state', 'session', 'stt', 'busy', 'warm', 'ended', 'waiting', 'relay'];
 
 const listenFile = home => join(runDir(home), 'listen.json');
+
+// While a listener starts, its place is taken by this file, made in one step, so of two starts at one moment the later
+// opens no mic (incantation C201). One left by a start that was killed is taken over.
+const CLAIM_MS = 60_000;
+const claimFile = home => join(runDir(home), 'claim');
+const isRunning = pid => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+};
+export function claimStart(home, isAlive = isRunning) {
+  const path = claimFile(home);
+  for (let tries = 0; tries < 2; tries++) {
+    try {
+      writeFileSync(path, String(process.pid), { flag: 'wx', mode: 0o600 });
+      return true;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+    try {
+      const pid = Number(readFileSync(path, 'utf8'));
+      const age = Date.now() - statSync(path).mtimeMs;
+      // An empty one is being written now.
+      if (age < CLAIM_MS && (pid === 0 || isAlive(pid))) return false;
+      rmSync(path, { force: true });
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+    }
+  }
+  return false;
+}
+
+/** Frees the place of a start that was ended from outside. */
+export function dropClaim(home, pid) {
+  try {
+    if (Number(readFileSync(claimFile(home), 'utf8')) === pid) removeIfPossible(claimFile(home));
+  } catch {
+    // none there
+  }
+}
 
 // The channel's address, from listen.json, or null. Never printed.
 export function readChannel(home) {
@@ -146,6 +193,7 @@ const WAIT_LINE = new RegExp(
     // With a chat in the voice room (room.mjs).
     `|background (?:the owner|[\\p{L}\\p{N} -]{1,32}, on a phone|${ONE_NAME})(?:, to ${ONE_NAME}| said): ${QUOTED}`,
     '|background left out \\d{1,5}',
+    `|${SAID_EARLY}`,
     `|answers your question|(?:not here:|left the room:) ${ONE_NAME}`,
     `|in the room: ${ONE_NAME} on (?:${APPS.join('|')})`,
     '|interrupted heard (?:nothing|"(?:[^"\\\\\\n]|\\\\["\\\\])*")',
@@ -236,6 +284,10 @@ export async function startListener(options = {}) {
   const knobs = { ...KNOBS, ...options.knobs };
   const clock = options.clock ?? (() => performance.now());
   const state = makeState();
+  // Started by a press (incantation C201): held until the chat has read the skill.
+  const isPressed = options.press === true;
+  state.isHolding = isPressed;
+  let hasClaim = false;
   let finish = async () => {};
   // The program that holds this listener, if one does (docs/spec/incantation/03-modules.md). When it
   // goes while the listener is still starting, the start ends there, with no mic opened.
@@ -273,6 +325,12 @@ export async function startListener(options = {}) {
     };
     if (!recorder.path) stop('recorder');
 
+    // One listener at a time.
+    hasClaim = claimStart(home);
+    if (!hasClaim) stop('busy');
+    const live = readChannel(home);
+    if (live && (await whileHeld(ask(live, 'ping', 1000))) === 'alive\n') stop('busy');
+
     // The device: the saved mic, wherever it sits in the list now (found by the
     // digest of its id, then of its name), or another when it is gone, named in
     // the first delivery so the session says so (S5.5). With no key the digests
@@ -283,10 +341,6 @@ export async function startListener(options = {}) {
     const { device, how } = pickDevice(listing.devices, state.settings.device, text => (key ? deviceDigest(key, text) : ''));
     if (!device) stop('device');
     const micNotice = how === 'fallback' ? `mic-fallback "${fallbackName(device.name)}"` : null;
-
-    // One listener at a time.
-    const live = readChannel(home);
-    if (live && (await whileHeld(ask(live, 'ping', 1000))) === 'alive\n') stop('busy');
 
     try {
       state.engine = options.engine ?? (await whileHeld(loadEngine(state.settings.engine, { ...state.settings, home, platform, arch: options.arch ?? process.arch })));
@@ -309,17 +363,8 @@ export async function startListener(options = {}) {
     const notices = new Map();
     const token = randomBytes(32);
     const parentPid = options.parentPid ?? process.ppid;
-    const currentPpid = options.ppid ?? (() => process.ppid);
-    const parentAlive =
-      options.parentAlive ??
-      (pid => {
-        try {
-          process.kill(pid, 0);
-          return true;
-        } catch (e) {
-          return e.code === 'EPERM';
-        }
-      });
+    const currentPpid = options.ppid ?? (isPressed ? () => parentPid : () => process.ppid);
+    const parentAlive = options.parentAlive ?? isRunning;
     const startedAt = Date.now();
     const endedChains = new Set(); // cut turns whose continuation did not come
     // Each chat's cue clips, in its own voice.
@@ -419,7 +464,7 @@ export async function startListener(options = {}) {
     // What every file of the listener may use and nobody replaces. What is replaced is in `state`.
     // A function that is set or declared further down is reached when it is called.
     const voice = {
-      aec, chainNamed, clock, cues, debugOn, device, dip, endedChains, finish: (...given) => finish(...given), gate, gateKnobs, holder, home, idlers, joiner,
+      aec, chainNamed, clock, cues, debugOn, device, dip, endedChains, finish: (...given) => finish(...given), gate, isPressed, gateKnobs, holder, home, idlers, joiner,
       knobs, lanes, leftHolds, listing, loopback, lostChains, meter, micNotice, notices, ownProfile, phoneSpeech: (...given) => phoneSpeech(...given),
       phones, platform, queue, rawPlayer, recorder, refFeed, reloadSettings: (...given) => reloadSettings(...given), room, size, speech, startedAt, state,
       stream, tailMs, token, trace, turnJudge, zero,
@@ -452,7 +497,9 @@ export async function startListener(options = {}) {
     rmSync(hiddenPath(home), { force: true }); // a new voice shows the band in every chat
     rmSync(micPath(home), { force: true });
     rmSync(phonePath(home), { force: true }); // and its pipe's token, which opens nothing now
-    writeWhole(listenFile(home), JSON.stringify({ port: state.server.address().port, token: token.toString('hex') }));
+    writeWhole(listenFile(home), JSON.stringify({ port: state.server.address().port, token: token.toString('hex'), pid: process.pid, chat: options.chat }));
+    removeIfPossible(claimFile(home));
+    hasClaim = false;
 
     const reloadSettings = () => {
       let next;
@@ -528,7 +575,8 @@ export async function startListener(options = {}) {
     if (holder && !state.finished) holder.phone(state.phonePipe?.at?.() ?? null);
 
     state.parentTimer = setInterval(() => {
-      if (currentPpid() !== parentPid || !parentAlive(parentPid)) finish('ended');
+      if (currentPpid() !== parentPid || !parentAlive(parentPid)) return void finish('ended');
+      if (isPressed) parts.deliver.countUnwaited();
     }, knobs.parentPollMs);
     parts.deliver.armIdle();
     parts.deliver.armNoWaiter();
@@ -550,6 +598,7 @@ export async function startListener(options = {}) {
   } catch (e) {
     const reason = e instanceof Stop ? e.reason : 'settings';
     await finish(reason);
+    if (hasClaim) removeIfPossible(claimFile(home));
     await holder?.end(reason); // when it never got as far as a `finish` of its own
     throw { reason };
   }
@@ -558,8 +607,21 @@ export async function startListener(options = {}) {
 /** What the command line's `start` asks for: held over standard input and output, and with the phone pipe (docs/spec/incantation/03-modules.md). */
 export const startOf = argv => {
   const isHeld = argv[3] === 'pipe';
-  return { isHeld, phone: isHeld && argv[4] === 'phone' };
+  return { isHeld, phone: isHeld && argv[4] === 'phone', isPressed: argv[3] === 'press' };
 };
+
+/** The process of the Claude Code chat that runs this, which Claude Code names in every command of the chat and of its mod. */
+const chatPid = () => {
+  const pid = Number(process.env.CLAUDE_PID);
+  return Number.isInteger(pid) && pid > 1 ? pid : undefined;
+};
+/** The chat that a new listener belongs to. One that a program holds is no chat's of Claude Code. */
+export const chatOf = isHeld => (isHeld ? null : chatPid());
+/** Whether a listener is known to be another chat's than `chat`, or an app's, whose `chat` is null. With either unknown it is not: a stop then closes the mic. */
+const isOfAnother = (channel, chat) => chat !== undefined && channel?.chat !== undefined && channel.chat !== chat;
+
+/** The exit code of a listener that a press started and that did not get as far as listening: its output goes nowhere. */
+export const PRESS_CODE = 20;
 
 async function main(argv, home = homedir()) {
   const say = text => process.stdout.write(`${text}\n`);
@@ -568,10 +630,13 @@ async function main(argv, home = homedir()) {
     // With `pipe`, standard output holds the holder's lines and nothing else.
     const asked = startOf(argv);
     const pipe = asked.isHeld ? { input: process.stdin, output: process.stdout } : null;
+    const chat = chatOf(asked.isHeld);
+    if (asked.isPressed && chat === undefined) return PRESS_CODE + REASONS.indexOf('session');
     let listener;
     try {
-      listener = await startListener({ home, pipe, phone: asked.phone });
+      listener = await startListener({ home, pipe, phone: asked.phone, chat, ...(asked.isPressed && { press: true, parentPid: chat }) }); // a pressed one is no child of its chat's
     } catch (e) {
+      if (asked.isPressed) return PRESS_CODE + Math.max(REASONS.indexOf(e?.reason), 0);
       if (pipe) return e?.reason === 'stopped' ? 0 : 1;
       return say(`listener error ${REASONS.includes(e?.reason) ? e.reason : 'settings'}`), 1;
     }
@@ -586,10 +651,14 @@ async function main(argv, home = homedir()) {
   if (command === 'wait') {
     // The first wait can start before the listener is up: look for its channel
     // for a few seconds before saying it is not running.
-    let channel = readChannel(home);
+    const look = () => {
+      const found = readChannel(home);
+      return argv[3] === 'chat' && isOfAnother(found, chatPid()) ? null : found;
+    };
+    let channel = look();
     for (let i = 0; !channel && i < 30; i++) {
       await new Promise(r => setTimeout(r, 100));
-      channel = readChannel(home);
+      channel = look();
     }
     const out = waitLines((await ask(channel, 'wait')) ?? '');
     if (!out) return say('listener error ended'), 1;
@@ -597,7 +666,9 @@ async function main(argv, home = homedir()) {
     return /^listener error /m.test(out) ? 1 : 0;
   }
   if (command === 'stop') {
-    const out = await ask(readChannel(home), 'stop', 5000);
+    const channel = readChannel(home);
+    if (argv[3] === 'chat' && isOfAnother(channel, chatPid())) return say("listener: another chat's"), 0;
+    const out = await ask(channel, 'stop', 5000);
     if (out === 'stopped\n') return say('listener stopped'), 0;
     return say('listener: not running'), 0;
   }
@@ -624,7 +695,7 @@ async function main(argv, home = homedir()) {
     return say(SAY_REPLIES.includes(out) ? out : 'listener: not running'), 0;
   }
   // The person's mute, the idle wait and the status word: each answers one fixed line.
-  const ONE = { mute: ['mic-muted'], unmute: ['mic-unmuted'], idle: ['idle', 'idle-timeout'], status: ['listening', 'hearing', 'thinking', 'working', 'speaking', 'muted'] };
+  const ONE = { mute: ['mic-muted'], unmute: ['mic-unmuted'], idle: ['idle', 'idle-timeout'], release: ['released'], status: ['listening', 'hearing', 'thinking', 'working', 'speaking', 'muted'] };
   if (Object.hasOwn(ONE, command)) {
     const out = ((await ask(readChannel(home), command, KNOBS.idleWaitMs + 2000)) ?? '').trim();
     return say(ONE[command].includes(out) ? out : 'listener: not running'), 0;
@@ -652,7 +723,7 @@ async function main(argv, home = homedir()) {
     }
     return say(command), 0;
   }
-  say('usage: listen.mjs start [pipe [phone]] | wait | stop | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | working | work-on | idle | status | say <8 hex> | ask <8 hex> | pass [name] | remove [name]\nNEXT: Run one of these commands.');
+  say('usage: listen.mjs start [pipe [phone] | press] | release | wait [chat] | stop [chat] | mute | unmute | mute-voice | unmute-voice | dip-off | dip-on | working | work-on | idle | status | say <8 hex> | ask <8 hex> | pass [name] | remove [name]\nNEXT: Run one of these commands.');
   return 2;
 }
 
