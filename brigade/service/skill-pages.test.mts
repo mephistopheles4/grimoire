@@ -1085,7 +1085,8 @@ async function signIn(url: string) {
 test('one card has the page: the newest, or the one the person takes it to; the calls of any other change nothing (GRIM-719)', async () => {
   const { codex, pane } = pageTools();
   const ask = async (args: Args) => (await pane(args)).structuredContent!;
-  assert.deepEqual(await ask({ op: 'init', card: 'card-1' }), { unknown: true });
+  const unknown = await pane({ op: 'init', card: 'card-1' });
+  assert.deepEqual([JSON.parse(unknown.content[0].text), unknown.structuredContent], [{ unknown: true }, { unknown: true }], 'an app may pass on the text alone');
   const { pageId } = (await codex('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' } }, 'card-1')).structuredContent!;
   const first = await ask({ op: 'init', card: 'card-1' });
   assert.deepEqual([first.pageId, first.elsewhere], [pageId, undefined]);
