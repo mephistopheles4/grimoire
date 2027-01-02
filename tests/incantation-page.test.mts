@@ -978,7 +978,7 @@ test('incantation C175: with no chat known, Start listening on a joined phone op
   await passed(1000);
   await press('Start listening');
   assert.deepEqual(sentOf(sent), []);
-  assert.match(seen(), /Start voice in a chatVoice starts on the computer, for everyone in the room, and this phone’s mic opens with it\. They stay open until someone stops voice\. What they hear goes into the chat you pick.*harbour · working nowStart listeningUntitled chattidesStart listening.*Codex and Antigravity chats start voice in their own page\.Wisp settings/);
+  assert.match(seen(), /Start voice in a chatVoice starts on the computer, for everyone in the room, and this phone’s mic opens with it\. They stay open until someone stops voice\. The computer’s mic hears whoever is near it\. What they hear goes into the chat you pick.*harbour · working nowStart listeningUntitled chattidesStart listening.*Codex and Antigravity chats start voice in their own page\.Wisp settings/);
   assert.ok(find('Remote'));
   await passed(1000);
   await press('Start listening');

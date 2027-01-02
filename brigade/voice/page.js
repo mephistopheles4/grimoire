@@ -880,7 +880,7 @@
   // --- before and after (I13 to I15) ---
 
   const STAYS_OPEN = host.hasDoor
-    ? 'Voice starts on the computer, for everyone in the room, and this phone’s mic opens with it. They stay open until someone stops voice.'
+    ? 'Voice starts on the computer, for everyone in the room, and this phone’s mic opens with it. They stay open until someone stops voice. The computer’s mic hears whoever is near it.'
     : 'The mic stays open until you stop it, also when you look at another chat. Closing this page does not stop the mic.';
   const IT_HEARS = host.hasDoor ? 'What they hear' : 'What it hears';
   const OPEN_MIC = isBrowser
