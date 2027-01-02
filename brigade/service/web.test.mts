@@ -791,20 +791,34 @@ async function startChrome(t: TestContext, path = chrome) {
   await until(() => ((lines = readFileSync(portFile, 'utf8').split(/\r?\n/)), whole()), `Chrome wrote its debugging port to ${portFile}`);
   const socket = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
   await comes(new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed))), 'Chrome takes the debugging connection');
-  return { tell: chromeTold(socket, t), end };
+  /** Each request of each page, by its id: where it went, and what Chrome says became of it. A page hears only "Failed to fetch" (GRIM-892). */
+  const requests = new Map<string, { page: string; went: string; came: string }>();
+  socket.addEventListener('message', ({ data }) => {
+    const { method, params, sessionId } = JSON.parse(data);
+    // The path alone: a page's address can hold its code.
+    if (method === 'Network.requestWillBeSent' && params.request.url.startsWith('http:')) requests.set(params.requestId, { page: sessionId, went: `${params.request.method} ${new URL(params.request.url).pathname}`, came: 'no answer yet' });
+    const one = requests.get(params?.requestId);
+    if (one && method === 'Network.responseReceived') one.came = String(params.response.status);
+    if (one && method === 'Network.loadingFailed') one.came = params.errorText;
+  });
+  const requestsOf = (page: string) => [...requests.values()].filter(one => one.page === page).slice(-6).map(({ went, came }) => `${went}: ${came}`).join(', ');
+  return { tell: chromeTold(socket, t), end, requestsOf };
 }
 
 /** A headless Chrome that answers. Gives what opens a tab. */
 async function browser(t: TestContext, path?: string) {
-  const { tell } = await answeringChrome(() => startChrome(t, path), t);
+  const { tell, requestsOf } = await answeringChrome(() => startChrome(t, path), t);
   return async (url: string) => {
     const { targetId } = await tell('Target.createTarget', { url });
     const { sessionId } = await tell('Target.attachToTarget', { targetId, flatten: true });
     // So that the page's crash, its dialog and its last events reach chromeTold.
     await tell('Page.enable', {}, sessionId);
+    await tell('Network.enable', {}, sessionId);
     const run = async (expression: string) => (await tell('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)).result?.value;
     return {
       run,
+      /** The last requests of the page, and what Chrome says became of each. */
+      requests: () => requestsOf(sessionId),
       /**
        * Waits until the page starts with these words, on however many lines. A cold Chrome on a
        * Windows runner once drew nothing in 10 s (GRIM-331).
@@ -911,7 +925,14 @@ test('GRIM-850: in Chrome a press is answered while 4 pages of links and the pag
   // The browser fetches the last page's icon on a connection of its own, which closes by itself.
   await until(() => sidesAt(kept).length === 5, 'each look is still held, and nothing else is');
   // None ever gets an answer, so the press had a connection of its own.
-  for (const tab of tabs) assert.equal(await tab.run(press), true);
+  for (const tab of tabs) {
+    const answered = await tab.run(press).catch(async problem => {
+      // Chrome may tell of the request after the page does.
+      await tab.run('1').catch(() => {});
+      throw new Error(`${problem.message}; this page's last requests: ${tab.requests()}`, { cause: problem });
+    });
+    assert.equal(answered, true);
+  }
   assert.equal(new Set(pressed).size, 5);
 });
 

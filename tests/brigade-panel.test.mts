@@ -133,8 +133,8 @@ function dismissIn(snapshot: Snapshot, { cards, isDismissed }: Dismiss) {
   return { isDismissed };
 }
 
-/** An answer in the server's place, or none to leave the request to the stand-in. */
-type Answers = (path: string, body?: unknown) => { status?: number; body?: unknown } | undefined;
+/** An answer in the server's place, `'held'` for one that never comes, or none to leave the request to the stand-in. */
+type Answers = (path: string, body?: unknown) => { status?: number; body?: unknown } | 'held' | undefined;
 /** How a test opens the page, beside what the stand-in takes. */
 type PageOptions = Omit<Partial<Parameters<typeof openDocument>[0]>, 'script' | 'roots' | 'data'> & {
   host?: string; isSilent?: boolean; isText?: boolean; answers?: Answers; copied?: string[]; hash?: string; kept?: Map<string, string>; inBrowser?: Map<string, string>; trail?: Trail;
@@ -166,7 +166,10 @@ async function openPage(changes: Partial<Snapshot> = {}, { host = 'antigravity',
         assert.equal(app.addresses[0], '/', 'the code is out of the address before anything is sent');
         app.posts.push({ path, token: headers.Authorization, body: JSON.parse(body), keepalive: options.keepalive });
         if (path === '/call') assert.equal(options.signal.patience, 30_000);
-        const { status = 200, body: given } = answers!(path, JSON.parse(body)) ?? { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : await call(JSON.parse(body)) };
+        const answer = answers!(path, JSON.parse(body));
+        // As in a browser, only the request's own time limit ends one that is never answered.
+        if (answer === 'held') return new Promise((_, fail) => void (options.signal && window.setTimeout(() => fail(Object.assign(new Error('timed out'), { name: 'TimeoutError' })), options.signal.patience)));
+        const { status = 200, body: given } = answer ?? { body: path === '/sign-in' ? { token: 'the-token', lead: LEAD } : await call(JSON.parse(body)) };
         return { status, ok: status >= 200 && status < 300, json: async () => structuredClone(given), text: async () => given };
       },
     });
@@ -3482,16 +3485,17 @@ test("GRIM-869: where the lead's chat is on the page, its sentences and buttons 
 
 const APP_KEY = 'k'.repeat(43);
 /** What the service answers the app's sign-ins and its Sign out. */
-type AppServer = { isElsewhere: boolean; signOut: number; isGone: boolean; refusesKey: boolean; signIns: { key?: string; code?: string; take?: boolean }[] };
+type AppServer = { isElsewhere: boolean; signOut: number; isGone: boolean; isHeld: boolean; refusesKey: boolean; signIns: { key?: string; code?: string; take?: boolean }[] };
 /** The page on the kept port, which this browser's key signs in, as from the app's icon. */
 async function openApp(changes: Partial<Snapshot> = {}, { is = {}, inBrowser = new Map([['key', APP_KEY]]), hash = '', ...options }: PageOptions & { is?: Partial<AppServer> } = {}) {
-  const server: AppServer = { isElsewhere: false, signOut: 204, isGone: false, refusesKey: false, signIns: [], ...is };
+  const server: AppServer = { isElsewhere: false, signOut: 204, isGone: false, isHeld: false, refusesKey: false, signIns: [], ...is };
   const answers: Answers = (path, body) => {
     if (server.isGone) throw new TypeError('Failed to fetch');
     if (path === '/sign-out') return { status: server.signOut };
     if (path !== '/sign-in') return undefined;
     const asked = body as AppServer['signIns'][number];
     server.signIns.push(asked);
+    if (server.isHeld) return 'held';
     if (asked.key === undefined || server.refusesKey) return { status: 401 };
     return { body: server.isElsewhere && asked.take !== true ? { elsewhere: true } : { token: 'key-token', lead: '' } };
   };
@@ -3770,6 +3774,41 @@ test('S4.1 and S4.2: in a browser the page signs in, starts on the lead that ask
   root.querySelectorAll('.pick')[1].onclick({ detail: 1 });
   await settle();
   assert.equal(app.calls.at(-1).lead, OTHER);
+});
+
+// Holds brigade-panel C267.
+test('GRIM-895: a sign-in by a link that gets no answer ends after half a minute, says how to go on, and is not sent again', async () => {
+  const { app, seen, passed } = await openInBrowser({}, path => (path === '/sign-in' ? 'held' : undefined));
+  await passed(29_000);
+  assert.equal(seen(), 'Connecting to the Brigade service.');
+  await passed(2_000);
+  assert.match(seen(), ENDED);
+  await passed(60_000);
+  assert.deepEqual(app.posts.map(({ path }: { path: string }) => path), ['/sign-in'], 'its code works once');
+});
+
+// Holds brigade-panel C267.
+test('GRIM-895: a sign-in by a kept key that gets no answer is asked again after half a minute, and goes on when the service took the first', async () => {
+  const { server, seen, passed, press, inBrowser } = await openApp({}, { is: { isHeld: true } });
+  await passed(29_000);
+  assert.deepEqual(server.signIns.map(({ take }) => take), [false]);
+  // The service counts the page that never heard of its sign-in as another window.
+  Object.assign(server, { isHeld: false, isElsewhere: true });
+  await passed(10_000);
+  assert.equal(seen(), 'Brigade is open in another window.Use it here');
+  await press('Use it here');
+  await passed(1000);
+  assert.deepEqual(server.signIns.map(({ take }) => take), [false, false, true]);
+  assert.match(seen(), /^Which lead\?/);
+  assert.equal(inBrowser.get('key'), APP_KEY);
+});
+
+// Holds brigade-panel C193, brigade-panel C267.
+test('GRIM-895: where nothing at all is answered, a page with a kept key says so after its second sign-in, and makes no call in between', async () => {
+  const { app, seen, passed } = await openInBrowser({}, () => 'held', { isOnKeptPort: true, hash: '', inBrowser: new Map([['key', APP_KEY]]) });
+  await passed(65_000);
+  assert.match(seen(), /^The Brigade service does not answer\. The panel keeps trying\./);
+  assert.deepEqual(app.posts.map(({ path }: { path: string }) => path), ['/sign-in', '/sign-in', '/sign-in']);
 });
 
 // Holds brigade-panel C120.
