@@ -3889,6 +3889,28 @@ test("GRIM-897: a link's page says that it has ended once its Sign out is answer
 });
 
 // Holds brigade-panel C268.
+test("GRIM-897: a link's page does not take the end of the browser's sign-in, in another window, for its own", async () => {
+  const inBrowser = new Map([['key', APP_KEY]]);
+  const { seen, press, passed } = await openInBrowser({}, path => (path === '/sign-out' ? 'held' : undefined), { isOnKeptPort: true, inBrowser });
+  await press('Change');
+  await press('Sign out');
+  inBrowser.delete('key');
+  await passed(31_000);
+  assert.match(seen(), /^This page has ended\..*may still count/);
+});
+
+// Holds brigade-panel C268.
+test('GRIM-897: a lead picked once nothing answers any more still says that the Sign out was not confirmed', async () => {
+  const opened = await openApp({}, { is: { signOut: 500 } });
+  await opened.press('Sign out');
+  opened.server.isGone = true;
+  await pickFirst(opened);
+  await opened.passed(60_000);
+  assert.match(opened.seen(), /^The Brigade service does not answer\./);
+  assert.match(opened.seen(), UNCONFIRMED);
+});
+
+// Holds brigade-panel C268.
 test("GRIM-897: a link's page in a window of its own does not say that the app is signed out while the browser keeps a sign-in", async () => {
   const { seen, passed } = await openInBrowser({}, () => ({ status: 401 }), { isOnKeptPort: true, isInstalled: true, inBrowser: new Map([['key', APP_KEY]]) });
   await passed(3_000);

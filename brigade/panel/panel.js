@@ -2879,7 +2879,7 @@
     if (host.isElsewhere?.()) return whole(h('h2', { tabindex: '-1' }, 'Brigade is open in another window.'), button('Use it here', host.useHere, { key: 'here' }), unconfirmedLine());
     if (isOther) return whole(h('p', { class: 'any' }, OTHER_VERSION));
     if (!snap) {
-      if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'), (wayOut() ?? host.words.lost) && h('p', { class: 'soft any' }, wayOut() ?? host.words.lost));
+      if (isStale()) return whole(h('p', { class: 'soft any' }, refusal?.split('\n')[0] ?? 'The Brigade service does not answer. The panel keeps trying.'), (wayOut() ?? host.words.lost) && h('p', { class: 'soft any' }, wayOut() ?? host.words.lost), unconfirmedLine());
       return isAhead(askedAt + HALF_SECOND) ? [] : whole(h('p', { class: 'soft' }, 'Connecting to the Brigade service.'));
     }
     if (!snap.activeLead && !snap.leads?.length && !snap.otherChats?.length) {

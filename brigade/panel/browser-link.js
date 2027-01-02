@@ -128,8 +128,7 @@ function connectHost(page) {
     forget();
     const isDone = await Promise.race([sent, new Promise(done => setTimeout(() => done(!(isLate = true)), PATIENCE))]);
     if (isDone) await dropKey(key);
-    // An earlier one may have been confirmed meanwhile.
-    return isDone || (key !== undefined && keptKey() === undefined);
+    return isDone;
   }
 
   let signingIn;
