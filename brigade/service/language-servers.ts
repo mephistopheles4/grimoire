@@ -10,7 +10,7 @@ import { basename, dirname, extname, join, relative, resolve, sep } from 'node:p
 import { pathToFileURL } from 'node:url'
 import { isNamedInside } from './local-files.ts'
 import { NoAnswer, startClient } from './lsp.ts'
-import type { Client } from './lsp.ts'
+import type { Client, ClientOptions } from './lsp.ts'
 import type { JsonRpcModule } from './mcp-types.ts'
 import type { Settings } from './names.ts'
 import { hasNodeTypes, nodeTypesPlugin } from './node-types.ts'
@@ -217,7 +217,7 @@ const idOf = ({ folder, version, stamp }: Typescript) => [folder, version, stamp
 /** A project's own TypeScript as it is installed now. One that was tried in the middle of an install is another one after it. */
 const installOf = ({ root, worktree }: Project, own: Typescript) => [idOf(own), installsOf(modulesOf(root, worktree))].join('\0')
 
-export function openLanguageServers({ tools, settings, failed, rpc }: { tools: string; settings: Settings; failed: (what: string, problem: unknown) => void; rpc: JsonRpcModule }): LanguageServers {
+export function openLanguageServers({ tools, settings, failed, rpc, processes }: { tools: string; settings: Settings; failed: (what: string, problem: unknown) => void; rpc: JsonRpcModule; processes?: ClientOptions['processes'] }): LanguageServers {
   const servers = new Map<string, Server>()
   let uses = 0
   /** The projects' own TypeScripts that did not start, or ended before they answered. */
@@ -270,6 +270,7 @@ export function openLanguageServers({ tools, settings, failed, rpc }: { tools: s
         configuration: how.configuration,
         ended: gone,
         rpc,
+        processes,
       })
     } catch (problem) {
       // On Windows a file that is no program.

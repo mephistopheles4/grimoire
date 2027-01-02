@@ -11,6 +11,10 @@
 //
 // It also stands in for a project's own TypeScript 7, whose program is the server.
 //
+// It runs as a program of its own (`serve`), or in the test's own process (`serversHere`), through the interface that
+// `startClient` of ./lsp.ts takes. Only the program can do these: it runs a Python and a program that hangs,
+// loads ./local-files-first.ts, and can be one that the system can't start.
+//
 // Once it is told in one notice that a source file went and another came, as after a move by hand,
 // TypeScript 6's rename leaves out the files whose nearest `tsconfig.json` is not the one at its root (spec 0025, S2, which Git keeps).
 //
@@ -33,17 +37,23 @@
 //   //also-bad      the line's problems are there twice, the second time with another message
 //   //meanwhile <json>  files with their texts, by full path, that another program writes while the server looks for fixes or for what a move changes
 //   SLOW            the problems of that text are answered once a file `go` lies in the tools folder
-//   HANG            the server has started a program that hangs, as a hung tsserver does: it outlives its channel
+//   HANG            only as a program: the server has started a program that hangs, as a hung tsserver does: it outlives its channel
 //   CRASH           the server ends when it is asked for diagnostics, with that line as its error text
 //   GARBLE          asked for diagnostics, the server writes a message with no length first, and goes on
 //   ASKS            once the file is open, the server asks its client to make an edit, and logs the answer whole
 
 import child, { execFileSync, spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { types } from 'node:util';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { Readable } from 'node:stream';
+import { PROCESSES } from './processes.ts';
+import type { Processes } from './processes.ts';
 import { until, untilEnded } from './wait.mts';
 
 const LOG = 'servers.log';
@@ -92,9 +102,10 @@ class Starter { static int Main(string[] given) {
 
 /**
  * Puts a TypeScript of some version into a project's `node_modules`. The file `ran` is there once any
- * of its code has run. A `broken` one ends as it starts. `scratch` is a folder that the tests of one file share.
+ * of its code has run. A `broken` one ends as it starts, so it is for a server that is a program. `scratch` is a folder that the tests of one file share.
+ * Version 7 is a program that the system can run only when it `isProgram`. Else `serversHere` alone can, and `ran` shows no other start of it.
  */
-export function plantTypescript(modules: string, version: string, { ran, scratch, broken = false }: { ran: string; scratch: string; broken?: boolean }) {
+export function plantTypescript(modules: string, version: string, { ran, scratch, broken = false, isProgram = false }: { ran: string; scratch: string; broken?: boolean; isProgram?: boolean }) {
   const file = (path: string, text: string) => {
     mkdirSync(dirname(join(modules, path)), { recursive: true });
     writeFileSync(join(modules, path), text);
@@ -105,6 +116,7 @@ export function plantTypescript(modules: string, version: string, { ran, scratch
   // As npm upgrades it: Windows lets the folder of a program that runs be moved, and not be changed.
   if (existsSync(join(modules, own))) renameSync(join(modules, own), join(mkdtempSync(join(scratch, 'old-')), 'package'));
   file(join(own, 'package.json'), JSON.stringify({ version }));
+  if (!isProgram) return file(PROGRAM, JSON.stringify({ ran, version }));
   const script = join(modules, dirname(PROGRAM), 'fake.mjs');
   file(join(dirname(PROGRAM), 'fake.mjs'), broken ? 'process.exit(3);\n' : `import(${JSON.stringify(import.meta.url)}).then(fake => fake.serve('typescript', ${JSON.stringify(version)}));\n`);
   if (!WINDOWS) {
@@ -130,9 +142,100 @@ type Declared = Spot & { name: string; kind: Kind; whole: Span };
 type Asked = { textDocument: { uri: string }; position: Position };
 /** One action of a `//fix` or an `//all`: `actionsOf` says what each field does. */
 type Fix = { title: string; put?: string; top?: string[]; at?: Record<string, string>; later?: boolean | 'no'; makes?: string; only?: string; command?: boolean | 'empty' };
+
+/** What a server has of its process, or of the one it stands in for. */
+type Io = {
+  pid: number;
+  cwd: string;
+  args: readonly string[];
+  input: Readable;
+  write: (text: string) => void;
+  error: (text: string) => void;
+  exit: (code: number) => void;
+  /** Whether it has ended. Code of one in the test's process can still run then, and does nothing more. */
+  isOver: () => boolean;
+  /** What only a program of its own has: see the top of this file. */
+  program?: { keepsLocal: boolean; python: (program: string, args: string[], cwd: string) => string; hangs: () => number };
+};
+
 /** Runs the fake server on this process's standard input and output. `native` is the version of a TypeScript that is itself the server. */
-export function serve(language: string, native?: string) {
-  const log = (line: object) => appendFileSync(LOG, `${JSON.stringify({ language, pid: process.pid, ...line })}\n`);
+export const serve = (language: string, native?: string) =>
+  server(language, native, {
+    pid: process.pid, cwd: process.cwd(), args: process.argv.slice(2), input: process.stdin,
+    write: text => void process.stdout.write(text), error: text => void writeSync(2, text), exit: code => process.exit(code), isOver: () => false,
+    program: {
+      keepsLocal: types.isProxy(existsSync),
+      // Looked up at each call: ./python-answer.ts puts its own in its place.
+      python: (program, args, cwd) => child.execFileSync(program, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 }),
+      hangs: () => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true }).pid!,
+    },
+  });
+
+/** Over every id a system gives a program, so that no check or kill by id can meet a real one. */
+const FIRST_PID = 2 ** 30;
+
+export type ServersHere = {
+  /** What the service takes as its `processes`. */
+  processes: Processes;
+  /** Whether the server with this id still runs. */
+  runs: (pid: number) => boolean;
+  /** Waits until every server has ended. A test calls it once its service is closed. */
+  ended: () => Promise<unknown>;
+};
+
+/**
+ * The fake servers in the test's own process, one for each program the service would start. It knows a server that
+ * `installFakes` or `plantTypescript` wrote by its file. Any other file that Node is given ends at once. Ending a group ends nothing
+ * here, as on Windows, so a server that is not killed itself is left and `ended` fails.
+ */
+export function serversHere(): ServersHere {
+  const running = new Set<number>();
+  let last = FIRST_PID;
+
+  /** The server that a command names, and the arguments that it sees. */
+  function serverOf(program: string, args: readonly string[]): { language?: string; native?: string; args: readonly string[] } {
+    if (program !== process.execPath) {
+      const { ran, version } = JSON.parse(readFileSync(program, 'utf8'));
+      writeFileSync(ran, '');
+      return { language: 'typescript', native: version, args };
+    }
+    const [entry, ...own] = args[0] === '--import' ? args.slice(2) : args;
+    return { language: /\bfake\.serve\("(\w+)"\)/.exec(readFileSync(entry, 'utf8'))?.[1], args: own };
+  }
+
+  function open(program: string, given: readonly string[], { cwd }: { cwd: string }) {
+    const pid = ++last;
+    const [stdin, stdout, stderr] = [new PassThrough(), new PassThrough(), new PassThrough()];
+    const end = (code: number | null, by: NodeJS.Signals | null) => {
+      if (!running.delete(pid)) return false;
+      stdout.end();
+      stderr.end();
+      stdin.destroy();
+      setImmediate(() => one.emit('close', code, by));
+      return true;
+    };
+    const one = Object.assign(new EventEmitter(), { pid, stdin, stdout, stderr, kill: (by: NodeJS.Signals) => end(null, by) });
+    running.add(pid);
+    const isOver = () => !running.has(pid);
+    // A program does nothing in the turn of the loop that starts it.
+    setImmediate(() => {
+      if (isOver()) return;
+      const { language, native, args } = serverOf(program, given);
+      if (!language) return end(1, null);
+      server(language, native, { pid, cwd, args, input: stdin, isOver, write: text => isOver() || stdout.write(text), error: text => isOver() || stderr.write(text), exit: code => end(code, null) });
+    });
+    return one as unknown as ChildProcessWithoutNullStreams;
+  }
+
+  return {
+    processes: { ...PROCESSES, open, endGroup: () => {} },
+    runs: pid => running.has(pid),
+    ended: () => until(() => running.size === 0, 'the language servers have ended'),
+  };
+}
+
+function server(language: string, native: string | undefined, io: Io) {
+  const log = (line: object) => io.isOver() || appendFileSync(join(io.cwd, LOG), `${JSON.stringify({ language, pid: io.pid, ...line })}\n`);
   const open = new Map<string, string>();
   let root: string;
   let id = 0;
@@ -149,7 +252,7 @@ export function serve(language: string, native?: string) {
 
   const write = (message: object) => {
     const body = JSON.stringify({ jsonrpc: '2.0', ...message });
-    process.stdout.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+    io.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
   };
   /** The answer's result, or with `whole` the answer itself, error and all. */
   const ask = (method: string, params: any, whole = false) => new Promise<any>(done => (asked.set(++id, (answer: any) => done(whole ? answer : answer.result)), write({ id, method, params })));
@@ -193,11 +296,11 @@ export function serve(language: string, native?: string) {
   const SEVERITY = { BAD: 1, WORSE: 1, LONG: 2, HINT: 4 };
   const problems = (uri: string, word = /\b(?:BAD|LONG|HINT)\b/g) =>
     linesOf(open.get(uri)!).flatMap((line: string, at) => {
-      if (line.includes('HANG')) log({ hung: spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true }).pid, at: Date.now() });
-      if (line.includes('GARBLE')) process.stdout.write('Garbled: yes\r\n\r\n');
+      if (line.includes('HANG')) log({ hung: io.program!.hangs(), at: Date.now() });
+      if (line.includes('GARBLE')) io.write('Garbled: yes\r\n\r\n');
       if (line.includes('CRASH')) {
-        writeSync(2, line);
-        process.exit(3);
+        io.error(line);
+        io.exit(3);
       }
       const needed = word.source.includes('BAD') ? [...line.matchAll(/(?<=\/\/needs )\w+/g)].filter(([name]) => named(name).length === 0) : [];
       const message = /\/\/says (.+?)\r?$/.exec(line)?.[1] ?? 'This is\nBAD.';
@@ -209,7 +312,7 @@ export function serve(language: string, native?: string) {
       });
     });
   const released = async (uri: string) => {
-    const isHeld = () => open.get(uri)?.includes('SLOW') && !existsSync('go');
+    const isHeld = () => !io.isOver() && open.get(uri)?.includes('SLOW') && !existsSync(join(io.cwd, 'go'));
     if (!isHeld()) return;
     log({ held: uri });
     await until(() => !isHeld(), 'the test lets the answer go');
@@ -219,11 +322,16 @@ export function serve(language: string, native?: string) {
     root = fileURLToPath(rootUri);
     client = capabilities.textDocument;
     ofWorkspace = capabilities.workspace;
-    log({ cwd: process.cwd(), root, given, native, args: process.argv.slice(2), keepsLocal: types.isProxy(existsSync) });
+    log({ cwd: io.cwd, root, given, native, args: io.args, keepsLocal: io.program?.keepsLocal });
     if (language !== 'typescript' || native) return;
     const own = given?.tsserver?.path;
     const tsserver = own && existsSync(own) ? own : join(root, 'node_modules/typescript/lib/tsserver.js');
-    const load = createRequire(import.meta.url);
+    const require = createRequire(import.meta.url);
+    // Node runs a required file once in a process, and each server must run it.
+    const load = (file: string) => {
+      delete require.cache[require.resolve(file)];
+      require(file);
+    };
     load(tsserver);
     const settings = join(root, 'tsconfig.json');
     for (const { name } of (existsSync(settings) && JSON.parse(readFileSync(settings, 'utf8')).compilerOptions?.plugins) || []) {
@@ -240,17 +348,18 @@ export function serve(language: string, native?: string) {
     }
     if (language !== 'python') return;
     const [settings] = await ask('workspace/configuration', { items: [{ section: 'python' }] });
+    if (!io.program) return;
+    const python = (...args: string[]) => io.program!.python(settings?.pythonPath ?? 'python', args, root);
     let packages = null;
     try {
       // The question is pyright 1.1.414's own (GRIM-104).
-      const code = 'import sys, json; json.dump(dict(path=orig_sys_path, prefix=sys.prefix), sys.stdout)';
-      packages = JSON.parse(child.execFileSync(settings?.pythonPath ?? 'python', ['-c', code], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+      packages = JSON.parse(python('-c', 'import sys, json; json.dump(dict(path=orig_sys_path, prefix=sys.prefix), sys.stdout)'));
     } catch {
       // No such program, as pyright takes it.
     }
     log({ interpreter: settings?.pythonPath ?? null, packages });
     try {
-      execFileSync(settings?.pythonPath ?? 'python', ['run.cjs'], { cwd: root, stdio: 'ignore', timeout: 60_000 });
+      python('run.cjs');
     } catch {
       // No such program, as pyright takes it.
     }
@@ -472,8 +581,8 @@ export function serve(language: string, native?: string) {
     }
   }
 
-  process.stdin.on('end', () => process.exit(0));
-  process.stdin.on('data', chunk => {
+  io.input.on('end', () => io.exit(0));
+  io.input.on('data', chunk => {
     rest = Buffer.concat([rest, chunk]);
     for (;;) {
       const at = rest.indexOf('\r\n\r\n');

@@ -160,7 +160,7 @@ export async function endRecorded(recorded: Running): Promise<boolean> {
 
 /** What the service does to a program it keeps running, and asks the system about one. A test gives its own, in the same process. */
 export type Processes = {
-  /** Starts a member's agent. Off Windows it leads a process group of its own, which `killTree` and `endGroup` end. */
+  /** Starts a member's agent or a language server. Off Windows it leads a process group of its own, which `killTree` and `endGroup` end. */
   open(program: string, args: readonly string[], options: { cwd: string; env: NodeJS.ProcessEnv }): ChildProcessWithoutNullStreams
   isGone: typeof isGone
   isEnded: typeof isEnded
