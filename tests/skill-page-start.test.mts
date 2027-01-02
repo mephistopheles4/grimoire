@@ -47,11 +47,11 @@ const resultOf = (opening: Opening, more = {}, mark = '') =>
  * A card that an app has just drawn. `answers` gives the answer to each kind of call, and a test may change it; a first call gets the page,
  * a poll is held, and any other call is taken. `result` is what the app says of the opening, if anything.
  */
-async function openCard({ isClaude = false, opening = 'data', result, answers = {}, page = {}, context = {} }: { isClaude?: boolean; opening?: Opening; result?: object; answers?: Answers; page?: object; context?: object } = {}) {
+async function openCard({ isClaude = false, opening = 'data', result, answers = {}, page = {}, context = {}, isText = false }: { isClaude?: boolean; opening?: Opening; result?: object; answers?: Answers; page?: object; context?: object; /** The answers to the page's calls come as text alone. */ isText?: boolean } = {}) {
   const drawn: unknown[] = [];
   const given = { skill: 'groundtrack', pageId: ID, title: 'A page', kind: 'groundtrack', data: { title: 'New' }, rev: 1, view: 'view-1', ...(isClaude ? { quiet: true, key: 'key-1' } : {}), ...page };
   const opened = await openDocument({
-    script, roots: ['skill-mount', 'sp-opening', 'skill-tpl-groundtrack'], data: {},
+    script, roots: ['skill-mount', 'sp-opening', 'skill-tpl-groundtrack'], data: {}, isText,
     context: { ...(isClaude ? { toolInfo: { id: CARD, tool: { name: 'skill_page_open', inputSchema: { type: 'object' } } } } : {}), ...context },
     around: window => {
       Object.assign(window, { __skillMounts: { groundtrack: (data: unknown) => void drawn.push(structuredClone(data)) }, __skillPageHost: { getState: () => ({}), onReload() {}, onHydrateState() {} } });
@@ -85,9 +85,13 @@ async function openCard({ isClaude = false, opening = 'data', result, answers = 
 for (const isClaude of [false, true]) {
   // Holds page-link C30, page-link C34, page-link C36.
   test(`${isClaude ? 'in a Claude chat a card starts from the opening\'s data, its text or its own id alone, and calls no more by itself' : 'in the app a card starts from the opening\'s data or its text, and asks for its commands'}, and it draws what the service holds`, async () => {
-    for (const opening of isClaude ? OPENINGS : (['data', 'text'] as const)) {
-      const card = await openCard({ isClaude, opening });
-      if (opening === 'never') await card.passed(1_000);
+    for (const opening of isClaude ? OPENINGS : (['data', 'text'] as const)) for (const isText of [false, true]) {
+      const card = await openCard({ isClaude, opening, isText });
+      if (opening === 'never') {
+        await card.passed(999);
+        assert.deepEqual(card.ops(), [], 'the opening may still say that the page is in the browser');
+        await card.passed(1);
+      }
       const [first] = card.calls();
       assert.deepEqual(first, { op: 'init', ...(opening === 'never' ? {} : { pageId: ID }), ...(isClaude ? { card: CARD, quiet: true } : {}) }, opening);
       assert.deepEqual(card.drawn, [{ title: 'New' }], `${opening}: the opening's own data may be old`);
@@ -330,6 +334,7 @@ test('in a Claude chat the contract pauses when neither the person nor the agent
 test('in a Claude chat the contract stops its held calls for good at one that was refused or not answered, and at two slow ones in a row', async () => {
   const isStopped = async (card: Awaited<ReturnType<typeof openLed>>, what: string) => {
     const { length } = card.held();
+    assert.equal(card.status(), 'Ready', what);
     await card.touch();
     await card.passed(60_000);
     assert.deepEqual([card.status(), card.held().length], ['Ready', length], what);
@@ -337,6 +342,11 @@ test('in a Claude chat the contract stops its held calls for good at one that wa
   const refused = await openLed();
   await refused.answer(10, BY_APP);
   await isStopped(refused, 'refused');
+
+  // The service says so when another card, or the browser, has the page's calls.
+  const over = await openLed();
+  await over.answer(0, { isOver: true, commands: undefined, heldMs: undefined });
+  await isStopped(over, 'over');
 
   const silent = await openLed();
   await silent.passed(44_999);

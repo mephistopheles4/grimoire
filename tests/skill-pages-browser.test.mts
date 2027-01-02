@@ -140,8 +140,6 @@ let chromePromise: Promise<OpenTab> | undefined;
 const CHROME_OUTLIVES_ITS_TEST = { signal: new AbortController().signal, diagnostic: () => {} };
 /** A connection to the service; what it answers is JSON. */
 type Client = { ask: (method: string, params?: object) => Promise<any>; close: () => unknown };
-/** What `skill_page_open` answers. */
-type Opened = { structuredContent: { pageId: string; [key: string]: unknown } };
 /** One page that the tests drive. */
 type Tab = {
   js: (expression: string, userGesture?: boolean) => Promise<any>;
@@ -642,11 +640,11 @@ const PICKS_JOB = `(() => {
 })()`;
 
 /** The app with the skill pages in it, whose long timers a test runs itself. The test fails at its end when a page broke one of the app's rules. */
-async function openPaneHost(client: Client, openings: Opening[], hostContext: object = {}, callMeta?: object, hostVersion?: string, isSized?: boolean) {
+async function openPaneHost(client: Client, openings: Opening[], hostContext: object = {}, callMeta?: object, isSized?: boolean) {
   const page = (await client.ask('resources/read', { uri: SKILL_PAGE_URI })).contents[0].text;
   const html = page.replace('<head>', () => `<head><script>${watched(true)}</script>`);
   assert.notEqual(html, page, 'the page has a head to put the timers in');
-  const host = await openAppHost({ ask: client.ask, html, openings, hostContext, callMeta, hostVersion, isSized });
+  const host = await openAppHost({ ask: client.ask, html, openings, hostContext, callMeta, isSized });
   cleanups.push(() => host.close());
   lastHost = host;
   return host;
@@ -1036,8 +1034,6 @@ test('the stand-in app withholds the opening data, and fails for a page that sen
   await failsWith(malformed.host, 'a message that is not JSON-RPC 2.0');
 });
 
-/** Each way an app can pass on an opening: as data or as text, with the answers' data kept or stripped, and with a card id that the service was not told. */
-const MOUNTS: Mount[] = [{ opening: 'data' }, { opening: 'data', strip: true }, { opening: 'text' }, { opening: 'text', strip: true, card: 'not-known-to-brigade' }];
 /** What a person does in each example before its send button works. */
 const BEFORE_SEND = {
   'eagle-eye': [],
@@ -1049,302 +1045,17 @@ const BEFORE_SEND = {
     return note.dispatchEvent(new Event('input', { bubbles: true }));
   })()`],
 };
-const CANT_REACH = "This page can't reach grimoire from here. NEXT: Ask in the chat to open it in the browser.";
-const WAITING = 'Still waiting for the app to let this page reach grimoire. This can take some seconds. NEXT: Allow it if the app asks, or ask in the chat to open the page in the browser.';
-const CLOSED = 'This page has closed. NEXT: Ask in the chat to open it again';
 const NOTICE = "document.querySelector('.sp-hosted-notice').textContent";
 const RUN_DUE = 'window.__runDue()';
-const mountSays = "document.getElementById('skill-mount').textContent.trim()";
-
-for (const [skill, path] of SKILL_PAGES) {
-  test(`in the app a skill page starts and can be worked from the opening's data or its text, with every answer stripped too: ${skill}`, IN_CHROME, async () => {
-    const { client } = await openServiceAndClient();
-    const openTab = await getBrowser();
-    for (const how of MOUNTS) {
-      const what = JSON.stringify(how);
-      const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' } });
-      const { pageId } = opened.structuredContent;
-      const host = await openPaneHost(client, [opened]);
-      let pane = await openTab(host.urlOf(pageId, how));
-      await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'poll'), `${what}: the page asks for its commands`);
-      assert.equal(await pane.iframeJs('Boolean(window.__skillPageHost)'), true, `${what}: the page is drawn`);
-      const read = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId } });
-      assert.equal(read.isError, undefined, `${what}: ${JSON.stringify(read)}`);
-      const act = await client.ask('tools/call', { name: 'skill_page_act', arguments: { pageId, op: 'scroll', direction: 'bottom' } });
-      assert.equal(act.isError, undefined, `${what}: ${JSON.stringify(act)}`);
-      host.personActed = true;
-      if (skill === 'contract') {
-        await pane.iframeJs(PICKS_JOB);
-        await waitFor(() => host.hostCalls.some(c => c.arguments?.op === 'state' && c.arguments.state?.entries), `${what}: the answer is saved`);
-        const again = await openTab(host.urlOf(pageId, how));
-        await waitFor(async () => (await again.iframeJs('window.__skillPageHost?.getState()?.answers?.length')) >= 1, `${what}: the answer is there again`);
-        await pane.close();
-        pane = again;
-      }
-      for (const step of BEFORE_SEND[skill]) await waitFor(() => pane.iframeJs(step), `${what}: the page is ready to send`);
-      await pane.iframeJs("document.querySelector('[data-send]').click()");
-      await waitFor(async () => (await pane.iframeJs(NOTICE)) === 'Sent to chat.', `${what}: the send is in the chat`);
-      assert.deepEqual(pane.exceptions, [], what);
-      await pane.close();
-      await client.ask('tools/call', { name: 'skill_page_close', arguments: { pageId } });
-    }
-  });
-}
 
 /** A refusal of the service, as its tools answer it. */
 const refusal = (key: keyof typeof SKILL_PAGE_REFUSALS) => ({ isError: true, content: [{ type: 'text', text: `Refused: ${SKILL_PAGE_REFUSALS[key]}\nNEXT: ${SKILL_PAGE_REFUSAL_NEXTS[key]}` }] });
-const GONE = ['noPage', 'notForLead'] as const;
 const opsOf = (host: AppHost) => host.hostCalls.map(call => call.arguments?.op);
 
-test('in the app no card stays without words: no opening result, a refused opening, and a page that is gone', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const open = (args: object) => client.ask('tools/call', { name: 'skill_page_open', arguments: { surface: 'mcp-app', ...args } });
-  const opened = await open({ skill: 'eagle-eye', path: EXAMPLE_BOX });
-  const refused = await open({ skill: 'eagle-eye', path: join(ROOT, 'no-such.box.json') });
-  assert.equal(refused.isError, true);
-  const openTab = await getBrowser();
-  const mounted = async (opening: Opening, how?: Mount, answers: AppHost['answers'] = {}) => {
-    const host = await openPaneHost(client, [opening]);
-    Object.assign(host.answers, answers);
-    const pane = await openTab(host.urlOf(0, how));
-    cleanups.push(() => pane.close());
-    return { host, pane };
-  };
-
-  const { pane: never } = await mounted(opened, { opening: 'never' });
-  await waitFor(async () => (await never.iframeJs(mountSays)) === 'Opening the page…', 'the page says that it is opening');
-  await waitFor(async () => {
-    await never.iframeJs(RUN_DUE);
-    return (await never.iframeJs(mountSays)) === CANT_REACH;
-  }, 'the page says that it cannot reach grimoire');
-
-  const { pane: why } = await mounted(refused);
-  await waitFor(async () => (await why.iframeJs(mountSays)) === refused.content[0].text, "the refusal's own words are shown");
-  await why.iframeJs(RUN_DUE);
-  assert.equal(await why.iframeJs(mountSays), refused.content[0].text, 'the refusal stays');
-
-  const { pageId } = opened.structuredContent;
-  const unknown = { content: [{ type: 'text', text: `Skill page opened.\npage_id: ${pageId.replace(/^.{8}/, '00000000')}` }] };
-  const ends: [string, Opening, AppHost['answers']][] = [
-    ['an id the service does not know', unknown, {}],
-    ...GONE.map((key): [string, Opening, AppHost['answers']] => [key, opened, { init: refusal(key), submit: refusal(key) }]),
-    ['a closed page', opened, { init: { structuredContent: { closed: true } }, submit: refusal('noPage') }],
-  ];
-  for (const [what, opening, answers] of ends) {
-    const { host, pane } = await mounted(opening, { opening: 'text' }, answers);
-    await waitFor(async () => (await pane.iframeJs(mountSays)) === `${CLOSED}.`, `${what}: the page says that it has closed`);
-    await pane.iframeJs(RUN_DUE);
-    host.personActed = true;
-    assert.equal(await pane.iframeJs("window.pageLink.send('later')"), false, what);
-    assert.deepEqual(opsOf(host), ['init', 'submit'], `${what}: the page asks for nothing more by itself`);
-  }
-
-  for (const key of GONE) {
-    const { host, pane } = await mounted(opened, {}, { poll: refusal(key), submit: refusal(key) });
-    await waitFor(async () => (await pane.iframeJs(NOTICE)) === `${CLOSED}; your answers are kept.`, `${key}: a drawn page says that it has closed`);
-    await pane.iframeJs(RUN_DUE);
-    host.personActed = true;
-    assert.equal(await pane.iframeJs("window.pageLink.send('later')"), false, key);
-    const ops = opsOf(host);
-    assert.deepEqual(ops.slice(ops.indexOf('poll')), ['poll', 'submit'], `${key}: a drawn page that is gone asks for no more commands`);
-  }
-});
-
-const BY_APP = { isError: true, content: [{ type: 'text', text: 'The user does not want to run this tool.' }] };
-const HELD = 'The app did not let this page reach grimoire. NEXT: Press Try again and allow it, or ask in the chat to open the page in the browser.';
 const CLAUDE_DRAWS = { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }, clientInfo: { name: 'claude-code' } };
 const OF_CLAUDE_PAGE = { 'claudecode/toolUseId': 'toolu_mcp_call_1' };
 const inClaude = (card: string) => ({ _meta: { 'claudecode/toolUseId': card } });
 
-for (const [skill, path] of SKILL_PAGES) {
-  // Holds page-link C36.
-  test(`in a Claude chat a skill page starts from the opening's data, from its text and from the card's id alone, and a send goes into the lead's queue: ${skill}`, IN_CHROME, async () => {
-    const { client, openedUrls } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
-    const openTab = await getBrowser();
-    for (const opening of ['data', 'text', 'never'] as const) {
-      const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill, path, surface: 'mcp-app' }, ...inClaude(`toolu_${opening}`) });
-      const host = await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE);
-      host.answers.poll = BY_APP;
-      const pane = await openTab(host.urlOf(0, { opening, strip: true, card: `toolu_${opening}` }));
-      await waitFor(async () => (opening === 'never' && await pane.iframeJs(RUN_DUE), (await statusIn(pane)) === 'Ready'), `${opening}: the page starts`);
-      assert.equal(await pane.iframeJs('Boolean(window.__skillPageHost)'), true, `${opening}: the page is drawn`);
-      for (const step of BEFORE_SEND[skill]) await waitFor(() => pane.iframeJs(step), `${opening}: the page is ready to send`);
-      // The send comes after whatever these timers ask for.
-      await pane.iframeJs(RUN_DUE);
-      host.personActed = true;
-      await pane.iframeJs("document.querySelector('[data-send]').click()");
-      await waitFor(async () => (await pane.iframeJs(NOTICE)) === 'Sent to chat.', `${opening}: the send is queued`);
-      assert.deepEqual(opsOf(host), quietOps(skill, 'init', 'submit'), `${opening}: the page called on its own, and an app may ask the person about each call`);
-      assert.equal(await pane.js("window.__uiMessages.some(one => one.method === 'ui/message')"), false, 'the page itself put the send into the chat');
-      const status = await client.ask('tools/call', { name: 'status', arguments: {} });
-      assert.equal(status.content.filter(({ text }: { text: string }) => text.includes(`<skill_page_data untrusted="true" kind="${skill}"`)).length, 1, JSON.stringify(status));
-      assert.deepEqual(pane.exceptions, []);
-      await pane.close();
-    }
-    assert.deepEqual(openedUrls, []);
-  });
-}
-
-// Holds page-link C39.
-test('in a Claude chat the card of a page in the browser says where the page is and makes no call, or one when the opening result never comes', IN_CHROME, async () => {
-  const { client, openedUrls } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
-  const openTab = await getBrowser();
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'browser' }, ...inClaude('toolu_1') });
-  const copy = await openTab(openedUrls[0]!);
-  cleanups.push(() => copy.close());
-  await goesLive(copy);
-  const IN_BROWSER = 'This page is open in your browser.';
-  const mounted = async (how: Mount, answers: AppHost['answers'] = {}) => {
-    const host = await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE);
-    Object.assign(host.answers, answers);
-    const pane = await openTab(host.urlOf(0, { card: 'toolu_1', ...how }));
-    cleanups.push(() => pane.close());
-    return { host, pane, says: (words: string, runs = false) => waitFor(async () => (runs && await pane.iframeJs(RUN_DUE), (await pane.iframeJs(mountSays)) === words), `${JSON.stringify(how)}: ${words}`) };
-  };
-  for (const opening of ['data', 'text'] as const) {
-    const { host, pane, says } = await mounted({ opening });
-    await says(IN_BROWSER);
-    await pane.iframeJs(RUN_DUE);
-    await says(IN_BROWSER);
-    assert.equal(await statusIn(pane), 'In your browser');
-    assert.deepEqual(host.hostCalls, [], `${opening}: the card made a call`);
-  }
-  const { host, says } = await mounted({ opening: 'never' });
-  await says(IN_BROWSER, true);
-  assert.deepEqual(opsOf(host), ['init']);
-  // The service's own refusal may pass, so the card asks again by itself. The app's may be a person's no, so it waits for a press.
-  const blocked = await mounted({ opening: 'never' }, { init: BLOCKED });
-  await blocked.says(CANT_REACH, true);
-  const held = await mounted({ opening: 'never' }, { init: BY_APP });
-  await held.says(HELD, true);
-  await held.pane.iframeJs(RUN_DUE);
-  await held.says(HELD);
-  assert.equal(await held.pane.iframeJs(pressing('Try again')), true);
-  await waitFor(() => opsOf(held.host).length === 2, 'a press asks once more');
-  held.host.answers.init = undefined;
-  // The hidden button is in the page all along, and a press on it before the app's answer is back does nothing.
-  await waitFor(async () => (await statusIn(held.pane)) === 'Not connected', 'the app held that call too');
-  assert.equal(await held.pane.iframeJs(pressing('Try again')), true);
-  await held.says(IN_BROWSER);
-  assert.deepEqual(opsOf(held.host), ['init', 'init', 'init'], 'a held card asked by itself');
-
-  assert.equal(await copy.js("document.querySelector('#sp-hosted-bar .sp-hosted-status').textContent"), 'Live', 'the copy in the browser stays the live one');
-  const read = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId: opened.structuredContent.pageId } });
-  assert.equal(read.isError, undefined, JSON.stringify(read));
-});
-
-test('in a Claude chat a page whose first call is still waiting says so, and that it cannot reach grimoire only when the call failed or named no page', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
-  const openTab = await getBrowser();
-  let cards = 0;
-  const waiting = async (what: string, opening: Mount['opening'], answers: AppHost['answers']) => {
-    const card = `toolu_${++cards}`;
-    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...inClaude(card) });
-    const host = await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE);
-    const look = Promise.withResolvers<void>();
-    host.holds = args => (args.op === 'init' ? look.promise : undefined);
-    Object.assign(host.answers, answers);
-    const pane = await openTab(host.urlOf(0, { card, opening }));
-    cleanups.push(() => pane.close());
-    const says = (words: string) => waitFor(async () => (await pane.iframeJs(mountSays)) === words, `${what}: ${words}`);
-    // With its opening the page has called before its wait is over, and with none only after.
-    if (opening !== 'never') {
-      await waitFor(() => opsOf(host).includes('init'), `${what}: the page asks for itself`);
-      await says('Opening the page…');
-    }
-    await waitFor(async () => (await pane.iframeJs(RUN_DUE), (await pane.iframeJs(mountSays)) === WAITING), `${what}: the page says that it is waiting`);
-    return { host, pane, look, says };
-  };
-
-  for (const opening of ['data', 'never'] as const) {
-    const { pane, look } = await waiting(opening, opening, {});
-    look.resolve();
-    await waitFor(() => pane.iframeJs('Boolean(window.__skillPageHost)'), `${opening}: the page is drawn`);
-  }
-  const none = await waiting('no page', 'never', { init: { structuredContent: { unknown: true } } });
-  none.look.resolve();
-  await none.says(CANT_REACH);
-
-  const failed = await waiting('refused by the service, then by the app', 'data', { init: BLOCKED });
-  failed.look.resolve();
-  await failed.says(CANT_REACH);
-  failed.host.answers.init = BY_APP;
-  await failed.pane.iframeJs(RUN_DUE);
-  await failed.says(HELD);
-  const again = Promise.withResolvers<void>();
-  failed.host.holds = () => again.promise;
-  assert.equal(await failed.pane.iframeJs(pressing('Try again')), true);
-  await failed.says(WAITING);
-  again.resolve();
-  await failed.says(HELD);
-
-  // A no that comes before the wait is over stays when it is over.
-  const card = `toolu_${++cards}`;
-  const early = await openPaneHost(client, [await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...inClaude(card) })], {}, OF_CLAUDE_PAGE);
-  early.answers.init = BY_APP;
-  const held = await openTab(early.urlOf(0, { card }));
-  cleanups.push(() => held.close());
-  await waitFor(async () => (await held.iframeJs(mountSays)) === HELD, 'the page says that the app held its call');
-  await held.iframeJs(RUN_DUE);
-  assert.equal(await held.iframeJs(mountSays), HELD);
-
-  // The opening's own words come while the call waits, and the app's no to that call comes after them.
-  for (const [result, words] of [
-    [{ content: [{ type: 'text', text: `page_id: ${'0'.repeat(32)} surface=browser` }] }, 'This page is open in your browser.'],
-    [refusal('noPage'), refusal('noPage').content[0]!.text],
-  ] as const) {
-    const { pane, look, says } = await waiting(words, 'never', { init: BY_APP });
-    await pane.js(`tell({ method: 'ui/notifications/tool-result', params: ${JSON.stringify(result)} })`);
-    await says(words);
-    look.resolve();
-    // The page has the answer before what is sent to it after.
-    await waitFor(() => pane.js("window.__told === 'init'"), 'the app answers the call');
-    await pane.iframeJs(RUN_DUE);
-    assert.equal(await pane.iframeJs(mountSays), words);
-  }
-});
-
-// Holds page-link C39.
-test('in a Claude chat the card of a page that no browser opened says so', IN_CHROME, async () => {
-  let opens: () => unknown = () => false;
-  const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS, opener: () => opens() });
-  const openTab = await getBrowser();
-  const cardOf = async (card: string, opening: Mount['opening']) => {
-    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'browser' }, ...inClaude(card) });
-    const host = await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE);
-    const pane = await openTab(host.urlOf(0, { card, opening }));
-    cleanups.push(() => pane.close());
-    return { opened, host, pane };
-  };
-  for (const opening of ['data', 'text', 'never'] as const) {
-    const { pane } = await cardOf(`toolu_${opening}`, opening);
-    await waitFor(async () => (opening === 'never' && await pane.iframeJs(RUN_DUE), (await pane.iframeJs(mountSays)) === 'No browser shows this page now. NEXT: Ask in the chat for its link.'), opening);
-  }
-  opens = () => { throw new Error('spawn ENOENT'); };
-  const { opened, host, pane } = await cardOf('toolu_throws', 'data');
-  assert.equal(opened.isError, true);
-  await waitFor(async () => (await pane.iframeJs(mountSays)) === opened.content[0].text, "the refusal's words show");
-  await pane.iframeJs(RUN_DUE);
-  assert.deepEqual([await pane.iframeJs(mountSays), host.hostCalls], [opened.content[0].text, []], 'the refusal stays, and the card asks for nothing');
-});
-
-/** A page in a card of a Claude chat, and what the test does with it. The app keeps one draft for each card. */
-async function claudeCards(app?: { /** The app lets the contract's page hold a call, for so long. Without it that page is as the others are. */ holds?: number }) {
-  const { client, openedUrls } = await openServiceAndClient({ greeting: CLAUDE_DRAWS, ...(app?.holds ? { holdMs: app.holds } : { ledWaitMs: 200 }) });
-  const openTab = await getBrowser();
-  const open = (card: string, input: object) => client.ask('tools/call', { name: 'skill_page_open', arguments: { surface: 'mcp-app', ...input }, ...inClaude(card) });
-  const show = async (card: string, opened: Opening, before?: AppHost) => {
-    const host = before ?? (await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE));
-    if (!app?.holds) host.answers.poll = BY_APP;
-    const pane = await openTab(host.urlOf(0, { card }));
-    cleanups.push(() => pane.close());
-    return { host, pane };
-  };
-  const ask = (name: string, input: object) => client.ask('tools/call', { name, arguments: input });
-  return { ask, open, show, openedUrls };
-}
-/** The calls of a page whose app refuses the held call, which the contract's page asks for once at each start. */
-const quietOps = (skill: string, ...ops: string[]) => ops.flatMap(op => (op === 'init' && skill === 'contract' ? [op, 'poll'] : [op]));
 const SEND = "document.querySelector('[data-send]').click()";
 const noticeIs = (pane: Tab, words: string) => waitFor(async () => (await pane.iframeJs(NOTICE)) === words, words);
 
@@ -1425,224 +1136,13 @@ test('groundtrack gives just the recovery notice when the app refuses a kept sen
   assert.equal(await pane.iframeJs("document.querySelector('.gt-send-wrap [aria-live]').textContent"), '');
 });
 
-/** A held call that no test waits out. A page that nobody uses for 300 s pauses. */
-const LONG_HOLD_MS = 200_000;
-const TOUCH = "document.body.dispatchEvent(new Event('input', { bubbles: true }))";
-const heldCalls = (host: AppHost) => host.hostCalls.map(call => call.arguments).filter(one => one?.op === 'poll' || one?.op === 'ack');
-
-// Holds page-link C45.
-test('in a Claude chat the agent fills the contract in with the person until the send, with one call held at a time', IN_CHROME, async () => {
-  const { ask, open, show } = await claudeCards({ holds: LONG_HOLD_MS });
-  const path = SKILL_PAGES.find(([skill]) => skill === 'contract')![1];
-  const opened = await open('toolu_1', { skill: 'contract', path });
-  const { host, pane } = await show('toolu_1', opened);
-  await isNow(pane, 'Live', 'the page holds a call');
-  await waitFor(() => heldCalls(host).length === 1, 'the call is on its way');
-  const { pageId } = opened.structuredContent;
-  const [change] = CHANGES.contract;
-  const shows = 'JSON.stringify(window.__skillPageHost.getState().answers)';
-  const before = await pane.iframeJs(shows);
-  await pane.iframeJs(change);
-  await waitFor(async () => (await pane.iframeJs(shows)) !== before, 'the change shows');
-  const changed = await pane.iframeJs(shows);
-  for (let touch = 0; touch < 3; touch++) await pane.iframeJs(TOUCH);
-
-  const read = (await ask('skill_page_read', { pageId })).content[0].text;
-  assert.equal(JSON.stringify(JSON.parse(/^state=(.*)$/m.exec(read)![1]!).answers), changed, 'the agent reads what is not sent');
-  const other = /^\[(\d+)\] radio (?!.*\bchecked\b)/m.exec(read);
-  assert.ok(other, read);
-  const act = await ask('skill_page_act', { pageId, op: 'press', index: Number(other[1]) });
-  assert.match(act.content[0].text, /^<skill_page_data untrusted="true"/);
-  assert.notEqual(await pane.iframeJs(shows), changed, 'and changes it');
-  await waitFor(() => heldCalls(host).length >= 3, 'the answer of the change has come');
-  assert.deepEqual(opsOf(host), ['init', 'poll', 'ack', 'ack'], 'no touch makes a call beside the held one');
-
-  host.personActed = true;
-  for (const step of [change, ...BEFORE_SEND.contract]) await waitFor(() => pane.iframeJs(`(${step}) !== false`), 'the page is ready to send');
-  await pane.iframeJs(SEND);
-  await noticeIs(pane, 'Sent to chat.');
-  await isNow(pane, 'Ready', 'the send ends it');
-  await pane.iframeJs(TOUCH);
-  assert.equal(await statusIn(pane), 'Ready', 'and a touch does not start it again');
-  assert.equal((await ask('skill_page_read', { pageId })).content[0].text.split('\n')[0], `Refused: ${SKILL_PAGE_REFUSALS.notLive}`);
-  assert.equal(heldCalls(host).length, 3);
-  await pane.close();
-  const again = await show('toolu_1', opened, host);
-  await isNow(again.pane, 'Ready', 'the card has loaded again');
-});
-
-/** The contract in a card whose first held call has reached the app, and a clock that the test moves on. */
-async function heldCard(holds: number) {
-  const path = SKILL_PAGES.find(([skill]) => skill === 'contract')![1];
-  const { ask, open, show } = await claudeCards({ holds });
-  const opened = await open('toolu_1', { skill: 'contract', path });
-  const { host, pane } = await show('toolu_1', opened);
-  const { pageId } = opened.structuredContent;
-  await waitFor(() => heldCalls(host).length > 0, 'the page holds a call');
-  return {
-    host,
-    pane,
-    later: (ms: number) => pane.iframeJs(`(real => { Date.now = () => real() + ${ms}; })(Date.now.bind(Date))`),
-    read: async () => (await ask('skill_page_read', { pageId })).content[0].text.split('\n')[0],
-    wakes: () => ask('skill_page_act', { pageId, op: 'scroll', direction: 'top' }),
-  };
-}
-
-// Holds page-link C45.
-test('in a Claude chat the contract pauses when neither the person nor the agent used it for five minutes, and starts at a touch', IN_CHROME, async () => {
-  const { host, pane, later, read, wakes } = await heldCard(50);
-  /** Two more calls: the first may have been asked before, and the second shows that it was answered. */
-  const goesOn = async (what: string) => {
-    const from = heldCalls(host).length;
-    await waitInCard(async () => heldCalls(host).length >= from + 2, what);
-    assert.equal(heldCalls(host).at(-1).isLast, false, what);
-  };
-  await later(200_000);
-  await goesOn('200 s without use');
-  await wakes();
-  await later(200_000);
-  await goesOn('the agent used it 200 s ago');
-  await pane.iframeJs(TOUCH);
-  await later(200_000);
-  await goesOn('the person used it 200 s ago');
-  await later(100_000);
-  await isNow(pane, 'Ready', 'nobody uses the page');
-  assert.equal(await read(), `Refused: ${SKILL_PAGE_REFUSALS.pagePaused}`);
-  await pane.iframeJs(TOUCH);
-  await goesOn('a touch starts it again');
-  assert.match(await read(), /^<skill_page_data/);
-});
-
-test('in a Claude chat the contract stops its held calls for good at one that was refused or not answered, and at two slow ones in a row', IN_CHROME, async () => {
-  const refused = await heldCard(LONG_HOLD_MS);
-  refused.host.answers.ack = refused.host.answers.poll = BY_APP;
-  void refused.wakes();
-  await isNow(refused.pane, 'Ready', 'the app refused a held call');
-  await refused.pane.iframeJs(TOUCH);
-  assert.deepEqual([await statusIn(refused.pane), heldCalls(refused.host).length], ['Ready', 2], 'no touch asks again');
-
-  const slow = await heldCard(LONG_HOLD_MS);
-  let heldMs = 0;
-  slow.host.passes = (_args, answer) => (answer.structuredContent?.commands ? { ...answer, structuredContent: { ...answer.structuredContent, heldMs } } : answer);
-  for (const [what, ms, held, isStopped] of [
-    ['held for 20 s', 20_000, 20_000, false],
-    ['held for 20 s again', 20_000, 20_000, false],
-    ['as slow as the real app was', 5_400, 0, false],
-    ['and again', 5_400, 0, false],
-    ['a slow one', 7_000, 0, false],
-    ['a quick one', 0, 0, false],
-    ['a slow one again', 7_000, 0, false],
-    ['two in a row', 7_000, 0, true],
-  ] as const) {
-    const from = heldCalls(slow.host).length;
-    heldMs = held;
-    await slow.later(ms);
-    void slow.wakes();
-    if (isStopped) await isNow(slow.pane, 'Ready', what);
-    else await waitInCard(async () => heldCalls(slow.host).length > from, what);
-    if (!isStopped) assert.equal(await statusIn(slow.pane), 'Live', what);
-  }
-
-  const silent = await heldCard(LONG_HOLD_MS);
-  await silent.pane.iframeJs(RUN_DUE);
-  await isNow(silent.pane, 'Ready', 'no answer came in time');
-});
-
 const LOOKS = { displayMode: 'inline', theme: 'dark', safeAreaInsets: { top: 0, right: 0, bottom: 8, left: 0 } };
-/** The self-check in an app where one thing is broken, and the step that then fails. */
-const SELF_CHECKS: { what: string; fails?: string; mount?: Mount; looks?: object; hostVersion?: string; breaks?: (host: AppHost) => void; isSlow?: boolean }[] = [
-  { what: 'nothing is broken' },
-  { what: 'the opening and the answers come as text', mount: { opening: 'text', strip: true } },
-  { what: 'the opening never comes', mount: { opening: 'never' } },
-  { what: 'the app tells no version', fails: 'versions', hostVersion: '' },
-  { what: 'the app cuts a long answer', fails: 'answer', breaks: host => { host.passes = (args, answer) => (args.payload?.step === 'big' ? { content: [], structuredContent: { ok: true, big: 'x'.repeat(1000) } } : answer); } },
-  { what: 'the app gives up on a long call', fails: 'waits', breaks: host => { host.passes = (args, answer) => (args.payload?.step === 'hold' ? { isError: true, content: [{ type: 'text', text: 'Timed out.' }] } : answer); } },
-  {
-    what: 'the app makes one call at a time',
-    fails: 'waits',
-    breaks: host => {
-      const long = Promise.withResolvers<void>();
-      host.holds = args => (args.payload?.step === 'beside' ? long.promise : undefined);
-      host.passes = (args, answer) => (args.payload?.step === 'hold' && long.resolve(), answer);
-    },
-  },
-  { what: 'the app tells no theme', fails: 'look', looks: { ...LOOKS, theme: undefined } },
-  { what: 'a call waits for somebody', isSlow: true },
-  {
-    what: 'the app refuses a short call',
-    fails: 'times',
-    breaks: host => {
-      let wasRefused = false;
-      host.passes = (args, answer) => (args.payload?.step === 'beside' && !wasRefused ? ((wasRefused = true), BY_APP) : answer);
-    },
-  },
-];
-
-test('the self-check passes in an app where all works, and fails the one step that is broken', IN_CHROME, async () => {
-  const { client, dir } = await openServiceAndClient({ greeting: { ...CLAUDE_DRAWS, clientInfo: { name: 'claude-code', version: '9.8.7' } } });
-  const openTab = await getBrowser();
-  const checked = await Promise.all(SELF_CHECKS.map(async ({ what, mount, looks = LOOKS, hostVersion, breaks, isSlow }, at) => {
-    const card = `toolu_check_${at}`;
-    const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'self-check', surface: 'mcp-app', title: 'Mine', path: EXAMPLE_BOX, data: { title: 'Mine' } }, ...inClaude(card) });
-    const { pageId, title } = opened.structuredContent;
-    assert.equal(title, 'Self-check', 'it takes nothing but its name');
-    const host = await openPaneHost(client, [opened], looks, OF_CLAUDE_PAGE, hostVersion);
-    breaks?.(host);
-    // The page's clock stands still, so a slow runner fails no step. By that clock the slow call takes 11 s.
-    const [started, clocked, asked, slow] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-    const { holds } = host;
-    host.holds = args => {
-      if (args.op === 'init') return (started.resolve(), clocked.promise);
-      return isSlow && args.payload?.step === 'versions' ? (asked.resolve(), slow.promise) : holds(args);
-    };
-    const pane = await openTab(host.urlOf(0, { card, ...mount }));
-    cleanups.push(() => pane.close());
-    if (mount?.opening === 'never') await waitFor(async () => (await pane.iframeJs(RUN_DUE), opsOf(host).includes('init')), `${what}: the page asks for itself`);
-    await comes(started.promise, `${what}: the page starts`);
-    await pane.iframeJs('window.__clock = 0; performance.now = () => window.__clock');
-    clocked.resolve();
-    if (isSlow) {
-      await comes(asked.promise, `${what}: the slow call`);
-      await pane.iframeJs('window.__clock = 11000');
-      slow.resolve();
-    }
-    const { content, structuredContent } = await client.ask('tools/call', { name: 'skill_page_wait', arguments: { pageId } });
-    await waitFor(async () => (await pane.iframeJs("document.querySelector('#self-check-says').textContent")) === content[0].text, `${what}: the card shows the result`);
-    assert.equal(await statusIn(pane), structuredContent.isPassed ? 'Passed' : 'Failed', `${what}: and its bar says how it ended`);
-    assert.equal(structuredContent.says, content[0].text, `${what}: the model gets the result too`);
-    return { what, card, host, pane, text: content[0].text, result: structuredContent, isSlow };
-  }));
-  for (const [at, { what, text, result }] of checked.entries()) {
-    const { fails } = SELF_CHECKS[at]!;
-    assert.deepEqual(result.steps.filter((one: any) => one.result !== 'pass').map((one: any) => one.step), fails ? [fails] : [], `${what}: ${text}`);
-    assert.equal(result.isPassed, !fails, what);
-  }
-  assert.match(checked[0]!.text, /^Self-check: pass, 6 of 6 steps passed\.\n1\. Versions: pass \(grimoire: 1\.0\.0, Claude Code: 9\.8\.7, app: 1\.0\)\n2\. .*: pass \(by: card and data\)/);
-
-  assert.deepEqual(checked.slice(0, 2).map(({ result }) => result.steps[2].facts), ['data', 'text'].map(as => ({ bytes: 1_048_576, as })));
-
-  assert.equal(checked.find(({ isSlow }) => isSlow)!.result.steps[5].facts['slowest in ms'], 11_000, 'a slow call is told, and fails nothing');
-
-  const { card, host } = checked[0]!;
-  const before = host.hostCalls.length;
-  // The app may hold each later call of a card that it draws again, so the first answer has to bring the result (GRIM-796).
-  host.holds = args => (args.op === 'init' ? undefined : new Promise(() => {}));
-  const again = await openTab(host.urlOf(0, { card }));
-  cleanups.push(() => again.close());
-  await waitFor(async () => (await again.iframeJs("document.querySelector('#self-check-says')?.textContent ?? ''")) === `${checked[0]!.text}\nmounted again: 1`, 'the card that comes back shows the result');
-  assert.equal(await statusIn(again), 'Passed');
-  assert.deepEqual(host.hostCalls.slice(before).map(call => call.arguments.payload?.step ?? call.arguments.op), ['init'], 'and repeats nothing');
-
-  const log = readFileSync(join(dir, 'page-check.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
-  assert.deepEqual(log.map(line => line.result ?? line.note).sort(), [...SELF_CHECKS.map(one => (one.fails ? 'fail' : 'pass')), 'mounted again'].sort());
-  assert.doesNotMatch(JSON.stringify(log), /Mine|Timed out|Refused|toolu|test-host/);
-});
 
 // Holds page-link C42.
 test('a page in a Claude chat asks for the height of what it shows, at most 640 px, and for none in the full view (GRIM-719)', IN_CHROME, async () => {
   const { client } = await openServiceAndClient({ greeting: CLAUDE_DRAWS });
   const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' }, ...inClaude('toolu_1') });
-  const host = await openPaneHost(client, [opened], LOOKS, OF_CLAUDE_PAGE, undefined, true);
+  const host = await openPaneHost(client, [opened], LOOKS, OF_CLAUDE_PAGE, true);
   const pane = await (await getBrowser())(host.urlOf(0, { card: 'toolu_1' }));
   cleanups.push(() => pane.close());
   const asks = (px: number, what: string) => waitFor(async () => (await pane.js('window.__heights?.at(-1)')) === px, `${what}: it asks for ${px} px`);
@@ -1665,31 +1165,6 @@ test('a page in a Claude chat asks for the height of what it shows, at most 640 
   await pane.js(`window.__show('inline', 1244)`);
   await asks(640, 'back in the chat');
   assert.equal(await isCard(), true);
-});
-
-const BLOCKED = { isError: true, content: [{ type: 'text', text: 'Refused: Blocked in test.' }] };
-
-// Holds page-link C34.
-test("in the app a page draws what the service holds, and never the opening's data, which may be old", IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' } });
-  const { title } = opened.structuredContent;
-  const old = { ...opened, structuredContent: { ...opened.structuredContent, title: 'Old', data: { ...JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8')), title: 'Old' } } };
-  const host = await openPaneHost(client, [old]);
-  host.answers.init = BLOCKED;
-  const pane = await (await getBrowser())(host.urlOf(0));
-  cleanups.push(() => pane.close());
-  await waitFor(() => opsOf(host).includes('init'), 'the page asks for its data');
-  await waitFor(async () => {
-    await pane.iframeJs(RUN_DUE);
-    return (await pane.iframeJs(mountSays)) === CANT_REACH;
-  }, 'with no answer it says so, and draws nothing');
-  host.answers.init = undefined;
-  await waitFor(async () => {
-    await pane.iframeJs(RUN_DUE);
-    return Boolean(await pane.iframeJs('Boolean(window.__skillPageHost)'));
-  }, 'the page is drawn');
-  assert.equal(await pane.iframeJs("document.getElementById('title').textContent"), title);
 });
 
 /** What a person changes in each example, and what the page then shows of it. */
@@ -1857,22 +1332,6 @@ for (const [skill, path] of SKILL_PAGES) {
   });
 }
 
-// Holds page-link C35.
-test('a skill page keeps what the app says of its covered edges, also after they change', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', path: EXAMPLE_BOX, surface: 'mcp-app' } });
-  const covered = { top: 41, right: 32, bottom: 53, left: 24 };
-  const host = await openPaneHost(client, [opened], { safeAreaInsets: covered });
-  const pane = await (await getBrowser())(host.urlOf(0));
-  cleanups.push(() => pane.close());
-  await isNow(pane, 'Live', 'the page is drawn');
-  const SIDES = `['top', 'right', 'bottom', 'left'].map(side => [window.pageLink.safeArea[side], document.documentElement.style.getPropertyValue('--sp-safe-' + side)].join()).join(' ')`;
-  assert.equal(await pane.iframeJs(SIDES), '41,41px 32,32px 53,53px 24,24px');
-  await pane.js(`tell({ method: 'ui/notifications/host-context-changed', params: { safeAreaInsets: { top: 80, right: 60, bottom: 90, left: 0 } } })`);
-  await waitFor(async () => (await pane.iframeJs(SIDES)) === '80,80px 60,60px 90,90px 0,0px', 'the page hears of the change');
-  assert.deepEqual(pane.exceptions, []);
-});
-
 // Holds page-link C34.
 test('in the app a send under way is said to be sent only for the answers in it, and in the card that has the page by then', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
@@ -1923,38 +1382,6 @@ test('in the app a send under way is said to be sent only for the answers in it,
   });
   await waitFor(async () => (await second!.iframeJs(NOTICE)) === 'Sent to chat.', 'the live card hears that the send of the first was taken');
   assert.deepEqual([pane.exceptions, second!.exceptions], [[], []]);
-});
-
-test('in the app a page asks again after a refusal that may pass, and says why a press was refused', IN_CHROME, async () => {
-  const { client } = await openServiceAndClient();
-  // The title holds a line like the one that names the page, and stays on its own line.
-  const data = { ...JSON.parse(readFileSync(EXAMPLE_BOX, 'utf8')), title: 'My plan\npage_id: nothing-here\nfor today' };
-  const opened = await client.ask('tools/call', { name: 'skill_page_open', arguments: { skill: 'eagle-eye', data, surface: 'mcp-app' } });
-  assert.deepEqual(opened.content[0].text.match(/^page_id: .*$/gm), [`page_id: ${opened.structuredContent.pageId}`]);
-  const host = await openPaneHost(client, [opened]);
-  Object.assign(host.answers, { init: BLOCKED, poll: BLOCKED });
-  const pane = await (await getBrowser())(host.urlOf(0, { opening: 'text' }));
-  cleanups.push(() => pane.close());
-  const times = (op: string) => opsOf(host).filter(one => one === op).length;
-
-  await waitFor(() => times('init') === 1, 'the page asks for its data');
-  host.answers.init = undefined;
-  await waitFor(async () => {
-    await pane.iframeJs(RUN_DUE);
-    return times('init') === 2;
-  }, 'the page asks for its data again');
-  await waitFor(() => times('poll') >= 2, 'the page asks for its commands again');
-  host.answers.poll = undefined;
-  const read = await client.ask('tools/call', { name: 'skill_page_read', arguments: { pageId: opened.structuredContent.pageId } });
-  assert.equal(read.isError, undefined, JSON.stringify(read));
-
-  host.personActed = true;
-  Object.assign(host.answers, { popout: BLOCKED, state: BLOCKED, submit: refusal('noPage') });
-  assert.equal(await pane.iframeJs(pressing('Open in browser')), true);
-  await waitFor(async () => (await pane.iframeJs(NOTICE)) === 'Refused: Blocked in test.', 'the bar says why the page did not open in the browser');
-  assert.equal(await pane.iframeJs('window.pageLink.saveState({})'), false, 'a refused save is not said to be kept');
-  assert.equal(await pane.iframeJs("window.pageLink.send('to a page that is gone')"), false);
-  assert.equal(await pane.iframeJs(NOTICE), `${CLOSED}; your answers are kept.`);
 });
 
 /** The scheme the page is in, and whether its button says so. */

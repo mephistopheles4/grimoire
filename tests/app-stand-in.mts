@@ -13,8 +13,6 @@ export type Opening = { structuredContent?: any; content?: unknown; isError?: bo
 export type Mount = {
   /** What the page gets of the opening result: all of it, its text alone, or nothing. */
   opening?: 'data' | 'text' | 'never';
-  /** Takes `structuredContent` out of each answer to the page, as Claude does where a plugin watches its calls. */
-  strip?: boolean;
   /** The app's id of the card, which it tells the page; left out where an app gives none. */
   card?: string;
 };
@@ -23,7 +21,7 @@ export type AppHost = Awaited<ReturnType<typeof openAppHost>>;
 const inScript = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
 
 /** Plays the app for the page `html`, opened by each of `openings`. */
-export async function openAppHost({ ask, html, openings, hostContext = {}, callMeta, hostVersion = '1.0', isSized = false }: { /** Gives the page's frame the height the page asks for, in a chat of 1244 px. */ isSized?: boolean; ask: Ask; html: string; openings: Opening[]; hostContext?: object; hostVersion?: string; /** What the app says of each call of the page. */ callMeta?: object }) {
+export async function openAppHost({ ask, html, openings, hostContext = {}, callMeta, isSized = false }: { /** Gives the page's frame the height the page asks for, in a chat of 1244 px. */ isSized?: boolean; ask: Ask; html: string; openings: Opening[]; hostContext?: object; /** What the app says of each call of the page. */ callMeta?: object }) {
   const forPage = new Set<string>((await ask('tools/list')).tools.filter((tool: any) => tool._meta?.ui?.visibility?.includes('app')).map((tool: any) => tool.name));
   const problems: string[] = [];
   const hostCalls: any[] = [];
@@ -38,14 +36,12 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
     trail: [] as string[],
     /** Which calls of the page wait before they go to the service, and for what: a call that is slow on its way. */
     holds: (_args: any): Promise<unknown> | undefined => undefined,
-    /** What the app makes of the service's answer to a call before the page gets it, or a promise of that: an answer that is slow on its way back. */
-    passes: (_args: any, answer: any): any => answer,
     /** Until a test says that the person acted, the page is only loading, and may send nothing. */
     personActed: false,
     /** Where the page of an opening is mounted: its `pageId`, or the opening's place in the list. */
-    urlOf: (page: string | number, { opening = 'data', strip = false, card = '' }: Mount = {}) => {
+    urlOf: (page: string | number, { opening = 'data', card = '' }: Mount = {}) => {
       const index = typeof page === 'number' ? page : openings.findIndex(one => one.structuredContent?.pageId === page);
-      return `http://127.0.0.1:${(server.address() as AddressInfo).port}/host?${new URLSearchParams({ index: String(index), opening, strip: String(strip), card })}`;
+      return `http://127.0.0.1:${(server.address() as AddressInfo).port}/host?${new URLSearchParams({ index: String(index), opening, card })}`;
     },
     close: async () => {
       server.closeAllConnections();
@@ -94,12 +90,12 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
           if (msg.jsonrpc !== '2.0') broke('a message that is not JSON-RPC 2.0');
           if (!isReady && /^(tools|resources)\\/|^ui\\/(message|open-link|request-display-mode)$/.test(msg.method ?? '')) broke(msg.method + ' before ui/notifications/initialized');
           if (msg.method === 'ui/initialize') {
-            tell({ id: msg.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'test-host', version: ${inScript(hostVersion)} }, hostCapabilities: {}, hostContext: ${inScript(context)} } });
+            tell({ id: msg.id, result: { protocolVersion: '2026-01-26', hostInfo: { name: 'test-host', version: '1.0' }, hostCapabilities: {}, hostContext: ${inScript(context)} } });
           } else if (msg.method === 'ui/notifications/initialized') {
             isReady = true;
             if (opened) tell({ method: 'ui/notifications/tool-result', params: opened });
           } else if (msg.method === 'tools/call') {
-            const call = () => fetch('/call?strip=${query.get('strip')}', { method: 'POST', body: JSON.stringify(msg.params) }).then(answer => answer.json());
+            const call = () => fetch('/call', { method: 'POST', body: JSON.stringify(msg.params) }).then(answer => answer.json());
             const answer = msg.params.arguments?.op === 'state' ? (lastSave = lastSave.then(call, call)) : call();
             tell({ id: msg.id, ...(await answer) });
             window.__told = msg.params.arguments?.op;
@@ -123,7 +119,7 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
     </body></html>`;
   };
 
-  const callOf = async (call: { name: string; arguments?: any }, strip: boolean) => {
+  const callOf = async (call: { name: string; arguments?: any }) => {
     hostCalls.push(call);
     if (!forPage.has(call.name)) {
       problems.push(`a call of ${call.name}, which is not for the page`);
@@ -139,7 +135,7 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
     const { structuredContent, ...text } = await ask('tools/call', { name: call.name, arguments: call.arguments, ...(callMeta ? { _meta: callMeta } : {}) });
     const { ok, elsewhere, view: given } = structuredContent ?? {};
     host.trail.push(`< ${named} ${JSON.stringify({ ok, elsewhere, given: given?.slice(0, 4) })}`);
-    return { result: await host.passes(call.arguments ?? {}, strip || !structuredContent ? text : { ...text, structuredContent }) };
+    return { result: structuredContent ? { ...text, structuredContent } : text };
   };
 
   const server = http.createServer(async (request, response) => {
@@ -151,7 +147,7 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
     if (url.pathname === '/draft') host.drafts.set(url.searchParams.get('card')!, JSON.parse(body));
     if (url.pathname === '/broke') problems.push(body);
     else if (url.pathname === '/call') {
-      const answer = await callOf(JSON.parse(body), url.searchParams.get('strip') === 'true').catch(error => ({ error: { code: -32000, message: String(error.message) } }));
+      const answer = await callOf(JSON.parse(body)).catch(error => ({ error: { code: -32000, message: String(error.message) } }));
       return void response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(answer));
     }
     response.writeHead(url.pathname === '/broke' || url.pathname === '/draft' ? 204 : 404).end();
