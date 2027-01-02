@@ -314,7 +314,7 @@ const REAL_LOADERS: Loaders = {
   page: async () => OUTSIDE_PAGE,
 };
 
-async function openServiceAndClient({ opener, holdMs = 5_000, ackTimeoutMs = 10 * HANG_MS, ledWaitMs = 10 * HANG_MS, greeting = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } } }: { opener?: (url: string) => unknown; holdMs?: number; ackTimeoutMs?: number; ledWaitMs?: number; greeting?: object } = {}) {
+async function openServiceAndClient({ holdMs = 5_000, ackTimeoutMs = 10 * HANG_MS, greeting = { capabilities: { extensions: { 'com.google.antigravity/ui': {} } } } }: { holdMs?: number; ackTimeoutMs?: number; greeting?: object } = {}) {
   const dir = nextDir();
   const pipe = process.platform === 'win32'
     ? `\\\\.\\pipe\\grimoire-spb-${process.pid}-${seq}`
@@ -328,11 +328,11 @@ async function openServiceAndClient({ opener, holdMs = 5_000, ackTimeoutMs = 10 
     harnesses: new Map([['stand-in', harness]]) as unknown as Parameters<typeof startService>[0]['harnesses'],
     skillPages: {
       pageFiles: filesOf(REAL_LOADERS, deps),
-      opener: (url: string) => { openedUrls.push(url); return opener?.(url) as boolean | undefined; },
+      opener: (url: string) => void openedUrls.push(url),
       holdMs,
       // No test here may meet these: one that ran out would look like an answer.
       ackTimeoutMs,
-      ledWaitMs,
+      ledWaitMs: 10 * HANG_MS,
       waitTimeoutMs: 10 * HANG_MS,
       authTimeoutMs: 10 * HANG_MS,
       selfCheckHoldMs: 5_000,
@@ -343,7 +343,7 @@ async function openServiceAndClient({ opener, holdMs = 5_000, ackTimeoutMs = 10 
   const client: Client = await connect({ folder: dir, address: pipe } as { address: string }, { folder: dir });
   cleanups.push(() => client.close());
   await client.ask('initialize', greeting);
-  return { dir, service, client, openedUrls };
+  return { service, client, openedUrls };
 }
 
 test('browser HTTP/WS security invariants: headers, CSP, #secret hash scrub, Host/Origin/secret/size rejection', IN_CHROME, async () => {

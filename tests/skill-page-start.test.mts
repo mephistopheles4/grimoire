@@ -20,6 +20,8 @@ const script = scriptOf(assembleSkillPageApp(deps.dir, deps.html.parse, { views:
 type Answer = Record<string, unknown>;
 type Answers = Record<string, Answer | Promise<Answer> | undefined>;
 const ID = 'page-1';
+/** What the made-up page holds, as the agent reads it. */
+const STATE = { answers: 'as typed' };
 const CARD = 'toolu_1';
 const OPENINGS = ['data', 'text', 'never'] as const;
 type Opening = (typeof OPENINGS)[number];
@@ -54,7 +56,7 @@ async function openCard({ isClaude = false, opening = 'data', result, answers = 
     script, roots: ['skill-mount', 'sp-opening', 'skill-tpl-groundtrack'], data: {}, isText,
     context: { ...(isClaude ? { toolInfo: { id: CARD, tool: { name: 'skill_page_open', inputSchema: { type: 'object' } } } } : {}), ...context },
     around: window => {
-      Object.assign(window, { __skillMounts: { groundtrack: (data: unknown) => void drawn.push(structuredClone(data)) }, __skillPageHost: { getState: () => ({}), onReload() {}, onHydrateState() {} } });
+      Object.assign(window, { __skillMounts: { groundtrack: (data: unknown) => void drawn.push(structuredClone(data)) }, __skillPageHost: { getState: () => STATE, onReload() {}, onHydrateState() {} } });
       if (isClaude) window.document.documentElement.setAttribute('data-sp-in-chat', '');
     },
     tools: { skill_page_sync: ({ op }: { op: string }) => answers[op] ?? (op === 'init' ? { ...given } : op === 'poll' ? NEVER : { ok: true }) },
@@ -86,7 +88,8 @@ for (const isClaude of [false, true]) {
   // Holds page-link C30, page-link C34, page-link C36.
   test(`${isClaude ? 'in a Claude chat a card starts from the opening\'s data, its text or its own id alone, and calls no more by itself' : 'in the app a card starts from the opening\'s data or its text, and asks for its commands'}, and it draws what the service holds`, async () => {
     for (const opening of isClaude ? OPENINGS : (['data', 'text'] as const)) for (const isText of [false, true]) {
-      const card = await openCard({ isClaude, opening, isText });
+      const ask = heldAnswer();
+      const card = await openCard({ isClaude, opening, isText, answers: isClaude ? {} : { poll: ask.promise } });
       if (opening === 'never') {
         await card.passed(999);
         assert.deepEqual(card.ops(), [], 'the opening may still say that the page is in the browser');
@@ -98,6 +101,12 @@ for (const isClaude of [false, true]) {
       assert.equal(card.status(), isClaude ? 'Ready' : 'Live');
       await card.passed(600_000);
       assert.deepEqual(card.ops(), isClaude ? ['init'] : ['init', 'poll'], opening);
+      if (isClaude) continue;
+      card.answers.poll = undefined;
+      ask.resolve({ commands: [{ id: 'read-1', kind: 'read' }] });
+      await settle();
+      const { op, requestId, ok, result } = card.calls()[2];
+      assert.deepEqual([op, requestId, ok, result.state], ['ack', 'read-1', true, STATE], 'the agent can read it');
     }
   });
 }
@@ -136,7 +145,7 @@ test('in the app a card whose page is gone says that it has closed, and asks for
   }
 });
 
-// Holds page-link C34.
+// Holds page-link C31.
 test('in the app a page asks again after a refusal that may pass, draws nothing until then, and says why a press was refused', async () => {
   const card = await openCard({ opening: 'text', answers: { init: BLOCKED, poll: BLOCKED } });
   assert.deepEqual([card.ops(), card.drawn], [['init'], []]);
@@ -288,11 +297,11 @@ test('in a Claude chat the contract holds one call at a time, does what the agen
   for (let touch = 0; touch < 3; touch++) await card.touch();
   assert.equal(card.held().length, 1, 'no touch makes a call beside the held one');
 
-  await card.answer(10, { commands: [{ id: 'read-1', kind: 'read' }, { id: 'act-1', kind: 'act', action: { op: 'press', index: 99 } }] });
-  assert.deepEqual(card.calls().slice(2).map(({ op, requestId, hold }) => [op, requestId, hold]), [['ack', 'read-1', undefined]]);
+  await card.answer(10, { commands: [{ id: 'act-1', kind: 'act', action: { op: 'press', index: 99 } }, { id: 'read-1', kind: 'read' }] });
+  assert.deepEqual(card.calls().slice(2).map(({ op, requestId, hold, ok }) => [op, requestId, hold, ok]), [['ack', 'act-1', undefined, false]]);
   await card.answer(0);
   const last = card.calls().at(-1);
-  assert.deepEqual([last.op, last.requestId, last.hold, last.ok], ['ack', 'act-1', true, false], 'the last answer goes with the next held call');
+  assert.deepEqual([last.op, last.requestId, last.hold, last.ok, last.result.state], ['ack', 'read-1', true, true, STATE], 'the last answer goes with the next held call');
 
   assert.equal(await card.sends(), true);
   await card.answer(10, { isOver: true });
@@ -393,8 +402,11 @@ test('the self-check passes in an app where all works, and fails the one step th
     const counts = new Map<string, number>();
     let before: Promise<unknown> = Promise.resolve();
     let clock = 0;
-    const answer = async ({ op, payload, card }: { op: string; payload: Asked; card?: string }) => {
-      if (op === 'init') return { skill: 'self-check', pageId, title: 'Self-check', kind: 'self-check', data: {}, rev: 1, view: 'view-1', quiet: true, key: 'key-1', extra: checks.opened(pageId, card !== undefined) };
+    const answer = async ({ op, payload, card, ...of }: { op: string; payload: Asked; card?: string; pageId?: string; view?: string }) => {
+      if (op === 'init') return { skill: 'self-check', pageId, title: 'Self-check', kind: 'self-check', data: {}, rev: 1, view: 'view-1', extra: checks.opened(pageId, card !== undefined) };
+      // As the service does: no other call is for this page, and one without the page's mark is for another card.
+      if (op !== 'check') return refusal('noPage');
+      if (of.pageId !== pageId || of.view !== 'view-1') return { elsewhere: true };
       const nth = (counts.get(payload.step) ?? 0) + 1;
       counts.set(payload.step, nth);
       if (payload.step === slow) clock += 11_000;

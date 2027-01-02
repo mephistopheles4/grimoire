@@ -34,8 +34,6 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
     answers: {} as Record<string, object | undefined>,
     /** Each call of the page and each answer, in their order, as one short line, for a failed wait to tell. */
     trail: [] as string[],
-    /** Which calls of the page wait before they go to the service, and for what: a call that is slow on its way. */
-    holds: (_args: any): Promise<unknown> | undefined => undefined,
     /** Until a test says that the person acted, the page is only loading, and may send nothing. */
     personActed: false,
     /** Where the page of an opening is mounted: its `pageId`, or the opening's place in the list. */
@@ -98,7 +96,6 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
             const call = () => fetch('/call', { method: 'POST', body: JSON.stringify(msg.params) }).then(answer => answer.json());
             const answer = msg.params.arguments?.op === 'state' ? (lastSave = lastSave.then(call, call)) : call();
             tell({ id: msg.id, ...(await answer) });
-            window.__told = msg.params.arguments?.op;
           } else if (msg.method === 'ui/notifications/size-changed' && ${inScript(isSized)}) {
             // As Claude does: in the chat the frame gets the height its page asks for, up to 5000 px. In a pane it has the pane's.
             window.__heights = [...(window.__heights ?? []), msg.params.height];
@@ -130,7 +127,6 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
     const { view, take } = call.arguments ?? {};
     const named = `${op}${take ? ' take' : ''} ${String(view ?? 'no view').slice(0, 4)}`;
     host.trail.push(`> ${named}`);
-    await host.holds(call.arguments ?? {});
     if (host.answers[op]) return { result: host.answers[op] };
     const { structuredContent, ...text } = await ask('tools/call', { name: call.name, arguments: call.arguments, ...(callMeta ? { _meta: callMeta } : {}) });
     const { ok, elsewhere, view: given } = structuredContent ?? {};

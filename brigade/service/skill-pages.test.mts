@@ -190,10 +190,13 @@ test('assemble.ts builds browser CSP (<meta> + HTTP frame-ancestors) and unified
   assert.ok(app.cspMeta.includes("connect-src 'none'"));
   assert.ok(app.cspMeta.includes("require-trusted-types-for 'script'"));
   assert.ok(!/script-src[^;]*'unsafe-inline'/.test(app.cspMeta));
-  for (const kind of ['eagle-eye', 'contract', 'groundtrack']) {
+  for (const kind of ['eagle-eye', 'contract', 'groundtrack', 'self-check']) {
     assert.ok(app.html.includes(`id="skill-tpl-${kind}"`), `missing template ${kind}`);
     assert.ok(app.html.includes(`window.__skillMounts['${kind}']`), `missing mount ${kind}`);
   }
+  // The bridge writes into these by their ids.
+  assert.match(app.html, /<main id="skill-mount"[^>]*><p id="sp-opening"[^>]*>Opening the page…<\/p><\/main>/);
+  assert.match(app.html, /id="self-check-says"/);
   // A Windows checkout ends lines in CRLF, and a browser hashes a script with each line end made an LF.
   const fromWindows = assembleSkillPageApp(deps.dir, deps.html.parse, { views: [{ kind: 'contract', styleCss: '', bodyHtml: '', mountScript: 'window.__A = 1;\r\nwindow.__B = 2;\r\n' }] });
   for (const { html: page, cspMeta: policy } of [app, fromWindows]) {
@@ -1444,8 +1447,8 @@ test('a Claude chat opens a page in the chat unless the call names the browser, 
     const what = JSON.stringify(args);
     const before = openedUrls.length;
     const opened = await call('skill_page_open', args, 'toolu_' + before + opens);
-    const { pageId, surface, inBrowser } = opened.structuredContent!;
-    assert.deepEqual([surface, inBrowser, openedUrls.length - before], opens ? ['browser', true, 1] : ['mcp-app', undefined, 0], what);
+    const { pageId, surface, inBrowser, isShown } = opened.structuredContent!;
+    assert.deepEqual([surface, inBrowser, isShown, openedUrls.length - before], opens ? ['browser', true, true, 1] : ['mcp-app', undefined, undefined, 0], what);
     assert.equal(opened.content[0].text.split('\n').at(-1), `page_id: ${pageId}${opens ? ' surface=browser' : ''}`);
     holdsNothing(opened, what);
     if (args.skill === 'page') continue;
@@ -1798,6 +1801,7 @@ test('in Claude the card of a page in the browser leaves the browser copy the li
   const unopened = await call('skill_page_open', { skill: 'eagle-eye', data: { title: 'Box' }, surface: 'browser' }, 'toolu_3');
   assert.match(unopened.content[0].text, /\npage_id: \S+ surface=browser not_shown$/);
   assert.match(unopened.structuredContent!.url, /^http:\/\/127\.0\.0\.1:/);
+  assert.deepEqual((await page({ op: 'init', card: 'toolu_3' })).structuredContent, { ok: true, pageId: unopened.structuredContent!.pageId, inBrowser: true, isShown: false });
   opens = () => { throw new Error('spawn ENOENT'); };
   assert.match((await popout()).url, /^http:\/\/127\.0\.0\.1:/);
 });
@@ -1947,11 +1951,11 @@ test('the self-check is for a Claude chat that draws alone, and a step that neve
   const { dir, openedUrls, codex, claude, call, page } = claudeTools({ now: () => time });
   for (const other of [codex, claude]) assert.match((await other('skill_page_open', { skill: 'self-check' })).content[0].text, /^Refused: Unknown skill page kind\./);
 
-  const open = async (card: string) => (await call('skill_page_open', { skill: 'self-check', surface: 'browser', path: '/no/such' }, card)).structuredContent!;
+  const open = async (card: string) => (await call('skill_page_open', { skill: 'self-check', surface: 'browser', path: '/no/such', title: 'Mine', data: { title: 'Mine' } }, card)).structuredContent!;
   const { pageId, surface } = await open('toolu_1');
   assert.deepEqual([surface, openedUrls], ['mcp-app', []]);
-  const { view, extra } = (await page({ op: 'init', card: 'toolu_1' })).structuredContent!;
-  assert.deepEqual(extra, { hasRun: false });
+  const { view, extra, title } = (await page({ op: 'init', card: 'toolu_1' })).structuredContent!;
+  assert.deepEqual([extra, title], [{ hasRun: false }, 'Self-check']);
   const tell = async (payload: unknown) => (await page({ op: 'check', pageId, view, payload })).structuredContent!;
   assert.deepEqual(await tell({ step: 'versions', app: '1.2; rm' }), { ok: true });
   assert.deepEqual(await tell({ step: 'look', mode: 'inline', theme: 'dark', width: 10, height: 0, side: 'fullscreen' }), { ok: true });
@@ -1983,6 +1987,11 @@ test('the self-check is for a Claude chat that draws alone, and a step that neve
   const byId = (await page({ op: 'init', pageId: third })).structuredContent!;
   await page({ op: 'check', pageId: third, view: byId.view, payload: { step: 'found', by: 'a guess' } });
   assert.deepEqual((await call('skill_page_wait', { pageId: third, timeoutMs: 1 })).structuredContent!.steps[1], { step: 'found', result: 'fail', facts: { by: 'nothing' } });
+
+  const fourth = (await open('toolu_4')).pageId;
+  const byCard = (await page({ op: 'init', card: 'toolu_4' })).structuredContent!;
+  await page({ op: 'check', pageId: fourth, view: byCard.view, payload: { step: 'found' } });
+  assert.deepEqual((await call('skill_page_wait', { pageId: fourth, timeoutMs: 1 })).structuredContent!.steps[1], { step: 'found', result: 'pass', facts: { by: 'card' } });
 });
 
 test('the self-check judges each step by its own numbers, and its log keeps the newer half and only known words (GRIM-719)', async t => {
