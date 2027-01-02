@@ -1847,7 +1847,13 @@ const Groundtrack = (() => {
     return best;
   }
 
+  /** Whether what the page's host hands it is a Reset: an empty state that comes `back` from another copy of the page.
+   *  Any other empty one says only that nothing is kept yet. */
+  function isResetElsewhere(given, handover) {
+    return handover === 'back' && !(given && typeof given === 'object');
+  }
+
   return { esc, ID, bare, hardenKeys, KINDS, ERROR_POSITION, graphView, sheetState, sheetPickerMarkup, sheetFactsMarkup,
-    TOUR_REGIONS, TOUR_TABS, TOUR_VIEWS, tourRegion, tourStops, tourButtonMarkup, tourCardAt, stepTokens, reachable, boundedGraphWalk, labelsOf, callSites, calleesOf, effectsOf, failureKinds, tagFate, complexityOf, fold, back, layerTokens, cutEdges, cutEdgesWork, layout, wireLive, wireFlow, countMark, callCounts, walkState, nodeState, treeRows, unaccountedFiles, filesOf, fileTree, filesMarkup, suggestRun, renamedToken };
+    TOUR_REGIONS, TOUR_TABS, TOUR_VIEWS, tourRegion, tourStops, tourButtonMarkup, tourCardAt, stepTokens, reachable, boundedGraphWalk, labelsOf, callSites, calleesOf, effectsOf, failureKinds, tagFate, complexityOf, fold, back, layerTokens, cutEdges, cutEdgesWork, layout, wireLive, wireFlow, countMark, callCounts, walkState, nodeState, treeRows, unaccountedFiles, filesOf, fileTree, filesMarkup, suggestRun, renamedToken, isResetElsewhere };
 })();
 if (typeof module !== 'undefined') module.exports = Groundtrack;
