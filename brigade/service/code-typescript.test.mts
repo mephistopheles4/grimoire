@@ -16,7 +16,7 @@ import { installFakes, plantTypescript, PROGRAM, serversEnded, serversHere, type
 import { DEFAULTS } from './names.ts';
 import { startService } from './service.ts';
 import { checkout, checkoutFiles, connect, GIT_BY_FILES, ofChat, request, standIn } from './stand-in.mts';
-import { HANG_MS, until as wait } from './wait.mts';
+import { HANG_MS, isRunning, until as wait } from './wait.mts';
 import type { Place, Settings } from './names.ts';
 import type { Service } from './service.ts';
 
@@ -29,8 +29,10 @@ type Client = Awaited<ReturnType<typeof connect>>;
 const open: Service[] = [];
 /** The language servers of one test. */
 let fakes: ServersHere;
-/** Whether the servers of this test are programs, for what only those show. */
+/** Whether the servers of this test are programs. */
 let arePrograms = false;
+/** The servers of this test are programs, for what only those show. Call it before `serve` and `plant`. */
+const asPrograms = () => void (arePrograms = true);
 let at: Place, home: string, repo: string, ran: string, count = 0;
 
 beforeEach(() => {
@@ -54,7 +56,7 @@ const test = (name: string, run: (t: TestContext) => unknown) =>
     try {
       await run(t);
     } finally {
-      // Each has language servers, and together they need more memory than the container has.
+      // Some have servers that are programs, and together those need more memory than the container has.
       await Promise.all(open.splice(0).map(service => service.close()));
       if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR;
       else process.env.CLAUDE_CONFIG_DIR = before;
@@ -85,7 +87,7 @@ const typescripts = () => started().map(({ native, given }) => native ?? given.t
 const serverOf = (folder: string) => join(folder, 'node_modules', 'typescript', 'lib', 'tsserver.js');
 const services = () => serverOf(join(at.folder, 'tools'));
 const ours = () => ({ name: 'grimoire-node-types', location: join(at.folder, 'tools', 'plugins') });
-const runs = (pid: number) => fakes.runs(pid);
+const runs = (pid: number) => (arePrograms ? isRunning(pid) : fakes.runs(pid));
 /** The checkout is real git's from here on, for a test that makes a worktree of it. */
 function inGit() {
   rmSync(join(repo, '.git'), { recursive: true });
@@ -105,7 +107,7 @@ const instead = (version: string, more = '') => `\nAnswered by the service's Typ
 
 // Holds brigade-service C43.
 test("claims 12 and 14: in a checkout that Claude Code's list trusts, the project's own TypeScript answers Claude Code, from version 5 on", async () => {
-  arePrograms = true;
+  asPrograms();
   await serve();
   trust(repo);
   const lead = await session(CLAUDE);
@@ -207,6 +209,8 @@ test("claims 13 and 19: no TypeScript of the project's runs for another app, and
 });
 
 test("claim 13: no TypeScript of a checkout that Claude Code's list does not name runs, the caller's own worktree included", async () => {
+  // A planted program leaves `ran` however it is started.
+  asPrograms();
   await serve();
   const lead = await session(CLAUDE);
   for (const version of ['6.0.2', '7.0.2']) {
@@ -349,7 +353,7 @@ test("claim 18: a project's own version 7 ends after its short time with no call
 });
 
 test("claim 18: one that does not start, or that ends before its first answer, is not tried again until it or the project's packages change", async () => {
-  arePrograms = true;
+  asPrograms();
   await serve();
   trust(repo);
   const lead = await session(CLAUDE);

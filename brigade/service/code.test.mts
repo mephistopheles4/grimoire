@@ -30,7 +30,7 @@ const open: Service[] = [];
 let at: Place, tools: string, repo: string, fakes: Pick<ServersHere, 'processes' | 'runs'>, count = 0;
 
 beforeEach(async () => {
-  // Each has language servers, and those of all tests together need more memory than the container has.
+  // Some have servers that are programs, and those of all tests together need more memory than the container has.
   await Promise.all(open.splice(0).map(service => service.close()));
   const data = join(work, `data-${count++}`);
   at = { folder: data, address: WINDOWS ? `\\\\.\\pipe\\grimoire-brigade-code-${process.pid}-${count}` : join(data, 's') };
@@ -45,7 +45,7 @@ after(async () => {
   rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-/** The servers of this test are programs, for what only those show. */
+/** The servers of this test are programs, for what only those show. Call it before `serve`. */
 const asPrograms = () => void (fakes = { processes: PROCESSES, runs: isRunning });
 
 async function serve(settings: Partial<Settings> = {}) {
@@ -78,7 +78,7 @@ const VENV = { '.venv/pyvenv.cfg': '', [join(SITE, 'inst.py')]: '' };
 const NOT_A_FILE = /^Refused: file: no file is there\.$/;
 
 test('claim 26: diagnostics and references answer for a TypeScript and a Python file', async () => {
-  // The one start of each server over real pipes.
+  // Over real pipes: each server's start, its answers and `keepsLocal`.
   asPrograms();
   await serve();
   write(repo, { ...TS, ...PY, 's.ts': 'WORSE BAD' });

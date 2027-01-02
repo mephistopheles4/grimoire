@@ -531,13 +531,13 @@ TypeScript answers, and for Node's types, with planted ones that leave a file wh
 `brigade/service/edits-check.test.mts` calls `errors_since_edit` as each app's hooks do, and runs the role `edited` of `main.ts` as Antigravity does. No test
 runs an app: when you change a hooks file or what a hook gets back, make an edit that brings an error, one that brings none and one with the service stopped in each app's
 command line, with the real language servers.
-In all of these but `code-scope.test.mts` that stand-in runs in the test's own process (`serversHere`), through the interface `Processes` that the service
-takes. A test of how a server's program starts, hangs or ends, of what it leaves running, or of the Python it asks runs it as a program: in `code.test.mts`
-after `asPrograms()`, in `code-typescript.test.mts` with `arePrograms` set.
+In `code.test.mts`, `code-look.test.mts`, `code-change.test.mts`, `code-typescript.test.mts` and `edits-check.test.mts`, `fake-language-server.mts` runs in the
+test's own process (`serversHere`), through the interface `Processes` that the service takes. Run the server as a program, with `asPrograms()` in `code.test.mts`
+or `code-typescript.test.mts`, when the test asks how it starts, hangs or ends, what it leaves running, which Python it asks, or whether an untrusted project's TypeScript runs at all.
 `brigade/service/local-files.test.mts` makes each file call
 there is in a process that has the module every language server loads first. When you change how a language server is started or asked, run the real ones by hand:
 install typescript-language-server 6.1.0, typescript 6.0.3 and pyright 1.1.414, the versions tried so on Windows and Linux, into the `tools` folder of a throwaway data folder, call
-the seven tools, `code_symbol` with each kind and `code_move` with a change of capital letters alone too, through a service started as `code.test.mts` starts it, on a small TypeScript and
+the seven tools, `code_symbol` with each kind and `code_move` with a change of capital letters alone too, through a service started as `code.test.mts` starts it after `asPrograms()`, on a small TypeScript and
 a small Python project with a planted `node_modules/typescript` and a planted `python`, at the Python project's root and in a `.venv` with a package in it, and check the
 answers, that the package is found, that the planted `python` ran for no caller and that no file of the project changed. The planted
 TypeScript must run for a client that calls itself `claude-code`, in a checkout that the `.claude.json` of the test's home folder trusts. It must not

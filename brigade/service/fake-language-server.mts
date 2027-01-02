@@ -12,7 +12,7 @@
 // It also stands in for a project's own TypeScript 7, whose program is the server.
 //
 // It runs as a program of its own (`serve`), or in the test's own process (`serversHere`), through the interface that
-// `startClient` of ./lsp.ts takes. Only the program shows what a real one does: it runs a Python and a program that hangs,
+// `startClient` of ./lsp.ts takes. Only the program can do these: it runs a Python and a program that hangs,
 // loads ./local-files-first.ts, and can be one that the system can't start.
 //
 // Once it is told in one notice that a source file went and another came, as after a move by hand,
@@ -37,7 +37,7 @@
 //   //also-bad      the line's problems are there twice, the second time with another message
 //   //meanwhile <json>  files with their texts, by full path, that another program writes while the server looks for fixes or for what a move changes
 //   SLOW            the problems of that text are answered once a file `go` lies in the tools folder
-//   HANG            the server has started a program that hangs, as a hung tsserver does: it outlives its channel
+//   HANG            only as a program: the server has started a program that hangs, as a hung tsserver does: it outlives its channel
 //   CRASH           the server ends when it is asked for diagnostics, with that line as its error text
 //   GARBLE          asked for diagnostics, the server writes a message with no length first, and goes on
 //   ASKS            once the file is open, the server asks its client to make an edit, and logs the answer whole
@@ -102,8 +102,8 @@ class Starter { static int Main(string[] given) {
 
 /**
  * Puts a TypeScript of some version into a project's `node_modules`. The file `ran` is there once any
- * of its code has run. A `broken` one ends as it starts. `scratch` is a folder that the tests of one file share.
- * Version 7 is a program that the system can run only when it `isProgram`. Else it is one for `serversHere`.
+ * of its code has run. A `broken` one ends as it starts, so it is for a server that is a program. `scratch` is a folder that the tests of one file share.
+ * Version 7 is a program that the system can run only when it `isProgram`. Else `serversHere` alone can, and `ran` shows no other start of it.
  */
 export function plantTypescript(modules: string, version: string, { ran, scratch, broken = false, isProgram = false }: { ran: string; scratch: string; broken?: boolean; isProgram?: boolean }) {
   const file = (path: string, text: string) => {
@@ -193,7 +193,7 @@ export function serversHere(): ServersHere {
   let last = FIRST_PID;
 
   /** The server that a command names, and the arguments that it sees. */
-  function named(program: string, args: readonly string[]): { language?: string; native?: string; args: readonly string[] } {
+  function serverOf(program: string, args: readonly string[]): { language?: string; native?: string; args: readonly string[] } {
     if (program !== process.execPath) {
       const { ran, version } = JSON.parse(readFileSync(program, 'utf8'));
       writeFileSync(ran, '');
@@ -220,7 +220,7 @@ export function serversHere(): ServersHere {
     // A program does nothing in the turn of the loop that starts it.
     setImmediate(() => {
       if (isOver()) return;
-      const { language, native, args } = named(program, given);
+      const { language, native, args } = serverOf(program, given);
       if (!language) return end(1, null);
       server(language, native, { pid, cwd, args, input: stdin, isOver, write: text => isOver() || stdout.write(text), error: text => isOver() || stderr.write(text), exit: code => end(code, null) });
     });
@@ -327,7 +327,7 @@ function server(language: string, native: string | undefined, io: Io) {
     const own = given?.tsserver?.path;
     const tsserver = own && existsSync(own) ? own : join(root, 'node_modules/typescript/lib/tsserver.js');
     const require = createRequire(import.meta.url);
-    // Each server runs it, also a second one in the same process.
+    // Node runs a required file once in a process, and each server must run it.
     const load = (file: string) => {
       delete require.cache[require.resolve(file)];
       require(file);
