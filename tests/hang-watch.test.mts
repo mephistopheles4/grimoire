@@ -152,6 +152,7 @@ test('the check ends a test file that never exits, names it and fails', t => {
   const dir = tree();
   mkdirSync(join(dir, 'tests'));
   endsChild(t, join(dir, 'tests'));
+  writeFileSync(join(dir, 'tests', 'program-files.txt'), 'tests/left-child.test.mjs: it leaves a child\n');
   writeFileSync(join(dir, 'tests', 'left-child.test.mjs'), `${HEAD}test('leaves a child', () => { ${LEAVES_CHILD} });`);
   const r = run(checkIn(dir), [], { cwd: dir, env: { GRIMOIRE_IN_TEST: null, ...QUIET }, timeout: 120_000 });
   assert.equal(r.code, 1, `${r.stdout}\n${r.stderr}`);
