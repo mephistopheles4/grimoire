@@ -7,12 +7,12 @@ permissions:
   contents: read
 jobs:
   repeat:
-    timeout-minutes: 15
+    timeout-minutes: 12
     runs-on: windows-2025
     strategy:
       fail-fast: false
       matrix:
-        part: [net1, net2, load1, load2, load3, load4]
+        part: [net1, net2, load1, load2, load3, load4, load5, load6]
     defaults:
       run:
         shell: bash
@@ -52,12 +52,12 @@ jobs:
 
       - name: Repeat
         env:
-          G892: '30'
+          G892: ${{ startsWith(matrix.part, 'net') && '8' || '45' }}
           PART: ${{ matrix.part }}
         run: |
           if [[ "$PART" == net* ]]; then
             # An address of this throwaway machine's loopback comes and goes, which Windows tells every program as a change of its network.
-            powershell -NoProfile -Command "while (\$true) { New-NetIPAddress -InterfaceAlias 'Loopback Pseudo-Interface 1' -IPAddress 10.99.0.1 -PrefixLength 32 | Out-Null; Start-Sleep -Milliseconds 150; Remove-NetIPAddress -IPAddress 10.99.0.1 -Confirm:\$false; Start-Sleep -Milliseconds 150 }" > net.txt 2>&1 & other=$!
+            powershell -NoProfile -Command "while (\$true) { New-NetIPAddress -InterfaceAlias 'Loopback Pseudo-Interface 1' -IPAddress 10.99.0.1 -PrefixLength 32 | Out-Null; Start-Sleep -Milliseconds 400; Remove-NetIPAddress -IPAddress 10.99.0.1 -Confirm:\$false; Start-Sleep -Milliseconds 400 }" > net.txt 2>&1 & other=$!
           else
             ( while :; do node --test --test-timeout=300000 brigade/service/members.test.mts brigade/service/acp.test.mts brigade/service/phone.test.mts brigade/service/skill-pages.test.mts brigade/voice/server.test.mts brigade/voice/browser.test.mts > load.txt 2>&1; done ) & other=$!
           fi

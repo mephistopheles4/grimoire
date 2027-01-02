@@ -892,7 +892,18 @@ test('claim 5: in Chrome the page signs in, goes on when its tab is loaded again
 });
 
 // Holds brigade-panel C106.
-for (let turn = 0; turn < Number(process.env.G892 ?? 1); turn++) test('GRIM-850: in Chrome a press is answered while 4 pages of links and the page of a key each hold a look on the kept port', IN_CHROME, async t => {
+for (let turn = 0; turn < Number(process.env.G892 ?? 1); turn++) test('GRIM-850: in Chrome a press is answered while 4 pages of links and the page of a key each hold a look on the kept port', { ...IN_CHROME, timeout: 25_000 }, async t => {
+  t.after(async () => {
+    if (isWhole) return;
+    await new Promise(done => setTimeout(done, 1000));
+    console.log(`G892 FAILED \n${(globalThis as any).g892.slice(-160).join('\n')}`);
+    const lines = readFileSync((globalThis as any).g892file, 'utf8').split('\n');
+    console.log(`G892 CONSTANTS ${lines[0].slice(0, 60000)}`);
+    const bad = lines.map((line, i) => (/"net_error":-/.test(line) ? i : -1)).filter(i => i >= 0);
+    const sources = new Set(bad.map(i => /"source":\{"id":(\d+)/.exec(lines[i])?.[1] ?? /"source":\{[^}]*"id":(\d+)/.exec(lines[i])?.[1]));
+    console.log(`G892 NETLOG\n${lines.filter(line => sources.has(/"source":\{[^}]*"id":(\d+)/.exec(line)?.[1])).slice(-150).map(line => line.slice(0, 500)).join('\n')}`);
+  });
+  let isWhole = false;
   const looks = new Set<object>();
   const pressed: object[] = [];
   const answer = async (body: unknown, caller: object) => {
@@ -914,22 +925,12 @@ for (let turn = 0; turn < Number(process.env.G892 ?? 1); turn++) test('GRIM-850:
   // The browser fetches the last page's icon on a connection of its own, which closes by itself.
   await until(() => sidesAt(kept).length === 5, 'each look is still held, and nothing else is');
   // None ever gets an answer, so the press had a connection of its own.
-  try {
-    for (const [at, tab] of tabs.entries()) {
-      (globalThis as any).g892.push(`${Date.now()} PRESS ${at}`);
-      assert.equal(await tab.run(press), true);
-    }
-  } catch (problem) {
-    await new Promise(done => setTimeout(done, 1500));
-    console.log(`G892 FAILED ${(problem as Error).message}\n${(globalThis as any).g892.slice(-90).join('\n')}`);
-    const lines = readFileSync((globalThis as any).g892file, 'utf8').split('\n');
-    console.log(`G892 CONSTANTS ${lines[0].slice(0, 60000)}`);
-    const bad = lines.map((line, i) => (/"net_error":-/.test(line) ? i : -1)).filter(i => i >= 0);
-    const sources = new Set(bad.map(i => /"source":\{"id":(\d+)/.exec(lines[i])?.[1] ?? /"source":\{[^}]*"id":(\d+)/.exec(lines[i])?.[1]));
-    console.log(`G892 NETLOG\n${lines.filter(line => sources.has(/"source":\{[^}]*"id":(\d+)/.exec(line)?.[1])).slice(-150).map(line => line.slice(0, 500)).join('\n')}`);
-    throw problem;
+  for (const [at, tab] of tabs.entries()) {
+    (globalThis as any).g892.push(`${Date.now()} PRESS ${at}`);
+    assert.equal(await tab.run(press), true);
   }
   assert.equal(new Set(pressed).size, 5);
+  isWhole = true;
 });
 
 // Holds brigade-panel C190.
