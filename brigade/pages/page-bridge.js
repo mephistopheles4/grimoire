@@ -827,7 +827,8 @@
       state.connected = false;
       var lostSubmits = Object.keys(state.submitPending);
       if (lostSubmits.length > 0) {
-        setBarNotice(NO_ANSWER);
+        /* A page that the chat closed says so, and sends nothing again. */
+        if (!state.closed) setBarNotice(NO_ANSWER);
         for (var si = 0; si < lostSubmits.length; si++) {
           var subKey = lostSubmits[si];
           var subEntry = state.submitPending[subKey];
@@ -979,7 +980,7 @@
   /* What the person reads when the service refuses their press. For a page that is gone, the service's next step is one for the model. */
   function sayRefused(words) {
     if (IS_GONE.test(words)) endAsGone();
-    else setBarNotice(words);
+    else setBarNotice(/NEXT:/.test(words) ? words : words + ' NEXT: Try again, or ask in the chat to open the page again.');
   }
 
   /* A refusal comes back as { refused: its words }. A copy that is no longer the live one gets { elsewhere: true }, and pauses. */

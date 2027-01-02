@@ -899,6 +899,9 @@ test('in the app a page says that its send is in the chat only when it was taken
     [{ ok: true }, undefined, SENT, false],
     [{ ok: false, error: 'These answers are of another draft.', next: 'Ask for the page again.' }, undefined, 'These answers are of another draft. NEXT: Ask for the page again.', false],
     [{ refused: 'Refused: Not now. NEXT: Press again.' }, undefined, 'Refused: Not now. NEXT: Press again.', false],
+    [{ ok: false, ...saidAs('chatWaits'), isKept: true }, undefined, wordsOf(saidAs('chatWaits')), true],
+    // The app's own words, where it gives the card no id.
+    [HELD, undefined, `${HELD.refused} NEXT: Try again, or ask in the chat to open the page again.`, false],
     [{ error: { code: -32000, message: 'Timed out' } }, undefined, NO_ANSWER, false],
   ] as const) {
     const card = await openSender({ answer });
@@ -1081,6 +1084,14 @@ test('in a browser a page says what became of each of its sends, and why one was
   await tab.drop(1006);
   assert.equal(await lost.done, false);
   assert.equal(tab.notice(), NO_ANSWER);
+
+  // The chat closes the page before it answers the send.
+  const closed = await openTab();
+  const unanswered = closed.page.window.pageLink.send('mine', {});
+  await settle();
+  await closed.hear({ type: 'close' });
+  await closed.drop(1000);
+  assert.deepEqual([await unanswered, closed.notice()], [false, 'The chat closed this page. NEXT: Ask in the chat to open it again.']);
 });
 
 // Holds page-link C9, page-link C24, page-link C25.

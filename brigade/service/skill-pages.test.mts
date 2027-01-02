@@ -562,6 +562,7 @@ test('skill-pages.ts + skill-page-tools.ts: MCP App sync, openHolds, popout, pan
   // contract validation failure on submit
   const badSubmit = await ext.callTool('skill_page_sync', codexLead, { op: 'submit', pageId, view, text: 'INVALID_ANSWERS' }, new AbortController().signal, codexPageMeta);
   assert.equal(badSubmit.structuredContent!.ok, false);
+  assert.equal(badSubmit.structuredContent!.next, SKILL_PAGE_REFUSAL_NEXTS.validationFailed, 'a step for the person at the page');
   assert.ok(badSubmit.structuredContent!.error.includes('Missing required reason'));
 
   // Valid submit while NOT waiting -> returns Codex [brigade <code>] wakeText WITHOUT duplicate enqueueLeadNotice

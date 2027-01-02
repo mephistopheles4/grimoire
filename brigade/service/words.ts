@@ -1344,7 +1344,7 @@ export const SKILL_PAGE_REFUSAL_NEXTS = {
   cutOff: 'Call skill_page_read to see whether it was done, and repeat the call only if it was not.',
   invalidOp: 'Call skill_page_sync with op set to init, poll, claim, ack, state, submit, sent, popout, or detach.',
   submissionTooLarge: 'Shorten your answers, or send a smaller selection.',
-  validationFailed: 'Fix the answers that the page marks, and send again.',
+  validationFailed: 'Your answers are still on this page. Change what is named here and send them again, or ask in the chat to open the page again.',
   hostRejected: 'Open the page from the exact loopback link returned by skill_page_open.',
   originRejected: 'Open the page directly from the link returned by skill_page_open.',
   tooManyPages: 'Close an existing skill page with skill_page_close before opening another.',
