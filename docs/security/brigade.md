@@ -348,7 +348,7 @@ On Windows, macOS and Linux the owner can open the same panel in an ordinary bro
 
   | What happens | What ends |
   | --- | --- |
-  | **Sign out** | That page. On the kept port also the sign-in that its browser keeps, with the page of that sign-in |
+  | **Sign out**, once the service has the request | That page. On the kept port also the sign-in that its browser keeps, with the page of that sign-in. When the service does not confirm it in 30 seconds, the page says that the sign-in may still count (C268), and one that a kept sign-in opened signs in again by it and goes on |
   | `/brigade browser sign-out` in a Claude Code lead's chat | Every kept sign-in, and every page and link on the kept port |
   | 90 days unused, a fifth kept sign-in, a changed port or a file that does not read | A kept sign-in, with its page |
   | The same chat opens the panel again, also after its session id changed while its seat lasted | That chat's pages and links |

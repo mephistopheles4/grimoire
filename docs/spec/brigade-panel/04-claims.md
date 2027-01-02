@@ -127,6 +127,8 @@ What people rely on, each in at most 800 characters. To find the tests of a clai
 
 **C267.** A page in a browser waits 30 seconds for the answer to its sign-in. Then one that a link opened says that it has ended and how to go on, unless its tab still has an earlier sign-in. It does not send its code again, as a code works once. One with a kept sign-in asks again by itself, and goes on with at most a press of **Use it here**.
 
+**C268.** At **Sign out** a page in a browser shows **Signing out** alone for up to 30 seconds, and starts no call. The request itself has no limit, so one that comes late still counts. Once the service confirms it, also later, the page has ended and the sign-in that its browser kept is gone. When the browser has kept another one since, the page goes on with that. Else the page says that it was not confirmed and what ends the sign-in. One that a link opened says so where it has ended. One with a kept sign-in signs in again and goes on, and says so, also on a lead and where it is open in another window, until the service refuses that sign-in or the page is loaded again.
+
 **C190.** A browser may keep a sign-in for the page on the kept port. While one is kept, the port stands for as long as the service runs, after a restart too, and the key signs a page in beside those that links opened, ending none. The same key has one page at a time: a second window waits for **Use it here**, also when the first is hidden. A tab that a link opened never signs in by that key once it has ended. `brigade-keys.json` holds no key.
 
 **C191.** The kept ports of Incantation's page, of Brigade's and of the pop-out are never one number, and no other page that grimoire serves listens on one of them.
