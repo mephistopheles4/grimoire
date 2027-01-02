@@ -550,10 +550,10 @@ test('contract browser flow: high-stakes reveal, Reset/Undo protected, send vali
   assert.ok(waitRes.content[0].text.includes('<skill_page_data untrusted="true"'));
 });
 
-// Holds page-link C4.
 /** A link, or a path of this computer: a page's state goes to the app in a Claude chat, and perhaps into the person's account. */
 const HOLDS_A_PLACE = /:\/\/|\.json|[/\\](tmp|home|work|Users)[/\\]/;
 
+// Holds page-link C4, page-link C44.
 test('groundtrack browser flow: schema getState/setState, hot reload, hosted-only [data-send] delivers view + note', IN_CHROME, async () => {
   const { client, openedUrls } = await openServiceAndClient();
   const openRes = await client.ask('tools/call', {
@@ -627,11 +627,11 @@ const PICKS_JOB = `(() => {
 })()`;
 
 /** The app with the skill pages in it, whose long timers a test runs itself. The test fails at its end when a page broke one of the app's rules. */
-async function openPaneHost(client: Client, openings: Opening[], hostContext: object = {}, callMeta?: object, hostVersion?: string, isSized?: boolean, keepsDrafts?: boolean) {
+async function openPaneHost(client: Client, openings: Opening[], hostContext: object = {}, callMeta?: object, hostVersion?: string, isSized?: boolean) {
   const page = (await client.ask('resources/read', { uri: SKILL_PAGE_URI })).contents[0].text;
   const html = page.replace('<head>', () => `<head><script>${watched(true)}</script>`);
   assert.notEqual(html, page, 'the page has a head to put the timers in');
-  const host = await openAppHost({ ask: client.ask, html, openings, hostContext, callMeta, hostVersion, isSized, keepsDrafts });
+  const host = await openAppHost({ ask: client.ask, html, openings, hostContext, callMeta, hostVersion, isSized });
   cleanups.push(() => host.close());
   lastHost = host;
   return host;
@@ -639,6 +639,7 @@ async function openPaneHost(client: Client, openings: Opening[], hostContext: ob
 /** The app of the test that runs, whose calls a wait that ran out tells. */
 let lastHost: AppHost | undefined;
 
+// Holds page-link C44.
 test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque origin, contract memStore hydration + Reset/Undo, eagle-eye & groundtrack mount', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
 
@@ -749,6 +750,15 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
     window.__skillMounts.groundtrack(${JSON.stringify(flightpath)}, {});
   })()`);
   assert.match(await gtTab.iframeJs(storageHint), /This card keeps your note/);
+  // Reset tells the app and Brigade to forget what they keep.
+  assert.deepEqual(await gtTab.iframeJs(`(() => {
+    const saves = [];
+    const { saveState } = window.pageLink;
+    window.pageLink.saveState = (...given) => (saves.push(given), Promise.resolve(true));
+    document.querySelector('.gt-send-wrap .reset').click();
+    window.pageLink.saveState = saveState;
+    return saves.at(-1);
+  })()`), [null, { reset: true }]);
   assert.deepEqual(gtTab.exceptions, [], `groundtrack iframe exceptions: ${gtTab.exceptions.join('; ')}`);
 });
 
@@ -1379,12 +1389,12 @@ test('in a Claude chat the card of a page that no browser opened says so', IN_CH
 });
 
 /** A page in a card of a Claude chat, and what the test does with it. The app keeps one draft for each card. */
-async function claudeCards(app?: { keepsDrafts?: boolean; /** The app lets the contract's page hold a call, for so long. Without it that page is as the others are. */ holds?: number }) {
+async function claudeCards(app?: { /** The app lets the contract's page hold a call, for so long. Without it that page is as the others are. */ holds?: number }) {
   const { client, openedUrls } = await openServiceAndClient({ greeting: CLAUDE_DRAWS, ...(app?.holds ? { holdMs: app.holds } : { ledWaitMs: 200 }) });
   const openTab = await getBrowser();
   const open = (card: string, input: object) => client.ask('tools/call', { name: 'skill_page_open', arguments: { surface: 'mcp-app', ...input }, ...inClaude(card) });
   const show = async (card: string, opened: Opening, before?: AppHost) => {
-    const host = before ?? (await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE, undefined, false, app?.keepsDrafts));
+    const host = before ?? (await openPaneHost(client, [opened], {}, OF_CLAUDE_PAGE));
     if (!app?.holds) host.answers.poll = BY_APP;
     const pane = await openTab(host.urlOf(0, { card }));
     cleanups.push(() => pane.close());
@@ -2311,16 +2321,19 @@ test('in the app one card of a page is live, a command runs in it alone, and Use
     }
     if (!cards[0]) {
       // In a Claude chat Reset tells the app and Brigade to forget the picks. What the page gives them to keep holds no link and no path.
-      const [picks, ...saves] = await first.iframeJs(`(() => {
+      const [picks, after, ...saves] = await first.iframeJs(`(() => {
         const link = window.pageLink;
-        const saves = [window.__skillPageHost.getState()];
+        const { getState } = window.__skillPageHost;
+        const picks = getState();
+        const saves = [];
         window.pageLink = { ...link, isQuiet: true, saveState: (...given) => (saves.push(given), Promise.resolve(true)) };
         document.getElementById('reset').click();
         window.pageLink = link;
-        return saves;
+        return [picks, JSON.stringify(getState().sel), ...saves];
       })()`);
       assert.doesNotMatch(JSON.stringify(picks), HOLDS_A_PLACE);
       assert.deepEqual(saves.at(-1), [null, { reset: true }]);
+      assert.equal(after, before, 'and the page shows the picks it began with');
     }
     assert.deepEqual([first.exceptions, second.exceptions], [[], []]);
     const ran = ranOf(host);

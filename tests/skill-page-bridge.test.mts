@@ -1,4 +1,4 @@
-// The skill pages' bridge on the stand-in document: what a card in an app, and a copy in a browser, make of the service's answers. The page in
+// The skill pages' bridge on the stand-in document: what a card in an app or a Claude chat, and a copy in a browser, make of the service's answers. The page in
 // it is one of the test's own, for what the skills' own pages do is theirs. skill-pages.test.mts holds which card the
 // service gives the page to.
 
@@ -258,8 +258,8 @@ test('in the app a card that has the page takes a late save of the card before, 
   assert.deepEqual(await late('late-4'), [false, 'newer', [{ note: 'late-3' }, 'back']]);
 });
 
-/** A card of a page in a Claude chat: the app keeps one draft for it, and the page calls only when it opens and at a press. */
-const IN_CHAT = { view: 'view-1', quiet: true, key: 'key-1', clearedAt: 0 };
+/** What the service adds for a page in a Claude chat. `clearedAt` comes only after a Reset. */
+const IN_CHAT = { view: 'view-1', quiet: true, key: 'key-1' };
 const CARD = 'toolu_1';
 /** The app asks the person about a call, and they say no. */
 const HELD = { refused: 'The user does not want to run this tool.' };
@@ -279,6 +279,9 @@ type Draft = { key: string; at: number; state: unknown };
 async function openInChat({ kept, answers = () => undefined, keeps = () => ({}) }: { kept?: unknown; answers?: (asked: any, now: number) => Answer | Promise<Answer> | undefined; keeps?: () => object } = {}) {
   const shown: unknown[][] = [];
   const drafts: (Draft | null)[] = [];
+  /** What the page was given at each redraw, and whether it knew that it is in a Claude chat when it was drawn. */
+  const redrawn: unknown[] = [];
+  const knew: unknown[] = [];
   let pageState: unknown = {};
   let now = () => 0;
   const given = (more = {}) => ({ ...PAGE, data: {}, rev: 1, ...IN_CHAT, savedState: null, now: now(), ...more });
@@ -290,7 +293,8 @@ async function openInChat({ kept, answers = () => undefined, keeps = () => ({}) 
       // The page's state is what it was last given, or what the person made of it since.
       const host = window.__skillPageHost;
       const { onHydrateState } = host;
-      Object.assign(host, { getState: () => pageState, onHydrateState: (...given: unknown[]) => { pageState = given[0] ?? {}; onHydrateState(...given); } });
+      window.__skillMounts.groundtrack = () => void knew.push(window.pageLink.isQuiet);
+      Object.assign(host, { onReload: ({ data }: { data: unknown }) => void redrawn.push(data), getState: () => pageState, onHydrateState: (...given: unknown[]) => { pageState = given[0] ?? {}; onHydrateState(...given); } });
       window.document.documentElement.setAttribute('data-sp-in-chat', '');
       now = () => window.Date.now();
       app.keeps = (draft: Draft | null) => { drafts.push(draft); return keeps(); };
@@ -302,7 +306,7 @@ async function openInChat({ kept, answers = () => undefined, keeps = () => ({}) 
   const view = viewOf(opened.page, shown);
   const link = opened.page.window.pageLink;
   return {
-    ...opened, ...view, given, drafts,
+    ...opened, ...view, given, drafts, redrawn, knew,
     now: () => now(),
     calls: () => opened.app.calls.map(({ op }: Asked) => op),
     last: (op: string) => opened.app.calls.filter((call: Asked) => call.op === op).at(-1),
@@ -321,7 +325,7 @@ async function openInChat({ kept, answers = () => undefined, keeps = () => ({}) 
 test('in a Claude chat a change makes no call, the app keeps it as the card\'s draft, and the card that loads again shows it and sends all of it', async () => {
   const card = await openInChat();
   assert.equal(card.status(), 'Ready');
-  assert.equal(card.page.window.pageLink.isQuiet, true);
+  assert.deepEqual(card.knew, [true], 'the page words itself as it is drawn');
   assert.equal(card.keptWhere(), 'What you do here may be stored in your Claude account until you press Reset.');
   for (const note of ['m', 'mi', 'mine']) await card.change({ note });
   await card.passed(900);
@@ -426,7 +430,9 @@ test('in a Claude chat what the person changes while a send to a page that is go
     assert.equal(await isDone, false);
     await card.passed(2_000);
     assert.equal(card.notice(), KEEPS);
-    assert.deepEqual(card.last('init').state, LATER, 'the page offers it to the service');
+    const { state, key, at } = card.last('init');
+    assert.deepEqual([state, key], [LATER, 'key-1'], 'the page offers it to the service');
+    assert.ok(at > card.last('submit').at, 'the service would take it for older than the send');
     assert.deepEqual(card.drafts.at(-1)?.state ?? null, isLeft ? LATER : null);
     assert.equal(card.keptWhere() !== '', isLeft);
   }
@@ -452,11 +458,16 @@ test('in a Claude chat each act is dated by the clock of the service, and after 
     assert.ok(dates.every(at => at >= from && at <= from + 5_000), `${gap}, ${thereMs}, ${backMs}: ${dates.map(at => at - from)}`);
     assert.deepEqual(dates, [...new Set(dates)].sort((a, b) => a - b), 'each comes after the one before');
   }
-  // The service's clock was set back a minute since the Reset that it tells of.
-  const card = await openInChat({ answers: (asked, now) => (asked.op === 'init' ? { ...PAGE, data: {}, rev: 1, ...IN_CHAT, savedState: null, clearedAt: now, now: now - 60_000 } : undefined) });
+  // The Reset that the service tells of came in the very millisecond of its answer.
+  let cleared = 0;
+  const card = await openInChat({ answers: (asked, now) => {
+    if (asked.op !== 'init') return undefined;
+    cleared = now;
+    return { ...PAGE, data: {}, rev: 1, ...IN_CHAT, savedState: null, clearedAt: now, now };
+  } });
   await card.change(MINE);
   await card.passed(1_000);
-  assert.ok(card.drafts[0]!.at > START, 'the next load would take the change for one from before the Reset');
+  assert.ok(card.drafts[0]!.at > cleared, 'the next load would take the change for one from before the Reset');
 });
 
 // Holds page-link C44.
@@ -465,6 +476,8 @@ test('in a Claude chat a card that loads again drops its draft when Reset was pr
   const sent = { note: 'sent since' };
   for (const [more, shown, drafts] of [
     [{ clearedAt: draft.at - 1 }, [[MINE, undefined]], []],
+    // The person went on after a send.
+    [{ savedState: sent }, [[MINE, undefined]], []],
     [{ clearedAt: draft.at }, [], [null]],
     [{ clearedAt: draft.at + 1, savedState: sent }, [[sent, undefined]], [null]],
     [{ clearedAt: draft.at + 1, key: 'key-2' }, [], [null]],
@@ -479,7 +492,7 @@ test('in a Claude chat a card that loads again drops its draft when Reset was pr
 // Holds page-link C44.
 test('in a Claude chat a page that the chat has changed says so at the send, and Use it here brings the change with what the person did', async () => {
   const card = await openInChat({ answers: asked => {
-    if (asked.op === 'init' && asked.take) return card.given({ rev: 2, key: 'key-2' });
+    if (asked.op === 'init' && asked.take) return card.given({ rev: 2, key: 'key-2', data: { title: 'Changed' } });
     return asked.op === 'submit' && asked.rev === 1 ? TAKEN : undefined;
   } });
   await card.change(MINE);
@@ -489,6 +502,7 @@ test('in a Claude chat a page that the chat has changed says so at the send, and
   await card.press('Use it here');
   assert.equal(card.status(), 'Ready');
   assert.equal(card.isPaused(), false);
+  assert.deepEqual(card.redrawn, [{ title: 'Changed' }]);
   assert.deepEqual(card.shown, [], 'nothing goes over what stands in the page');
   await card.passed(2_000);
   assert.deepEqual((({ key, state }) => [key, state])(card.drafts.at(-1)!), ['key-2', MINE], 'the draft goes with the changed page');

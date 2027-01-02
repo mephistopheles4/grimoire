@@ -139,3 +139,15 @@ test('shared page.mjs builders validate, refuse bad/__proto__ inputs with NEXT:,
   assert.equal(goodBlock.ok, true, goodBlock.error);
   assert.ok(!goodBlock.summary!.includes(secretTok), 'validateContractAnswers masks secret-shaped values');
 });
+
+// Holds page-link C44.
+test('the name of a page\'s draft, which a Claude chat may keep in the person\'s account, tells nothing of the file it came from', async () => {
+  for (const [load, sourcePath, name] of [
+    [loadEagleEye, EXAMPLE_BOX, 'eagle-eye'],
+    [loadGroundtrack, EXAMPLE_FLIGHTPATH, 'groundtrack'],
+  ] as const) {
+    const { ok, stateKey } = (await load({ sourcePath })) as any;
+    assert.equal(ok, true, name);
+    assert.match(stateKey, new RegExp(`^${name}-[0-9a-f]{16}$`));
+  }
+});
