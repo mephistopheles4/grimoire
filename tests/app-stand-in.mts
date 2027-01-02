@@ -23,7 +23,7 @@ export type AppHost = Awaited<ReturnType<typeof openAppHost>>;
 const inScript = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
 
 /** Plays the app for the page `html`, opened by each of `openings`. */
-export async function openAppHost({ ask, html, openings, hostContext = {}, callMeta, hostVersion = '1.0', isSized = false, keepsDrafts = true }: { /** The app keeps a draft for each card, as Claude does. */ keepsDrafts?: boolean; /** Gives the page's frame the height the page asks for, in a chat of 1244 px. */ isSized?: boolean; ask: Ask; html: string; openings: Opening[]; hostContext?: object; hostVersion?: string; /** What the app says of each call of the page. */ callMeta?: object }) {
+export async function openAppHost({ ask, html, openings, hostContext = {}, callMeta, hostVersion = '1.0', isSized = false }: { /** Gives the page's frame the height the page asks for, in a chat of 1244 px. */ isSized?: boolean; ask: Ask; html: string; openings: Opening[]; hostContext?: object; hostVersion?: string; /** What the app says of each call of the page. */ callMeta?: object }) {
   const forPage = new Set<string>((await ask('tools/list')).tools.filter((tool: any) => tool._meta?.ui?.visibility?.includes('app')).map((tool: any) => tool.name));
   const problems: string[] = [];
   const hostCalls: any[] = [];
@@ -107,12 +107,10 @@ export async function openAppHost({ ask, html, openings, hostContext = {}, callM
             // As Claude does: in the chat the frame gets the height its page asks for, up to 5000 px. In a pane it has the pane's.
             window.__heights = [...(window.__heights ?? []), msg.params.height];
             if (mode !== 'fullscreen') frame.style.height = Math.min(msg.params.height, 5000) + 'px';
-          } else if (msg.method === 'ui/set-view-state' && ${inScript(keepsDrafts)}) {
+          } else if (msg.method === 'ui/set-view-state') {
             // As Claude does: one draft for a card, which comes back when the card loads again.
             await fetch('/draft?card=${encodeURIComponent(card ?? '')}', { method: 'POST', body: JSON.stringify(msg.params.state) });
             tell({ id: msg.id, result: {} });
-          } else if (msg.method === 'ui/set-view-state') {
-            tell({ id: msg.id, error: { code: -32601, message: 'Method not found' } });
           } else if (msg.method === 'ui/request-display-mode') {
             // As Claude does for a page that asks with no press of the person.
             tell({ id: msg.id, error: { code: -32000, message: 'Refused: no press.' } });

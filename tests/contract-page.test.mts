@@ -663,6 +663,23 @@ test('the answers follow the page from copy to copy, and a Reset in one holds in
   assert.deepEqual([second.answers(), second.saved()], [[], null], 'a Reset in one copy left the answers in the other');
 });
 
+// Holds page-link C44.
+test('in a Claude chat the next opening shows the answers that a send brought along, and Reset says that the card forgets them', () => {
+  const saves: unknown[][] = [];
+  const quiet = () => loadPage({ pageLink: { on: true, surface: 'mcp-app', isQuiet: true, saveState: (...given: unknown[]) => void saves.push(structuredClone(given)) } });
+  const [sends, next] = [quiet(), quiet()];
+  sends.click(sends.key('blank:job'));
+  sends.fire(sends.key('opt:job-b'), 'change');
+  // The app keeps what the page saves with the card, perhaps in the person's account.
+  assert.doesNotMatch(JSON.stringify(saves.at(-1)), /:\/\/|\.json|[/\\](tmp|home|work|Users)[/\\]/);
+  next.host.onHydrateState(JSON.parse(JSON.stringify(sends.host.getState())));
+  assert.deepEqual(Array.from(next.host.getState().answers, ([id, one]) => [id, one.option]), [['job', 'job-b']]);
+  assert.match(next.text(), /came back from this card\./);
+  next.press(next.key('reset'));
+  assert.deepEqual(saves.at(-1), [null, { reset: true, cleared: true }]);
+  assert.match(next.text(), /cleared from this page, and from what this card keeps\./);
+});
+
 test('the top bar holds no note about where the answers are kept, on a page from disk and on the published example', () => {
   for (const flags of [[], ['--site']]) {
     const page = loadPage({ flags });

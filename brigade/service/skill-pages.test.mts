@@ -1437,6 +1437,25 @@ test('a Reset in the browser holds for an older card of a page that was in a Cla
   assert.deepEqual((await page({ op: 'init', pageId, key, at, state: { pick: 'mine' } })).structuredContent, { closed: true, isKept: false, isOld: true });
 });
 
+// Holds page-link C44.
+test('in a Claude chat a Reset holds for an older card that shows earlier data of the page, also when the page is gone', async () => {
+  const start = 1_800_000_000_000;
+  const { call, page } = claudeTools({ now: () => start });
+  const open = async (card: string, title: string, pageId?: string) => (await call('skill_page_open', { skill: 'eagle-eye', data: { title }, surface: 'mcp-app', ...(pageId ? { pageId } : {}) }, card)).structuredContent!.pageId as string;
+  const init = async (pageId: string, more: Args = {}) => (await page({ op: 'init', pageId, quiet: true, ...more })).structuredContent!;
+  const pageId = await open('toolu_old', 'Box');
+  const { key: earlier } = await init(pageId);
+  const draft = { key: earlier, at: start - 60_000, state: { pick: 'mine' } };
+  await open('toolu_new', 'Another box', pageId);
+  const { key } = await init(pageId);
+  assert.notEqual(key, earlier);
+  await page({ op: 'state', reset: true, pageId, key, at: start, state: null });
+  assert.ok((await init(pageId, draft)).clearedAt > draft.at, 'the older card hears of the Reset');
+  await call('skill_page_close', { pageId }, 'toolu_close');
+  assert.deepEqual(await init(pageId, draft), { closed: true, isKept: false, isOld: true });
+  assert.equal((await init(await open('toolu_next', 'Box'))).savedState, null, 'nothing came back');
+});
+
 // Holds page-link C43.
 test('what a card brings along to the browser counts only when it is newer than what was saved there (GRIM-784)', async () => {
   let time = Date.now();
@@ -1469,7 +1488,8 @@ test('in a Claude chat the later press wins, whichever call comes first (GRIM-78
   const pageId = await open('toolu_1');
   const other = await open('toolu_2');
   const init = async (id = pageId) => (await page({ op: 'init', pageId: id, quiet: true })).structuredContent!;
-  const { key, rev } = await init();
+  const { key, rev, now } = await init();
+  assert.equal(now, time, 'the page dates its acts by this');
   const does = async (op: 'reset' | 'submit', at: number, state: unknown = null, id = pageId) =>
     (await page(op === 'reset' ? { op: 'state', reset: true, pageId: id, key, at, state } : { op, pageId: id, rev, key, at, text: `sent at ${at - start}`, state, mark: `mark-${at - start}` })).structuredContent;
   const held = async (id = pageId) => (({ savedState, sentMark, clearedAt }) => [savedState, sentMark, clearedAt])(await init(id));
@@ -1584,11 +1604,12 @@ test('in a Claude chat the contract page holds a call from its opening to its se
   assert.equal((await page({ op: 'init', card: 'toolu_1', quiet: true })).structuredContent!.isLed, undefined, 'an older card that loads again does not take it');
   assert.deepEqual((await hold({ view: newer.view })).commands, []);
   const late = [says(pageId), says(pageId, 'skill_page_act', { op: 'press', index: 0 })];
-  assert.deepEqual((await page({ op: 'submit', pageId, view: newer.view, rev, text: 'mine' })).structuredContent, { ok: true });
+  assert.deepEqual((await page({ op: 'submit', pageId, view: newer.view, rev, text: 'mine', state: { pick: 9 } })).structuredContent, { ok: true });
   assert.deepEqual(await Promise.all(late), [refused('notLive'), refused('notLive')], 'what was asked before the send ends with it');
   assert.deepEqual(await hold({ view: newer.view }), { ok: true, isOver: true });
   assert.equal(await says(pageId), refused('notLive'), 'the send ended it');
-  assert.equal((await page({ op: 'init', card: 'toolu_2', quiet: true })).structuredContent!.isLed, undefined, 'a card that loads again after the send holds no call');
+  const again = (await page({ op: 'init', card: 'toolu_2', quiet: true })).structuredContent!;
+  assert.deepEqual([again.isLed, again.savedState], [undefined, { pick: 9 }], 'a card that loads again after the send holds no call, and has what was sent');
   await call('skill_page_open', { skill: 'contract', data: { title: 'Box' }, surface: 'mcp-app', pageId }, 'toolu_3');
   const reopened = (await page({ op: 'init', card: 'toolu_3', quiet: true })).structuredContent!;
   assert.equal(reopened.isLed, true, 'the next opening starts it again');
