@@ -740,9 +740,9 @@ test('run/speakers names who is heard, in the order they started, keeps each abo
 });
 
 test('the voice server\'s start arguments open the pipe, and a shell\'s start pipe does not', () => {
-  assert.deepEqual(startOf(['node', 'listen.mjs', ...LISTEN_ARGS]), { isHeld: true, phone: true });
-  assert.deepEqual(startOf(['node', 'listen.mjs', 'start', 'pipe']), { isHeld: true, phone: false }, 'a shell\'s start pipe gets no pipe');
-  assert.deepEqual(startOf(['node', 'listen.mjs', 'start', 'phone']), { isHeld: false, phone: false }, 'with no holder there is no token to give');
+  assert.deepEqual(startOf(['node', 'listen.mjs', ...LISTEN_ARGS]), { isHeld: true, phone: true, isPressed: false });
+  assert.deepEqual(startOf(['node', 'listen.mjs', 'start', 'pipe']), { isHeld: true, phone: false, isPressed: false }, 'a shell\'s start pipe gets no pipe');
+  assert.deepEqual(startOf(['node', 'listen.mjs', 'start', 'phone']), { isHeld: false, phone: false, isPressed: false }, 'with no holder there is no token to give');
 });
 
 // incantation C55: this computer's mute is its own, so what joined devices show goes on without it (GRIM-496).

@@ -180,15 +180,23 @@ test('GRIM-724: a phone starts voice in the chat that used it last or that sent 
   await byPhone('voice_start');
   assert.equal(asked(), OTHER);
   on();
+  const { heard, token } = await channelIn(run);
+  assert.deepEqual(await byPhone('voice_stop'), { data: {} });
+  assert.deepEqual(heard, [`stop ${token}\n`], 'the listener is asked to end');
+});
+
+/** A listener's channel, which answers that it stopped. `heard` is what it was asked. */
+async function channelIn(run: string) {
   const heard: string[] = [];
-  const listener = net.createServer(socket => socket.setEncoding('utf8').on('data', data => { heard.push(String(data)); socket.end('stopped\n'); }));
+  let asked = () => {};
+  const first = new Promise<void>(done => (asked = done));
+  const listener = net.createServer(socket => socket.setEncoding('utf8').on('data', data => { heard.push(String(data)); socket.end('stopped\n'); asked(); }));
   await new Promise<void>(done => listener.listen(0, '127.0.0.1', done));
   open.push(() => void listener.close());
   const token = 'a'.repeat(64);
   writeFileSync(join(run, 'listen.json'), JSON.stringify({ port: (listener.address() as AddressInfo).port, token }));
-  assert.deepEqual(await byPhone('voice_stop'), { data: {} });
-  assert.deepEqual(heard, [`stop ${token}\n`], 'the listener is asked to end');
-});
+  return { heard, token, first };
+}
 
 test('claim 4: the page hears within a second that voice started and ended, and the mod that a page is there', async t => {
   const { mod, signIn, on, off } = await serve();
@@ -2056,7 +2064,7 @@ test('GRIM-877: a press is followed by the steps that its own chat tells, on the
   const at = await press(CHAT);
   assert.deepEqual((await comes(held, 'the page hears of the press')).given, { data: { isOn: false, isStarting: true } });
   assert.deepEqual(await comes(heldPhone, 'and so does a phone'), { data: { isOn: false, isStarting: true } });
-  assert.deepEqual([await app(), await phone()], [{ step: 'asked', at }, { step: 'asked', at }]);
+  assert.deepEqual([await app(), await phone()], [{ step: 'asked', at, canCancel: true }, { step: 'asked', at, canCancel: true }]);
 
   const heldOn = callAs(origin, token, 'voice_next', OFF);
   await app();
@@ -2064,9 +2072,9 @@ test('GRIM-877: a press is followed by the steps that its own chat tells, on the
   const step = (is: unknown, more = {}) => ({ step: { session: CHAT, at, is, ...more } });
   await harbour.mod(step('taken', { session: OTHER }));
   await mod(step('taken', { at: at - 1 }));
-  await mod(step('ready'));
+  await mod(step('opened'));
   await mod(step(['taken']));
-  assert.deepEqual(await app(), { step: 'asked', at }, 'another chat, an older press and an unknown word change nothing');
+  assert.deepEqual(await app(), { step: 'asked', at, canCancel: true }, 'another chat, an older press and an unknown word change nothing');
   for (const is of ['taken', 'busy', 'asking', 'taken', 'starting']) {
     assert.deepEqual(await mod(step(is)), {});
     assert.deepEqual(await app(), { step: is, at });
@@ -2101,6 +2109,77 @@ test('GRIM-877: a press is followed by the steps that its own chat tells, on the
   assert.equal(await app(), undefined, 'a press for a chat with an older mod ends the start before it');
 });
 
+// Holds incantation C202, C203.
+test('GRIM-877: a press is handed out once, to its own chat, and a Cancel, a Stop and the removal of its phone take it back', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); // a page's wait ends at news alone, never at its own limit
+  const { mod, service, origin, byKey, run, on, off, place } = await serveKept();
+  const harbour = await chatIn(place, join(work, 'harbour'));
+  const { token } = (await byKey({ take: true })).given;
+  const view = async () => (await callAs(origin, token, 'voice_view')).given.data;
+  const pressedAt = () => Number(readFileSync(join(run, 'start'), 'utf8').split(' ')[0]);
+  const press = async () => (await callAs(origin, token, 'voice_start', { chat: CHAT }), pressedAt());
+  const stands = async (at: number, more = {}, from = mod) => (await from({ press: { session: CHAT, at, ...more } }) as any).stands;
+  await mod({ here: { session: CHAT, canTell: true } });
+  await harbour.mod({ here: { session: OTHER, canTell: true } });
+
+  const at = await press();
+  assert.equal(await stands(at), false, 'nobody took it yet');
+  assert.equal(await stands(at - 1, { take: true }), false);
+  assert.equal((await harbour.mod({ press: { session: OTHER, at, take: true } }) as any).stands, false, 'another chat has none');
+  assert.equal(await stands(at, { take: true }), true);
+  assert.equal(await stands(at, { take: true }), false, 'once');
+  assert.equal(await stands(at, {}, harbour.mod), false, 'a second window did not take it');
+  assert.equal(await stands(at), true);
+  assert.deepEqual((await callAs(origin, token, 'voice_stop')).given, { data: {} }, 'Cancel, with no mic open yet');
+  assert.equal(await stands(at), false);
+  assert.equal((await view()).start, undefined);
+
+  // The press opened the mic: the steps go on beside a voice that is on, until the chat is ready.
+  const open = await press();
+  const step = (is: string, more = {}) => mod({ step: { session: CHAT, at: open, is, ...more } });
+  await stands(open, { take: true });
+  await step('opening');
+  on();
+  assert.deepEqual((await view()).start, { step: 'opening', at: open, isDirect: true, canCancel: true });
+  await step('busy', { isOpen: true });
+  assert.deepEqual((await view()).start, { step: 'busy', at: open, isDirect: true, isOpen: true, canCancel: true });
+  await step('ready', { isOpen: true });
+  assert.deepEqual([(await view()).state, (await view()).start], ['on', undefined]);
+  off();
+  const failed = await press();
+  for (const [why, shown] of [['guard-runtime', { why: 'guard-runtime' }], ['some/path here', {}]] as const) {
+    const again = why === 'guard-runtime' ? failed : await press();
+    await mod({ step: { session: CHAT, at: again, is: 'failed', why } });
+    assert.deepEqual((await view()).start, { step: 'failed', at: again, ...shown }, 'a word that is no key goes nowhere');
+  }
+
+  const byPhone = async () => {
+    await service!.voice.page({ tool: 'voice_start', inputs: { chat: CHAT } }, 'phone', undefined, 'phone-1');
+    const at = pressedAt();
+    await stands(at, { take: true });
+    return at;
+  };
+  const first = await byPhone();
+  service!.voice.phonesGone(['phone-2']);
+  assert.equal(await stands(first), true);
+  service!.voice.phonesGone(['phone-1']);
+  assert.equal(await stands(first), false);
+  const second = await byPhone();
+  service!.voice.phonesGone();
+  assert.equal(await stands(second), false, 'the room was turned off');
+
+  // A listener that can be reached and shows nothing yet is not on, and is asked to end all the same.
+  const { heard, token: key } = await channelIn(run);
+  await press();
+  assert.deepEqual((await callAs(origin, token, 'voice_stop')).given, { data: {} });
+  assert.deepEqual(heard, [`stop ${key}\n`]);
+  const third = await byPhone();
+  await mod({ step: { session: CHAT, at: third, is: 'busy', isOpen: true } });
+  const again = await channelIn(run);
+  service!.voice.phonesGone(['phone-1']);
+  await comes(again.first, 'the mic that the phone opened closes with its removal');
+});
+
 // Holds incantation C199.
 test('GRIM-877: a page of a link sees the steps of its own chat alone', async () => {
   const { mod, signIn, service, place } = await serve();
@@ -2132,6 +2211,26 @@ test('GRIM-877: a chat that leaves during a start is lost, not failed', async t 
   await harbour.end();
   await comes(held, 'the phone hears that the chat left');
   assert.deepEqual(await phone(), { step: 'lost', at, isOpening: true });
+});
+
+// Holds incantation C199, C202.
+test('GRIM-877: a chat that died with its mic open keeps its step until another chat\'s voice starts', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); // a page's wait ends at news alone, never at its own limit
+  const { mod, service, place, on } = await serve();
+  const harbour = await chatIn(place, join(work, 'harbour'));
+  await harbour.mod({ here: { session: OTHER, canTell: true } });
+  await mod({ here: { session: CHAT, canTell: true } });
+  const phone = async () => (await service!.voice.page({ tool: 'voice_view', inputs: {} }) as any).data.start;
+  await service!.voice.page({ tool: 'voice_start', inputs: { chat: OTHER } });
+  const { at } = await phone();
+  await harbour.mod({ step: { session: OTHER, at, is: 'busy', isOpen: true } });
+  const held = service!.voice.page({ tool: 'voice_next', inputs: OFF });
+  await harbour.end();
+  await comes(held, 'the phone hears that the chat left');
+  on();
+  assert.deepEqual(await phone(), { step: 'lost', at, isDirect: true, isOpen: true }, 'the mic may still be open');
+  await mod({ started: { session: CHAT } });
+  assert.equal(await phone(), undefined);
 });
 
 // Holds incantation C200.

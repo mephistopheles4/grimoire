@@ -87,6 +87,7 @@ skills/incantation/scripts/meter.mjs
 skills/incantation/scripts/nudge.mjs
 skills/incantation/scripts/phone.mjs
 skills/incantation/scripts/player.mjs
+skills/incantation/scripts/press.mjs
 skills/incantation/scripts/room-link.mjs
 skills/incantation/scripts/room.mjs
 skills/incantation/scripts/runtime/pocket-pins.mjs
