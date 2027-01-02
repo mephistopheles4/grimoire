@@ -565,7 +565,7 @@ async function openPaneHost(client: Client, openings: Opening[], hostContext: ob
 /** The app of the test that runs, whose calls a wait that ran out tells. */
 let lastHost: AppHost | undefined;
 
-// Holds page-link C44.
+// Holds page-link C44, page-link C47.
 test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque origin, contract memStore hydration + Reset/Undo, eagle-eye & groundtrack mount', IN_CHROME, async () => {
   const { client } = await openServiceAndClient();
 
@@ -692,15 +692,23 @@ test('MCP App sandboxed iframe (ui://brigade/pages/skill-page.html): opaque orig
     window.__skillMounts.groundtrack(${JSON.stringify(flightpath)}, {});
   })()`);
   assert.match(await gtTab.iframeJs(storageHint), /This card keeps your note/);
-  // Reset tells the app and Brigade to forget what they keep.
-  assert.deepEqual(await gtTab.iframeJs(`(() => {
+  // Reset puts the page back to how it began, and tells the app and Brigade to forget what they keep.
+  const [began, moved, ended, saved] = await gtTab.iframeJs(`(() => {
     const saves = [];
+    const stands = () => { const { move, note } = window.__skillPageHost.getState(); return [move, note, document.querySelector('[data-send-note]').value]; };
+    const began = stands();
     const { saveState } = window.pageLink;
     window.pageLink.saveState = (...given) => (saves.push(given), Promise.resolve(true));
+    window.__skillPageHost.setState({ move: 1, note: 'mine' });
+    const moved = stands();
     document.querySelector('.gt-send-wrap .reset').click();
     window.pageLink.saveState = saveState;
-    return saves.at(-1);
-  })()`), [null, { reset: true }]);
+    return [began, moved, stands(), saves.at(-1)];
+  })()`);
+  assert.deepEqual(moved, [1, 'mine', 'mine']);
+  assert.deepEqual(ended, began);
+  assert.deepEqual(began.slice(1), ['', '']);
+  assert.deepEqual(saved, [null, { reset: true }]);
   assert.deepEqual(gtTab.exceptions, [], `groundtrack iframe exceptions: ${gtTab.exceptions.join('; ')}`);
 });
 

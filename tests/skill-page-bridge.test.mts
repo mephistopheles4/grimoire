@@ -865,7 +865,7 @@ const TO_CHAT = { ok: true, wakeText: 'What the person sent', submission: 7, ifR
 /** The app refuses a message with an answer that says so, or with an error. */
 const APP_SAYS_NO = [{ isError: true }, { error: { code: -32000, message: 'Denied' } }];
 
-/** A card of the live page with a service that remembers what the chat took, as the real one does. `tell` gives it what its held poll waits for. */
+/** A card of the live page with a service that remembers what the chat took, as the real one does. `say` answers the poll that it holds, and `tell` does so with commands. */
 async function openSender({ answer = TO_CHAT, opening = {}, state = {}, context = {} }: { answer?: Answer; opening?: object; state?: unknown; context?: object } = {}) {
   let poll = heldAnswer();
   let mark: string | undefined;
@@ -876,16 +876,17 @@ async function openSender({ answer = TO_CHAT, opening = {}, state = {}, context 
     if (asked.op === 'claim') return asked.requestId === 'wake-1' ? { ok: true, wakeText: 'What the browser sent' } : { ok: true, isOver: true };
     return asked.op === 'poll' ? poll.promise : undefined;
   }, context);
-  const tell = async (...commands: object[]) => {
+  const say = async (given: Answer) => {
     const { resolve } = poll;
     poll = heldAnswer();
-    resolve(commands[0] === TAKEN ? TAKEN : { commands });
+    resolve(given);
     await settle();
   };
+  const tell = (...commands: object[]) => say({ commands });
   const send = async () => { const done: Promise<boolean> = card.page.window.pageLink.send('What I chose', {}); await settle(); return done; };
   /** The service has forgotten what was sent, after another draft. */
   const redraft = () => { mark = undefined; return tell({ id: 'reload-1', kind: 'reload', rev: 2, title: 'A newer draft', kindName: PAGE.kind, data: {}, savedState: undefined }); };
-  return { ...card, tell, send, redraft, ops: () => card.app.calls.map((call: Asked) => call.op), isKept: () => card.page.window.pageLink.wasKept as boolean };
+  return { ...card, say, tell, send, redraft, ops: () => card.app.calls.map((call: Asked) => call.op), isKept: () => card.page.window.pageLink.wasKept as boolean };
 }
 
 // Holds page-link C26.
@@ -909,7 +910,9 @@ test('in the app a page says that its send is in the chat only when it was taken
     card.app.release();
     assert.equal(await sent, words === SENT);
     await settle();
-    assert.ok(card.notice().startsWith(words), card.notice());
+    // GRIM-896: the page leaves out the next step that the service gives with this one.
+    if ('next' in answer) assert.ok(card.notice().startsWith(words), card.notice());
+    else assert.equal(card.notice(), words);
     assert.equal(card.isKept(), isKept, 'whether the page may offer its own copy');
     const [asked] = card.asked('submit');
     assert.deepEqual([asked!.pageId, asked!.view, asked!.text], [PAGE.pageId, 'view-1', 'What I chose']);
@@ -942,7 +945,7 @@ test('in the app a send under way is said to be sent only for the answers and th
   sender.app.holds.add('ui/message');
   const sent = sender.send();
   await settle();
-  await sender.tell(TAKEN);
+  await sender.say(TAKEN);
   sender.app.release();
   await sent;
   assert.deepEqual(sender.asked('sent').map(({ pageId, submission }) => ({ pageId, submission })), [{ pageId: PAGE.pageId, submission: TO_CHAT.submission }]);
@@ -955,12 +958,14 @@ test('in the app a send under way is said to be sent only for the answers and th
   assert.equal(live.notice(), '', 'the live card shows other answers by now');
 });
 
-/** What the person answers on each skill's page, the same as it comes back, and other answers. */
+const PICKED = { option: 'job-b', fields: { does: 'x' } };
+const VIEW = { graphId: 'g', runIndex: 0, move: 1, tab: 'code', view: 'graph', layer: 'all' };
+/** What the person answers on each skill's page, the same as it comes back, and other answers: one for each part that the send is about. */
 const ANSWERED = {
-  'eagle-eye': [{ sel: { a: 'a1', b: 'b1' }, view: 'sheet' }, { sel: { b: 'b1', a: 'a1' }, view: 'findings' }, { sel: { a: 'a2', b: 'b1' } }],
-  contract: [{ answers: [['job', { option: 'job-b', fields: { does: 'x' } }]], edits: [] }, { answers: [['job', { fields: { does: 'x' }, option: 'job-b', restored: true }]], edits: [] }, { answers: [], edits: [] }],
-  groundtrack: [{ graphId: 'g', runIndex: 0, move: 1, tab: 'code', view: 'graph' }, { graphId: 'g', runIndex: 0, move: 1, tab: 'code', view: 'graph', note: 'mine' }, { graphId: 'g', runIndex: 0, move: 2, tab: 'code', view: 'graph' }],
-};
+  'eagle-eye': [{ sel: { a: 'a1', b: 'b1' }, view: 'sheet' }, { sel: { b: 'b1', a: 'a1' }, view: 'findings' }, [{ sel: { a: 'a2', b: 'b1' } }]],
+  contract: [{ answers: [['job', PICKED]], edits: [] }, { answers: [['job', { fields: { does: 'x' }, option: 'job-b', restored: true }]], edits: [] }, [{ answers: [], edits: [] }, { answers: [['job', PICKED]], edits: [{ op: 'remove', id: 'duty-read' }] }]],
+  groundtrack: [VIEW, { ...VIEW, note: 'mine' }, [{ graphId: 'h' }, { runIndex: 1 }, { move: 2 }, { tab: 'files' }, { view: 'tree' }, { layer: 'one' }].map(other => ({ ...VIEW, ...other }))],
+} as const;
 
 for (const [skill, [answers, same, others]] of Object.entries(ANSWERED)) {
   // Holds page-link C34.
@@ -976,9 +981,13 @@ for (const [skill, [answers, same, others]] of Object.entries(ANSWERED)) {
     card.app.say('ui/notifications/tool-result', { content: [], structuredContent: { pageId: PAGE.pageId } });
     await settle();
     assert.deepEqual([card.ops(), card.app.messages], [['init', 'poll'], []], 'loading made a call that is not a read');
-    await card.change(others);
-    assert.equal(card.notice(), '', 'other answers');
-    assert.equal((await again(others)).notice(), '', 'it came back with other answers');
+    for (const other of others) {
+      await card.change(other);
+      assert.equal(card.notice(), '', `other answers: ${JSON.stringify(other)}`);
+      await card.change(same);
+      assert.equal(card.notice(), SENT, 'the answers that were sent are back');
+    }
+    assert.equal((await again(others[0])).notice(), '', 'it came back with other answers');
     assert.equal((await again(same, { sentMark: undefined })).notice(), '', 'nothing was sent');
 
     const reset = await again(same);
@@ -1014,13 +1023,12 @@ test('a card whose page is in the browser puts each send from there in the chat 
   }
 });
 
-// Holds page-link C14.
+// Holds page-link C7, page-link C14.
 test('in the app a page that the chat closes says so and pauses, and only a live card says at its end that it goes', async () => {
   const end = async (card: Awaited<ReturnType<typeof openSender>>) => { card.app.deliver({ jsonrpc: '2.0', id: 'end', method: 'ui/resource-teardown', params: {} }); await settle(); };
   const closed = await openSender();
-  await closed.tell({ id: 'close-1', kind: 'close' });
+  await closed.say({ ok: true, closed: true, poppedOut: false, commands: [{ id: 'close-1', kind: 'close' }] });
   assert.deepEqual([closed.status(), closed.notice(), closed.isPaused()], ['Closed', KEEPS, true]);
-  assert.deepEqual(closed.asked('ack').map(({ requestId, ok }) => [requestId, ok]), [['close-1', true]]);
   await end(closed);
   assert.deepEqual(closed.asked('detach'), []);
   await closed.passed(600_000);
@@ -1172,16 +1180,19 @@ test('the agent\'s press and words reach the page\'s controls, and not those tha
     mount.appendChild(node);
     return node;
   };
-  const name = add('input', 'Name');
+  const heard: string[] = [];
+  const name = Object.assign(add('input', 'Name'), { dispatchEvent: ({ type }: Event) => heard.push(type) });
   add('button', 'More');
   add('button', 'Send it', { 'data-send': '' });
   add('button', 'Reset');
   add('button', 'Undo reset', { class: 'reset' });
   add('button', 'Later', { 'aria-disabled': 'true' });
+  let acts = 0;
   const act = async (action: object) => {
-    await card.tell({ id: 'act-1', kind: 'act', action });
+    const id = `act-${++acts}`;
+    await card.tell({ id, kind: 'act', action });
     const { ok, code, requestId } = card.asked('ack').at(-1)!;
-    assert.equal(requestId, 'act-1');
+    assert.equal(requestId, id);
     return ok ? 'done' : code;
   };
   for (const [action, said] of [
@@ -1194,5 +1205,5 @@ test('the agent\'s press and words reach the page\'s controls, and not those tha
     [{ op: 'press', label: 'Later' }, 'controlDisabled'],
     [{ op: 'press', label: 'Nowhere' }, 'controlNotFound'],
   ] as const) assert.equal(await act(action), said, JSON.stringify(action));
-  assert.deepEqual([pressed, name.value], [['More'], 'Ada']);
+  assert.deepEqual([pressed, name.value, heard], [['More'], 'Ada', ['input', 'change']]);
 });

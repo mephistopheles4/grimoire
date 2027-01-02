@@ -20,6 +20,7 @@ import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import { markdownLibrary } from '../brigade/panel/markdown-library.ts';
 import { contractModule, contractRender, measurementDraft, root, run, scriptBlocks } from './helpers.mts';
+import { settle } from './page-stand-in.mts';
 
 const work = mkdtempSync(join(tmpdir(), 'grimoire-contract-page-'));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -665,6 +666,16 @@ test('the answers follow the page from copy to copy, and a Reset in one holds in
   assert.deepEqual([second.answers(), second.saved()], [[], null], 'a Reset in one copy left the answers in the other');
 });
 
+// Holds page-link C24.
+test('a page that loads again in the same browser keeps its own answers, and gives them to the service', () => {
+  const saves: any[] = [];
+  const page = loadPage({ seed: { answers: new Map([['job', { option: 'job-b' }]]), edits: [] }, pageLink: { on: true, surface: 'browser', saveState: (saved: unknown) => void saves.push(structuredClone(saved)) } });
+  const entriesOf = () => saves.at(-1)?.entries;
+  page.host.onHydrateState(null);
+  assert.deepEqual(Array.from(page.host.getState().answers, ([id, one]) => [id, one.option]), [['job', 'job-b']]);
+  assert.match(JSON.stringify(entriesOf()), /job-b/);
+});
+
 // Holds page-link C46.
 test('a new draft of the same contract comes into the open page with the answers that still fit it', () => {
   const page = loadPage({ hasStorage: false, pageLink: { on: true, surface: 'mcp-app', saveState() {} } });
@@ -713,7 +724,7 @@ test('a send says that it is with the agent only when it was taken, and the page
     Object.assign(page.key('block'), { select() {} });
     page.doc.execCommand = () => true;
     page.press(page.key('send'));
-    for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+    await settle();
     const [text, payload] = sent[0];
     assert.match(text, /"id": "job",\s+"option": "job-b"/);
     assert.deepEqual([payload.kind, payload.block], ['contract', text]);
@@ -729,7 +740,9 @@ test('the theme button turns the page, and the choice is there when the page loa
   page.press(page.key('scheme'));
   assert.deepEqual([schemeOf(page), page.map.get('vellum-scheme')], ['dark', 'dark']);
   assert.equal(schemeOf(loadPage({ scheme: 'dark' })), 'dark');
-  assert.equal(schemeOf(loadPage({ scheme: 'light' })), 'light');
+  // Light is kept too: with no choice the page would follow a dark system.
+  page.press(page.key('scheme'));
+  assert.deepEqual([schemeOf(page), page.map.get('vellum-scheme')], ['light', 'light']);
 });
 
 test('the top bar holds no note about where the answers are kept, on a page from disk and on the published example', () => {
