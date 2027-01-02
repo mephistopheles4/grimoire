@@ -1479,6 +1479,37 @@ test('what a card brings along to the browser counts only when it is newer than 
   assert.equal(await popout('of another card, newer', time), 'of another card, newer');
 });
 
+// Holds page-link C47.
+test('a state that the browser saves again after the chat changed the page is kept, unless the new data has one (GRIM-883)', async () => {
+  const { call, page, openedUrls } = claudeTools();
+  const asked = { skill: 'groundtrack', surface: 'mcp-app' };
+  const { pageId } = (await call('skill_page_open', { ...asked, data: { title: 'Box' } }, 'toolu_1')).structuredContent!;
+  const init = async () => (await page({ op: 'init', pageId, quiet: true })).structuredContent!;
+  const { view, rev } = await init();
+  await page({ op: 'popout', pageId, view, rev });
+  const { ws } = await signIn(openedUrls[0]!);
+  const save = (note: string) => ws.send(JSON.stringify({ type: 'state', state: { note } }));
+  const isKept = (note: string) => until(async () => (await init()).savedState?.note === note, `"${note}" is kept`);
+  const change = (title: string) => call('skill_page_open', { ...asked, data: { title }, pageId }, 'toolu_2');
+
+  save('mine');
+  await isKept('mine');
+  await change('Another box');
+  assert.equal((await init()).savedState, null);
+  save('mine');
+  await isKept('mine');
+
+  save('on the other box');
+  await isKept('on the other box');
+  await change('Box');
+  save('on the other box');
+  const heard = Promise.withResolvers<void>();
+  ws.once('pong', () => heard.resolve());
+  ws.ping();
+  await heard.promise;
+  assert.equal((await init()).savedState.note, 'mine');
+});
+
 // Holds page-link C44.
 test('in a Claude chat the later press wins, whichever call comes first (GRIM-782)', async () => {
   const start = 1_800_000_000_000;
