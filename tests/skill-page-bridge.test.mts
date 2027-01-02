@@ -293,7 +293,8 @@ async function openInChat({ kept, answers = () => undefined, keeps = () => ({}) 
       // The page's state is what it was last given, or what the person made of it since.
       const host = window.__skillPageHost;
       const { onHydrateState } = host;
-      window.__skillMounts.groundtrack = () => void knew.push(window.pageLink.isQuiet);
+      // A page may save as it is drawn, and that is no act of the person.
+      window.__skillMounts.groundtrack = () => { knew.push(window.pageLink.isQuiet); window.pageLink.saveState({ note: 'as it is drawn' }); };
       Object.assign(host, { onReload: ({ data }: { data: unknown }) => void redrawn.push(data), getState: () => pageState, onHydrateState: (...given: unknown[]) => { pageState = given[0] ?? {}; onHydrateState(...given); } });
       window.document.documentElement.setAttribute('data-sp-in-chat', '');
       now = () => window.Date.now();
@@ -335,6 +336,16 @@ test('in a Claude chat a change makes no call, the app keeps it as the card\'s d
   await card.passed(600_000);
   assert.deepEqual([card.calls(), card.drafts.length], [['init'], 1]);
 
+  card.app.holds.add('ui/set-view-state');
+  await card.change({ note: 'the app is taking this' });
+  await card.passed(2_000);
+  await card.change(LATER);
+  card.app.holds.clear();
+  card.app.release();
+  await settle();
+  await card.passed(2_000);
+  assert.deepEqual(card.drafts.at(-1)?.state, LATER, 'what comes while the app takes a draft goes to it next');
+
   const again = await openInChat({ kept: card.drafts[0] });
   assert.deepEqual(again.shown, [[MINE, undefined]]);
   await again.change(LATER);
@@ -374,8 +385,8 @@ test('in a Claude chat Reset empties the draft and what was sent, also of a card
   assert.equal(await card.reset(), true);
   await card.passed(2_000);
   assert.equal(card.drafts.at(-1), null);
-  const { state, reset, key, at } = card.last('state');
-  assert.deepEqual([state, reset, key], [null, true, 'key-1']);
+  const { pageId, state, reset, key, at } = card.last('state');
+  assert.deepEqual([pageId, state, reset, key], [PAGE.pageId, null, true, 'key-1']);
   assert.ok(at > before.at);
 });
 
