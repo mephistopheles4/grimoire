@@ -189,6 +189,7 @@ function engine() {
     'mcp.connect': () => ({ server: 'brigade', isConnected: true }),
     'mcp.call': () => ({ content: [{ type: 'text', text: '{}' }] }),
     'prompt.submit': () => ({}),
+    'process.hookEnv': () => ({ CLAUDE_PID: '4321' }),
     'process.run': () => ({ exitCode: 0, stdout: '' }),
     'process.spawn': async function* () {
       while (said.length === 0) await new Promise(done => (wake = done));
@@ -239,7 +240,7 @@ test('heard speech goes into the conversation and to the voice page alone: no fi
   await settle();
   assert.deepEqual(calls.filter(c => c.call === 'state.set').map(c => c.given[1]), [{ session: '', at: 0 }]);
   // It calls nothing beyond these: look at a new one here before you add it.
-  const known = ['clock.now', 'env.get', 'mcp.call', 'mcp.connect', 'process.run', 'process.spawn', 'prompt.submit', 'session.id', 'state.get', 'state.set'];
+  const known = ['clock.now', 'env.get', 'mcp.call', 'mcp.connect', 'process.hookEnv', 'process.run', 'process.spawn', 'prompt.submit', 'session.id', 'state.get', 'state.set'];
   assert.deepEqual(calls.map(c => c.call).filter(call => !known.includes(call)), []);
   assert.deepEqual(printed, []);
 });
@@ -274,7 +275,7 @@ test('the wait, the nudge, the word that the session works and the progress line
   await hooks.get('tool.call')($, { tool: 'Bash', command: 'npm test', description: 'Run the tests' }, async () => ({ result: 'ok' }));
   answers['process.run'] = ([, , word]) => ({ exitCode: 0, stdout: word === 'progress' ? 'speaking\n' : 'working\n' });
   await say([out('progress-due\n')]);
-  const wait = { call: 'process.spawn', given: [{ argv: ['node', listenScript(ROOT), 'wait'] }] };
+  const wait = { call: 'process.spawn', given: [{ argv: ['node', listenScript(ROOT), 'wait', 'chat'], env: { CLAUDE_PID: '4321' } }] };
   const run = (argv: string[], more: object) => ({ call: 'process.run', given: [['node', ...argv], more] });
   const workOn = run([listenScript(ROOT), 'work-on'], { timeoutMs: 15_000 });
   const line = JSON.stringify({ text: 'I just finished running the tests.', plain: "I'm still working on it." });

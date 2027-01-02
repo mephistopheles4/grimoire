@@ -442,10 +442,21 @@ export async function pressStands($: EngineInterface, { at, session }: Press, ta
 }
 
 // One short ask of the listener through its script. Answers its one line, or nothing.
+// The name of this chat's process, by which listen.mjs tells its listener from another chat's. With none, any counts as its own.
+async function chatEnv($: EngineInterface): Promise<Record<string, string>> {
+  try {
+    return await $.process.hookEnv()
+  } catch {
+    return { CLAUDE_PID: '' }
+  }
+}
+
 async function askListener($: EngineInterface, word: 'release' | 'stop'): Promise<string> {
   const root = $.plugin.root
   if (typeof root !== 'string') return ''
-  return $.process.run(['node', listenScript(root), word], { timeoutMs: 15_000 }).then(ran => ran.stdout.trim(), () => '')
+  // A stop is for this chat's listener alone: another chat's may have come up meanwhile.
+  const env = await chatEnv($)
+  return $.process.run(['node', listenScript(root), word, ...(word === 'stop' ? ['chat'] : [])], { env, timeoutMs: 15_000 }).then(ran => ran.stdout.trim(), () => '')
 }
 
 /** The listener that the mod started for a press is up, so this session holds it. It hands nothing over until `pressLoaded`. */
@@ -682,6 +693,7 @@ async function relayLoop($: EngineInterface, mine: number, began: number): Promi
     return
   }
   const script = listenScript(root)
+  const env = await chatEnv($)
   let delivered = false
   let backoff = BACKOFF_MS
   let waiting = 0
@@ -689,7 +701,7 @@ async function relayLoop($: EngineInterface, mine: number, began: number): Promi
   while (bound && mine === generation) {
     let out = ''
     try {
-      for await (const piece of $.process.spawn({ argv: ['node', script, 'wait'] }) as AsyncIterable<Piece>) {
+      for await (const piece of $.process.spawn({ argv: ['node', script, 'wait', 'chat'], env }) as AsyncIterable<Piece>) {
         if (piece.stream === 'stdout' && typeof piece.text === 'string') out += piece.text
       }
     } catch {

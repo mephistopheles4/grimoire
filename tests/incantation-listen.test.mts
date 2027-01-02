@@ -13,7 +13,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
-import { ask, readChannel, say, sendProgress, waitLines } from '../skills/incantation/scripts/listen.mjs';
+import { chatOf, ask, readChannel, say, sendProgress, waitLines } from '../skills/incantation/scripts/listen.mjs';
 import { KNOBS } from '../skills/incantation/scripts/gate.mjs';
 import { CLICK_BYTES } from '../skills/incantation/scripts/listener/channel.mjs';
 import { observeDir, oldTracePath, patchSettings, runDir, settingsPath, speakersPath, tracePath, writeWhole } from '../skills/incantation/scripts/lib.mjs';
@@ -1882,6 +1882,34 @@ test('a listener that a press started ends when the chat\'s process does', async
   const { l } = await listening(t, { press: true, parentAlive: () => isThere });
   isThere = false;
   assert.equal(await comes(l.done, 'it ends'), 'ended');
+});
+
+// Holds incantation C202.
+test('a stop or a wait that a chat\'s mod sends never ends or hears a listener that another chat or app started', async t => {
+  const run = (word: string, home: string, args: string[], chat: string) => new Promise<string>(done =>
+    execFile(process.execPath, [LISTEN, word, ...args], { env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_PID: chat }, encoding: 'utf8', timeout: HANG_MS, windowsHide: true }, (_error, out) => done(out)));
+  const stop = (home: string, args: string[], chat: string) => run('stop', home, args, chat);
+  const at = async (chat?: number | null) => {
+    const { r } = await listening(t, { chat });
+    return r.home;
+  };
+  const [own, app, old, nameless] = [await at(4321), await at(null), await at(), await at(4321)];
+  assert.deepEqual(await Promise.all([stop(own, ['chat'], '1234'), stop(app, ['chat'], '1234')]), Array(2).fill('listener: another chat\'s\n'));
+  assert.deepEqual([await cli(own, 'ping'), await cli(app, 'ping')], ['alive\n', 'alive\n']);
+  assert.equal(await run('wait', own, ['chat'], '1234'), 'listener error ended\n', 'and leaves the place of the one that waits free');
+  assert.match(await run('wait', own, ['chat'], '4321'), /^ready /m);
+  // Where either side is not known the mic closes, and a stop with no `chat` ends any listener.
+  assert.deepEqual(await Promise.all([stop(own, ['chat'], '4321'), stop(app, [], '1234'), stop(old, ['chat'], '1234'), stop(nameless, ['chat'], '')]), Array(4).fill('listener stopped\n'));
+});
+
+// Holds incantation C202.
+test('a listener is its chat\'s by the process that Claude Code names, nobody\'s with no name, and no chat\'s when an app holds it', t => {
+  const before = process.env.CLAUDE_PID;
+  t.after(() => (before === undefined ? delete process.env.CLAUDE_PID : (process.env.CLAUDE_PID = before)));
+  process.env.CLAUDE_PID = '4321';
+  assert.deepEqual([chatOf(false), chatOf(true)], [4321, null]);
+  process.env.CLAUDE_PID = '';
+  assert.deepEqual([chatOf(false), chatOf(true)], [undefined, null]);
 });
 
 // Holds incantation C201.

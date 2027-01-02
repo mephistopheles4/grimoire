@@ -43,7 +43,7 @@ const BAND = {
 } as const
 
 /** What the listener's scripts print when all goes well. */
-const USUAL: Record<string, string> = { 'press check': 'ok', 'press start': 'listening', 'listen release': 'released', 'listen stop': 'listener stopped' }
+const USUAL: Record<string, string> = { 'press check': 'ok', 'press start': 'listening', 'listen release': 'released', 'listen stop chat': 'listener stopped' }
 
 let chats = 0
 
@@ -154,7 +154,7 @@ function world(on: On, { hasPane = false } = {}) {
     if (!Object.hasOwn(USUAL, word)) return { value: { exitCode: 0, stdout: '', stderr: '' } } as any
     w.scripts.push(word)
     w.order.push(word)
-    if (script === 'press') expect(e.init?.env).toEqual({ CLAUDE_PID: '4321' })
+    expect(e.init?.env).toEqual({ CLAUDE_PID: '4321' })
     const given = w.answers[word] ?? USUAL[word]!
     return { value: { exitCode: 0, stdout: `${typeof given === 'string' ? given : await given()}\n`, stderr: '' } } as any
   })
@@ -898,7 +898,7 @@ describe('the Incantation page', () => {
     w.scripts.length = 0
     w.stands = [true, true, false]
     await pressed(w)
-    expect(w.scripts).toEqual(['press check', 'press start', 'listen stop'])
+    expect(w.scripts).toEqual(['press check', 'press start', 'listen stop chat'])
     expect(w.skills).toEqual([])
     w.end?.()
     await w.clock.settle()
@@ -933,7 +933,7 @@ describe('the Incantation page', () => {
     await w.clock.advance(287_000)
     expect(w.scripts.length).toBe(2)
     await w.clock.advance(12_000)
-    expect(w.scripts.slice(2)).toEqual(['listen stop'])
+    expect(w.scripts.slice(2)).toEqual(['listen stop chat'])
     expect(w.steps.at(-1)).toMatchObject({ is: 'failed', isOpen: true, why: 'busy-limit' })
     w.end?.()
     await loads()
@@ -955,7 +955,7 @@ describe('the Incantation page', () => {
     await w.clock.advance(55_000)
     expect(w.scripts).toEqual(['press check', 'press start'])
     await w.clock.advance(7_000)
-    expect(w.scripts.slice(2)).toEqual(['listen stop'])
+    expect(w.scripts.slice(2)).toEqual(['listen stop chat'])
     expect(w.steps.at(-1)).toMatchObject({ is: 'failed', why: 'late' })
     w.end?.()
     await loads()
@@ -986,7 +986,7 @@ describe('the Incantation page', () => {
     await band.unmount()
     await $.session.end({ reason: 'clear' } as any)
     await w.clock.settle()
-    expect(w.scripts).toEqual(['listen stop'])
+    expect(w.scripts).toEqual(['listen stop chat'])
     w.end?.()
   })
 
@@ -1002,9 +1002,9 @@ describe('the Incantation page', () => {
     await $.session.start({ cwd: HOME, surface: null, isInteractive: false } as any)
     await $.turn.start({ turnId: 'again' } as any)
     await w.clock.advance(90_000)
-    expect(w.scripts).not.toContain('listen stop')
+    expect(w.scripts).not.toContain('listen stop chat')
     await w.clock.advance(12_000)
-    expect(w.scripts).toContain('listen stop')
+    expect(w.scripts).toContain('listen stop chat')
     expect(w.submits).toEqual([])
     w.end?.()
     await loads()
@@ -1043,17 +1043,17 @@ describe('the Incantation page', () => {
     const call = $.tool.call({ tool: 'Bash', command: LISTEN } as any)
     await w.clock.settle()
     w.stands = [false]
-    w.answers['listen stop'] = '' // it cannot be reached yet
+    w.answers['listen stop chat'] = '' // it cannot be reached yet
     answer()
     expect(((await call) as any).deny).toBeUndefined()
     await w.clock.settle()
     await w.clock.advance(1000)
-    w.answers['listen stop'] = 'listener stopped'
+    w.answers['listen stop chat'] = 'listener stopped'
     await w.clock.advance(1000)
     const stops = w.scripts.length
     expect(stops).toBeGreaterThan(1)
     await w.clock.advance(5000)
-    expect(w.scripts).toEqual(Array(stops).fill('listen stop'))
+    expect(w.scripts).toEqual(Array(stops).fill('listen stop chat'))
     await hear(w, 'stopped\n')
     await $.turn.complete({ turnId: 'start', answer: 'Done.' } as any)
     await w.clock.settle()
@@ -1095,7 +1095,7 @@ describe('the Incantation page', () => {
     expect(w.scripts).toEqual([])
     await w.clock.advance(1000)
     await w.clock.settle()
-    expect(w.scripts).toEqual(['listen stop'])
+    expect(w.scripts).toEqual(['listen stop chat'])
     expect(w.order).not.toContain('started')
     await $.turn.complete({ turnId: 'start', answer: 'Done.' } as any)
     // One that ended by itself, as its turn's end tells: the other chat's listener is left alone.
@@ -1261,14 +1261,14 @@ describe('the Incantation page', () => {
     w.answers['listen release'] = ''
     await pressed(w)
     await w.clock.settle()
-    expect(w.scripts).toEqual(['press check', 'press start', 'listen release', 'listen release', 'listen stop'])
+    expect(w.scripts).toEqual(['press check', 'press start', 'listen release', 'listen release', 'listen stop chat'])
     w.end?.()
     await w.clock.settle()
     w.scripts.length = 0
     w.runsSkill = async () => 'Another plugin answered.'
     await pressed(w)
     await w.clock.settle()
-    expect(w.scripts).toEqual(['press check', 'press start', 'listen stop'])
+    expect(w.scripts).toEqual(['press check', 'press start', 'listen stop chat'])
     expect(told(w).at(-1)).toBe('failed')
     expect(w.submits).toEqual([])
     w.end?.()

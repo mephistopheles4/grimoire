@@ -68,7 +68,7 @@ export type Recorder = {
 export type RigOptions = {
   home?: string; settings?: object; engine?: any; engineOptions?: EngineOptions; recorder?: any; player?: any; knobs?: Partial<Record<keyof typeof KNOBS, number>>;
   defaultSource?: boolean; parentPid?: number; ppid?: () => number; parentAlive?: () => boolean;
-  dip?: any; aec?: any; output?: any; speech?: any; phoneSpeech?: any; turnJudge?: any; pipe?: any; phone?: any; source?: any; press?: boolean;
+  dip?: any; aec?: any; output?: any; speech?: any; phoneSpeech?: any; turnJudge?: any; pipe?: any; phone?: any; source?: any; press?: boolean; chat?: number | null;
 };
 export type Rig = {
   home: string; engine: Engine; recorder: Recorder; player: Player; t: number;
@@ -185,6 +185,7 @@ export function rig(options: RigOptions = {}): Rig {
       pipe: options.pipe,
       phone: options.phone,
       press: options.press,
+      chat: options.chat,
       // No phone pipe unless a test opens one (docs/spec/incantation/03-modules.md), on every platform alike;
       // `defaultSource` leaves the listener its own choice (incantation C28).
       source: options.defaultSource ? undefined : (options.source ?? null),
