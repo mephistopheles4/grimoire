@@ -43,6 +43,8 @@ export type FakeMachine = Machine & {
   commit: Map<string, string>
   /** Ends a program from outside, as another program could. */
   kill: (pid: number) => void
+  /** A program that no member's start opened, such as one in the owner's window. `ended` hears of its end. */
+  add: (program: string, ended: () => void) => Running
 };
 
 /** `seat` is the folder each agent reads its plan from. */
@@ -88,7 +90,13 @@ export function fakeMachine(seat: string): FakeMachine {
 
   const isGone = (pid: number) => !programs.has(pid);
   const kill = (pid: number) => programs.get(pid)?.end(null, 'SIGKILL');
+  const add = (program: string, ended: () => void) => {
+    const facts = { pid: ++last, startedAt: Date.now(), program };
+    programs.set(facts.pid, { facts, end: () => void (programs.delete(facts.pid) && ended()) });
+    return facts;
+  };
   return {
+    add,
     locks,
     made,
     branches,

@@ -1,5 +1,6 @@
 // A phone in the tests: the certificate, the requests its page makes, the join, and a guest on the Brigade page of a whole
-// service (phone.test.mts, members.test.mts, codex.test.mts, terminal.test.mts).
+// service (phone.test.mts, members.test.mts, codex.test.mts, terminal.test.mts,
+// terminal-programs.test.mts).
 
 import assert from 'node:assert/strict';
 import type { IncomingHttpHeaders } from 'node:http';
